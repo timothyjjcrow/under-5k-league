@@ -453,7 +453,9 @@ site keeps it ([DECISIONS](../DECISIONS.md#product-decisions)), on the same
 engine as Standin (above): the same ledger, automatic passes, hooks, worker
 look, write caps, live admin Sync and database-only card. Rule:
 `captain-role.ts` (pure, `captain-role.test.ts`); spec and reads:
-`captain-role-service.ts` (`captain-role.itest.ts`).
+`captain-role-service.ts` (`captain-role.itest.ts`). Both roles' sections
+of /admin's Discord card are one component, `AdminDiscordRole`
+(`admin-discord-role.tsx`), each card passing its own actions and words.
 
 - **Who holds it is one rule, `holdsCaptainRole`:** the captain
   (`Team.captainId`) of a team in the active season that hasn't withdrawn,
