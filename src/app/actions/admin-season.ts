@@ -1581,6 +1581,8 @@ export async function openRollCall(
   if (!(await updateRenderedSeason(claim, { rollCallOpenedAt: new Date() }))) {
     return staleSeasonSettingsError;
   }
+  // Rule P: an open roll call is the draft room's pool before the auction.
+  await publishDraftRoomChange();
   await logAdminAction({
     action: "openRollCall",
     summary: "Opened the roll call on Home",
@@ -1608,6 +1610,8 @@ export async function closeRollCall(
   if (!(await updateRenderedSeason(claim, { rollCallOpenedAt: null }))) {
     return staleSeasonSettingsError;
   }
+  // Rule P: closing it puts every signup back in the room's pool.
+  await publishDraftRoomChange();
   await logAdminAction({
     action: "closeRollCall",
     summary: "Closed the roll call on Home",

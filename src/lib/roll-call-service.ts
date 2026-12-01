@@ -12,10 +12,22 @@
 // withdraws meanwhile leaves a row that counts only if they sign up again.
 // Two taps by one player meet at the primary key, and the second rewrites
 // the same row.
+//
+// While the roll call is open its answers also decide the draft line
+// (readDraftLine): the first players to lock in, one per seat, are the
+// auction's pool. That still needs no guard here. Start draft reads the line
+// inside its Serializable transaction and freezes it into the run
+// (startDraftRun's `draftable`), and the auction reads only that, so an
+// answer that lands after the read is simply after the freeze: a later
+// "I'm in" queues behind a closed line and a later "Take it back" leaves the
+// player in the draft they were already in, both the order a serial history
+// would give.
 
 import type { Prisma, Season } from "@prisma/client";
 import { REGISTRATION_STATUS, REGISTRATION_TYPE } from "./constants";
+import { draftSetupOpen } from "./draft-setup";
 import { LEAGUE_CONFIG } from "./league-config";
+import { publishDraftRoomChange } from "./draft-room-version";
 import { announcedMatchNight, pollDecidesMatchNight } from "./match-night";
 import { nextSlotOccurrence } from "./match-night-poll";
 import { matchNightPollOpen } from "./match-night-poll-service";
@@ -23,10 +35,13 @@ import { prisma } from "./prisma";
 import { isUniqueViolation } from "./prisma-errors";
 import {
   buildRollCallView,
+  draftSeatCount,
   parseMatchNight,
   rollCallCannotOpen,
+  rollCallDraftLine,
   rollCallLive,
   sameMatchNight,
+  type DraftLine,
   type RollCallPlayer,
   type RollCallView,
 } from "./roll-call";
@@ -35,6 +50,7 @@ import { UserFacingError } from "./user-facing-error";
 import { LEAGUE_LOCALE } from "./zoned-time";
 
 type Db = Pick<Prisma.TransactionClient, "registration" | "teamMember" | "team">;
+type LineDb = Db & Pick<Prisma.TransactionClient, "rollCallAnswer" | "match">;
 
 const PLAYER_FIELDS = { id: true, name: true, avatar: true } as const;
 
@@ -43,9 +59,13 @@ const PLAYER_FIELDS = { id: true, name: true, avatar: true } as const;
  * signup (the draft pool), plus captains and roster seats. Standins are not
  * on it: nobody drafts them, so "for whichever team drafts me" isn't theirs
  * to promise, the way only full players confirm the draft time
- * (owedDraftConfirmation).
+ * (owedDraftConfirmation). Captains come back on their own too, in draft
+ * order, for the draft line.
  */
-async function rollCallRoster(db: Db, seasonId: string): Promise<RollCallPlayer[]> {
+async function rollCallRoster(
+  db: Db,
+  seasonId: string,
+): Promise<{ players: RollCallPlayer[]; captainIds: string[] }> {
   const [registrations, members, captains] = await Promise.all([
     db.registration.findMany({
       where: {
@@ -61,6 +81,7 @@ async function rollCallRoster(db: Db, seasonId: string): Promise<RollCallPlayer[
     }),
     db.team.findMany({
       where: { seasonId, withdrawn: false },
+      orderBy: [{ draftOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       select: { captain: { select: PLAYER_FIELDS } },
     }),
   ]);
@@ -72,7 +93,10 @@ async function rollCallRoster(db: Db, seasonId: string): Promise<RollCallPlayer[
   ]) {
     players.set(player.id, player);
   }
-  return [...players.values()];
+  return {
+    players: [...players.values()],
+    captainIds: captains.map((t) => t.captain.id),
+  };
 }
 
 /** Whether one player is on the roll call (rollCallRoster, for one id). */
@@ -152,11 +176,15 @@ async function viewOf(
   viewerId: string | null,
   nowMs: number,
 ): Promise<RollCallView> {
-  const [players, answers] = await Promise.all([
+  const [roster, answers, draft] = await Promise.all([
     rollCallRoster(prisma, state.season.id),
     prisma.rollCallAnswer.findMany({
       where: { seasonId: state.season.id },
       select: { userId: true, matchNight: true, answeredAt: true },
+    }),
+    prisma.draft.findUnique({
+      where: { seasonId: state.season.id },
+      select: { status: true },
     }),
   ]);
   return buildRollCallView({
@@ -167,9 +195,65 @@ async function viewOf(
     locale: LEAGUE_LOCALE,
     nowMs,
     clockAt: firstNightAt(state.night, state.season, nowMs),
-    players,
+    players: roster.players,
     answers,
     viewerId,
+    line: lineDecidesPool(state.season, draft?.status)
+      ? {
+          seats: draftSeatCount(roster.captainIds.length, state.season.teamSize),
+          captainIds: roster.captainIds,
+        }
+      : null,
+  });
+}
+
+/**
+ * Whether the draft line decides the auction's pool right now: the roll call
+ * is open and the auction hasn't started (draftSetupOpen). Once Start draft
+ * has frozen the line into the run, later answers only say a player can make
+ * match night.
+ */
+function lineDecidesPool(
+  season: Pick<Season, "rollCallOpenedAt" | "status">,
+  draftStatus: string | null | undefined,
+): boolean {
+  return season.rollCallOpenedAt != null && draftSetupOpen(season.status, draftStatus);
+}
+
+/**
+ * The season's draft line (rollCallDraftLine) while its roll call is open,
+ * else null: then the auction takes every active full-player signup, as it
+ * always did. `db` may be a transaction: Start draft reads the line inside
+ * its own and freezes what it read. Seats are the season's teams that
+ * haven't withdrawn, less their captains (draftSeatCount); the night is the
+ * one the roll call asks about (announcedMatchNight).
+ */
+export async function readDraftLine(
+  db: LineDb,
+  season: Pick<Season, "id" | "teamSize" | "matchSchedule" | "rollCallOpenedAt">,
+): Promise<DraftLine | null> {
+  if (!season.rollCallOpenedAt) return null;
+  const [roster, answers, fixtures] = await Promise.all([
+    rollCallRoster(db, season.id),
+    db.rollCallAnswer.findMany({
+      where: { seasonId: season.id },
+      select: { userId: true, matchNight: true, answeredAt: true },
+    }),
+    db.match.findMany({
+      where: { seasonId: season.id },
+      select: { scheduledAt: true, status: true },
+    }),
+  ]);
+  return rollCallDraftLine({
+    seats: draftSeatCount(roster.captainIds.length, season.teamSize),
+    captainIds: roster.captainIds,
+    playerIds: roster.players.map((p) => p.id),
+    answers,
+    // No announced night means no answer can count: the line stays empty
+    // and Start draft refuses, rather than drafting everyone unasked.
+    night: announcedMatchNight(season, fixtures) ?? "",
+    timeZone: LEAGUE_CONFIG.timeZone,
+    locale: LEAGUE_LOCALE,
   });
 }
 
@@ -316,6 +400,8 @@ export async function answerRollCall(input: {
     if (!isUniqueViolation(error)) throw error;
     await write();
   }
+  // Rule P: before the auction the draft room's pool is this line.
+  await publishDraftRoomChange();
   return { outcome: existing ? "renewed" : "in", night };
 }
 
@@ -331,5 +417,7 @@ export async function takeBackRollCall(input: {
   const { count } = await prisma.rollCallAnswer.deleteMany({
     where: { seasonId: season.id, userId: input.userId },
   });
+  // Rule P: before the auction the draft room's pool is this line.
+  if (count > 0) await publishDraftRoomChange();
   return { outcome: count > 0 ? "out" : "already-out" };
 }

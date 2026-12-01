@@ -6,6 +6,7 @@ import {
   type SeasonStatus,
 } from "./constants";
 import { hasPassed } from "./countdown";
+import { captainsNotInMessage } from "./roll-call";
 
 /**
  * The one pre-auction capability shared by the admin panel, /me, and every
@@ -166,13 +167,24 @@ export function startDraftCheck(o: {
   poolCount: number;
   /** Non-captain roster rows already on the season's teams. */
   boughtCount: number;
+  /**
+   * While the roll call's draft line decides the pool: the captains still to
+   * lock in, by name (draftLinePreflight). Start waits for every one of them.
+   */
+  captainsNotIn?: readonly string[];
 }): { seats: DraftSeatPlan; canStart: boolean; blocker: string | null } {
   const seats = draftSeatPlan(o.captainCount, o.teamSize, o.poolCount);
   const rosterAlreadyBuilt = o.boughtCount > 0;
+  const captainsWaiting = (o.captainsNotIn?.length ?? 0) > 0;
   const blocker = rosterAlreadyBuilt
     ? `${o.boughtCount} non-captain roster member${o.boughtCount === 1 ? " is" : "s are"} already assigned. Return to the appropriate season phase and use roster tools; Start only accepts captain-only teams.`
-    : seats.blocker;
-  return { seats, canStart: seats.canStart && !rosterAlreadyBuilt, blocker };
+    : (seats.blocker ??
+      (captainsWaiting ? captainsNotInMessage(o.captainsNotIn ?? []) : null));
+  return {
+    seats,
+    canStart: seats.canStart && !rosterAlreadyBuilt && !captainsWaiting,
+    blocker,
+  };
 }
 
 const plural = (n: number, one: string, many: string) =>
@@ -231,12 +243,21 @@ export function startDraftConfirm(o: {
   };
   /** captainMmrWarning(...) for the captains, "" when there is none. */
   mmrWarning: string;
+  /**
+   * While the roll call's draft line is the pool: how many other signups it
+   * leaves as free agents (draftLinePreflight). Null or left out: the pool
+   * is every signup.
+   */
+  rollCall?: { freeAgents: number } | null;
 }): string {
   const c = o.confirmations;
+  const free = o.rollCall?.freeAgents ?? 0;
   const lines = [
     `Start the draft with ${plural(o.captainCount, "captain", "captains")}?`,
     "",
-    `Pool: ${seatFitSentence(o.seats, o.teamSize)}.`,
+    o.rollCall
+      ? `Pool (the roll call's draft line, the first to lock in): ${seatFitSentence(o.seats, o.teamSize)}.${free > 0 ? ` ${plural(free, "other signup stays a free agent", "other signups stay free agents")}.` : ""}`
+      : `Pool: ${seatFitSentence(o.seats, o.teamSize)}.`,
     ...(o.captainCount < o.minTeams
       ? [`Teams: ${o.captainCount}, below this season's ${o.minTeams}-team target.`]
       : []),

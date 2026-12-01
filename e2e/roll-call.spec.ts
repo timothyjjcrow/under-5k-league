@@ -27,6 +27,9 @@ const PLAYER = { name: "Dendi", steamId: "7656119800001002" };
 const ADMIN_LOGIN = "/api/auth/dev?name=Admin&steamId=76561190000000001&admin=1";
 
 test.use({ timezoneId: VIEWER_ZONE });
+test.afterAll(async () => {
+  await db.$disconnect();
+});
 
 test("an admin opens the roll call and a player locks in for the match night from Home", async ({
   page,
@@ -106,6 +109,96 @@ test("an admin opens the roll call and a player locks in for the match night fro
       where: { id: season.id },
       data: { matchSchedule: season.matchSchedule, rollCallOpenedAt: null },
     });
-    await db.$disconnect();
+  }
+});
+
+// The draft line (Tim, 2026-12-01: first come, first served): with captains
+// set, the roll call numbers the players in the order they locked in, the
+// first one per seat are the draft, and Start draft waits for every captain.
+test("with captains set, the roll call is the draft line: places, captains and the Start gate", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const season = await db.season.findFirstOrThrow({ where: { isActive: true } });
+  const [puppey, miracle, ceb] = await Promise.all(
+    ["Puppey", "Miracle", "Ceb"].map((name) => db.user.findFirstOrThrow({ where: { name } })),
+  );
+  await db.rollCallAnswer.deleteMany({ where: { seasonId: season.id } });
+  await db.season.update({
+    where: { id: season.id },
+    data: { matchSchedule: NIGHT, rollCallOpenedAt: new Date() },
+  });
+  const teams = [];
+  for (const [order, captain] of [puppey, miracle].entries()) {
+    const team = await db.team.create({
+      data: { seasonId: season.id, name: `${captain.name}'s Line Team`, captainId: captain.id, draftOrder: order },
+    });
+    await db.teamMember.create({
+      data: { seasonId: season.id, teamId: team.id, userId: captain.id, isCaptain: true, price: 0 },
+    });
+    teams.push(team);
+  }
+  // One captain and one player are already in, a minute apart.
+  const t0 = Date.now() - 120_000;
+  await db.rollCallAnswer.create({
+    data: { seasonId: season.id, userId: miracle.id, matchNight: NIGHT, answeredAt: new Date(t0) },
+  });
+  await db.rollCallAnswer.create({
+    data: { seasonId: season.id, userId: ceb.id, matchNight: NIGHT, answeredAt: new Date(t0 + 60_000) },
+  });
+  const player = await browser.newContext({ timezoneId: VIEWER_ZONE });
+  try {
+    const home = await player.newPage();
+    const assertPlayerErrors = trackPageErrors(home);
+    await home.goto(
+      `/api/auth/dev?name=${PLAYER.name}&steamId=${PLAYER.steamId}&redirect=${encodeURIComponent("/#roll-call")}`,
+    );
+    const card = home.locator("#roll-call");
+    await expect(card).toContainText("First come, first served: the first 8 players to lock in go into the draft.");
+    await expect(card).toContainText("Captains: 1 of 2 in");
+    await expect(card.getByText("7 of 8 draft spots left.")).toBeVisible();
+
+    await card.getByRole("button", { name: "I'm in, lock me in" }).click();
+    await expect(card.getByText("You're #2 of 8: you're in the draft.")).toBeVisible();
+    const inDraft = card.getByRole("heading", { name: /^In the draft/ }).locator("..");
+    await expect(inDraft.getByRole("link", { name: `1. ${ceb.name}` })).toBeVisible();
+    await expect(inDraft.getByRole("link", { name: `2. ${PLAYER.name}` })).toBeVisible();
+    await expect(card.getByRole("progressbar", { name: "Draft spots taken" })).toHaveAttribute(
+      "aria-valuenow",
+      "2",
+    );
+    // Captains sit on their own row, never in the numbered line.
+    const captains = card.getByRole("heading", { name: "Captains: 1 of 2 in" }).locator("..");
+    await expect(captains.getByRole("link", { name: miracle.name })).toBeVisible();
+    await expect(captains.getByRole("link", { name: puppey.name })).toBeVisible();
+    await expect(inDraft.getByRole("link", { name: new RegExp(miracle.name) })).toHaveCount(0);
+
+    await home.setViewportSize({ width: 390, height: 844 });
+    await home.reload();
+    await expect(card.getByText("You're #2 of 8: you're in the draft.")).toBeVisible();
+    expect(
+      await home.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBe(0);
+
+    // The admin's Draft card waits for the captain who hasn't locked in.
+    const assertAdminErrors = trackPageErrors(page);
+    await page.goto(`${ADMIN_LOGIN}&redirect=${encodeURIComponent("/admin/season")}`);
+    await expect(page.getByText(`Start waits for ${puppey.name}: they tap I'm in on Home.`)).toBeVisible();
+    await expect(page.getByText(/Player pool:.*the roll call's draft line, first come, first served/)).toBeVisible();
+
+    assertPlayerErrors();
+    assertAdminErrors();
+  } finally {
+    await player.close();
+    await db.rollCallAnswer.deleteMany({ where: { seasonId: season.id } });
+    await db.teamMember.deleteMany({ where: { teamId: { in: teams.map((t) => t.id) } } });
+    await db.team.deleteMany({ where: { id: { in: teams.map((t) => t.id) } } });
+    await db.season.update({
+      where: { id: season.id },
+      data: { matchSchedule: season.matchSchedule, rollCallOpenedAt: null },
+    });
   }
 });

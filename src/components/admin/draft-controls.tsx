@@ -121,10 +121,12 @@ export function DraftControls({
   // pool (standins fill in) and a long one, silently: an overflow leaves those
   // players undrafted as free agents with no warning anywhere, which is a thing
   // to learn before pressing the button, not after.
-  const { captainCount, boughtCount, poolCount } = draftRosterCounts(
-    data.teams,
-    data.players,
-  );
+  const counts = draftRosterCounts(data.teams, data.players);
+  const { captainCount, boughtCount } = counts;
+  // While the roll call is open its draft line is the pool, and Start waits
+  // for every captain to lock in (startDraft reads it the same way).
+  const draftLine = data.draftLine;
+  const poolCount = draftLine ? draftLine.poolCount : counts.poolCount;
   // A saved layout that this many captains can't build: the preflight says
   // so in red, since Generate will refuse it after the auction.
   const storedFormat = parseFormatConfig(season.formatConfig);
@@ -167,6 +169,7 @@ export function DraftControls({
     teamSize: season.teamSize,
     poolCount,
     boughtCount,
+    captainsNotIn: draftLine?.captainsNotIn,
   });
   const rosterAlreadyBuilt = boughtCount > 0;
   const startConfirm = startDraftConfirm({
@@ -179,6 +182,7 @@ export function DraftControls({
     // DB-only, so it belongs in the base confirm: the Suspense fallback button
     // carries it too, and a click before the Discord line lands still warns.
     mmrWarning: captainMmrWarning(unverifiedMmr),
+    rollCall: draftLine ? { freeAgents: draftLine.freeAgents } : null,
   });
   const startDisabled = !setupOpen || !canStart;
   // Named last in the confirm, as in the draft room, but only as of this
@@ -506,12 +510,40 @@ export function DraftControls({
               </li>
               <li className="rounded-md border border-line/70 px-3 py-2 text-muted">
                 <b className="text-fg">Player pool:</b>{" "}
+                {draftLine ? "the roll call's draft line, first come, first served: " : null}
                 {poolCount === 0
-                  ? "no undrafted players yet, at least 1 is required"
+                  ? draftLine
+                    ? "nobody has locked in yet, at least 1 is required"
+                    : "no undrafted players yet, at least 1 is required"
                   : captainCount < 2
                     ? `${poolCount} draftable so far; the seat fit shows once there are 2 captains`
                     : seatFitSentence(seats, season.teamSize)}
+                {draftLine && draftLine.freeAgents > 0
+                  ? `. ${draftLine.freeAgents} other signup${draftLine.freeAgents === 1 ? " stays a free agent" : "s stay free agents"}`
+                  : null}
+                {draftLine ? (
+                  <>
+                    .{" "}
+                    <a href={adminHref("adm-roll-call")} className={textLink()}>
+                      See the line in Roll call
+                    </a>
+                    .
+                  </>
+                ) : null}
               </li>
+              {draftLine ? (
+                <li
+                  className={cn(
+                    "rounded-md border border-line/70 px-3 py-2 sm:col-span-2",
+                    draftLine.captainsNotIn.length > 0 ? "text-danger" : "text-muted",
+                  )}
+                >
+                  <b className="text-fg">Captains locked in:</b>{" "}
+                  {draftLine.captainsNotIn.length > 0
+                    ? `${captainCount - draftLine.captainsNotIn.length} of ${captainCount}. Start waits for ${draftLine.captainsNotIn.join(", ")}: they tap I'm in on Home.`
+                    : `all ${captainCount}.`}
+                </li>
+              ) : null}
               {captainCount >= 2 ? (
                 <li
                   className={cn(

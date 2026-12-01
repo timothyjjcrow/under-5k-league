@@ -193,6 +193,30 @@ describe("startDraftCheck", () => {
   });
 });
 
+describe("startDraftCheck with the roll call's draft line", () => {
+  it("waits for every captain to lock in, naming them", () => {
+    const check = startDraftCheck({
+      captainCount: 8,
+      teamSize: 5,
+      poolCount: 32,
+      boughtCount: 0,
+      captainsNotIn: ["Horizon", "Kouragg"],
+    });
+    expect(check.canStart).toBe(false);
+    expect(check.blocker).toMatch(/: Horizon and Kouragg haven't yet\./);
+  });
+
+  it("starts once they have, and never hides a more basic blocker", () => {
+    expect(
+      startDraftCheck({ captainCount: 8, teamSize: 5, poolCount: 32, boughtCount: 0, captainsNotIn: [] }),
+    ).toMatchObject({ canStart: true, blocker: null });
+    expect(
+      startDraftCheck({ captainCount: 8, teamSize: 5, poolCount: 0, boughtCount: 0, captainsNotIn: ["Horizon"] })
+        .blocker,
+    ).toMatch(/At least 1 undrafted/);
+  });
+});
+
 describe("seatFitSentence", () => {
   it("names the shape: exact fit, empty seats or extra free agents", () => {
     expect(seatFitSentence({ openSeats: 4, poolCount: 4 }, 5)).toBe(
@@ -236,6 +260,18 @@ describe("startDraftConfirm", () => {
         "Undo: captains lock when the auction starts. Abort draft returns every player and refund and keeps the captains, until a result is recorded.",
       ].join("\n"),
     );
+  });
+
+  it("says the pool is the roll call's draft line and counts the free agents it leaves", () => {
+    const pool = (freeAgents: number) =>
+      startDraftConfirm({ ...base, seats: { openSeats: 8, poolCount: 8 }, rollCall: { freeAgents } })
+        .split("\n")
+        .find((line) => line.startsWith("Pool"));
+    expect(pool(14)).toBe(
+      "Pool (the roll call's draft line, the first to lock in): exact fit, 8 players for 8 seats. 14 other signups stay free agents.",
+    );
+    expect(pool(1)).toContain(" 1 other signup stays a free agent.");
+    expect(pool(0)).toBe("Pool (the roll call's draft line, the first to lock in): exact fit, 8 players for 8 seats.");
   });
 
   it("always names which of the three pool shapes applies", () => {

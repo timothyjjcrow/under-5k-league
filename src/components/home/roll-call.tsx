@@ -11,7 +11,10 @@ import type { SessionUser } from "@/lib/auth";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import {
   ROLL_CALL_ANCHOR,
+  captainsInLine,
+  draftSpotsLine,
   rollCallCountLine,
+  type RollCallLineView,
   type RollCallPlayer,
   type RollCallView,
 } from "@/lib/roll-call";
@@ -23,8 +26,11 @@ import { RollCallClock, RollCallYourTime } from "./roll-call-clock";
  * The roll call on Home, during signups and the draft while an admin has it
  * open: what a player commits to (the season's match night on their own
  * clock, every week, for whichever team drafts them), one "I'm in" button,
- * and the whole list of who is in and who hasn't answered yet. Renders
- * nothing while it is closed, so it streams in with a null fallback.
+ * and the whole list of who is in and who hasn't answered yet. Until the
+ * auction starts it is also the draft line: the first players to lock in,
+ * one per seat, are the ones drafted, so the list is numbered in the order
+ * they locked in, with the captains on a row of their own. Renders nothing
+ * while it is closed, so it streams in with a null fallback.
  */
 export async function RollCallCard({
   user,
@@ -50,8 +56,15 @@ function RollCallSection({
   viewerId: string | null;
   className?: string;
 }) {
+  const line = view.line;
   const total = view.locked.length + view.waiting.length;
-  const percent = total > 0 ? Math.round((view.locked.length / total) * 100) : 0;
+  // With a draft line the bar fills toward the seats, not the signups.
+  const barMax = line ? line.seats : total;
+  const barNow = line ? Math.min(line.order.length, line.seats) : view.locked.length;
+  const barText = line
+    ? draftSpotsLine(line.order.length, line.seats)
+    : rollCallCountLine(view.locked.length, total);
+  const percent = barMax > 0 ? Math.round((barNow / barMax) * 100) : 0;
   const owes = view.viewer === "owed" || view.viewer === "renew";
   return (
     <section
@@ -84,11 +97,21 @@ function RollCallSection({
             >
               Are you in for {view.seasonName}?
             </h2>
-            <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">
-              Every player signed up for the draft locks in here, so captains
-              draft people who will show up from the first match night. It
-              takes one tap.
-            </p>
+            {line ? (
+              <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">
+                First come, first served: the first{" "}
+                <span className="font-semibold text-fg">{line.seats} players</span> to
+                lock in go into the draft. Everyone after that stays signed up
+                as a free agent, to stand in or be signed when a spot opens.
+                Captains hold their own spot, but lock in too. It takes one tap.
+              </p>
+            ) : (
+              <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-muted">
+                Every player signed up for the draft locks in here, so captains
+                draft people who will show up from the first match night. It
+                takes one tap.
+              </p>
+            )}
           </div>
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted sm:flex-col sm:items-end sm:text-right">
             <Badge tone="success">
@@ -98,9 +121,15 @@ function RollCallSection({
               />
               Open
             </Badge>
-            <span className="tabular-nums">
-              {rollCallCountLine(view.locked.length, total)}
-            </span>
+            <span className="tabular-nums">{barText}</span>
+            {line && line.captains.length > 0 ? (
+              <span className="tabular-nums">
+                {captainsInLine(
+                  line.captains.filter((c) => c.in).length,
+                  line.captains.length,
+                )}
+              </span>
+            ) : null}
           </div>
         </header>
 
@@ -114,11 +143,11 @@ function RollCallSection({
 
           <div
             role="progressbar"
-            aria-label="Players in"
+            aria-label={line ? "Draft spots taken" : "Players in"}
             aria-valuemin={0}
-            aria-valuemax={total}
-            aria-valuenow={view.locked.length}
-            aria-valuetext={rollCallCountLine(view.locked.length, total)}
+            aria-valuemax={barMax}
+            aria-valuenow={barNow}
+            aria-valuetext={barText}
             className="h-2 overflow-hidden rounded-full bg-surface-2"
           >
             <div
@@ -127,19 +156,25 @@ function RollCallSection({
             />
           </div>
 
-          <PlayerList
-            title="Locked in"
-            players={view.locked}
-            viewerId={viewerId}
-            done
-            empty="Nobody yet. Be the first."
-          />
-          <PlayerList
-            title="Not yet"
-            players={view.waiting}
-            viewerId={viewerId}
-            empty="Everyone signed up is in."
-          />
+          {line ? (
+            <DraftLineLists line={line} waiting={view.waiting} viewerId={viewerId} />
+          ) : (
+            <>
+              <PlayerList
+                title="Locked in"
+                players={view.locked}
+                viewerId={viewerId}
+                done
+                empty="Nobody yet. Be the first."
+              />
+              <PlayerList
+                title="Not yet"
+                players={view.waiting}
+                viewerId={viewerId}
+                empty="Everyone signed up is in."
+              />
+            </>
+          )}
         </div>
       </div>
     </section>
@@ -236,6 +271,7 @@ function Answer({ view }: { view: RollCallView }) {
             </span>
             You&apos;re locked in
           </p>
+          {view.line ? <LinePlace line={view.line} /> : null}
           {view.answeredAtMs ? (
             <p className="text-xs text-muted">
               Since{" "}
@@ -248,7 +284,16 @@ function Answer({ view }: { view: RollCallView }) {
             </p>
           ) : null}
           <ActionForm action={takeBackRollCallAction}>
-            <SubmitButton variant="ghost" size="sm" className="-ml-3">
+            <SubmitButton
+              variant="ghost"
+              size="sm"
+              className="-ml-3"
+              confirm={
+                view.line && !view.line.viewerIsCaptain
+                  ? "Take it back? You give up your place in line: lock in again and you go to the back."
+                  : undefined
+              }
+            >
               Take it back
             </SubmitButton>
           </ActionForm>
@@ -269,6 +314,13 @@ function Answer({ view }: { view: RollCallView }) {
               <span aria-hidden>✋</span> I&apos;m in, lock me in
             </SubmitButton>
           </ActionForm>
+          {view.line && !view.line.viewerIsCaptain ? (
+            <p className="text-sm text-fg">
+              {view.line.order.length < view.line.seats
+                ? `${view.line.seats - view.line.order.length} of ${view.line.seats} draft spots left.`
+                : `All ${view.line.seats} draft spots are taken: lock in now and you're next in line if one opens.`}
+            </p>
+          ) : null}
           <p className="text-xs leading-relaxed text-muted">
             Can&apos;t commit to that? Withdraw your signup on{" "}
             <Link href="/me" className={textLink()}>
@@ -281,18 +333,101 @@ function Answer({ view }: { view: RollCallView }) {
   }
 }
 
+/** Where a locked-in viewer stands in the draft line. */
+function LinePlace({ line }: { line: RollCallLineView }) {
+  if (line.viewerIsCaptain) {
+    return <p className="text-sm text-fg">Your spot is yours, captain.</p>;
+  }
+  if (line.viewerPlace == null) return null;
+  return line.viewerPlace <= line.seats ? (
+    <p className="text-sm text-fg">
+      You&apos;re <span className="font-semibold">#{line.viewerPlace}</span> of{" "}
+      {line.seats}: you&apos;re in the draft.
+    </p>
+  ) : (
+    <p className="text-sm text-fg">
+      You&apos;re <span className="font-semibold">#{line.viewerPlace}</span> in line,
+      past the {line.seats} draft spots: you&apos;re a free agent unless a spot
+      opens before the draft.
+    </p>
+  );
+}
+
+/**
+ * The draft line's lists: who is in the draft, numbered in the order they
+ * locked in; who locked in after the last spot; the captains; and the
+ * signed-up players still to answer.
+ */
+function DraftLineLists({
+  line,
+  waiting,
+  viewerId,
+}: {
+  line: RollCallLineView;
+  waiting: RollCallPlayer[];
+  viewerId: string | null;
+}) {
+  const inDraft = line.order.slice(0, line.seats);
+  const past = line.order.slice(line.seats);
+  const captainIds = new Set(line.captains.map((c) => c.player.id));
+  return (
+    <>
+      <PlayerList
+        title="In the draft"
+        players={inDraft}
+        viewerId={viewerId}
+        done
+        numberFrom={1}
+        empty="Nobody yet. Be the first."
+      />
+      {past.length > 0 ? (
+        <PlayerList
+          title={`Past the ${line.seats} spots · free agents`}
+          players={past}
+          viewerId={viewerId}
+          numberFrom={line.seats + 1}
+          empty=""
+        />
+      ) : null}
+      {line.captains.length > 0 ? (
+        <div className="min-w-0">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            {captainsInLine(line.captains.filter((c) => c.in).length, line.captains.length)}
+          </h3>
+          <ul className="flex flex-wrap gap-2">
+            {line.captains.map(({ player, in: captainIn }) => (
+              <li key={player.id} className="min-w-0 max-w-full">
+                <PlayerChip player={player} viewerId={viewerId} done={captainIn} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <PlayerList
+        title="Not yet"
+        players={waiting.filter((p) => !captainIds.has(p.id))}
+        viewerId={viewerId}
+        empty="Everyone signed up is in."
+      />
+    </>
+  );
+}
+
 /** One side of the list: chips by name, the viewer's own ringed. */
 function PlayerList({
   title,
   players,
   viewerId,
   done = false,
+  numberFrom,
   empty,
 }: {
   title: string;
   players: RollCallPlayer[];
   viewerId: string | null;
   done?: boolean;
+  /** Number the chips from here, in the order given (the draft line). */
+  numberFrom?: number;
   empty: string;
 }) {
   return (
@@ -312,30 +447,57 @@ function PlayerList({
         <p className="text-sm text-muted">{empty}</p>
       ) : (
         <ul className="flex flex-wrap gap-2">
-          {players.map((player) => (
+          {players.map((player, index) => (
             <li key={player.id} className="min-w-0 max-w-full">
-              <PlayerLink
-                userId={player.id}
-                className={cn(
-                  "flex min-w-6 max-w-full items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 hover:no-underline",
-                  done
-                    ? "border-success/30 bg-success/10 text-fg hover:border-success/60"
-                    : "border-line bg-surface-2/40 text-muted hover:border-muted/60",
-                  player.id === viewerId && "ring-2 ring-accent/70",
-                )}
-              >
-                <Avatar name={player.name} src={player.avatar} size={22} />
-                <span className="min-w-0 truncate text-sm">{player.name}</span>
-                {done ? (
-                  <span aria-hidden className="shrink-0 text-xs text-success">
-                    ✓
-                  </span>
-                ) : null}
-              </PlayerLink>
+              <PlayerChip
+                player={player}
+                viewerId={viewerId}
+                done={done}
+                place={numberFrom != null ? numberFrom + index : undefined}
+              />
             </li>
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+/** One player's chip: avatar, name, a tick when in, and a place in line. */
+function PlayerChip({
+  player,
+  viewerId,
+  done,
+  place,
+}: {
+  player: RollCallPlayer;
+  viewerId: string | null;
+  done: boolean;
+  place?: number;
+}) {
+  return (
+    <PlayerLink
+      userId={player.id}
+      className={cn(
+        "flex min-w-6 max-w-full items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 hover:no-underline",
+        done
+          ? "border-success/30 bg-success/10 text-fg hover:border-success/60"
+          : "border-line bg-surface-2/40 text-muted hover:border-muted/60",
+        player.id === viewerId && "ring-2 ring-accent/70",
+      )}
+    >
+      <Avatar name={player.name} src={player.avatar} size={22} />
+      {place != null ? (
+        <span className="shrink-0 text-xs font-semibold tabular-nums text-muted">
+          {place}.
+        </span>
+      ) : null}
+      <span className="min-w-0 truncate text-sm">{player.name}</span>
+      {done ? (
+        <span aria-hidden className="shrink-0 text-xs text-success">
+          ✓
+        </span>
+      ) : null}
+    </PlayerLink>
   );
 }

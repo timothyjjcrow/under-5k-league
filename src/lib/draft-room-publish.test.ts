@@ -34,9 +34,12 @@ function fn(src: string, name: string): string {
 }
 
 const PUBLISH = "publishDraftRoomChange(";
-/** The tables loadDraftRoomRows reads (users aside: display only). */
+/**
+ * The tables loadDraftRoomRows reads (users aside: display only). Roll call
+ * answers too: before the auction the room's pool is the draft line.
+ */
 const ROOM_TABLE_WRITE =
-  /\.(draft|draftLot|draftRun|bid|team|teamMember|registration)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/;
+  /\.(draft|draftLot|draftRun|bid|team|teamMember|registration|rollCallAnswer)\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/;
 /** The engine publishes its own commits (pinned below). */
 const ENGINE = new Set(["src/lib/draft-service.ts", "src/lib/draft-history.ts"]);
 /** Writers of those tables whose writes the room doesn't show, and why. */
@@ -203,6 +206,10 @@ describe("rule P (draft): the action sites, in order", () => {
     ["src/app/actions/admin-season.ts", "setDraftSettings", ["await prisma.$transaction(", PUBLISH, "refresh()"]],
     ["src/app/actions/admin-season.ts", "archiveIncompleteSeasonAction", ["await prisma.$transaction(", PUBLISH, "refresh()"]],
     ["src/app/actions/admin-season.ts", "reactivateSeasonAction", ["await reactivateSeason(", PUBLISH, "refresh()"]],
+    ["src/app/actions/admin-season.ts", "openRollCall", ["updateRenderedSeason(", PUBLISH, "refresh()"]],
+    ["src/app/actions/admin-season.ts", "closeRollCall", ["updateRenderedSeason(", PUBLISH, "refresh()"]],
+    ["src/lib/roll-call-service.ts", "answerRollCall", ["await write();", PUBLISH, "return {"]],
+    ["src/lib/roll-call-service.ts", "takeBackRollCall", ["rollCallAnswer.deleteMany(", PUBLISH, "return {"]],
     ["src/app/actions/admin-roster.ts", "withdrawSignup", ["await prisma.$transaction(", PUBLISH, "refresh()"]],
     ["src/app/actions/registration.ts", "saveRegistration", ["createdNew = await prisma.$transaction(", PUBLISH, "sendDiscordMessage("]],
     ["src/app/actions/registration.ts", "leaveLeague", ["await prisma.$transaction(", PUBLISH, "refresh()"]],

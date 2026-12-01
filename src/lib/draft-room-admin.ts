@@ -15,6 +15,8 @@ import {
   startDraftConfirm,
 } from "./draft-setup";
 import { prisma } from "./prisma";
+import { draftLinePreflight } from "./roll-call";
+import { readDraftLine } from "./roll-call-service";
 import {
   recoverablePostseasonBracket,
   seasonPhasePolicy,
@@ -49,8 +51,10 @@ export async function loadStartDraftPreflight(season: {
   draftAt: Date | null;
   budgetMmrWeight: number;
   draftRevision: number;
+  matchSchedule: string | null;
+  rollCallOpenedAt: Date | null;
 }): Promise<StartDraftPreflight | null> {
-  const [draft, teams, players] = await Promise.all([
+  const [draft, teams, players, line] = await Promise.all([
     prisma.draft.findUnique({
       where: { seasonId: season.id },
       select: { status: true },
@@ -80,17 +84,28 @@ export async function loadStartDraftPreflight(season: {
         draftConfirmedAt: true,
       },
     }),
+    readDraftLine(prisma, season),
   ]);
   if (!draftSetupOpen(season.status, draft?.status)) return null;
-  const { captainCount, boughtCount, poolCount } = draftRosterCounts(
-    teams,
-    players,
-  );
+  const counts = draftRosterCounts(teams, players);
+  const { captainCount, boughtCount } = counts;
+  // While the roll call is open its draft line is the pool (startDraft reads
+  // it the same way), and Start waits for every captain to lock in.
+  const fromLine = line
+    ? draftLinePreflight(
+        line,
+        (id) => teams.find((t) => t.captainId === id)?.captain.name ?? "a captain",
+        players.map((p) => p.userId),
+        new Set(teams.flatMap((t) => t.members.map((m) => m.userId))),
+      )
+    : null;
+  const poolCount = fromLine ? fromLine.poolCount : counts.poolCount;
   const { seats, canStart, blocker } = startDraftCheck({
     captainCount,
     teamSize: season.teamSize,
     poolCount,
     boughtCount,
+    captainsNotIn: fromLine?.captainsNotIn,
   });
   const confirm = startDraftConfirm({
     captainCount,
@@ -102,6 +117,7 @@ export async function loadStartDraftPreflight(season: {
     mmrWarning: captainMmrWarning(
       unverifiedCaptainMmrsFor(season, { draft, players, teams }),
     ),
+    rollCall: fromLine ? { freeAgents: fromLine.freeAgents } : null,
   });
   return { confirm, canStart, blocker };
 }

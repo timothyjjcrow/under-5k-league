@@ -544,6 +544,8 @@ function draftSection(s: CarriedSeasonSettings): RuleSection {
   const clocks = draftClocks(s);
   const rules = [
     `Captains are on their own teams and buy their other ${plural(s.teamSize - 1, "player")} in a live auction. Only player signups are in it, not standins.`,
+    // readDraftLine and startDraft (Tim, 2026-12-01: first come, first served).
+    "When the season holds a roll call, the auction takes the players who locked in first, one for each open seat, and everyone else stays signed up as a free agent. Captains don't take a seat, but the draft doesn't start until every captain has locked in.",
     `Each captain has ${money(s.draftBudget)} to spend.`,
   ];
   if (s.budgetMmrWeight > 0) {

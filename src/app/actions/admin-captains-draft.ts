@@ -41,6 +41,8 @@ import {
   draftSetupOpen,
 } from "@/lib/draft-setup";
 import { rankMedalName } from "@/lib/rank";
+import { captainsNotInMessage } from "@/lib/roll-call";
+import { readDraftLine } from "@/lib/roll-call-service";
 import {
   abortDraft,
   pauseDraft,
@@ -1165,6 +1167,8 @@ export async function startDraft(
     poolCount: number;
     openSeats: number;
     shortfall: number;
+    freeAgents: number;
+    fromRollCall: boolean;
   };
   try {
     started = await prisma.$transaction(
@@ -1265,9 +1269,28 @@ export async function startDraft(
         const draftedIds = new Set(
           existingMembers.map((member) => member.userId),
         );
-        const poolCount = regs.filter(
-          (reg) => !draftedIds.has(reg.userId),
-        ).length;
+        // While the roll call is open its draft line is the pool: the first
+        // players to lock in, one per seat (readDraftLine), and every captain
+        // must have locked in too (Tim, 2026-12-01). Read here, inside the
+        // Serializable start, and frozen into the run below, so an answer
+        // that lands after this read is simply after the freeze.
+        const line = await readDraftLine(tx, currentSeason);
+        if (line && line.captainsOut.length > 0) {
+          const missing = await tx.user.findMany({
+            where: { id: { in: line.captainsOut } },
+            select: { id: true, name: true },
+          });
+          const names = line.captainsOut.map(
+            (id) => missing.find((user) => user.id === id)?.name ?? "a captain",
+          );
+          throw new DraftStartPreflightError(captainsNotInMessage(names));
+        }
+        const draftable = line
+          ? line.inDraft.filter((userId) => !draftedIds.has(userId))
+          : null;
+        const poolCount = draftable
+          ? draftable.length
+          : regs.filter((reg) => !draftedIds.has(reg.userId)).length;
         const seats = draftSeatPlan(
           teams.length,
           currentSeason.teamSize,
@@ -1371,7 +1394,7 @@ export async function startDraft(
           seasonId: currentSeason.id, actor, rules: {
             teamSize: currentSeason.teamSize, draftBudget: currentSeason.draftBudget,
             budgetMmrWeight: currentSeason.budgetMmrWeight,
-          }, clocks, teams, registrations: regs, budgets,
+          }, clocks, teams, registrations: regs, budgets, draftable,
         });
 
         return {
@@ -1380,6 +1403,14 @@ export async function startDraft(
           poolCount,
           openSeats: seats.openSeats,
           shortfall: seats.shortfall,
+          // Signups the line left out: they stay signed up as free agents.
+          freeAgents: draftable
+            ? regs.filter(
+                (reg) =>
+                  !draftedIds.has(reg.userId) && !draftable.includes(reg.userId),
+              ).length
+            : 0,
+          fromRollCall: draftable != null,
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -1453,7 +1484,7 @@ export async function startDraft(
   );
   await logAdminAction({
     action: "startDraft",
-    summary: `Started the live auction with ${started.budgets.size} teams and ${started.poolCount} draftable players`,
+    summary: `Started the live auction with ${started.budgets.size} teams and ${started.poolCount} draftable players${started.fromRollCall ? " (the roll call's draft line)" : ""}`,
     seasonId: season.id,
   });
   refresh();
@@ -1462,11 +1493,14 @@ export async function startDraft(
     Math.max(...budgetVals) !== Math.min(...budgetVals)
       ? ` · MMR-weighted budgets $${Math.min(...budgetVals)}–$${Math.max(...budgetVals)}`
       : "";
+  const lineNote = started.fromRollCall
+    ? ` · pool: the ${started.poolCount} who locked in first on the roll call${started.freeAgents > 0 ? `; ${started.freeAgents} other signup${started.freeAgents === 1 ? " is a free agent" : "s are free agents"}` : ""}`
+    : "";
   return {
     message:
       started.shortfall > 0
-        ? `Draft started — heads up: ${started.poolCount} players for ${started.openSeats} seats, so ${started.shortfall} seat(s) will go unfilled${budgetNote}`
-        : `Draft started — the auction is live${budgetNote}`,
+        ? `Draft started — heads up: ${started.poolCount} players for ${started.openSeats} seats, so ${started.shortfall} seat(s) will go unfilled${lineNote}${budgetNote}`
+        : `Draft started — the auction is live${lineNote}${budgetNote}`,
   };
 }
 
