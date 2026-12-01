@@ -68,6 +68,12 @@ in `src/app/matches/[id]/`.
   changes who signed up or who holds a seat needs no role code, only a
   `refresh()` after its commit. Bookings don't touch it: a booked standin is
   still a standin.
+- **Every captain move keeps the Discord Captain role right the same way**
+  (2026-12-01; [discord](discord.md#the-captain-role)): `holdsCaptainRole`
+  (`captain-role.ts`) gives it to the captain of every team of the active
+  season that hasn't withdrawn, so `addCaptain`, `removeCaptain`,
+  `changeCaptain`, `transferCaptaincy`, `withdrawTeam` and `reinstateTeam`
+  move it through their `refresh()`, and the season's end takes it off.
 
 ## Permanent roster moves
 

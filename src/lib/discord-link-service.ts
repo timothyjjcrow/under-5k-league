@@ -20,7 +20,7 @@ import {
   type GuildJoin,
 } from "./discord-roles";
 import { discordMutationsAllowed } from "./discord-mutation-policy";
-import { refreshStandinRole } from "./standin-role-service";
+import { refreshLeagueRoles } from "./discord-league-roles";
 import { isUniqueViolation } from "./prisma-errors";
 
 type Db = Pick<PrismaClient, "user">;
@@ -135,12 +135,13 @@ export type CallbackDeps = {
    */
   stripPingRole: (discordId: string) => Promise<void>;
   /**
-   * Bring the Standin role in line after the link commits: a standin who
-   * just linked gets it at once (`retryNow`, even if an earlier try found
-   * the account outside the server), and an account this link replaced
-   * loses it. Best-effort and after the response (standin-role-service.ts).
+   * Bring the Standin and Captain roles in line after the link commits: a
+   * standin or captain who just linked gets theirs at once (`retryNow`, even
+   * if an earlier try found the account outside the server), and an account
+   * this link replaced loses it. Best-effort and after the response
+   * (discord-league-roles.ts).
    */
-  syncStandinRole?: (discordId: string) => Promise<void>;
+  syncLeagueRoles?: (discordId: string) => Promise<void>;
 };
 
 const DEFAULT_DEPS: CallbackDeps = {
@@ -158,8 +159,8 @@ const DEFAULT_DEPS: CallbackDeps = {
     if (!cfg) return; // no ping role configured — nothing to strip
     await setPingRole(discordId, false, cfg);
   },
-  syncStandinRole: (discordId) =>
-    refreshStandinRole({ retryNow: [discordId] }),
+  syncLeagueRoles: (discordId) =>
+    refreshLeagueRoles({ retryNow: [discordId] }),
 };
 
 /**
@@ -254,9 +255,10 @@ export async function handleDiscordCallback(
   } else if (join === "joined-pending") {
     primeMembershipMemo(profile.discordId, "pending");
   }
-  // After the join, so a standin who just joined the server can be given it.
+  // After the join, so a standin or captain who just joined the server can
+  // be given their role.
   try {
-    await deps.syncStandinRole?.(profile.discordId);
+    await deps.syncLeagueRoles?.(profile.discordId);
   } catch {
     /* best-effort by contract */
   }

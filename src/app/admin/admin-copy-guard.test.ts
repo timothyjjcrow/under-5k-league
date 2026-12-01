@@ -181,6 +181,8 @@ const REFERENCED_CONTROLS: Array<{ quoted: string; rendered: string }> = [
   // admin to the sync button (its JSX text line, which the toast's string
   // literal can't satisfy).
   { quoted: "Sync Standin role now", rendered: "Sync Standin role now\n" },
+  // saveCaptainRole's toast and the Captain role card's note, the same way.
+  { quoted: "Sync Captain role now", rendered: "Sync Captain role now\n" },
 ];
 
 describe("admin copy names only controls that exist", () => {

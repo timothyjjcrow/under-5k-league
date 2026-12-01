@@ -2,7 +2,7 @@
 
 // Admin actions for the Discord integration: the league, inhouse board,
 // inhouse alert and status card webhooks, the inhouse ping role, the Standin
-// role and its sync, test posts,
+// and Captain roles and their syncs, test posts,
 // the pinned inhouse queue board, the league status card, and discarding
 // waiting league posts.
 
@@ -15,6 +15,8 @@ import {
   getInhouseAlertWebhookUrl,
   getLeagueStatusWebhookUrl,
   sendInhouseDiscordMessage,
+  getCaptainRoleId,
+  getStandinRoleId,
 } from "@/lib/discord";
 import {
   discardWaitingLeagueAnnouncements,
@@ -35,6 +37,8 @@ import type { ActionResult } from "@/lib/action-result";
 import { normalizeDiscordWebhookUrl } from "@/lib/discord-webhook.mjs";
 import { reconcileStandinRole } from "@/lib/standin-role-service";
 import { standinRoleSyncMessage } from "@/lib/standin-role";
+import { reconcileCaptainRole } from "@/lib/captain-role-service";
+import { CAPTAIN_ROLE_OFF, captainRoleSyncMessage } from "@/lib/captain-role";
 import { adminOrError, refresh } from "./admin-shared";
 
 /** Save the Discord webhook used for league announcements. */
@@ -364,6 +368,9 @@ export async function saveStandinRole(
         "That doesn't look like a role id. In Discord: Server Settings → Roles → right-click the role → Copy Role ID (needs Developer Mode).",
     };
   }
+  if (id && id === (await getCaptainRoleId())) {
+    return { error: SAME_ROLE_ERROR };
+  }
   await setSetting(SETTING_KEYS.STANDIN_ROLE_ID, id);
   await logAdminAction({
     action: "saveStandinRole",
@@ -399,6 +406,73 @@ export async function syncStandinRoleNow(
   });
   refresh();
   const message = standinRoleSyncMessage(counts);
+  return counts.forbidden ? { error: message } : { message };
+}
+
+/** Standin and Captain on one role would fight: each pass takes the other's
+ *  holders off it. */
+const SAME_ROLE_ERROR =
+  "That's the role the site keeps for the other list (Standin or Captain). Pick a separate role for each.";
+
+/**
+ * Save the Discord role the bot keeps on the active season's captains
+ * ("Captain", 2026-12-01; who holds it is holdsCaptainRole in
+ * captain-role.ts). Blank turns it off (stored as "off", since nothing saved
+ * means the league's default role): the site then leaves the role alone.
+ * Saving gives it to the captains after the response, through the refresh.
+ */
+export async function saveCaptainRole(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  // A raw snowflake or a pasted <@&id> mention, as for the other roles.
+  const id = str(formData, "captainRoleId").trim().replace(/^<@&(\d+)>$/, "$1");
+  if (id && !/^\d{15,25}$/.test(id)) {
+    return {
+      error:
+        "That doesn't look like a role id. In Discord: Server Settings → Roles → right-click the role → Copy Role ID (needs Developer Mode).",
+    };
+  }
+  if (id && id === (await getStandinRoleId())) {
+    return { error: SAME_ROLE_ERROR };
+  }
+  await setSetting(SETTING_KEYS.CAPTAIN_ROLE_ID, id || CAPTAIN_ROLE_OFF);
+  await logAdminAction({
+    action: "saveCaptainRole",
+    summary: id
+      ? `Set the Captain Discord role to ${id}`
+      : "Turned off the Captain Discord role",
+  });
+  refresh();
+  return {
+    message: id
+      ? "Captain role saved: the site gives it to the season's captains in the next few seconds, and keeps it right as captains are added, removed or changed. Press \u201cSync Captain role now\u201d to check everyone in the server against the list."
+      : "Captain role off: the site leaves that role alone now.",
+  };
+}
+
+/**
+ * Read every member the Captain role rule is about (every captain the league
+ * has had, and the ledger), live, and fix whoever differs
+ * (captain-role-service.ts reconcileCaptainRole). The toast gives the counts.
+ */
+export async function syncCaptainRoleNow(
+  _prev: ActionResult,
+  _formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const result = await reconcileCaptainRole();
+  if (!result.ok) return { error: result.error };
+  const { counts } = result;
+  await logAdminAction({
+    action: "syncCaptainRoleNow",
+    summary: `Synced the Captain Discord role: ${counts.holders} should hold it, gave ${counts.given}, took off ${counts.taken}, ${counts.notInServer} not in the server, ${counts.failed} unanswered`,
+  });
+  refresh();
+  const message = captainRoleSyncMessage(counts);
   return counts.forbidden ? { error: message } : { message };
 }
 

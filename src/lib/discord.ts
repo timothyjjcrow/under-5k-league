@@ -33,6 +33,8 @@ import { INHOUSE_QUEUE_INVITE_PATH } from "./inhouse-queue-invite";
 import { standinApprovalReason, standinMmrLabel } from "./standin";
 import { standinHubPath, standinOfferPath } from "./standin-offer";
 import { freeAgentOverRuleNote, type FreeAgentBaseline } from "./free-agent-rule";
+import { LEAGUE_CONFIG } from "./league-config";
+import { resolveCaptainRoleId } from "./captain-role";
 
 export { materializeAllowedMentions } from "./discord-payload";
 export type { MentionAllowlist } from "./discord-payload";
@@ -2329,6 +2331,18 @@ export async function getInhouseBanRoleId(): Promise<string | null> {
  */
 export async function getStandinRoleId(): Promise<string | null> {
   return (await getSetting(SETTING_KEYS.STANDIN_ROLE_ID)) || null;
+}
+
+/**
+ * The role the bot keeps on the active season's captains ("Captain",
+ * captain-role.ts), or null: the site then leaves it alone. A saved id wins,
+ * a saved blank turns it off, and nothing saved is the league's own role.
+ */
+export async function getCaptainRoleId(): Promise<string | null> {
+  return resolveCaptainRoleId(
+    await getSetting(SETTING_KEYS.CAPTAIN_ROLE_ID),
+    LEAGUE_CONFIG.region,
+  );
 }
 
 /**

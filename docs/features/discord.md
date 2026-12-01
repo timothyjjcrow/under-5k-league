@@ -2,13 +2,15 @@
 
 League announcements (webhook plus a durable outbox), inhouse alerts, the
 pinned inhouse queue board and the league status card, the small bot behind
-the ping role, the Standin role and membership checks, and Discord account
-linking. Main files:
+the ping role, the Standin and Captain roles and membership checks, and
+Discord account linking. Main files:
 `src/lib/discord.ts` (formatters, transport), `league-announcement-outbox.ts` +
 `league-delivery.ts`, `discord-payload.ts`, `discord-escape.ts`,
 `discord-mentions.ts`, `inhouse-board.ts` + `inhouse-board-service.ts`,
 `league-status.ts` + `league-status-snapshot.ts` + `league-status-service.ts`,
-`discord-roles.ts` (bot), `standin-role.ts` + `standin-role-service.ts`,
+`discord-roles.ts` (bot), the kept roles (`league-role.ts` +
+`league-role-service.ts`, `standin-role.ts` + `standin-role-service.ts`,
+`captain-role.ts` + `captain-role-service.ts`, `discord-league-roles.ts`),
 `discord-reach.ts`, `discord-oauth.ts` + `discord-link-service.ts`. Admin
 actions: `src/app/actions/admin-discord.ts`.
 
@@ -25,7 +27,7 @@ actions: `src/app/actions/admin-discord.ts`.
 - **Two admin cards, split by audience.** Discord notifications (Discord &
   news tab, `discord-controls.tsx`) holds the league webhook (its status
   first, the form folded once it works), the #schedule status card, the
-  Standin role and the bot checklist, which every "couldn't check" line
+  Standin and Captain roles and the bot checklist, which every "couldn't check" line
   points at. Inhouse Discord (Inhouse tab, `inhouse-discord-controls.tsx`)
   holds the inhouse channel and alerts webhooks, the ping role and the live
   queue board. They were one card until 2026-11-24.
@@ -52,10 +54,13 @@ actions: `src/app/actions/admin-discord.ts`.
 - **Read Discord state live; never mirror it into a column** (it drifts the
   moment someone changes it in Discord). Memo hot reads instead. Don't mirror
   rosters into per-team roles: mentioning who owes an answer does the same
-  targeting with no reconcile debt. The one role the site keeps in step with
-  the league is Standin (Tim's call, 2026-11-17;
-  [below](#the-standin-role)): its ledger records the site's own writes so
-  a quiet pass asks Discord nothing, and the admin's Sync reads live.
+  targeting with no reconcile debt. Two roles the site keeps in step with
+  the league: Standin (Tim's call, 2026-11-17;
+  [below](#the-standin-role)) and Captain (2026-12-01;
+  [below](#the-captain-role)), one engine for both. Each one's ledger
+  records the site's own writes so a quiet pass asks Discord nothing, and
+  the admin's Sync reads live. A new kept role is a rule plus a spec on that
+  engine, never a copy of it, and needs its own DECISIONS row.
 - **Return the announcement; let the action send it after commit.** Services
   return `announcement` + `mentions` (or `notifyUserId`). Sends return a boolean
   and never throw, so a webhook failure can't touch the write.
@@ -296,7 +301,7 @@ actions: `src/app/actions/admin-discord.ts`.
 
 - **Keep the bot tiny.** `discord-roles.ts` is the only bot-token user: REST
   only, no gateway, process or slash commands. Besides the ping role, the
-  inhouse ban role and the Standin role (below) it creates,
+  inhouse ban role and the Standin and Captain roles (below) it creates,
   edits and deletes the inhouse night's server event (`createGuildEvent`,
   `updateGuildEvent`, `deleteGuildEvent`; `forbidden` means the bot lacks
   Create Events, `gone` that someone deleted the event) and reads who marked
@@ -361,10 +366,13 @@ actions: `src/app/actions/admin-discord.ts`.
 Tim's call (2026-11-17, [DECISIONS](../DECISIONS.md#product-decisions)): each
 league Discord marks who a captain can call on to cover a seat, and the site
 keeps that role right by itself. It was first given by hand that day (a
-one-off bot script: 39 US members, 5 Europe). Rule and bookkeeping:
-`standin-role.ts` (pure, `standin-role.test.ts`); reads and passes:
-`standin-role-service.ts` (`standin-role.itest.ts`); call sites pinned by
-`standin-role-hooks.test.ts`.
+one-off bot script: 39 US members, 5 Europe). Rule: `standin-role.ts`
+(pure, `standin-role.test.ts`); the role's spec and reads:
+`standin-role-service.ts` (`standin-role.itest.ts`). The ledger, the passes
+and the admin Sync are the engine it shares with the Captain role:
+`league-role.ts` (pure, `league-role.test.ts`) and `league-role-service.ts`.
+Every hook calls both roles through `discord-league-roles.ts`; call sites
+are pinned by `league-role-hooks.test.ts`.
 
 - **Who holds it is one rule, `holdsStandinRole`:** in the active season,
   not COMPLETE, an ACTIVE signup with no roster seat (a `TeamMember` row or a
@@ -381,14 +389,15 @@ one-off bot script: 39 US members, 5 Europe). Rule and bookkeeping:
   site leaves the role alone). `getStandinRoleConfig` needs it, the bot token
   and guild, and Discord writes allowed here, like the ban role. In each
   server the bot's role must sit above Standin.
-- **Automatic passes write only the difference.** `syncStandinRole` compares
+- **Automatic passes write only the difference.** `syncStandinRole`
+  (`syncLeagueRole` with the Standin spec) compares
   the rule's answer with the `standinRoleState` ledger (who the site last
   made sure holds it, and who wasn't in the server, with when) and writes
   only what differs: with nothing to change a pass is six small reads (the
   role id, the season, its signups, rosters and teams, the ledger) and no
   Discord request. A
   holder whose give answered `not-a-member` waits
-  `STANDIN_ROLE_AWAY_RETRY_MS` (6h) before a pass tries again, except for
+  `LEAGUE_ROLE_AWAY_RETRY_MS` (6h) before a pass tries again, except for
   the Discord link callback's `retryNow`. A
   failed or forbidden write leaves the ledger alone, so the next pass
   retries; a `forbidden` stops the pass (it applies to every write). The
@@ -396,30 +405,33 @@ one-off bot script: 39 US members, 5 Europe). Rule and bookkeeping:
   `standinRoleAt` floor keeps that rare) at worst repeat an idempotent
   write. A new role id starts an empty ledger and leaves the old role where
   it is.
-- **Who runs a pass** (`refreshStandinRole`, after the response, a second
-  look if it lost the floor): admin-shared `refresh()` and `refreshGames()`
+- **Who runs a pass** (`refreshLeagueRoles`, a `refreshStandinRole` and a
+  `refreshCaptainRole` after the response, each with a second look if it
+  lost its floor): admin-shared `refresh()` and `refreshGames()`
   (every admin action: signings, releases, promotions, removals, captain
   changes, phase moves, a recorded final), `registration.ts`'s `refresh()`
   (signups, withdrawals, the Discord unlink), the OAuth callback after the
-  join (`syncStandinRole` dep, the new account with `retryNow`; a replaced
+  join (`syncLeagueRoles` dep, the new account with `retryNow`; a replaced
   account falls out of the rule and loses it), `announceDraftComplete` (the
   auction's last sale, from whichever request closed it), and the worker
-  (`syncStandinRoleFromWorker`: after a pass that imported a game, sold a lot
-  or built a playoff round, else every `STANDIN_ROLE_IDLE_CHECK_SECONDS`).
-  No automation-gate wake of its own, like the status card. At most
-  `STANDIN_ROLE_MAX_WRITES` (60) writes and `STANDIN_ROLE_PASS_MS` per pass;
-  the rest wait for the next.
+  (`syncLeagueRolesFromWorker`, each role in turn, one's failure never
+  skipping the next: after a pass that imported a game, sold a lot or built
+  a playoff round, else every `LEAGUE_ROLE_IDLE_CHECK_SECONDS`, on each
+  role's own `…RoleCheckAt` throttle). No automation-gate wake of its own,
+  like the status card. At most `LEAGUE_ROLE_MAX_WRITES` (60) writes and
+  `LEAGUE_ROLE_PASS_MS` per pass; the rest wait for the next.
 - **"Sync Standin role now" reads every member live** (`reconcileStandinRole`,
   admin `syncStandinRoleNow`): this season's linked signups of any status,
   plus everyone the ledger lists (a past season's standins, an unlinked
   account), four at a time through `fetchGuildMember` within
-  `STANDIN_ROLE_SYNC_MS`. Each gets `standinRoleLiveStep`: give, take, keep
+  `LEAGUE_ROLE_SYNC_MS`. Each gets `leagueRoleLiveStep`: give, take, keep
   or absent (not in the server); an unknown read writes anyway (both writes
   are idempotent and the write's answer is the truth). It rewrites the
   ledger from what it saw and its toast counts who should hold it (standins
   and free agents), what it gave and took, who isn't in the server, who has
   no linked Discord, and what Discord didn't answer
-  (`standinRoleSyncMessage`); a hierarchy refusal is an error toast naming
+  (`standinRoleSyncMessage` over the shared `leagueRoleSyncMessage`); a
+  hierarchy refusal is an error toast naming
   the fix. This is how a role changed by hand in Discord comes back in line:
   automatic passes trust the ledger.
 - **The card reads only the database** (`getStandinRoleStatus`): who should
@@ -427,8 +439,56 @@ one-off bot script: 39 US members, 5 Europe). Rule and bookkeeping:
   how many the site last gave it to. Sync is disabled where writes are off
   or the bot isn't configured.
 - **Not built:** a periodic live sweep (a hand edit in Discord waits for the
-  admin's Sync), removing the old role when the id changes, and a role for
-  captains or per-team roles (see the mirror rule above).
+  admin's Sync), removing the old role when the id changes, and per-team
+  roles (see the mirror rule above). Captains got their own role on
+  2026-12-01 ([below](#the-captain-role)).
+
+## The Captain role
+
+Each league Discord's private #captains channel is open to Captain and
+League Admin, so the Captain role is how a captain gets the channel. Europe's
+8 Season 1 captains were given it by hand on 2026-12-01 (a one-off bot
+script); the US role still held Season 1's captains. From 2026-12-01 the
+site keeps it ([DECISIONS](../DECISIONS.md#product-decisions)), on the same
+engine as Standin (above): the same ledger, automatic passes, hooks, worker
+look, write caps, live admin Sync and database-only card. Rule:
+`captain-role.ts` (pure, `captain-role.test.ts`); spec and reads:
+`captain-role-service.ts` (`captain-role.itest.ts`).
+
+- **Who holds it is one rule, `holdsCaptainRole`:** the captain
+  (`Team.captainId`) of a team in the active season that hasn't withdrawn,
+  in every phase from signups on, never once the season is COMPLETE.
+  `addCaptain` gives it; `removeCaptain`, `changeCaptain` and
+  `transferCaptaincy` move it (the outgoing captain loses it, the incoming
+  one gets it); `withdrawTeam` takes it off that captain and reinstating
+  the team gives it back; the season's end takes it off everyone. It needs
+  the OAuth-proven `discordId`; an unlinked captain is listed on the card.
+  Team staff and players don't hold it.
+- **Its targets read every team the league has had** (one `team.findMany`
+  with the captain's `discordId`, beside the active season: three reads, plus
+  the role id and ledger, per quiet pass). `others` is every linked captain
+  who shouldn't hold it, last season's included, so the admin's "Sync
+  Captain role now" checks them live (a hand-given role on someone who never
+  captained on the site is the one thing it can't see: remove it in Discord).
+- **A role id with no ledger yet presumes `others` hold it**
+  (`presumeOthersOnNewLedger`, `presumeLeagueRoleHeld`): the first pass
+  for a new id takes it off every past captain (an idempotent remove; a
+  failed one stays in the ledger and is retried), so last season's
+  hand-given role comes off with no admin step. Standin keeps the old
+  behaviour: a new id starts empty.
+- **The id is the `captainRoleId` Setting, with a per-league default**
+  (`CAPTAIN_ROLE_DEFAULT_IDS`, read by `getCaptainRoleId` through
+  `resolveCaptainRoleId`): Europe `1545717985342267444`; the US has none in
+  code yet, so the US site leaves Captain alone until an admin saves its id
+  on /admin's Discord card ("Captain role"). A saved id wins; saved blank
+  stores `"off"` (nothing saved would mean the default) and the site leaves
+  the role alone; to go back to the default, save its id. Saving the
+  Standin role's id as Captain, or the other way round, is refused: the two
+  passes would fight over it. In each server the bot's role must sit above
+  Captain (Europe's bot gave it on 2026-12-01, so it does there).
+- **Its own Settings:** `captainRoleState` (ledger), `captainRoleAt` (the 5s
+  floor) and `captainRoleCheckAt` (the worker's idle look), written only by
+  the engine.
 
 ## Account linking (OAuth)
 
