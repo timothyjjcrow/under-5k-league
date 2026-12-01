@@ -104,6 +104,10 @@ have locked in too.
   the last seat, "Past the N spots" after it, the captains on a row of their
   own, then who hasn't answered. The viewer sees their place ("You're #5 of
   32"). No captains means no seats, so the card keeps the plain list.
+- **Answers move the draft room's waiting room.** Before Start the room's
+  pool is the line, so "I'm in", "Take it back", and opening or closing the
+  roll call each call `publishDraftRoomChange()` after the write (rule P,
+  pinned in `draft-room-publish.test.ts`).
 - **The signup post counts spots, not teams,** while the line is open
   ("47 players for 32 draft spots, 9 taken"), and links the roll call
   (`signupMessage`'s `rollCall`).

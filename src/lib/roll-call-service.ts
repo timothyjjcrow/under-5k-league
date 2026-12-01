@@ -27,6 +27,7 @@ import type { Prisma, Season } from "@prisma/client";
 import { REGISTRATION_STATUS, REGISTRATION_TYPE } from "./constants";
 import { draftSetupOpen } from "./draft-setup";
 import { LEAGUE_CONFIG } from "./league-config";
+import { publishDraftRoomChange } from "./draft-room-version";
 import { announcedMatchNight, pollDecidesMatchNight } from "./match-night";
 import { nextSlotOccurrence } from "./match-night-poll";
 import { matchNightPollOpen } from "./match-night-poll-service";
@@ -399,6 +400,8 @@ export async function answerRollCall(input: {
     if (!isUniqueViolation(error)) throw error;
     await write();
   }
+  // Rule P: before the auction the draft room's pool is this line.
+  await publishDraftRoomChange();
   return { outcome: existing ? "renewed" : "in", night };
 }
 
@@ -414,5 +417,7 @@ export async function takeBackRollCall(input: {
   const { count } = await prisma.rollCallAnswer.deleteMany({
     where: { seasonId: season.id, userId: input.userId },
   });
+  // Rule P: before the auction the draft room's pool is this line.
+  if (count > 0) await publishDraftRoomChange();
   return { outcome: count > 0 ? "out" : "already-out" };
 }
