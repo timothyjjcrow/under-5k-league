@@ -90,7 +90,8 @@ describe("resolveCaptainRoleId", () => {
 
   it("falls back to the league's own role when nothing is saved", () => {
     expect(resolveCaptainRoleId(null, "eu")).toBe("1545717985342267444");
-    expect(resolveCaptainRoleId(null, "us")).toBe(CAPTAIN_ROLE_DEFAULT_IDS.us);
+    expect(resolveCaptainRoleId(null, "us")).toBe("1524293427523616828");
+    expect(resolveCaptainRoleId("", "us")).toBe(CAPTAIN_ROLE_DEFAULT_IDS.us);
   });
 
   it("is off when an admin saved it blank, default or not", () => {

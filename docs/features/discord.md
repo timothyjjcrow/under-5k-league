@@ -478,14 +478,24 @@ look, write caps, live admin Sync and database-only card. Rule:
   behaviour: a new id starts empty.
 - **The id is the `captainRoleId` Setting, with a per-league default**
   (`CAPTAIN_ROLE_DEFAULT_IDS`, read by `getCaptainRoleId` through
-  `resolveCaptainRoleId`): Europe `1545717985342267444`; the US has none in
-  code yet, so the US site leaves Captain alone until an admin saves its id
-  on /admin's Discord card ("Captain role"). A saved id wins; saved blank
-  stores `"off"` (nothing saved would mean the default) and the site leaves
-  the role alone; to go back to the default, save its id. Saving the
-  Standin role's id as Captain, or the other way round, is refused: the two
-  passes would fight over it. In each server the bot's role must sit above
-  Captain (Europe's bot gave it on 2026-12-01, so it does there).
+  `resolveCaptainRoleId`): US `1524293427523616828`, Europe
+  `1545717985342267444`, read from each server's role list on 2026-12-01,
+  so each site keeps its role with no setup. A saved id wins (/admin's
+  Discord card, "Captain role"); saved blank stores `"off"` (nothing saved
+  would mean the default) and the site leaves the role alone; to go back to
+  the default, save its id. Saving the Standin role's id as Captain, or the
+  other way round, is refused: the two passes would fight over it. In each
+  server the bot's role must sit above Captain; on 2026-12-01 it did in
+  both (US `ggd2l` 17 over Captain 14, Europe `GGD2L Europe` 14 over 12).
+  The site never edits the role itself: Europe's shows as its own group in
+  the member list, the US one doesn't, and that stays a Discord setting.
+- **The first US pass changes who holds it:** the US role still held Season
+  1's captains, so the first pass after release takes it off every Season 1
+  captain who isn't a Season 2 captain and gives it to the Season 2
+  captains. Europe's first pass re-gives it to the 8 captains who hold it.
+- **The admin Sync reads members one at a time** (`fetchGuildMember`, a
+  single-member GET), never the member list, which the Europe bot can't
+  read (403 on `GET /guilds/{id}/members`).
 - **Its own Settings:** `captainRoleState` (ledger), `captainRoleAt` (the 5s
   floor) and `captainRoleCheckAt` (the worker's idle look), written only by
   the engine.

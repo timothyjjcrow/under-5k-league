@@ -448,7 +448,7 @@ export async function saveCaptainRole(
   refresh();
   return {
     message: id
-      ? "Captain role saved: the site gives it to the season's captains in the next few seconds, and keeps it right as captains are added, removed or changed. Press \u201cSync Captain role now\u201d to check everyone in the server against the list."
+      ? "Captain role saved: in the next few seconds the site gives it to this season's captains and, the first time it keeps this role, takes it off earlier seasons' captains; then it keeps it right as captains are added, removed or changed. Press \u201cSync Captain role now\u201d to check everyone in the server against the list."
       : "Captain role off: the site leaves that role alone now.",
   };
 }

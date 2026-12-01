@@ -81,14 +81,14 @@ export function captainRoleTargets(
 }
 
 /**
- * The league's own Captain role, used until an admin saves another id (or
- * turns it off) on /admin's Discord card, so the site keeps it with no setup.
- * Null: no known role, so the site leaves Captain alone until one is saved.
- * Europe's role was made on 2026-12-01; the US id was not on hand when this
- * shipped, so the US site needs it saved once.
+ * Each league's own Captain role (the one that opens its #captains channel),
+ * used until an admin saves another id (or turns it off) on /admin's Discord
+ * card, so the site keeps it with no setup. Read from each server's role
+ * list on 2026-12-01. Null would mean no known role: the site then leaves
+ * Captain alone until one is saved.
  */
 export const CAPTAIN_ROLE_DEFAULT_IDS: Record<LeagueRegion, string | null> = {
-  us: null,
+  us: "1524293427523616828",
   eu: "1545717985342267444",
 };
 

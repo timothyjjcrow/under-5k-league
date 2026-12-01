@@ -113,9 +113,11 @@ export function AdminCaptainRole({
         The bot keeps this role on the captain of every team this season, so
         they can see the captains&apos; channel. It moves when a captain is
         added, removed or changed, comes off a withdrawn team&apos;s captain,
-        and comes off everyone when the season ends. Saved blank, the site
-        leaves the role alone. The bot&apos;s own role must sit above Captain
-        in <b>Server Settings → Roles</b>.{" "}
+        and comes off everyone when the season ends. The first time the site
+        keeps a role, it also takes it off every earlier season&apos;s
+        captain who isn&apos;t captaining now (it was given by hand before).
+        Saved blank, the site leaves the role alone. The bot&apos;s own role
+        must sit above Captain in <b>Server Settings → Roles</b>.{" "}
         <b>Sync Captain role now</b> checks every captain the league has had
         in the server against that list and puts right anything changed by
         hand.
