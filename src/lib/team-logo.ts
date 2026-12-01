@@ -5,7 +5,7 @@ export type TeamLogoUrlResult =
   | { error: string };
 
 const DISCORD_ATTACHMENT_LOGO_ERROR =
-  "Discord image links stop working after about a day, and the crest falls back to initials. Upload the logo somewhere permanent (Imgur, for example) and paste that image link instead.";
+  "Discord image links stop working after about a day, and the crest falls back to initials. Press Upload image and pick the logo file instead, or paste a link to a permanent copy.";
 
 /**
  * A file uploaded to Discord. Its links are signed and expire (the `ex=`
@@ -60,14 +60,16 @@ function isAppEndpoint(pathname: string): boolean {
 const CAPTAIN_LOGO_HOSTS = new Set(["i.imgur.com"]);
 
 export const CAPTAIN_LOGO_HOST_ERROR =
-  "Captains can use an Imgur image link (https://i.imgur.com/…). For another host, ask an admin.";
+  "Press Upload image and pick the logo file, or use an Imgur image link (https://i.imgur.com/…). For another host, ask an admin.";
 
 /**
  * Whether a captain may set this (already normalized) logo. A crest is loaded
  * by every visitor's browser on standings, schedule, team and match pages, so
  * a logo on a server the captain runs would show them every visitor's IP
  * address, and could change what it shows with no new save. Captains get
- * Imgur and the site's own artwork; admins may still use any HTTPS host.
+ * Imgur and the site's own artwork, which includes the logos uploaded
+ * through the team form (/team-logos/…, team-logo-upload.ts); admins may
+ * still use any HTTPS host.
  */
 export function isCaptainLogoHost(logoUrl: string): boolean {
   if (logoUrl.startsWith("/") && !logoUrl.startsWith("//")) {

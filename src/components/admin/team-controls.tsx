@@ -21,6 +21,7 @@ import { captainTransferOpen, draftSetupOpen } from "@/lib/draft-setup";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { AdminPlayerRankEditor } from "@/components/admin-player-rank-editor";
 import { TeamIdentityForm } from "@/components/team-identity-form";
+import { uploadTeamLogo } from "@/app/actions/teams";
 import { isGeneratedTeamNameFor } from "@/lib/team-identity";
 import {
   Avatar,
@@ -282,6 +283,7 @@ export function TeamControls({
                             <TeamIdentityForm
                               key={`${t.name}|${t.logoUrl ?? ""}`}
                               action={renameTeam}
+                              uploadLogo={uploadTeamLogo}
                               teamId={t.id}
                               name={t.name}
                               logoUrl={t.logoUrl}

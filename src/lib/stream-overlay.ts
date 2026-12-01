@@ -40,6 +40,7 @@ import {
 } from "./team-matches";
 import { rosterOrder } from "./team-roster";
 import { teamInitials } from "./utils";
+import { isUploadedTeamLogoPath } from "./team-logo-upload";
 
 /** Bumped when the payload's shape changes, so a page from an older deploy
  *  can tell it is reading something it doesn't know. */
@@ -218,11 +219,13 @@ export type StreamOverlayInput = {
   seasonGames: readonly { players: string; radiantWin: boolean }[];
 };
 
-/** An image the overlay may load: https only. Anything else draws the
+/** An image the overlay may load: https, or a logo uploaded to this site
+ *  (the overlay is served from the same site). Anything else draws the
  *  fallback (initials), as a broken or odd scheme would on stream. */
 export function overlayImageUrl(url: string | null | undefined): string | null {
   const value = url?.trim();
   if (!value) return null;
+  if (isUploadedTeamLogoPath(value)) return value;
   try {
     return new URL(value).protocol === "https:" ? value : null;
   } catch {

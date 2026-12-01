@@ -32,6 +32,14 @@ import { claimThrottle } from "@/lib/settings";
 import { prisma } from "@/lib/prisma";
 import { sendDiscordMessage, teamIdentityChangedMessage } from "@/lib/discord";
 import type { ActionResult } from "@/lib/action-result";
+import { actionErrorMessage } from "@/lib/user-facing-error";
+import { storeTeamLogo } from "@/lib/team-logo-service";
+import {
+  TEAM_LOGO_NOT_IMAGE_ERROR,
+  TEAM_LOGO_TOO_BIG_ERROR,
+  TEAM_LOGO_UPLOAD_MAX_BYTES,
+  type TeamLogoUploadResult,
+} from "@/lib/team-logo-upload";
 
 // Team names are embedded in the cached all-games scans (record matchups), so
 // a rename expires the shared "games" tag as well as the page shell.
@@ -148,4 +156,45 @@ export async function editTeamIdentity(
       ? `Saved ${saved.name}`
       : teamIdentityNotPostedMessage(saved.name),
   };
+}
+
+/**
+ * Store a logo the team form shrank in the browser, and answer with its
+ * address on this site. Changes no team: the form puts the address in the
+ * logo field and the captain saves it with Save team, through every check
+ * editTeamIdentity runs. Called from the form, not as a form action, so it
+ * answers with the address rather than an ActionResult.
+ */
+export async function uploadTeamLogo(
+  formData: FormData,
+): Promise<TeamLogoUploadResult> {
+  let user;
+  try {
+    user = await requireUser();
+  } catch {
+    return { error: "Sign in required" };
+  }
+  const file = formData.get("logo");
+  if (!(file instanceof Blob) || file.size === 0) {
+    return { error: TEAM_LOGO_NOT_IMAGE_ERROR };
+  }
+  if (file.size > TEAM_LOGO_UPLOAD_MAX_BYTES) {
+    return { error: TEAM_LOGO_TOO_BIG_ERROR };
+  }
+  try {
+    const stored = await storeTeamLogo({
+      uploader: { userId: user.id, isAdmin: user.role === "ADMIN" },
+      teamId: str(formData, "teamId"),
+      bytes: new Uint8Array(await file.arrayBuffer()),
+    });
+    return stored.ok ? { logoUrl: stored.logoUrl } : { error: stored.error };
+  } catch (error) {
+    return {
+      error: actionErrorMessage(
+        error,
+        "The logo didn't upload. Try again in a moment.",
+        "uploadTeamLogo",
+      ),
+    };
+  }
 }

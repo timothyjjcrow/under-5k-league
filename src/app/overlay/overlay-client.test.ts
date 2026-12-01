@@ -217,6 +217,8 @@ describe("player cards", () => {
     expect(safeImageUrl("https://avatars.steamstatic.com/a.jpg")).toBe(true);
     expect(safeImageUrl("/ranks/rank_icon_5.png")).toBe(true);
     expect(safeImageUrl("/brand/ggd2l-nav.png")).toBe(true);
+    expect(safeImageUrl(`/team-logos/${"c".repeat(64)}.png`)).toBe(true);
+    expect(safeImageUrl("/team-logos/../api/x.png")).toBe(false);
     expect(safeImageUrl("http://example.com/a.png")).toBe(false);
     expect(safeImageUrl("javascript:alert(1)")).toBe(false);
     expect(safeImageUrl("/api/admin/season-export")).toBe(false);

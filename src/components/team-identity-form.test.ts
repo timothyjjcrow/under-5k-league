@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -49,6 +51,27 @@ describe("TeamIdentityForm", () => {
     });
     expect(html).toContain("Discord image links stop working after about a day");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save team<\/button>/);
+  });
+
+  it("offers Upload image only when given an upload action", () => {
+    expect(render()).not.toContain("Upload image");
+    const html = render({ uploadLogo: async () => ({ error: "no" }) });
+    // A plain button, so it never submits the form, named per team for the
+    // many forms on /admin.
+    expect(html).toMatch(
+      /<button[^>]*type="button"[^>]*aria-label="Upload image for Radiant Raccoons"[^>]*>Upload image<\/button>/,
+    );
+    expect(html).toMatch(/<input type="file" accept="image\/\*" hidden=""[^>]*>/);
+    expect(html).toContain('aria-label="Logo image file for Radiant Raccoons"');
+  });
+
+  it("shrinks the picture in the browser before it uploads", () => {
+    const source = readFileSync(
+      path.join(process.cwd(), "src/components/team-identity-form.tsx"),
+      "utf8",
+    );
+    expect(source).toContain("await shrinkTeamLogo(file)");
+    expect(source).toContain("logoNoteWithUpload(preview, upload, draftLogo)");
   });
 
   it("shows an optional note under the fields", () => {

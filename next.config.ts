@@ -101,9 +101,11 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: {
-      // Every action in this app accepts scalar form fields; there are no file
-      // uploads. Keep enough room for multipart boundaries and long admin copy
-      // while refusing Next's otherwise unnecessary 1 MB parse budget.
+      // Every action in this app accepts scalar form fields, except the team
+      // logo upload, which the browser shrinks to TEAM_LOGO_UPLOAD_MAX_BYTES
+      // (56 KB, src/lib/team-logo-upload.ts) before it sends it. Keep enough
+      // room for that, multipart boundaries and long admin copy while
+      // refusing Next's otherwise unnecessary 1 MB parse budget.
       bodySizeLimit: "64kb",
     },
   },

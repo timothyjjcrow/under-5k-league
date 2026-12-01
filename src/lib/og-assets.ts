@@ -16,6 +16,7 @@ import {
   sniffImageType,
 } from "./og-image";
 import { rankMedalTier, rankStars } from "./rank";
+import { isUploadedTeamLogoPath, parseTeamLogoFileName } from "./team-logo-upload";
 
 type OgFont = {
   name: string;
@@ -113,14 +114,34 @@ const OG_IMAGE_TIMEOUT_MS = 2_500;
 const OG_IMAGE_MAX_BYTES = 1_500_000;
 
 /**
+ * A logo uploaded through the team form, read from the database rather than
+ * fetched (the server never calls its own address). PNG only: the renderer
+ * draws PNG and JPEG, and the form sends PNG whenever one fits.
+ */
+async function uploadedLogoDataUri(url: string): Promise<string | null> {
+  try {
+    // Loaded here, so the preview code needs the database only for these.
+    const { getTeamLogo } = await import("./team-logo-service");
+    const wanted = parseTeamLogoFileName(url.slice("/team-logos/".length));
+    const logo = wanted ? await getTeamLogo(wanted.id) : null;
+    if (!logo || logo.contentType !== "image/png") return null;
+    return `data:image/png;base64,${Buffer.from(logo.bytes).toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A crest or avatar for a preview, as a data URI, or null for the initials.
  * Only allowlisted hosts (ogImageUrlAllowed), no redirects (a moved Imgur
  * image lands on its "removed" picture, and a redirect could point anywhere),
- * a short timeout, a size cap, and PNG or JPEG bytes only.
+ * a short timeout, a size cap, and PNG or JPEG bytes only. A logo uploaded
+ * to the site comes from the database instead.
  */
 export async function fetchOgImage(
   url: string | null | undefined,
 ): Promise<string | null> {
+  if (url && isUploadedTeamLogoPath(url)) return uploadedLogoDataUri(url);
   if (!ogImageUrlAllowed(url)) return null;
   try {
     const res = await fetch(url!, {

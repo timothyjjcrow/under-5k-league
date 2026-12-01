@@ -6,6 +6,7 @@ import {
   expectedTeamIdentity,
   carriedTeamIdentity,
   carriedTeamIdentityNote,
+  logoNoteWithUpload,
   logoPreviewNote,
   normalizeTeamName,
   teamIdentityPostIsThrottled,
@@ -228,6 +229,48 @@ describe("logoPreviewNote", () => {
       tone: "danger",
       text: expect.stringContaining("didn't load as an image"),
     });
+  });
+});
+
+describe("logoNoteWithUpload", () => {
+  const uploaded = `/team-logos/${"d".repeat(64)}.webp`;
+  const preview = { text: "Logo preview.", tone: "muted" as const };
+  const broken = { text: "That link didn't load as an image.", tone: "danger" as const };
+
+  it("shows the preview when nothing was uploaded", () => {
+    expect(logoNoteWithUpload(preview, { state: "idle" }, "")).toBe(preview);
+  });
+
+  it("says an upload is under way", () => {
+    expect(logoNoteWithUpload(preview, { state: "working" }, "")).toMatchObject({
+      tone: "muted",
+      text: expect.stringContaining("uploading"),
+    });
+  });
+
+  it("asks for Save team while the field holds the upload", () => {
+    const done = { state: "done" as const, logoUrl: uploaded };
+    expect(logoNoteWithUpload(preview, done, uploaded)).toMatchObject({
+      tone: "muted",
+      text: expect.stringContaining("Save team"),
+    });
+    // Typed over: the preview of what is there now.
+    expect(logoNoteWithUpload(preview, done, "https://i.imgur.com/a.png")).toBe(preview);
+    // Stored but not loading: the warning wins.
+    expect(logoNoteWithUpload(broken, done, uploaded)).toBe(broken);
+  });
+
+  it("shows a refusal until the field changes", () => {
+    const failed = {
+      state: "failed" as const,
+      text: "That image is still too large.",
+      draftLogo: "",
+    };
+    expect(logoNoteWithUpload(preview, failed, "")).toEqual({
+      text: "That image is still too large.",
+      tone: "danger",
+    });
+    expect(logoNoteWithUpload(preview, failed, "https://i.imgur.com/a.png")).toBe(preview);
   });
 });
 

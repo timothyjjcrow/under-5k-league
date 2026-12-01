@@ -56,7 +56,7 @@ import { getTeamJersey } from "@/lib/team-jerseys";
 import { TeamJerseyLinks } from "@/components/team-jersey-links";
 import { TeamIdentityForm } from "@/components/team-identity-form";
 import { MatchPrep } from "./match-prep";
-import { editTeamIdentity } from "@/app/actions/teams";
+import { editTeamIdentity, uploadTeamLogo } from "@/app/actions/teams";
 import { canEditTeamIdentity } from "@/lib/team-identity";
 import { canViewLeagueContact } from "@/lib/visibility";
 import {
@@ -644,14 +644,13 @@ export default async function TeamPage({
             <div className="space-y-3 rounded-[var(--radius)] border border-line bg-surface px-4 py-4">
               <p className="text-xs text-muted">
                 Changes save right away and are posted in the league Discord.
-                {viewer?.role === "ADMIN"
-                  ? null
-                  : " For a logo, upload the image to Imgur and paste its direct link (https://i.imgur.com/…)."}
+                {" For a logo, press Upload image and pick the picture, then Save team."}
               </p>
               <TeamIdentityForm
                 // Remount on a saved change so the fields start from it.
                 key={`${team.name}|${team.logoUrl ?? ""}`}
                 action={editTeamIdentity}
+                uploadLogo={uploadTeamLogo}
                 teamId={team.id}
                 name={team.name}
                 logoUrl={team.logoUrl}

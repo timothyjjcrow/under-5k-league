@@ -1,6 +1,6 @@
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
-import { editTeamIdentity } from "@/app/actions/teams";
+import { editTeamIdentity, uploadTeamLogo } from "@/app/actions/teams";
 import { DiscordTag } from "@/components/discord-tag";
 import { playoffStatusLine } from "@/components/playoff-outlook";
 import { TeamCoachesCard } from "@/components/scrims/scrim-controls";
@@ -120,13 +120,14 @@ export async function TeamDesk({
               </h3>
               <p className="text-xs text-muted">
                 Changes save right away and are posted in the league Discord.
-                For a logo, upload the image to Imgur and paste its direct
-                link (https://i.imgur.com/…).
+                For a logo, press Upload image and pick the picture, then
+                Save team.
               </p>
               <TeamIdentityForm
                 // Remount on a saved change so the fields start from it.
                 key={`${team.name}|${team.logoUrl ?? ""}`}
                 action={editTeamIdentity}
+                uploadLogo={uploadTeamLogo}
                 teamId={team.id}
                 name={team.name}
                 logoUrl={team.logoUrl}

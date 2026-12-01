@@ -790,6 +790,11 @@ one fixture, drawn outside the layout (no header, footer or session read) from
 ([pages-and-ui](features/pages-and-ui.md#stream-overlay-overlayid)). The match
 page links it, folded at its foot.
 
+`/team-logos/[file]` is a route handler too: a team logo a captain or admin
+uploaded through the team form (`uploadTeamLogo`), served from the
+`TeamLogo` row its SHA-256 names, cached for good
+([players-and-registration](features/players-and-registration.md#team-identity)).
+
 API routes (one per `route.ts` under `src/app/api/`): `/api/auth/steam` +
 `/callback`, `/api/auth/discord` + `/callback`, `/api/auth/dev`,
 `/api/auth/logout`, `/api/auth/refresh` (same-origin POST, always an empty

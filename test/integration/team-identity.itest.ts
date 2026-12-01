@@ -235,7 +235,7 @@ describe("editTeamIdentity — the captain's own team page", () => {
     );
     expect(tracker).toEqual({
       error:
-        "Captains can use an Imgur image link (https://i.imgur.com/…). For another host, ask an admin.",
+        "Press Upload image and pick the logo file, or use an Imgur image link (https://i.imgur.com/…). For another host, ask an admin.",
     });
     expect(await teamRow(home.team.id)).toMatchObject({ name: "Zai's Team", logoUrl: null });
     expect(await prisma.adminAction.count()).toBe(0);

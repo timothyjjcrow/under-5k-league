@@ -364,6 +364,25 @@ model Team {
   @@unique([seasonId, captainId])
 }
 
+// A logo image uploaded through the team form (team-logo-upload.ts), served
+// at /team-logos/<id>.<png|webp>. The id is the SHA-256 of the bytes, so an
+// address always shows the same picture (nobody can swap it without a new
+// save) and the same image uploaded twice is one row. Rows are never
+// deleted: an old season's team may still point at one. No foreign keys:
+// a team's logoUrl is a plain address, and the uploader is kept only for
+// the per-person daily limit.
+model TeamLogo {
+  id           String   @id
+  contentType  String
+  bytes        Bytes
+  width        Int
+  height       Int
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  @@index([uploadedById, createdAt])
+}
+
 // Optional team staff can manage casual scrims without changing the drafted
 // roster. Captains remain authoritative through Team.captainId; this table is
 // deliberately scoped to additive staff roles such as COACH.
