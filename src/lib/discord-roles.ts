@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { REGISTRATION_STATUS, REGISTRATION_TYPE } from "./constants";
 import {
+  getCaptainRoleId,
   getInhouseBanRoleId,
   getInhousePingRoleId,
   getStandinRoleId,
@@ -22,8 +23,8 @@ import {
 // ticks a box on /me and we add the role over the REST API.
 //
 // This is the ONE place the app uses a bot token, and it stays deliberately
-// tiny: role add and remove (the inhouse ping, inhouse ban and Standin
-// roles), the inhouse night's server event (create, edit,
+// tiny: role add and remove (the inhouse ping, inhouse ban, Standin and
+// Captain roles), the inhouse night's server event (create, edit,
 // delete, interested count), a direct message to one person who must act
 // (sendDirectMessage: a medal approval's request and answer) and reads; no
 // gateway connection, no background process, no slash commands. The token is a bearer credential
@@ -99,6 +100,19 @@ export async function getStandinRoleConfig(): Promise<RoleConfig | null> {
   const guild = getGuildConfig();
   if (!guild) return null;
   const roleId = await getStandinRoleId();
+  if (!roleId) return null;
+  return { ...guild, roleId };
+}
+
+/**
+ * Token, guild and the Captain role (captain-role.ts), or null. Null also
+ * where Discord writes are off, like the Standin role.
+ */
+export async function getCaptainRoleConfig(): Promise<RoleConfig | null> {
+  if (!discordMutationsAllowed()) return null;
+  const guild = getGuildConfig();
+  if (!guild) return null;
+  const roleId = await getCaptainRoleId();
   if (!roleId) return null;
   return { ...guild, roleId };
 }
@@ -195,7 +209,7 @@ const RATE_GATE_SLOP_MS = 20;
 /** guildId → epoch-ms until which the member bucket is known to be empty. */
 const memberRouteBlocked = new Map<string, number>();
 /** The same for role writes (add or remove a member's role), which the
- *  Standin role sync spends several of in a row. */
+ *  Standin and Captain role syncs spend several of in a row. */
 const roleRouteBlocked = new Map<string, number>();
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -570,10 +584,22 @@ export async function setStandinRole(
 }
 
 /**
- * The one role write behind all three roles, paced like the member route:
- * the Standin role sync makes several in a row, so wait out a bucket the
- * last answer said was empty, and on a 429 honour retry_after once. A wait
- * past the cap is "failed" now, which every caller retries later.
+ * Add or remove the Captain role (getCaptainRoleConfig;
+ * captain-role-service.ts decides who). The same idempotent call again.
+ */
+export async function setCaptainRole(
+  discordId: string,
+  on: boolean,
+  cfg: RoleConfig,
+): Promise<RoleChange> {
+  return setMemberRole(discordId, on, cfg);
+}
+
+/**
+ * The one role write behind every role, paced like the member route: the
+ * Standin and Captain role syncs make several in a row, so wait out a bucket
+ * the last answer said was empty, and on a 429 honour retry_after once. A
+ * wait past the cap is "failed" now, which every caller retries later.
  */
 async function setMemberRole(
   discordId: string,

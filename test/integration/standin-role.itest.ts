@@ -55,9 +55,10 @@ import { requireUser } from "@/lib/auth";
 import { SETTING_KEYS, getSetting, setSetting } from "@/lib/settings";
 import { _clearMemberRouteGateForTests } from "@/lib/discord-roles";
 import {
-  STANDIN_ROLE_AWAY_RETRY_MS,
-  parseStandinRoleLedger,
-} from "@/lib/standin-role";
+  LEAGUE_ROLE_AWAY_RETRY_MS,
+  parseLeagueRoleLedger,
+} from "@/lib/league-role";
+import { CAPTAIN_ROLE_OFF } from "@/lib/captain-role";
 import {
   getStandinRoleStatus,
   syncStandinRole,
@@ -158,6 +159,9 @@ beforeEach(async () => {
   vi.stubEnv("VERCEL_ENV", undefined);
   vi.stubEnv("LEAGUE_DEPLOY_ENV", undefined);
   await setSetting(SETTING_KEYS.STANDIN_ROLE_ID, ROLE);
+  // Only the Standin role here: the Captain pass every hook also runs stays
+  // off, whichever league's default applies (captain-role.itest.ts).
+  await setSetting(SETTING_KEYS.CAPTAIN_ROLE_ID, CAPTAIN_ROLE_OFF);
 });
 
 afterEach(async () => {
@@ -188,7 +192,7 @@ const put = (id: string) => `PUT ${id}`;
 const del = (id: string) => `DELETE ${id}`;
 
 async function ledger() {
-  return parseStandinRoleLedger(
+  return parseLeagueRoleLedger(
     await getSetting(SETTING_KEYS.STANDIN_ROLE_STATE),
     ROLE,
   );
@@ -330,7 +334,7 @@ describe("the automatic pass", () => {
     // …after it, it tries again; and the Discord link retries at once.
     members.set(away.discordId, []);
     await releaseFloor();
-    await syncStandinRole({ nowMs: Date.now() + STANDIN_ROLE_AWAY_RETRY_MS + 1000 });
+    await syncStandinRole({ nowMs: Date.now() + LEAGUE_ROLE_AWAY_RETRY_MS + 1000 });
     expect(writes()).toEqual([put(away.discordId)]);
     expect(members.get(away.discordId)).toEqual([ROLE]);
 

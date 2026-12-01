@@ -33,6 +33,11 @@ import {
 import { getPingHealth, type PingHealth } from "@/lib/discord-roles";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { AdminStandinRole } from "@/components/admin-standin-role";
+import {
+  getCaptainRoleStatus,
+  type CaptainRoleStatus,
+} from "@/lib/captain-role-service";
+import { AdminCaptainRole } from "@/components/admin-captain-role";
 import { Badge, CardBody } from "@/components/ui";
 import { AdminSection } from "@/components/admin/admin-section";
 import { AutomationTimestamp } from "@/components/admin/automation-runner";
@@ -226,12 +231,13 @@ export async function DiscordSection() {
   // Resolve it server-side only to derive a boolean + a masked fingerprint.
   const dbWebhook = (await getSetting(SETTING_KEYS.DISCORD_WEBHOOK_URL)) ?? "";
   const activeWebhook = dbWebhook || process.env.DISCORD_WEBHOOK_URL || "";
-  const [statusCard, pingHealth, delivery, standinRole] =
+  const [statusCard, pingHealth, delivery, standinRole, captainRole] =
     await Promise.all([
       getLeagueStatusCardStatus(),
       getPingHealth(),
       loadLeagueDeliveryHealth().catch(() => null),
       getStandinRoleStatus(),
+      getCaptainRoleStatus(),
     ]);
   return (
     <DiscordControls
@@ -246,6 +252,7 @@ export async function DiscordSection() {
       statusCard={statusCard}
       pingHealth={pingHealth}
       standinRole={standinRole}
+      captainRole={captainRole}
       mutationsAllowed={discordMutationsAllowed()}
     />
   );
@@ -328,6 +335,7 @@ function DiscordControls({
   statusCard,
   pingHealth,
   standinRole,
+  captainRole,
   mutationsAllowed,
 }: {
   status: { configured: boolean; masked: string; envManaged: boolean };
@@ -335,6 +343,7 @@ function DiscordControls({
   statusCard: LeagueStatusCardStatus;
   pingHealth: PingHealth;
   standinRole: StandinRoleStatus;
+  captainRole: CaptainRoleStatus;
   mutationsAllowed: boolean;
 }) {
   const { configured, masked, envManaged } = status;
@@ -343,7 +352,7 @@ function DiscordControls({
     <AdminSection
       id="adm-discord"
       title="Discord notifications"
-      subtitle="League announcements, the #schedule status card, the Standin role and the bot checklist. The inhouse channel, queue board and ping role are on the Inhouse tab."
+      subtitle="League announcements, the #schedule status card, the Standin and Captain roles and the bot checklist. The inhouse channel, queue board and ping role are on the Inhouse tab."
       // Opens itself when league posts are stuck: in the offseason there is
       // no Needs attention card to say so. A post Discord refused does not
       // open it; the queue already dropped that post, and the card lists it
@@ -471,6 +480,11 @@ function DiscordControls({
 
         <AdminStandinRole
           status={standinRole}
+          mutationsAllowed={mutationsAllowed}
+        />
+
+        <AdminCaptainRole
+          status={captainRole}
           mutationsAllowed={mutationsAllowed}
         />
 

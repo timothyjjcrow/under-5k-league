@@ -114,7 +114,7 @@ export const SETTING_KEYS = {
   // (standin-role.ts): `{roleId, held: discordId[], away: {discordId: ms}}`.
   // Automatic passes write only the difference from it; the admin's "Sync
   // Standin role now" rewrites it from a live read. Only
-  // standin-role-service.ts writes it.
+  // league-role-service.ts writes it (league-role.ts holds its shape).
   STANDIN_ROLE_STATE: "standinRoleState",
   // ISO timestamp: the spam floor between automatic Standin role passes
   // that write to Discord (claimThrottle).
@@ -122,6 +122,17 @@ export const SETTING_KEYS = {
   // ISO timestamp of the worker's last look at the Standin role in a pass
   // that changed nothing (claimThrottle), like LEAGUE_STATUS_CHECK_AT.
   STANDIN_ROLE_CHECK_AT: "standinRoleCheckAt",
+  // Discord role id the bot keeps on the active season's captains
+  // ("Captain", 2026-12-01; captain-role.ts). Unset = the league's default
+  // (CAPTAIN_ROLE_DEFAULT_IDS); "off" = the site leaves the role alone. Set
+  // on /admin's Discord card.
+  CAPTAIN_ROLE_ID: "captainRoleId",
+  // The Captain role's ledger, spam floor and worker look: the same shapes
+  // and owner (league-role-service.ts, through captain-role-service.ts) as
+  // the three Standin keys above.
+  CAPTAIN_ROLE_STATE: "captainRoleState",
+  CAPTAIN_ROLE_AT: "captainRoleAt",
+  CAPTAIN_ROLE_CHECK_AT: "captainRoleCheckAt",
   // ISO timestamp claimed by the automation worker's hourly player data
   // refresh (medals, scouting stats, Steam names, report-card backfill). A
   // failed OpenDota call writes a FUTURE timestamp here, which is the

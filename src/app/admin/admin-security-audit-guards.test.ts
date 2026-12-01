@@ -58,6 +58,8 @@ describe("security and league configuration audit trail", () => {
     "saveInhouseBanRole",
     "saveStandinRole",
     "syncStandinRoleNow",
+    "saveCaptainRole",
+    "syncCaptainRoleNow",
     "banFromInhouse",
     "liftBanFromInhouse",
     "renameTeam",

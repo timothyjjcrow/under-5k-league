@@ -183,11 +183,12 @@ describe("re-linking strips the ping role from the REPLACED account", () => {
   });
 });
 
-// The Discord Standin role (standin-role-service.ts): a standin who links
-// gets it at once, after the join, and a replaced account loses it. The pass
-// itself is tested in standin-role.itest.ts; this pins that the callback
-// asks for it with the new account, and that it can't cost the link.
-describe("the Standin role after a link", () => {
+// The Discord Standin and Captain roles (discord-league-roles.ts): a
+// standin or captain who links gets theirs at once, after the join, and a
+// replaced account loses it. The passes are tested in standin-role.itest.ts
+// and captain-role.itest.ts; this pins that the callback asks for them with
+// the new account, and that it can't cost the link.
+describe("the kept roles after a link", () => {
   it("syncs the role for the newly linked account, after the join", async () => {
     const user = await makeUser("StandinLinks");
     const order: string[] = [];
@@ -202,7 +203,7 @@ describe("the Standin role after a link", () => {
           order.push("join");
           return "joined" as const;
         }),
-        syncStandinRole: sync,
+        syncLeagueRoles: sync,
       }),
     );
     expect(redirect).toBe("/me?discord=joined");
@@ -216,7 +217,7 @@ describe("the Standin role after a link", () => {
       prisma,
       callbackInput(user.id),
       happyDeps({
-        syncStandinRole: vi.fn().mockRejectedValue(new Error("discord down")),
+        syncLeagueRoles: vi.fn().mockRejectedValue(new Error("discord down")),
       }),
     );
     expect(redirect).toBe("/me?discord=linked");
