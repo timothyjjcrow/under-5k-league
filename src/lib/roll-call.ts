@@ -11,6 +11,7 @@
 // asked again.
 
 import { SEASON_STATUS } from "./constants";
+import { nameList } from "./inhouse-end-reason";
 import { slotKey, slotLabel, type PollSlot, type PollSlotView } from "./match-night-poll";
 import { zoneName } from "./zone-label";
 
@@ -223,6 +224,130 @@ export function sameMatchNight(
 /** A player on the roll call, for the page: display fields only. */
 export type RollCallPlayer = { id: string; name: string; avatar: string | null };
 
+// ---------------------------------------------------------------------------
+// The draft line
+// ---------------------------------------------------------------------------
+
+/**
+ * The auction's seats: every team's roster less its captain. Captains are on
+ * their own teams already, so they never take one.
+ */
+export function draftSeatCount(teamCount: number, teamSize: number): number {
+  return Math.max(0, Math.trunc(teamCount)) * Math.max(0, Math.trunc(teamSize) - 1);
+}
+
+/**
+ * The roll call's draft line: while a season's roll call is open, the
+ * auction takes the players who locked in first, one per seat, and everyone
+ * else stays signed up as a free agent (Tim, 2026-12-01: "first come, first
+ * serve"). Captains don't queue, since they hold their own seat, but they
+ * still have to lock in: Start draft waits for every one of them.
+ */
+export type DraftLine = {
+  /** Seats the auction fills (draftSeatCount). */
+  seats: number;
+  /** Non-captain players who locked in, first to last. */
+  order: string[];
+  /** The first `seats` of them: the auction's pool. */
+  inDraft: string[];
+  /** Locked in after every seat went: free agents unless one frees up. */
+  past: string[];
+  /** Captains who have locked in, then those who haven't, each in the order given. */
+  captainsIn: string[];
+  captainsOut: string[];
+};
+
+/**
+ * Who is in the draft line and in what order. `playerIds` are the players on
+ * the roll call (rollCallRoster); captains among them don't queue. An answer
+ * counts only for the season's night now (sameMatchNight), so a player who
+ * answered before the night moved queues again from their new answer. Order
+ * is the answer's time, then the user id, so two answers stamped in the same
+ * millisecond line up the same way on every page and in Start draft.
+ */
+export function rollCallDraftLine(input: {
+  seats: number;
+  captainIds: readonly string[];
+  playerIds: readonly string[];
+  answers: readonly { userId: string; matchNight: string; answeredAt: Date }[];
+  night: string;
+  timeZone: string;
+  locale: string;
+}): DraftLine {
+  const counted = new Map<string, number>();
+  for (const answer of input.answers) {
+    if (sameMatchNight(answer.matchNight, input.night, input.timeZone, input.locale)) {
+      counted.set(answer.userId, answer.answeredAt.getTime());
+    }
+  }
+  const captains = new Set(input.captainIds);
+  const order = [...new Set(input.playerIds)]
+    .filter((id) => !captains.has(id) && counted.has(id))
+    .sort(
+      (a, b) =>
+        (counted.get(a) ?? 0) - (counted.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0),
+    );
+  const seats = Math.max(0, Math.trunc(input.seats));
+  return {
+    seats,
+    order,
+    inDraft: order.slice(0, seats),
+    past: order.slice(seats),
+    captainsIn: input.captainIds.filter((id) => counted.has(id)),
+    captainsOut: input.captainIds.filter((id) => !counted.has(id)),
+  };
+}
+
+/**
+ * Start draft's refusal while captains haven't locked in (Tim, 2026-12-01:
+ * the draft waits for every captain). Names each one and the two ways on.
+ * Shared by the action and both preflights, so all three say the same.
+ */
+export function captainsNotInMessage(names: readonly string[]): string {
+  const who = nameList([...names], 8);
+  const verb = names.length === 1 ? "hasn't" : "haven't";
+  return `Every captain locks in on the roll call before the draft starts: ${who} ${verb} yet. They tap I'm in on Home, or close the roll call to draft every player signup instead.`;
+}
+
+/**
+ * What Start draft's two preflights (the Draft card on /admin and the draft
+ * room's waiting room) take from the line, the way startDraft reads it: the
+ * pool is the line's first players not already on a roster, the captains
+ * still to lock in by name, and how many other signups stay free agents.
+ */
+export function draftLinePreflight(
+  line: DraftLine,
+  captainName: (userId: string) => string,
+  signupIds: readonly string[],
+  rosteredIds: ReadonlySet<string>,
+): { poolCount: number; captainsNotIn: string[]; freeAgents: number } {
+  const pool = new Set(line.inDraft.filter((id) => !rosteredIds.has(id)));
+  return {
+    poolCount: pool.size,
+    captainsNotIn: line.captainsOut.map(captainName),
+    freeAgents: signupIds.filter((id) => !rosteredIds.has(id) && !pool.has(id)).length,
+  };
+}
+
+/** "7 of 32 draft spots taken", "All 32 draft spots taken, 3 more in line". */
+export function draftSpotsLine(lockedIn: number, seats: number): string {
+  if (seats <= 0) return "No draft spots yet";
+  if (lockedIn < seats) {
+    return `${lockedIn} of ${seats} draft ${seats === 1 ? "spot" : "spots"} taken`;
+  }
+  const extra = lockedIn - seats;
+  const all = seats === 1 ? "The draft spot is taken" : `All ${seats} draft spots taken`;
+  return extra > 0 ? `${all}, ${extra} more in line` : all;
+}
+
+/** "Captains: 2 of 8 in", "All 8 captains in". */
+export function captainsInLine(lockedIn: number, total: number): string {
+  if (total > 0 && lockedIn >= total) {
+    return total === 1 ? "The captain is in" : `All ${total} captains in`;
+  }
+  return `Captains: ${lockedIn} of ${total} in`;
+}
+
 /**
  * Where the viewer stands: signed out; signed in but not on the list (not
  * signed up for the draft, or a standin); on the list and still to answer;
@@ -249,6 +374,20 @@ export type RollCallView = {
   answeredAtMs: number | null;
   /** The season still takes a player signup, for a viewer not on the list. */
   signupsOpen: boolean;
+  /** The draft line, while it decides the auction's pool; else null. */
+  line: RollCallLineView | null;
+};
+
+/** The draft line as the card shows it (rollCallDraftLine, with names). */
+export type RollCallLineView = {
+  seats: number;
+  /** Non-captain players who locked in, first to last: place is index + 1. */
+  order: RollCallPlayer[];
+  /** Every captain by name, and whether they have locked in. */
+  captains: { player: RollCallPlayer; in: boolean }[];
+  /** The viewer's place while they are in the line, else null. */
+  viewerPlace: number | null;
+  viewerIsCaptain: boolean;
 };
 
 /**
@@ -269,6 +408,11 @@ export function buildRollCallView(input: {
   players: readonly RollCallPlayer[];
   answers: readonly { userId: string; matchNight: string; answeredAt: Date }[];
   viewerId: string | null;
+  /**
+   * The draft line's inputs while it decides the auction's pool (the roll
+   * call is open and the auction hasn't started), else null.
+   */
+  line: { seats: number; captainIds: readonly string[] } | null;
 }): RollCallView {
   const parsed = parseMatchNight(input.night, input.timeZone, input.locale);
   const answers = new Map(input.answers.map((a) => [a.userId, a]));
@@ -316,6 +460,41 @@ export function buildRollCallView(input: {
     viewer,
     answeredAtMs: viewerIn && mine ? mine.answeredAt.getTime() : null,
     signupsOpen: input.status === SEASON_STATUS.SIGNUPS,
+    // No captains, no seats: nothing to line up for yet, so the plain list.
+    line: input.line && input.line.seats > 0 ? lineView(input, input.line, byName) : null,
+  };
+}
+
+function lineView(
+  input: Parameters<typeof buildRollCallView>[0],
+  line: { seats: number; captainIds: readonly string[] },
+  byName: (a: RollCallPlayer, b: RollCallPlayer) => number,
+): RollCallLineView {
+  const byId = new Map(input.players.map((p) => [p.id, p]));
+  const drafted = rollCallDraftLine({
+    seats: line.seats,
+    captainIds: line.captainIds,
+    playerIds: input.players.map((p) => p.id),
+    answers: input.answers,
+    night: input.night,
+    timeZone: input.timeZone,
+    locale: input.locale,
+  });
+  const inCaptains = new Set(drafted.captainsIn);
+  const order = drafted.order.flatMap((id) => byId.get(id) ?? []);
+  const captains = line.captainIds
+    .flatMap((id) => {
+      const player = byId.get(id);
+      return player ? [{ player, in: inCaptains.has(id) }] : [];
+    })
+    .sort((a, b) => byName(a.player, b.player));
+  const place = input.viewerId ? drafted.order.indexOf(input.viewerId) : -1;
+  return {
+    seats: drafted.seats,
+    order,
+    captains,
+    viewerPlace: place >= 0 ? place + 1 : null,
+    viewerIsCaptain: !!input.viewerId && line.captainIds.includes(input.viewerId),
   };
 }
 

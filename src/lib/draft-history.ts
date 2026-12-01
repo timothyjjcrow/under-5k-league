@@ -30,6 +30,27 @@ export function readAcceptedBids(raw: string): BidSnapshot {
   return value as unknown as BidSnapshot;
 }
 
+/**
+ * The run's frozen pool: the players its auction may sell, when the roll
+ * call's draft line decided them at Start (startDraftRun's `draftable`).
+ * Null when every active full-player signup may be sold: no snapshot (a
+ * legacy run), or one written without a line. Written once at Start and
+ * never changed, so a read-time check against it can't go stale mid-run; an
+ * abort and a new Start write a new run. A snapshot that doesn't parse
+ * throws, like readAcceptedBids: guessing would either sell a free agent or
+ * freeze the auction.
+ */
+export function readDraftablePool(raw: string | null | undefined): Set<string> | null {
+  if (raw == null) return null;
+  const value = readObject(raw);
+  if (value.version !== 1) throw new Error("DRAFT_HISTORY_INVALID_POOL");
+  if (value.draftable === undefined) return null;
+  if (!Array.isArray(value.draftable) || !value.draftable.every((id: unknown) => typeof id === "string")) {
+    throw new Error("DRAFT_HISTORY_INVALID_POOL");
+  }
+  return new Set(value.draftable as string[]);
+}
+
 async function nextRunNumber(tx: Tx, seasonId: string) {
   const last = await tx.draftRun.findFirst({ where: { seasonId }, orderBy: { runNumber: "desc" }, select: { runNumber: true } });
   return (last?.runNumber ?? 0) + 1;
@@ -43,6 +64,12 @@ export async function startDraftRun(tx: Tx, input: {
   teams: { id: string; name: string; captainId: string; draftOrder: number }[];
   registrations: { userId: string; mmr: number; roles: string }[];
   budgets: Map<string, number>;
+  /**
+   * The roll call's draft line at Start (DraftLine.inDraft), when it decides
+   * the pool: only these players can be auctioned in this run. Null or left
+   * out: every active full-player signup can, as before the roll call.
+   */
+  draftable?: readonly string[] | null;
 }, now = new Date()) {
   const byUser = new Map(input.registrations.map((r) => [r.userId, r]));
   const run = await tx.draftRun.create({ data: {
@@ -57,7 +84,8 @@ export async function startDraftRun(tx: Tx, input: {
       ...team, captainMmr: byUser.get(team.captainId)?.mmr || null,
       ratingSource: "REGISTRATION_AT_START", ratingAt: now.toISOString(), budget: input.budgets.get(team.id),
     })) }),
-    poolSnapshot: JSON.stringify({ version: 1, observedAt: now.toISOString(), players: input.registrations }),
+    poolSnapshot: JSON.stringify({ version: 1, observedAt: now.toISOString(), players: input.registrations,
+      ...(input.draftable ? { draftable: [...input.draftable] } : {}) }),
   } });
   await tx.draft.update({ where: { seasonId: input.seasonId }, data: { activeRunId: run.id, currentLotId: null } });
   return run;

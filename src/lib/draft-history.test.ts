@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("./roster-history", () => ({ captureRosterTenure: vi.fn(), recordHistoryAction: vi.fn() }));
-import { readAcceptedBids } from "./draft-history";
+import { readAcceptedBids, readDraftablePool } from "./draft-history";
 import { parseDraftLotExpectation } from "./draft-http";
 
 describe("durable draft request and receipt formats", () => {
@@ -33,5 +33,28 @@ describe("durable draft request and receipt formats", () => {
       JSON.stringify({ version: 1, provenance: "COMMAND", bids: [{ ...bids[0], at: "unknown" }] })]) {
       expect(() => readAcceptedBids(raw)).toThrow();
     }
+  });
+});
+
+describe("the run's frozen pool", () => {
+  const snapshot = (extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ version: 1, observedAt: "2026-12-12T20:00:00.000Z", players: [], ...extra });
+
+  it("is every signup when no roll call line was frozen", () => {
+    expect(readDraftablePool(null)).toBeNull();
+    expect(readDraftablePool(undefined)).toBeNull();
+    expect(readDraftablePool(snapshot())).toBeNull();
+  });
+
+  it("is exactly the line Start froze, even when it is empty", () => {
+    expect(readDraftablePool(snapshot({ draftable: ["p1", "p2"] }))).toEqual(new Set(["p1", "p2"]));
+    expect(readDraftablePool(snapshot({ draftable: [] }))).toEqual(new Set());
+  });
+
+  it("refuses a snapshot it can't read instead of guessing", () => {
+    expect(() => readDraftablePool(snapshot({ draftable: "p1" }))).toThrow("DRAFT_HISTORY_INVALID_POOL");
+    expect(() => readDraftablePool(snapshot({ draftable: [1] }))).toThrow("DRAFT_HISTORY_INVALID_POOL");
+    expect(() => readDraftablePool(JSON.stringify({ version: 2, draftable: [] }))).toThrow("DRAFT_HISTORY_INVALID_POOL");
+    expect(() => readDraftablePool("[]")).toThrow();
   });
 });

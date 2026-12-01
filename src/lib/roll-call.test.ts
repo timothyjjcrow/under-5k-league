@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   buildRollCallView,
+  captainsInLine,
+  captainsNotInMessage,
+  draftSeatCount,
+  draftSpotsLine,
   parseMatchNight,
   rollCallCannotOpen,
   rollCallCountLine,
+  rollCallDraftLine,
   rollCallLive,
   rollCallPhase,
   sameMatchNight,
@@ -150,6 +155,7 @@ describe("buildRollCallView", () => {
       players,
       answers,
       viewerId,
+      line: null,
     });
 
   it("splits the list into in and still to answer, each by name", () => {
@@ -207,6 +213,7 @@ describe("buildRollCallView", () => {
       })),
       answers: [],
       viewerId: null,
+      line: null,
     });
     expect(v.waiting.map((p) => p.name)).toEqual(["Ärger", "Player 1", "player 2", "Player 10"]);
   });
@@ -223,6 +230,7 @@ describe("buildRollCallView", () => {
       players,
       answers: [],
       viewerId: null,
+      line: null,
     });
     expect(v.slot).toBeNull();
     expect(v.night).toBe("Weekends, time TBD");
@@ -236,5 +244,122 @@ describe("rollCallCountLine", () => {
     expect(rollCallCountLine(66, 66)).toBe("All 66 players are in");
     expect(rollCallCountLine(1, 1)).toBe("The 1 player is in");
     expect(rollCallCountLine(0, 0)).toBe("No players signed up yet");
+  });
+});
+
+describe("the draft line", () => {
+  const night = "Saturdays at 21:00 Berlin time";
+  const t = (minute: number) => new Date(Date.UTC(2026, 11, 1, 10, minute));
+  const line = (
+    answers: { userId: string; matchNight?: string; answeredAt: Date }[],
+    over: Partial<Parameters<typeof rollCallDraftLine>[0]> = {},
+  ) =>
+    rollCallDraftLine({
+      seats: 3,
+      captainIds: ["cap-a", "cap-b"],
+      playerIds: ["cap-a", "cap-b", "p1", "p2", "p3", "p4", "p5"],
+      answers: answers.map((a) => ({ matchNight: night, ...a })),
+      night,
+      timeZone: BERLIN,
+      locale: "en-GB",
+      ...over,
+    });
+
+  it("has one seat per roster place a captain doesn't hold", () => {
+    expect(draftSeatCount(8, 5)).toBe(32);
+    expect(draftSeatCount(0, 5)).toBe(0);
+    expect(draftSeatCount(4, 1)).toBe(0);
+  });
+
+  it("takes the first players to lock in, one per seat, and leaves the rest past the line", () => {
+    const l = line([
+      { userId: "p4", answeredAt: t(1) },
+      { userId: "p2", answeredAt: t(2) },
+      { userId: "p5", answeredAt: t(3) },
+      { userId: "p1", answeredAt: t(4) },
+    ]);
+    expect(l.order).toEqual(["p4", "p2", "p5", "p1"]);
+    expect(l.inDraft).toEqual(["p4", "p2", "p5"]);
+    expect(l.past).toEqual(["p1"]);
+  });
+
+  it("never gives a captain a seat, but says which captains are still to lock in", () => {
+    const l = line([
+      { userId: "cap-b", answeredAt: t(0) },
+      { userId: "p3", answeredAt: t(1) },
+    ]);
+    expect(l.order).toEqual(["p3"]);
+    expect(l.captainsIn).toEqual(["cap-b"]);
+    expect(l.captainsOut).toEqual(["cap-a"]);
+  });
+
+  it("breaks a same-millisecond tie by user id, the same way everywhere", () => {
+    const l = line([
+      { userId: "p3", answeredAt: t(5) },
+      { userId: "p1", answeredAt: t(5) },
+    ]);
+    expect(l.order).toEqual(["p1", "p3"]);
+  });
+
+  it("skips an answer for an old night and anyone who isn't a signed-up player", () => {
+    const l = line([
+      { userId: "p1", matchNight: "Sundays at 20:00 Berlin time", answeredAt: t(0) },
+      { userId: "standin", answeredAt: t(1) },
+      { userId: "p2", matchNight: "Saturday 21:00", answeredAt: t(2) },
+    ]);
+    expect(l.order).toEqual(["p2"]);
+  });
+
+  it("counts nobody when there is no night to agree to", () => {
+    const l = line([{ userId: "p1", answeredAt: t(0) }], { night: "" });
+    expect(l.order).toEqual([]);
+    expect(l.captainsOut).toEqual(["cap-a", "cap-b"]);
+  });
+
+  it("words the counts and the refusal", () => {
+    expect(draftSpotsLine(7, 32)).toBe("7 of 32 draft spots taken");
+    expect(draftSpotsLine(32, 32)).toBe("All 32 draft spots taken");
+    expect(draftSpotsLine(35, 32)).toBe("All 32 draft spots taken, 3 more in line");
+    expect(draftSpotsLine(0, 0)).toBe("No draft spots yet");
+    expect(captainsInLine(2, 8)).toBe("Captains: 2 of 8 in");
+    expect(captainsInLine(8, 8)).toBe("All 8 captains in");
+    expect(captainsNotInMessage(["Horizon"])).toMatch(/: Horizon hasn't yet\./);
+    expect(captainsNotInMessage(["Horizon", "Kouragg"])).toMatch(
+      /: Horizon and Kouragg haven't yet\. They tap I'm in on Home, or close the roll call/,
+    );
+  });
+
+  it("numbers the card's line and places the viewer in it", () => {
+    const players = ["cap-a", "cap-b", "p1", "p2", "p3"].map((id) => ({
+      id,
+      name: id.toUpperCase(),
+      avatar: null,
+    }));
+    const v = buildRollCallView({
+      seasonName: "Season 1",
+      status: "SIGNUPS",
+      night,
+      timeZone: BERLIN,
+      locale: "en-GB",
+      nowMs: 0,
+      clockAt: 0,
+      players,
+      answers: [
+        { userId: "p3", matchNight: night, answeredAt: t(1) },
+        { userId: "cap-a", matchNight: night, answeredAt: t(2) },
+        { userId: "p1", matchNight: night, answeredAt: t(3) },
+      ],
+      viewerId: "p1",
+      line: { seats: 4, captainIds: ["cap-b", "cap-a"] },
+    });
+    expect(v.line?.order.map((p) => p.id)).toEqual(["p3", "p1"]);
+    expect(v.line?.viewerPlace).toBe(2);
+    expect(v.line?.viewerIsCaptain).toBe(false);
+    expect(v.line?.captains).toEqual([
+      { player: players[0], in: true },
+      { player: players[1], in: false },
+    ]);
+    // The by-name lists still hold everyone, captains included.
+    expect(v.locked.map((p) => p.id)).toEqual(["CAP-A", "P1", "P3"].map((n) => n.toLowerCase()));
   });
 });

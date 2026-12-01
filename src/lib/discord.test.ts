@@ -143,6 +143,23 @@ describe("discord message formatters", () => {
     expect(signupMessage("Zai", 6, FOUR_OF_FIVE)).toContain("enough for 1 team;");
   });
 
+  it("counts draft spots and sends people to lock in while the roll call's line is open", () => {
+    const line = { seats: 32, lockedIn: 9, players: 47 };
+    const msg = signupMessage("Zai", 55, FOUR_OF_FIVE, null, false, null, line);
+    expect(msg).toMatch(
+      /^📝 \*\*Zai\*\* signed up — 47 players for 32 draft spots, 9 taken\. First come, first served: the first 32 to lock in at <https?:\/\/[^>]+\/#roll-call> are drafted\. Sign up: <https?:\/\/[^>]+\/me>$/,
+    );
+    expect(msg).not.toMatch(/full teams|team goal/);
+    // A full line says every spot is taken, never more than the seats.
+    expect(
+      signupMessage("Zai", 60, FOUR_OF_FIVE, null, false, null, { ...line, lockedIn: 40 }),
+    ).toContain("32 draft spots, 32 taken.");
+    // No seats yet (no captains): the usual team count.
+    expect(
+      signupMessage("Zai", 17, FOUR_OF_FIVE, null, false, null, { ...line, seats: 0 }),
+    ).toContain("17 players in, enough for 3 teams");
+  });
+
   it("says when a new signup offers to captain", () => {
     expect(signupMessage("Zai", 17, FOUR_OF_FIVE, null, true)).toContain(
       "**Zai** signed up and offered to captain — 17 players in",

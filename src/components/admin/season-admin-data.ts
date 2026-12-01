@@ -17,6 +17,8 @@ import { loadFreeAgentBaselines } from "@/lib/free-agent-rule-service";
 import { MATCH_LIST_ORDER } from "@/lib/schedule";
 import { adminStandinPoolWhere } from "@/components/admin-match-tools";
 import { readCaptainPresence } from "@/lib/draft-presence-service";
+import { draftLinePreflight } from "@/lib/roll-call";
+import { readDraftLine } from "@/lib/roll-call-service";
 
 type ArchivedPlayoffGame = { dotaMatchId: string; slot: string; week: number };
 
@@ -130,6 +132,27 @@ export async function loadSeasonAdminData(seasonId: string, teamSize: number) {
     seasonId,
     teams.map((t) => t.captainId),
   );
+  // The roll call's draft line, while it decides the auction's pool (the
+  // roll call is open): the Draft card's preflight and Start confirm read
+  // it the way startDraft does (draftLinePreflight).
+  const lineSeason = await prisma.season.findUnique({
+    where: { id: seasonId },
+    select: { id: true, teamSize: true, matchSchedule: true, rollCallOpenedAt: true },
+  });
+  const line = lineSeason ? await readDraftLine(prisma, lineSeason) : null;
+  const rosteredIds = new Set(teams.flatMap((t) => t.members.map((m) => m.userId)));
+  const draftLine = line
+    ? {
+        seats: line.seats,
+        lockedIn: line.order.length,
+        ...draftLinePreflight(
+          line,
+          (id) => teams.find((t) => t.captainId === id)?.captain.name ?? "a captain",
+          players.map((p) => p.userId),
+          rosteredIds,
+        ),
+      }
+    : null;
   // OpenDota ids of playoff games a bracket reset deleted. Archived by
   // createPlayoffBracket so the postseason can be re-imported by hand — without
   // them the ids were simply gone, which is what made "recreate the bracket"
@@ -209,6 +232,7 @@ export async function loadSeasonAdminData(seasonId: string, teamSize: number) {
     feedWaiting,
     captainsInRoom,
     freeAgentBaselines,
+    draftLine,
   };
 }
 

@@ -49,6 +49,12 @@ Admin actions: `src/app/actions/admin-captains-draft.ts`. Helpers:
   can't cycle, and `-1` means complete. A healthy auction never hits this
   (`maxBid` keeps `budget >= need * MIN_BID`). Covered by `draft.itest.ts`'s
   broke-nominator and pool-dry cases.
+- **The run's frozen pool can narrow who is sold.** When the roll call was
+  open at Start, its draft line was frozen into the run's `poolSnapshot`
+  (`draftable`); `draftablePoolOf` reads it for `nominatePlayer`, the stalled
+  auto-nomination and both dry-pool checks, and the room's pool shows only
+  it. No `draftable` (a closed roll call, a legacy run): every ACTIVE PLAYER
+  signup ([roll-call](roll-call.md#the-draft-line)).
 - **A dry pool completes the draft.** With no undrafted ACTIVE PLAYER left,
   both resolvers mark it COMPLETE; short teams play with standins.
   `startDraft`'s toast warns when seats outnumber the pool.
@@ -85,6 +91,10 @@ Admin actions: `src/app/actions/admin-captains-draft.ts`. Helpers:
   distinct draft orders, and no COMPLETED match or imported Game (seam
   `admin.startDraft.beforeTx`), so Start never opens an auction over a played
   league.
+- **While the roll call is open, Start takes its draft line.** Inside the
+  same transaction it reads the line (`readDraftLine`), refuses while any
+  captain hasn't locked in, uses the line's first players as the pool and
+  freezes them into the run ([roll-call](roll-call.md#the-draft-line)).
 - **Start is a one-shot claimed at the write:** CREATE the Draft row (a rival
   loses on the unique, P2002) or, after an abort, `updateMany` re-asserting
   NOT_STARTED. Either loss throws `DraftAlreadyStartedError`, rolling back

@@ -23,6 +23,8 @@ import {
   type DraftTeam,
 } from "./draft";
 import { draftBudgetsForDisplay } from "./draft-budgets";
+import { draftSetupOpen } from "./draft-setup";
+import { readDraftLine } from "./roll-call-service";
 import { undoSaleTarget, type UndoTarget } from "./draft-admin";
 import { captainInRoom, draftPresenceTracked } from "./draft-presence";
 import { readCaptainLastSeen } from "./draft-presence-service";
@@ -49,6 +51,7 @@ import {
   DraftHistoryRaceError,
   openDraftLot, readDraftSales, setDraftRunStatus, settleDraftLot,
   undoDraftSaleHistory, voidDraftLot,
+  readDraftablePool,
 } from "./draft-history";
 import { isSerializationConflict, isUniqueViolation } from "./prisma-errors";
 import { publishDraftRoomChange } from "./draft-room-version";
@@ -99,6 +102,29 @@ async function bidDeadline(
     clocks: lot.clocks,
   });
   return new Date(Date.now() + seconds * 1000);
+}
+
+/**
+ * The active run's frozen pool (readDraftablePool): the only players this
+ * auction may sell, when the roll call's draft line decided them at Start,
+ * else null and every active full-player signup may be sold. The snapshot
+ * never changes during a run, so reading it inside any transaction is enough.
+ */
+async function draftablePoolOf(
+  tx: Prisma.TransactionClient,
+  draft: { activeRunId: string | null },
+): Promise<Set<string> | null> {
+  if (!draft.activeRunId) return null;
+  const run = await tx.draftRun.findUnique({
+    where: { id: draft.activeRunId },
+    select: { poolSnapshot: true },
+  });
+  return readDraftablePool(run?.poolSnapshot);
+}
+
+/** Whether a player may be sold in this run (draftablePoolOf). */
+function inDraftablePool(pool: Set<string> | null, userId: string): boolean {
+  return !pool || pool.has(userId);
 }
 
 /**
@@ -214,15 +240,18 @@ export async function resolveExpiredNomination(seasonId: string): Promise<boolea
     // If the signup pool is exhausted, the draft is over even when some teams
     // are short — otherwise it would wait forever on a nomination that can
     // never happen (short teams play with standins).
-    const [regs, members] = await Promise.all([
+    const [regs, members, pool] = await Promise.all([
       tx.registration.findMany({
         where: { seasonId, status: "ACTIVE", type: "PLAYER" },
         select: { userId: true },
       }),
       tx.teamMember.findMany({ where: { seasonId }, select: { userId: true } }),
+      draftablePoolOf(tx, draft),
     ]);
     const draftedIds = new Set(members.map((m) => m.userId));
-    const poolDry = !regs.some((r) => !draftedIds.has(r.userId));
+    const poolDry = !regs.some(
+      (r) => !draftedIds.has(r.userId) && inDraftablePool(pool, r.userId),
+    );
 
     // The nomination fields were already cleared by the claim above; these
     // updates only advance the rotation (or finish the draft).
@@ -486,15 +515,19 @@ export async function resolveStalledNomination(
       return true;
     }
 
-    const [regs, members] = await Promise.all([
+    const [regs, members, pool] = await Promise.all([
       tx.registration.findMany({
         where: { seasonId, status: "ACTIVE", type: "PLAYER" },
-        orderBy: { mmr: "desc" },
+        // The user id breaks MMR ties, so two pollers pick the same player.
+        orderBy: [{ mmr: "desc" }, { userId: "asc" }],
       }),
       tx.teamMember.findMany({ where: { seasonId }, select: { userId: true } }),
+      draftablePoolOf(tx, draft),
     ]);
     const drafted = new Set(members.map((m) => m.userId));
-    const pick = regs.find((r) => !drafted.has(r.userId));
+    const pick = regs.find(
+      (r) => !drafted.has(r.userId) && inDraftablePool(pool, r.userId),
+    );
     if (!pick) {
       // Pool is dry — nothing left to nominate, so the draft is over even
       // though this team is short (they'll play with standins). Claimed, so
@@ -1364,8 +1397,20 @@ export async function loadDraftRoomRows(seasonId: string) {
         ]);
       if (!season) return null;
 
-      const historyRun = draft?.activeRunId
-        ? await tx.draftRun.findUniqueOrThrow({ where: { id: draft.activeRunId }, select: { id: true, provenance: true } }) : null;
+      const historyRunRow = draft?.activeRunId
+        ? await tx.draftRun.findUniqueOrThrow({ where: { id: draft.activeRunId }, select: { id: true, provenance: true, poolSnapshot: true } }) : null;
+      const historyRun = historyRunRow
+        ? { id: historyRunRow.id, provenance: historyRunRow.provenance }
+        : null;
+      // Who the pool shows: before Start, the roll call's draft line as it
+      // stands (readDraftLine; null while the roll call is closed); from
+      // Start, the line the run froze. Null shows every signup, as before.
+      const draftable = draftSetupOpen(season.status, draft?.status)
+        ? ((await readDraftLine(tx, season))?.inDraft ?? null)
+        : (() => {
+            const frozen = readDraftablePool(historyRunRow?.poolSnapshot);
+            return frozen ? [...frozen] : null;
+          })();
       // A live room shows the last 8 sales; the finished room's recap reads
       // them all.
       const commandSales = historyRun?.provenance === "COMMAND"
@@ -1425,6 +1470,7 @@ export async function loadDraftRoomRows(seasonId: string) {
         playerRegs,
         activeRegistrantIds: activeRegistrations.map((r) => r.userId),
         historyRun,
+        draftable,
         commandSales,
         lotBidRows,
         nomineeProfile,
@@ -1470,8 +1516,13 @@ export function buildDraftState(
   const { season, draft, teams, playerRegs, historyRun, commandSales } = rows;
   const members = teams.flatMap((team) => team.members);
   const draftedIds = new Set(members.map((member) => member.userId));
+  const draftable = rows.draftable ? new Set(rows.draftable) : null;
   const available = playerRegs
-    .filter((registration) => !draftedIds.has(registration.userId))
+    .filter(
+      (registration) =>
+        !draftedIds.has(registration.userId) &&
+        (!draftable || draftable.has(registration.userId)),
+    )
     .map((registration) => ({
       userId: registration.userId,
       name: registration.user.name,
@@ -1782,6 +1833,15 @@ export async function nominatePlayer(
     if (!reg || reg.status !== "ACTIVE" || reg.type !== "PLAYER")
       return { ok: false as const, error: "Player is not available" };
     if (already) return { ok: false as const, error: "Player already drafted" };
+    // The roll call's draft line, frozen at Start: a player who locked in
+    // after the last seat, or never did, is a free agent, not a lot.
+    if (!inDraftablePool(await draftablePoolOf(tx, draft), playerId)) {
+      return {
+        ok: false as const,
+        error:
+          "That player isn't in this draft: the roll call's spots went to the players who locked in first.",
+      };
+    }
 
     const team: DraftTeam = {
       id: nominator.id,

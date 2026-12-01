@@ -6,6 +6,7 @@ import { refreshLeagueStatus } from "@/lib/league-status-service";
 import { refreshLeagueRoles } from "@/lib/discord-league-roles";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { readDraftLine } from "@/lib/roll-call-service";
 import { requireUser, type SessionUser } from "@/lib/auth";
 import { raceHook } from "@/lib/race-hook";
 import { getActiveSeason } from "@/lib/season";
@@ -902,7 +903,7 @@ export async function saveRegistration(
   // who came through a signed-up player's invite link names the inviter;
   // that lookup is best-effort, after the commit, and never fails a signup.
   if (createdNew && type === REGISTRATION_TYPE.PLAYER) {
-    const [playerCount, invitedBy] = await Promise.all([
+    const [playerCount, invitedBy, line] = await Promise.all([
       prisma.registration.count({
         where: { seasonId: season.id, status: "ACTIVE", type: "PLAYER" },
       }),
@@ -911,7 +912,11 @@ export async function saveRegistration(
         newUserId: user.id,
         ref: inviteRef,
       }).catch(() => null),
+      // While the roll call is open the post counts draft spots instead of
+      // teams. Best-effort: a failed read only costs the post that line.
+      readDraftLine(prisma, season).catch(() => null),
     ]);
+    const captains = line ? line.captainsIn.length + line.captainsOut.length : 0;
     await sendDiscordMessage(
       signupMessage(
         user.name,
@@ -920,6 +925,13 @@ export async function saveRegistration(
         season.draftAt?.getTime() ?? null,
         wantsCaptain,
         invitedBy,
+        line
+          ? {
+              seats: line.seats,
+              lockedIn: line.order.length,
+              players: Math.max(0, playerCount - captains),
+            }
+          : null,
       ),
     );
   }

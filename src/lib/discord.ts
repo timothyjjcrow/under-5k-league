@@ -68,7 +68,9 @@ const name = escapeDiscordText;
 
 /**
  * A new full-player signup. Every one of these is an advert for the season,
- * so it ends with the signup link. The count line uses the site's own ask:
+ * so it ends with the signup link. While the roll call's draft line decides
+ * the pool the teams are already set, so the count is the draft spots and
+ * how many are taken, and the post sends people to lock in. The count line uses the site's own ask:
  * short of the season's team goal (minTeams, a target the admin sets, not a
  * gate: Start draft needs only two captains), the teams the pool already
  * makes and how many more reach the goal; past it, how many more make
@@ -87,7 +89,25 @@ export function signupMessage(
   wantsCaptain = false,
   /** Whose invite link brought them (inviterForSignup), if anyone's. */
   invitedBy: string | null = null,
+  /**
+   * While the roll call's draft line decides the pool: its seats, how many
+   * have locked in, and the signed-up players who aren't captains. Then the
+   * teams are already set (one per captain), so the post counts spots, not
+   * teams, and sends people to lock in.
+   */
+  rollCall: { seats: number; lockedIn: number; players: number } | null = null,
 ): string {
+  const verb = wantsCaptain ? "signed up and offered to captain" : "signed up";
+  const credit = invitedBy ? ` (invited by ${name(invitedBy)})` : "";
+  const when = draftAtMs
+    ? ` Draft night: <t:${Math.floor(draftAtMs / 1000)}:F>.`
+    : "";
+  if (rollCall && rollCall.seats > 0) {
+    const site = resolveSiteUrl();
+    const taken = Math.min(rollCall.lockedIn, rollCall.seats);
+    const spots = `${rollCall.players} player${rollCall.players === 1 ? "" : "s"} for ${rollCall.seats} draft spot${rollCall.seats === 1 ? "" : "s"}, ${taken} taken`;
+    return `📝 **${name(playerName)}** ${verb}${credit} — ${spots}. First come, first served: the first ${rollCall.seats} to lock in at <${site}/#roll-call> are drafted.${when} Sign up: <${site}/me>`;
+  }
   const capacity = capacityInfo(season, signedUp);
   let tail: string;
   const goal = `${season.minTeams}-team goal`;
@@ -106,11 +126,6 @@ export function signupMessage(
         ? `that meets the ${goal}! 🎉 ${next}`
         : next;
   }
-  const when = draftAtMs
-    ? ` Draft night: <t:${Math.floor(draftAtMs / 1000)}:F>.`
-    : "";
-  const verb = wantsCaptain ? "signed up and offered to captain" : "signed up";
-  const credit = invitedBy ? ` (invited by ${name(invitedBy)})` : "";
   return `📝 **${name(playerName)}** ${verb}${credit} — ${signedUp} player${signedUp === 1 ? "" : "s"} in, ${tail}${when} Join them: <${resolveSiteUrl()}/me>`;
 }
 
