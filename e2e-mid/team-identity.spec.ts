@@ -1,9 +1,40 @@
+import { crc32, deflateSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 
 // Read-only: nothing here presses Save, so the staged team names other specs
-// rely on stay as they are. The save itself is covered by
-// test/integration/team-identity.itest.ts.
+// rely on stay as they are (an upload only stores a picture). The save
+// itself is covered by test/integration/team-identity.itest.ts.
+
+/** A real, decodable PNG: a wide striped banner, larger than a logo needs. */
+function stripedPng(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 6, 0, 0, 0], 8); // 8-bit RGBA
+  const rows = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const at = y * (width * 4 + 1) + 1 + x * 4;
+      const stripe = Math.floor(x / 40) % 2 === 0;
+      rows.set(stripe ? [214, 40, 40, 255] : [20, 20, 30, 255], at);
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 test("a captain edits their own team from its page with a live crest preview", async ({
   page,
 }) => {
@@ -53,6 +84,41 @@ test("a captain edits their own team from its page with a live crest preview", a
     page.getByText(/No logo, so the crest shows the team's initials/),
   ).toBeVisible();
   await expect(save).toBeEnabled();
+
+  // Upload image shrinks the picture in the browser, stores it on the site
+  // and fills the field with its address; the crest previews it and Save
+  // team is still the step that saves.
+  await expect(
+    page.getByRole("button", { name: `Upload image for ${teamName}`, exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel(`Logo image file for ${teamName}`, { exact: true })
+    .setInputFiles({
+      name: "banner.png",
+      mimeType: "image/png",
+      buffer: stripedPng(1200, 600),
+    });
+  await expect(logo).toHaveValue(/^\/team-logos\/[0-9a-f]{64}\.(png|webp)$/);
+  await expect(
+    page.getByText("Uploaded. Press Save team to put it on the team."),
+  ).toBeVisible();
+  await expect(save).toBeEnabled();
+  const uploaded = await logo.inputValue();
+  const served = await page.request.get(uploaded);
+  expect(served.status()).toBe(200);
+  expect(served.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+  expect((await served.body()).byteLength).toBeLessThanOrEqual(56 * 1024);
+  // The preview crest draws the stored picture (once typing settles),
+  // shrunk to fit 256px.
+  await expect
+    .poll(() =>
+      page.evaluate((src) => {
+        const img = [...document.images].find((i) => i.getAttribute("src") === src);
+        return img?.complete ? { w: img.naturalWidth, h: img.naturalHeight } : null;
+      }, uploaded),
+    )
+    .toEqual({ w: 256, h: 128 });
+  await expect(page.getByText("Uploaded. Press Save team to put it on the team.")).toBeVisible();
   await expectNoHorizontalOverflow(page, "/teams/[id] captain edit form");
 
   // A teammate who isn't the captain sees the same page without the form.

@@ -46,6 +46,7 @@ const STANDIN_OFFER_MIGRATION = "20261115120000_standin_offer";
 const MEDAL_APPROVAL_MIGRATION = "20261121120000_medal_approval";
 const SEASON_BREAKS_MIGRATION = "20261122120000_season_breaks";
 const SMURF_CHECK_MIGRATION = "20261127120000_smurf_check";
+const TEAM_LOGO_UPLOAD_MIGRATION = "20261201120000_team_logo_upload";
 const ROOT_PATH = fileURLToPath(ROOT);
 const SCHEMA_PATH = fileURLToPath(SCHEMA);
 const BASELINE_SQL_PATH = fileURLToPath(BASELINE_SQL);
@@ -195,6 +196,7 @@ async function rehearseFreshDatabase(url) {
           MEDAL_APPROVAL_MIGRATION,
           SEASON_BREAKS_MIGRATION,
           SMURF_CHECK_MIGRATION,
+          TEAM_LOGO_UPLOAD_MIGRATION,
         ]),
       "fresh deploy must finish every reviewed migration in order",
     );
@@ -469,6 +471,7 @@ async function rehearseExistingLegacyDatabase(url) {
           MEDAL_APPROVAL_MIGRATION,
           SEASON_BREAKS_MIGRATION,
           SMURF_CHECK_MIGRATION,
+          TEAM_LOGO_UPLOAD_MIGRATION,
         ]),
       "legacy path must resolve baseline and finish every release migration",
     );

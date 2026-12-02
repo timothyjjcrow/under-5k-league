@@ -210,7 +210,7 @@ export function logoPreviewNote(
   if ("error" in logo) return { text: logo.error, tone: "danger" };
   if (!logo.logoUrl) {
     return {
-      text: "No logo, so the crest shows the team's initials. Paste an HTTPS link to an image to use a logo.",
+      text: "No logo, so the crest shows the team's initials. Upload an image or paste an HTTPS link to one to use a logo.",
       tone: "muted",
     };
   }
@@ -222,6 +222,44 @@ export function logoPreviewNote(
   }
   if (image === "loaded") return { text: "Logo preview.", tone: "muted" };
   return { text: "Loading the logo…", tone: "muted" };
+}
+
+/** Where the team form's Upload image stands. A failure remembers what the
+ *  logo field held, so typing a new link clears the complaint. */
+export type TeamLogoUploadState =
+  | { state: "idle" }
+  | { state: "working" }
+  | { state: "done"; logoUrl: string }
+  | { state: "failed"; text: string; draftLogo: string };
+
+/**
+ * The team form's one note line under the logo, with an upload in the
+ * picture: its progress or refusal, or that a stored upload still needs Save
+ * team. The preview's verdict wins once the field holds something else, and
+ * whenever the uploaded picture doesn't load.
+ */
+export function logoNoteWithUpload(
+  preview: { text: string; tone: "muted" | "danger" },
+  upload: TeamLogoUploadState,
+  draftLogo: string,
+): { text: string; tone: "muted" | "danger" } {
+  if (upload.state === "working") {
+    return { text: "Shrinking and uploading the image…", tone: "muted" };
+  }
+  if (upload.state === "failed" && upload.draftLogo === draftLogo) {
+    return { text: upload.text, tone: "danger" };
+  }
+  if (
+    upload.state === "done" &&
+    upload.logoUrl === draftLogo.trim() &&
+    preview.tone !== "danger"
+  ) {
+    return {
+      text: "Uploaded. Press Save team to put it on the team.",
+      tone: "muted",
+    };
+  }
+  return preview;
 }
 
 /** The name addCaptain gives a new team: "<captain>'s Team". */

@@ -107,6 +107,8 @@ export async function resetDb() {
   // Same relationless shape, and it was already missing — an AdminAction row
   // written by one test was visible to the next.
   await prisma.adminAction.deleteMany();
+  // Uploaded team logos are relationless too (a team holds only the address).
+  await prisma.teamLogo.deleteMany();
   // News survives author deletion by design (onDelete: SetNull), so it must be
   // cleared explicitly before User or fixture resets leak announcements into
   // the next lifecycle state.

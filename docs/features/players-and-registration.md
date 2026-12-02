@@ -554,6 +554,31 @@ Grid, filter and URL rules: `pages-and-ui.md`.
   form re-posts the current one, which an admin may have set elsewhere), and
   admins may use any HTTPS host. No CSP `img-src`: it would block admin logos,
   news media, Steam avatars and hero art.
+- **Captains upload a logo; the site keeps it** (`team-logo-upload.ts`,
+  `team-logo-service.ts`, `team-logo-upload.itest.ts`). Imgur has refused
+  British visitors since 30 September 2025: UK captains couldn't host a logo
+  there and UK visitors saw initials for every Imgur crest. The form's
+  Upload image (`uploadLogo`, `uploadTeamLogo`) redraws the picture in the
+  browser (`shrinkTeamLogo`: 256px longest side, PNG first because link
+  previews draw only PNG or JPEG, then WebP, then smaller PNGs) to at most
+  56 KB, under the app-wide 64 KB Server Action limit. The server accepts
+  only a still PNG or WebP whose stated size is at most 512px either way (a
+  small file can still declare a canvas every visitor's browser must
+  allocate), names it by its SHA-256 and keeps it in `TeamLogo`, so it is in
+  every backup and drill and each league has its own. Storing changes no
+  team: the field fills with `/team-logos/<hash>.<png|webp>` and Save team
+  saves it through every check above (a site path, so a captain may). Who may
+  store one is `canEditTeamIdentity`; 20 new pictures per person a day
+  (admins exempt; a picture already stored is free), a soft count, since
+  nothing depends on the exact number. Rows are never deleted: an old
+  season's team may still point at one.
+- **`/team-logos/<file>` is a route handler outside `/api`** (the logo rules
+  refuse `/api` addresses): `nosniff`, a sandboxing CSP, and, because the
+  address is the hash, `immutable` for a year, so Cloudflare's edge answers
+  repeat requests. Unknown or mismatched (`.png` for a WebP) is an uncached
+  404. The casters' overlay (`overlayImageUrl`, `safeImageUrl`) and link
+  previews (`fetchOgImage` reads an uploaded PNG from the database, never
+  fetching its own address) draw uploads too.
 - **Log every change and post every rename;** expire `"games"` and stamp the
   result cursor (record matchups embed names). Only a captain's logo-only
   change is throttled (`TEAM_IDENTITY_PING_THROTTLE_SECONDS`), and says so.

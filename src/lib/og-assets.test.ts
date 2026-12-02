@@ -34,6 +34,7 @@ describe("fetchOgImage", () => {
     const fetch = stubFetch(new Response(PNG));
     expect(await fetchOgImage("https://example.com/crest.png")).toBeNull();
     expect(await fetchOgImage("/brand/logo.png")).toBeNull();
+    expect(await fetchOgImage(`https://example.com/team-logos/${"e".repeat(64)}.png`)).toBeNull();
     expect(await fetchOgImage(null)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });

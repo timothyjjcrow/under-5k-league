@@ -201,13 +201,15 @@ export function playerTags(player) {
   return tags;
 }
 
-/** True for an image URL the page may load: https, or the site's own files.
+/** True for an image URL the page may load: https, or the site's own files
+ * (medals, brand art, and team logos uploaded through the team form).
  * @param {string | null | undefined} url */
 export function safeImageUrl(url) {
   if (!url) return false;
   if (url.startsWith("/ranks/") || url.startsWith("/brand/") || url === "/icon.svg") {
     return true;
   }
+  if (/^\/team-logos\/[0-9a-f]{64}\.(?:png|webp)$/.test(url)) return true;
   return /^https:\/\//i.test(url);
 }
 

@@ -225,8 +225,9 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   the two processes of a release's overlap each draw their own.
 - **The server fetches a crest or avatar only through `fetchOgImage`:** HTTPS
   on Imgur or Steam's avatar hosts (`ogImageUrlAllowed`), no redirects, a
-  2.5-second timeout, a 1.5 MB cap and PNG or JPEG bytes. Anything else draws
-  the team's initials on its hue. A picture that fails to draw redirects to
+  2.5-second timeout, a 1.5 MB cap and PNG or JPEG bytes. A logo uploaded
+  through the team form (`/team-logos/…`) is read from the database instead,
+  PNG only. Anything else draws the team's initials on its hue. A picture that fails to draw redirects to
   the league's own image; a missing page's picture is a 404.
 - **The font is Oswald** (SIL Open Font License, `src/lib/og-fonts/`), read
   at request time; without it next/og falls back to its built-in font, so

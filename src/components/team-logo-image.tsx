@@ -55,7 +55,7 @@ export function TeamLogoImage({
 
   return (
     // Admins can set a logo on any HTTPS host (captains only Imgur or the
-    // site's own artwork: isCaptainLogoHost), so the image optimizer cannot
+    // site's own artwork and uploads: isCaptainLogoHost), so the image optimizer cannot
     // safely predeclare every allowed remote pattern.
     // eslint-disable-next-line @next/next/no-img-element
     <img

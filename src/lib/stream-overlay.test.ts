@@ -80,6 +80,13 @@ describe("overlayImageUrl", () => {
     expect(overlayImageUrl("")).toBeNull();
     expect(overlayImageUrl(null)).toBeNull();
   });
+
+  it("keeps a logo uploaded to the site, and no other site path", () => {
+    const uploaded = `/team-logos/${"b".repeat(64)}.webp`;
+    expect(overlayImageUrl(uploaded)).toBe(uploaded);
+    expect(overlayImageUrl("/api/admin/season-export")).toBeNull();
+    expect(overlayImageUrl("/team-logos/../api/x.png")).toBeNull();
+  });
 });
 
 describe("overlayMedal", () => {

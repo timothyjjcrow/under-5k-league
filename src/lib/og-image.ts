@@ -37,11 +37,12 @@ export const OG_CACHE_CONTROL =
 export const OG_CACHE_TTL_MS = 5 * 60_000;
 
 /**
- * Hosts a preview may fetch a picture from: Imgur (captains' crests) and
- * Steam's avatar CDNs. The server fetches these itself, so anything else an
- * admin typed as a logo (any HTTPS host, or a path on this site) draws the
+ * Hosts a preview may fetch a picture from: Imgur (captains' older crests)
+ * and Steam's avatar CDNs. The server fetches these itself, so anything else
+ * an admin typed as a logo (any HTTPS host, or a path on this site) draws the
  * initials instead: the image route never becomes a way to make the server
- * call an arbitrary address.
+ * call an arbitrary address. A logo uploaded through the team form is read
+ * from the database (fetchOgImage), never fetched.
  */
 const OG_IMAGE_HOSTS = new Set([
   "i.imgur.com",
