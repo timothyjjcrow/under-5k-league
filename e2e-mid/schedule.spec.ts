@@ -162,8 +162,11 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
     const pad = (n: number) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   });
+  // Type the time, then tap a quick pick and write the note, and only then
+  // "+ Add time": each of those redraws the form, which once emptied the
+  // typed time behind a box that still showed it, so Add time refused it
+  // ("Pick a date and time first.").
   await page.locator('input[name="customTime"]').fill(proposed);
-  await page.getByRole("button", { name: "+ Add time" }).click();
   const quickPick = page
     .getByRole("group", { name: /Quick picks/ })
     .getByRole("button")
@@ -171,6 +174,10 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
   await quickPick.click();
   await expect(quickPick).toHaveAttribute("aria-pressed", "true");
   await page.getByLabel(/^Note/).fill("Two of us have exams that night");
+  await page.getByRole("button", { name: "+ Add time" }).click();
+  await expect(
+    page.getByRole("button", { name: "Send ready check (2 times)" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: /^Send ready check/ }).click();
   await expect(
     page.getByText("Ready check sent — waiting on everyone else"),

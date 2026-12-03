@@ -1786,6 +1786,14 @@ check (`src/lib/captains.test.ts` pins every one of them):
 - **A label around `LocalDatetimeField` is a flex column (`gap`), never
   `space-y`:** the field's hidden twin is the last child, so `space-y` put a
   margin under the visible box and lifted it off the row's baseline.
+- **`LocalDatetimeField`'s hidden epoch input takes no `value` or
+  `defaultValue` prop:** its native listeners own it, and a hidden input's
+  value is its default value, so React wrote `defaultValue=""` back over the
+  chosen instant on every redraw of the parent. The reschedule picker reads it
+  on "+ Add time", so a captain who set the box and then tapped a quick pick
+  or typed the note was refused with "Pick a date and time first." while the
+  box still showed the time (`local-datetime-field.test.ts`; the order is
+  driven in `e2e-mid/schedule.spec.ts`).
 - **The fantasy scoring guide is one divided box** (rows on phones, three
   columns from `md`), not three padded cards.
 
