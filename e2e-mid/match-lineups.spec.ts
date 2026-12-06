@@ -167,10 +167,11 @@ test("players check in and captains bring in standins without any lineup confirm
     await expect.poll(() => db.standinAssignment.count({ where: {
       matchId: f.matchId, teamId: f.homeId, standinUserId: f.users[f.teamSize * 2].id, replacingUserId: f.users[1].id,
     } })).toBe(1);
-    // Game 1 is in, so the server refuses removing that cover: the card says
-    // it is locked instead of offering a Remove that can only fail.
-    await expect(cover.getByText("Locked: series already started", { exact: true })).toBeVisible();
-    await expect(cover.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+    // Game 1 is in, but the standin didn't play it, so the booking can still
+    // come off mid-series: the card offers Remove, not a lock. (Only a
+    // standin a recorded game shows is locked; standin-series.test.ts.)
+    await expect(cover.getByRole("button", { name: "Remove", exact: true })).toBeVisible();
+    await expect(cover.getByText(/^Locked:/)).toHaveCount(0);
     await page.goto(path);
     await noLineupCard(page);
 
