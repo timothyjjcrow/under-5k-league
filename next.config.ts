@@ -16,10 +16,13 @@ const CACHED_MEDIA = ["/hero-loop.mp4", "/ranks/72/:file*"];
 // a week of the old copy while a new one loads in the background: an edited
 // file shows within about a day without a rename. Rename a file (and its
 // references) to show it at once. `/ranks/:file` is one segment deep, so the
-// 72px copies keep the year above (docs/features/pages-and-ui.md).
+// 72px copies keep the year above (docs/features/pages-and-ui.md). The jersey
+// pictures under public/merch (a team page's lineup) are the same: six per
+// team page, swapped in place when a listing changes hands.
 const DAILY_CACHE = "public, max-age=86400, stale-while-revalidate=604800";
 const DAILY_MEDIA = [
   "/brand/:file*",
+  "/merch/:file*",
   "/ranks/:file",
   "/icon.svg",
   "/apple-icon.png",
