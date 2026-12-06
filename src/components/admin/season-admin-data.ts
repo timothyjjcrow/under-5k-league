@@ -3,9 +3,14 @@ import { getActiveSeason } from "@/lib/season";
 import { prisma } from "@/lib/prisma";
 import {
   MATCH_PHASE,
+  MATCH_STATUS,
   REGISTRATION_STATUS,
   STANDIN_REQUEST_STATUS,
 } from "@/lib/constants";
+import {
+  lockedStandinBookings,
+  type StandinBookingLock,
+} from "@/lib/standin-series";
 import { STANDIN_REQUEST_VIEW } from "@/lib/standin-service";
 import {
   getSetting,
@@ -170,7 +175,7 @@ export async function loadSeasonAdminData(seasonId: string, teamSize: number) {
   // this number and then points at that card ("names them"); counting only
   // data.players (type PLAYER) made the two disagree whenever an unlinked
   // standin existed. DB-only, so the blocking path stays Discord-free.
-  const [rsvps, picks, covers, proposals, unlinkedDiscord, importsNeedingReview, feedWaiting, freeAgentBaselines] = await Promise.all([
+  const [rsvps, picks, covers, proposals, unlinkedDiscord, importsNeedingReview, feedWaiting, freeAgentBaselines, startedSeriesGames] = await Promise.all([
     prisma.matchAvailability.count({ where: regularWhere }),
     prisma.prediction.count({ where: regularWhere }),
     prisma.standinAssignment.count({ where: regularWhere }),
@@ -201,7 +206,28 @@ export async function loadSeasonAdminData(seasonId: string, teamSize: number) {
         memberUserIds: team.members.map((m) => m.userId),
       })),
     ),
+    // The box scores of open series that have a game and a booking: whose
+    // booking the Standin assignments card can still remove
+    // (lockedStandinBookings). Rarely more than a match or two.
+    prisma.game.findMany({
+      where: {
+        match: {
+          seasonId,
+          status: { not: MATCH_STATUS.COMPLETED },
+          standins: { some: {} },
+        },
+      },
+      select: { matchId: true, players: true },
+    }),
   ]);
+  const standinLocks = new Map<string, StandinBookingLock>();
+  for (const matchId of new Set(startedSeriesGames.map((g) => g.matchId))) {
+    const locks = lockedStandinBookings(
+      startedSeriesGames.filter((g) => g.matchId === matchId),
+      assignments.filter((a) => a.matchId === matchId),
+    );
+    for (const [id, lock] of locks) standinLocks.set(id, lock);
+  }
   // The waiting standin requests a regenerate cascades away with the regular
   // fixtures (replaceRegularSchedule counts them in its toast and log), from
   // the requests already loaded. Those skip COMPLETED matches, which can't
@@ -222,6 +248,7 @@ export async function loadSeasonAdminData(seasonId: string, teamSize: number) {
     matches: matches.map((match) => ({ ...match, availability: match.availability.filter((rsvp) => rsvp.scheduleRevision === match.scheduleRevision) })),
     draft,
     assignments,
+    standinLocks,
     standinRequests,
     outRsvps: outRsvps.filter((rsvp) => rsvp.scheduleRevision === matches.find((match) => match.id === rsvp.matchId)?.scheduleRevision),
     playoffArchive: parsePlayoffArchive(playoffArchive),

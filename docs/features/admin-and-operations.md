@@ -161,8 +161,10 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   (`match-anchors.ts`) and `RevealHashTarget` opens its folded week.
 - **Show one import form per viewer.** A captain-admin already has Auto-fetch
   games and Add game in Captain tools, so Admin tools points there
-  (`captainImportOnPage`). Once a game is imported `StandinMatchBlock` shows
-  "Locked: series already started" (`removeStandinGuarded` refuses).
+  (`captainImportOnPage`). Mid-series `StandinMatchBlock` shows "Locked:
+  played in this series" on a booking whose standin played a recorded game
+  (`locks`, from `lockedStandinBookings`; `removeStandinGuarded` refuses
+  those), and "remove" on every other booking.
 
 ## League health (`/admin/health`)
 

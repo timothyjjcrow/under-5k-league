@@ -128,6 +128,7 @@ export function StandinControls({
       teamSize={season.teamSize}
       assignOpen={assignOpen}
       viewerId={viewerId}
+      locks={data.standinLocks}
       label={matchLabel(m)}
     />
   );

@@ -47,6 +47,12 @@ import {
   withdrawStandinRequestAsAdmin,
 } from "@/app/actions/admin-roster";
 import type { StandinRequestView } from "@/lib/standin-service";
+import type { DotaAccountIdentity } from "@/lib/dota-account";
+import {
+  lockedStandinBookings,
+  standinLockLabel,
+  type StandinBookingLock,
+} from "@/lib/standin-series";
 import {
   autoDetectAction,
   importGameAction,
@@ -115,7 +121,8 @@ type StandinBlockAssignment = {
   teamId: string;
   standinUserId: string;
   replacingUserId: string | null;
-  standin: { name: string };
+  /** The Dota account too: lockedStandinBookings reads the box scores for it. */
+  standin: { name: string } & DotaAccountIdentity;
   replaced: { name: string } | null;
 };
 
@@ -663,19 +670,21 @@ export function StandinMatchBlock({
   teamSize,
   assignOpen,
   viewerId,
+  locks,
 }: {
-  /** `games` decides the lock: once one is imported, removeStandinGuarded
-   *  refuses every removal (it would strip the standin from the rest of the
-   *  series), so the block says so instead of offering "remove". The kickoff
-   *  and week feed the same-night check (standinPickerBlock). */
+  /** The kickoff and week feed the same-night check (standinPickerBlock). */
   m: {
     id: string;
     homeTeamId: string;
     awayTeamId: string;
     scheduledAt: Date | null;
     week: number;
-    games: unknown[];
   };
+  /** The bookings removeStandinGuarded refuses (lockedStandinBookings): a
+   *  standin who played a recorded game of the series, or might have. Those
+   *  rows say so instead of offering "remove"; every other booking keeps it,
+   *  mid-series too. */
+  locks: ReadonlyMap<string, StandinBookingLock>;
   teams: StandinBlockTeam[];
   /** Who can cover: adminStandinPoolWhere's registrations, MMR first. */
   pool: { userId: string; mmr: number; user: { name: string } }[];
@@ -702,7 +711,6 @@ export function StandinMatchBlock({
   const home = teams.find((t) => t.id === m.homeTeamId);
   const away = teams.find((t) => t.id === m.awayTeamId);
   const asg = assignments;
-  const seriesStarted = m.games.length > 0;
   // A player already covered can't be covered again (the service refuses a
   // second cover for one seat), so don't offer them — the captain-facing card
   // has always filtered these and the admin one didn't.
@@ -818,8 +826,12 @@ export function StandinMatchBlock({
                 ✗ Assigned standin{" "}
                 <b>{standinOut.map((r) => r.user.name).join(", ")}</b> has
                 declared OUT —{" "}
-                {seriesStarted
-                  ? "the series has started, so the booking stays; the remaining games record whoever actually plays."
+                {standinOut.every((r) =>
+                  asg.some(
+                    (a) => a.standinUserId === r.userId && locks.has(a.id),
+                  ),
+                )
+                  ? "they played (or may have played) in this series, so the booking stays; the remaining games record whoever actually plays."
                   : "remove that assignment and arrange other cover."}
               </div>
             ) : null}
@@ -841,11 +853,12 @@ export function StandinMatchBlock({
                   : `${a.standin.name} filling an open seat`}{" "}
                 · {teamName.get(a.teamId)}
               </span>
-              {seriesStarted ? (
-                // The same note as the captain's card: removal mid-series is
-                // refused by the service, so offer no button that can only fail.
+              {locks.has(a.id) ? (
+                // The same note as the captain's card: the service refuses to
+                // remove a standin who played (or may have played) a recorded
+                // game, so offer no button that can only fail.
                 <span className="ml-auto text-xs text-muted">
-                  Locked: series already started
+                  {standinLockLabel(locks.get(a.id)!)}
                 </span>
               ) : (
                 <ActionForm action={removeStandin}>
@@ -1046,6 +1059,9 @@ export async function AdminMatchTools({
     seasonId: string;
     week: number;
     scheduleRevision: number;
+    /** The box scores, which say whose booking is locked
+     *  (lockedStandinBookings); load.ts reads them for the scoreboard. */
+    games: { players: string }[];
     standins: StandinBlockAssignment[];
     /** PENDING standin requests, as load.ts reads them. */
     standinRequests: StandinRequestView[];
@@ -1162,6 +1178,7 @@ export async function AdminMatchTools({
     (assignOpen ||
       match.standins.length > 0 ||
       match.standinRequests.length > 0);
+  const standinLocks = lockedStandinBookings(match.games, match.standins);
   // A server component renders once per request; the auto-check line is a
   // snapshot, like the same line on /admin.
   // eslint-disable-next-line react-hooks/purity
@@ -1270,6 +1287,7 @@ export async function AdminMatchTools({
               teamSize={season.teamSize}
               assignOpen={assignOpen}
               viewerId={viewerId}
+              locks={standinLocks}
               label="Standins"
             />
           ) : null}
