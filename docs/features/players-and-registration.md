@@ -600,4 +600,6 @@ Grid, filter and URL rules: `pages-and-ui.md`.
   US league only. A set is the team's five Season 2 products in its group's
   shop (`MERCH_SHOP_URLS`); the product addresses are listed in
   `team-jerseys.ts`, so a renamed or replaced product needs its address
-  changed there ([TEAM-JERSEYS](../TEAM-JERSEYS.md)).
+  changed there ([TEAM-JERSEYS](../TEAM-JERSEYS.md)). The team page shows each
+  set as pictures, the shared front and each player's back with no model
+  (`public/merch/season-2/`), each back linking to its product.
