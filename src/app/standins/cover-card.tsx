@@ -12,6 +12,7 @@ import {
   standinPickerBlock,
   type StandinBooking,
 } from "@/lib/standin";
+import { lockedStandinBookings, standinLockLabel } from "@/lib/standin-series";
 import { sortStandinOffers } from "@/lib/standin-offer";
 import { roleShort } from "@/lib/roles";
 import { standinAssignmentOpen } from "@/lib/league-lifecycle";
@@ -71,14 +72,11 @@ export function coverCardId(matchId: string): string {
 export async function StandinCoverCard({
   match,
   viewer,
-  seriesStarted,
   roundLabel,
   highlighted = false,
 }: {
   match: MatchPageMatch;
   viewer: MatchViewer;
-  /** A game is imported: removeStandinGuarded refuses every removal now. */
-  seriesStarted: boolean;
   /** "Week 3", "Semifinal": the card's heading, with the opponent. */
   roundLabel: string;
   /** The game a link opened (`/standins?match=`). */
@@ -402,6 +400,10 @@ export async function StandinCoverCard({
   const standinsOut = assignments.filter(
     (a) => a.teamId === myTeamId && outIds.has(a.standin.id),
   );
+  // The bookings removeStandinGuarded refuses: a standin who played a
+  // recorded game of this series, or might have. Every other booking keeps
+  // its Remove, mid-series too (a postponed game needs that night's cover).
+  const locks = lockedStandinBookings(match.games, assignments);
   const myBookings = assignments.filter((a) => a.teamId === myTeamId);
   
 
@@ -474,8 +476,10 @@ export async function StandinCoverCard({
           <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm">
             ✗ Your standin{" "}
             <strong>{standinsOut.map((a) => a.standin.name).join(", ")}</strong>{" "}
-            said they can&apos;t make it. The series has started, so the
-            booking stays; the remaining games record whoever actually plays.
+            said they can&apos;t make it.{" "}
+            {standinsOut.every((a) => locks.has(a.id))
+              ? "They played (or may have played) in this series, so the booking stays; the remaining games record whoever actually plays."
+              : "Remove them below and book someone else."}
           </p>
         ) : null}
         {assignOpen && needSeat && offers.length === 0 ? (
@@ -610,12 +614,12 @@ export async function StandinCoverCard({
                     </span>
                   )
                 ) : null}
-                {a.teamId !== myTeamId ? null : seriesStarted ? (
-                  // Removing cover mid-series would drop the standin from the
-                  // remaining games, so the server refuses it. Say so rather
-                  // than offer a button that can only fail.
+                {a.teamId !== myTeamId ? null : locks.has(a.id) ? (
+                  // A standin who played a recorded game is part of the
+                  // series' record, so the server refuses the removal. Say so
+                  // rather than offer a button that can only fail.
                   <span className="ml-auto text-xs text-muted">
-                    Locked: series already started
+                    {standinLockLabel(locks.get(a.id)!)}
                   </span>
                 ) : (
                   <ActionForm

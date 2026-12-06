@@ -276,7 +276,9 @@ persisted `Match.createdAt` DTSTAMP values and strict active-team filters.
 - _Standins_: guards in `src/lib/standin-service.ts` (Serializable
   transactions forming a deliberate write-skew triad with the withdraw and
   sign-free-agent paths), the pure same-night conflict and MMR rules in
-  `src/lib/standin.ts`. Captains self-serve on `/standins`, the one place
+  `src/lib/standin.ts`, and in `src/lib/standin-series.ts` whether a booked
+  standin played a recorded game of the series (only those stay locked
+  mid-series). Captains self-serve on `/standins`, the one place
   standins are coordinated (`src/app/standins/`, actions in
   `src/app/actions/standins.ts`; every other page and post links the game
   there); admins get the any-team override on /admin and in the match

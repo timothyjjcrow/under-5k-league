@@ -787,7 +787,14 @@ describe("the rules page's claims hold in the code", () => {
     expect(service).toContain(
       "Only that team's captain (or an admin) can assign this standin",
     );
-    expect(service).toContain("Games are already imported");
+    // Removal: refused on a played match, and mid-series only for a standin
+    // who played one of its games (standinSeriesPlay, read in the transaction).
+    expect(service).toContain(
+      "This match is already played — the assignment is history",
+    );
+    expect(service).toMatch(
+      /const play = standinSeriesPlay\(games, \{[\s\S]*?if \(play !== "not_played"\) \{\s*throw new StandinRaceError\(\s*standinRemoveRefusal\(/,
+    );
   });
 
   it("takes player signups only during signups, and standins until the playoffs end", () => {

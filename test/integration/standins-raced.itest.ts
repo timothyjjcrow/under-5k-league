@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // RACED coverage for the standin system's in-transaction guards. Every test
 // in standins.itest.ts is STAGED — the rival row exists before the call — so
@@ -22,6 +22,11 @@ vi.mock("@/lib/discord", async (importOriginal) => ({
   getWebhookUrl: vi.fn(async () => ""),
   sendDiscordMessage: vi.fn(async () => true),
 }));
+// The real import, fed a game instead of fetching one (removal vs import).
+vi.mock("@/lib/dota", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dota")>()),
+  fetchOpenDotaMatch: vi.fn(),
+}));
 
 import {
   approveStandinRequest,
@@ -35,7 +40,11 @@ import { releasePlayer } from "@/app/actions/admin-roster";
 import { leaveLeague } from "@/app/actions/registration";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { fetchOpenDotaMatch, steamIdToAccountId } from "@/lib/dota";
+import { importGameForMatch } from "@/lib/match-import";
+import { onceAt, setRaceHook } from "@/lib/race-hook";
 import {
+  ON_POSTGRES,
   makeSeason,
   makeTeam,
   makeUser,
@@ -56,7 +65,7 @@ async function midSeasonMatch(opts: { rosterSize?: number } = {}) {
   const away = await makeTeam(season.id, "Raced Away", 1);
   // makeTeam creates no TeamMember rows — seat exactly `rosterSize` players.
   const rosterSize = opts.rosterSize ?? 3;
-  const rostered: { id: string; name: string }[] = [];
+  const rostered: { id: string; name: string; steamId: string }[] = [];
   for (let i = 0; i < rosterSize; i++) {
     const p = await makeUser(`Rostered ${i}`);
     await prisma.registration.create({
@@ -459,5 +468,95 @@ describe("a standin giving their seat back, raced (meaningful on Postgres only)"
         }),
       ).toBe(0);
     }
+  });
+});
+
+// Removing a standin mid-series reads the series' box scores and deletes the
+// booking only if they played none (removeStandinGuarded). The import is the
+// other half of a write-skew pair: it reads the bookings (gatherTeamAccounts)
+// and writes the Game. With the removal's read taken BEFORE a game the
+// standin played imports, a blind delete would drop a standin who is now on
+// the record, so the next import of that game would lose their line. Both
+// transactions are Serializable, and SSI is the guard: the seam fires inside
+// the removal's transaction, after it read the games and before it deletes,
+// and runs the real import to completion. Sabotage: downgrade the removal to
+// ReadCommitted and this goes red. In-transaction seam, so Postgres only.
+describe.skipIf(!ON_POSTGRES)("removing a standin vs a game import (Postgres: SSI decides)", () => {
+  afterEach(() => setRaceHook(null));
+
+  it("a removal that read the games before the standin's game imported does not commit", async () => {
+    const { season, home, away, match, rostered } = await midSeasonMatch();
+    await prisma.match.update({
+      where: { id: match.id },
+      data: { status: "LIVE" },
+    });
+    const awayPlayers = [];
+    for (let i = 0; i < 3; i++) {
+      const p = await makeUser(`Away ${i}`);
+      await prisma.teamMember.create({
+        data: { seasonId: season.id, teamId: away.id, userId: p.id, price: 10, isCaptain: false },
+      });
+      awayPlayers.push(p);
+    }
+    const standin = await makeStandin(season.id, "Game two cover");
+    const booking = await prisma.standinAssignment.create({
+      data: {
+        matchId: match.id,
+        teamId: home.id,
+        standinUserId: standin.id,
+        replacingUserId: rostered[1].id,
+      },
+    });
+    // The game the standin plays: in for rostered[1], with the other two.
+    const line = (user: { steamId: string }, slot: number, isRadiant: boolean) => ({
+      account_id: steamIdToAccountId(user.steamId)!,
+      player_slot: slot,
+      hero_id: slot + 1,
+      isRadiant,
+      kills: 1,
+      deaths: 1,
+      assists: 1,
+    });
+    vi.mocked(fetchOpenDotaMatch).mockResolvedValue({
+      match_id: 818181,
+      radiant_win: true,
+      duration: 2000,
+      start_time: 1,
+      radiant_score: 30,
+      dire_score: 20,
+      players: [
+        line(rostered[0], 0, true),
+        line(standin, 1, true),
+        line(rostered[2], 2, true),
+        ...awayPlayers.map((p, i) => line(p, 128 + i, false)),
+      ],
+    });
+
+    let fired = false;
+    let imported: unknown;
+    setRaceHook(
+      onceAt("standin.removeStandinGuarded.afterGamesRead", async () => {
+        fired = true;
+        imported = await importGameForMatch(match.id, "818181");
+      }),
+    );
+    const removed = await removeStandinGuarded({
+      assignmentId: booking.id,
+      actingCaptainId: home.captainId,
+    });
+
+    expect(fired).toBe(true);
+    expect(imported).toMatchObject({ ok: true });
+    expect(removed.ok).toBe(false);
+    expect(
+      await prisma.standinAssignment.count({ where: { id: booking.id } }),
+    ).toBe(1);
+    // …and the game credits them to the side they covered.
+    const game = await prisma.game.findUniqueOrThrow({
+      where: { dotaMatchId: "818181" },
+    });
+    const lines: { userId: string | null; teamId: string | null }[] =
+      JSON.parse(game.players);
+    expect(lines.find((l) => l.userId === standin.id)?.teamId).toBe(home.id);
   });
 });

@@ -35,6 +35,12 @@ import {
 import { isSerializationConflict } from "./prisma-errors";
 import { roundLabelsForPost } from "./playoff-rounds";
 import { raceHook } from "./race-hook";
+import { effectiveDotaAccountId } from "./dota-account";
+import {
+  standinRemoveRefusal,
+  standinSeriesPlay,
+  standinSwapHint,
+} from "./standin-series";
 
 /**
  * A precondition re-checked INSIDE the assign transaction stopped holding.
@@ -192,7 +198,9 @@ export type StandinRequestView = Prisma.StandinRequestGetPayload<{
 
 /** The match fields every cover check reads, loaded once. */
 const COVER_MATCH_INCLUDE = {
-  games: { select: { id: true } },
+  // The box scores too: a taken seat's error says whether its standin
+  // played, which decides whether they can be swapped (seatSwapHint).
+  games: { select: { id: true, players: true } },
   homeTeam: { select: { name: true, captainId: true } },
   awayTeam: { select: { name: true, captainId: true } },
 } satisfies Prisma.MatchInclude;
@@ -223,9 +231,37 @@ type JudgedCover = {
   replacedName: string | null;
   /** The covered player's signup MMR; null when there's no signup. */
   replacedMmr: number | null;
-  /** How to swap a taken seat, honest about a series already under way. */
-  swapHint: string;
 };
+
+/** A seat holder's standin: their name, and the Dota account a box-score
+ *  line can name them by. */
+const SEAT_HOLDER_SELECT = {
+  name: true,
+  steamId: true,
+  dotaAccountIdV2: true,
+  legacyDotaAccountId: true,
+} satisfies Prisma.UserSelect;
+
+/**
+ * How to swap a taken seat. "Remove that assignment first" is honest only
+ * while removal would pass: before the first game, or mid-series while the
+ * seat's standin has played no recorded game (standinSeriesPlay). Past that
+ * it would send the captain in a circle, so it says the booking stays.
+ */
+function seatSwapHint(
+  match: { games: readonly { players: string }[] },
+  holder: {
+    standinUserId: string;
+    standin: Prisma.UserGetPayload<{ select: typeof SEAT_HOLDER_SELECT }>;
+  },
+): string {
+  return standinSwapHint(
+    standinSeriesPlay(match.games, {
+      userId: holder.standinUserId,
+      accountId: effectiveDotaAccountId(holder.standin),
+    }),
+  );
+}
 
 /** A request that isn't this one: an approval must not trip over itself. */
 function otherThan(requestId: string | undefined) {
@@ -468,7 +504,7 @@ async function judgeCover(
       replacingUserId
         ? prisma.standinAssignment.findFirst({
             where: { matchId, replacingUserId },
-            include: { standin: { select: { name: true } } },
+            include: { standin: { select: SEAT_HOLDER_SELECT } },
           })
         : Promise.resolve(null),
       replacingUserId
@@ -487,19 +523,10 @@ async function judgeCover(
   if (already)
     return { ok: false, error: "That standin is already assigned to this match" };
   if (standinAsked) return { ok: false, error: STANDIN_ASKED_ERROR };
-  // "Remove that assignment first" is only honest advice while the series
-  // hasn't started — once a game imports, removeStandinGuarded refuses the
-  // removal, so pointing at it sends the captain in a circle. Mid-series the
-  // truthful answer is that the booking is settled: whoever actually plays
-  // the remaining games is what the imports record.
-  const swapHint =
-    match.games.length > 0
-      ? "the series has already started, so the booking can't be swapped — the remaining games record whoever actually plays"
-      : "remove that assignment first to swap";
   if (seatTaken)
     return {
       ok: false,
-      error: `${replacedName} is already covered by ${seatTaken.standin.name} — ${swapHint}`,
+      error: `${replacedName} is already covered by ${seatTaken.standin.name} — ${seatSwapHint(match, seatTaken)}`,
     };
   if (seatAsked)
     return {
@@ -522,7 +549,6 @@ async function judgeCover(
       coverTeamCaptainId,
       replacedName,
       replacedMmr,
-      swapHint,
     },
   };
 }
@@ -637,7 +663,7 @@ async function recheckCover(
       ? Promise.all([
           tx.standinAssignment.findFirst({
             where: { matchId, replacingUserId },
-            include: { standin: { select: { name: true } } },
+            include: { standin: { select: SEAT_HOLDER_SELECT } },
           }),
           tx.standinRequest.findFirst({
             where: {
@@ -650,7 +676,7 @@ async function recheckCover(
           }),
         ]).then(([taken, asked]) =>
           taken
-            ? `${replacedName} is already covered by ${taken.standin.name} — ${cover.swapHint}`
+            ? `${replacedName} is already covered by ${taken.standin.name} — ${seatSwapHint(cover.match, taken)}`
             : asked
               ? seatAskedError(replacedName, asked.standin.name)
               : null,
@@ -1661,12 +1687,20 @@ export async function removeStandinGuarded(opts: {
     include: {
       match: {
         include: {
-          games: { select: { id: true } },
           homeTeam: { select: { name: true } },
           awayTeam: { select: { name: true } },
         },
       },
-      standin: { select: { name: true, discordId: true } },
+      standin: {
+        select: {
+          name: true,
+          discordId: true,
+          // Their Dota account: a box-score line can name them by it alone.
+          steamId: true,
+          dotaAccountIdV2: true,
+          legacyDotaAccountId: true,
+        },
+      },
     },
   });
   if (!assignment) return { ok: false, error: "That assignment is already gone" };
@@ -1683,48 +1717,59 @@ export async function removeStandinGuarded(opts: {
       error: "Only that team's captain (or an admin) can remove this standin",
     };
   }
-  // Once games are in the books the assignment is part of the record: later
-  // imports would silently drop the standin's stats (or fail classification),
-  // and removing it from a played match erases the "in for" history.
+  // A played match's bookings are history: "Stood in for N matches" counts
+  // them. The WHERE below re-asserts it.
   if (assignment.match.status === MATCH_STATUS.COMPLETED)
     return {
       ok: false,
       error: "This match is already played — the assignment is history",
     };
-  if (assignment.match.games.length > 0)
-    return {
-      ok: false,
-      error:
-        "Games are already imported — removing the standin now would strip them from the rest of the series",
-    };
-  // Both preconditions ride in the WHERE, not just in the snapshot read three
-  // queries ago: auto-sync imports games from any visitor's page view, so a
-  // series can acquire its first game (or complete outright) in the gap, and
-  // this delete is exactly the mid-series removal the checks above refuse.
+  // MID-SERIES, removal turns on whether THIS standin played a recorded game
+  // (standinSeriesPlay). One who played is part of the record: a re-import
+  // of their game would drop their line (gatherTeamAccounts reads bookings)
+  // and the "in for" history would go. One who sat every recorded game out
+  // is still only a plan, so the captain can take it back: a game postponed
+  // to a later night needs that night's cover (Tim, 2026-12-06, US week 2).
   //
-  // The import is the other half of a write-skew pair, and both halves are
-  // Serializable: importGameForMatch re-reads the assignment set
-  // (gatherTeamAccounts(fresh, tx)) inside the transaction that writes the
-  // Game, and this delete reads the match's games through the relation filter
-  // below. Each side reads the table the other writes, so Postgres SSI aborts
-  // one of them: the removal then reports "The match just changed"
-  // (isSerializationConflict) or a zero count. No raced test pins this pair
-  // yet (standins-raced.itest.ts covers the assign pairs only); if one is
-  // added it needs `npm run test:pg`, since SQLite runs the two in sequence.
+  // The check runs ONLY inside the transaction, with no read-time copy, so
+  // it is the one enforcement point and every test reaches it. It is the
+  // read half of a write-skew pair with the import: importGameForMatch
+  // re-reads this match's bookings (gatherTeamAccounts(fresh, tx)) in the
+  // Serializable transaction that writes the Game, and this one reads the
+  // match's games before it deletes the booking. Each side reads the table
+  // the other writes, so Postgres SSI aborts one, and the removal reports
+  // "The match just changed". standins-raced.itest.ts races the pair through
+  // the seam below (Postgres only; SQLite runs the two in sequence).
+  const standinAccountId = effectiveDotaAccountId(assignment.standin);
   let gone;
   try {
     gone = await prisma.$transaction(async (tx) => {
-      const currentTeam = await tx.team.findUnique({ where: { id: assignment.teamId }, select: { captainId: true } });
+      const [currentTeam, games] = await Promise.all([
+        tx.team.findUnique({ where: { id: assignment.teamId }, select: { captainId: true } }),
+        tx.game.findMany({
+          where: { matchId: assignment.matchId },
+          select: { players: true },
+        }),
+      ]);
       if (!currentTeam || (opts.actingCaptainId && currentTeam.captainId !== opts.actingCaptainId)) {
         throw new StandinRaceError("The team captain changed — reload before removing this cover.");
       }
-      const deleted = await tx.standinAssignment.deleteMany({
+      const play = standinSeriesPlay(games, {
+        userId: assignment.standinUserId,
+        accountId: standinAccountId,
+      });
+      if (play !== "not_played") {
+        throw new StandinRaceError(
+          standinRemoveRefusal(assignment.standin.name, play),
+        );
+      }
+      await raceHook("standin.removeStandinGuarded.afterGamesRead");
+      return tx.standinAssignment.deleteMany({
         where: {
           id: opts.assignmentId,
-          match: { status: { not: MATCH_STATUS.COMPLETED }, games: { none: {} } },
+          match: { status: { not: MATCH_STATUS.COMPLETED } },
         },
       });
-      return deleted;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof StandinRaceError) return { ok: false, error: error.message };
@@ -1735,7 +1780,7 @@ export async function removeStandinGuarded(opts: {
     return {
       ok: false,
       error:
-        "A game was just imported for this match — the assignment has to stay, or the standin drops out of the rest of the series",
+        "That booking is already gone or the match was just completed — reload to see where it stands",
     };
   }
   const byCaptain =

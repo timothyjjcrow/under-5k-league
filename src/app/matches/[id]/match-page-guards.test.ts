@@ -406,13 +406,25 @@ describe("match page admin tools", () => {
     );
   });
 
-  it("locks a live series' standin instead of offering a remove that fails", () => {
-    // removeStandinGuarded refuses every removal once a game is imported, for
-    // the admin path too. Same note as the captain's card.
-    expect(TOOLS).toContain("const seriesStarted = m.games.length > 0;");
+  it("locks only a standin who played, instead of offering a remove that fails", () => {
+    // removeStandinGuarded refuses to remove a standin who played (or may
+    // have played) a recorded game of the series, for the admin path too;
+    // any other booking keeps "remove", mid-series too. Both callers read the
+    // service's own rule (lockedStandinBookings). Same note as the captain's card.
     expect(TOOLS).toMatch(
-      /\{seriesStarted \? \([\s\S]*?Locked: series already started[\s\S]*?\) : \(\s*<ActionForm action=\{removeStandin\}>/,
+      /\{locks\.has\(a\.id\) \? \([\s\S]*?standinLockLabel\(locks\.get\(a\.id\)!\)[\s\S]*?\) : \(\s*<ActionForm action=\{removeStandin\}>/,
     );
+    expect(TOOLS).toContain(
+      "const standinLocks = lockedStandinBookings(match.games, match.standins);",
+    );
+    expect(TOOLS).toMatch(/<StandinMatchBlock[\s\S]*?locks=\{standinLocks\}/);
+    expect(sourceFile("src/components/admin/standin-controls.tsx").text).toContain(
+      "locks={data.standinLocks}",
+    );
+    expect(sourceFile("src/components/admin/season-admin-data.ts").text).toMatch(
+      /lockedStandinBookings\(\s*startedSeriesGames\.filter/,
+    );
+    expect(TOOLS).not.toContain("Locked: series already started");
   });
 
   it("points every Needs attention item at the match page's admin tools", () => {

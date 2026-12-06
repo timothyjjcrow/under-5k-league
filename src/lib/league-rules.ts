@@ -409,7 +409,7 @@ function rostersSection(s: CarriedSeasonSettings): RuleSection {
       "Anyone with an active signup who isn't on a roster can stand in: standins and undrafted players alike.",
       "Standins are arranged on the Standins page. A game that needs a standin lists itself there, standins say they can play, and that team's captain picks from everyone who did or from anyone in the pool. Admins can book for any team. One standin per seat.",
       `A standin can't be booked for two matches within ${plural(STANDIN_CONFLICT_HOURS, "hour")} of each other.`,
-      "Cover can be booked from the end of the auction until the series is over, and removed until the series' first game is in.",
+      "Cover can be booked from the end of the auction until the series is over. A booking can be removed until then too, unless the standin has played one of the series' games.",
       "A booked standin who says they can't make it before the match gives the seat back: their captain is told and the game is listed again.",
       `A standin can be at most ${STANDIN_MMR_ALLOWANCE.toLocaleString("en-US")} MMR above the player they cover, by signup MMR. A captain books a standin within that straight away.`,
       `A standin more than ${STANDIN_MMR_ALLOWANCE.toLocaleString("en-US")} MMR above needs the other captain to agree on the Standins page. The standin isn't booked until they do, and the seat waits until they answer or the request is withdrawn.`,

@@ -47,13 +47,18 @@ describe("the captain's cover card on the Standins page", () => {
     );
   });
 
-  it("offers Remove only before the series has a game", () => {
-    // removeStandinGuarded refuses once games are imported, so the button
-    // would only ever open a confirm and then fail.
-    expect(FOLDER).toContain("seriesStarted={match.games.length > 0}");
-    expect(COVER).toMatch(
-      /a\.teamId !== myTeamId \? null : seriesStarted \? \([\s\S]*?Locked: series already started[\s\S]*?captainRemoveStandin/,
+  it("offers Remove unless the standin played a recorded game", () => {
+    // removeStandinGuarded refuses to remove a standin who played (or may
+    // have played) a recorded game of the series, so that row's button would
+    // only open a confirm and then fail. Every other booking keeps Remove,
+    // mid-series too: a postponed game needs that night's cover.
+    expect(COVER).toContain(
+      "const locks = lockedStandinBookings(match.games, assignments);",
     );
+    expect(COVER).toMatch(
+      /a\.teamId !== myTeamId \? null : locks\.has\(a\.id\) \? \([\s\S]*?standinLockLabel\(locks\.get\(a\.id\)!\)[\s\S]*?captainRemoveStandin/,
+    );
+    expect(COVER).not.toContain("seriesStarted");
   });
 
   it("keeps standins the server would refuse out of reach, with the reason", () => {

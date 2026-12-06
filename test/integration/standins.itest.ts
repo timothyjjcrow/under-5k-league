@@ -17,7 +17,39 @@ import {
 } from "@/lib/standin-service";
 import { STANDIN_MMR_ALLOWANCE } from "@/lib/standin";
 import { onceAt, setRaceHook } from "@/lib/race-hook";
+import { steamIdToAccountId } from "@/lib/dota";
 import { makeSeason, makeTeam, makeUser } from "./factories";
+
+/**
+ * A recorded game's box score: ten valid lines, slot 0 being `first` (who
+ * played it) and the rest strangers. `first` null leaves slot 0 a stranger.
+ */
+function boxScore(first: { userId: string | null; accountId: number } | null) {
+  return JSON.stringify(
+    Array.from({ length: 10 }, (_, i) => ({
+      heroId: i + 1,
+      isRadiant: i < 5,
+      kills: 1,
+      deaths: 1,
+      assists: 1,
+      ...(i === 0 && first
+        ? first
+        : { userId: `stranger-${i}`, accountId: 50_000 + i }),
+    })),
+  );
+}
+
+/** Record a game of `matchId` whose box score is `players`. */
+async function recordGame(
+  matchId: string,
+  winnerTeamId: string,
+  players: string,
+  dotaMatchId = String(Math.floor(Math.random() * 1e9)),
+) {
+  return prisma.game.create({
+    data: { matchId, dotaMatchId, radiantWin: true, winnerTeamId, players },
+  });
+}
 
 // Captain self-serve standins: the guards that used to live admin-only now
 // gate both paths — with actingCaptainId null (admin) or the captain's id
@@ -389,7 +421,7 @@ describe("captain standin removal (integration)", () => {
     expect(await prisma.standinAssignment.count()).toBe(0);
   });
 
-  it("refuses removal once games are imported — the assignment is record", async () => {
+  it("refuses removal when a recorded game can't rule the standin out", async () => {
     const { home, homePlayer, sub, match } = await setup();
     await assignStandinGuarded({
       matchId: match.id,
@@ -400,21 +432,163 @@ describe("captain standin removal (integration)", () => {
     const row = await prisma.standinAssignment.findFirstOrThrow({
       where: { matchId: match.id },
     });
-    await prisma.game.create({
-      data: {
-        matchId: match.id,
-        dotaMatchId: "424242",
-        radiantWin: true,
-        winnerTeamId: home.id,
-        players: "[]",
-      },
-    });
+    // A game with no box-score lines is no evidence either way.
+    await recordGame(match.id, home.id, "[]", "424242");
     const res = await removeStandinGuarded({
       assignmentId: row.id,
       actingCaptainId: home.captainId,
     });
     expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/may include Sub Sam.*stays/);
     expect(await prisma.standinAssignment.count()).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// MID-SERIES REMOVAL turns on whether the standin played a recorded game
+// (standinSeriesPlay, read inside the removal's transaction). US Season 2,
+// 2026-12-06: a week-2 Bo2 played game 1, postponed game 2 by three weeks,
+// and the standins booked for game 2 were no longer coming. Neither had
+// played, yet every booking was locked once game 1 imported.
+// ---------------------------------------------------------------------------
+describe("removing a standin mid-series", () => {
+  async function bookedMidSeries() {
+    const ctx = await setup();
+    const booked = await assignStandinGuarded({
+      matchId: ctx.match.id,
+      standinUserId: ctx.sub.id,
+      replacingUserId: ctx.homePlayer.id,
+      actingCaptainId: ctx.home.captainId,
+    });
+    expect(booked.ok).toBe(true);
+    const row = await prisma.standinAssignment.findFirstOrThrow({
+      where: { matchId: ctx.match.id },
+    });
+    await prisma.match.update({
+      where: { id: ctx.match.id },
+      data: { status: MATCH_STATUS.LIVE },
+    });
+    return { ...ctx, row };
+  }
+
+  it("removes a booking whose standin sat every recorded game out", async () => {
+    const { home, match, row } = await bookedMidSeries();
+    await recordGame(match.id, home.id, boxScore(null));
+    const res = await removeStandinGuarded({
+      assignmentId: row.id,
+      actingCaptainId: home.captainId,
+    });
+    expect(res).toMatchObject({ ok: true, message: "Standin assignment removed" });
+    if (res.ok) expect(res.announcement).toContain("no longer standing in");
+    expect(await prisma.standinAssignment.count()).toBe(0);
+  });
+
+  it("lets an admin remove it too", async () => {
+    const { home, match, row } = await bookedMidSeries();
+    await recordGame(match.id, home.id, boxScore(null));
+    const res = await removeStandinGuarded({
+      assignmentId: row.id,
+      actingCaptainId: null,
+    });
+    expect(res.ok).toBe(true);
+    expect(await prisma.standinAssignment.count()).toBe(0);
+  });
+
+  it("refuses once the standin played a recorded game: the booking is record", async () => {
+    const { home, match, row, sub } = await bookedMidSeries();
+    await recordGame(match.id, home.id, boxScore(null));
+    await recordGame(
+      match.id,
+      home.id,
+      boxScore({ userId: sub.id, accountId: 1 }),
+    );
+    const res = await removeStandinGuarded({
+      assignmentId: row.id,
+      actingCaptainId: home.captainId,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok)
+      expect(res.error).toBe(
+        "Sub Sam played in this series, so the booking is part of its record and stays — the remaining games record whoever actually plays",
+      );
+    expect(await prisma.standinAssignment.count()).toBe(1);
+  });
+
+  it("knows the standin by their Dota account when the line names no user", async () => {
+    const { home, match, row, sub } = await bookedMidSeries();
+    await recordGame(
+      match.id,
+      home.id,
+      boxScore({ userId: null, accountId: steamIdToAccountId(sub.steamId)! }),
+    );
+    const res = await removeStandinGuarded({
+      assignmentId: row.id,
+      actingCaptainId: null,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toMatch(/^Sub Sam played in this series/);
+    expect(await prisma.standinAssignment.count()).toBe(1);
+  });
+
+  it("still refuses once the match is played", async () => {
+    const { home, match, row } = await bookedMidSeries();
+    await recordGame(match.id, home.id, boxScore(null));
+    await prisma.match.update({
+      where: { id: match.id },
+      data: { status: MATCH_STATUS.COMPLETED },
+    });
+    const res = await removeStandinGuarded({
+      assignmentId: row.id,
+      actingCaptainId: null,
+    });
+    expect(res.ok).toBe(false);
+    expect(await prisma.standinAssignment.count()).toBe(1);
+  });
+
+  it("then books the night's new standin into the freed seat", async () => {
+    const { season, home, homePlayer, match, row } = await bookedMidSeries();
+    await recordGame(match.id, home.id, boxScore(null));
+    const tonight = await makeUser("Sub Tara");
+    await prisma.registration.create({
+      data: {
+        seasonId: season.id,
+        userId: tonight.id,
+        type: "STANDIN",
+        status: "ACTIVE",
+        mmr: 3200,
+      },
+    });
+    const taken = await assignStandinGuarded({
+      matchId: match.id,
+      standinUserId: tonight.id,
+      replacingUserId: homePlayer.id,
+      actingCaptainId: home.captainId,
+    });
+    expect(taken.ok).toBe(false);
+    if (!taken.ok)
+      expect(taken.error).toContain("remove that assignment first to swap");
+
+    expect(
+      (
+        await removeStandinGuarded({
+          assignmentId: row.id,
+          actingCaptainId: home.captainId,
+        })
+      ).ok,
+    ).toBe(true);
+    const swapped = await assignStandinGuarded({
+      matchId: match.id,
+      standinUserId: tonight.id,
+      replacingUserId: homePlayer.id,
+      actingCaptainId: home.captainId,
+    });
+    expect(swapped.ok).toBe(true);
+    expect(
+      await prisma.standinAssignment.findMany({
+        where: { matchId: match.id },
+        select: { standinUserId: true },
+      }),
+    ).toEqual([{ standinUserId: tonight.id }]);
   });
 });
 
@@ -2397,22 +2571,20 @@ describe("seat-taken swap wording", () => {
         mmr: 3000,
       },
     });
-    return { home, homePlayer, match, rival };
+    return { home, homePlayer, match, rival, sub };
   }
 
-  // Pins the mid-series wording: the seat conflict says the booking can't be
-  // swapped, and drops the circular remove-first advice.
-  it("mid-series, the booking can't be swapped — and the error says so", async () => {
-    const { home, homePlayer, match, rival } = await coveredSeat();
-    await prisma.game.create({
-      data: {
-        matchId: match.id,
-        dotaMatchId: "515151",
-        radiantWin: true,
-        winnerTeamId: home.id,
-        players: "[]",
-      },
-    });
+  // Pins the mid-series wording: when the seat's standin played (or may
+  // have), the conflict says the booking can't be swapped, and drops the
+  // circular remove-first advice.
+  it("mid-series, a standin who played can't be swapped — and the error says so", async () => {
+    const { home, homePlayer, match, rival, sub } = await coveredSeat();
+    await recordGame(
+      match.id,
+      home.id,
+      boxScore({ userId: sub.id, accountId: 1 }),
+      "515151",
+    );
     const res = await assignStandinGuarded({
       matchId: match.id,
       standinUserId: rival.id,
@@ -2422,8 +2594,25 @@ describe("seat-taken swap wording", () => {
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toContain("can't be swapped");
-    // Removal refuses once games exist, so this advice would be a dead end.
+    expect(res.error).toContain("they played in this series");
+    // Removal refuses this booking, so the advice would be a dead end.
     expect(res.error).not.toContain("remove that assignment first");
+  });
+
+  it("mid-series, a game that can't rule them out says the same", async () => {
+    const { home, homePlayer, match, rival } = await coveredSeat();
+    await recordGame(match.id, home.id, "[]", "515152");
+    const res = await assignStandinGuarded({
+      matchId: match.id,
+      standinUserId: rival.id,
+      replacingUserId: homePlayer.id,
+      actingCaptainId: home.captainId,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain("can't be swapped");
+      expect(res.error).not.toContain("remove that assignment first");
+    }
   });
 
   // Pins the pre-series wording: while nothing is imported, removal is legal

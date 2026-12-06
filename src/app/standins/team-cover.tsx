@@ -104,7 +104,6 @@ async function FixtureCover({
     <StandinCoverCard
       match={match}
       viewer={viewer}
-      seriesStarted={match.games.length > 0}
       roundLabel={roundLabel}
       highlighted={highlighted}
     />
