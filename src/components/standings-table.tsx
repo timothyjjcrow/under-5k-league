@@ -92,49 +92,41 @@ export function StandingsTableView({
     playoffCut > 0 &&
     playoffCut < (eligibleTeams ?? totalTeams ?? rows.length);
   const cols = hasForm ? 6 : 5;
-  // Points is the last column on phones; with Last 5 beside it from sm up,
+  // Points is the last column on phones; with Last 5 beside it from @xl up,
   // it hands its right-hand gutter to that column.
-  const pointsPad = cn("pl-2 pr-4 @lg:pr-5", hasForm && "@xl:pr-2");
+  const pointsPad = cn("pl-1 pr-3 @lg:pr-5", hasForm && "@xl:pr-2");
 
   return (
-    // table-fixed + explicit column widths via <colgroup>: the Team column
-    // absorbs whatever is left and its name truncates, so long names can't
-    // widen the page or stretch a row. Widths
-    // MUST live on <col>. A display:none cell drops out of its row, and the
-    // cells after it slide onto the wrong <col>. So the one column that
-    // hides on phones (Last 5) is the LAST one, with a w-0 <col> there, and
-    // every visible cell keeps its own column at every width.
-    // Breakpoints are the TABLE's width, not the viewport's (@container):
-    // the same table fills Home's main column, a 30rem rail on /schedule and
-    // a phone. From 32rem the desktop column widths and one-line rows; Last 5
-    // from 36rem.
+    // Size columns against the table's container. The team name can wrap in
+    // the remaining space, while record, difference and points stay aligned.
+    // Last 5 must stay last: hidden cells do not occupy a <col> on phones.
     <div className="@container">
       <table aria-label={label} className="w-full table-fixed text-sm">
         <caption className="caption-bottom border-t border-line-soft px-4 py-3 text-left text-xs leading-relaxed text-muted @lg:px-5">
           {STANDINGS_RULES}
         </caption>
         <colgroup>
-          <col className="w-10 @md:w-[4.25rem] @lg:w-[4.5rem]" />
+          <col className="w-9 @md:w-16" />
           <col />
-          <col className="w-14 @lg:w-20" />
-          <col className="w-10 @lg:w-14" />
-          <col className={hasForm ? "w-14 @lg:w-16 @xl:w-12" : "w-14 @lg:w-16"} />
-          {hasForm ? <col className="w-0 @xl:w-32" /> : null}
+          <col className="w-[3.25rem] @lg:w-16" />
+          <col className="w-9 @lg:w-12" />
+          <col className={hasForm ? "w-11 @lg:w-14 @xl:w-12" : "w-11 @lg:w-14"} />
+          {hasForm ? <col className="w-0 @xl:w-28" /> : null}
         </colgroup>
         <thead>
           <tr className="border-b border-line-soft bg-surface-2/35 text-left text-[10px] uppercase tracking-[0.12em] text-muted">
-            <th scope="col" className="py-2.5 pl-4 pr-1 font-medium @lg:pl-5 @lg:pr-2">
+            <th scope="col" className="py-2.5 pl-3 pr-1 font-medium @lg:pl-4">
               <span aria-hidden>#</span>
               <span className="sr-only">Rank</span>
             </th>
-            <th scope="col" className="px-2 py-2.5 font-medium">
+            <th scope="col" className="py-2.5 pl-1 pr-2 font-medium @lg:pl-2">
               Team
             </th>
-            <th scope="col" className="px-1 py-2.5 text-center font-medium @lg:px-2">
+            <th scope="col" className="px-1 py-2.5 text-right font-medium @lg:px-2">
               <span aria-hidden>W-D-L</span>
               <span className="sr-only">Series won, drawn and lost</span>
             </th>
-            <th scope="col" className="px-1 py-2.5 text-center font-medium @lg:px-2">
+            <th scope="col" className="px-1 py-2.5 text-right font-medium @lg:px-2">
               <span aria-hidden>Diff</span>
               <span className="sr-only">Game difference</span>
             </th>
@@ -155,8 +147,6 @@ export function StandingsTableView({
         <tbody>
           {rows.map((row) => {
             const isViewer = row.teamId === viewerTeamId;
-            const inCut =
-              hasCut && !row.tiebreakerPending && row.playoffSeed != null;
             return (
               <Fragment key={row.teamId}>
                 <tr
@@ -165,16 +155,11 @@ export function StandingsTableView({
                     isViewer && "bg-info/[0.07]",
                   )}
                 >
-                  <td className="py-2.5 pl-4 pr-1 @lg:py-2 @lg:pl-5 @lg:pr-2">
+                  <td className="py-2 pl-3 pr-1 @lg:pl-4">
                     {/* From 28rem wide the movement sits beside the rank, not
                         under it, so a team that moved keeps a one-line row. */}
-                    <span className="flex flex-col @md:flex-row @md:items-baseline @md:gap-1.5">
-                      <span
-                        className={cn(
-                          "block font-display text-lg leading-none tabular-nums",
-                          inCut ? "font-medium text-success" : "text-muted",
-                        )}
-                      >
+                    <span className="flex flex-col @md:flex-row @md:items-baseline @md:gap-1">
+                      <span className="block font-display text-lg font-medium leading-none text-muted tabular-nums">
                         {row.rank}
                       </span>
                       {row.move !== 0 ? (
@@ -206,8 +191,8 @@ export function StandingsTableView({
                       </span>
                     ) : null}
                   </td>
-                  <th scope="row" className="px-2 py-2.5 text-left font-normal @lg:py-2">
-                    <div className="flex min-w-0 items-center gap-2">
+                  <th scope="row" className="py-2 pl-1 pr-2 text-left font-normal @lg:pl-2">
+                    <div className="flex min-h-11 min-w-0 items-center gap-1.5 @lg:min-h-12 @lg:gap-2">
                       <TeamCrest
                         name={row.name}
                         seed={row.teamId}
@@ -215,20 +200,13 @@ export function StandingsTableView({
                         size={24}
                         className="shrink-0 rounded-md"
                       />
-                      {/* From 28rem wide the status rides beside the name while
-                          both fit, and wraps under it when they don't: one
-                          line per team on a desktop table instead of two. */}
-                      <div className="min-w-0 flex-1 @md:flex @md:flex-wrap @md:items-center @md:gap-x-3">
-                        {/* One line, truncated: on a phone the fixed columns
-                            leave the name ~90px, and a wrapping name stacked a
-                            long team onto five lines. The full name is the
-                            link's text, its tooltip and the team page. */}
+                      <div className="flex min-w-0 flex-1 flex-col">
                         <Link
                           href={`/teams/${row.teamId}`}
                           title={row.name}
-                          className="-my-1 inline-flex min-h-8 min-w-6 max-w-full items-center py-1 text-sm font-semibold leading-snug transition-colors hover:text-info"
+                          className="-my-1 block min-h-8 w-fit min-w-6 max-w-full content-center rounded-sm py-1 text-sm font-semibold leading-snug [overflow-wrap:anywhere] transition-colors hover:text-info focus-visible:outline-2 focus-visible:outline-info"
                         >
-                          <span className="truncate">{row.name}</span>
+                          {row.name}
                         </Link>
                         <StatusLine
                           row={row}
@@ -238,7 +216,7 @@ export function StandingsTableView({
                       </div>
                     </div>
                   </th>
-                  <td className="px-1 py-2.5 text-center font-mono text-xs tabular-nums @lg:px-2 @lg:py-2">
+                  <td className="px-1 py-2 text-right font-mono text-xs tabular-nums @lg:px-2">
                     <span
                       role="img"
                       aria-label={`${row.wins} won, ${row.draws} drawn, ${row.losses} lost`}
@@ -249,7 +227,7 @@ export function StandingsTableView({
                       </span>
                     </span>
                   </td>
-                  <td className="px-1 py-2.5 text-center font-mono text-xs tabular-nums text-muted @lg:px-2 @lg:py-2">
+                  <td className="px-1 py-2 text-right font-mono text-xs tabular-nums text-muted @lg:px-2">
                     {row.gameDiff > 0 ? `+${row.gameDiff}` : row.gameDiff}
                   </td>
                   <td
@@ -362,7 +340,7 @@ function StatusLine({
     return null;
   }
   return (
-    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium leading-tight @md:my-0.5">
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-medium leading-tight">
       {status}
       {isViewer ? (
         // Neutral on purpose: blue text reads as a link on this site.

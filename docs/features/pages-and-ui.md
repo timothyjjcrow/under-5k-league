@@ -419,16 +419,16 @@ image has changed. The rules are in `next.config.ts`, and
 
 - **Put table column widths on `<col>`, not cells.** The standings table
   (`StandingsTableView`, `src/components/standings-table.tsx`) is
-  `table-fixed` with a responsive `<colgroup>` so Team truncates. Fixed layout
+  `table-fixed` with a responsive `<colgroup>`. Long team names wrap inside
+  the space left by the numeric columns. Fixed layout
   still gives a `hidden @xl:table-cell` column a share of leftover width, so
   hidden columns get `w-0 @xl:w-*` cols.
 - **The standings table breaks on its OWN width** (an `@container` wrapper),
   not the viewport's: the same table fills a phone, Home's main column and
   half of `/schedule`'s full-width card. From `@md` (28rem) the movement
-  arrow sits beside the rank, from `@lg` (32rem) the desktop column widths
-  and one-line rows, and Last 5 from `@xl` (36rem), so it hides on a phone. A
-  row's status chips wrap beside the name (flex-wrap, so they drop under it
-  only when both don't fit).
+  arrow sits beside the rank. Desktop column widths start at `@lg` (32rem)
+  and Last 5 appears at `@xl` (36rem). Playoff status and streaks sit
+  beneath each team name at every width.
 - **Every flex level between a container and a `truncate` span needs
   `min-w-0`,** and so do flex-wrap chips, or a long name widens the page.
 - **`CheckinBanner`'s strip text has `min-w-[14rem]`** so RSVP buttons wrap
@@ -1004,21 +1004,18 @@ the filter rules are pure in `src/lib/player-pool.ts`
 
 ## Player profile and compare (`/players/[id]`, `/players/compare`)
 
-- **The season card sits in the header's right slot from `lg`** (20rem beside
-  the name) and takes its own line below it. The line break is a `basis-full`
-  wrapper: the name column is `min-w-0`, so the row never overflows and
-  `flex-wrap` never fires on its own; the name would shrink to a letter a
-  line. The card's `max-w-md` sits inside the wrapper, because a max-width on
-  the flex item clamps the full basis the row wraps on.
+- **The season card sits beside the player's name and hero artwork from
+  `lg`.** On narrower screens it stacks below the name. External links and
+  the player's bio follow the header, with a disclosure for long bios.
 - **"Edit your signup" shows on a player's own profile** while they are in
   the current season, or have no season yet; never under a past season's
   card.
 - **Title badges wrap inside themselves** (`max-w-full
   [overflow-wrap:anywhere]`), so a long season name never widens the name
   row.
-- **A profile is two columns from `xl`:** form, match history and "How they
-  play" in the main column, and a 24rem rail with the pub scouting, hero
-  pool, records, achievements and seasons. A phone reads them in that order.
+- **Season form spans the page.** Below it, match history and "How they
+  play" share a row with the scouting and career column from `lg`.
+  A phone reads the sections in one column.
   **With no league games the "Player profile" band (scouting, heroes,
   records) moves into the main column** (`profileInMain` in
   `profileSections`): the main column otherwise held one heading beside a

@@ -1,13 +1,48 @@
 import type { ComponentProps } from "react";
 import { InhouseCareerCard } from "@/components/inhouse-career-card";
 import { ProfileMatchSpotlight } from "@/components/profile-match-spotlight";
-import { Stat } from "@/components/ui";
 import type { PlayerSummary } from "@/lib/player-stats";
 import { seriesRecordText, type SeriesRecordCounts } from "@/lib/team-matches";
 import { cn } from "@/lib/utils";
 
+function FormStat({
+  label,
+  value,
+  hint,
+  winRate,
+  compact = false,
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  winRate?: number;
+  compact?: boolean;
+}) {
+  return (
+    <div className="min-w-0 bg-surface px-3 py-4 sm:p-5">
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd className="mt-2">
+        <span
+          className={cn(
+            "block font-display font-bold leading-tight tabular-nums [overflow-wrap:anywhere]",
+            compact ? "text-xl sm:text-2xl" : "text-3xl sm:text-4xl",
+          )}
+        >
+          {value}
+        </span>
+        {hint ? <span className="mt-1 block text-xs text-muted">{hint}</span> : null}
+        {winRate !== undefined ? (
+          <span aria-hidden="true" className="mt-2 block h-1 overflow-hidden rounded-full bg-danger/60">
+            <span className="block h-full bg-success" style={{ width: `${winRate}%` }} />
+          </span>
+        ) : null}
+      </dd>
+    </div>
+  );
+}
+
 /**
- * The profile's first band: their league form in four tiles, the match worth
+ * The profile's first band: their league form in four figures, the match worth
  * opening next, and (for a player whose only record is inhouse) the inhouse
  * card. With no league games the heading is the one status line.
  */
@@ -54,11 +89,16 @@ export function ProfileOverview({
       aria-label="Player overview"
       className="scroll-mt-40 space-y-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         {/* With no league games the heading IS the one status line: the
             signup details, pub form and inhouse record around it are what
             they do have. */}
-        <h2 className="font-display text-xl font-semibold">
+        <h2
+          className={cn(
+            "font-display font-semibold",
+            hasLeagueGames ? "text-2xl sm:text-3xl" : "text-xl text-muted",
+          )}
+        >
           {!hasLeagueGames
             ? "No league games yet"
             : hasSeasonGames
@@ -75,58 +115,59 @@ export function ProfileOverview({
         <div
           className={cn(
             "grid grid-cols-1 gap-4",
-            // Sized by the profile's main column (an @container), not the
-            // viewport: from xl it shares the row with the profile rail.
-            overviewItems >= 2 && "@2xl:grid-cols-2",
+            overviewItems >= 2 && "@4xl:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]",
           )}
         >
           {hasLeagueGames ? (
-            <div className="grid min-w-0 grid-cols-2 gap-3">
-              {/* Games won and lost, not series: "Game record" keeps it
-                  apart from the team's series record beside it. */}
-              <Stat
-                label={hasSeasonGames ? "Game record" : "Career game record"}
-                value={`${tiles.wins}–${tiles.losses}`}
-                hint={
-                  hasSeasonGames && careerSummary.games > seasonSummary.games
-                    ? `${tiles.winRate}% · career ${careerSummary.wins}–${careerSummary.losses}`
-                    : `${tiles.winRate}% win rate`
-                }
-              />
-              <Stat label="Games" value={tiles.games} hint={streakLabel} />
-              <Stat
-                label="Avg KDA"
-                value={`${tiles.avgKills}/${tiles.avgDeaths}/${tiles.avgAssists}`}
-                hint={`${tiles.kda} ratio`}
-              />
-              {team && team.playoffTile ? (
-                <Stat
-                  label="Playoffs"
-                  value={team.playoffTile.value}
-                  hint={team.playoffTile.hint}
-                  // md: a round name ("Quarterfinal") at text-3xl overflows
-                  // a half-width tile on a phone.
-                  size="md"
-                />
-              ) : team ? (
-                // In a group season the rank is the group's: the label
-                // names it, so "#2" keeps the tile's size on a phone.
-                <Stat
-                  label={team.groupKey ? `Group ${team.groupKey} rank` : "Team rank"}
-                  value={team.rank > 0 ? `#${team.rank}` : "—"}
+            <div className="flex min-w-0 flex-col justify-center overflow-hidden rounded-[var(--radius)] border border-line bg-surface">
+              <dl className="grid grid-cols-2 gap-px bg-line-soft @3xl:grid-cols-[1fr_0.8fr_1.25fr_1fr]">
+                {/* Games won and lost, not series: "Game record" keeps it
+                    apart from the team's series record beside it. */}
+                <FormStat
+                  label={hasSeasonGames ? "Game record" : "Career game record"}
+                  value={`${tiles.wins}–${tiles.losses}`}
+                  winRate={tiles.winRate}
                   hint={
-                    team.row
-                      ? `${seriesRecordText(team.row)} · ${team.row.points} pts`
-                      : undefined
+                    hasSeasonGames && careerSummary.games > seasonSummary.games
+                      ? `${tiles.winRate}% · career ${careerSummary.wins}–${careerSummary.losses}`
+                      : `${tiles.winRate}% win rate`
                   }
                 />
-              ) : (
-                <Stat
-                  label="Hero pool"
-                  value={careerSummary.topHeroes.length}
-                  hint="heroes played"
+                <FormStat label="Games" value={tiles.games} hint={streakLabel} />
+                <FormStat
+                  compact
+                  label="Avg KDA"
+                  value={`${tiles.avgKills}/${tiles.avgDeaths}/${tiles.avgAssists}`}
+                  hint={`${tiles.kda} ratio`}
                 />
-              )}
+                {team && team.playoffTile ? (
+                  <FormStat
+                    label="Playoffs"
+                    value={team.playoffTile.value}
+                    hint={team.playoffTile.hint}
+                    // Long playoff round names share a narrow stat cell.
+                    compact
+                  />
+                ) : team ? (
+                  // In a group season the rank is the group's: the label
+                  // names it, so "#2" keeps the tile's size on a phone.
+                  <FormStat
+                    label={team.groupKey ? `Group ${team.groupKey} rank` : "Team rank"}
+                    value={team.rank > 0 ? `#${team.rank}` : "—"}
+                    hint={
+                      team.row
+                        ? `${seriesRecordText(team.row)} · ${team.row.points} pts`
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <FormStat
+                    label="Hero pool"
+                    value={careerSummary.topHeroes.length}
+                    hint="heroes played"
+                  />
+                )}
+              </dl>
             </div>
           ) : null}
 

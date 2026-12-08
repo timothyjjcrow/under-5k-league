@@ -58,7 +58,7 @@ export function ProfileHeroesAndRecords({
   return (
     <section id="player-about" className="scroll-mt-40 space-y-3">
       <SectionTitle>Player profile</SectionTitle>
-      <div className="space-y-5">
+      <div className="grid items-start gap-4 @4xl:grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))]">
         {scouting}
         {showHeroes ? (
           <Card id="player-heroes" className="min-w-0 scroll-mt-40">

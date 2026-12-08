@@ -535,11 +535,11 @@ export default async function PlayerProfilePage({
     inhouse: !!recentInhouse,
   });
 
-  // From xl the profile is two columns: their league form, games and play on
+  // The overview spans the page. From lg, games and performance sit on
   // the left, and a rail with the scouting, hero pool, records, achievements
   // and seasons. A phone reads them in the same order, one column. With no
   // league games the "Player profile" band moves into the main column
-  // (`profileInMain`), which would otherwise hold only a heading.
+  // (`profileInMain`), which would otherwise be empty.
   const profileBand = sections.profile ? (
     <ProfileHeroesAndRecords
       scouting={
@@ -566,6 +566,7 @@ export default async function PlayerProfilePage({
       recordWatch={recordWatch}
     />
   ) : null;
+  const hasMain = sections.profileInMain || sections.matches || sections.performance;
   const hasRail =
     (sections.profile && !sections.profileInMain) || sections.career;
 
@@ -598,34 +599,36 @@ export default async function PlayerProfilePage({
         <SectionNav items={sections.nav} label="Player sections" sticky />
       ) : null}
 
+      <div className="@container">
+        <ProfileOverview
+          hasLeagueGames={hasLeagueGames}
+          hasSeasonGames={hasSeasonGames}
+          seasonName={season?.name}
+          seasonSummary={seasonSummary}
+          careerSummary={careerSummary}
+          streakLabel={streakLabel}
+          team={
+            team
+              ? {
+                  rank: teamPlace?.place ?? 0,
+                  groupKey: teamPlace?.groupKey ?? null,
+                  row: teamRow,
+                  playoffTile,
+                }
+              : null
+          }
+          featured={featured}
+          inhouseUserId={sections.inhouseInOverview ? user.id : null}
+        />
+      </div>
+
       <div
         className={cn(
           "grid grid-cols-1 items-start gap-5",
-          hasRail && "xl:grid-cols-[minmax(0,1fr)_24rem]",
+          hasMain && hasRail && "lg:grid-cols-[minmax(0,1.6fr)_minmax(19rem,1fr)]",
         )}
       >
-        <div className="@container min-w-0 space-y-5">
-          <ProfileOverview
-            hasLeagueGames={hasLeagueGames}
-            hasSeasonGames={hasSeasonGames}
-            seasonName={season?.name}
-            seasonSummary={seasonSummary}
-            careerSummary={careerSummary}
-            streakLabel={streakLabel}
-            team={
-              team
-                ? {
-                    rank: teamPlace?.place ?? 0,
-                    groupKey: teamPlace?.groupKey ?? null,
-                    row: teamRow,
-                    playoffTile,
-                  }
-                : null
-            }
-            featured={featured}
-            inhouseUserId={sections.inhouseInOverview ? user.id : null}
-          />
-
+        <div className="@container min-w-0 space-y-5 empty:hidden">
           {sections.profileInMain ? profileBand : null}
 
           {sections.matches ? (

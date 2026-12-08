@@ -24,6 +24,7 @@ import {
   type PubActivity,
 } from "@/lib/pub-stats";
 import { roleLabels } from "@/lib/roles";
+import { cn } from "@/lib/utils";
 
 /**
  * A joined player's profile header: the back link, then the banner with their
@@ -93,6 +94,11 @@ export function ProfileHeader({
 }) {
   const roles = roleLabels(signup?.roles);
   const titles = championTitles(card.titles);
+  const hasLinks = Boolean(user.profileUrl || accountId || canSeeLeagueContact);
+  const showPubRecord = pubScout && pubHasWindow(pubScout);
+  const longBio =
+    signupAbout &&
+    (signupAbout.length > 280 || signupAbout.split("\n").length > 4);
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -116,97 +122,102 @@ export function ProfileHeader({
           <ShareButton path={`/players/${user.id}`} title={user.name} />
         </span>
       </div>
-      <div className="relative overflow-hidden rounded-[var(--radius)] border border-line bg-gradient-to-br from-surface-2/70 via-surface/50 to-surface/30 shadow-sm">
-        {/* Signature hero portrait fading in from the right. */}
-        {signatureHero ? (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 right-0 w-2/3 sm:w-1/2"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={heroPortrait(signatureHero)}
-              alt=""
-              className="profile-hero-bg h-full w-full object-cover object-center opacity-30"
-            />
-          </div>
-        ) : null}
-        {/* Ambient graphics shared with the home hero for brand cohesion. */}
+      <div className="overflow-hidden rounded-[var(--radius)] border border-line bg-surface">
         <div
-          aria-hidden
-          className="hero-grid pointer-events-none absolute inset-0 opacity-50"
-        />
-        <div
-          aria-hidden
-          className="animate-hero-glow pointer-events-none absolute -left-8 top-0 h-40 w-40 -translate-y-1/3 rounded-full bg-brand/20 blur-3xl"
-        />
-        <div
-          aria-hidden
-          className="animate-hero-glow-alt pointer-events-none absolute -right-8 bottom-0 h-40 w-40 translate-y-1/3 rounded-full bg-accent/15 blur-3xl"
-        />
-        <div className="relative flex flex-wrap items-center gap-5 p-6">
-          <Avatar
-            name={user.name}
-            src={user.avatar}
-            size={88}
-            className="shrink-0 shadow-lg shadow-black/40 ring-2 ring-line/80"
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="font-display text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
-                {user.name}
-              </h1>
-              {user.role === "ADMIN" ? (
-                <Badge tone="accent">Admin</Badge>
-              ) : null}
-              {isCaptain ? <Badge tone="accent">Captain</Badge> : null}
-              {isStandin ? <Badge tone="info">Standin</Badge> : null}
-              {wantsCaptainNow ? (
-                <Badge tone="neutral">Wants to captain</Badge>
-              ) : null}
-              {/* Every title they won, newest first: three, then a count.
-                  A long season name wraps inside its badge. */}
-              {titles.shown.map((title, i) => (
-                <Badge
-                  // Two seasons may share a name.
-                  key={`${i}-${title}`}
-                  tone="accent"
-                  className="max-w-full [overflow-wrap:anywhere]"
-                >
-                  <span aria-hidden>🏆</span> {title}
-                </Badge>
-              ))}
-              {titles.more.length > 0 ? (
-                <Badge tone="accent" title={titles.more.join(", ")}>
-                  +{titles.more.length} more
-                  <span className="sr-only">
-                    {` titles: ${titles.more.join(", ")}`}
-                  </span>
-                </Badge>
-              ) : null}
-            </div>
-            {subtitle || editSignupLink ? (
-              <div className="mt-1 text-sm text-muted">
-                {subtitle}
-                {subtitle && editSignupLink ? " · " : null}
-                {editSignupLink ? (
-                  <Link href="/me" className={textLink()}>
-                    Edit your signup <LinkArrow />
-                  </Link>
-                ) : null}
+          className={cn(
+            "grid",
+            playerCardHasContent(card) &&
+              "lg:grid-cols-[minmax(0,1fr)_minmax(18rem,32%)]",
+          )}
+        >
+          <div className="relative isolate flex min-w-0 items-end overflow-hidden bg-linear-to-br from-surface-2 via-surface to-bg">
+            <div aria-hidden className="hero-grid pointer-events-none absolute inset-0 opacity-50" />
+            {signatureHero ? (
+              <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-3/4 sm:w-2/3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={heroPortrait(signatureHero)}
+                  alt=""
+                  className="h-full w-full object-cover object-[center_35%] opacity-85 mask-l-from-25% mask-l-to-100%"
+                />
               </div>
             ) : null}
-            {/* gap-y-2, not gap-y-1.5: every link in this row carries
-                TAP_SAFE, which grows the hit box 4px above and below, so two
-                wrapped rows need >=8px between them. At 6px the Dotabuff and
-                OpenDota boxes overlapped by 2px (measured) and OpenDota
-                painted last, so a tap on the bottom edge of Dotabuff opened
-                OpenDota. Same rule player-pool.tsx already states: hit boxes
-                may touch, never overlap. */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
-              {/* Their MMR and medal are on their season card. */}
-              {roles.length > 0 ? <RoleBadges roles={signup?.roles} /> : null}
-              {pubScout && pubHasWindow(pubScout) ? (
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-t from-bg via-bg/45 to-transparent" />
+            <div className="relative grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-x-3 gap-y-3 px-4 pt-12 pb-5 sm:gap-x-5 sm:px-6 sm:pt-16 sm:pb-6 lg:px-8 lg:pt-20 lg:pb-8">
+              <Avatar
+                name={user.name}
+                src={user.avatar}
+                size={72}
+                className="rounded-xl bg-surface-2 text-2xl font-display font-bold text-fg shadow-lg ring-1 ring-white/25 max-sm:h-14! max-sm:w-14!"
+              />
+              <div className="min-w-0">
+                <h1 className="font-display text-4xl font-bold leading-none tracking-tight text-white [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">
+                  {user.name}
+                </h1>
+                {subtitle || editSignupLink ? (
+                  <div className="mt-1 text-sm text-muted">
+                    {subtitle}
+                    {subtitle && editSignupLink ? " · " : null}
+                    {editSignupLink ? (
+                      <Link href="/me" className={textLink()}>
+                        Edit your signup <LinkArrow />
+                      </Link>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+              <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+                {user.role === "ADMIN" ? (
+                  <Badge tone="accent">Admin</Badge>
+                ) : null}
+                {isCaptain ? <Badge tone="accent">Captain</Badge> : null}
+                {isStandin ? <Badge tone="info">Standin</Badge> : null}
+                {wantsCaptainNow ? (
+                  <Badge tone="neutral">Wants to captain</Badge>
+                ) : null}
+                {/* Every title they won, newest first: three, then a count.
+                    A long season name wraps inside its badge. */}
+                {titles.shown.map((title, i) => (
+                  <Badge
+                    // Two seasons may share a name.
+                    key={`${i}-${title}`}
+                    tone="accent"
+                    className="max-w-full [overflow-wrap:anywhere]"
+                  >
+                    <span aria-hidden>🏆</span> {title}
+                  </Badge>
+                ))}
+                {titles.more.length > 0 ? (
+                  <Badge tone="accent" title={titles.more.join(", ")}>
+                    +{titles.more.length} more
+                    <span className="sr-only">
+                      {` titles: ${titles.more.join(", ")}`}
+                    </span>
+                  </Badge>
+                ) : null}
+                {roles.length > 0 ? (
+                  <span className="flex items-center gap-2 text-xs font-medium text-fg">
+                    Positions <RoleBadges roles={signup?.roles} labelled />
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+          {playerCardHasContent(card) ? (
+            <PlayerSeasonCard
+              facts={card}
+              roleText={profileCardRoleText(card, {
+                captain: isCaptain,
+                standin: isStandin,
+              })}
+              className="rounded-none border-0 border-t lg:border-t-0 lg:border-l"
+            />
+          ) : null}
+        </div>
+        {hasLinks || showPubRecord || pubLast?.quiet ? (
+          <div className="space-y-3 border-t border-line-soft bg-bg/35 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
+              {showPubRecord ? (
                 <span
                   className="tabular-nums"
                   title={pubTitle(pubScout, nowMs)}
@@ -303,50 +314,33 @@ export function ProfileHeader({
               </p>
             ) : null}
           </div>
-          {playerCardHasContent(card) ? (
-            // basis-full below lg: this card and the name column are flex
-            // siblings, and the column carries `min-w-0` (it must, or a long
-            // name widens the page). min-w-0 sets its min-content
-            // contribution to ZERO, so the row can never overflow and
-            // `flex-wrap` NEVER FIRES — the card would keep its full width
-            // and the name column absorb the whole shortfall. The team box
-            // that sat here first shipped that way: measured at 375px the
-            // name column was 12px wide, and `[overflow-wrap:anywhere]` on
-            // the h1 rendered the player's name ONE CHARACTER PER LINE.
-            // Taking the card out of the line is the fix that cannot
-            // backfire: the floor has to go on the item that is ALLOWED to
-            // shrink, and a min-width on the name column instead overflows
-            // the page below ~320px. The card's own max-width sits INSIDE
-            // this wrapper: on the flex item it would clamp the 100% basis
-            // the row wraps on, and a tablet would fit the card beside a
-            // name column squeezed to nothing. From lg the row has room for
-            // the card's 20rem beside a name column of ~29rem.
-            <div className="min-w-0 basis-full lg:w-80 lg:basis-auto">
-              <PlayerSeasonCard
-                facts={card}
-                roleText={profileCardRoleText(card, {
-                  captain: isCaptain,
-                  standin: isStandin,
-                })}
-                className="max-w-md"
-              />
-            </div>
-          ) : null}
-          {signupAbout ? (
-            // Their own words, once, under the header. Full width so a
-            // long answer wraps instead of squeezing the name.
-            <dl className="basis-full border-t border-line/60 pt-4 text-sm">
-              <div className="min-w-0">
-                <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+        ) : null}
+        {signupAbout ? (
+          <div className="border-t border-line-soft px-4 sm:px-6">
+            {longBio ? (
+              <details className="group">
+                <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-sm text-sm font-semibold text-fg">
                   About
-                </dt>
-                <dd className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">
+                  <span className="flex items-center gap-2 text-xs font-medium text-info">
+                    <span className="group-open:hidden">Read full bio</span>
+                    <span className="hidden group-open:inline">Close bio</span>
+                    <span aria-hidden className="group-open:rotate-180">⌄</span>
+                  </span>
+                </summary>
+                <p className="max-w-prose pb-5 text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
+                  {signupAbout}
+                </p>
+              </details>
+            ) : (
+              <dl className="grid gap-1 py-4 text-sm sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-4">
+                <dt className="font-semibold text-muted">About</dt>
+                <dd className="max-w-prose leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
                   {signupAbout}
                 </dd>
-              </div>
-            </dl>
-          ) : null}
-        </div>
+              </dl>
+            )}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -373,12 +367,12 @@ export function UnjoinedProfile({
             </ContextBackLink>
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center gap-5 rounded-[var(--radius)] border border-line bg-gradient-to-br from-surface-2/70 via-surface/50 to-surface/30 p-6 shadow-sm">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-[var(--radius)] border border-line bg-linear-to-br from-surface-2 via-surface to-bg px-4 py-6 sm:gap-5 sm:p-8">
           <Avatar
             name={user.name}
             src={user.avatar}
-            size={88}
-            className="shrink-0 shadow-lg shadow-black/40 ring-2 ring-line/80"
+            size={72}
+            className="rounded-xl bg-surface-2 font-display text-2xl font-bold text-fg ring-1 ring-white/25 max-sm:h-14! max-sm:w-14!"
           />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
