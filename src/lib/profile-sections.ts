@@ -38,9 +38,6 @@ type ProfileSections = {
   scouting: boolean;
   heroes: boolean;
   records: boolean;
-  /** With no league games the band joins the main column, so a new player's
-   *  page never leaves its left column empty beside a full rail. */
-  profileInMain: boolean;
   /** With no league games the inhouse card leads the page (it is their one
    *  real record); otherwise it sits with the rest of their career. */
   inhouseInOverview: boolean;
@@ -66,7 +63,6 @@ export function profileSections(data: ProfileData): ProfileSections {
     scouting: data.pubScouting,
     heroes: data.heroes,
     records,
-    profileInMain: profile && !data.leagueGames,
     inhouseInOverview,
     inhouseInCareer,
     career,

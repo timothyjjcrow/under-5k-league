@@ -1013,16 +1013,10 @@ the filter rules are pure in `src/lib/player-pool.ts`
 - **Title badges wrap inside themselves** (`max-w-full
   [overflow-wrap:anywhere]`), so a long season name never widens the name
   row.
-- **Season form spans the page.** Below it, match history and "How they
-  play" share a row with the scouting and career column from `lg`.
-  A phone reads the sections in one column.
-  **With no league games the "Player profile" band (scouting, heroes,
-  records) moves into the main column** (`profileInMain` in
-  `profileSections`): the main column otherwise held one heading beside a
-  full rail, the biggest hole on a new signup's page. Both columns
-  are `@container`s: the overview's stats and spotlight split at `@2xl`, a
-  series row puts its games beside the opponent at `@2xl`, and the hero pool
-  (`columns="container"`) and achievements step with the rail's width.
+- Match history, performance, scouting and career each use the full page
+  width. Related cards share a row when there is room for both. When all
+  three cards in a section are present, scouting or achievements lead on
+  their own row. Hero and achievement grids size to the card they occupy.
 - **The League records card also shows the record within reach**
   (`recordWatchFor`, rules in `stats-and-side-games.md`): one "Within reach"
   row under any held-record chips, stored marks only ("Most kills · Career

@@ -40,7 +40,8 @@ import {
 } from "@/lib/player-stats";
 import { profileGameFolds, profileGameRows } from "@/lib/profile-games";
 import { recordWatchFor } from "@/lib/records";
-import { cn, hasText } from "@/lib/utils";
+import { hasText } from "@/lib/utils";
+import styles from "./profile-details.module.css";
 import { aboutText } from "@/lib/about-you";
 import {
   parsePubStats,
@@ -535,41 +536,6 @@ export default async function PlayerProfilePage({
     inhouse: !!recentInhouse,
   });
 
-  // The overview spans the page. From lg, games and performance sit on
-  // the left, and a rail with the scouting, hero pool, records, achievements
-  // and seasons. A phone reads them in the same order, one column. With no
-  // league games the "Player profile" band moves into the main column
-  // (`profileInMain`), which would otherwise be empty.
-  const profileBand = sections.profile ? (
-    <ProfileHeroesAndRecords
-      scouting={
-        pubScouting ? (
-          <ProfilePubScouting
-            scout={pubScouting}
-            context={{
-              roles: activeReg?.roles,
-              signupMmr: activeReg?.mmr,
-              rankTier: user.rankTier,
-              league: LEAGUE_CONFIG.region,
-            }}
-            checkedLabel={pubCheckedLabel}
-          />
-        ) : null
-      }
-      showHeroes={sections.heroes}
-      showRecords={sections.records}
-      leagueHeroes={leagueHeroes}
-      selfPickedHeroes={selfPickedHeroes}
-      pubHeroes={pubHeroes}
-      pubCheckedLabel={pubCheckedLabel}
-      heldRecords={heldRecords}
-      recordWatch={recordWatch}
-    />
-  ) : null;
-  const hasMain = sections.profileInMain || sections.matches || sections.performance;
-  const hasRail =
-    (sections.profile && !sections.profileInMain) || sections.career;
-
   return (
     <div className="space-y-5">
       <ProfileHeader
@@ -622,50 +588,63 @@ export default async function PlayerProfilePage({
         />
       </div>
 
-      <div
-        className={cn(
-          "grid grid-cols-1 items-start gap-5",
-          hasMain && hasRail && "lg:grid-cols-[minmax(0,1.6fr)_minmax(19rem,1fr)]",
-        )}
-      >
-        <div className="@container min-w-0 space-y-5 empty:hidden">
-          {sections.profileInMain ? profileBand : null}
+      <div className={styles.details}>
+        {sections.matches ? (
+          <ProfileMatchHistory
+            playerId={id}
+            history={history}
+            recentForm={recentFormStrip}
+          />
+        ) : null}
 
-          {sections.matches ? (
-            <ProfileMatchHistory
-              playerId={id}
-              history={history}
-              recentForm={recentFormStrip}
-            />
-          ) : null}
+        {sections.performance ? (
+          <ProfilePerformance
+            showPerformance={sections.performanceCard}
+            showReportCard={sections.reportCard}
+            avgNet={avgNet}
+            avgGpm={avgGpm}
+            avgLh={avgLh}
+            kdaByGame={kdaByGame}
+            bestView={bestView}
+            reportCard={reportCard}
+            verdicts={verdicts}
+          />
+        ) : null}
 
-          {sections.performance ? (
-            <ProfilePerformance
-              showPerformance={sections.performanceCard}
-              showReportCard={sections.reportCard}
-              avgNet={avgNet}
-              avgGpm={avgGpm}
-              avgLh={avgLh}
-              kdaByGame={kdaByGame}
-              bestView={bestView}
-              reportCard={reportCard}
-              verdicts={verdicts}
-            />
-          ) : null}
-        </div>
-        {hasRail ? (
-          <div className="@container min-w-0 space-y-5">
-            {sections.profileInMain ? null : profileBand}
+        {sections.profile ? (
+          <ProfileHeroesAndRecords
+            scouting={
+              pubScouting ? (
+                <ProfilePubScouting
+                  scout={pubScouting}
+                  context={{
+                    roles: activeReg?.roles,
+                    signupMmr: activeReg?.mmr,
+                    rankTier: user.rankTier,
+                    league: LEAGUE_CONFIG.region,
+                  }}
+                  checkedLabel={pubCheckedLabel}
+                />
+              ) : null
+            }
+            showHeroes={sections.heroes}
+            showRecords={sections.records}
+            leagueHeroes={leagueHeroes}
+            selfPickedHeroes={selfPickedHeroes}
+            pubHeroes={pubHeroes}
+            pubCheckedLabel={pubCheckedLabel}
+            heldRecords={heldRecords}
+            recordWatch={recordWatch}
+          />
+        ) : null}
 
-            {sections.career ? (
-              <ProfileCareer
-                badges={badges}
-                seasonRows={seasonRows}
-                teamLogos={teamLogos}
-                inhouseUserId={sections.inhouseInCareer ? user.id : null}
-              />
-            ) : null}
-          </div>
+        {sections.career ? (
+          <ProfileCareer
+            badges={badges}
+            seasonRows={seasonRows}
+            teamLogos={teamLogos}
+            inhouseUserId={sections.inhouseInCareer ? user.id : null}
+          />
         ) : null}
       </div>
     </div>

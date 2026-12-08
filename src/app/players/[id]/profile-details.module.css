@@ -1,0 +1,51 @@
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.details:empty {
+  display: none;
+}
+
+.details > * {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.details [data-profile-cards] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.details [data-profile-cards] > * {
+  flex: 1 1 27rem;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.details [data-wide-first] > :first-child {
+  flex-basis: 100%;
+}
+
+/* The hero lists carry more detail than a record. Give them the larger
+   share when both cards fit, and let a wrapped card take the whole row. */
+.details [data-profile-cards]:has(> [id="player-records"]) > [id="player-heroes"] {
+  flex: 2 1 36rem;
+}
+
+.details [data-profile-cards] > [id="player-records"] {
+  flex-basis: 18rem;
+}
+
+.details [data-hero-sources] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+
+.details [data-hero-sources] > * {
+  container-type: inline-size;
+}

@@ -1,6 +1,6 @@
 import { InhouseCareerCard } from "@/components/inhouse-career-card";
 import { PlayerSeasons } from "@/components/player-seasons";
-import { Card, CardBody, CardHeader } from "@/components/ui";
+import { Card, CardBody, CardHeader, SectionTitle } from "@/components/ui";
 import type { Achievement } from "@/lib/achievements";
 import type { ProfileSeasonRow } from "@/lib/profile-seasons";
 
@@ -24,52 +24,58 @@ export function ProfileCareer({
     <section
       id="player-career"
       aria-label="Player career"
-      className="scroll-mt-40 space-y-4"
+      className="scroll-mt-40 space-y-3"
     >
-      {badges.length > 0 ? (
-        <Card>
-          <CardHeader
-            title="Achievements"
-            subtitle="Earned across every season's imported games"
-          />
-          {/* Each badge says what it is for in visible text: the
-              description used to live only in a hover tooltip, which a
-              phone never shows. */}
-          <CardBody>
-            {/* Container-sized: one column in the xl rail, two once the
-                rail stacks under the main column on a tablet. */}
-            <ul className="grid grid-cols-1 gap-2 @lg:grid-cols-2">
-              {badges.map((b) => (
-                <li
-                  key={b.key}
-                  className="flex min-w-0 items-start gap-2.5 rounded-lg border border-line bg-surface-2/50 px-3 py-2"
-                >
-                  <span aria-hidden className="text-lg leading-6">
-                    {b.emoji}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">
-                      {b.label}
-                      {b.count > 1 ? (
-                        <span className="ml-1.5 font-mono text-xs tabular-nums text-muted">
-                          ×{b.count}
-                        </span>
-                      ) : null}
+      <SectionTitle>Career</SectionTitle>
+      <div
+        data-profile-cards=""
+        data-wide-first={
+          badges.length > 0 && seasonRows.length > 0 && inhouseUserId ? true : undefined
+        }
+      >
+        {badges.length > 0 ? (
+          <Card>
+            <CardHeader
+              title="Achievements"
+              subtitle="Earned across every season's imported games"
+            />
+            {/* Each badge says what it is for in visible text: the
+                description used to live only in a hover tooltip, which a
+                phone never shows. */}
+            <CardBody>
+              <ul className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
+                {badges.map((b) => (
+                  <li
+                    key={b.key}
+                    className="flex min-w-0 items-start gap-2.5 rounded-lg border border-line bg-surface-2/50 px-3 py-2"
+                  >
+                    <span aria-hidden className="text-lg leading-6">
+                      {b.emoji}
                     </span>
-                    <span className="block text-xs text-muted">{b.desc}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </CardBody>
-        </Card>
-      ) : null}
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">
+                        {b.label}
+                        {b.count > 1 ? (
+                          <span className="ml-1.5 font-mono text-xs tabular-nums text-muted">
+                            ×{b.count}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="block text-xs text-muted">{b.desc}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </CardBody>
+          </Card>
+        ) : null}
 
-      <PlayerSeasons rows={seasonRows} teamLogos={teamLogos} />
+        <PlayerSeasons rows={seasonRows} teamLogos={teamLogos} />
 
-      {/* Inhouse career — only stream for players with a completed game
-          (players with no league games get it at the top instead). */}
-      {inhouseUserId ? <InhouseCareerCard userId={inhouseUserId} /> : null}
+        {/* Inhouse career — only stream for players with a completed game
+            (players with no league games get it at the top instead). */}
+        {inhouseUserId ? <InhouseCareerCard userId={inhouseUserId} /> : null}
+      </div>
     </section>
   );
 }

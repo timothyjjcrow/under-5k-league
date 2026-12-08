@@ -268,9 +268,21 @@ export function SectionNav({
           if (entry.isIntersecting) inBand.add(entry.target.id);
           else inBand.delete(entry.target.id);
         }
-        const visible = entries.filter((entry) => entry.isIntersecting);
-        if (visible[0]) {
-          setActive(visible[0].target.id);
+        // Side-by-side sections can enter together. Keep the reader's
+        // explicit jump highlighted while its destination is in view.
+        const selected = resolvedHash.current;
+        if (inBand.has(selected)) {
+          setActive(selected);
+          return;
+        }
+        const entered = entries.find((entry) => entry.isIntersecting);
+        if (entered) {
+          setActive(entered.target.id);
+          return;
+        }
+        const remaining = inBand.values().next().value;
+        if (remaining) {
+          setActive((current) => inBand.has(current) ? current : remaining);
           return;
         }
         const sectionTops = items.flatMap(({ id }) => {

@@ -58,7 +58,10 @@ export function ProfileHeroesAndRecords({
   return (
     <section id="player-about" className="scroll-mt-40 space-y-3">
       <SectionTitle>Player profile</SectionTitle>
-      <div className="grid items-start gap-4 @4xl:grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))]">
+      <div
+        data-profile-cards=""
+        data-wide-first={scouting && showHeroes && showRecords ? true : undefined}
+      >
         {scouting}
         {showHeroes ? (
           <Card id="player-heroes" className="min-w-0 scroll-mt-40">
@@ -66,25 +69,29 @@ export function ProfileHeroesAndRecords({
               title="Hero pool"
               subtitle="Heroes in league games, the heroes they list as favorites, and their most-played pub heroes of all time"
             />
-            <CardBody className="space-y-4">
-              {leagueHeroes.length > 0 ? (
-                <div className="space-y-2">
-                  <div className="text-xs font-medium uppercase tracking-wide text-muted">
-                    In this league
-                  </div>
-                  <HeroPool
-                    heroes={leagueHeroes}
-                    minGamesForRate={HERO_RATE_MIN_GAMES}
-                    columns="container"
-                  />
-                </div>
-              ) : null}
-              {hasText(selfPickedHeroes) ? (
-                <div className="space-y-2">
-                  <div className="text-xs font-medium uppercase tracking-wide text-muted">
-                    Favorite heroes
-                  </div>
-                  <HeroList value={selfPickedHeroes} size={26} />
+            <CardBody data-hero-sources="">
+              {leagueHeroes.length > 0 || hasText(selfPickedHeroes) ? (
+                <div className="min-w-0 space-y-4">
+                  {leagueHeroes.length > 0 ? (
+                    <div className="space-y-2">
+                      <div className="text-xs font-medium uppercase tracking-wide text-muted">
+                        In this league
+                      </div>
+                      <HeroPool
+                        heroes={leagueHeroes}
+                        minGamesForRate={HERO_RATE_MIN_GAMES}
+                        columns="container"
+                      />
+                    </div>
+                  ) : null}
+                  {hasText(selfPickedHeroes) ? (
+                    <div className="space-y-2">
+                      <div className="text-xs font-medium uppercase tracking-wide text-muted">
+                        Favorite heroes
+                      </div>
+                      <HeroList value={selfPickedHeroes} size={26} />
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
               {pubHeroes.length > 0 ? (

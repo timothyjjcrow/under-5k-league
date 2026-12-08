@@ -165,14 +165,13 @@ function SeriesList({
                 <span className="shrink-0 tabular-nums">{count} series</span>
               </Link>
             ) : null}
-            {/* Wide enough (the profile's main column is an @container),
-                the games sit beside the opponent instead of under it, so a
-                series is one band rather than two. */}
+            {/* On a wide card, opponent, series details and game results
+                align in columns across the whole history. */}
             <Link
               href={`/matches/${entry.matchId}`}
-              className="block px-4 py-3 text-sm hover:bg-surface-2/40 @2xl:flex @2xl:items-start @2xl:gap-6"
+              className="block px-4 py-3 text-sm hover:bg-surface-2/40 @2xl:flex @2xl:items-start @2xl:gap-6 @4xl:grid @4xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)] @4xl:items-center @4xl:gap-3"
             >
-              <span className="flex items-center gap-3 @2xl:min-w-0 @2xl:flex-1">
+              <span className="flex items-center gap-3 @2xl:min-w-0 @2xl:flex-1 @4xl:contents">
                 {/* min-w-7 + gap-3 = the pl-10 of the hero lines below, so
                     "vs <team>" and every game line share one left edge
                     whether the badge reads W, L or D (a bare badge's width
@@ -191,12 +190,12 @@ function SeriesList({
                 >
                   {entry.outcome.result ?? "Live"}
                 </Badge>
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 @4xl:contents">
                   <span className="block font-medium leading-snug [overflow-wrap:anywhere]">
                     <span className="font-normal text-muted">vs </span>
                     {entry.opponentName}
                   </span>
-                  <span className="mt-1 block text-xs text-muted">
+                  <span className="mt-1 block text-xs text-muted @4xl:mt-0">
                     {entry.outcome.label} · {entry.round}
                     {entry.playedAt ? (
                       <>
@@ -211,7 +210,7 @@ function SeriesList({
                   </span>
                 </span>
               </span>
-              <span className="mt-2 block space-y-1.5 pl-10 @2xl:mt-0 @2xl:w-72 @2xl:shrink-0 @2xl:pl-0">
+              <span className="mt-2 block space-y-1.5 pl-10 @2xl:mt-0 @2xl:w-72 @2xl:shrink-0 @2xl:pl-0 @4xl:w-auto">
                 {/* Only the games THEY played, so no "Game 2" numbering: a
                     standin who covered one game of three has one line. */}
                 {entry.games.map(({ game, stat, won }) => {

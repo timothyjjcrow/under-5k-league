@@ -140,14 +140,10 @@ describe("profileSections", () => {
     expect(profileSections({ ...none, seasons: true }).career).toBe(true);
   });
 
-  it("moves the profile band into the main column without league games", () => {
-    expect(
-      profileSections({ ...none, pubScouting: true, heroes: true }),
-    ).toMatchObject({ profile: true, scouting: true, profileInMain: true });
-    expect(
-      profileSections({ ...none, leagueGames: true, heroes: true }),
-    ).toMatchObject({ profile: true, scouting: false, profileInMain: false });
-    expect(profileSections(none).profileInMain).toBe(false);
+  it("shows scouting and heroes for a signup without league games", () => {
+    expect(profileSections({ ...none, pubScouting: true, heroes: true })).toMatchObject({
+      profile: true, scouting: true, matches: false, performance: false,
+    });
     expect(navIds({ pubScouting: true, heroes: true })).toEqual([
       "player-overview",
       "player-scouting",
