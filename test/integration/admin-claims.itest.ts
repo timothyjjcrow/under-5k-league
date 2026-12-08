@@ -74,12 +74,14 @@ async function seasonWithMatches() {
   const away = await makeTeam(season.id, "Away", 1);
   await makeTeam(season.id, "Third", 2);
   await makeTeam(season.id, "Fourth", 3);
-  await generateRegularSchedule(season.id);
-  const when = new Date(Date.now() + 864e5);
-  await prisma.match.updateMany({
-    where: { seasonId: season.id },
-    data: { scheduledAt: when },
-  });
+  const matches = await generateRegularSchedule(season.id);
+  const firstNight = new Date(Date.now() + 864e5);
+  for (const week of new Set(matches.map((match) => match.week))) {
+    await prisma.match.updateMany({
+      where: { seasonId: season.id, week },
+      data: { scheduledAt: matchNightForWeek(firstNight, week) },
+    });
+  }
   const withTimes = await prisma.match.findMany({
     where: { seasonId: season.id },
     orderBy: [{ week: "asc" }, { id: "asc" }],
@@ -389,12 +391,12 @@ describe("admin schedule writes only touch the rows they claim to", () => {
         });
       }),
     );
-    const night = new Date(original.getTime() + 3 * 864e5);
+    const firstWeekNight = matches.find((match) => match.week === firstWeek)!
+      .scheduledAt!;
+    const night = new Date(firstWeekNight.getTime() + 3 * 864e5);
     // The cascade keeps later fixtures' local clock times
     // (`shiftMatchNight`), so across a clock change the later match moves
     // by 3 days plus or minus an hour, not by 3 * 24 hours.
-    const firstWeekNight = matches.find((match) => match.week === firstWeek)!
-      .scheduledAt!;
     const expectedLater = shiftMatchNight(
       stillScheduled.scheduledAt!,
       firstWeekNight,

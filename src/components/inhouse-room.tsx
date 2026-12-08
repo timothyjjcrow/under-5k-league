@@ -116,6 +116,20 @@ function clockLobby(s: InhouseState | null) {
   return s ? pollingLobby(s.lobby, s.otherLobbies, s.now) : null;
 }
 
+/** A recent poll may replay a sample from before a fresh server render. */
+function currentEligibility(
+  viewerId: string | null | undefined,
+  polled: InhouseJoinEligibility | null,
+  initial: InhouseJoinEligibility | null,
+) {
+  if (!initial || initial.userId !== viewerId) {
+    return polled?.userId === viewerId ? polled : null;
+  }
+  return polled?.userId === viewerId && polled.checkedAt > initial.checkedAt
+    ? polled
+    : initial;
+}
+
 export function InhouseRoom({
   pollMs = 1500,
   initialEligibility = null,
@@ -157,14 +171,12 @@ export function InhouseRoom({
   const [gameOverWait, setGameOverWait] = useState<GameOverWait | null>(null);
   const [liveEligibility, setLiveEligibility] = useState<InhouseJoinEligibility | null>(null);
   const viewerId = state ? state.me.userId : initialEligibility?.userId;
-  const eligibility = [liveEligibility, initialEligibility].find(
-    (value) => value != null && value.userId === viewerId,
-  );
+  const eligibility = currentEligibility(viewerId, liveEligibility, initialEligibility);
   const fixedMmr = eligibility?.fixedMmr ?? null;
   const mmrHint = eligibility?.mmrHint ?? null;
   const joinRefusal = eligibility?.joinRefusal ?? null;
   const [mmr, setMmr] = useState<number>(0);
-  const initialViewer = useRef(initialEligibility?.userId);
+  const initialEligibilityRef = useRef(initialEligibility);
   // An unsaved positions pick, held here (like the typed MMR) because the
   // queue's controls move between cards as games form and end.
   const [rolesDraft, setRolesDraft] = useState<RolesDraft | null>(null);
@@ -346,7 +358,7 @@ export function InhouseRoom({
     // polls, independently of fast draft clocks. A refused player gets a
     // shorter retry so a ban lifting or approval arriving restores Join sooner.
     let nextEligibilityCheck = 0;
-    let eligibilityRefused = false;
+    let eligibilityRefused = !!initialEligibilityRef.current?.joinRefusal;
     let timer: ReturnType<typeof setTimeout> | null = null;
     // The `roomVersion` of the last poll reply apply() took; null before the
     // first, and after a reply that carried none (an old slot).
@@ -479,7 +491,7 @@ export function InhouseRoom({
         // A held response can arrive up to 25s later. Ask for fresh facts on
         // that response when Join is blocked instead of waiting another hold.
         const due = Date.now() >= nextEligibilityCheck || (eligibilityRefused && longPoll !== null);
-        const checkEligibility = (viewer ? viewer.canJoin : !!initialViewer.current)
+        const checkEligibility = (viewer ? viewer.canJoin : !!initialEligibilityRef.current)
           && document.visibilityState === "visible" && due;
         const res = await fetch("/api/inhouse", {
           method: "POST",
@@ -522,8 +534,9 @@ export function InhouseRoom({
             next = payload;
             const applied = apply(next, seq);
             if (applied && payload.eligibility) {
-              setLiveEligibility(payload.eligibility);
-              eligibilityRefused = !!payload.eligibility.joinRefusal;
+              const freshest = currentEligibility(next.me.userId, payload.eligibility, initialEligibilityRef.current);
+              setLiveEligibility(freshest);
+              eligibilityRefused = !!freshest?.joinRefusal;
               nextEligibilityCheck = Date.now() + (eligibilityRefused ? 5_000 : 30_000);
             } else if (applied && next.me.userId !== viewer?.userId) {
               nextEligibilityCheck = 0;

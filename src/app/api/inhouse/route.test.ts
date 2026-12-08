@@ -211,7 +211,7 @@ describe("POST /api/inhouse request boundary", () => {
   });
 
   it("reads eligibility only for a requested signed-in viewer, using their session ID", async () => {
-    const eligibility = { userId: user.id, fixedMmr: null, mmrHint: null, joinRefusal: null };
+    const eligibility = { userId: user.id, checkedAt: state.now, fixedMmr: null, mmrHint: null, joinRefusal: null };
     mocks.pollInhouseJoinEligibility.mockResolvedValue(eligibility);
     const ordinary = await POST(request({ action: "state" }));
     expect(await ordinary.json()).not.toHaveProperty("eligibility");

@@ -8,6 +8,7 @@ import { formatMmrRange, mmrRangeForRankTier, rankMedalName } from "./rank";
 
 /** The same current eligibility shown on first render and on room refreshes. */
 export async function loadInhouseJoinEligibility(userId: string) {
+  const checkedAt = Date.now();
   const [joinFacts, banRefusal] = await Promise.all([
     loadInhouseJoinFacts(userId),
     inhouseBanRefusalFor(prisma, userId),
@@ -34,7 +35,7 @@ export async function loadInhouseJoinEligibility(userId: string) {
       }, and inhouses take nobody over ${HARD_MMR_CEILING}. If you sign up for a league season, your signup MMR is used instead.`
     : null;
 
-  return { userId, fixedMmr, mmrHint, joinRefusal };
+  return { userId, checkedAt, fixedMmr, mmrHint, joinRefusal };
 }
 export type InhouseJoinEligibility = Awaited<ReturnType<typeof loadInhouseJoinEligibility>>;
 

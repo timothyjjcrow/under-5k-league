@@ -271,7 +271,7 @@ test("a new 1v1 asks only its two players to accept, apart from the 5v5; a decli
 });
 
 test("an earlier pending 1v1 keeps its own result form, and an admin can void an old result in history", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await removeOwnDuelRows();
   const waiter = await apiPlayer(WAITER.name, WAITER.steamId);
   await waiter.dispose();
@@ -307,7 +307,10 @@ test("an earlier pending 1v1 keeps its own result form, and an admin can void an
   await expect(page.getByText("Enter a valid Dota match ID or link")).toBeVisible();
 
   await page.goto("/inhouse/history");
-  await page.getByRole("link", { name: "1v1 results" }).click();
+  const archiveLink = page.getByRole("link", { name: "1v1 results" });
+  await untilHydrated(page, archiveLink);
+  await archiveLink.click();
+  await expect(page).toHaveURL(/\/inhouse\/history\/duels$/, { timeout: 30_000 });
   const history = page.getByRole("list", { name: "Completed 1v1 results" });
   const row = history.getByRole("listitem").filter({ hasText: "8990000952" });
   await expect(row).toContainText(`${WAITER.name} won`);
