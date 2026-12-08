@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { invalidateAutomationGateBestEffort } from "@/lib/automation-gate-invalidation";
 import { getSessionUser } from "@/lib/auth";
+import { pollInhouseJoinEligibility } from "@/lib/inhouse-join-eligibility";
 import {
   clientIp,
   rateLimit,
@@ -178,6 +179,9 @@ export async function POST(req: NextRequest) {
       invalidateGate = polled.invalidateGate;
       return NextResponse.json({
         ...polled.state,
+        ...(user && body.checkEligibility === true
+          ? { eligibility: await pollInhouseJoinEligibility(user.id) }
+          : {}),
         roomVersion: inhouseRoomVersionToken(version),
         held,
       });

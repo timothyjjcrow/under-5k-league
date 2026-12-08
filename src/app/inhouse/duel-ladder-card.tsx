@@ -1,3 +1,4 @@
+import Link from "@/components/app-link";
 import {
   Avatar,
   Card,
@@ -5,6 +6,7 @@ import {
   CardHeader,
   EmptyState,
   PlayerLink,
+  textLink,
 } from "@/components/ui";
 import { loadDuelLadder } from "@/lib/inhouse-duel-service";
 import { PROVISIONAL_GAMES } from "@/lib/inhouse-stats";
@@ -29,6 +31,7 @@ export async function DuelLadderCard({ meId }: { meId: string | null }) {
       <CardHeader
         headingLevel={2}
         title="1v1 mid leaderboard"
+        action={<Link href="/inhouse/history/duels" className={textLink("text-sm")}>1v1 results</Link>}
         subtitle={
           rows.length > 0
             ? `${count.format(rows.length)} players · ${count.format(ranked.length)} ranked · its own Elo, apart from the 5v5 ladder`

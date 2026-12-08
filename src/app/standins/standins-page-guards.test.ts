@@ -57,7 +57,7 @@ describe("standins page", () => {
   // ends on the game's accept card.
   it("signs in back to the game's link", () => {
     expect(PAGE).toMatch(
-      /<SignupStep\s+viewer=\{viewer\}\s+next=\{standinOfferPath\(need\.matchId, need\.teamId\)\}\s+game=\{\{ matchId: need\.matchId, teamId: need\.teamId \}\}/,
+      /<SignupStep\s+viewer=\{viewer\}\s+next=\{standinOfferPath\(need\.matchId, need\.teamId\)\}\s+game=\{\{ matchId: need\.matchId, teamId: need\.teamId, scheduleRevision: need\.scheduleRevision \}\}/,
     );
     expect(PAGE).toMatch(/<SteamSignInButton next=\{next\}/);
     // One Steam notice a page, on the first game, not one per button.

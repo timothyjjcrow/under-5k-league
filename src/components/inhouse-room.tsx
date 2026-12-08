@@ -84,7 +84,7 @@ import {
   desktopAlertToShow,
 } from "@/lib/inhouse-desktop-alert";
 import { soundButtonState, soundToggleNext } from "@/lib/room-sound";
-import type { InhouseFixedMmr } from "@/lib/inhouse-mmr-cap";
+import type { InhouseJoinEligibility } from "@/lib/inhouse-join-eligibility";
 import type { InhouseState } from "@/lib/inhouse-service";
 import type { RoomLobby, RoomMe } from "@/components/inhouse/shared";
 import { RoomStages, roomStageLabel } from "@/components/inhouse/room-stages";
@@ -118,28 +118,13 @@ function clockLobby(s: InhouseState | null) {
 
 export function InhouseRoom({
   pollMs = 1500,
-  fixedMmr = null,
-  mmrHint = null,
-  joinRefusal = null,
+  initialEligibility = null,
   firstGame = false,
   botStatus = null,
   duelBotReady = false,
 }: {
   pollMs?: number;
-  /**
-   * The viewer's fixed MMR (inhouseFixedMmr): an admin's inhouse MMR, else
-   * their newest league signup's; null when there is neither. joinQueue
-   * always uses it when there is one, so the join panel shows it as plain
-   * text instead of an input whose value would be ignored.
-   */
-  fixedMmr?: InhouseFixedMmr | null;
-  /** Server-computed medal→MMR window note for the queue join panel. */
-  mmrHint?: string | null;
-  /**
-   * Why the viewer can't join (the MMR cap, inhouseJoinRefusalBeforeTyping),
-   * shown in place of Join; null when they can. joinQueue refuses the same.
-   */
-  joinRefusal?: string | null;
+  initialEligibility?: InhouseJoinEligibility | null;
   /**
    * Signed in with no completed inhouse yet: the queue's "game plan" fold
    * starts open, because it is the page's one walkthrough of what a game is.
@@ -170,7 +155,16 @@ export function InhouseRoom({
   const [selected, setSelected] = useState<string | null>(null);
   // A "Game over" Dota couldn't confirm yet: asked again on a clock below.
   const [gameOverWait, setGameOverWait] = useState<GameOverWait | null>(null);
-  const [mmr, setMmr] = useState<number>(fixedMmr?.mmr ?? 0);
+  const [liveEligibility, setLiveEligibility] = useState<InhouseJoinEligibility | null>(null);
+  const viewerId = state ? state.me.userId : initialEligibility?.userId;
+  const eligibility = [liveEligibility, initialEligibility].find(
+    (value) => value != null && value.userId === viewerId,
+  );
+  const fixedMmr = eligibility?.fixedMmr ?? null;
+  const mmrHint = eligibility?.mmrHint ?? null;
+  const joinRefusal = eligibility?.joinRefusal ?? null;
+  const [mmr, setMmr] = useState<number>(0);
+  const initialViewer = useRef(initialEligibility?.userId);
   // An unsaved positions pick, held here (like the typed MMR) because the
   // queue's controls move between cards as games form and end.
   const [rolesDraft, setRolesDraft] = useState<RolesDraft | null>(null);
@@ -348,6 +342,11 @@ export function InhouseRoom({
     // the request it released.
     let rerunRequested = false;
     let consecutiveFailures = 0;
+    // Eligibility can change with no game transition. Refresh it on visible
+    // polls, independently of fast draft clocks. A refused player gets a
+    // shorter retry so a ban lifting or approval arriving restores Join sooner.
+    let nextEligibilityCheck = 0;
+    let eligibilityRefused = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     // The `roomVersion` of the last poll reply apply() took; null before the
     // first, and after a reply that carried none (an old slot).
@@ -476,19 +475,26 @@ export function InhouseRoom({
       let rateLimited = false;
       let supersededByConnectivityChange = false;
       try {
+        const viewer = latestStateRef.current?.me;
+        // A held response can arrive up to 25s later. Ask for fresh facts on
+        // that response when Join is blocked instead of waiting another hold.
+        const due = Date.now() >= nextEligibilityCheck || (eligibilityRefused && longPoll !== null);
+        const checkEligibility = (viewer ? viewer.canJoin : !!initialViewer.current)
+          && document.visibilityState === "visible" && due;
         const res = await fetch("/api/inhouse", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            longPoll
+          body: JSON.stringify({
+            ...(checkEligibility ? { checkEligibility: true } : {}),
+            ...(longPoll
               ? {
                   action: "state",
                   since: longPoll.since,
                   sinceNow: longPoll.sinceNow,
                   holdMs: longPoll.holdMs,
                 }
-              : { action: "state" },
-          ),
+              : { action: "state" }),
+          }),
           // See ROOM_POLL_TIMEOUT_MS — the draft room's loop shares it, and
           // both freeze the same way without it. A held request gets its
           // hold on top (longPoll.timeoutMs); the controller also lets an
@@ -505,6 +511,7 @@ export function InhouseRoom({
           supersededByConnectivityChange = true;
         } else if (res.ok) {
           const payload = (await res.json()) as InhouseState & {
+            eligibility?: InhouseJoinEligibility;
             roomVersion?: unknown;
             held?: unknown;
           };
@@ -514,6 +521,13 @@ export function InhouseRoom({
           } else {
             next = payload;
             const applied = apply(next, seq);
+            if (applied && payload.eligibility) {
+              setLiveEligibility(payload.eligibility);
+              eligibilityRefused = !!payload.eligibility.joinRefusal;
+              nextEligibilityCheck = Date.now() + (eligibilityRefused ? 5_000 : 30_000);
+            } else if (applied && next.me.userId !== viewer?.userId) {
+              nextEligibilityCheck = 0;
+            }
             if (applied) {
               roomVersion =
                 typeof payload.roomVersion === "string"

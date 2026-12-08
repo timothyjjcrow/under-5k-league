@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { utimesSync, writeFileSync } from "node:fs";
+import { unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
@@ -48,7 +48,6 @@ function fixture() {
     caddyLine(T0 + 1_000, "/api/cron/automation", 200),
     caddyLine(T0 + 2_000, "/inhouse?imin=1", 200),
     caddyLine(T0 + 3_000, "/api/sync", 304),
-    "not json at all",
     caddyLine(T0 + 61_000, "/api/cron/automation?attempt=2", 200),
     caddyLine(T0 + 70_000, "/schedule", 502),
     caddyLine(T0 + 80_000, "/api/cron/automation", 200, "eu.ggd2l.com"),
@@ -97,6 +96,24 @@ test("cron-requests counts scheduler requests for the league's host only", () =>
   assert.equal(cronRequestCount({ layout: box.layout, lg: "us", sinceMs: T0 - 600_000 }), 3);
   assert.equal(cronRequestCount({ layout: box.layout, lg: "us", sinceMs: T0 + 100_000 }), 0);
   assert.equal(cronRequestCount({ layout: box.layout, lg: "eu", sinceMs: T0 }), 1);
+});
+
+test("a quiet window needs readable access logs for the league", () => {
+  const { box } = fixture();
+  const args = { layout: box.layout, lg: "us", sinceMs: T0 - 600_000 };
+  const current = path.join(box.layout.caddyLogs, "us.access.json");
+  const rolled = path.join(box.layout.caddyLogs, "us.access-2026-10-16T14-59-00.000.json.gz");
+  const unavailable = { code: "access_log_unavailable" };
+  writeFileSync(rolled, "incomplete archive");
+  assert.throws(() => cronRequestCount(args), unavailable);
+  unlinkSync(rolled);
+  writeFileSync(current, "unreadable record\n");
+  assert.throws(() => cronRequestCount(args), unavailable);
+  writeFileSync(current, "");
+  assert.equal(cronRequestCount(args), 0);
+  unlinkSync(current);
+  assert.throws(() => cronRequestCount(args), unavailable);
+  assert.throws(() => cronRequestCount({ ...args, layout: { caddyLogs: current } }), unavailable);
 });
 
 test("logs returns scheduler rows, 5xx rows as errors and journal warnings; release-both reads them", async () => {

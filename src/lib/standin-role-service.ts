@@ -147,6 +147,7 @@ export type StandinRoleStatus = {
   roleId: string | null;
   /** Bot token and guild are set. */
   botReady: boolean;
+  forbidden: boolean;
   /** Signups the rule gives the role to, linked or not. */
   holders: number;
   standins: number;
@@ -170,6 +171,7 @@ export async function getStandinRoleStatus(): Promise<StandinRoleStatus> {
   return {
     roleId: status.roleId,
     botReady: status.botReady,
+    forbidden: status.forbidden,
     holders: targets.holders.length + targets.unlinkedUserIds.length,
     standins: targets.standins,
     unlinkedNames: unlinked.map((u) => u.name),

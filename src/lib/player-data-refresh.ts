@@ -48,6 +48,7 @@ export type RefreshAccount = {
 type RankSyncOutcome = {
   rank: "ranked" | "ok-no-rank" | "unreachable";
   pubSynced: boolean;
+  providerFailed: boolean;
 };
 
 /** Sync one account's medal (+ fh_unavailable) — and, when `withPub`, its
@@ -65,7 +66,7 @@ async function syncOneRank(
 ): Promise<RankSyncOutcome> {
   // A bulk sync easily trips OpenDota's free rate limit (HTTP 429) or an 8s
   // timeout — a brief back-off + one retry usually clears it.
-  const noPub = { ok: false as const, stats: null };
+  const noPub: Awaited<ReturnType<typeof fetchPubStats>> = { ok: false, stats: null };
   let [result, pub] = await Promise.all([
     fetchRankTier(acc),
     withPub ? fetchPubStats(acc) : Promise.resolve(noPub),
@@ -112,9 +113,9 @@ async function syncOneRank(
       data,
     });
   }
-  if (!result.ok) return { rank: "unreachable", pubSynced: pub.ok };
   return {
-    rank: result.rankTier != null ? "ranked" : "ok-no-rank",
+    rank: !result.ok ? "unreachable" : result.rankTier != null ? "ranked" : "ok-no-rank",
+    providerFailed: (!result.ok && !result.accountMissing) || (withPub && !pub.ok && !pub.accountMissing),
     pubSynced: pub.ok,
   };
 }
@@ -372,14 +373,34 @@ export async function refreshPlayerDataAutomatically(
   }
 
   let accounts = 0;
-  let refusedBy: string | null = null;
   let refused = false;
   if (profilesAllowed && timeLeft(options, ACCOUNT_START_BUDGET_MS)) {
+    // Keep the whole recent failure list. A single last-failed ID lets two
+    // permanently failing accounts alternate at the front of every pass.
+    const raw = await getSetting(PLAYER_DATA_REFRESH_FAILED_KEY);
+    const failures = new Map<string, number>();
+    let lastFailedId: string | null = null;
+    if (raw?.startsWith("[")) {
+      try {
+        for (const entry of JSON.parse(raw)) {
+          if (
+            Array.isArray(entry) && typeof entry[0] === "string" &&
+            Number.isFinite(entry[1]) && entry[1] <= nowMs &&
+            entry[1] > nowMs - PUB_STATS_REFRESH_MS
+          ) {
+            failures.set(entry[0], entry[1]);
+          }
+        }
+      } catch { /* An unreadable scheduling hint starts empty. */ }
+    } else {
+      lastFailedId = raw; // Previous releases stored just one user ID.
+    }
     const staleBefore = new Date(nowMs - PUB_STATS_REFRESH_MS);
     // `pubStatsDue` in SQL: never taken, past the window, or a stored blob
     // from before the scouting counts (no marker). Spelled with an explicit
     // non-null so a NULL blob never depends on how NOT treats NULL.
     const stale = {
+      id: { notIn: [...failures.keys()] },
       OR: [
         { pubStatsAt: null },
         { pubStatsAt: { lt: staleBefore } },
@@ -391,7 +412,7 @@ export async function refreshPlayerDataAutomatically(
         },
       ],
     };
-    const [signups, others, lastFailedId] = await Promise.all([
+    const [signups, others] = await Promise.all([
       season
         ? prisma.user.findMany({
             where: {
@@ -419,7 +440,6 @@ export async function refreshPlayerDataAutomatically(
         ],
         take: 50,
       }),
-      getSetting(PLAYER_DATA_REFRESH_FAILED_KEY),
     ]);
     const picks = pickStaleAccounts([...signups, ...others], {
       signupIds: new Set(signups.map((u) => u.id)),
@@ -427,18 +447,39 @@ export async function refreshPlayerDataAutomatically(
       nowMs,
       limit: PLAYER_DATA_REFRESH_ACCOUNTS,
     });
+    // Once the other stale accounts have a place, use spare slots for older
+    // failures. A provider outage can therefore recover on the next due pass.
+    if (picks.length < PLAYER_DATA_REFRESH_ACCOUNTS && failures.size) {
+      const retryIds = [...failures.keys()].slice(0, PLAYER_DATA_REFRESH_ACCOUNTS - picks.length);
+      const retries = await prisma.user.findMany({ where: { id: { in: retryIds } }, select: SELECT_ACCOUNT });
+      for (const id of retryIds) {
+        const user = retries.find((row) => row.id === id);
+        if (user && pubStatsDue(user, nowMs)) picks.push(user);
+        else failures.delete(id);
+      }
+    }
     for (const u of picks) {
       if (!timeLeft(options, ACCOUNT_START_BUDGET_MS)) break;
       const acc = effectiveDotaAccountId(u);
-      if (!acc) continue;
-      const outcome = await syncOneRank(u, acc, true, false);
-      if (outcome.rank === "unreachable" || !outcome.pubSynced) {
-        refused = true;
-        refusedBy = u.id;
-        break;
+      if (!acc) {
+        failures.delete(u.id);
+        failures.set(u.id, nowMs);
+        continue;
       }
-      accounts++;
+      const outcome = await syncOneRank(u, acc, true, false);
+      failures.delete(u.id);
+      if (outcome.rank === "unreachable" || !outcome.pubSynced) {
+        failures.set(u.id, nowMs);
+        if (outcome.providerFailed) {
+          refused = true;
+          break;
+        }
+      } else {
+        accounts++;
+      }
     }
+    const savedFailures = failures.size ? JSON.stringify([...failures]) : "";
+    if (savedFailures !== (raw ?? "")) await setSetting(PLAYER_DATA_REFRESH_FAILED_KEY, savedFailures);
   }
 
   let games = 0;
@@ -460,9 +501,6 @@ export async function refreshPlayerDataAutomatically(
       PLAYER_DATA_REFRESH_KEY,
       new Date(nowMs + PLAYER_DATA_REFRESH_BACKOFF_MS).toISOString(),
     );
-  }
-  if (refusedBy) {
-    await setSetting(PLAYER_DATA_REFRESH_FAILED_KEY, refusedBy);
   }
   return { ran: true, steamProfiles, accounts, games, backedOff: refused };
 }

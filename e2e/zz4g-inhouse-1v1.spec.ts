@@ -269,3 +269,53 @@ test("a new 1v1 asks only its two players to accept, apart from the 5v5; a decli
   await waiter.dispose();
   assertNoPageErrors();
 });
+
+test("an earlier pending 1v1 keeps its own result form, and an admin can void an old result in history", async ({ page }) => {
+  test.setTimeout(90_000);
+  await removeOwnDuelRows();
+  const waiter = await apiPlayer(WAITER.name, WAITER.steamId);
+  await waiter.dispose();
+  await page.goto(
+    `/api/auth/dev?name=${encodeURIComponent(JOINER.name)}&steamId=${JOINER.steamId}&redirect=/inhouse`,
+  );
+  const [radiant, dire] = await Promise.all(
+    [JOINER, WAITER].map(({ steamId }) => db.user.findUniqueOrThrow({ where: { steamId } })),
+  );
+  const pair = { radiantUserId: radiant.id, direUserId: dire.id };
+  const prior = new Date(Date.now() - 12 * 60_000);
+  const pending = await db.inhouseDuel.create({
+    data: { ...pair, createdAt: prior, startedAt: prior, finishedAt: new Date(), status: "AWAITING_RESULT" },
+  });
+  await db.inhouseDuel.create({ data: { ...pair, status: "READY" } });
+  const yesterday = new Date(Date.now() - 86_400_000);
+  const archived = await db.inhouseDuel.create({
+    data: { ...pair, createdAt: yesterday, completedAt: yesterday, status: "COMPLETED", winnerTeam: 2, dotaMatchId: "8990000952" },
+  });
+  expect((await page.request.post("/api/test/cache")).ok()).toBe(true);
+  await page.goto("/inhouse");
+
+  await expect(page.getByRole("heading", { name: "Your 1v1", exact: true })).toBeVisible();
+  const older = page.getByRole("region", { name: "Your pending 1v1 results" });
+  await older.getByText("Record the 1v1 by match ID").click();
+  // An invalid ID exercises the real form and server validation without a provider call.
+  await older.getByLabel("1v1 match ID").fill("invalid");
+  const requestSent = page.waitForRequest((r) =>
+    r.url().endsWith("/api/inhouse") && r.method() === "POST" && r.postDataJSON()?.action === "duelRecord",
+  );
+  await older.getByRole("button", { name: "Record 1v1" }).click();
+  expect((await requestSent).postDataJSON()).toMatchObject({ duelId: pending.id, matchId: "invalid" });
+  await expect(page.getByText("Enter a valid Dota match ID or link")).toBeVisible();
+
+  await page.goto("/inhouse/history");
+  await page.getByRole("link", { name: "1v1 results" }).click();
+  const history = page.getByRole("list", { name: "Completed 1v1 results" });
+  const row = history.getByRole("listitem").filter({ hasText: "8990000952" });
+  await expect(row).toContainText(`${WAITER.name} won`);
+  await expect(row.getByRole("button")).toHaveCount(0);
+  await page.goto("/api/auth/dev?name=Duel+Admin&steamId=76561190000009503&admin=1&redirect=/inhouse/history/duels");
+  page.on("dialog", (dialog) => dialog.accept());
+  await row.getByRole("button", { name: "Void 1v1 result" }).click();
+  await expect(row).toHaveCount(0);
+  expect((await db.inhouseDuel.findUniqueOrThrow({ where: { id: archived.id } })).status).toBe("CANCELLED");
+  expect((await db.inhouseDuel.findUniqueOrThrow({ where: { id: pending.id } })).status).toBe("AWAITING_RESULT");
+});

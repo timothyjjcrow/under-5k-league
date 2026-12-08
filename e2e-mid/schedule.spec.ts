@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
-// Reads only: the disposable mid-season fixture.
+// All scenarios use the disposable mid-season fixture.
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(async () => {
   await db.$disconnect();
@@ -103,6 +103,29 @@ test("schedule renders weeks, cards, the LIVE chip, and the calendar menu", asyn
   }
 
   assertNoErrors();
+});
+
+test("a captain can find and finish a stalled series from the schedule", async ({ page }) => {
+  const match = await db.match.findFirstOrThrow({
+    where: { phase: "REGULAR", status: "LIVE" },
+    include: { homeTeam: { include: { captain: true } } },
+  });
+  try {
+    await db.match.update({
+      where: { id: match.id },
+      data: { scheduledAt: new Date(Date.now() - 14 * 86400_000) },
+    });
+    const captain = match.homeTeam.captain;
+    await login(page, captain.name, captain.steamId);
+    await expect(page.getByText(/Your .+ series against .+ is unfinished/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Report result →", exact: true }).first())
+      .toHaveAttribute("href", `/matches/${match.id}#match-report`);
+    const overdue = page.locator("details").filter({ has: page.getByText("View overdue matches") });
+    await overdue.locator("summary").click();
+    await expect(overdue.locator(`a[href="/matches/${match.id}"]`)).toBeVisible();
+  } finally {
+    await db.match.update({ where: { id: match.id }, data: { scheduledAt: match.scheduledAt } });
+  }
 });
 
 test("player check-in and captain reschedule stay synchronized end to end", async ({

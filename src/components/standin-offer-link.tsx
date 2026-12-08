@@ -73,10 +73,12 @@ export function CopyStandinLink({
 export function RegisterForStandinGame({
   matchId,
   teamId,
+  scheduleRevision,
   className,
 }: {
   matchId: string;
   teamId: string;
+  scheduleRevision: number;
   className?: string;
 }) {
   return (
@@ -84,7 +86,7 @@ export function RegisterForStandinGame({
       href="/me#profile-signup"
       className={buttonClasses("accent", "md", className)}
       onClick={() => {
-        const value = standinGameValue({ matchId, teamId });
+        const value = standinGameValue({ matchId, teamId, scheduleRevision });
         if (!value) return;
         try {
           document.cookie = `${STANDIN_GAME_COOKIE}=${value}; path=/; max-age=${STANDIN_GAME_MAX_AGE_SECONDS}; samesite=lax`;

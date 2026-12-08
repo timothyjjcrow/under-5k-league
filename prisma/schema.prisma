@@ -651,6 +651,8 @@ model StandinOffer {
   // The side they offered to play for. No relation, like StandinAssignment.teamId.
   teamId    String
   userId    String
+  // A new kickoff needs a fresh offer. Earlier rows default to the original kickoff.
+  scheduleRevision Int @default(0)
   createdAt DateTime @default(now())
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)

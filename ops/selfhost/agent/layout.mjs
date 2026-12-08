@@ -167,6 +167,7 @@ export const ERRORS = Object.freeze({
     "live is already a rollback (rolledBackFrom); to put back the release it replaced, run promote <lg> <rolledBackFrom>",
   is_live: "refused: that release is live",
   mode_is_maintenance: "the league is in maintenance; promote with an explicit --mode",
+  access_log_unavailable: "Cannot verify the quiet window. Check the current and rotated Caddy access logs, then retry.",
   live_mismatch: "live.json, the Caddy mode file and the slot symlink disagree",
   caddy_write_failed: "could not write the new Caddy file",
   caddy_invalid: "caddy validate rejected the new configuration; the old file is restored",

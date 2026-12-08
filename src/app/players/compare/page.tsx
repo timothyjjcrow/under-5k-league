@@ -1,9 +1,8 @@
 import { LEAGUE_CONFIG } from "@/lib/league-config";
-import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import type { Metadata } from "next";
-import { getAllGameScores } from "@/lib/cached-queries";
+import { getCompareDirectory } from "@/lib/cached-queries";
 import {
   summarizePlayerGames,
   type PlayerGameLine,
@@ -22,7 +21,7 @@ import {
 import { fantasyPoints } from "@/lib/fantasy";
 import { killParticipationByPlayer } from "@/lib/leader-ranking";
 import { ComparePicker } from "@/components/compare-picker";
-import { getPlayerGameFacts } from "@/lib/player-game-history";
+import { fetchGamesForPlayers } from "@/lib/game-participants";
 import { loadPlayoffRoundsBySeason } from "@/lib/playoff-rounds";
 import { matchRoundLabel } from "@/lib/schedule";
 import { formatLeagueMatchTime } from "@/lib/match-time";
@@ -51,13 +50,6 @@ type CompareSearchParams = {
   b?: string | string[];
 };
 
-const decodedCareerGames = cache(async () =>
-  (await getAllGameScores()).map((game) => ({
-    game,
-    decoded: decodeGamePlayers(game.players),
-  })),
-);
-
 export async function generateMetadata({
   searchParams,
 }: {
@@ -67,14 +59,8 @@ export async function generateMetadata({
   const a = singleSearchParam(query.a);
   const b = singleSearchParam(query.b);
   if (a && b && a !== b) {
-    const participantIds = new Set(
-      (await decodedCareerGames()).flatMap(({ decoded }) =>
-        trustedGamePlayers(decoded).flatMap((line) =>
-          line.userId ? [line.userId] : [],
-        ),
-      ),
-    );
-    if (!participantIds.has(a) || !participantIds.has(b)) {
+    const { participantIds } = await getCompareDirectory();
+    if (!participantIds.includes(a) || !participantIds.includes(b)) {
       return shareMetadata(
         "Compare players",
         `Compare two ${LEAGUE_CONFIG.name} players across every imported league game, including careers, heroes, and shared results.`,
@@ -114,40 +100,10 @@ export default async function ComparePage({
   const aId = aParam ?? undefined;
   const bId = bParam ?? undefined;
 
-  // The selector represents league careers, not site accounts. Parse the
-  // cached all-time scan once, retain only mapped participants with at least
-  // one valid line, and reuse that same representation for both summaries and
-  // meetings below.
-  const decodedGames = await decodedCareerGames();
-  const invalidLines = decodedGames.reduce(
-    (total, row) => total + row.decoded.invalidLines,
-    0,
-  );
-  const malformedGames = decodedGames.filter(
-    (row) => row.decoded.malformed,
-  ).length;
-  const unusableGames = decodedGames.filter(
-    (row) => !row.decoded.malformed && !row.decoded.completeRoster,
-  ).length;
-  const unmappedLines = decodedGames.reduce(
-    (total, row) =>
-      total + row.decoded.players.filter((player) => !player.userId).length,
-    0,
-  );
-  const games: {
-    radiantWin: boolean;
-    lines: ReturnType<typeof decodeGamePlayers>["players"];
-  }[] = decodedGames.map(({ game, decoded }) => ({
-    radiantWin: game.radiantWin,
-    lines: trustedGamePlayers(decoded),
-  }));
-  const participantIds = new Set(
-    games.flatMap((game) =>
-      game.lines.flatMap((line) => (line.userId ? [line.userId] : [])),
-    ),
-  );
+  const { participantIds, invalidLines, malformedGames, unusableGames, unmappedLines } =
+    await getCompareDirectory();
   const users = await prisma.user.findMany({
-    where: { id: { in: [...participantIds] } },
+    where: { id: { in: participantIds } },
     select: { id: true, name: true, avatar: true, rankTier: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
@@ -167,6 +123,14 @@ export default async function ComparePage({
   });
   const invalidSelection = malformedSelection || (!!aId && !a) || (!!bId && !b);
   const comparable = !!a && !!b && a.id !== b.id;
+  const games = comparable
+    ? (await fetchGamesForPlayers([a.id, b.id])).map((game) => ({
+        matchId: game.matchId,
+        startTime: game.startTime,
+        radiantWin: game.radiantWin,
+        lines: trustedGamePlayers(decodeGamePlayers(game.players)),
+      }))
+    : [];
   const linesByUser = new Map<string, PlayerGameLine[]>();
   for (const game of games) {
     for (const player of game.lines) {
@@ -194,22 +158,7 @@ export default async function ComparePage({
     : null;
   const met = comparable ? meetings(games, a!.id, b!.id) : null;
 
-  // The series they shared, so the head-to-head can link each match page.
-  // Read from A's indexed game history (the profile's read), not the all-games
-  // scan, which carries no match ids.
-  const shared =
-    met && (met.opposite.games > 0 || met.together.games > 0)
-      ? sharedSeries(
-          (await getPlayerGameFacts(a!.id)).map((game) => ({
-            matchId: game.matchId,
-            startTime: game.startTime,
-            radiantWin: game.radiantWin,
-            lines: trustedGamePlayers(decodeGamePlayers(game.players)),
-          })),
-          a!.id,
-          b!.id,
-        )
-      : [];
+  const shared = comparable ? sharedSeries(games, a.id, b.id) : [];
   const sharedMatches = shared.length
     ? await prisma.match.findMany({
         where: { id: { in: shared.map((series) => series.matchId) } },
@@ -338,6 +287,7 @@ export default async function ComparePage({
         <Card>
           <CardBody>
             <ComparePicker
+              key={JSON.stringify([defaultA, defaultB])}
               players={users.map((u) => ({ id: u.id, name: u.name }))}
               defaultA={defaultA}
               defaultB={defaultB}

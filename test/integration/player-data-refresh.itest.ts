@@ -180,8 +180,8 @@ describe("the hourly player data refresh", () => {
     expect(rank).toHaveBeenCalledTimes(1);
     const failedAccount = rank.mock.calls[0][0];
     const failed = users.find((u) => effectiveDotaAccountId(u) === failedAccount);
-    expect(await getSetting(SETTING_KEYS.PLAYER_DATA_REFRESH_FAILED_USER)).toBe(
-      failed?.id,
+    expect(JSON.parse((await getSetting(SETTING_KEYS.PLAYER_DATA_REFRESH_FAILED_USER))!)).toEqual(
+      [[failed?.id, expect.any(Number)]],
     );
     expect((await refreshPlayerDataAutomatically()).ran).toBe(false);
 
@@ -190,6 +190,20 @@ describe("the hourly player data refresh", () => {
     rank.mockClear();
     expect((await refreshPlayerDataAutomatically()).accounts).toBe(3);
     expect(rank.mock.calls.at(-1)?.[0]).toBe(failedAccount);
+  });
+
+  it("continues past two missing accounts and keeps healthy signups ahead of retries", async () => {
+    const users = [];
+    for (let i = 0; i < 6; i++) users.push(await makeUser(`Scout ${i}`));
+    users.sort((a, b) => a.id.localeCompare(b.id));
+    const missing = new Set(users.slice(0, 2).map(effectiveDotaAccountId));
+    pub.mockImplementation(async (id) => missing.has(id)
+      ? { ok: false, stats: null, accountMissing: true }
+      : { ok: true, stats: PUB });
+    expect(await refreshPlayerDataAutomatically()).toMatchObject({ accounts: 2, backedOff: false });
+    await lastPassAgo(1);
+    expect(await refreshPlayerDataAutomatically()).toMatchObject({ accounts: 2, backedOff: false });
+    expect((await refreshedIds()).sort()).toEqual(users.slice(2).map((u) => u.id).sort());
   });
 
   it("writes a future timestamp as its back-off", async () => {

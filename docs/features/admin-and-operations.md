@@ -212,7 +212,9 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
 
 - **The season export is an audit archive, not a backup.**
   `GET /api/admin/season-export` (JSON with box scores, which OpenDota ages
-  out) is `restorable: false` and never satisfies the deletion gate.
+  out) includes standin approval decisions, their MMR baselines and the
+  individual votes on each reschedule option. It is `restorable: false` and
+  never satisfies the deletion gate.
 - **Production `deleteSeason` needs a backup receipt:**
   `productionDeleteBackupError` (`src/lib/backup-receipt.mjs`) wants a signed
   full-dump receipt for the same Postgres database, backup and verification
@@ -258,9 +260,9 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   under a twentieth of the budget on a 500-game synthetic history (the raw
   rows: 5.9 MB) and checks a later view reads no Game. Keep out of an entry
   anything a write can change without stamping the revision (series results,
-  champions): read it fresh and fold it in (`careersFromFacts`). Still raw:
-  `/players/compare` (`getAllGameScores`) and the season snapshots, which one
-  season of 110-160 games can also push past the budget.
+  champions): read it fresh and fold it in (`careersFromFacts`). Player comparison caches the eligible player IDs and data-quality counts, then
+  reads the selected players’ indexed game histories. A season snapshot of
+  110–160 games can still exceed the budget.
 - **The participant read pays for its guard on every Game row.**
   `fetchGamesForPlayers` (the profile, its link picture, the scouting report,
   Home's match-night card) keeps the exact-source comparison

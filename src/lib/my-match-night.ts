@@ -80,6 +80,8 @@ export function matchNightWindowOpen(
 export function myMatchNight(input: {
   userId: string;
   games: readonly MyMatchNightGameInput[];
+  /** All games in the decided series, including those the viewer sat out. */
+  seriesGames?: readonly Pick<MyMatchNightGameInput, "id" | "matchId" | "startTime" | "durationSecs">[];
   completedMatchIds: ReadonlySet<string>;
   nowMs: number;
   windowHours?: number;
@@ -98,11 +100,17 @@ export function myMatchNight(input: {
       (a, b) =>
         a.game.startTime - b.game.startTime || a.game.id.localeCompare(b.game.id),
     );
-  const finishedAtMs = Math.max(...series.map((row) => endMs(row.game)));
+  const wholeSeries = (input.seriesGames ?? input.games)
+    .filter((game) => game.matchId === matchId)
+    .sort((a, b) => a.startTime - b.startTime || a.id.localeCompare(b.id));
+  const gameNumbers = new Map(wholeSeries.map((game, index) => [game.id, index + 1]));
+  // A correction can land between reading the series and the player's rows.
+  if (series.some((row) => !gameNumbers.has(row.game.id))) return null;
+  const finishedAtMs = Math.max(...wholeSeries.map(endMs));
   if (!withinWindow(finishedAtMs, input.nowMs, input.windowHours)) return null;
 
-  const games = series.map((row, index) => ({
-    gameNumber: index + 1,
+  const games = series.map((row) => ({
+    gameNumber: gameNumbers.get(row.game.id)!,
     won: row.won,
     heroId: row.stat.heroId,
     kills: row.stat.kills,

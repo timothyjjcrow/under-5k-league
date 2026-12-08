@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { hasFinalImportDetails } from "./import-candidates";
 import {
   INHOUSE,
   INHOUSE_ACTIVE_STATUSES,
@@ -2534,8 +2535,9 @@ async function findInhouseGame(
     return { result: null, unreachable, deadlineReached: true };
   }
   let best: BuiltResult | null = null;
-  for (const od of matches) {
-    if (!od || od.start_time < window.floorSeconds) continue;
+  for (const [index, od] of matches.entries()) {
+    if (!od || !hasFinalImportDetails(od, candidateIds[index])) continue;
+    if (od.start_time < window.floorSeconds) continue;
     if (window.ceilingSeconds != null && od.start_time > window.ceilingSeconds)
       continue;
     const r = buildResult(od, players);
@@ -2650,19 +2652,15 @@ async function lookUpLobbyGame(
         botGamePending: false,
       };
     }
-    if (od) {
-      // Never recorded on the bot's word alone: the same floor and roster
-      // check as a pasted id. A game that fails them isn't this lobby's, so
-      // look through the players' histories instead.
-      const checked = checkMatchForLobby(
-        od,
-        { createdAt: lobby.createdAt, ceilingSeconds },
-        players,
-      );
-      if (checked.ok) found = checked.result;
-    } else {
-      // Not on OpenDota yet — the game is still running or still publishing.
-      // One lookup per interval until then, not the ten-player scan.
+    // A full game still has to match the lobby's time and teams. When the
+    // provider identifies a different game, try histories immediately.
+    const checked = od ? checkMatchForLobby(
+      od, Number(botMatchId), { createdAt: lobby.createdAt, ceilingSeconds }, players,
+    ) : null;
+    if (checked?.ok) found = checked.result;
+    else if (!checked || checked.reason === "incomplete") {
+      // While OpenDota is publishing the game, spend only the bot lookup.
+      // After the usual grace period, a complete history match can still land.
       scanHistories =
         nowMs - clockMs >= INHOUSE.DETECT_BOT_MATCH_WAIT_MINUTES * 60_000;
       botGamePending = !scanHistories;
@@ -2794,6 +2792,14 @@ export async function autoDetectResult(
   return { ok: true };
 }
 
+const MATCH_REFUSALS = {
+  "different-id": "OpenDota returned a different match ID. Try again in a minute.",
+  incomplete: "OpenDota hasn’t published the final details for that match yet. Try again in a minute.",
+  "before-lobby": "That match started before this lobby formed — wrong game?",
+  "after-next-game": "That match started after these players' next game formed — is it that game?",
+  "not-these-teams": "Couldn't match that game to these teams — at least two linked players per side need public match data (check the ID too).",
+};
+
 /**
  * The record-by-match-ID check, shared by a pasted id and the lobby bot's id.
  * A given id is trusted this far and no further:
@@ -2811,14 +2817,16 @@ export async function autoDetectResult(
  */
 function checkMatchForLobby(
   od: OpenDotaMatch,
+  expectedMatchId: number,
   lobby: { createdAt: Date; ceilingSeconds: number | null },
   players: LobbyPlayerFull[],
 ):
   | { ok: true; result: BuiltResult }
-  | {
-      ok: false;
-      reason: "before-lobby" | "after-next-game" | "not-these-teams";
-    } {
+  | { ok: false; reason: keyof typeof MATCH_REFUSALS } {
+  if (od.match_id != null && od.match_id !== expectedMatchId)
+    return { ok: false, reason: "different-id" };
+  if (!hasFinalImportDetails(od, expectedMatchId))
+    return { ok: false, reason: "incomplete" };
   if (od.start_time < Math.floor(lobby.createdAt.getTime() / 1000))
     return { ok: false, reason: "before-lobby" };
   if (lobby.ceilingSeconds != null && od.start_time > lobby.ceilingSeconds)
@@ -2893,6 +2901,7 @@ export async function recordMatch(
   }
   const checked = checkMatchForLobby(
     od,
+    Number(matchId),
     {
       createdAt: lobby.createdAt,
       ceilingSeconds: await nextGameCeilingSeconds(
@@ -2902,17 +2911,7 @@ export async function recordMatch(
     },
     lobby.players,
   );
-  if (!checked.ok) {
-    return {
-      ok: false,
-      error:
-        checked.reason === "before-lobby"
-          ? "That match started before this lobby formed — wrong game?"
-          : checked.reason === "after-next-game"
-            ? "That match started after these players' next game formed — is it that game?"
-            : "Couldn't match that game to these teams — at least two linked players per side need public match data (check the ID too).",
-    };
-  }
+  if (!checked.ok) return { ok: false, error: MATCH_REFUSALS[checked.reason] };
   const outcome = await applyResult(lobby.id, checked.result);
   if (outcome !== "recorded") {
     return {

@@ -138,8 +138,8 @@ export const SETTING_KEYS = {
   // failed OpenDota call writes a FUTURE timestamp here, which is the
   // back-off: claimThrottle refuses until it has aged a full interval.
   PLAYER_DATA_REFRESH_AT: "playerDataRefreshAt",
-  // User id whose fetch failed on the last player data refresh; the next
-  // pass tries that account last so it can't hold up everyone else.
+  // Recent unsuccessful player refreshes, as ordered [user ID, epoch ms]
+  // pairs. Older releases stored only the last failed user ID.
   PLAYER_DATA_REFRESH_FAILED_USER: "playerDataRefreshFailedUser",
   // When the next season's signups are planned to open, as JSON
   // `{seasonId, signupsAt}` (next-season.ts). Set on /admin's Season handoff

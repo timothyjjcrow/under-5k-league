@@ -1,7 +1,8 @@
 // Pure helpers for surfacing outstanding results and gating the playoffs on a
 // fully-entered regular season. DB-free so they're unit-testable.
 
-import { MATCH_PHASE, MATCH_STATUS } from "./constants";
+import { AUTO_SYNC, MATCH_PHASE, MATCH_STATUS } from "./constants";
+import { seriesStalled } from "./schedule";
 import { matchResultsOpen } from "./league-lifecycle";
 
 export type WeekStatus = {
@@ -238,15 +239,16 @@ export function captainOverdueResults<M extends ReportableMatch>(
   matches: M[],
   captainTeamIds: ReadonlySet<string>,
   seasonStatus: string,
-  freshFrom: number,
+  nowMs: number,
 ): M[] {
   if (captainTeamIds.size === 0) return [];
+  const freshFrom = nowMs - AUTO_SYNC.WINDOW_HOURS * 3600_000;
   return matches
     .filter(
       (m) =>
         (captainTeamIds.has(m.homeTeamId) ||
           captainTeamIds.has(m.awayTeamId)) &&
-        resultOverdue(m, freshFrom) &&
+        (resultOverdue(m, freshFrom) || seriesStalled(m, nowMs)) &&
         matchResultsOpen(seasonStatus, m.phase),
     )
     .sort((a, b) => a.scheduledAt!.getTime() - b.scheduledAt!.getTime());

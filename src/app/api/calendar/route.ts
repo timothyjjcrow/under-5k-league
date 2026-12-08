@@ -5,7 +5,7 @@ import { buildCalendar } from "@/lib/ics";
 import { MATCH_PHASE } from "@/lib/constants";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { limitPublicGet } from "@/lib/public-get-limit";
-import { matchRoundLabel, playoffTotalRounds } from "@/lib/schedule";
+import { cancelledBeforeKickoff, matchRoundLabel, playoffTotalRounds } from "@/lib/schedule";
 import { seriesEstimateMinutes } from "@/lib/series-lengths";
 import { createShortLivedMemo } from "@/lib/short-lived-memo";
 import { resolveSiteUrl } from "@/lib/site-url";
@@ -121,6 +121,7 @@ async function buildFeed(teamId: string | null): Promise<CalendarFeed | null> {
         ? { OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] }
         : {}),
     },
+    include: { _count: { select: { games: true } } },
     orderBy: { scheduledAt: "asc" },
   });
   // A team feed doesn't hold the whole bracket, so read its depth from the
@@ -147,22 +148,26 @@ async function buildFeed(teamId: string | null): Promise<CalendarFeed | null> {
 
   const cal = buildCalendar(
     calName,
-    matches.map((m) => ({
-      uid: `${m.id}@${LEAGUE_CONFIG.calendarUidHost}`,
-      stamp: m.createdAt,
-      // The UID format must never change: calendar apps key events on it, so
-      // a new format would give every subscriber a duplicate of each match.
-      // Its host is pinned (calendarUidHost), never the site's, so moving the
-      // site to a new domain leaves every UID as it was.
-      // Every retime path bumps scheduleRevision, so a subscribed calendar
-      // replaces its copy instead of keeping the old kickoff.
-      sequence: m.scheduleRevision,
-      start: m.scheduledAt as Date,
-      durationMinutes: seriesEstimateMinutes(m.bestOf),
-      summary: `${matchRoundLabel(m, playoffRounds)}: ${teamName.get(m.homeTeamId) ?? "?"} vs ${teamName.get(m.awayTeamId) ?? "?"}`,
-      description: `${season.name} · best of ${m.bestOf}`,
-      url: `${site}/matches/${m.id}`,
-    })),
+    matches.map((m) => {
+      const cancelled = cancelledBeforeKickoff(m);
+      return {
+        uid: `${m.id}@${LEAGUE_CONFIG.calendarUidHost}`,
+        stamp: m.createdAt,
+        // The UID format must never change: calendar apps key events on it, so
+        // a new format would give every subscriber a duplicate of each match.
+        // Its host is pinned (calendarUidHost), never the site's, so moving the
+        // site to a new domain leaves every UID as it was.
+        // Every retime path bumps scheduleRevision, so a subscribed calendar
+        // replaces its copy instead of keeping the old kickoff.
+        sequence: m.scheduleRevision + (cancelled ? 1 : 0),
+        cancelled,
+        start: m.scheduledAt as Date,
+        durationMinutes: seriesEstimateMinutes(m.bestOf),
+        summary: `${matchRoundLabel(m, playoffRounds)}: ${teamName.get(m.homeTeamId) ?? "?"} vs ${teamName.get(m.awayTeamId) ?? "?"}`,
+        description: `${season.name} · best of ${m.bestOf}`,
+        url: `${site}/matches/${m.id}`,
+      };
+    }),
   );
 
   return { cal, filenameBase: selectedTeam?.name ?? season.name };

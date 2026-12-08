@@ -47,7 +47,7 @@ export function StandinAcceptCard({
   /** What a visitor who can't accept yet does first: sign in, or register. */
   signup: ReactNode;
 }) {
-  const hidden = { matchId: need.matchId, teamId: need.teamId };
+  const hidden = { matchId: need.matchId, teamId: need.teamId, scheduleRevision: String(need.scheduleRevision) };
   const named = standinAcceptNamesSeats(standing);
   const titleId = `${acceptCardId(need.matchId, need.teamId)}-title`;
   return (

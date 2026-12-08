@@ -278,15 +278,16 @@ test("player comparison lists real careers, normalizes invalid links, and expose
   await page.goto("/players/compare");
   const playerA = page.getByLabel("Player A");
   const playerB = page.getByLabel("Player B");
+  await untilHydrated(page, playerA);
+  await expect(playerA.locator("option").nth(3)).toBeAttached();
   const ids = await playerA
     .locator('option:not([value=""])')
     .evaluateAll((options) =>
-      options.slice(0, 2).map((option) => (option as HTMLOptionElement).value),
+      options.slice(0, 3).map((option) => (option as HTMLOptionElement).value),
     );
-  expect(ids).toHaveLength(2);
+  expect(ids).toHaveLength(3);
   // Choosing the second player opens the matchup; the Compare button is
   // for a page whose scripts haven't loaded.
-  await untilHydrated(page, playerA);
   await playerA.selectOption(ids[0]);
   await playerB.selectOption(ids[1]);
   await expect(page).toHaveURL(
@@ -302,6 +303,17 @@ test("player comparison lists real careers, normalizes invalid links, and expose
     await expect(tape.getByRole("rowheader", { name: stat })).toBeVisible();
   }
   await expect(page.getByText("stats led", { exact: true })).toBeVisible();
+  const firstTitle = (await tape.locator("caption").innerText()).trim();
+  await playerB.selectOption(ids[2]);
+  await expect(page).toHaveURL(new RegExp(`b=${ids[2]}$`));
+  await expect(tape).not.toHaveAccessibleName(firstTitle);
+  await page.goBack();
+  await expect(playerA).toHaveValue(ids[0]);
+  await expect(playerB).toHaveValue(ids[1]);
+  await expect(tape).toHaveAccessibleName(firstTitle);
+  await page.goForward();
+  await expect(playerB).toHaveValue(ids[2]);
+  await expect(tape).not.toHaveAccessibleName(firstTitle);
   // Without scripts the plain GET form still opens the same matchup.
   const plain = await page.request.get(`/players/compare?a=${ids[1]}&b=${ids[0]}`);
   expect(plain.status()).toBe(200);

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { LocalTime } from "@/components/local-time";
 import { formatLeagueMatchTime } from "@/lib/match-time";
+import { INHOUSE_DUEL_STATUS } from "@/lib/constants";
 import { signInHref } from "@/lib/sign-in";
 import {
   DUEL_CARD_INTRO,
@@ -27,7 +28,7 @@ import {
   type DuelState,
 } from "@/lib/inhouse-duel";
 import { cn } from "@/lib/utils";
-import { DuelGameCard } from "@/components/inhouse/duel-game-card";
+import { DuelGameCard, DuelResultForm } from "@/components/inhouse/duel-game-card";
 import { DuelAdminTools } from "@/components/inhouse/duel-admin-tools";
 
 const count = new Intl.NumberFormat("en-US");
@@ -69,7 +70,12 @@ export function DuelSection({
   const row = duelJoinRow(me, joinRefusal, botReady);
   const myGame =
     me?.duelId != null ? (duel.games.find((g) => g.id === me.duelId) ?? null) : null;
-  const others = duel.games.filter((g) => g.id !== myGame?.id);
+  // A player can requeue as soon as a duel is marked over. Keep each
+  // older result addressable while their newest duel owns the main card.
+  const pendingMine = duel.games.filter((game) =>
+    game.mine && game.id !== myGame?.id && game.status === INHOUSE_DUEL_STATUS.AWAITING_RESULT,
+  );
+  const others = duel.games.filter((g) => !g.mine);
   const waiting = duel.queue.players;
 
   // A 1v1 result landing refreshes the server-rendered 1v1 leaderboard
@@ -213,6 +219,25 @@ export function DuelSection({
                 ))}
               </ul>
             </div>
+          ) : null}
+
+          {pendingMine.length > 0 ? (
+            <section aria-label="Your pending 1v1 results" className="space-y-2">
+              <h3 className="text-sm font-semibold">Your pending 1v1 results</h3>
+              {pendingMine.map((game) => (
+                <div key={game.id} className="space-y-2 rounded-lg border border-line p-3 text-sm">
+                  <p>
+                    {game.radiant.name} vs {game.dire.name} ·{" "}
+                    <LocalTime
+                      ts={game.createdAt}
+                      variant="short"
+                      initial={formatLeagueMatchTime(new Date(game.createdAt), "short")}
+                    />
+                  </p>
+                  <DuelResultForm duelId={game.id} pending={pending} act={act} />
+                </div>
+              ))}
+            </section>
           ) : null}
 
           {others.length > 0 ? (

@@ -483,6 +483,15 @@ describe("removing a standin mid-series", () => {
     expect(await prisma.standinAssignment.count()).toBe(0);
   });
 
+  it("keeps a booking when the tenth box-score line is missing", async () => {
+    const { home, match, row } = await bookedMidSeries();
+    const players = JSON.parse(boxScore(null)).slice(0, 9);
+    await recordGame(match.id, home.id, JSON.stringify(players));
+    const result = await removeStandinGuarded({ assignmentId: row.id, actingCaptainId: home.captainId });
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/may include/) });
+    expect(await prisma.standinAssignment.count({ where: { id: row.id } })).toBe(1);
+  });
+
   it("lets an admin remove it too", async () => {
     const { home, match, row } = await bookedMidSeries();
     await recordGame(match.id, home.id, boxScore(null));

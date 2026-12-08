@@ -25,6 +25,7 @@ export type CalendarEvent = {
    * calendar app that already holds the event keeps the old copy otherwise.
    */
   sequence?: number;
+  cancelled?: boolean;
   start: Date;
   durationMinutes: number;
   summary: string;
@@ -101,6 +102,7 @@ export function buildCalendar(name: string, events: CalendarEvent[]): string {
       `DTEND:${icsDate(end)}`,
       `SUMMARY:${escapeIcsText(e.summary)}`,
     );
+    if (e.cancelled) lines.push("STATUS:CANCELLED");
     if (e.description)
       lines.push(`DESCRIPTION:${escapeIcsText(e.description)}`);
     if (e.url) lines.push(`URL:${e.url}`);

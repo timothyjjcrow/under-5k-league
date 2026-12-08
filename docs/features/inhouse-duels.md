@@ -196,7 +196,8 @@ game's age to `SCAN_MAX_SECONDS`, 1800, like the 5v5's
 `checkedAt` first, claiming `checkedAt` (`duelScanCutoffFor`). OpenDota
 unreachable stops the pass. A player (or an admin)
 can paste the match id ("Record the 1v1 by match ID", `duelRecord`) under the
-5v5's `claimProviderCooldown`.
+5v5's `claimProviderCooldown`. Players who start another duel can still enter
+the older match ID under **Your pending 1v1 results**.
 
 ## Clocks
 
@@ -294,6 +295,10 @@ helpers in `inhouse-duel.ts` (`duelJoinRow`, `duelResultLine`,
   the room's one ring (`inhouseAlerts`' `duel-found`; the room pins exactly
   two `playChime()` calls).
 - A new result refreshes the page, so the server-rendered leaderboard shows it.
+
+The **1v1 results** link on the leaderboard and 5v5 history opens
+`/inhouse/history/duels`. It lists completed duels by pairing date. Admins
+can confirm a void on any result, including after its room banner expires.
 
 ## Leaderboard
 

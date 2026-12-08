@@ -302,15 +302,20 @@ export async function MyNextMatch({
               userId,
               match: { seasonId, status: { not: "COMPLETED" } },
             },
-            select: { matchId: true, teamId: true },
+            select: { matchId: true, teamId: true, scheduleRevision: true, match: { select: { scheduleRevision: true } } },
           }),
         ])
       : [null, []];
-    const offeredKeys = new Set(myOffers.map((o) => `${o.matchId}:${o.teamId}`));
-    // The games they're on the list for that still need someone.
-    const offered = (board?.needs ?? []).filter((n) =>
-      offeredKeys.has(`${n.matchId}:${n.teamId}`),
+    const offeredKeys = new Set(
+      myOffers.filter((o) => o.scheduleRevision === o.match.scheduleRevision)
+        .map((o) => `${o.matchId}:${o.teamId}:${o.scheduleRevision}`),
     );
+    // The games they're on the list for that still need someone.
+    const offeredByMatch = new Map(
+      (board?.needs ?? []).filter((n) => offeredKeys.has(`${n.matchId}:${n.teamId}:${n.scheduleRevision}`))
+        .map((n) => [n.matchId, n]),
+    );
+    const offered = [...offeredByMatch.values()];
     const standinGames = board ? board.count : null;
     const copy = idleCopy(idle, onlyFinalLeft, standinGames, offered);
     const idleCard = (

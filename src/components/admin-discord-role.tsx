@@ -28,6 +28,7 @@ export function AdminDiscordRole(props: {
   /** Said after the saved id, such as where it came from. */
   roleIdNote?: string;
   botReady: boolean;
+  forbidden: boolean;
   mutationsAllowed: boolean;
   /** Who should hold it now, in the role's own words. */
   count: ReactNode;
@@ -53,7 +54,9 @@ export function AdminDiscordRole(props: {
     <div className="space-y-3 border-t border-line pt-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">{props.role} role</span>
-        <Badge tone={roleId ? "success" : "neutral"}>{roleId ? "On" : "Off"}</Badge>
+        <Badge tone={props.forbidden ? "danger" : roleId ? "success" : "neutral"}>
+          {props.forbidden ? "Permission needed" : roleId ? "On" : "Off"}
+        </Badge>
         {roleId ? (
           <span className="font-mono text-xs text-muted">
             {roleId}
@@ -103,6 +106,13 @@ export function AdminDiscordRole(props: {
         <p className="text-xs text-muted [overflow-wrap:anywhere]">
           <b>No linked Discord, so no role:</b> {listed.join(", ")}
           {hidden > 0 ? `, and ${hidden} more` : ""}.
+        </p>
+      ) : null}
+
+      {roleId && props.forbidden ? (
+        <p className="text-xs text-danger">
+          Discord refused the last {props.role} role change. Give the bot Manage Roles
+          permission, move its role above {props.role}, then press {props.syncLabel}.
         </p>
       ) : null}
 

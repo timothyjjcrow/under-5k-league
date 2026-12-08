@@ -195,6 +195,8 @@ export default async function InhouseHistoryPage({
         }
       />
 
+      <Link href="/inhouse/history/duels" className={textLink()}>1v1 results</Link>
+
       {/* What every game's grades mean, built from the weights themselves. */}
       <details className="group rounded-[var(--radius)] border border-line bg-surface/80 px-4 py-3 text-sm">
         <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between gap-3 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">

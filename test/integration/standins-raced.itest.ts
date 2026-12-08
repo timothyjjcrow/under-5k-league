@@ -43,7 +43,7 @@ import { prisma } from "@/lib/prisma";
 import { fetchOpenDotaMatch, steamIdToAccountId } from "@/lib/dota";
 import { importGameForMatch } from "@/lib/match-import";
 import { onceAt, setRaceHook } from "@/lib/race-hook";
-import {
+import { anonymousBoxScorePlayers,
   ON_POSTGRES,
   makeSeason,
   makeTeam,
@@ -525,6 +525,7 @@ describe.skipIf(!ON_POSTGRES)("removing a standin vs a game import (Postgres: SS
       radiant_score: 30,
       dire_score: 20,
       players: [
+        ...anonymousBoxScorePlayers(3, awayPlayers.length),
         line(rostered[0], 0, true),
         line(standin, 1, true),
         line(rostered[2], 2, true),

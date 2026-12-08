@@ -1,7 +1,7 @@
 import { isRelevantOpenMatch, type SlateMatch } from "./schedule";
 
 /** Presentation counts only; this never advances a week, result, or season. */
-export function leagueProgress(matches: SlateMatch[], nowMs: number) {
+export function leagueProgress<M extends SlateMatch>(matches: M[], nowMs: number) {
   const regular = matches.filter((match) => match.phase === "REGULAR");
   const tiebreakers = matches.filter((match) => match.phase === "TIEBREAKER");
   const tiebreakerOpen = tiebreakers.filter((match) => match.status !== "COMPLETED");

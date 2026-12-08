@@ -30,6 +30,7 @@ import { saveInhouseRating } from "@/lib/inhouse-rating-service";
 import { approvalCoversMedal } from "@/lib/medal-approval";
 import { loadMedalApproval } from "@/lib/medal-approval-service";
 import { voidLastResult } from "@/lib/inhouse-service";
+import { voidDuelResult } from "@/lib/inhouse-duel-service";
 import {
   inhouseBanLiftedMessage,
   inhouseBanLogSummary,
@@ -65,6 +66,22 @@ export async function voidInhouseResult(
   return {
     message: "Result voided — the ladder recalculates without it",
   };
+}
+
+/** Correct a completed duel by its immutable ID from the results archive. */
+export async function voidArchivedDuel(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const duelId = str(formData, "duelId");
+  if (!duelId) return { error: "Missing 1v1 game" };
+  const result = await voidDuelResult(admin, duelId);
+  if (!result.ok) return { error: result.error };
+  revalidatePath("/inhouse/history/duels");
+  revalidatePath("/inhouse");
+  return { message: "1v1 result voided" };
 }
 
 /**

@@ -4,7 +4,7 @@ import { MATCH_PHASE, SEASON_STATUS } from "@/lib/constants";
 import { steamIdToAccountId } from "@/lib/dota";
 import { reportAutoDetect, reportImportGame } from "@/lib/match-report-service";
 import { providerCooldownKey } from "@/lib/settings";
-import { makeSeason, makeTeam, makeUser, raceAll } from "./factories";
+import { anonymousBoxScorePlayers, makeSeason, makeTeam, makeUser, raceAll } from "./factories";
 
 // Keep the real module (steamIdToAccountId, parseMatchId) but stub the network.
 vi.mock("@/lib/dota", async (importOriginal) => {
@@ -89,6 +89,7 @@ function odGame(
     radiant_score: 30,
     dire_score: 20,
     players: [
+      ...anonymousBoxScorePlayers(homeAccts.length, awayAccts.length),
       ...homeAccts.map((a, i) => ({
         account_id: a,
         player_slot: i,

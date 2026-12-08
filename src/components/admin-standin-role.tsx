@@ -31,6 +31,7 @@ export function AdminStandinRole({
       syncLabel="Sync Standin role now"
       roleId={status.roleId}
       botReady={status.botReady}
+      forbidden={status.forbidden}
       mutationsAllowed={mutationsAllowed}
       countAttr="data-standin-role-count"
       count={

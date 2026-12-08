@@ -114,10 +114,10 @@ describe("all-history query efficiency", () => {
   const callers = (pattern: RegExp) =>
     files.filter((file) => pattern.test(file.text)).map((file) => file.path);
 
-  it("leaves only compare on the raw all-history rows", () => {
+  it("keeps page reads off the raw all-history snapshot", () => {
     expect(callers(/getPublicGameSnapshot\(null\)/)).toEqual(["src/lib/cached-queries.ts"]);
     expect(callers(/getAllGame(?:Scores|Lines)\(\)/).filter((path) => path !== "src/lib/cached-queries.ts"))
-      .toEqual(["src/app/players/compare/page.tsx"]);
+      .toEqual([]);
     expect(callers(/getRecordWatchBook\(\)/).length).toBeGreaterThanOrEqual(3);
     expect(callers(/getCareerFacts\(\)/).length).toBeGreaterThanOrEqual(2);
   });

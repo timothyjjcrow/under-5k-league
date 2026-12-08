@@ -335,6 +335,16 @@ describe("fetchPubStats", () => {
     return fetchMock;
   };
 
+  it("distinguishes an unavailable account from a shared provider failure", async () => {
+    const missing = () => ({ ok: false, status: 404 });
+    vi.stubGlobal("fetch", vi.fn(missing));
+    expect(await fetchRankTier(123)).toMatchObject({ ok: false, accountMissing: true });
+    stubEndpoints(missing, () => okJson([]));
+    expect(await fetchPubStats(123)).toEqual({ ok: false, stats: null, accountMissing: true });
+    stubEndpoints(missing, () => ({ ok: false, status: 429 }));
+    expect(await fetchPubStats(123)).toEqual({ ok: false, stats: null });
+  });
+
   const NO_SCOUT = summarizePubMatches([]);
 
   it("composes all three endpoints into one snapshot", async () => {

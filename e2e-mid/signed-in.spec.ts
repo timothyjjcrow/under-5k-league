@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
+import { decodeGamePlayers, trustedGamePlayers } from "../src/lib/player-stats";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import {
   expectNoHorizontalOverflow,
@@ -78,6 +79,47 @@ test("signed-in newcomers can register as a standin from the dashboard", async (
   await expect(page.getByText("Make sure you can play before you sign up")).toHaveCount(0);
 
   assertNoErrors();
+});
+
+test("fantasy gives identical fives a shared lead and names an unpicked former player", async ({ page }) => {
+  const game = await db.game.findFirstOrThrow({
+    where: { match: { phase: "REGULAR", season: { status: "REGULAR_SEASON" } } },
+    include: { match: { select: { seasonId: true } } },
+  });
+  const playerIds = trustedGamePlayers(decodeGamePlayers(game.players))
+    .flatMap((player) => player.userId ? [player.userId] : []);
+  const seasonId = game.match.seasonId;
+  const former = await db.teamMember.findFirstOrThrow({
+    where: { seasonId, userId: { in: playerIds }, isCaptain: false },
+    include: { user: true },
+  });
+  const picks = playerIds.filter((id) => id !== former.userId).slice(0, 5);
+  expect(picks).toHaveLength(5);
+  const { user: formerUser, ...membership } = former;
+  const rosterIds = ["e2e-fantasy-tie-a", "e2e-fantasy-tie-b"];
+  await db.$transaction([
+    db.teamMember.delete({ where: { id: membership.id } }),
+    ...rosterIds.map((id, i) => db.fantasyRoster.create({
+      data: { id, seasonId, userId: picks[i], picks: { create: picks.map((userId) => ({ userId })) } },
+    })),
+  ]);
+  try {
+    await page.goto("/fantasy");
+    await expect(page.getByText("2 managers tied for first")).toBeVisible();
+    await expect(page.locator("#standings ol > li").getByText("1", { exact: true })).toHaveCount(2);
+    const scorers = page.locator("#scorers");
+    await scorers.getByRole("button", { name: /show all/i }).click();
+    await expect(scorers.getByRole("link", { name: formerUser.name, exact: true })).toBeVisible();
+    const manager = await db.user.findUniqueOrThrow({ where: { id: picks[1] } });
+    await page.goto(`/api/auth/dev?name=${encodeURIComponent(manager.name)}&steamId=${manager.steamId}&redirect=/fantasy`);
+    await expect(page.getByText("Your rank", { exact: true })).toBeVisible();
+    await expect(page.getByText("#1", { exact: true })).toBeVisible();
+  } finally {
+    await db.$transaction([
+      db.fantasyRoster.deleteMany({ where: { id: { in: rosterIds } } }),
+      db.teamMember.create({ data: membership }),
+    ]);
+  }
 });
 
 test("fantasy shows a signed-in latecomer the scores, not a dead end (league locked)", async ({

@@ -71,6 +71,7 @@ function entrySizes() {
 async function readEveryDerivedEntry() {
   const queries = await import("./cached-queries");
   return {
+    directory: await queries.getCompareDirectory(),
     watch: await queries.getRecordWatchBook(),
     allTime: await queries.getRecordBookView(null),
     season: await queries.getRecordBookView(history.seasons[2].id),
@@ -93,6 +94,7 @@ describe("all-history public cache entries at 500 games", () => {
     const sizes = entrySizes();
     expect(Object.keys(sizes).sort()).toEqual([
       "career-facts-v1:all",
+      "compare-directory-v1:all",
       "record-book-view-v2:all",
       `record-book-view-v2:${history.seasons[2].id}`,
       "record-watch-book-v1:all",
@@ -118,7 +120,11 @@ describe("all-history public cache entries at 500 games", () => {
   it("gives the pages what they computed from the raw rows", async () => {
     const { fetchAllGamesForRecords } = await import("./cached-queries");
     const rows = await fetchAllGamesForRecords();
-    const { watch, allTime, season, careers } = await readEveryDerivedEntry();
+    const { watch, allTime, season, careers, directory } = await readEveryDerivedEntry();
+
+    const expectedIds = new Set(history.games.flatMap((game) =>
+      trustedGamePlayers(decodeGamePlayers(game.players)).flatMap((line) => line.userId ? [line.userId] : [])));
+    expect(new Set(directory.participantIds)).toEqual(expectedIds);
 
     // Record watch and the profile: the book and every career best.
     const book = recordWatchBook(toRecordGames(rows));

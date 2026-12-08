@@ -211,6 +211,8 @@ type CoverMatch = Prisma.MatchGetPayload<{
 
 /** Who would cover which seat in which match. */
 type CoverTarget = {
+  /** The captain picked from the volunteered list for this kickoff. */
+  offerRevision?: number;
   matchId: string;
   standinUserId: string;
   /** The covered player, or null for an EMPTY seat (`teamId` says whose). */
@@ -620,7 +622,7 @@ async function recheckCover(
     // that SSI cycle.
     tx.match.findUnique({
       where: { id: matchId },
-      select: { status: true, scheduledAt: true, week: true },
+      select: { status: true, scheduledAt: true, week: true, scheduleRevision: true },
     }),
     tx.registration.findUnique({
       where: { seasonId_userId: { seasonId: season.id, userId: standinUserId } },
@@ -743,6 +745,20 @@ async function recheckCover(
     );
   if (freshMatch.status === MATCH_STATUS.COMPLETED)
     throw new CoverRecheckError("This match is already played");
+  if (target.offerRevision !== undefined) {
+    // Picking from the general pool is independent of an offer. The shortcut
+    // promises this particular player volunteered for this side and kickoff.
+    const offer = await tx.standinOffer.findUnique({
+      where: { matchId_teamId_userId: { matchId, teamId: coverTeamId, userId: standinUserId } },
+      select: { scheduleRevision: true },
+    });
+    if (
+      target.offerRevision !== freshMatch.scheduleRevision ||
+      offer?.scheduleRevision !== target.offerRevision
+    ) {
+      throw new CoverRecheckError("That offer is no longer current for this kickoff. Reload to see who can play.");
+    }
+  }
   if (!fresh || fresh.status !== REGISTRATION_STATUS.ACTIVE)
     throw new CoverRecheckError("That standin has no active signup this season");
   if (rostered)
@@ -880,6 +896,8 @@ function coverLogLabel(match: CoverMatch) {
 }
 
 export async function assignStandinGuarded(opts: {
+  /** Only the captain's shortcut from a volunteered offer supplies this. */
+  offerRevision?: number;
   matchId: string;
   standinUserId: string;
   /**
@@ -919,6 +937,7 @@ export async function assignStandinGuarded(opts: {
     standinUserId,
     replacingUserId,
     teamId: opts.teamId,
+    offerRevision: opts.offerRevision,
   };
   const judged = await judgeCover(target, { actingCaptainId });
   if (!judged.ok) return judged;

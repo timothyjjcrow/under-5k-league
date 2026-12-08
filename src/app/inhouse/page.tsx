@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Fragment, Suspense } from "react";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { HARD_MMR_CEILING, INHOUSE, INHOUSE_STATUS } from "@/lib/constants";
+import { INHOUSE, INHOUSE_STATUS } from "@/lib/constants";
 import { GradeChip } from "@/components/inhouse-grade";
 import {
   inhouseGameMvp,
@@ -21,13 +21,8 @@ import {
 } from "@/lib/inhouse-stats";
 import { heroById } from "@/lib/heroes";
 import { formatLeagueMatchTime } from "@/lib/match-time";
-import { formatMmrRange, mmrRangeForRankTier, rankMedalName } from "@/lib/rank";
 import { loadBoardStats } from "@/lib/inhouse-board-service";
-import {
-  inhouseFixedMmr,
-  inhouseJoinRefusalBeforeTyping,
-} from "@/lib/inhouse-mmr-cap";
-import { loadInhouseJoinFacts } from "@/lib/inhouse-service";
+import { loadInhouseJoinEligibility } from "@/lib/inhouse-join-eligibility";
 import {
   loadInhouseLadderSummary,
   loadInhouseMonthLadder,
@@ -40,7 +35,6 @@ import { InhouseBoxScore } from "@/components/inhouse-box-score";
 import { InhouseRoom } from "@/components/inhouse-room";
 import { DuelLadderCard } from "./duel-ladder-card";
 import { InhouseBansCard } from "./bans-card";
-import { inhouseBanRefusalFor } from "@/lib/inhouse-ban-service";
 import {
   InhouseNightCard,
   loadCurrentInhouseNight,
@@ -217,10 +211,10 @@ export default async function InhousePage({
   // player over it: the same facts joinQueue reads.
   // The completed-game count decides whether the ladder, results and the
   // section nav have anything to show yet (an indexed count, always fresh).
-  const [viewerRows, completedGames, banRefusal] = await Promise.all([
+  const [viewerRows, completedGames] = await Promise.all([
     user
       ? Promise.all([
-          loadInhouseJoinFacts(user.id),
+          loadInhouseJoinEligibility(user.id),
           prisma.user.findUnique({
             where: { id: user.id },
             // fhUnavailable is OpenDota's `profile.fh_unavailable` — true
@@ -241,39 +235,13 @@ export default async function InhousePage({
         ])
       : null,
     prisma.inhouseLobby.count({ where: { status: INHOUSE_STATUS.COMPLETED } }),
-    // An admin's inhouse ban: the same read the joins make.
-    user ? inhouseBanRefusalFor(prisma, user.id) : Promise.resolve(null),
   ]);
-  const [joinFacts, dbUser, playedLobby] = viewerRows ?? [null, null, null];
+  const [eligibility, dbUser, playedLobby] = viewerRows ?? [null, null, null];
   const firstGame = user != null && playedLobby == null;
   // Before the first completed game the ladder and results would only be
   // empty cards (and the section nav would jump between them), so the page is
   // the room plus one line until then.
   const hasGames = completedGames > 0;
-  // With a fixed MMR (an admin's, or a league signup's) the join panel shows
-  // it as plain text (the server always uses it), so the medal note is only
-  // for everyone else.
-  const fixedMmr = joinFacts ? inhouseFixedMmr(joinFacts) : null;
-  const rankTier = joinFacts?.rankTier ?? null;
-  // A banned player, or one over the MMR cap, gets the reason in place of
-  // Join (the room offers no join the server refuses), and no note on typing
-  // an MMR. The ban comes first, as in joinQueue.
-  const joinRefusal =
-    banRefusal ?? (joinFacts ? inhouseJoinRefusalBeforeTyping(joinFacts) : null);
-  const mmrWindow =
-    fixedMmr || joinRefusal ? null : mmrRangeForRankTier(rankTier);
-  // The window as far as the cap, which refuses anything typed over it.
-  const shownWindow = mmrWindow && {
-    min: mmrWindow.min,
-    max: Math.min(mmrWindow.max ?? HARD_MMR_CEILING, HARD_MMR_CEILING),
-  };
-  const mmrHint = shownWindow
-    ? `Your ${rankMedalName(rankTier)} medal puts you around ${formatMmrRange(shownWindow)} MMR — ${
-        shownWindow.min > 0
-          ? `a typed value outside that range is set to ${shownWindow.min}`
-          : "a typed value outside that range is treated as unknown"
-      }, and inhouses take nobody over ${HARD_MMR_CEILING}. If you sign up for a league season, your signup MMR is used instead.`
-    : null;
 
   return (
     <>
@@ -344,9 +312,7 @@ export default async function InhousePage({
             aria-label="Live inhouse room"
           >
             <InhouseRoom
-              fixedMmr={fixedMmr}
-              mmrHint={mmrHint}
-              joinRefusal={joinRefusal}
+              initialEligibility={eligibility}
               firstGame={firstGame}
               botStatus={user?.role === "ADMIN" ? <DotaLobbyRecovery /> : null}
               duelBotReady={inhouseLobbyBotConfigured()}

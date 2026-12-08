@@ -360,7 +360,8 @@ describe("the automatic pass", () => {
     writeStatus = 403;
     recorded = [];
     await releaseFloor();
-    expect(await syncStandinRole()).toBe("partial");
+    expect(await syncStandinRole()).toBe("forbidden");
+    expect((await getStandinRoleStatus()).forbidden).toBe(true);
     expect(writes()).toHaveLength(1);
 
     writeStatus = null;

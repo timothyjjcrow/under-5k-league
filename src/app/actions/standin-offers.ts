@@ -7,7 +7,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
-import { str } from "@/lib/form";
+import { clampInt, str } from "@/lib/form";
 import { SIGN_IN_REQUIRED } from "@/lib/sign-in";
 import { sendStandinOfferPost } from "@/lib/standin-offer-post";
 import {
@@ -30,6 +30,7 @@ export async function offerToStandInAction(
   const res = await offerToStandIn({
     matchId: str(formData, "matchId"),
     teamId: str(formData, "teamId"),
+    scheduleRevision: clampInt(formData, "scheduleRevision", 0, 0, 2147483647),
     userId: user.id,
   });
   if (!res.ok) return { error: res.error };
@@ -54,6 +55,7 @@ export async function withdrawStandinOfferAction(
   const res = await withdrawStandinOffer({
     matchId: str(formData, "matchId"),
     teamId: str(formData, "teamId"),
+    scheduleRevision: clampInt(formData, "scheduleRevision", 0, 0, 2147483647),
     userId: user.id,
   });
   revalidatePath("/", "layout");

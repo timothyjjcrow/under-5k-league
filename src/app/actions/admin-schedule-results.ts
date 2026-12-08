@@ -24,6 +24,7 @@ import {
   STANDIN_REQUEST_STATUS,
 } from "@/lib/constants";
 import {
+  cancelledBeforeKickoff,
   matchNightForWeek,
   roundNight,
   shiftMatchNight,
@@ -117,6 +118,8 @@ import {
   type ScrimConflict,
 } from "@/lib/scrim-schedule-conflict";
 import { recordScrimGamesFromFeed } from "@/lib/scrim-result-service";
+import { assertFixtureMoveFits } from "@/lib/fixture-conflict";
+import { UserFacingError } from "@/lib/user-facing-error";
 import { isSerializationConflict } from "@/lib/prisma-errors";
 import { seedsFromFirstRound } from "@/lib/bracket-view";
 import { bracketSeedLabels } from "@/lib/season-groups";
@@ -1202,6 +1205,7 @@ export async function recordResult(
             winnerTeamId: true,
             forfeit: true,
             bestOf: true,
+            completedAt: true,
             games: { select: { winnerTeamId: true } },
             homeTeam: { select: { name: true } },
             awayTeam: { select: { name: true } },
@@ -1316,6 +1320,9 @@ export async function recordResult(
             : awayScore > homeScore
               ? match.awayTeamId
               : null;
+        const wasCancelled = cancelledBeforeKickoff({ ...match, _count: { games: match.games.length } });
+        // A later correction to a forfeit score keeps the date it was cancelled.
+        const completedAt = wasCancelled && forfeit ? match.completedAt : new Date();
         const applied = await tx.match.updateMany({
           where: {
             id: match.id,
@@ -1331,7 +1338,9 @@ export async function recordResult(
             winnerTeamId,
             status: MATCH_STATUS.COMPLETED,
             forfeit,
-            completedAt: new Date(),
+            completedAt,
+            // The cancelled UID used scheduleRevision + 1. Reinstatement must advance it.
+            ...(wasCancelled && !forfeit ? { scheduleRevision: { increment: 2 } } : {}),
           },
         });
         if (applied.count === 0) {
@@ -1635,6 +1644,8 @@ export async function reopenMatch(
             scheduledAt: true,
             bracketSlot: true,
             status: true,
+            completedAt: true,
+            forfeit: true,
             _count: { select: { games: true } },
             season: {
               select: {
@@ -1751,6 +1762,7 @@ export async function reopenMatch(
             awayScore: 0,
             winnerTeamId: null,
             forfeit: false,
+            ...(cancelledBeforeKickoff(match) ? { scheduleRevision: { increment: 2 } } : {}),
             autoSyncedAt: null,
             autoSyncAttempts: 0,
             completedAt: null,
@@ -2420,6 +2432,10 @@ export async function setWeekNight(
           await invalidateMatchNudges(tx, match.id);
         }
 
+        for (const { match, scheduledAt } of moves) {
+          await assertFixtureMoveFits(tx, currentSeason.id, match.id, [match.homeTeamId, match.awayTeamId], scheduledAt);
+        }
+
         // Keep the arithmetic anchor used for future playoff rounds (and the
         // reschedule deadline) aligned with the league rhythm. Only week 1 or a
         // cascade moves the rhythm: a one-off move of a later week (cascade
@@ -2511,6 +2527,7 @@ export async function setWeekNight(
           "A match went live, finished, or was retimed while this move was being applied — nothing was changed. Reload and try again.",
       };
     }
+    if (error instanceof UserFacingError) return { error: error.message };
     if (error instanceof ScrimScheduleConflictError) {
       return {
         error: `A new kickoff in this move falls within four hours of ${error.scrim}. ${error.fix} first, or pick another time.`,
@@ -2784,6 +2801,10 @@ export async function setMatchTime(
           throw new ScrimScheduleConflictError(scrimClash);
         }
 
+        if (scheduledAt) {
+          await assertFixtureMoveFits(tx, expectedActiveSeasonId, matchId, [before.homeTeamId, before.awayTeamId], scheduledAt);
+        }
+
         // Status and old kickoff are both claims. A result import or competing
         // retime between read and write turns this into a refusal, never a write
         // against the new state.
@@ -2848,6 +2869,7 @@ export async function setMatchTime(
           "Only a scheduled match can be retimed — this match is live, final, or changed in another tab. Reload before trying again.",
       };
     }
+    if (error instanceof UserFacingError) return { error: error.message };
     if (error instanceof ScrimScheduleConflictError) {
       return {
         error: `That kickoff falls within four hours of ${error.scrim}. ${error.fix} first, or pick another time.`,

@@ -10,7 +10,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { AUTOMATION_GATE_TAG } from "@/lib/automation-gate-constants";
 import { refreshLeagueStatus } from "@/lib/league-status-service";
 import { requireUser } from "@/lib/auth";
-import { str } from "@/lib/form";
+import { clampInt, str } from "@/lib/form";
 import { parseSeatTarget } from "@/lib/standin";
 import {
   approveStandinRequest,
@@ -49,6 +49,9 @@ export async function captainAssignStandin(
   const res = await assignStandinGuarded({
     matchId: str(formData, "matchId"),
     standinUserId: str(formData, "standinUserId"),
+    offerRevision: formData.has("offerRevision")
+      ? clampInt(formData, "offerRevision", -1, -1, 2147483647)
+      : undefined,
     replacingUserId: seat ? null : target,
     teamId: seat ?? undefined,
     actingCaptainId: user.role === "ADMIN" ? null : user.id,

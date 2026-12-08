@@ -7,10 +7,10 @@
 // and rolls it into <lg>.access-<time>.json[.gz]. A row's id is the sha256 of
 // its line, so the same request read twice counts once.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { BIN, PUBLIC_HOST } from "./layout.mjs";
+import { AgentError, BIN, PUBLIC_HOST } from "./layout.mjs";
 
 export const CRON_PATH = "/api/cron/automation";
 // What a crashed render or route looks like in `next start` output.
@@ -18,22 +18,35 @@ const NEXT_ERROR_MARKERS = [/⨯/, /\bError:/, /unhandledRejection/, /uncaughtEx
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
-function logFilesFor(dir, name, sinceMs) {
+function unavailable(required) {
+  if (required) throw new AgentError("access_log_unavailable");
+}
+
+function logFilesFor(dir, name, sinceMs, required) {
   let entries;
   try {
     entries = readdirSync(dir);
   } catch {
+    unavailable(required);
     return [];
   }
   const base = new RegExp(`^${name}\\.access(-[0-9A-Za-z.:_-]+)?\\.json(\\.gz)?$`);
+  const active = `${name}.access.json`;
+  if (!entries.includes(active)) unavailable(required);
   const files = [];
   for (const entry of entries) {
     if (!base.test(entry)) continue;
     const file = path.join(dir, entry);
     try {
       // A rolled file was last written when it rolled; nothing newer is in it.
-      if (statSync(file).mtimeMs < sinceMs) continue;
+      const stat = statSync(file);
+      if (required && entry === active) {
+        if (!stat.isFile()) throw new AgentError("access_log_unavailable");
+        accessSync(file, constants.R_OK);
+      }
+      if (stat.mtimeMs < sinceMs) continue;
     } catch {
+      unavailable(required);
       continue;
     }
     files.push(file);
@@ -41,26 +54,31 @@ function logFilesFor(dir, name, sinceMs) {
   return files.sort();
 }
 
-function readLines(file) {
+function readLines(file, required) {
   try {
     const raw = readFileSync(file);
     const text = file.endsWith(".gz") ? gunzipSync(raw).toString("utf8") : raw.toString("utf8");
     return text.split("\n").filter(Boolean);
   } catch {
+    unavailable(required);
     return [];
   }
 }
 
 /** One Caddy access-log line as { row, entry } (the row and the parsed JSON), or null. */
-function parseCaddyEntry(line, host) {
+function parseCaddyEntry(line, host, required = false) {
   let entry;
   try {
     entry = JSON.parse(line);
   } catch {
+    unavailable(required);
     return null;
   }
   const request = entry?.request;
-  if (!request || typeof request.uri !== "string" || !Number.isFinite(entry.ts)) return null;
+  if (!request || typeof request.uri !== "string" || !Number.isFinite(entry.ts)) {
+    unavailable(required);
+    return null;
+  }
   if (host && request.host && request.host.toLowerCase() !== host) return null;
   const status = Number(entry.status);
   const requestPath = request.uri.split("?")[0];
@@ -80,12 +98,12 @@ export function parseCaddyLine(line, host) {
 }
 
 /** Every { row, entry } for the league's host since sinceMs, oldest first. */
-function caddyEntries({ layout, lg, sinceMs, name = lg }) {
+function caddyEntries({ layout, lg, sinceMs, name = lg, required = false }) {
   const host = PUBLIC_HOST[lg] ?? null;
   const found = new Map();
-  for (const file of logFilesFor(layout.caddyLogs, name, sinceMs)) {
-    for (const line of readLines(file)) {
-      const parsed = parseCaddyEntry(line, host);
+  for (const file of logFilesFor(layout.caddyLogs, name, sinceMs, required)) {
+    for (const line of readLines(file, required)) {
+      const parsed = parseCaddyEntry(line, host, required);
       if (parsed && parsed.row.timestamp >= sinceMs) found.set(parsed.row.id, parsed);
     }
   }
@@ -163,7 +181,7 @@ export async function leagueLogs({ layout, runner, lg, sinceMs }) {
 }
 
 export function cronRequestCount({ layout, lg, sinceMs }) {
-  return caddyRows({ layout, lg, sinceMs }).filter((row) => row.requestPath === CRON_PATH).length;
+  return caddyEntries({ layout, lg, sinceMs, required: true }).filter(({ row }) => row.requestPath === CRON_PATH).length;
 }
 
 /**

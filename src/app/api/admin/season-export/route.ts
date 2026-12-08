@@ -33,9 +33,11 @@ async function readSeasonArchive(
     bids,
     availability,
     standins,
+    standinRequests,
     predictions,
     fantasyRosters,
     reschedules,
+    rescheduleVotes,
     adminActions,
     importSuppressions,
     rosterTenures, draftRuns, draftLots, gameParticipants, matchLineups, matchLineupSeats,
@@ -74,12 +76,14 @@ async function readSeasonArchive(
     tx.bid.findMany({ where: { seasonId } }),
     tx.matchAvailability.findMany({ where: { match: { seasonId } } }),
     tx.standinAssignment.findMany({ where: { match: { seasonId } } }),
+    tx.standinRequest.findMany({ where: { match: { seasonId } }, orderBy: { id: "asc" } }),
     tx.prediction.findMany({ where: { match: { seasonId } } }),
     tx.fantasyRoster.findMany({
       where: { seasonId },
       include: { picks: true },
     }),
     tx.rescheduleRequest.findMany({ where: { match: { seasonId } } }),
+    tx.rescheduleVote.findMany({ where: { request: { match: { seasonId } } }, orderBy: { id: "asc" } }),
     // Relationless by design: audit history survives a season deletion.
     tx.adminAction.findMany({
       where: { seasonId },
@@ -142,12 +146,20 @@ async function readSeasonArchive(
     userIds.add(row.standinUserId);
     if (row.replacingUserId) userIds.add(row.replacingUserId);
   }
+  for (const row of standinRequests) {
+    userIds.add(row.standinUserId);
+    userIds.add(row.requestedById);
+    if (row.replacingUserId) userIds.add(row.replacingUserId);
+    if (row.baselineUserId) userIds.add(row.baselineUserId);
+    if (row.decidedById) userIds.add(row.decidedById);
+  }
   for (const row of predictions) userIds.add(row.userId);
   for (const row of fantasyRosters) {
     userIds.add(row.userId);
     for (const pick of row.picks) userIds.add(pick.userId);
   }
   for (const row of reschedules) userIds.add(row.proposedById);
+  for (const row of rescheduleVotes) userIds.add(row.userId);
   for (const row of adminActions) userIds.add(row.actorId);
   for (const row of rosterTenures) {
     if (row.userId) userIds.add(row.userId);
@@ -219,9 +231,11 @@ async function readSeasonArchive(
     dotaMatchClaims,
     availability,
     standins,
+    standinRequests,
     predictions,
     fantasyRosters,
     reschedules,
+    rescheduleVotes,
     settings,
     adminActions,
     importSuppressions,
@@ -298,7 +312,7 @@ export async function GET(req: NextRequest) {
   }
 
   const core = {
-    formatVersion: 5,
+    formatVersion: 6,
     artifactPurpose: "AUDIT_ARCHIVE_ONLY",
     restorable: false,
     recoveryWarning:
@@ -316,6 +330,8 @@ export async function GET(req: NextRequest) {
       scrimParticipants: archive.scrimParticipants.length,
       scrimGames: archive.scrimGames.length,
       dotaMatchClaims: archive.dotaMatchClaims.length,
+      standinRequests: archive.standinRequests.length,
+      rescheduleVotes: archive.rescheduleVotes.length,
       predictions: archive.predictions.length,
       fantasyRosters: archive.fantasyRosters.length,
       settings: archive.settings.length,

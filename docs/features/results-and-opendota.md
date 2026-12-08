@@ -333,13 +333,14 @@ Tested in `test/integration/player-data-refresh.itest.ts`.
   `PLAYER_DATA_REFRESH_ACCOUNTS` accounts from pure `pickStaleAccounts`
   (`pub-stats.ts`: this season's signups, never-fetched, then oldest; a
   current snapshot skipped via `pubStatsDue`, which also counts one from
-  before the scouting counts as due; last refused account last), then
-  `PLAYER_DATA_REFRESH_GAMES` games through `enrichStoredGames`.
-- **Back off at the first refusal.** No retry: the first refused call stops the
-  pass, records the account in `playerDataRefreshFailedUser` and writes a
-  future time into `playerDataRefreshAt`, adding
-  `PLAYER_DATA_REFRESH_BACKOFF_MS`. A refusal is normal, not a degraded run;
-  only an exception reports `PLAYER_DATA_REFRESH_FAILED`.
+  before the scouting counts as due), then `PLAYER_DATA_REFRESH_GAMES`
+  games through `enrichStoredGames`.
+- **Retry failed accounts after other stale players.** The last week's
+  unsuccessful lookups are kept in `playerDataRefreshFailedUser`. A pass uses
+  spare places to retry them oldest attempt first. A missing account (404 or
+  410) leaves the rest of the pass running. A provider failure, such as a rate
+  limit or timeout, stops the pass and adds `PLAYER_DATA_REFRESH_BACKOFF_MS`
+  to the shared throttle.
 - **Hands off during a live or paused auction** (`profileSyncAllowed`): the
   draft room re-reads medals and names every poll. The admin button is hidden
   and refuses then too.

@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { formatLeagueTime } from "./zoned-time";
+import { UserFacingError } from "./user-facing-error";
 import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import { loadPlayoffRoundsBySeason } from "./playoff-rounds";
 import { FIXTURE_CONFLICT_WINDOW_MS, matchRoundLabel } from "./schedule";
@@ -70,4 +72,26 @@ export async function findFixtureConflict(
     homeName: clash.homeTeam.name,
     awayName: clash.awayTeam.name,
   };
+}
+
+/** Check after staging all moves in the same transaction, so other moved
+ * fixtures are compared at their final times. A refusal rolls it all back. */
+export async function assertFixtureMoveFits(
+  tx: Prisma.TransactionClient,
+  seasonId: string,
+  matchId: string,
+  teamIds: string[],
+  scheduledAt: Date,
+) {
+  const clash = await findFixtureConflict(tx, { seasonId, exceptMatchId: matchId, teamIds, scheduledAt });
+  if (clash) {
+    // Only the refusal path needs the moving fixture's display names.
+    const moving = await tx.match.findUniqueOrThrow({
+      where: { id: matchId },
+      select: { week: true, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } },
+    });
+    throw new UserFacingError(
+      `Moving ${moving.homeTeam.name} vs ${moving.awayTeam.name} (week ${moving.week}) to ${formatLeagueTime(scheduledAt)} would put it within four hours of ${clash.homeName} vs ${clash.awayName} (${clash.label}). Choose another night or move that fixture first.`,
+    );
+  }
 }

@@ -18,6 +18,19 @@ import type { SessionUser } from "@/lib/auth";
 // real "@/lib/discord" into those services' graphs and silently defeat any
 // test that mocks the Discord sender to assert announcements.
 
+/** Unidentified players filling the remaining OpenDota slots in a finished game. */
+export function anonymousBoxScorePlayers(radiantCount: number, direCount: number) {
+  return [radiantCount, direCount].flatMap((count, side) =>
+    Array.from({ length: 5 - count }, (_, i) => ({
+      account_id: null,
+      player_slot: side * 128 + count + i,
+      hero_id: 100 + side * 5 + i,
+      isRadiant: side === 0,
+      kills: 0, deaths: 0, assists: 0,
+    })),
+  );
+}
+
 /** True when the suite is pointed at Postgres (`npm run test:pg`). */
 export const ON_POSTGRES = (process.env.DATABASE_URL ?? "").startsWith(
   "postgres",

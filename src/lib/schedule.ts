@@ -6,6 +6,19 @@ import { AUTO_SYNC, MATCH_PHASE, MATCH_STATUS } from "./constants";
 import { LEAGUE_CONFIG } from "./league-config";
 import { dateAtWallTime, wallTime, zoneFormatter as timeFormatter } from "./zoned-time";
 
+/** A ruling recorded before kickoff with no games cancels the calendar event. */
+export function cancelledBeforeKickoff(match: {
+  status: string;
+  forfeit?: boolean;
+  completedAt?: Date | null;
+  scheduledAt: Date | null;
+  _count?: { games: number };
+}): boolean {
+  return match.status === MATCH_STATUS.COMPLETED && match.forfeit === true &&
+    match._count?.games === 0 && !!match.completedAt && !!match.scheduledAt &&
+    match.completedAt.getTime() < match.scheduledAt.getTime();
+}
+
 export type Pairing = { home: string; away: string };
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;

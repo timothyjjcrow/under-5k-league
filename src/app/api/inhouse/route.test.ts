@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   removeFromDuelQueue: vi.fn(),
   voidDuelResult: vi.fn(),
   pollInhouseState: vi.fn(),
+  pollInhouseJoinEligibility: vi.fn(),
   holdInhouseRoomPoll: vi.fn(),
   readInhouseRoomVersion: vi.fn(),
   publishInhouseRoomChange: vi.fn(),
@@ -73,6 +74,9 @@ vi.mock("@/lib/inhouse-duel-service", () => ({
   cancelDuel: mocks.cancelDuel,
   removeFromDuelQueue: mocks.removeFromDuelQueue,
   voidDuelResult: mocks.voidDuelResult,
+}));
+vi.mock("@/lib/inhouse-join-eligibility", () => ({
+  pollInhouseJoinEligibility: mocks.pollInhouseJoinEligibility,
 }));
 vi.mock("@/lib/inhouse-room-state", () => ({
   pollInhouseState: mocks.pollInhouseState,
@@ -204,6 +208,23 @@ describe("POST /api/inhouse request boundary", () => {
     // A poll reads the room version; it never publishes one.
     expect(mocks.readInhouseRoomVersion).toHaveBeenCalledOnce();
     expect(mocks.publishInhouseRoomChange).not.toHaveBeenCalled();
+  });
+
+  it("reads eligibility only for a requested signed-in viewer, using their session ID", async () => {
+    const eligibility = { userId: user.id, fixedMmr: null, mmrHint: null, joinRefusal: null };
+    mocks.pollInhouseJoinEligibility.mockResolvedValue(eligibility);
+    const ordinary = await POST(request({ action: "state" }));
+    expect(await ordinary.json()).not.toHaveProperty("eligibility");
+    expect(mocks.pollInhouseJoinEligibility).not.toHaveBeenCalled();
+
+    const explicit = await POST(request({ action: "state", checkEligibility: true, userId: "someone-else" }));
+    expect(await explicit.json()).toHaveProperty("eligibility", eligibility);
+    expect(mocks.pollInhouseJoinEligibility).toHaveBeenCalledExactlyOnceWith(user.id);
+
+    mocks.getSessionUser.mockResolvedValue(null);
+    const publicRoom = await POST(request({ action: "state", checkEligibility: true }));
+    expect(await publicRoom.json()).not.toHaveProperty("eligibility");
+    expect(mocks.pollInhouseJoinEligibility).toHaveBeenCalledTimes(1);
   });
 
   it("rejects malformed JSON instead of silently running a state poll", async () => {

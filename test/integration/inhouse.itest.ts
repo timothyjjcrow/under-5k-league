@@ -485,12 +485,12 @@ describe("inhouse — two games at once", () => {
     const one = await teamAccounts(game1.id);
     const two = await teamAccounts(game2.id);
     const startTime = Math.floor(Date.now() / 1000) + 60;
-    // A game played by a mix of both lobbies: two of each drafted side from
+    // A game played by a mix of both lobbies: at least two of each side from
     // each lobby, which passes either lobby's pasted-id check.
     const mixed = fakeMatch({
       matchId: 7000000801,
-      team1: [...one.team1.slice(0, 2), ...two.team1.slice(0, 2)],
-      team2: [...one.team2.slice(0, 2), ...two.team2.slice(0, 2)],
+      team1: [...one.team1.slice(0, 3), ...two.team1.slice(0, 2)],
+      team2: [...one.team2.slice(0, 3), ...two.team2.slice(0, 2)],
       radiantWin: true,
       startTime,
     });

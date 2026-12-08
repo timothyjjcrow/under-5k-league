@@ -398,9 +398,11 @@ are pinned by `league-role-hooks.test.ts`.
   Discord request. A
   holder whose give answered `not-a-member` waits
   `LEAGUE_ROLE_AWAY_RETRY_MS` (6h) before a pass tries again, except for
-  the Discord link callback's `retryNow`. A
-  failed or forbidden write leaves the ledger alone, so the next pass
-  retries; a `forbidden` stops the pass (it applies to every write). The
+  the Discord link callback's `retryNow`, which reapplies the role to a
+  returning member even if the ledger still records an earlier grant. A
+  failed write is retried by a later pass. Discord refusing permission stops
+  the pass, flags the role on the admin card and reports the failure when
+  encountered by the worker. The
   ledger is written last-write-wins: overlapping passes (the 5s
   `standinRoleAt` floor keeps that rare) at worst repeat an idempotent
   write. A new role id starts an empty ledger and leaves the old role where

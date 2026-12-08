@@ -1059,18 +1059,7 @@ export async function importGameForMatch(
       };
     }
   }
-  let od: OpenDotaMatch | null;
-  if (options.prefetchedLeagueMatch) {
-    const expectedMatchId = Number(dotaMatchId);
-    od = hasFinalLeagueMatchDetails(
-      options.prefetchedLeagueMatch,
-      expectedMatchId,
-    )
-      ? options.prefetchedLeagueMatch
-      : null;
-  } else {
-    od = await fetchOpenDotaMatch(dotaMatchId, fetchOptions);
-  }
+  const od = options.prefetchedLeagueMatch ?? await fetchOpenDotaMatch(dotaMatchId, fetchOptions);
   if (!od) {
     if (openDotaBudgetExpired(fetchOptions)) {
       return {
@@ -1084,6 +1073,14 @@ export async function importGameForMatch(
       code: "RETRYABLE",
       error:
         "Could not fetch that match from OpenDota (is the id correct and the match public?)",
+    };
+  }
+
+  if (!hasFinalImportDetails(od, Number(dotaMatchId))) {
+    return {
+      ok: false,
+      code: "RETRYABLE",
+      error: "OpenDota does not have a complete final box score for that match ID yet. Try again after it finishes processing.",
     };
   }
 

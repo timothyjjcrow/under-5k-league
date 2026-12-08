@@ -220,7 +220,7 @@ export default async function StandinsPage({
               <SignupStep
                 viewer={viewer}
                 next={standinOfferPath(acceptNeed.matchId, acceptNeed.teamId)}
-                game={{ matchId: acceptNeed.matchId, teamId: acceptNeed.teamId }}
+                game={{ matchId: acceptNeed.matchId, teamId: acceptNeed.teamId, scheduleRevision: acceptNeed.scheduleRevision }}
                 signInLabel="Sign in with Steam to accept"
               />
             }
@@ -331,7 +331,7 @@ function SignupStep({
    */
   next: string;
   /** The game the signup should also put them on the list for. */
-  game?: { matchId: string; teamId: string };
+  game?: { matchId: string; teamId: string; scheduleRevision: number };
   /**
    * What signing in with Steam shares, under the button. Off for every game
    * but the first: one page, one notice, not one per button.
@@ -392,7 +392,7 @@ function NeedCard({
   /** The first game listed: it carries the page's one Steam notice. */
   first: boolean;
 }) {
-  const hidden = { matchId: need.matchId, teamId: need.teamId };
+  const hidden = { matchId: need.matchId, teamId: need.teamId, scheduleRevision: String(need.scheduleRevision) };
   // A captain's own sides are in their team's section, never here.
   const offers = standinOfferCountLabel(need.offerCount);
   return (
@@ -499,7 +499,7 @@ function NeedCard({
           <SignupStep
             viewer={viewer}
             next={standinOfferPath(need.matchId, need.teamId)}
-            game={{ matchId: need.matchId, teamId: need.teamId }}
+            game={{ matchId: need.matchId, teamId: need.teamId, scheduleRevision: need.scheduleRevision }}
             steamNote={first}
           />
         )}

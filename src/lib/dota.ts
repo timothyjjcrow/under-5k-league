@@ -348,7 +348,7 @@ export async function fetchRecentMatches(
  */
 export type RankTierResult =
   | { ok: true; rankTier: number | null; fhUnavailable: boolean | null }
-  | { ok: false; rankTier: null; fhUnavailable: null };
+  | { ok: false; rankTier: null; fhUnavailable: null; accountMissing?: true };
 
 /**
  * Fetch a player's ranked medal, distinguishing "unreachable" from "no rank".
@@ -366,7 +366,10 @@ export async function fetchRankTier(
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return { ok: false, rankTier: null, fhUnavailable: null };
+    if (!res.ok) return {
+      ok: false, rankTier: null, fhUnavailable: null,
+      ...((res.status === 404 || res.status === 410) && { accountMissing: true }),
+    };
     const data = await res.json();
     const rankTier =
       typeof data?.rank_tier === "number" ? data.rank_tier : null;
@@ -400,7 +403,7 @@ export async function fetchPlayerRankTier(
  * failed call, or a busy moment silently wipes everyone's scouting data.
  */
 export type PubStatsResult =
-  { ok: true; stats: PubStats } | { ok: false; stats: null };
+  { ok: true; stats: PubStats } | { ok: false; stats: null; accountMissing?: true };
 
 /**
  * A player's pub-game scouting snapshot: W/L over their last ≤100 games
@@ -435,8 +438,10 @@ export async function fetchPubStats(
         { cache: "no-store", signal: AbortSignal.timeout(8000) },
       ),
     ]);
-    if (!wlRes.ok || !heroesRes.ok || !matchesRes.ok) {
-      return { ok: false, stats: null };
+    const failures = [wlRes, heroesRes, matchesRes].filter((response) => !response.ok);
+    if (failures.length) {
+      const missing = failures.every(({ status }) => status === 404 || status === 410);
+      return { ok: false, stats: null, ...(missing && { accountMissing: true }) };
     }
     const wl = await wlRes.json();
     const heroes = await heroesRes.json();

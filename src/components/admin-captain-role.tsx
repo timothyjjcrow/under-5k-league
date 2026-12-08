@@ -29,6 +29,7 @@ export function AdminCaptainRole({
       roleId={status.roleId}
       roleIdNote={status.isDefault ? "(the league's own role)" : undefined}
       botReady={status.botReady}
+      forbidden={status.forbidden}
       mutationsAllowed={mutationsAllowed}
       countAttr="data-captain-role-count"
       count={

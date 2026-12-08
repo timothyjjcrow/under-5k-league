@@ -157,7 +157,7 @@ export async function StandinCoverCard({
       loadDeclinedStandinIds(match, myTeamId),
       // Standins who said they can play for my side, first come first.
       prisma.standinOffer.findMany({
-        where: { matchId: match.id, teamId: myTeamId },
+        where: { matchId: match.id, teamId: myTeamId, scheduleRevision: match.scheduleRevision },
         select: { userId: true, createdAt: true },
       }),
     ]);
@@ -551,6 +551,7 @@ export async function StandinCoverCard({
                       hidden={{
                         matchId: match.id,
                         standinUserId: reg.userId,
+                        offerRevision: String(match.scheduleRevision),
                         replacingUserId: needSeat.value,
                       }}
                       className="ml-auto"

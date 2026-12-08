@@ -42,13 +42,14 @@ export async function MyMatchNightCard({
   const nowMs = Date.now();
   const ended = await prisma.game.findMany({
     where: { matchId: { in: [...completed.keys()] } },
-    select: { startTime: true, durationSecs: true },
+    select: { id: true, matchId: true, startTime: true, durationSecs: true },
   });
   if (!matchNightWindowOpen(ended, nowMs)) return null;
   const games = await getPlayerGameFacts(userId);
   const recap = myMatchNight({
     userId,
     games,
+    seriesGames: ended,
     completedMatchIds: new Set(completed.keys()),
     nowMs,
   });

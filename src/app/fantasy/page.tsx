@@ -286,6 +286,15 @@ export default async function FantasyPage({
     }
   }
 
+  const missingScorers = [...playerTotals.keys()].filter((id) => !playerName.has(id));
+  if (missingScorers.length) {
+    const players = await prisma.user.findMany({
+      where: { id: { in: missingScorers } },
+      select: { id: true, name: true },
+    });
+    for (const player of players) playerName.set(player.id, player.name);
+  }
+
   const myRoster = viewer ? rosters.find((r) => r.userId === viewer.id) : null;
   // After the lock the page is the standings. Someone without a five learns
   // why they can't pick here, in one line, instead of from a dead-end card.
@@ -299,9 +308,9 @@ export default async function FantasyPage({
       ? `Rosters locked at the season's first game, and scores update as games are imported.${myRoster ? "" : " New fives open after next season's draft."}`
       : "Build a five from drafted players before the first game.";
   const myPicks = myRoster?.picks.map((p) => p.userId) ?? [];
-  const myStandingIndex = viewer
-    ? standings.findIndex((standing) => standing.managerId === viewer.id)
-    : -1;
+  const myStanding = viewer
+    ? standings.find((standing) => standing.managerId === viewer.id)
+    : undefined;
 
   // Which players are actually producing, and how contested each one was.
   const ownership = ownershipByPlayer(
@@ -336,17 +345,12 @@ export default async function FantasyPage({
     locked,
     poolSize: members.length,
     cap,
-    mine:
-      locked && myStandingIndex >= 0
-        ? {
-            rank: myStandingIndex + 1,
-            points: standings[myStandingIndex].points,
-          }
-        : null,
+    mine: locked && myStanding ? myStanding : null,
     leader: standings[0]
       ? {
           name: managerName.get(standings[0].managerId) ?? "?",
           points: standings[0].points,
+          count: standings.filter((row) => row.rank === 1).length,
         }
       : null,
     topPlayer: topScorers[0]
@@ -397,17 +401,17 @@ export default async function FantasyPage({
           />
           <CardBody className="p-0">
             <ol className="divide-y divide-line-soft">
-            {standings.map((s, i) => (
+            {standings.map((s) => (
               <li
                 key={s.managerId}
                 className={cn(
                   "px-4 py-2.5 text-sm",
-                  i === 0 && "bg-accent/[0.04]",
+                  s.rank === 1 && "bg-accent/[0.04]",
                   viewer?.id === s.managerId && "bg-info/[0.07]",
                 )}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full border text-xs font-bold tabular-nums", i === 0 ? "border-accent/50 bg-accent/15 text-accent" : "border-line bg-surface-2 text-muted")}>{i + 1}</span>
+                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full border text-xs font-bold tabular-nums", s.rank === 1 ? "border-accent/50 bg-accent/15 text-accent" : "border-line bg-surface-2 text-muted")}>{s.rank}</span>
                   <Avatar name={managerName.get(s.managerId) ?? "?"} src={managerAvatar.get(s.managerId) ?? null} size={32} />
                   <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -417,7 +421,7 @@ export default async function FantasyPage({
                     <span className="text-xs text-muted">{s.breakdown.length} player{s.breakdown.length === 1 ? "" : "s"} scoring</span>
                   </div>
                   <div className="shrink-0 text-right">
-                    <div className={cn("font-display text-2xl font-semibold leading-none tabular-nums", i === 0 && "text-accent")}>{s.points}</div>
+                    <div className={cn("font-display text-2xl font-semibold leading-none tabular-nums", s.rank === 1 && "text-accent")}>{s.points}</div>
                     <div className="mt-1 text-[10px] uppercase tracking-wide text-muted">points</div>
                   </div>
                 </div>

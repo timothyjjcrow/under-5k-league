@@ -2410,6 +2410,28 @@ describe("recordResult — the forfeit flag rides the ruling end to end", () => 
     expect(row.status).toBe(MATCH_STATUS.SCHEDULED);
   });
 
+  it("keeps the cancellation date on a corrected forfeit and advances the calendar revision when reopened", async () => {
+    const { matches } = await seasonWithSchedule(SEASON_STATUS.REGULAR_SEASON);
+    const matchId = matches[0].id;
+    const completedAt = new Date(Date.now() - 3 * 86400_000);
+    await prisma.match.update({
+      where: { id: matchId },
+      data: {
+        scheduledAt: new Date(Date.now() - 86400_000), scheduleRevision: 3, status: "COMPLETED",
+        completedAt, forfeit: true, homeScore: 2, awayScore: 0, winnerTeamId: matches[0].homeTeamId,
+      },
+    });
+    const corrected = await recordResult(empty, fd({ matchId, homeScore: "0", awayScore: "2", forfeit: "on" }));
+    expect(corrected?.error).toBeUndefined();
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: matchId } }))
+      .toMatchObject({ completedAt, scheduleRevision: 3, forfeit: true });
+    const reopened = await reopenMatch(empty, fd({ matchId }));
+    expect(reopened?.error).toBeUndefined();
+    // Calendar subscribers saw cancellation sequence 4, so the renewed event is 5.
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: matchId } }))
+      .toMatchObject({ scheduleRevision: 5, status: "SCHEDULED", forfeit: false });
+  });
+
   it("re-saving without the box un-rules a mistaken forfeit", async () => {
     const { matches } = await seasonWithSchedule(SEASON_STATUS.REGULAR_SEASON);
     const target = matches[0];

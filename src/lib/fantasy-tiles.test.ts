@@ -61,6 +61,11 @@ describe("fantasyWindowTiles", () => {
     expect(second).toEqual({ label: "Leader", value: "200", hint: "Rin's points" });
   });
 
+  it("shows a shared lead even when the leading score is negative", () => {
+    const [, placement] = fantasyWindowTiles({ ...base, locked: true, playersScored: 10, leader: { name: "Rin", points: -2, count: 2 } });
+    expect(placement).toEqual({ label: "Joint leaders", value: "-2", hint: "2 managers tied for first" });
+  });
+
   it("falls back to counts when nobody entered or nothing is scored", () => {
     expect(
       fantasyWindowTiles({ ...base, locked: true, playersScored: 12, topPlayer: { name: "Axe", points: 40 } }),

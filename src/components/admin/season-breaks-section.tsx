@@ -45,6 +45,9 @@ export function SeasonBreaks({ season, data, nowMs }: { season: Season; data: Ad
         week: match.week,
         status: match.status,
         scheduledAt: match.scheduledAt,
+        forfeit: match.forfeit,
+        completedAt: match.completedAt,
+        _count: { games: match.games.length },
       }))}
       nowMs={nowMs}
     />

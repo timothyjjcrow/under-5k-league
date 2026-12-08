@@ -235,7 +235,7 @@ describe("GET /api/admin/season-export", () => {
     );
 
     const body = await res.json();
-    expect(body.formatVersion).toBe(5);
+    expect(body.formatVersion).toBe(6);
     expect(body.artifactPurpose).toBe("AUDIT_ARCHIVE_ONLY");
     expect(body.restorable).toBe(false);
     expect(body.recoveryWarning).toMatch(/cannot restore/i);
@@ -386,6 +386,8 @@ describe("GET /api/admin/season-export", () => {
       scrimParticipants: 2,
       scrimGames: 1,
       dotaMatchClaims: 2,
+      standinRequests: 0,
+      rescheduleVotes: 0,
       predictions: 1,
       fantasyRosters: 1,
       settings: 2,
@@ -398,6 +400,38 @@ describe("GET /api/admin/season-export", () => {
       matchLineups: 0,
       matchLineupSeats: 0,
     });
+  });
+
+  it("keeps the season’s standin decision and individual reschedule answers, including their actors", async () => {
+    vi.mocked(requireAdmin).mockResolvedValue(undefined as never);
+    const first = await stageSeason("Decision history", false);
+    const second = await stageSeason("Other decisions");
+    const actor = await makeUser("Deciding admin");
+    const voter = await makeUser("Cover who voted");
+    const time = new Date("2026-09-06T18:00:00Z");
+    for (const { match, home, player } of [first, second]) {
+      await prisma.standinRequest.create({
+        data: { matchId: match.id, teamId: home.id, standinUserId: voter.id,
+          replacingUserId: player.id, requestedById: home.captainId, baselineUserId: player.id,
+          standinMmr: 4100, baselineMmr: 3200, status: "APPROVED", decidedAt: time, decidedById: actor.id },
+      });
+      await prisma.rescheduleRequest.create({
+        data: { matchId: match.id, proposedById: home.captainId, proposedTime: time,
+          votes: { create: { userId: voter.id, time, ready: true } } },
+      });
+    }
+    const body = await (await GET(exportReq(first.season.id))).json();
+    expect(body.standinRequests).toEqual([expect.objectContaining({
+      matchId: first.match.id, standinMmr: 4100, baselineMmr: 3200, baselineUserId: first.player.id,
+      status: "APPROVED", decidedById: actor.id, decidedAt: time.toISOString(),
+    })]);
+    expect(body.rescheduleVotes).toEqual([expect.objectContaining({
+      requestId: body.reschedules[0].id, userId: voter.id, ready: true, time: time.toISOString(),
+    })]);
+    expect(body.users).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: actor.id }), expect.objectContaining({ id: voter.id }),
+    ]));
+    expect(body.counts).toMatchObject({ standinRequests: 1, rescheduleVotes: 1 });
   });
 
   it("exports all six history tables and their independent actors, then cascades them only with the deleted season", async () => {

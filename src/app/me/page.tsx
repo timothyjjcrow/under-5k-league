@@ -154,10 +154,11 @@ export default async function MePage({
   // play" on the Standins page remembered one and its side still needs
   // someone: the signup form says so, and its submit offers for it.
   const wantedGame = season ? await peekStandinGame() : null;
-  const standinGame =
+  const currentNeed =
     season && wantedGame
       ? await loadStandinNeed(season, wantedGame.matchId, wantedGame.teamId)
       : null;
+  const standinGame = currentNeed?.scheduleRevision === wantedGame?.scheduleRevision ? currentNeed : null;
   const [reg, member, draft] = await Promise.all([
     season
       ? prisma.registration.findUnique({

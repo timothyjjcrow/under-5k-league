@@ -10,7 +10,7 @@ import { decodeGamePlayers } from "./player-stats";
  *
  * - "played": a line carries their user id or their Dota account.
  * - "unknown": a box score can't rule them out. It doesn't decode, a line was
- *   rejected, it has no lines, or a line has no user and no account that
+ *   rejected, the ten-player roster is incomplete, or a line has no identity that
  *   proves it isn't them (a private profile, or a standin with no known
  *   account). Unknown is never read as "sat out".
  * - "not_played": every game decodes and no line is theirs, or no game is
@@ -32,8 +32,7 @@ export function standinSeriesPlay(
   let unknown = false;
   for (const game of games) {
     const decoded = decodeGamePlayers(game.players);
-    if (decoded.players.length === 0 || decoded.malformed || decoded.invalidLines > 0)
-      unknown = true;
+    if (!decoded.completeRoster) unknown = true;
     for (const line of decoded.players) {
       if (line.userId === standin.userId) return "played";
       if (standin.accountId != null && line.accountId === standin.accountId)

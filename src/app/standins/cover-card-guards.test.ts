@@ -91,7 +91,7 @@ describe("the captain's cover card on the Standins page", () => {
     const card = COVER;
     // My side's offers only.
     expect(card).toMatch(
-      /prisma\.standinOffer\.findMany\(\{\s*where: \{ matchId: match\.id, teamId: myTeamId \},/,
+      /prisma\.standinOffer\.findMany\(\{\s*where: \{ matchId: match\.id, teamId: myTeamId, scheduleRevision: match\.scheduleRevision \},/,
     );
     // Only while booking is open and a seat needs cover, and only standins
     // the picker hasn't blocked (booked here or that night, declined).
@@ -101,10 +101,9 @@ describe("the captain's cover card on the Standins page", () => {
     expect(card).toMatch(
       /const offers =\s*assignOpen && needSeat\s*\? sortStandinOffers\(offerRows\)/,
     );
-    // One tap is the form's own submit: same action, same three fields, so
-    // the MMR rule and every booking check decide.
+    // One tap uses the booking action and claims the offer for this kickoff.
     expect(card).toMatch(
-      /action=\{captainAssignStandin\}\s*hidden=\{\{\s*matchId: match\.id,\s*standinUserId: reg\.userId,\s*replacingUserId: needSeat\.value,\s*\}\}/,
+      /action=\{captainAssignStandin\}\s*hidden=\{\{\s*matchId: match\.id,\s*standinUserId: reg\.userId,\s*offerRevision: String\(match\.scheduleRevision\),\s*replacingUserId: needSeat\.value,\s*\}\}/,
     );
     // The button says which of the two a tap does, from the server's rule.
     expect(card).toContain(

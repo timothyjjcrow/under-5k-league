@@ -1,3 +1,4 @@
+import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
 import { cache } from "react";
 import { prisma } from "./prisma";
 import { createPublicSnapshot } from "./public-cache";
@@ -101,8 +102,26 @@ export async function getAllGameLines() {
 export async function fetchAllGameScores() {
   return gameScores(await fetchPublicGameSnapshot(null));
 }
-export async function getAllGameScores() {
-  return gameScores(await getPublicGameSnapshot(null));
+const compareDirectorySnapshot = createPublicSnapshot("compare-directory-v1", async () => {
+  const participantIds = new Set<string>();
+  let invalidLines = 0;
+  let malformedGames = 0;
+  let unusableGames = 0;
+  let unmappedLines = 0;
+  for (const game of await fetchPublicGameSnapshot(null)) {
+    const decoded = decodeGamePlayers(game.players);
+    invalidLines += decoded.invalidLines;
+    if (decoded.malformed) malformedGames++;
+    else if (!decoded.completeRoster) unusableGames++;
+    unmappedLines += decoded.players.filter((line) => !line.userId).length;
+    for (const line of trustedGamePlayers(decoded)) {
+      if (line.userId) participantIds.add(line.userId);
+    }
+  }
+  return { participantIds: [...participantIds], invalidLines, malformedGames, unusableGames, unmappedLines };
+});
+export function getCompareDirectory() {
+  return compareDirectorySnapshot(null);
 }
 export async function fetchAllGamesForRecords() {
   return recordGames(...await Promise.all([

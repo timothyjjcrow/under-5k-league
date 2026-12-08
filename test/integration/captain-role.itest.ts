@@ -330,6 +330,45 @@ describe("the automatic pass", () => {
     expect(members.get(away.discordId)).toEqual([ROLE]);
   });
 
+  it("reapplies a returning captain’s role after Discord discarded it on leave", async () => {
+    const fx = await twoSeasons();
+    await syncCaptainRole();
+    members.set(fx.alpha.discordId, []);
+    recorded = [];
+    await releaseFloor();
+    await syncCaptainRole({ retryNow: [fx.alpha.discordId] });
+    expect(writes()).toEqual([put(fx.alpha.discordId)]);
+    expect(members.get(fx.alpha.discordId)).toEqual([ROLE]);
+  });
+
+  it("the worker restores a returning captain after both callback passes are throttled", async () => {
+    const fx = await twoSeasons();
+    const now = Date.now();
+    await syncCaptainRole({ nowMs: now });
+    members.set(fx.alpha.discordId, []);
+    recorded = [];
+    // An overlapping sync claims the floor again before the delayed retry.
+    expect(await syncCaptainRole({ nowMs: now + 1, retryNow: [fx.alpha.discordId] })).toBe("throttled");
+    await setSetting(SETTING_KEYS.CAPTAIN_ROLE_AT, new Date(now + 5500).toISOString());
+    expect(await syncCaptainRole({ nowMs: now + 5501 })).toBe("throttled");
+    expect(writes()).toEqual([]);
+    expect(await syncCaptainRoleFromWorker(true, { nowMs: now + 12000 })).toBe("applied");
+    expect(writes()).toEqual([put(fx.alpha.discordId)]);
+    expect(members.get(fx.alpha.discordId)).toEqual([ROLE]);
+    expect(await syncCaptainRole({ nowMs: now + 18000 })).toBe("unchanged");
+  });
+
+  it("reports a Discord permission refusal until the role can be updated", async () => {
+    await twoSeasons();
+    writeStatus = 403;
+    expect(await syncLeagueRolesFromWorker(true)).toEqual({ forbidden: true });
+    expect((await getCaptainRoleStatus()).forbidden).toBe(true);
+    writeStatus = null;
+    await releaseFloor();
+    expect(await syncLeagueRolesFromWorker(true)).toEqual({ forbidden: false });
+    expect((await getCaptainRoleStatus()).forbidden).toBe(false);
+  });
+
   it("the worker looks after a pass that changed the league, otherwise every ten minutes", async () => {
     await twoSeasons();
     const now = Date.now();
@@ -498,6 +537,7 @@ describe("the admin controls", () => {
       roleId: ROLE,
       isDefault: false,
       botReady: true,
+      forbidden: false,
       holders: 3,
       unlinkedNames: [fx.unlinked.user.name],
       given: 2,

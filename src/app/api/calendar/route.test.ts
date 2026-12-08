@@ -273,8 +273,27 @@ describe("GET /api/calendar", () => {
         seasonId: season.id,
         scheduledAt: { not: null },
       },
+      include: { _count: { select: { games: true } } },
       orderBy: { scheduledAt: "asc" },
     });
+  });
+
+  it("cancels a future forfeit under the existing UID and leaves a played forfeit in history", async () => {
+    const fixture = {
+      ...matchRows[0], scheduleRevision: 2, status: "COMPLETED", forfeit: true,
+      completedAt: new Date("2026-08-09T00:00:00Z"),
+    };
+    mocks.findMatches.mockResolvedValueOnce([
+      { ...fixture, _count: { games: 0 } },
+      { ...fixture, id: "played", _count: { games: 1 } },
+    ]);
+    const body = await (await GET(request())).text();
+    const events = body.split("BEGIN:VEVENT").slice(1);
+    expect(events[0]).toContain("UID:match-upcoming@ggd2l.vercel.app");
+    expect(events[0]).toContain("STATUS:CANCELLED");
+    expect(events[0]).toContain("SEQUENCE:3");
+    expect(events[1]).not.toContain("STATUS:CANCELLED");
+    expect(events[1]).toContain("SEQUENCE:2");
   });
 
   it("narrows a valid team feed without losing its completed fixtures", async () => {

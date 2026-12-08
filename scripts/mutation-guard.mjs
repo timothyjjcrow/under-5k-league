@@ -359,6 +359,7 @@ const FILES = [
   "src/lib/reschedule-service.ts",
   "src/lib/scrim-service.ts",
   "src/lib/standin-service.ts",
+  "src/lib/standin-offer-service.ts",
   "src/lib/playoff-service.ts",
   "src/lib/result-sync-service.ts",
   "src/lib/inhouse-board-service.ts",

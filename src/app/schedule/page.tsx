@@ -134,18 +134,13 @@ import {
   canViewAvailabilitySummary,
   hasActiveLeagueParticipation,
 } from "@/lib/visibility";
-import type { Match, StandinAssignment, User } from "@prisma/client";
+import type { Match } from "@prisma/client";
 import { MATCH_ANCHOR, matchAnchorPath } from "@/lib/match-anchors";
 
 // The link preview names the page and the season.
 export function generateMetadata() {
   return seasonPageMetadata("schedule");
 }
-
-type MatchStandin = StandinAssignment & {
-  standin: User;
-  replaced: User | null;
-};
 
 // Both delegate to formatLeagueMatchTime: these strings are LocalTime
 // hydration snapshots, the league's clock with its zone named until the
@@ -272,7 +267,10 @@ export default async function SchedulePage() {
       }),
       prisma.standinAssignment.findMany({
         where: { match: { seasonId: season.id } },
-        include: { standin: true, replaced: true },
+        select: {
+          matchId: true, teamId: true, standinUserId: true, replacingUserId: true,
+          standin: { select: { name: true } }, replaced: { select: { name: true } },
+        },
       }),
       prisma.teamMember.findMany({
         where: { seasonId: season.id },
@@ -322,9 +320,16 @@ export default async function SchedulePage() {
     arr.push(m.userId);
     rosterByTeam.set(m.teamId, arr);
   }
+  const standinsByMatch = new Map<string, typeof assignments>();
+  for (const a of assignments) {
+    const arr = standinsByMatch.get(a.matchId) ?? [];
+    arr.push(a);
+    standinsByMatch.set(a.matchId, arr);
+  }
+  const revisionByMatch = new Map(matches.map((m) => [m.id, m.scheduleRevision]));
   const rsvpsByMatch = new Map<string, { userId: string; status: string }[]>();
   for (const r of rsvps) {
-    if (r.scheduleRevision !== matches.find((match) => match.id === r.matchId)?.scheduleRevision) continue;
+    if (r.scheduleRevision !== revisionByMatch.get(r.matchId)) continue;
     const arr = rsvpsByMatch.get(r.matchId) ?? [];
     arr.push(r);
     rsvpsByMatch.set(r.matchId, arr);
@@ -334,7 +339,7 @@ export default async function SchedulePage() {
   const sideRoster = (m: Match, teamId: string): string[] =>
     matchNightRoster(
       rosterByTeam.get(teamId) ?? [],
-      assignments.filter((a) => a.matchId === m.id && a.teamId === teamId),
+      (standinsByMatch.get(m.id) ?? []).filter((a) => a.teamId === teamId),
     );
   const rsvpFor = (m: Match) => {
     if (!showRsvpSummaries) return undefined;
@@ -406,7 +411,7 @@ export default async function SchedulePage() {
     matches,
     captainTeamIds,
     season.status,
-    freshFrom,
+    scheduleNow,
   );
   const reportDueIds = new Set(reportDue.map((m) => m.id));
   const myRsvp = myNextMatch
@@ -421,12 +426,6 @@ export default async function SchedulePage() {
     myNextMatch && viewer
       ? await loadCheckinSide({ matchId: myNextMatch.id, viewer })
       : null;
-  const standinsByMatch = new Map<string, MatchStandin[]>();
-  for (const a of assignments) {
-    const arr = standinsByMatch.get(a.matchId) ?? [];
-    arr.push(a);
-    standinsByMatch.set(a.matchId, arr);
-  }
   const playoffField = projectPlayoffField(teams, matches, season);
   const standings = playoffField.standings;
   // A tie mid-season is just a tie. Only once the regular season is over (or
@@ -1236,6 +1235,18 @@ export default async function SchedulePage() {
             <div className="text-muted">
               {`${pendingMsg} Standings & playoff seeding update once they're entered.`}
             </div>
+            <details className="mt-2">
+              <summary className="cursor-pointer font-medium">View overdue matches</summary>
+              <ul className="mt-1 space-y-1">
+                {progress.awaiting.map((m) => (
+                  <li key={m.id}>
+                    <Link href={`/matches/${m.id}`} className={textLink("text-sm")}>
+                      Week {m.week} · {teamName.get(m.homeTeamId)} vs {teamName.get(m.awayTeamId)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
         </div>
       ) : null}
@@ -1349,13 +1360,13 @@ function ReportResultPrompt({
     <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-accent/40 bg-accent/10 px-4 py-3 text-sm">
       <div className="min-w-[14rem] flex-1">
         <div className="font-medium [overflow-wrap:anywhere]">
-          Your {label} result against {opponent} hasn&apos;t come through
+          Your {label} series against {opponent} {match.status === "LIVE" ? "is unfinished" : "is missing its result"}
         </div>
         <div className="text-muted">
-          It didn&apos;t import by itself. Report it from the match page
-          (auto-fetch, or paste the Dota match ID) so it counts.
+          {match.status === "LIVE" ? "Report the remaining game" : "Report the result"} from the match page
+          using auto-fetch or the Dota match ID.
           {more > 0
-            ? ` ${more} more of your results ${more === 1 ? "is" : "are"} missing too; each is marked “Result needed” below.`
+            ? ` ${more} more of your results ${more === 1 ? "is" : "are"} outstanding.`
             : ""}
         </div>
       </div>

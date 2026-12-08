@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "@/lib/constants";
 import {
@@ -8,11 +8,13 @@ import {
 } from "@/lib/standin-service";
 import {
   loadStandinBoard,
+  loadStandinBoardSummary,
   loadStandinOfferViewer,
   offerToStandIn,
   standingOn,
   withdrawStandinOffer,
 } from "@/lib/standin-offer-service";
+import { onceAt, setRaceHook } from "@/lib/race-hook";
 import { makeSeason, makeTeam, makeUser } from "./factories";
 
 // Standin offers: a standin says "I can play" for a side that needs someone,
@@ -20,6 +22,8 @@ import { makeSeason, makeTeam, makeUser } from "./factories";
 // refusals, and what a booking does to the list.
 
 const HOUR = 3600_000;
+
+afterEach(() => setRaceHook(null));
 
 async function setup(opts: { teamSize?: number } = {}) {
   // Two full rosters of two by default, so a side needs someone only once a
@@ -217,6 +221,64 @@ describe("offering to stand in (integration)", () => {
     });
   });
 
+  it("keeps the first offer when a second tap finishes its read before the first write", async () => {
+    const { season, home, match } = await setup({ teamSize: 3 });
+    const sub = await standin(season.id, "Sub Sam", 3000);
+    const key = { matchId: match.id, teamId: home.id, userId: sub.id, scheduleRevision: 0 };
+    let firstPost = false;
+    setRaceHook(onceAt("standin.offer.beforeWrite", async () => {
+      const first = await offerToStandIn(key);
+      firstPost = first.ok && !!first.post;
+    }));
+    const second = await offerToStandIn(key);
+    expect(firstPost).toBe(true);
+    expect(second).toMatchObject({ ok: true, message: expect.stringMatching(/already/) });
+    expect(second).not.toHaveProperty("post");
+    expect(await prisma.standinOffer.count()).toBe(1);
+  });
+
+  it("refuses an old offer if the kickoff changes after the initial eligibility check", async () => {
+    const { season, home, match } = await setup({ teamSize: 3 });
+    const sub = await standin(season.id, "Sub Sam", 3000);
+    setRaceHook(onceAt("standin.offer.beforeWrite", async () => {
+      await prisma.match.update({
+        where: { id: match.id }, data: { scheduledAt: new Date(Date.now() + 48 * HOUR), scheduleRevision: 1 },
+      });
+    }));
+    const result = await offerToStandIn({ matchId: match.id, teamId: home.id, userId: sub.id, scheduleRevision: 0 });
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/kickoff changed/i) });
+    expect(await prisma.standinOffer.count()).toBe(0);
+  });
+
+  it("counts one game when both teams need cover", async () => {
+    const { season } = await setup({ teamSize: 3 });
+    const summary = await loadStandinBoardSummary(season, Date.now());
+    expect(summary.needs).toHaveLength(2);
+    expect(summary.count).toBe(1);
+  });
+
+  it("requires a fresh offer for a moved kickoff, including forms opened before the move", async () => {
+    const { season, home, match } = await setup({ teamSize: 3 });
+    const sub = await standin(season.id, "Sub Sam", 3000);
+    const key = { matchId: match.id, teamId: home.id, userId: sub.id };
+    expect((await offerToStandIn({ ...key, scheduleRevision: 0 })).ok).toBe(true);
+    await prisma.match.update({
+      where: { id: match.id }, data: { scheduledAt: new Date(Date.now() + 48 * HOUR), scheduleRevision: 1 },
+    });
+    const needs = await loadStandinBoard(season, Date.now());
+    const homeNeed = needs.find((n) => n.teamId === home.id)!;
+    expect(homeNeed).toMatchObject({ offerCount: 0, scheduleRevision: 1 });
+    expect(standingOn(homeNeed, await loadStandinOfferViewer(season.id, sub.id)).kind).toBe("open");
+    expect(await offerToStandIn({ ...key, scheduleRevision: 0 })).toMatchObject({
+      ok: false, error: expect.stringMatching(/kickoff changed/i),
+    });
+    expect((await offerToStandIn({ ...key, scheduleRevision: 1 })).ok).toBe(true);
+    await withdrawStandinOffer({ ...key, scheduleRevision: 0 });
+    expect(await prisma.standinOffer.findMany()).toMatchObject([{ ...key, scheduleRevision: 1 }]);
+    const fresh = (await loadStandinBoard(season, Date.now())).find((n) => n.teamId === home.id)!;
+    expect(fresh.offerUserIds).toEqual([sub.id]);
+  });
+
   it("takes an offer over the allowance, and says the other captain decides", async () => {
     const { season, home, homeA, match } = await setup();
     await sayOut(match.id, homeA.id);
@@ -371,6 +433,43 @@ describe("offering to stand in (integration)", () => {
 });
 
 describe("booking from the list (integration)", () => {
+  it.each([3000, 4500])("keeps stale one-tap bookings and approval requests out at %i MMR", async (mmr) => {
+    const { season, home, homeA, match } = await setup();
+    await sayOut(match.id, homeA.id);
+    const sub = await standin(season.id, "Sub Sam", mmr);
+    const key = { matchId: match.id, teamId: home.id, userId: sub.id };
+    expect((await offerToStandIn(key)).ok).toBe(true);
+    const pick = {
+      matchId: match.id, standinUserId: sub.id, replacingUserId: homeA.id, actingCaptainId: home.captainId,
+    };
+    setRaceHook(onceAt("standin.assign.afterJudge", async () => {
+      await prisma.match.update({
+        where: { id: match.id }, data: { scheduledAt: new Date(Date.now() + 48 * HOUR), scheduleRevision: 1 },
+      });
+    }));
+    expect(await assignStandinGuarded({ ...pick, offerRevision: 0 })).toMatchObject({
+      ok: false, error: expect.stringMatching(/offer is no longer current/),
+    });
+    expect(await prisma.standinRequest.count()).toBe(0);
+    expect(await prisma.standinAssignment.count()).toBe(0);
+    // The captain can still arrange this cover separately and pick from the pool.
+    expect((await assignStandinGuarded(pick)).ok).toBe(true);
+  });
+
+  it("refuses the captain's shortcut after the volunteer takes back the offer", async () => {
+    const { season, home, homeA, match } = await setup();
+    await sayOut(match.id, homeA.id);
+    const sub = await standin(season.id, "Sub Sam", 3000);
+    const key = { matchId: match.id, teamId: home.id, userId: sub.id };
+    expect((await offerToStandIn(key)).ok).toBe(true);
+    await withdrawStandinOffer(key);
+    expect(await assignStandinGuarded({
+      matchId: match.id, standinUserId: sub.id, replacingUserId: homeA.id, actingCaptainId: home.captainId,
+      offerRevision: 0,
+    })).toMatchObject({ ok: false, error: expect.stringMatching(/offer is no longer current/) });
+    expect(await prisma.standinAssignment.count()).toBe(0);
+  });
+
   it("a booking answers the standin's offers in that match, for both sides", async () => {
     const { season, home, away, homeA, awayA, match } = await setup();
     await sayOut(match.id, homeA.id);
@@ -387,6 +486,7 @@ describe("booking from the list (integration)", () => {
       matchId: match.id,
       standinUserId: sub.id,
       replacingUserId: homeA.id,
+      offerRevision: 0,
       actingCaptainId: home.captainId,
     });
     expect(booked.ok).toBe(true);
@@ -420,6 +520,7 @@ describe("booking from the list (integration)", () => {
       matchId: match.id,
       standinUserId: ringer.id,
       replacingUserId: homeA.id,
+      offerRevision: 0,
       actingCaptainId: home.captainId,
     });
     expect(asked.ok && asked.pending).toBe(true);

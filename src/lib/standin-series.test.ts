@@ -74,6 +74,11 @@ describe("standinSeriesPlay", () => {
     ).toBe("unknown");
   });
 
+  it("keeps a booking when a valid box-score line is missing", () => {
+    const nine = JSON.parse(game().players).slice(0, 9);
+    expect(standinSeriesPlay([{ players: JSON.stringify(nine) }], STANDIN)).toBe("unknown");
+  });
+
   it("lets proof of play win over an unknown game", () => {
     const played = game({ 0: line(0, { userId: "standin" }) });
     expect(standinSeriesPlay([{ players: "[]" }, played], STANDIN)).toBe(

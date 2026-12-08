@@ -1434,7 +1434,7 @@ export async function runResultSync(
     skipped.push(RESULT_SYNC_SKIPPED.NOTIFICATIONS);
   } else {
     try {
-      await syncLeagueRolesFromWorker(
+      const roles = await syncLeagueRolesFromWorker(
         league.imported > 0 || draft.advanced || playoff,
         {
           deadlineAtMs:
@@ -1443,6 +1443,7 @@ export async function runResultSync(
               : options.deadlineMs - MIN_DB_STEP_MS,
         },
       );
+      if (roles.forbidden) issues.push("DISCORD_ROLE_FORBIDDEN");
     } catch (error) {
       issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
       logStepFailure("league-roles", error);
