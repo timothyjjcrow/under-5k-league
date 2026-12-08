@@ -151,9 +151,31 @@ export function ProfileHeader({
                 className="rounded-xl bg-surface-2 text-2xl font-display font-bold text-fg shadow-lg ring-1 ring-white/25 max-sm:h-14! max-sm:w-14!"
               />
               <div className="min-w-0">
-                <h1 className="font-display text-4xl font-bold leading-none tracking-tight text-white [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">
-                  {user.name}
-                </h1>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                  <h1 className="font-display text-4xl font-bold leading-none tracking-tight text-white [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">
+                    {user.name}
+                  </h1>
+                  {/* Every title they won, newest first: three, then a count.
+                      A long season name wraps inside its badge. */}
+                  {titles.shown.map((title, i) => (
+                    <Badge
+                      // Two seasons may share a name.
+                      key={`${i}-${title}`}
+                      tone="accent"
+                      className="max-w-full [overflow-wrap:anywhere]"
+                    >
+                      <span aria-hidden>🏆</span> {title}
+                    </Badge>
+                  ))}
+                  {titles.more.length > 0 ? (
+                    <Badge tone="accent" title={titles.more.join(", ")}>
+                      +{titles.more.length} more
+                      <span className="sr-only">
+                        {` titles: ${titles.more.join(", ")}`}
+                      </span>
+                    </Badge>
+                  ) : null}
+                </div>
                 {subtitle || editSignupLink ? (
                   <div className="mt-1 text-sm text-muted">
                     {subtitle}
@@ -174,26 +196,6 @@ export function ProfileHeader({
                 {isStandin ? <Badge tone="info">Standin</Badge> : null}
                 {wantsCaptainNow ? (
                   <Badge tone="neutral">Wants to captain</Badge>
-                ) : null}
-                {/* Every title they won, newest first: three, then a count.
-                    A long season name wraps inside its badge. */}
-                {titles.shown.map((title, i) => (
-                  <Badge
-                    // Two seasons may share a name.
-                    key={`${i}-${title}`}
-                    tone="accent"
-                    className="max-w-full [overflow-wrap:anywhere]"
-                  >
-                    <span aria-hidden>🏆</span> {title}
-                  </Badge>
-                ))}
-                {titles.more.length > 0 ? (
-                  <Badge tone="accent" title={titles.more.join(", ")}>
-                    +{titles.more.length} more
-                    <span className="sr-only">
-                      {` titles: ${titles.more.join(", ")}`}
-                    </span>
-                  </Badge>
                 ) : null}
                 {roles.length > 0 ? (
                   <span className="flex items-center gap-2 text-xs font-medium text-fg">
