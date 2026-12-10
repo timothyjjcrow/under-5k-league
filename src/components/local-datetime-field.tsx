@@ -8,7 +8,13 @@
 //
 // The hidden field is kept in sync with native event listeners + a submit
 // hook rather than React state, so it also catches autofill and any change
-// path that bypasses synthetic events.
+// path that bypasses synthetic events. So React must never own its value:
+// it carries no `value` or `defaultValue` prop. A hidden input's value IS its
+// default value, so React's `defaultValue=""` blanked the synced instant on
+// every redraw of the parent. The reschedule picker reads it on "+ Add time",
+// not on submit, and refused a time the box still showed ("Pick a date and
+// time first.") after a captain tapped a quick pick or typed the note
+// (`local-datetime-field.test.ts`).
 //
 // `timeZone` opts a field into reading and prefilling on a NAMED zone's clock
 // instead of the viewer's. Every admin scheduling box passes the league's:
@@ -175,7 +181,7 @@ export function LocalDatetimeField({
           className={className}
           aria-describedby={describedBy}
         />
-        <input ref={hiddenRef} type="hidden" name={tsName} defaultValue="" />
+        <input ref={hiddenRef} type="hidden" name={tsName} />
       </>
     );
   }
@@ -193,7 +199,7 @@ export function LocalDatetimeField({
           .filter(Boolean)
           .join(" ")}
       />
-      <input ref={hiddenRef} type="hidden" name={tsName} defaultValue="" />
+      <input ref={hiddenRef} type="hidden" name={tsName} />
       <span id={zoneId} className="text-xs text-muted">
         {zoneLabel(timeZone)}
       </span>
