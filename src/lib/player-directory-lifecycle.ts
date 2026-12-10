@@ -103,7 +103,7 @@ const COUNT = new Intl.NumberFormat("en-US");
 
 /**
  * The page title's subtitle: the season and the shape of the pool in one
- * line ("Season 7 · 37 players and 3 standins · average 2,580 MMR"), so the
+ * line ("Season 7 · 37 players and 3 standins · Player average 2,580 MMR"), so the
  * list starts high on a phone. An average with no known MMR is left out,
  * never "0".
  */
@@ -122,7 +122,7 @@ export function poolSubtitle(input: {
   return [
     input.seasonName,
     who,
-    input.averageMmr > 0 ? `average ${COUNT.format(input.averageMmr)} MMR` : null,
+    input.averageMmr > 0 ? `Player average ${COUNT.format(input.averageMmr)} MMR` : null,
   ]
     .filter(Boolean)
     .join(" · ");

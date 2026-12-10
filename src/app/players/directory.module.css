@@ -1,0 +1,37 @@
+.directory {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+/* Leave focused links clear of the site bar and desktop column headings. */
+html:has(.directory) {
+  scroll-padding-top: 5rem;
+}
+
+@media (width >= 64rem) {
+  html:has(.directory) {
+    scroll-padding-top: 7rem;
+  }
+}
+
+/* The directory needs room for all the scouting columns at once. */
+main:has(> .directory) {
+  padding-top: 0.75rem;
+}
+
+@media (width >= 80rem) {
+  main:has(> .directory),
+  body:has(main > .directory) > header > div {
+    max-width: 90rem;
+    padding-inline: clamp(2rem, 3.4vw, 3.375rem);
+  }
+
+  main:has(> .directory) {
+    padding-top: 1.125rem;
+  }
+}
+
+html:has(.directory dialog[open]) {
+  overflow: hidden;
+}

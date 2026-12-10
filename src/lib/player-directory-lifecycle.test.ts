@@ -172,7 +172,7 @@ describe("poolSubtitle", () => {
         standins: 3,
         averageMmr: 2580,
       }),
-    ).toBe("Season 7 · 37 players and 3 standins · average 2,580 MMR");
+    ).toBe("Season 7 · 37 players and 3 standins · Player average 2,580 MMR");
   });
   it("counts in the singular, and leaves out standins and an unknown average", () => {
     expect(

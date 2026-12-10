@@ -906,32 +906,32 @@ the filter rules are pure in `src/lib/player-pool.ts`
 (`players-and-registration.md` has the scouting facts).
 
 - **The layout:** the title's subtitle carries the pool's shape
-  (`poolSubtitle`: "Season 7 · 37 players and 3 standins · average 2,580
-  MMR"), then the toolbar (search, the position chips, the status chips),
+  (`poolSubtitle` includes the average for full players), then the
+  toolbar (search, the position chips, the status chips),
   a line with the list's name, its count, "Scouting details" and the sort,
-  then the list. From xl a **sticky filter sidebar** (19rem, `aside "More
+  then the list. From xl a **sticky filter sidebar** (16.25rem, `aside "More
   filters"`) sits beside all of it: the MMR range and its bands, the
-  Players toggles and the Positions bars. Below xl the same element folds
-  out under the toolbar from the **Filters** button, which counts the
-  panel's active filters (`poolPanelFilterCount`); there is one copy of
-  every control. The page grid is `xl:grid-rows-[auto_auto_1fr]` with the
+  Players toggles and the Positions bars. The results average includes
+  every matching signup with a known MMR, including standins. Below xl,
+  **Filters** opens the same controls in a native dialog with a live result
+  count. Closing it keeps the selected MMR range visible in the toolbar.
+  The page grid is `xl:grid-rows-[auto_auto_1fr]` with the
   aside spanning all three rows, so a short list grows its own row (the
   `1fr`) to the aside's height instead of opening gaps between the toolbar
   and the list. The aside scrolls inside itself only when a short window
   can't hold it.
-- **A row is one line from lg and two below it.** One template string
+- **Rows share a sticky column header from lg.** One template string
   (`poolColumns`) is set as `--pool-columns` on the list and read by the
   header and every row (`ROW_GRID`, `lg:[grid-template-columns:var(--pool-columns)]`):
   Tailwind can't see a class built at runtime, and two copies drift until
   the header lies about its columns. The Inhouse, Pubs and Favorites
-  columns exist only when someone has that data. Below lg the avatar keeps
-  the gutter, line one is the name, the MMR and the toggle, and line two
+  columns exist only when someone has that data. Below lg the avatar,
+  name, MMR and toggle share line one. A hero match gets a full line.
+  The remaining fields
   (roles, the inhouse token, the Pubs cell, favorites from md, status)
-  wraps under them; from lg that wrapper is `display: contents`, so the
-  same cells are grid columns in the header's order. An empty cell hides
-  below lg so it adds no gap. The status cell takes what line two has left
-  from 8rem, so a long team name truncates beside the roles instead of
-  wrapping under them (360px is the check).
+  wrap across the full width. From lg that wrapper is `display: contents`,
+  so the same cells are grid columns in the header's order. Long team names
+  wrap within their cell, clear of the extra favorite-hero count.
 - **The toggle sits beside the MMR below lg** (its own track), so line two
   has the whole width and nothing can push it to a third line.
 - **A row opens the draft room's scouting card under it** (`DraftPlayerCard`
@@ -948,14 +948,14 @@ the filter rules are pure in `src/lib/player-pool.ts`
   read and recent pub heroes, then one line of the player's own words.
   Neither line has a link: those are in the card. The choice persists on
   the reader's device (`usePersistedFlag "playerPoolDetails"`) and stays
-  out of the URL and "Clear filters". It is an icon button beside the sort
-  below sm.
+  out of the URL and "Clear filters". Below sm the button reads "Scouting".
 - **The pool is the whole page:** standins are rows with a Standin badge;
   the Players and Standins chips (`?status=player`, `?status=standin`) split
   the pool by registration type, shown only while there are standins
   (Tim, 2026-10-30: "you can filter the stand-ins, but you can't just filter
   the players"). Drafted and Free agents are about full players: a standin
-  is never a free agent. Rosters live on `/teams`. "Wants captain" shows
+  is never a free agent. Rosters live on `/teams`. "Captain volunteers"
+  includes everyone who volunteered. The "Wants captain" badge shows
   only while `captainSelectionOpen`, on volunteers not yet picked. A
   rostered captain wears "(C)" in their team chip rather than a second
   badge, which wrapped the status cell.

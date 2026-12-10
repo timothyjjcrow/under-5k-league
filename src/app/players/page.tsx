@@ -1,5 +1,6 @@
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
-import { SteamJoin } from "@/components/steam-sign-in";
+import { SteamSignInButton, SteamSignInNote } from "@/components/steam-sign-in";
+import styles from "./directory.module.css";
 import Link from "@/components/app-link";
 import { Suspense } from "react";
 import { hasText } from "@/lib/utils";
@@ -221,45 +222,45 @@ export default async function PlayersPage() {
     }
   }
 
+  const showSteamJoin = !signupRemoved && canSignUp && !viewer;
   return (
-    <div className="space-y-4">
-      <PageTitle
-        title="Players"
-        // The shape of the pool in one line, so the list starts high on a
-        // phone; the chips carry their own counts and the sidebar the rest.
-        subtitle={poolSubtitle({
-          seasonName: season.name,
-          players: players.length,
-          standins: standins.length,
-          averageMmr: averageMmr(players),
-        })}
-        action={
-          <span className="flex flex-wrap items-center gap-3">
-            {signupRemoved ? (
-              <Link href="/me" className={buttonClasses("secondary", "sm")}>
-                Signup removed — see details
-              </Link>
-            ) : canSignUp && !viewer ? (
-              // Straight to Steam, then back to the signup form.
-              <SteamJoin next="/me" size="sm">
-                Sign in with Steam to join
-              </SteamJoin>
-            ) : canSignUp ? (
-              <Link href="/me" className={buttonClasses("primary", "sm")}>
-                Join the season <LinkArrow />
-              </Link>
-            ) : null}
-            {hasGames ? (
-              <Link
-                href="/players/compare"
-                className={textLink("text-sm")}
-              >
-                Compare players <LinkArrow />
-              </Link>
-            ) : null}
-          </span>
-        }
-      />
+    <div className={styles.directory}>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 border-b border-line-soft pb-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:pb-3.5">
+        <h1 className="font-display text-[1.75rem] font-semibold leading-tight tracking-tight sm:text-4xl">
+          Players
+        </h1>
+        <div className="flex flex-wrap items-center justify-end gap-2 sm:max-w-sm">
+          {signupRemoved ? (
+            <Link href="/me" className={buttonClasses("secondary", "sm", "h-auto min-h-10 text-center")}>
+              Signup removed — see details
+            </Link>
+          ) : showSteamJoin ? (
+            <SteamSignInButton next="/me" size="sm" className="max-sm:text-[13px]">
+              Sign in with Steam to join
+            </SteamSignInButton>
+          ) : canSignUp ? (
+            <Link href="/me" className={buttonClasses("primary", "sm")}>
+              Join the season <LinkArrow />
+            </Link>
+          ) : null}
+          {hasGames ? (
+            <Link href="/players/compare" className={textLink("text-[13px] sm:text-sm")}>
+              Compare players <LinkArrow />
+            </Link>
+          ) : null}
+        </div>
+        <p className="col-span-full text-pretty text-[13px] text-muted sm:col-span-1 sm:text-[15px]">
+          {poolSubtitle({
+            seasonName: season.name,
+            players: players.length,
+            standins: standins.length,
+            averageMmr: averageMmr(players),
+          })}
+        </p>
+        {showSteamJoin ? (
+          <SteamSignInNote className="col-span-full mt-1 leading-snug sm:col-span-1 sm:max-w-sm" />
+        ) : null}
+      </div>
 
       {/* The pool is the page: this page is named Players, and post-draft
           "who is still available" is the question that brings a captain

@@ -6,6 +6,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -96,13 +97,13 @@ export type PoolDraftInfo = Record<
   }
 >;
 
-/** The Filters panel's id: the sidebar from xl, a fold-out panel below. */
+/** The sidebar from xl and the filter sheet below it share one set of controls. */
 const PANEL_ID = "pool-filters";
 
 /**
  * The /players pool: a toolbar (search, positions, status), a filter
- * sidebar beside the list from xl (a fold-out panel under the toolbar
- * below it), and one compact row per player. A row opens the draft room's
+ * sidebar beside the list from xl (a bottom sheet below it), and one
+ * compact row per player. A row opens the draft room's
  * scouting card under it (`DraftPlayerCard`), one at a time.
  *
  * Every filter and the sort live in the address bar (`readPoolParams`,
@@ -264,7 +265,7 @@ export function PlayerPool({
   const titleId = useId();
 
   return (
-    <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_19rem] xl:grid-rows-[auto_auto_1fr] xl:gap-x-6">
+    <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1fr)_16.25rem] xl:grid-rows-[auto_auto_1fr] xl:gap-x-5">
       <Toolbar
         filter={filter}
         update={update}
@@ -272,12 +273,15 @@ export function PlayerPool({
         counts={counts}
         gates={gates}
         panelOpen={panelOpen}
-        onPanelToggle={() => setPanelOpen((v) => !v)}
+        onPanelOpen={() => setPanelOpen(true)}
         panelCount={panelCount}
       />
 
       <FilterPanel
         open={panelOpen}
+        onClose={() => setPanelOpen(false)}
+        onReset={resetFilters}
+        resultCount={shown.length}
         filter={filter}
         update={update}
         counts={counts}
@@ -285,23 +289,25 @@ export function PlayerPool({
         shownAvgMmr={averageMmr(shown)}
       />
 
-      {/* The list's name and count, the one "Clear filters" (when the list
-          isn't empty: the empty state carries it then), row density and the
-          sort, on one line at every width. */}
-      <div className="flex min-w-0 items-center justify-between gap-3 xl:col-start-1 xl:row-start-2">
+      {/* The empty state supplies its own reset when there are no results. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 xl:col-start-1 xl:row-start-2">
         <div className="min-w-0 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-3">
           <h2 id={titleId} className="text-sm font-semibold text-fg">
             {listTitle}
           </h2>
-          <div className="flex flex-wrap items-baseline gap-x-2.5">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5">
             {/* aria-live: filtering is a keyboard action whose only feedback
                 is this line changing. */}
-            <p aria-live="polite" className="text-xs text-muted">
+            <p aria-live="polite" className="hidden text-[13px] text-muted sm:block">
               Showing{" "}
               <span className="font-medium tabular-nums text-fg">
                 {shown.length}
               </span>{" "}
               of {players.length} players
+            </p>
+            <p aria-live="polite" className="text-xs tabular-nums text-muted sm:hidden">
+              {shown.length} of {players.length}
+              {filtersActive ? "" : " shown"}
             </p>
             {filtersActive && shown.length > 0 ? (
               <button
@@ -326,18 +332,20 @@ export function PlayerPool({
             title="Show each player's scouting line and own words under their row"
             className={cn(
               CHIP_BASE,
-              "inline-flex h-10 w-10 items-center justify-center gap-1.5 sm:h-8 sm:w-auto sm:px-2.5",
+              "inline-flex h-11 items-center justify-center gap-1.5 px-2 max-sm:text-[13px] sm:h-8 sm:px-2.5",
               details ? CHIP_ON : CHIP_OFF,
             )}
           >
             <DetailsIcon />
-            <span className="hidden sm:inline">Scouting details</span>
+            <span>
+              Scouting<span className="hidden sm:inline"> details</span>
+            </span>
           </button>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as PoolPageSort)}
             aria-label="Sort players"
-            className="h-10 rounded-lg border border-line bg-surface-2/50 px-2 text-sm outline-none focus:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-8"
+            className="h-11 rounded-lg border border-line bg-surface-2/50 px-2 text-[13px] outline-none focus:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/60 max-sm:field-sizing-content sm:h-8 sm:text-sm"
           >
             <option value="mmr">Sort: MMR</option>
             {gates.anyInhouse ? <option value="inhouse">Sort: Inhouse</option> : null}
@@ -368,7 +376,7 @@ export function PlayerPool({
           />
         ) : (
           <div
-            className="overflow-hidden rounded-[var(--radius)] border border-line bg-surface/80"
+            className="overflow-clip rounded-[var(--radius)] border border-line bg-surface/80"
             style={{ "--pool-columns": poolColumns(columns) } as CSSProperties}
           >
             {/* The column header exists from lg, where rows are columns;
@@ -377,20 +385,20 @@ export function PlayerPool({
               aria-hidden
               className={cn(
                 ROW_GRID,
-                "hidden border-b border-line bg-surface-2/40 py-2 text-[11px] font-medium uppercase tracking-wide text-muted lg:grid",
+                "sticky top-16 z-10 hidden min-h-9 items-center border-b border-line bg-surface-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-fg/80 lg:grid",
               )}
             >
               <span />
               <span>Player</span>
-              <span className="text-right">MMR</span>
-              <span>Roles</span>
-              {columns.inhouse ? <span className="text-right">Inhouse</span> : null}
-              {columns.pubs ? <span className="lg:pl-2">Pubs</span> : null}
+              <span className="text-right tracking-normal">Signup MMR</span>
+              <span>Positions</span>
+              {columns.inhouse ? <span className="border-l border-line text-right">Inhouse</span> : null}
+              {columns.pubs ? <span>Pubs</span> : null}
               {columns.favorites ? <span>Favorites</span> : null}
-              <span className="text-right">Status</span>
+              <span className="border-l border-line pl-2">Team / status</span>
               <span />
             </div>
-            <ul aria-labelledby={titleId} className="divide-y divide-line/60">
+            <ul aria-labelledby={titleId} className="divide-y divide-line/70">
               {shown.map((p) => (
                 <PoolRow
                   key={p.userId}
@@ -431,7 +439,7 @@ function Toolbar({
   counts,
   gates,
   panelOpen,
-  onPanelToggle,
+  onPanelOpen,
   panelCount,
 }: {
   filter: PoolPageFilter;
@@ -440,7 +448,7 @@ function Toolbar({
   counts: PoolFacetCounts;
   gates: PoolFilterGates;
   panelOpen: boolean;
-  onPanelToggle: () => void;
+  onPanelOpen: () => void;
   panelCount: number;
 }) {
   const toggleRole = (key: string) =>
@@ -459,6 +467,7 @@ function Toolbar({
     </Chip>
   );
   const anyStatus = gates.anyStandin || gates.draftStatus || gates.captainSelectionOpen;
+  const range = mmrRangeLabel(filter.mmr);
   return (
     <div className="min-w-0 space-y-2 xl:col-start-1 xl:row-start-1">
       <div className="flex items-center gap-2">
@@ -469,8 +478,19 @@ function Toolbar({
             onChange={(e) => update({ query: e.target.value })}
             placeholder="Search players or heroes…"
             aria-label="Search players or heroes"
-            className="h-11 w-full rounded-lg border border-line bg-surface-2/50 pl-3 pr-10 text-sm outline-none focus:border-accent/60 sm:h-9 [&::-webkit-search-cancel-button]:hidden"
+            className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-9 text-base outline-none placeholder-shown:pr-1 focus:border-accent/60 max-sm:placeholder:text-[13px] max-[380px]:pl-2 sm:text-[15px] [&::-webkit-search-cancel-button]:hidden"
           />
+          <svg
+            aria-hidden
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted max-[380px]:hidden"
+          >
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="m15.5 15.5 5 5" />
+          </svg>
           {filter.query ? (
             <button
               type="button"
@@ -485,12 +505,13 @@ function Toolbar({
         {/* The sidebar holds these from xl; below it they fold out here. */}
         <button
           type="button"
-          onClick={onPanelToggle}
+          onClick={onPanelOpen}
+          aria-haspopup="dialog"
           aria-expanded={panelOpen}
           aria-controls={PANEL_ID}
           className={cn(
             CHIP_BASE,
-            "inline-flex h-11 shrink-0 items-center gap-1.5 px-3 sm:h-9 xl:hidden",
+            "inline-flex h-11 shrink-0 items-center gap-1.5 px-2.5 xl:hidden",
             panelOpen || panelCount > 0 ? CHIP_ON : CHIP_OFF,
           )}
         >
@@ -512,13 +533,13 @@ function Toolbar({
         </p>
       ) : null}
 
-      {/* gap-y-2: a wrapped row of chips stays 8px from the one above. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <div
-          className="flex items-center gap-1"
+          className="flex w-full items-center gap-1 sm:w-auto"
           role="group"
           aria-label="Filter by role"
         >
+          <span className="mr-1 text-xs font-medium text-muted">Positions</span>
           <Chip
             active={filter.roles.length === 0}
             onClick={() => update({ roles: [] })}
@@ -544,12 +565,12 @@ function Toolbar({
         </div>
 
         {anyStatus ? (
-          // flex-wrap: four chips with counts don't fit a 360px phone's row.
           <div
-            className="flex flex-wrap items-center gap-x-1 gap-y-2"
+            className="flex w-full flex-wrap items-center gap-1 sm:w-auto max-sm:[&>button]:grow max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs"
             role="group"
             aria-label="Filter by status"
           >
+            <span className="mr-1 hidden text-xs font-medium text-muted sm:inline">Status</span>
             {/* Players and Standins split the pool by registration type, so
                 both exist only while there are standins to split off. Players
                 leads: Drafted and Free agents are kinds of player. */}
@@ -567,12 +588,17 @@ function Toolbar({
                 onClick={() => update({ captainOnly: !filter.captainOnly })}
                 count={counts.captain}
               >
-                Wants captain
+                Captain volunteers
               </Chip>
             ) : null}
           </div>
         ) : null}
       </div>
+      {range ? (
+        <p className="text-xs text-muted xl:hidden">
+          MMR <span className="ml-1 tabular-nums text-accent">{range}</span>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -581,6 +607,9 @@ function Toolbar({
 
 function FilterPanel({
   open,
+  onClose,
+  onReset,
+  resultCount,
   filter,
   update,
   counts,
@@ -588,6 +617,9 @@ function FilterPanel({
   shownAvgMmr,
 }: {
   open: boolean;
+  onClose: () => void;
+  onReset: () => void;
+  resultCount: number;
   filter: PoolPageFilter;
   update: (patch: Partial<PoolPageFilter>) => void;
   counts: PoolFacetCounts;
@@ -598,23 +630,16 @@ function FilterPanel({
     gates.anyReturning || gates.anyInhouse || gates.showContact || gates.anyInactive;
   const roleMax = Math.max(1, ...Object.values(counts.roles));
   return (
-    <aside
-      id={PANEL_ID}
-      aria-label="More filters"
-      className={cn(
-        open ? "block" : "hidden",
-        // From xl: the sidebar, beside the toolbar and the whole list, held
-        // under the header while the list scrolls. Its own scroll only if a
-        // short window can't hold it.
-        "min-w-0 xl:sticky xl:top-20 xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:block xl:max-h-[calc(100dvh-6rem)] xl:self-start xl:overflow-y-auto",
-      )}
+    <FilterContainer
+      open={open}
+      onClose={onClose}
+      onReset={onReset}
+      resultCount={resultCount}
     >
-      {/* Its sections are h3s; this keeps the outline h1 → h2 → h3. */}
-      <h2 className="sr-only">More filters</h2>
-      <div className="rounded-[var(--radius)] border border-line bg-surface/80 md:grid md:grid-cols-2 xl:block">
+      <div className="md:grid md:grid-cols-2 xl:block">
         <PanelSection
           title="MMR"
-          aside={shownAvgMmr > 0 ? `list average ${MMR_FORMAT.format(shownAvgMmr)}` : undefined}
+          aside={shownAvgMmr > 0 ? `Results average ${MMR_FORMAT.format(shownAvgMmr)}` : undefined}
         >
           <MmrFilter
             range={filter.mmr}
@@ -693,7 +718,7 @@ function FilterPanel({
           <div className="space-y-1.5">
             {DOTA_ROLES.map((r) => (
               <div key={r.key} className="flex items-center gap-2 text-xs">
-                <span className="w-[6.5rem] shrink-0 truncate text-muted">
+                <span className="w-[7.75rem] shrink-0 text-muted">
                   {r.short} · {r.label}
                 </span>
                 <span
@@ -713,7 +738,89 @@ function FilterPanel({
           </div>
         </PanelSection>
       </div>
-    </aside>
+    </FilterContainer>
+  );
+}
+
+function FilterContainer({
+  children,
+  open,
+  onClose,
+  onReset,
+  resultCount,
+}: {
+  children: ReactNode;
+  open: boolean;
+  onClose: () => void;
+  onReset: () => void;
+  resultCount: number;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
+    // Return the controls to the sidebar if the window crosses xl.
+    const desktop = window.matchMedia("(min-width: 80rem)");
+    const dismiss = () => dialog.close();
+    if (desktop.matches) dismiss();
+    desktop.addEventListener("change", dismiss);
+    return () => desktop.removeEventListener("change", dismiss);
+  }, [open]);
+
+  if (!open) {
+    return (
+      <aside
+        id={PANEL_ID}
+        aria-label="More filters"
+        className="sticky top-20 col-start-2 row-span-3 row-start-1 hidden max-h-[calc(100dvh-6rem)] min-w-0 self-start overflow-y-auto rounded-[var(--radius)] border border-line bg-surface/80 xl:block"
+      >
+        <h2 className="sr-only">More filters</h2>
+        {children}
+      </aside>
+    );
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      id={PANEL_ID}
+      aria-labelledby="pool-filters-title"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+      className="fixed inset-x-0 bottom-0 top-auto mx-auto w-full max-w-3xl overflow-hidden rounded-t-2xl border border-line bg-surface p-0 text-fg backdrop:bg-black/70"
+    >
+      <div className="flex max-h-[90dvh] flex-col">
+        <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-1.5">
+          <h2 id="pool-filters-title" className="font-semibold">More filters</h2>
+          <button
+            type="button"
+            aria-label="Close filters"
+            onClick={() => ref.current?.close()}
+            className="size-11 rounded-lg text-xl text-muted hover:bg-surface-2"
+          >
+            ×
+          </button>
+        </div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain">{children}</div>
+        <div className="flex shrink-0 items-center gap-4 border-t border-line px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button type="button" onClick={onReset} className={textLink("text-sm")}>
+            Clear filters
+          </button>
+          <button
+            type="button"
+            onClick={() => ref.current?.close()}
+            className={buttonClasses("accent", "md", "flex-1")}
+          >
+            <span aria-live="polite">
+              Show {resultCount} {resultCount === 1 ? "player" : "players"}
+            </span>
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
@@ -831,7 +938,7 @@ function MmrFilter({
                 onChange(active ? { min: null, max: null } : { min: band.min, max: band.max })
               }
               className={cn(
-                "relative flex h-8 w-full items-center justify-between gap-2 overflow-hidden rounded-md border px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                "relative flex h-10 w-full items-center justify-between gap-2 overflow-hidden rounded-md border px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 xl:h-8",
                 active
                   ? "border-accent/50 text-accent"
                   : "border-transparent text-muted hover:border-line hover:text-fg",
@@ -856,27 +963,27 @@ function MmrFilter({
 }
 
 const MMR_BOX =
-  "h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2/50 px-2.5 text-sm tabular-nums outline-none focus:border-accent/60 sm:h-9";
+  "h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2/50 px-2.5 text-base tabular-nums outline-none focus:border-accent/60 sm:h-9 sm:text-sm";
 
 // --- Rows ----------------------------------------------------------------------
 
 /**
  * The lg+ column tracks for the header and every row, one string set as a
  * CSS variable on the list (Tailwind can't see a class built at runtime).
- * Below lg there are no columns: the avatar keeps the gutter, the name and
- * MMR share line one, and everything else rides line two
+ * Below lg the avatar, name and MMR share line one. Hero matches and
+ * scouting facts have the full row below
  * (`ROW_GRID`). A column exists only when some player has data for it.
  */
 function poolColumns(cols: { inhouse: boolean; pubs: boolean; favorites: boolean }) {
   return [
     "1.75rem", // avatar
-    "minmax(0,1fr)", // name
-    "4.25rem", // MMR + medal
+    "minmax(0,1.14fr)", // name
+    "4.875rem", // MMR + medal
     "7.25rem", // roles: five pills, 5 x 20px + 4 x 4px
-    cols.inhouse ? "4rem" : null,
-    cols.pubs ? "5rem" : null, // "Support" + a medal, after an 8px gutter
-    cols.favorites ? "4.25rem" : null, // three 20px icons
-    "8rem", // status
+    cols.inhouse ? "4.75rem" : null,
+    cols.pubs ? "4.75rem" : null,
+    cols.favorites ? "6.625rem" : null, // three icons and the remaining count
+    "minmax(10.5rem,1fr)", // team, price or captain mark
     "2rem", // the scouting toggle
   ]
     .filter(Boolean)
@@ -884,10 +991,10 @@ function poolColumns(cols: { inhouse: boolean; pubs: boolean; favorites: boolean
 }
 
 /** The row grid at every width: phone tracks below lg (avatar, name, MMR,
- *  toggle; line two spans the last three), the shared column variable from
+ *  toggle; line two spans the whole row), the shared column variable from
  *  lg. */
 const ROW_GRID =
-  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 px-3 lg:[grid-template-columns:var(--pool-columns)] lg:gap-y-1";
+  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] gap-x-2 gap-y-1.5 px-2.5 lg:[grid-template-columns:var(--pool-columns)] lg:gap-x-3 lg:gap-y-1 lg:px-3";
 
 function PoolRow({
   player: p,
@@ -952,24 +1059,24 @@ function PoolRow({
       }}
       className={cn(
         ROW_GRID,
-        "cursor-pointer items-center py-2 transition-colors hover:bg-surface-2/40 lg:py-1.5",
+        "cursor-pointer items-center py-1.5 transition-colors even:bg-surface hover:bg-surface-2/60 lg:min-h-[46px]",
         open && "bg-surface-2/50 shadow-[inset_3px_0_0_var(--color-accent)] hover:bg-surface-2/50",
       )}
     >
       {/* Decorative: the name beside it is the link. */}
-      <span aria-hidden className="row-span-2 self-center lg:row-span-1">
+      <span aria-hidden className="self-center">
         <Avatar name={p.name} src={p.avatar} size={28} />
       </span>
 
-      <span className="min-w-0">
+      <span className="min-w-0 max-lg:contents">
         <PlayerLink
           userId={p.userId}
-          className="block min-w-6 max-w-full truncate text-sm font-medium"
+          className="block min-w-6 max-w-full text-sm font-semibold [overflow-wrap:anywhere]"
         >
           {p.name}
         </PlayerLink>
         {heroHits.length > 0 ? (
-          <span className="mt-0.5 block truncate text-xs text-accent">
+          <span className="col-span-full row-start-2 block min-w-0 text-xs text-accent [overflow-wrap:anywhere] lg:mt-0.5">
             {heroHits.map((h) => h.text).join(" · ")}
           </span>
         ) : null}
@@ -990,15 +1097,15 @@ function PoolRow({
       {/* Line two below lg; from lg the wrapper dissolves (`contents`) and
           each cell takes its own column, in the header's order. An empty
           cell hides below lg so it doesn't add a gap to the line. */}
-      <span className="col-span-3 col-start-2 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 lg:contents">
-        <span className={cn(!hasText(p.roles) && "hidden lg:block")}>
-          <RoleBadges roles={p.roles} />
+      <span className="col-span-full flex min-w-0 flex-wrap items-center gap-1.5 lg:contents">
+        <span className={hasText(p.roles) ? "flex items-center" : "hidden lg:block"}>
+          <RoleBadges roles={p.roles} labelled />
         </span>
 
         {columns.inhouse ? (
           <span
             className={cn(
-              "text-xs text-muted lg:flex lg:flex-col lg:items-end",
+              "text-xs text-muted lg:flex lg:flex-col lg:items-end lg:border-l lg:border-line lg:[&>span]:leading-4",
               !ih && "hidden",
             )}
             title={ih ? inhouseTitle(ih) : undefined}
@@ -1030,7 +1137,7 @@ function PoolRow({
         {columns.pubs ? (
           <span
             className={cn(
-              "flex min-w-0 items-center gap-1 text-xs lg:pl-2",
+              "flex min-w-0 items-center gap-1 text-xs",
               !pubCell && "hidden lg:flex",
             )}
           >
@@ -1072,7 +1179,7 @@ function PoolRow({
             )}
           >
             <span className="lg:hidden">Favorites</span>
-            <HeroList value={p.favoriteHeroes} size={20} max={3} className="flex-nowrap" />
+            <HeroList value={p.favoriteHeroes} size={20} max={3} className="min-w-0 [overflow-wrap:anywhere]" />
           </span>
         ) : null}
 
@@ -1095,7 +1202,7 @@ function PoolRow({
         aria-controls={open ? cardId : undefined}
         aria-label={`Scouting for ${p.name}`}
         title={open ? "Close the scouting card" : "Open the scouting card"}
-        className="col-start-4 row-start-1 -my-1 grid h-8 w-8 place-items-center self-center justify-self-end rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:col-start-auto lg:row-start-auto lg:my-0"
+        className="col-start-4 row-start-1 -my-1 grid size-11 place-items-center self-center justify-self-end rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:col-start-auto lg:row-start-auto lg:my-0 lg:size-8"
       >
         <ChevronIcon open={open} />
       </button>
@@ -1189,10 +1296,7 @@ function StatusCell({
   return (
     <span
       className={cn(
-        // On line two (below lg) it takes what the line has left, from 8rem,
-        // so a long team name truncates beside the roles instead of
-        // wrapping under them.
-        "flex min-w-0 flex-wrap items-center gap-1.5 max-lg:flex-1 max-lg:basis-32 lg:justify-end",
+        "flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-lg:ml-auto lg:border-l lg:border-line lg:pl-2",
         badges.length === 0 && "hidden lg:flex",
       )}
     >
@@ -1351,7 +1455,7 @@ function TeamChip({ info }: { info: NonNullable<PoolDraftInfo[string]> }) {
   return (
     <Link
       href={`/teams/${info.teamId}`}
-      className="flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-2/50 py-1 pl-0.5 pr-2 text-xs hover:border-muted/60 hover:no-underline"
+      className="flex min-h-6 min-w-0 max-w-full items-center gap-1.5 rounded border border-line bg-surface-2/50 px-1.5 text-xs hover:text-info lg:border-0 lg:bg-transparent lg:px-0 lg:text-[13px]"
     >
       <TeamCrest
         name={info.teamName}
@@ -1360,7 +1464,7 @@ function TeamChip({ info }: { info: NonNullable<PoolDraftInfo[string]> }) {
         size={16}
         className="rounded"
       />
-      <span className="min-w-0 truncate">{info.teamName}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{info.teamName}</span>
       {info.captain ? (
         <span title="Captain" className="shrink-0 font-semibold text-accent">
           <span aria-hidden>(C)</span>
@@ -1410,7 +1514,7 @@ function Chip({
       className={cn(
         CHIP_BASE,
         "inline-flex h-11 items-center justify-center gap-1.5 sm:h-9",
-        square ? "min-w-11 px-2.5 sm:min-w-9" : "px-3",
+        square ? "min-w-0 flex-1 sm:min-w-9 sm:flex-none" : "px-3",
         active ? CHIP_ON : CHIP_OFF,
       )}
     >
@@ -1459,7 +1563,7 @@ function DetailsIcon() {
       strokeWidth={1.75}
       strokeLinecap="round"
       aria-hidden
-      className="shrink-0"
+      className="hidden shrink-0 sm:block"
     >
       <path d="M2.5 3.5h11M2.5 6.5h7M2.5 9.5h11M2.5 12.5h7" />
     </svg>
@@ -1477,6 +1581,7 @@ function FilterIcon() {
       strokeWidth={1.75}
       strokeLinecap="round"
       aria-hidden
+      className="max-[360px]:hidden"
     >
       <path d="M2 4h12M4.5 8h7M7 12h2" />
     </svg>
