@@ -62,7 +62,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
     label: "Discord & news",
     path: "/admin/discord",
     subtitle:
-      "League announcements and the Discord bot, league news and the match stream link.",
+      "League announcements and the Discord bot, live stream alerts, league news and the match stream link.",
   },
   {
     id: "system",

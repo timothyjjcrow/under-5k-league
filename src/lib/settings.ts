@@ -133,6 +133,21 @@ export const SETTING_KEYS = {
   CAPTAIN_ROLE_STATE: "captainRoleState",
   CAPTAIN_ROLE_AT: "captainRoleAt",
   CAPTAIN_ROLE_CHECK_AT: "captainRoleCheckAt",
+  // Live stream alerts (live-stream-service.ts): the webhook made in the
+  // league's #live channel. Setting only, with no fallback: go-live posts in
+  // the league feed would bury both. Unset = no posts; streams are still
+  // recorded for the site.
+  LIVE_WEBHOOK_URL: "liveWebhookUrl",
+  // Discord role id the #live posts ping ("Live Pings"), which members give
+  // themselves in Discord's onboarding or on /me. Unset = posts ping nobody.
+  LIVE_PING_ROLE_ID: "livePingRoleId",
+  // Which streams get a post: "dota" (Dota 2 only, the default) or "any".
+  LIVE_GAMES: "liveGames",
+  // ISO timestamps (claimThrottle): the worker's look at live streams (a
+  // failed post, a stream Twitch never said ended) and its daily check that
+  // Twitch is still watching every connected channel.
+  LIVE_STREAM_CHECK_AT: "liveStreamCheckAt",
+  LIVE_STREAM_WATCH_AT: "liveStreamWatchAt",
   // ISO timestamp claimed by the automation worker's hourly player data
   // refresh (medals, scouting stats, Steam names, report-card backfill). A
   // failed OpenDota call writes a FUTURE timestamp here, which is the

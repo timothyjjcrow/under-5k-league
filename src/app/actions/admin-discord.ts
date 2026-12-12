@@ -3,8 +3,9 @@
 // Admin actions for the Discord integration: the league, inhouse board,
 // inhouse alert and status card webhooks, the inhouse ping role, the Standin
 // and Captain roles and their syncs, test posts,
-// the pinned inhouse queue board, the league status card, and discarding
-// waiting league posts.
+// the pinned inhouse queue board, the league status card, discarding
+// waiting league posts, and live stream alerts (the #live webhook, the Live
+// Pings role, which games post, and removing a connected channel).
 
 import { str } from "@/lib/form";
 import {
@@ -17,7 +18,16 @@ import {
   sendInhouseDiscordMessage,
   getCaptainRoleId,
   getStandinRoleId,
+  getLiveWebhookUrl,
+  postWebhookMessage,
 } from "@/lib/discord";
+import {
+  disconnectStreamChannel,
+  finishDisconnect,
+} from "@/lib/live-stream-service";
+import { LIVE_GAMES } from "@/lib/live-stream";
+import { runAfterResponse } from "@/lib/after-response";
+import { prisma } from "@/lib/prisma";
 import {
   discardWaitingLeagueAnnouncements,
   resumeLeagueAnnouncements,
@@ -699,3 +709,188 @@ export async function testDiscordWebhook(
   if ((await resumeLeagueAnnouncements().catch(() => 0)) > 0) refresh();
   return { message: "Test message sent — check your Discord" };
 }
+
+/**
+ * Save the webhook for live stream posts, made in the league's #live channel.
+ * A post a different webhook sent can't be edited, so a stream live while
+ * the webhook moves keeps its "is live" post; its end isn't edited in.
+ */
+export async function setLiveWebhook(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const value = str(formData, "liveWebhookUrl").trim();
+  // Renders empty on purpose (the saved URL is a secret), so a blank submit
+  // is a no-op; turning posts off is the explicit Remove action.
+  if (!value) {
+    return {
+      message:
+        "No change — paste a new URL to replace it, or press “Remove #live webhook” to stop live posts.",
+    };
+  }
+  const webhookUrl = normalizeDiscordWebhookUrl(value);
+  if (!webhookUrl) {
+    return {
+      error:
+        "That doesn't look like a Discord webhook URL (https://discord.com/api/webhooks/…)",
+    };
+  }
+  await setSetting(SETTING_KEYS.LIVE_WEBHOOK_URL, webhookUrl);
+  await logAdminAction({
+    action: "setLiveWebhook",
+    summary: "Replaced the #live webhook for live stream posts",
+  });
+  refresh();
+  return {
+    message:
+      "#live webhook saved — connected players' streams post there when they go live.",
+  };
+}
+
+/** Stop live stream posts: forget the #live webhook. */
+export async function clearLiveWebhook(
+  _prev: ActionResult,
+  _fd: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  await setSetting(SETTING_KEYS.LIVE_WEBHOOK_URL, "");
+  await logAdminAction({
+    action: "clearLiveWebhook",
+    summary: "Removed the #live webhook; live stream posts are off",
+  });
+  refresh();
+  return {
+    message:
+      "#live webhook removed — streams are still recorded, but nothing posts.",
+  };
+}
+
+/** Post a test message through the #live webhook. */
+export async function testLiveWebhook(
+  _prev: ActionResult,
+  _fd: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const url = await getLiveWebhookUrl();
+  if (!url) return { error: "Set the #live webhook first" };
+  const sent = await postWebhookMessage(url, {
+    content:
+      "✅ Test from GGD2L: when a player who connected Twitch goes live, the post appears here.",
+  });
+  if (!sent) {
+    return { error: "Discord rejected the message — double-check the URL" };
+  }
+  return { message: "Test message sent — check #live" };
+}
+
+/**
+ * Save the role #live posts ping ("Live Pings"). It must be self-assignable
+ * (Discord onboarding, or /me's toggle): a ping people can't opt out of gets
+ * the channel muted. Blank turns pings off.
+ */
+export async function setLivePingRoleId(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const raw = str(formData, "livePingRoleId").trim();
+  const id = raw.replace(/^<@&(\d+)>$/, "$1");
+  if (!id) {
+    await setSetting(SETTING_KEYS.LIVE_PING_ROLE_ID, "");
+    await logAdminAction({
+      action: "setLivePingRoleId",
+      summary: "Turned off the Live Pings role ping",
+    });
+    refresh();
+    return { message: "Live pings off — #live posts won't notify anyone" };
+  }
+  if (!/^\d{15,25}$/.test(id)) {
+    return {
+      error:
+        "That doesn't look like a role id. In Discord: Server Settings → Roles → right-click the role → Copy Role ID (needs Developer Mode).",
+    };
+  }
+  const others = await Promise.all([
+    getSetting(SETTING_KEYS.INHOUSE_PING_ROLE_ID),
+    getStandinRoleId(),
+    getCaptainRoleId(),
+  ]);
+  if (others.includes(id)) {
+    return {
+      error:
+        "That's the id of another role the site uses. Live Pings needs its own role.",
+    };
+  }
+  await setSetting(SETTING_KEYS.LIVE_PING_ROLE_ID, id);
+  await logAdminAction({
+    action: "setLivePingRoleId",
+    summary: `Set the Live Pings role to ${id}`,
+  });
+  refresh();
+  return {
+    message:
+      "Role saved — a #live post pings it, at most once per streamer every 6 hours. Make sure members can give it to themselves.",
+  };
+}
+
+/** Which streams get a #live post: Dota 2 only, or any game. */
+export async function setLiveGames(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const value = str(formData, "liveGames");
+  if (value !== LIVE_GAMES.DOTA && value !== LIVE_GAMES.ANY) {
+    return { error: "Pick Dota 2 only or any game." };
+  }
+  await setSetting(SETTING_KEYS.LIVE_GAMES, value);
+  await logAdminAction({
+    action: "setLiveGames",
+    summary:
+      value === LIVE_GAMES.ANY
+        ? "Live stream posts: any game"
+        : "Live stream posts: Dota 2 only",
+  });
+  refresh();
+  return {
+    message:
+      value === LIVE_GAMES.ANY
+        ? "Saved — every stream gets a #live post, whatever the game."
+        : "Saved — only Dota 2 streams get a #live post.",
+  };
+}
+
+/**
+ * Remove a player's connected Twitch channel (a channel that isn't theirs,
+ * or one that posts what the league doesn't want). They can connect again.
+ */
+export async function removeStreamChannel(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const userId = str(formData, "userId");
+  const user = userId
+    ? await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true },
+      })
+    : null;
+  const removed = user ? await disconnectStreamChannel(userId) : null;
+  if (!removed) return { message: "That channel was already removed." };
+  await runAfterResponse(() => finishDisconnect(removed));
+  await logAdminAction({
+    action: "removeStreamChannel",
+    summary: `Removed ${user?.name ?? "a player"}'s connected Twitch channel`,
+  });
+  refresh();
+  return { message: `Removed ${user?.name ?? "the player"}'s Twitch channel.` };
+}
+

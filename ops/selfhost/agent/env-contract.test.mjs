@@ -81,6 +81,8 @@ test("the build and test override keys, HOSTNAME and every Neon integration key 
     "PRISMA_ACCEPT_DATA_LOSS",
     "PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK",
     "DISCORD_API_BASE",
+    "TWITCH_API_BASE",
+    "TWITCH_ID_BASE",
     "NEXT_DIST_DIR",
     "HOSTNAME",
     "PGHOST",
@@ -201,10 +203,12 @@ test("the server-action key must be the base64 of exactly 32 bytes", () => {
   refuses(without(VALID_US, "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY"), "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY");
 });
 
-test("staging refuses every Discord credential, webhook and lobby bot setting", () => {
+test("staging refuses every Discord and Twitch credential, webhook and lobby bot setting", () => {
   for (const key of [
     "DISCORD_BOT_TOKEN",
     "DISCORD_CLIENT_SECRET",
+    "TWITCH_CLIENT_SECRET",
+    "TWITCH_EVENTSUB_SECRET",
     "DISCORD_WEBHOOK_URL",
     "DISCORD_INHOUSE_WEBHOOK_URL",
     "DISCORD_INHOUSE_ALERT_WEBHOOK_URL",

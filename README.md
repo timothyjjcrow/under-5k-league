@@ -480,6 +480,7 @@ used by every CI job.
    | `OPENDOTA_API_KEY`                            | optional                                                             |
    | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | optional — enables "Link Discord" account verification               |
    | `DISCORD_BOT_TOKEN` / `DISCORD_GUILD_ID`      | optional — Discord join, inhouse role, inhouse night events; bot needs Manage Roles + Create Invite + Create Events |
+   | `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` / `TWITCH_EVENTSUB_SECRET` | optional, all three or none — live stream alerts (Connect Twitch on /me, posts in #live); the EventSub secret is 10-100 random characters, one per league |
 
    The unit sets `NODE_ENV=production` and `PORT`, and the release sets
    `LEAGUE_RELEASE_SHA`; never put them, `HOSTNAME` or any `VERCEL_*` key in
