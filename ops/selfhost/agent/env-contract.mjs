@@ -29,6 +29,8 @@ const FORBIDDEN_KEYS = new Set([
   "PRISMA_ACCEPT_DATA_LOSS",
   "PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK",
   "DISCORD_API_BASE",
+  "TWITCH_API_BASE",
+  "TWITCH_ID_BASE",
   "NEXT_DIST_DIR",
   "HOSTNAME",
   "DATABASE_URL_UNPOOLED",
@@ -48,11 +50,13 @@ const UNIT_OWNED_KEYS = [
   "GGD2L_SKIP_BUILD_TYPECHECK",
 ];
 
-// The rehearsal and any later staging copy must hold no way to reach Discord
-// or the lobby bot (design §4).
+// The rehearsal and any later staging copy must hold no way to reach Discord,
+// the lobby bot (design §4) or the league's Twitch subscriptions.
 const STAGING_FORBIDDEN = [
   "DISCORD_BOT_TOKEN",
   "DISCORD_CLIENT_SECRET",
+  "TWITCH_CLIENT_SECRET",
+  "TWITCH_EVENTSUB_SECRET",
   "DISCORD_WEBHOOK_URL",
   "DISCORD_INHOUSE_WEBHOOK_URL",
   "DISCORD_INHOUSE_ALERT_WEBHOOK_URL",

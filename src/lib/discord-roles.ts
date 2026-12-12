@@ -4,6 +4,7 @@ import {
   getCaptainRoleId,
   getInhouseBanRoleId,
   getInhousePingRoleId,
+  getLivePingRoleId,
   getStandinRoleId,
 } from "./discord";
 import type { DiscordReachFunnel, ReachPlayer } from "./discord-reach";
@@ -23,8 +24,8 @@ import {
 // ticks a box on /me and we add the role over the REST API.
 //
 // This is the ONE place the app uses a bot token, and it stays deliberately
-// tiny: role add and remove (the inhouse ping, inhouse ban, Standin and
-// Captain roles), the inhouse night's server event (create, edit,
+// tiny: role add and remove (the inhouse ping, Live Pings, inhouse ban,
+// Standin and Captain roles), the inhouse night's server event (create, edit,
 // delete, interested count), a direct message to one person who must act
 // (sendDirectMessage: a medal approval's request and answer) and reads; no
 // gateway connection, no background process, no slash commands. The token is a bearer credential
@@ -113,6 +114,19 @@ export async function getCaptainRoleConfig(): Promise<RoleConfig | null> {
   const guild = getGuildConfig();
   if (!guild) return null;
   const roleId = await getCaptainRoleId();
+  if (!roleId) return null;
+  return { ...guild, roleId };
+}
+
+/**
+ * Token, guild and the Live Pings role (getLivePingRoleId), or null: the /me
+ * toggle then hides. Null also where Discord writes are off.
+ */
+export async function getLivePingRoleConfig(): Promise<RoleConfig | null> {
+  if (!discordMutationsAllowed()) return null;
+  const guild = getGuildConfig();
+  if (!guild) return null;
+  const roleId = await getLivePingRoleId();
   if (!roleId) return null;
   return { ...guild, roleId };
 }
@@ -551,6 +565,24 @@ export function inhousePingToggleKey(userId: string): string {
  * player's click.
  */
 export async function setPingRole(
+  discordId: string,
+  on: boolean,
+  cfg: RoleConfig,
+): Promise<RoleChange> {
+  return setMemberRole(discordId, on, cfg);
+}
+
+/** The per-player claimThrottle key behind the Live Pings toggle on /me,
+ *  under INHOUSE_PING_TOGGLE_THROTTLE_SECONDS like the inhouse one. */
+export function livePingToggleKey(userId: string): string {
+  return `livePingToggle:${userId}`;
+}
+
+/**
+ * Add or remove the Live Pings role (getLivePingRoleConfig): the ping role's
+ * own idempotent call, on another role.
+ */
+export async function setLivePingRole(
   discordId: string,
   on: boolean,
   cfg: RoleConfig,

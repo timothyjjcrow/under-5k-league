@@ -2390,6 +2390,23 @@ export async function getLeagueStatusWebhookUrl(): Promise<string | null> {
 }
 
 /**
+ * Where live stream posts go (live-stream-service.ts): its own webhook, made
+ * in the league's #live channel. No fallback to the league webhook: go-live
+ * posts in the feed would bury both. Unset = no posts.
+ */
+export async function getLiveWebhookUrl(): Promise<string | null> {
+  return runtimeWebhookUrl(await getSetting(SETTING_KEYS.LIVE_WEBHOOK_URL));
+}
+
+/**
+ * The role a #live post may ping ("Live Pings"), or null: posts then ping
+ * nobody. Members give it to themselves in Discord's onboarding or on /me.
+ */
+export async function getLivePingRoleId(): Promise<string | null> {
+  return (await getSetting(SETTING_KEYS.LIVE_PING_ROLE_ID)) || null;
+}
+
+/**
  * A safe, display-only fingerprint of a webhook URL. The full URL is a bearer
  * credential (anyone holding it can post to the channel — prime phishing bait),
  * so it must NEVER be sent to the browser. This keeps a short piece of the id
@@ -2472,7 +2489,7 @@ export async function postWebhookMessage(
 async function postKeepingId(
   url: string,
   payload: WebhookPayload,
-  allowedMentions: { parse: string[] },
+  allowedMentions: { parse: string[]; roles?: string[] },
 ): Promise<{ id: string } | null> {
   const target = runtimeWebhookUrl(url);
   if (!target) return null;
@@ -2585,6 +2602,25 @@ export async function deleteWebhookMessage(
   // webhook that posted it and never deletes a stranded board through this
   // route (see inhouse-board-service), so its 404 really is "deleted".
   return (await deleteWebhookMessageResult(url, messageId)) !== "failed";
+}
+
+/**
+ * Post a #live message and keep its id, so the end of the stream can rewrite
+ * it in place. `pingRoleId` is the Live Pings role when this post may ping
+ * (livePingVerdict): it is the only mention Discord is allowed to resolve.
+ * Best-effort: null on any failure.
+ */
+export async function postLiveStreamMessage(
+  url: string,
+  content: string,
+  pingRoleId: string | null,
+): Promise<{ id: string } | null> {
+  if (!isValidDiscordContent(content)) return null;
+  return postKeepingId(
+    url,
+    { content },
+    pingRoleId ? { parse: [], roles: [pingRoleId] } : NO_MENTIONS,
+  );
 }
 
 /** How a news post's trip to Discord went. */

@@ -45,8 +45,10 @@ import { normalizeDiscordName } from "@/lib/discord-name";
 import { unlinkDiscordAccount } from "@/lib/discord-link-service";
 import {
   INHOUSE_PING_TOGGLE_THROTTLE_SECONDS,
+  getLivePingRoleConfig,
   getRoleConfig,
   inhousePingToggleKey,
+  setLivePingRole,
   setPingRole,
   signupDiscordPolicy,
   signupDiscordStanding,
@@ -1777,13 +1779,21 @@ export async function unlinkDiscord(
   let roleLeft = false;
   const previewReadOnly = !discordMutationsAllowed();
   if (before?.discordId && !previewReadOnly) {
-    const cfg = await getRoleConfig();
+    const [cfg, liveCfg] = await Promise.all([
+      getRoleConfig(),
+      getLivePingRoleConfig(),
+    ]);
+    // Best-effort, and it must not fail the unlink — the site half is done
+    // either way. "not-a-member" means they'd already left the server, which
+    // is a success for our purposes: nothing left to strip. Live Pings goes
+    // too: its /me toggle also shows only to linked players.
     if (cfg) {
-      // Best-effort, and it must not fail the unlink — the site half is done
-      // either way. "not-a-member" means they'd already left the server, which
-      // is a success for our purposes: nothing left to strip.
       const res = await setPingRole(before.discordId, false, cfg);
       roleLeft = res === "failed" || res === "forbidden";
+    }
+    if (liveCfg) {
+      const res = await setLivePingRole(before.discordId, false, liveCfg);
+      roleLeft = roleLeft || res === "failed" || res === "forbidden";
     }
   }
 
@@ -1793,7 +1803,7 @@ export async function unlinkDiscord(
       ? "Discord unlinked from this preview only — the live site, server membership, and Discord roles were not changed."
       : "Discord unlinked — your handle was removed from the site" +
         (roleLeft
-          ? ". We couldn't remove your inhouse ping role in Discord — take it off there, or the pings continue."
+          ? ". We couldn't remove your ping roles in Discord — take them off there, or the pings continue."
           : ""),
   };
 }

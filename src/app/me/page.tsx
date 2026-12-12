@@ -19,6 +19,7 @@ import {
 import {
   fetchGuildMember,
   getGuildConfig,
+  getLivePingRoleConfig,
   getRoleConfig,
   primeMembershipMemo,
   signupDiscordPolicy,
@@ -100,6 +101,18 @@ import { MmrField } from "@/components/mmr-field";
 import { SavedSignupForm } from "@/components/saved-signup-form";
 import { ReturningJoinCard } from "@/components/returning-join-card";
 import { MedalApprovalCard } from "@/components/medal-approval-card";
+import { AccountStreamingCard } from "@/components/account-streaming-card";
+import {
+  disconnectTwitch,
+  setLivePingOptIn,
+  setStreamAnnounceOptIn,
+} from "@/app/actions/streaming";
+import { loadMyStreamChannel } from "@/lib/live-stream-service";
+import { LIVE_GAMES, parseLiveGames } from "@/lib/live-stream";
+import { twitchConfigured } from "@/lib/twitch";
+import { getLiveWebhookUrl } from "@/lib/discord";
+import { singleSearchParam } from "@/lib/search-params";
+import { getSetting, SETTING_KEYS } from "@/lib/settings";
 import {
   approvalCoversMedal,
   approvedMedalLine,
@@ -137,13 +150,13 @@ export const metadata = { title: "My account" };
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ discord?: string }>;
+  searchParams: Promise<{ discord?: string; twitch?: string | string[] }>;
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/login?next=/me");
   // Season/profile reads do not depend on one another. Keeping them parallel
   // avoids making every profile visit pay three sequential database waits.
-  const [{ discord: discordParam }, season, dbUser, medalApproval] =
+  const [{ discord: discordParam, twitch: twitchRaw }, season, dbUser, medalApproval] =
     await Promise.all([
       searchParams,
       getActiveSeason(),
@@ -1263,6 +1276,12 @@ export default async function MePage({
         <ProfileDiscordSection dbUser={dbUser} discordParam={discordParam} isCaptain={isCaptain} signupOwnsDiscord={signupGate !== "none"} guildCfg={guildCfg} memberInfo={memberInfo} />
       </Suspense>
 
+      {twitchConfigured() ? (
+        <Suspense fallback={null}>
+          <ProfileStreamingSection userId={user.id} discordId={dbUser?.discordId ?? null} twitchParam={singleSearchParam(twitchRaw) ?? null} memberInfo={memberInfo} />
+        </Suspense>
+      ) : null}
+
       <SteamDotaCard
         userId={user.id}
         name={dbUser?.name ?? user.name}
@@ -1546,6 +1565,48 @@ async function ProfileDiscordSection({ dbUser, discordParam, isCaptain, signupOw
         unlinkAction={unlinkDiscord}
         saveHandleAction={updateDiscordName}
         pingAction={setInhousePingOptIn}
+      />
+    </section>
+  );
+}
+
+/**
+ * Live stream alerts (docs/features/discord.md#live-streams): Connect Twitch
+ * and the Live Pings opt-in. Shown only where the league has a Twitch app.
+ * The Live Pings state reads the page's one member lookup, unknown as unknown.
+ */
+async function ProfileStreamingSection({ userId, discordId, twitchParam, memberInfo: memberInfoPromise }: {
+  userId: string;
+  discordId: string | null;
+  twitchParam: string | null;
+  memberInfo: Promise<GuildMemberInfo>;
+}) {
+  const [channel, liveWebhook, gamesRaw, liveCfg, memberInfo] = await Promise.all([
+    loadMyStreamChannel(userId),
+    getLiveWebhookUrl(),
+    getSetting(SETTING_KEYS.LIVE_GAMES),
+    discordId ? getLivePingRoleConfig() : null,
+    memberInfoPromise,
+  ]);
+  const livePing = {
+    available: !!liveCfg,
+    on: liveCfg
+      ? memberInfo && memberInfo.membership !== "not-member"
+        ? memberInfo.roles.includes(liveCfg.roleId)
+        : null
+      : false,
+  };
+  return (
+    <section id="profile-streaming" className="scroll-mt-24">
+      <AccountStreamingCard
+        channel={channel}
+        param={twitchParam}
+        dotaOnly={parseLiveGames(gamesRaw) === LIVE_GAMES.DOTA}
+        postsOn={!!liveWebhook}
+        livePing={livePing}
+        announceAction={setStreamAnnounceOptIn}
+        disconnectAction={disconnectTwitch}
+        pingAction={setLivePingOptIn}
       />
     </section>
   );

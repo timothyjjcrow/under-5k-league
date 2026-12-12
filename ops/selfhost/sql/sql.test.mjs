@@ -53,7 +53,7 @@ test("the rehearsal scrub removes every webhook and both self-editing messages",
   const keys = settingKeys();
   const scrubbed = [...code("scrub-rehearsal.sql").matchAll(/^\s+'([A-Za-z]+)',?$/gm)].map((m) => m[1]).sort();
   const expected = ["DISCORD_WEBHOOK_URL", "INHOUSE_WEBHOOK_URL", "INHOUSE_ALERT_WEBHOOK_URL", "LEAGUE_STATUS_WEBHOOK_URL",
-    "INHOUSE_BOARD", "LEAGUE_STATUS_CARD"].map((name) => keys[name]).sort();
+    "LIVE_WEBHOOK_URL", "INHOUSE_BOARD", "LEAGUE_STATUS_CARD"].map((name) => keys[name]).sort();
   assert.deepEqual(scrubbed, expected);
   // A webhook key added to settings.ts later must be added to the scrub too.
   for (const [name, stored] of Object.entries(keys))

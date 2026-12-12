@@ -187,6 +187,38 @@ describe("production environment validation", () => {
     expect(result.stderr).toContain("both be set or both be unset");
   });
 
+  it.each([
+    [{ TWITCH_CLIENT_ID: "twitch-client" }],
+    [{ TWITCH_CLIENT_ID: "twitch-client", TWITCH_CLIENT_SECRET: "twitch-secret" }],
+    [{ TWITCH_EVENTSUB_SECRET: "a-long-eventsub-secret" }],
+  ])("rejects a half-configured Twitch app", (overrides) => {
+    const result = run(overrides);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("must all be set or all be unset");
+  });
+
+  it.each(["TWITCH_API_BASE", "TWITCH_ID_BASE"])(
+    "refuses the %s test seam in production",
+    (key) => {
+      const result = run({ [key]: "https://example.invalid" });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`${key} is test-only`);
+    },
+  );
+
+  it("accepts a complete Twitch app and refuses a malformed EventSub secret", () => {
+    const twitch = {
+      TWITCH_CLIENT_ID: "twitch-client",
+      TWITCH_CLIENT_SECRET: "twitch-secret",
+    };
+    const ok = run({ ...twitch, TWITCH_EVENTSUB_SECRET: "a-long-eventsub-secret" });
+    expect(ok.status, ok.stderr).toBe(0);
+    const short = run({ ...twitch, TWITCH_EVENTSUB_SECRET: "s3cr3t" });
+    expect(short.status).toBe(1);
+    expect(short.stderr).toContain("TWITCH_EVENTSUB_SECRET must be 10 to 100");
+    expect(short.stderr).not.toContain("s3cr3t");
+  });
+
   it("accepts complete optional Discord OAuth and bot pairs", () => {
     const result = run({
       DISCORD_CLIENT_ID: "oauth-client",

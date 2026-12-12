@@ -1,0 +1,189 @@
+import type { ActionResult } from "@/lib/action-result";
+import type { MyStreamChannel } from "@/lib/live-stream-service";
+import { twitchChannelUrl } from "@/lib/twitch";
+import { twitchLinkNote } from "@/lib/twitch-link-service";
+import { ActionForm, SubmitButton } from "@/components/action-form";
+import { StripQueryParam } from "@/components/strip-query-param";
+import {
+  Badge,
+  Card,
+  CardBody,
+  CardHeader,
+  buttonClasses,
+  textLink,
+} from "@/components/ui";
+
+type FormAction = (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
+
+// My account's Streaming card (docs/features/discord.md#live-streams):
+// Connect Twitch, the player's own "post my streams in #live" switch, and the
+// Live Pings opt-in for hearing when others go live. Presentational and
+// server-safe: /me reads the facts and passes them in. Rendered only where
+// the league has a Twitch app.
+
+function Toggle({
+  title,
+  detail,
+  on,
+  unknownNote,
+  action,
+}: {
+  title: string;
+  detail: string;
+  /** null = we couldn't check (Discord slow, or not in the server). */
+  on: boolean | null;
+  unknownNote: string;
+  action: FormAction;
+}) {
+  return (
+    <div className="rounded-lg border border-line bg-surface-2/40 px-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-[14rem] flex-1">
+          <p className="text-sm font-medium">{title}</p>
+          <p className="text-xs text-muted">{detail}</p>
+        </div>
+        <ActionForm action={action}>
+          <input type="hidden" name="on" value={on ? "0" : "1"} />
+          <SubmitButton variant={on ? "secondary" : "primary"} size="sm">
+            {on ? "Turn off" : "Turn on"}
+          </SubmitButton>
+        </ActionForm>
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {on === null ? (
+          unknownNote
+        ) : (
+          <>
+            Currently <b>{on ? "on" : "off"}</b>.
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+export function AccountStreamingCard({
+  channel,
+  param,
+  dotaOnly,
+  postsOn,
+  livePing,
+  announceAction,
+  disconnectAction,
+  pingAction,
+}: {
+  channel: MyStreamChannel | null;
+  /** The `?twitch=` code the Connect Twitch callback left. */
+  param?: string | null;
+  /** The league posts Dota 2 streams only. */
+  dotaOnly: boolean;
+  /** The league's #live webhook is set, so posts can go out. */
+  postsOn: boolean;
+  livePing: { available: boolean; on: boolean | null };
+  announceAction: FormAction;
+  disconnectAction: FormAction;
+  pingAction: FormAction;
+}) {
+  const note = twitchLinkNote(param ?? undefined);
+  const which = dotaOnly ? "when you stream Dota 2" : "when you go live";
+  return (
+    <Card>
+      <CardHeader
+        headingLevel={2}
+        title="Streaming"
+        subtitle={
+          channel
+            ? `Connected to Twitch. The league's Discord posts in #live ${which}.`
+            : `Connect your Twitch and the league's Discord posts in #live ${which}.`
+        }
+        action={
+          channel ? (
+            channel.liveNow ? (
+              <Badge tone="danger">Live now</Badge>
+            ) : (
+              <Badge tone="success">Connected ✓</Badge>
+            )
+          ) : null
+        }
+      />
+      <CardBody className="space-y-3">
+        {note ? <StripQueryParam param="twitch" /> : null}
+        {note ? (
+          <p
+            role={note.tone === "danger" ? "alert" : "status"}
+            className={
+              note.tone === "success"
+                ? "rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm text-success"
+                : "rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger-soft"
+            }
+          >
+            {note.text}
+          </p>
+        ) : null}
+
+        {channel ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <a
+                href={twitchChannelUrl(channel.login)}
+                target="_blank"
+                rel="noreferrer"
+                className={textLink("min-w-0 truncate text-sm")}
+              >
+                twitch.tv/{channel.login} <span aria-hidden>↗</span>
+              </a>
+              <ActionForm action={disconnectAction}>
+                <SubmitButton
+                  variant="ghost"
+                  size="sm"
+                  confirm="Disconnect your Twitch? The league stops posting your streams in #live."
+                >
+                  Disconnect Twitch
+                </SubmitButton>
+              </ActionForm>
+            </div>
+            <Toggle
+              title="Post my streams in #live"
+              detail={`A post in the league's Discord ${which}, edited when you stop. Turn it off any time.`}
+              on={channel.announce}
+              unknownNote=""
+              action={announceAction}
+            />
+            {!postsOn ? (
+              <p className="text-xs text-muted">
+                The league hasn&apos;t set up its #live channel yet, so nothing
+                posts for now.
+              </p>
+            ) : null}
+            {!channel.watched ? (
+              <p className="text-xs text-muted">
+                Twitch hasn&apos;t confirmed it&apos;s watching your channel
+                yet. The site keeps trying on its own.
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <div className="space-y-2">
+            <a href="/api/auth/twitch" className={buttonClasses("primary", "sm")}>
+              Connect Twitch
+            </a>
+            <p className="text-xs text-muted">
+              Twitch asks you to sign in once to prove the channel is yours.
+              The site keeps only your channel name.
+            </p>
+          </div>
+        )}
+
+        {livePing.available ? (
+          <Toggle
+            title="Ping me when league players go live"
+            detail="A Discord notification when a #live post goes up. Off by default."
+            on={livePing.on}
+            unknownNote="Couldn't check your current setting — either Discord is slow right now, or you're not in the league's server yet."
+            action={pingAction}
+          />
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}

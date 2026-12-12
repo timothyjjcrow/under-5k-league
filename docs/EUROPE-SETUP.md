@@ -209,6 +209,12 @@ only public channel/role identifiers are recorded here.
 same Discord application. When provisioning a replacement, set each pair
 together and repeat the real linking/role checks.
 
+`TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` and `TWITCH_EVENTSUB_SECRET` (live
+stream alerts) are all three or none. One Twitch app can serve both leagues
+with `https://eu.ggd2l.com/api/auth/twitch/callback` added as a redirect URL;
+each league keeps its own EventSub secret, and each touches only the
+subscriptions that call its own site.
+
 ## Unattended season maintenance
 
 The EU worker configs target a separate Cloudflare worker named

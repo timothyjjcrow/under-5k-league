@@ -1755,11 +1755,15 @@ check (`src/lib/captains.test.ts` pins every one of them):
   (`homePreview`), since it is often read by someone who has never heard of
   the league.
 - **`/me` is two columns from `lg`:** the season (signup, away dates) on the
-  left and a 24rem rail with the accounts it relies on (Discord, Steam and
-  Dota). Phones keep the same order. Copy says "the Discord card", never
+  left and a 24rem rail with the accounts it relies on (Discord, Streaming,
+  Steam and Dota). Phones keep the same order. Copy says "the Discord card", never
   "below", because it is below on a phone and beside on a desktop. Short
   inputs keep a short width (MMR `sm:max-w-sm`; the Discord handle grows
-  beside Save up to `max-w-xs`).
+  beside Save up to `max-w-xs`). The Streaming card (Connect Twitch, "Post my
+  streams in #live", the Live Pings toggle) renders only where the league has
+  a Twitch app, from the database and the page's one Discord member lookup;
+  its `?twitch=` note is scrubbed like `?discord=`
+  ([discord](discord.md#live-streams)).
 - **Scrims says so when there are no teams yet:** a season before its draft
   gets one EmptyState ("Scrims open once teams exist") instead of a sign-in
   card and six empty lists; the season chips stay.

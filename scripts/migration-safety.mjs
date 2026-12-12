@@ -46,6 +46,8 @@ export const MIGRATION_SHA256 = Object.freeze({
     "2ec60871c5b9c400d142ec6826b71f16f086152df4f6550a93de7d8567c50174",
   "20261208120000_standin_offer_revision":
     "83b88274e1068cd1ef9cc22dbc5ac9af649d523951cde49126092ffd1bad11a8",
+  "20261211120000_live_streams":
+    "8ae4256e684495bd370d55ecc160951b7fe3122bf7628453e78ed6b9339b4bbf",
   "20260927000000_review_followups":
     "2c53b367b55dc02d2d837791ab67bfcb075ffb635be6d2bba73a839e076387b9",
   "20260925020000_historical_participation":

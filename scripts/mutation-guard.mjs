@@ -390,6 +390,7 @@ const FILES = [
   "src/lib/medal-approval-service.ts",
   "src/lib/season-break-service.ts",
   "src/lib/inhouse-regrade-service.ts",
+  "src/lib/live-stream-service.ts",
 ];
 
 /** Every guarded claim in one source file, plus its source text. */
