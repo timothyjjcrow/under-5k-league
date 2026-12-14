@@ -120,36 +120,35 @@ export function ProfileHeader({
     (signupAbout.length > 280 || signupAbout.split("\n").length > 4);
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-x-4">
-        <SourceBackLink />
-        {poolListed ? (
-          <ContextBackLink href="/players" className={textLink("inline-flex min-h-11 items-center text-sm max-[340px]:text-xs")}>
-            ← All players
-          </ContextBackLink>
-        ) : null}
-        <span className="ml-auto flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
-          {poolSeasonId && <SavePlayer seasonId={poolSeasonId} id={user.id} name={user.name} compact />}
-          {/* Compare lists players with an imported league game (the same
-              trusted lines as gameRows); anyone else, such as a standin who
-              never played, would open onto "Player unavailable". */}
-          {comparable ? (
-            <Link
-              href={`/players/compare?a=${user.id}`}
-              className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
-            >
-              Compare <LinkArrow />
-            </Link>
-          ) : null}
-          <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
-        </span>
-      </div>
       <div className={cn("landscape-band", styles.cover)}>
         <Landscape place="grove" />
+        <div className="landscape-tools">
+          <SourceBackLink />
+          {poolListed ? (
+            <ContextBackLink href="/players" className={textLink("inline-flex min-h-11 items-center text-sm max-[340px]:text-xs")}>
+              ← All players
+            </ContextBackLink>
+          ) : null}
+          <span>
+            {poolSeasonId && <SavePlayer seasonId={poolSeasonId} id={user.id} name={user.name} compact />}
+            {/* Compare lists players with an imported league game (the same
+                trusted lines as gameRows); anyone else, such as a standin who
+                never played, would open onto "Player unavailable". */}
+            {comparable ? (
+              <Link
+                href={`/players/compare?a=${user.id}`}
+                className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
+              >
+                Compare <LinkArrow />
+              </Link>
+            ) : null}
+            <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
+          </span>
+        </div>
         <div
           className={cn(
             "grid",
-            playerCardHasContent(card) &&
-              "lg:grid-cols-[minmax(0,1fr)_minmax(18rem,32%)]",
+            playerCardHasContent(card) && styles.withCard,
           )}
         >
           <div className={styles.banner}>
@@ -239,14 +238,14 @@ export function ProfileHeader({
                 captain: isCaptain,
                 standin: isStandin,
               })}
-              className="mb-4 self-center rounded-xl border-white/15 bg-surface/90 shadow-lg lg:my-5"
+              className="self-start rounded-xl border-white/15 bg-surface/95 shadow-lg"
             />
           ) : null}
         </div>
       </div>
-      <div className="overflow-hidden rounded-b-[var(--radius)] bg-surface empty:hidden">
+      <div className="mt-3 overflow-hidden rounded-[var(--radius)] border border-line-soft bg-surface empty:hidden">
         {hasLinks || showPubRecord || pubLast?.quiet ? (
-          <div className="space-y-3 border-t border-line-soft bg-bg/35 px-4 py-3 sm:px-6">
+          <div className="space-y-3 bg-bg/35 px-4 py-3 sm:px-6">
             <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
               {showPubRecord ? (
                 <span
@@ -457,16 +456,16 @@ export function UnjoinedProfile({
 }) {
   return (
     <div className="space-y-6">
-      <div>
+      <div className={cn("landscape-band", styles.cover)}>
+        <Landscape place="grove" />
         {poolListed ? (
-          <div className="mb-3">
+          <div className="landscape-tools">
             <ContextBackLink href="/players" className={textLink("text-sm")}>
               ← All players
             </ContextBackLink>
           </div>
         ) : null}
-        <div className={cn("landscape-band", styles.cover, styles.banner)}>
-          <Landscape place="grove" />
+        <div className={styles.banner}>
           <div className={styles.identity}>
             <Avatar
               name={user.name}

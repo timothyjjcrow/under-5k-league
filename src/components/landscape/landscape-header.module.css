@@ -2,20 +2,20 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  align-items: center;
-  min-height: clamp(12rem, 18vw, 21rem);
+  align-items: flex-end;
+  min-height: clamp(12rem, 18vw, 20rem);
   margin-bottom: 1.25rem;
-  padding-block: 1.5rem;
-  background: #081120;
+  padding-block: 1.75rem 1rem;
+  background: var(--color-bg);
   --color-muted: #d1dbea;
   --color-info: #abd5ff;
   --veil:
     linear-gradient(
       90deg,
-      #08112091,
-      #081120de 19%,
-      #081120bd 43%,
-      transparent 64%
+      #081120b8,
+      #081120db 19%,
+      #081120ad 42%,
+      transparent 65%
     ),
     linear-gradient(0deg, #060f2066, transparent 36%);
 }
@@ -62,7 +62,7 @@
 .header[data-compact] {
   min-height: clamp(10rem, 16vw, 18rem);
   margin-bottom: 0.875rem;
-  padding-block: 1.125rem;
+  padding-block: 1.25rem 0.875rem;
 }
 .header[data-compact] .copy {
   width: 50%;
@@ -148,9 +148,9 @@
       #0d1727f2 calc(var(--horizon) + 2.25rem),
       #0d1727 calc(var(--horizon) + 3rem)
     );
-    padding-block: var(--horizon) 1rem;
+    padding-block: var(--horizon) 0;
+    --landscape-fade: 54%;
     min-height: 9rem;
-    background: #0d1727;
     align-items: flex-start;
     margin-bottom: 1rem;
   }
@@ -173,7 +173,7 @@
   .header :is([data-landscape="orchard"], [data-landscape="library"]) {
     background-position: 50% 100%;
     height: calc(var(--horizon) + 1.75rem);
-    mask-image: linear-gradient(black 78%, transparent 100%);
+    --landscape-fade: 70%;
   }
   .header [data-landscape="ridge"] {
     background-position: 58% 50%;

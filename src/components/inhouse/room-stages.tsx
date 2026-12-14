@@ -46,14 +46,24 @@ export function RoomStages({
           key={stage.label}
           aria-current={i === current ? "step" : undefined}
           className={cn(
-            "min-w-0 border-t-2 pt-2.5 text-center text-[10px] font-medium sm:text-xs",
-            i === current
-              ? "border-accent text-accent"
-              : i < current
-                ? "border-success/60 text-muted"
-                : "border-line text-muted",
+            // A continuous track distinguishes these steps from the section
+            // links above. Keep the same 12px above each label at every size.
+            "relative min-w-0 pt-3 text-center text-[10px] font-medium sm:text-xs",
+            "before:absolute before:-inset-x-1 before:top-1 before:h-px before:bg-line first:before:left-1/2 last:before:right-1/2",
+            i === current ? "text-accent" : "text-muted",
           )}
         >
+          <span
+            aria-hidden
+            className={cn(
+              "absolute left-1/2 top-1 -translate-x-1/2 -translate-y-1/2 ring-2 ring-bg",
+              i === current
+                ? "size-2 rotate-45 rounded-[2px] bg-accent shadow-[0_0_10px_#ffbb5066]"
+                : i < current
+                  ? "size-1.5 rounded-full bg-success"
+                  : "size-1.5 rounded-full border border-muted/60 bg-bg",
+            )}
+          />
           <span className="mr-1 hidden tabular-nums lg:inline" aria-hidden>
             {i < current ? "✓" : String(i + 1).padStart(2, "0")}
           </span>

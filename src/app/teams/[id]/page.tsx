@@ -447,62 +447,7 @@ export default async function TeamPage({
   return (
     <div className="space-y-5">
       <div>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 sm:mb-3 sm:gap-x-4">
-          {/* An archived team belongs to its season's archive — /teams and
-              /schedule only know the ACTIVE season. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4">
-            <SourceBackLink />
-            <ContextBackLink
-              href={team.season.isActive ? "/teams" : `/seasons/${team.seasonId}`}
-              className={textLink("inline-flex min-h-11 items-center text-sm [overflow-wrap:anywhere]")}
-            >
-              {team.season.isActive ? "← All teams" : `← ${team.season.name}`}
-            </ContextBackLink>
-          </div>
-          {/* The standings sit behind the rank badge beside the team's
-              name, and the calendar in the Matches card. */}
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
-            {team.season.isActive && hasStandings && allTeams.length > 1 && (
-              <Link href={comparisonPath(team.id)} aria-label="Compare teams" className={textLink("inline-flex min-h-11 items-center text-sm")}>
-                <span>Compare<span className="hidden sm:inline"> teams</span></span>
-              </Link>
-            )}
-            {managesTeam ? (
-              <Link href={captainHref} className={textLink("text-sm")}>
-                Captain tools <LinkArrow />
-              </Link>
-            ) : null}
-            {team.season.isActive ? (
-              <FollowTeam seasonId={team.season.id} teamId={team.id} name={team.name} />
-            ) : null}
-            <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
-            {team.season.isActive ? (
-              team.season.status === SEASON_STATUS.SIGNUPS ? (
-                // The week's job before the draft: scouting the pool.
-                <Link href="/players" className={textLink("text-sm")}>
-                  Player pool →
-                </Link>
-              ) : team.season.status === SEASON_STATUS.DRAFT ? (
-                <Link href="/draft" className={textLink("text-sm")}>
-                  Draft room →
-                </Link>
-              ) : null
-            ) : (
-              <Link
-                href={hasStandings ? `${archive}#standings` : archive}
-                className={textLink("text-sm")}
-              >
-                {team.season.status === SEASON_STATUS.COMPLETE
-                  ? "Final standings →"
-                  : team.season.status === SEASON_STATUS.REGULAR_SEASON ||
-                      team.season.status === SEASON_STATUS.PLAYOFFS
-                    ? "Standings at archive →"
-                    : "Season overview →"}
-              </Link>
-            )}
-          </span>
-        </div>
-        <div className="rounded-b-2xl border-x border-b border-line bg-surface shadow-sm">
+        <div>
           <div className={cn(styles.arena, "landscape-band relative isolate bg-surface")}>
             <Landscape place="arena" />
             <div
@@ -510,6 +455,61 @@ export default async function TeamPage({
               className="pointer-events-none absolute inset-0"
               {...teamTint(team.id, "to right")}
             />
+            <div className="landscape-tools">
+              {/* An archived team belongs to its season's archive — /teams and
+                  /schedule only know the ACTIVE season. */}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4">
+                <SourceBackLink />
+                <ContextBackLink
+                  href={team.season.isActive ? "/teams" : `/seasons/${team.seasonId}`}
+                  className={textLink("inline-flex min-h-11 items-center text-sm [overflow-wrap:anywhere]")}
+                >
+                  {team.season.isActive ? "← All teams" : `← ${team.season.name}`}
+                </ContextBackLink>
+              </div>
+              {/* The standings sit behind the rank badge beside the team's
+                  name, and the calendar in the Matches card. */}
+              <span>
+                {team.season.isActive && hasStandings && allTeams.length > 1 && (
+                  <Link href={comparisonPath(team.id)} aria-label="Compare teams" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+                    <span>Compare<span className="hidden sm:inline"> teams</span></span>
+                  </Link>
+                )}
+                {managesTeam ? (
+                  <Link href={captainHref} className={textLink("text-sm")}>
+                    Captain tools <LinkArrow />
+                  </Link>
+                ) : null}
+                {team.season.isActive ? (
+                  <FollowTeam seasonId={team.season.id} teamId={team.id} name={team.name} />
+                ) : null}
+                <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
+                {team.season.isActive ? (
+                  team.season.status === SEASON_STATUS.SIGNUPS ? (
+                    // The week's job before the draft: scouting the pool.
+                    <Link href="/players" className={textLink("text-sm")}>
+                      Player pool →
+                    </Link>
+                  ) : team.season.status === SEASON_STATUS.DRAFT ? (
+                    <Link href="/draft" className={textLink("text-sm")}>
+                      Draft room →
+                    </Link>
+                  ) : null
+                ) : (
+                  <Link
+                    href={hasStandings ? `${archive}#standings` : archive}
+                    className={textLink("text-sm")}
+                  >
+                    {team.season.status === SEASON_STATUS.COMPLETE
+                      ? "Final standings →"
+                      : team.season.status === SEASON_STATUS.REGULAR_SEASON ||
+                          team.season.status === SEASON_STATUS.PLAYOFFS
+                        ? "Standings at archive →"
+                        : "Season overview →"}
+                  </Link>
+                )}
+              </span>
+            </div>
             <div className={styles.identity}>
               <div
                 className={styles.crest}
@@ -608,7 +608,7 @@ export default async function TeamPage({
             </div>
           </div>
           {played && row ? (
-            <dl aria-label="Regular season record and roster average" className={styles.stats}>
+            <dl aria-label="Regular season record and roster average" className={cn(styles.stats, "rounded-2xl border border-line bg-surface shadow-sm")}>
               <div className={styles.record}>
                 <dt>{postseason ? "Regular series" : "Series"}</dt>
                 <dd>

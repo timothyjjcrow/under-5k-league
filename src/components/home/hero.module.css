@@ -100,8 +100,7 @@
 }
 .rail {
   padding: 0.875rem var(--inset);
-  background: linear-gradient(#0c1524, #101a29);
-  border-block: 1px solid var(--color-line);
+  background: linear-gradient(var(--color-bg), #111b2b 52%, var(--color-bg));
 }
 
 @media (min-width: 40rem) {

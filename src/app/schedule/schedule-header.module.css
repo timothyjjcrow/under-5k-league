@@ -3,12 +3,13 @@
 .header {
   position: relative;
   isolation: isolate;
-  background: #091724;
+  background: var(--color-bg);
+  --landscape-fade: 74%;
   color: #fff;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding-block: 1.125rem;
+  justify-content: flex-end;
+  padding-block: 1.375rem 0.875rem;
   min-height: clamp(11rem, 15vw, 16rem);
   --veil:
     linear-gradient(
@@ -88,7 +89,8 @@
 @media (width < 40rem) {
   .header {
     --focal-point: 68% 51%;
-    padding-block: clamp(5rem, 22vw, 8rem) 0.875rem;
+    padding-block: clamp(5rem, 22vw, 8rem) 0;
+    --landscape-fade: 53%;
     min-height: 8.5rem;
     --veil:
       linear-gradient(90deg, #08152455, #0815242b 26%, transparent 57%),

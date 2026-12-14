@@ -114,6 +114,56 @@ export default async function MatchDetailPage({
       : []),
   ];
 
+  // Keep the return path and share action together above the teams.
+  const navigation = (
+    <div className="landscape-tools max-sm:[&_a]:text-[0.8125rem]">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 sm:gap-x-4">
+        <SourceBackLink />
+        {match.season.isActive && (
+          <ContextBackLink href="/" onlyOnReturn className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            ← Home
+          </ContextBackLink>
+        )}
+        <ContextBackLink
+          href={
+            match.season.isActive
+              ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
+                ? match.phase === "TIEBREAKER"
+                  ? "/schedule#tiebreakers"
+                  : `/schedule?week=${match.week}&team=all#fixtures`
+                : "/schedule#playoff-bracket"
+              : `/seasons/${match.seasonId}`
+          }
+          className={textLink("inline-flex min-h-10 items-center text-sm [overflow-wrap:anywhere]")}
+        >
+          {match.season.isActive
+            ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
+              ? "← Schedule"
+              : "← Playoff bracket"
+            : `← ${match.season.name}`}
+        </ContextBackLink>
+        {match.season.isActive ? (
+          <Link href="/schedule#standings" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            Standings
+          </Link>
+        ) : null}
+      </div>
+      <span>
+        {match.season.isActive && (
+          <Link href={comparisonPath(match.homeTeamId, match.awayTeamId)}
+            className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            <span>Compare<span className="max-sm:sr-only"> teams</span></span>
+          </Link>
+        )}
+        <ShareButton
+          path={`/matches/${match.id}`}
+          className="min-h-10 max-sm:text-[0.8125rem] max-[23rem]:[&_svg]:hidden"
+          title={`${postseasonLabel} · ${match.homeTeam.name} vs ${match.awayTeam.name}`}
+        />
+      </span>
+    </div>
+  );
+
   return (
     <div className="space-y-5">
       {games.length ? (
@@ -125,61 +175,8 @@ export default async function MatchDetailPage({
           openNested="marked"
         />
       ) : null}
-      {/* A small back link, not a title block: the scoreboard below is the
-          page's visible title, so a phone reaches it without scrolling past
-          the team names printed twice. The destination still follows how
-          the viewer arrived (schedule, bracket or a season's archive). */}
-      {/* Share sits on the back link's line, so it costs no height. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 max-[24rem]:[&_a]:text-[0.8125rem]">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 min-[24rem]:gap-x-4">
-          <SourceBackLink />
-          {match.season.isActive && (
-            <ContextBackLink href="/" onlyOnReturn className={textLink("inline-flex min-h-10 items-center text-sm")}>
-              ← Home
-            </ContextBackLink>
-          )}
-          <ContextBackLink
-            href={
-              match.season.isActive
-                ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
-                  ? match.phase === "TIEBREAKER"
-                    ? "/schedule#tiebreakers"
-                    : `/schedule?week=${match.week}&team=all#fixtures`
-                  : "/schedule#playoff-bracket"
-                : `/seasons/${match.seasonId}`
-            }
-            className={textLink("inline-flex min-h-10 items-center text-sm [overflow-wrap:anywhere]")}
-          >
-            {match.season.isActive
-              ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
-                ? "← Schedule"
-                : "← Playoff bracket"
-              : `← ${match.season.name}`}
-          </ContextBackLink>
-          {match.season.isActive ? (
-            <Link href="/schedule#standings" className={textLink("inline-flex min-h-10 items-center text-sm")}>
-              Standings
-            </Link>
-          ) : null}
-        </div>
-        {match.season.isActive && (
-          <Link href={comparisonPath(match.homeTeamId, match.awayTeamId)}
-            className={textLink("inline-flex min-h-10 items-center text-sm")}>
-            <span>Compare<span className="max-[24rem]:sr-only"> teams</span></span>
-          </Link>
-        )}
-        <ShareButton
-          path={`/matches/${match.id}`}
-          className="min-h-10 max-[24rem]:text-[0.8125rem]"
-          title={`${postseasonLabel} · ${match.homeTeam.name} vs ${match.awayTeam.name}`}
-        />
-      </div>
-
-      <TiebreakerNote match={match} />
-
-      <PlayoffContextLine match={match} postseason={postseason} />
-
       <MatchScoreboard
+        navigation={navigation}
         match={match}
         games={games}
         viewer={viewer}
@@ -202,6 +199,10 @@ export default async function MatchDetailPage({
           />
         </Suspense>
       ) : null}
+
+      <TiebreakerNote match={match} />
+
+      <PlayoffContextLine match={match} postseason={postseason} />
 
       {/* The season lobby bot's name and password for the players, standins
           and admins who join it; the captains' copy, with the controls, is in

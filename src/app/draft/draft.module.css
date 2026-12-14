@@ -6,7 +6,8 @@
   padding-block: 1rem;
   display: flex;
   align-items: center;
-  background: #0b1220;
+  background: var(--color-bg);
+  --landscape-fade: 72%;
   color: white;
   --veil: linear-gradient(90deg, #0b1220ad, #0b1220df 35%, transparent 57%);
 }
@@ -36,6 +37,7 @@
    soon as the first live poll arrives, even before the layout refreshes. */
 .hall:is([data-clock], :has(+ [data-live-auction])) {
   min-height: clamp(5rem, 14svh, 9rem);
+  --landscape-fade: 82%;
   padding-block: 0.625rem;
   margin-bottom: 0.75rem;
   --veil: linear-gradient(90deg, #0b1220c9, #0b1220d9 30%, transparent 58%);

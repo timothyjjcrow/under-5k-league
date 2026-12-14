@@ -25,6 +25,19 @@ async function expectScenery(
 ) {
   const scene = page.locator(`[data-landscape="${place}"]`);
   await expectFullWidthScene(page, scene);
+  if (place === "match" || place === "arena" || place === "grove") {
+    const tools = scene.locator("..").locator(".landscape-tools");
+    await expect(tools.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+    const artwork = (await scene.boundingBox())!;
+    const bar = (await page.locator("body > header").boundingBox())!;
+    const row = (await tools.boundingBox())!;
+    // The first frame starts at the bottom of the site bar. Contextual
+    // controls can wrap, but must stay inside the painted area.
+    expect(Math.abs(artwork.y - bar.y - bar.height)).toBeLessThanOrEqual(1);
+    expect(row.y).toBeGreaterThanOrEqual(artwork.y);
+    expect(row.y + row.height).toBeLessThanOrEqual(artwork.y + artwork.height);
+    await tools.getByRole("button", { name: "Share", exact: true }).click({ trial: true });
+  }
   await expect(scene).toHaveAttribute("data-playing", String(playing));
   await expectNoHorizontalOverflow(page, place);
   // A moving canvas can hide a missing background in a DOM-only check.

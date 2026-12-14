@@ -463,7 +463,7 @@ export function NextGameQueueCard({
   return (
     <section
       aria-labelledby={titleId}
-      className={cn(styles.waiting, "landscape-band relative isolate bg-surface py-4")}
+      className={cn(styles.waiting, "landscape-band relative isolate bg-bg py-4")}
     >
       <Landscape place="inhouse" />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -606,7 +606,7 @@ export function QueueView({
         // label beside its toggles.
         <section
           aria-label={nextGame ? "Next-game queue" : "Inhouse queue"}
-          className={cn(styles.occupied, "landscape-band relative isolate bg-surface")}
+          className={cn(styles.occupied, "landscape-band relative isolate bg-bg")}
         >
           <Landscape place="inhouse" />
           <div className="grid md:grid-cols-[1fr_1.35fr] lg:grid-cols-[0.85fr_1.35fr]">
@@ -1108,7 +1108,7 @@ function EmptyQueueCard({
   return (
     <section
       aria-label={nextGame ? "Next-game queue" : "Inhouse queue"}
-      className={cn(styles.empty, "landscape-band relative isolate bg-surface py-4 sm:py-6 lg:py-8")}
+      className={cn(styles.empty, "landscape-band relative isolate bg-bg py-4 sm:py-6 lg:py-8")}
     >
       <Landscape place="inhouse" />
       <div className={styles.welcome}>

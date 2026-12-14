@@ -66,9 +66,9 @@ export function PlayerSeasonCard({
           {...teamTint(facts.team.id)}
         />
       ) : null}
-      <div className="relative space-y-3 p-4">
+      <div className="relative flex flex-wrap items-start gap-3 p-4">
         {facts.season ? (
-          <div className="min-w-0">
+          <div className="min-w-0 basis-full sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
             <p className="text-xs font-medium text-muted [overflow-wrap:anywhere]">
               {facts.season.name}
               {roleText ? ` · ${roleText}` : null}
@@ -76,7 +76,7 @@ export function PlayerSeasonCard({
             {facts.team ? (
               <Link
                 href={`/teams/${facts.team.id}`}
-                className="mt-1 flex min-h-11 min-w-0 items-center gap-2.5 rounded font-display text-lg font-semibold leading-tight text-fg hover:text-info"
+                className="mt-1 flex min-h-11 min-w-0 items-center gap-2.5 rounded font-display text-lg font-semibold leading-tight text-fg hover:text-info sm:mt-0"
               >
                 <TeamCrest
                   name={facts.team.name}
@@ -96,7 +96,7 @@ export function PlayerSeasonCard({
         {hasStats ? (
           // Auto-fit: the card shows one to three figures, and three still
           // share a row in a phone-wide card.
-          <dl className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(4.5rem,100%),1fr))]">
+          <dl className="grid min-w-0 flex-[1_1_15rem] gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(4.5rem,100%),1fr))]">
             {facts.rankTier != null ? (
               <CardStat label="Medal">
                 {/* The name under the medal, so a narrow cell never clips it. */}
@@ -135,7 +135,7 @@ export function PlayerSeasonCard({
           </dl>
         ) : null}
         {facts.heroes.length > 0 ? (
-          <div>
+          <div className="min-w-0 flex-[1_1_13rem]">
             <p className="text-xs text-muted">Career heroes</p>
             <ul className="mt-1.5 grid grid-cols-3 gap-2">
               {facts.heroes.map((h) => {
@@ -164,7 +164,7 @@ export function PlayerSeasonCard({
           </div>
         ) : null}
         {honors.length > 0 ? (
-          <p className="text-sm text-muted">{honors.join(" · ")}</p>
+          <p className="basis-full text-sm text-muted">{honors.join(" · ")}</p>
         ) : null}
       </div>
     </div>

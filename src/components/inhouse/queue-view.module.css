@@ -2,11 +2,18 @@
 .waiting,
 .occupied {
   --color-muted: #d6e2f1;
+  /* Continue the stage row's background into the sky, stopping above the
+     moon. The shared bottom fade meets the same colour below the queue. */
+  --veil:
+    linear-gradient(var(--color-bg), transparent min(2rem, 12%)),
+    var(--queue-shade);
 }
 .empty {
-  --veil:
-    linear-gradient(90deg, #061322ee, #081524be 25%, transparent 62%),
-    linear-gradient(transparent 45%, #08152870 70%, #081428e0);
+  /* Keep the lanterns and moving figures on the pier above the fade. */
+  --landscape-fade: 84%;
+  --queue-shade:
+    linear-gradient(90deg, #061322d9, #081524cb 25%, transparent 62%),
+    linear-gradient(transparent 45%, #08152840 74%, #081428ab);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -53,15 +60,18 @@
   background: #126265;
 }
 .occupied {
-  --veil:
+  --queue-shade:
     linear-gradient(90deg, #091526c9, #081222a8 45%, #081423c9),
     linear-gradient(transparent, #081422d6);
 }
 .waiting {
-  --veil: linear-gradient(90deg, #081423f5, #081423bd 62%, #081423eb);
+  --queue-shade: linear-gradient(90deg, #081423f5, #081423bd 62%, #081423eb);
 }
 /* Keep the moon and tower visible above Join, even when the picker is open. */
 @media (min-width: 68rem) {
+  .empty {
+    --focal-point: 67% 19%;
+  }
   .welcome:has(.preferences) {
     flex-direction: row;
     align-items: flex-end;
@@ -74,7 +84,7 @@
 }
 @media (min-width: 48rem) and (max-width: 67.999rem) {
   .empty {
-    --veil:
+    --queue-shade:
       radial-gradient(
         ellipse 85% 75% at left 74%,
         #061322 22%,
@@ -95,10 +105,11 @@
 @media (max-width: 47.999rem) {
   .empty {
     --sky: clamp(5rem, 100svh - 31rem, 12rem);
-    --veil: linear-gradient(
+    --landscape-fade: 74%;
+    --queue-shade: linear-gradient(
       transparent calc(var(--sky) - 4.5rem),
       #081322a8 var(--sky),
-      var(--color-surface) calc(var(--sky) + 4rem)
+      var(--color-bg) calc(var(--sky) + 4rem)
     );
     min-height: 0;
     padding-top: var(--sky);
@@ -133,7 +144,7 @@
   }
   .occupied,
   .waiting {
-    --veil:
+    --queue-shade:
       linear-gradient(90deg, #081423df, #0814239d 60%, #081423c9),
       linear-gradient(transparent, #081422ee 62%, #081422);
   }
