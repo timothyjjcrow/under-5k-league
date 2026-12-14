@@ -3,7 +3,7 @@ import { halo } from "./sky";
 import { reflection } from "./water";
 
 type Brush = CanvasRenderingContext2D;
-type Role = "parasol" | "lantern" | "torch" | "porter" | "sailor" | "scout";
+type Role = "parasol" | "lantern" | "torch" | "porter" | "sailor" | "scout" | "champion";
 type Print = [x: number, y: number, height: number];
 type Walk = {
   road: Print[];
@@ -188,31 +188,31 @@ const routes: Partial<Record<LandscapeName, Walk[]>> = {
   ],
   arena: [
     {
+      // From the winged gate down two flights, around the far edge of the
+      // sun inlay, then up the west stair and into its smaller arch.
       road: path(
-        [0, 1522, 663, 68],
-        [6, 1458, 580, 55],
-        [14, 1342, 535, 43],
-        [18, 1296, 521, 37],
-        [23, 1346, 498, 31],
-        [32, 1413, 479, 24],
-        [37, 1440, 462, 21],
-        [44, 1394, 449, 18],
-        [54, 1345, 429, 13],
-        [66, 1291, 419, 10],
-        [74, 1264, 403, 7],
+        [0, 1441, 284, 13],
+        [3, 1431, 289, 16],
+        [9, 1417, 316, 19],
+        [17, 1402, 350, 22],
+        [19, 1392, 355, 23],
+        [28, 1322, 355, 23],
+        [38, 1242, 359, 23],
+        [49, 1154, 371, 24],
+        [57, 1089, 379, 24],
+        [60, 1075, 371, 23],
+        [69, 1050, 333, 20],
+        [71, 1039, 331, 19],
+        [80, 997, 296, 16],
+        [85, 983, 284, 12],
       ),
-      parties: [
-        ["torch", "scout", "torch"],
-        ["torch", "porter"],
-        ["torch", "porter", "scout", "torch"],
-      ],
-      lead: 26,
-      cadence: 1.77,
-      wait: 12,
-      spacing: 2.5,
-      back: true,
+      parties: [["champion", "champion", "champion", "champion", "champion"]],
+      lead: 27,
+      cadence: 1.71,
+      wait: 22,
+      spacing: 3.45,
       mask: [
-        "M1423 495L1429 467L1465 465L1474 495Z M1327 457L1334 437L1352 437L1357 457Z",
+        "M1023 332L1026 329H1033V337H1026Z M1060 380L1071 377V391L1060 395Z",
       ],
     },
   ],
@@ -267,6 +267,13 @@ function shape(d: string) {
 }
 const ink = "#211f32";
 const sun = "#ffe3a0";
+const silhouettes = [
+  "M-6 -30L-5 -38L0 -42L6 -36L1 -37L-2 -30Z",
+  "M-5 -35L-2 -40L-5 -41L-4 -44L0 -44L1 -41L6 -36Z",
+  "M-4 -32L-7 -42L-2 -40L1 -42L5 -37Z",
+  "M-6 -28L-5 -38L1 -41L5 -37L1 -37L-2 -32Z",
+  "M-5 -37L-4 -40L0 -41L6 -36Z",
+];
 function fill(p: Brush, d: string, color = ink) {
   p.fillStyle = color;
   p.fill(shape(d));
@@ -333,6 +340,7 @@ function walker(
   t: number,
   id: number,
   night: number,
+  teamHue: number,
 ) {
   const { road, back } = walk;
   const end = road.length - 1;
@@ -351,14 +359,16 @@ function walker(
   const x = smooth(ax, bx, cx);
   const y = smooth(ay, by, cy);
   const height = smooth(ah, bh, ch);
-  const scale = height / 40;
+  const champion = role === "champion";
+  const scale = (height / 40) * (champion ? 0.88 + 0.19 * hash(id + 7) : 1);
   const dir = back ? -1 : Math.sign(cx - ax);
   const weight = sin(step * PI),
     stride = cos(step * PI);
   const lean = back ? 1.25 * weight : 0.5 * weight;
   const bob = 0.85 * cos(step * 2 * PI) + 0.32 * sin(t * 2.14);
-  const cloth =
-    walk.colors ?? ["#dc4833", "#267a86", "#bc3b41", "#9b4c3f"][id % 4];
+  const cloth = champion
+    ? `hsl(${teamHue} 68% 46%)`
+    : walk.colors ?? ["#dc4833", "#267a86", "#bc3b41", "#9b4c3f"][id % 4];
   const coat = ["#403050", "#153141", "#2b293a", "#203147"][id % 4];
   p.save();
   p.globalAlpha = ease(Math.min(step, end - step) / 2.65);
@@ -375,6 +385,14 @@ function walker(
   p.lineCap = "round";
   p.lineJoin = "round";
   const stick = role === "porter" && back;
+  if (champion) {
+    // Low sunlight casts a longer shadow once both feet reach the sand.
+    const length = 7 + 22 * ease((y - 337) / 18) * ease((x - 1082) / 23);
+    p.save();
+    p.transform(length / 30, length / 100, 0, 1, 0, 0);
+    fill(p, "M-4 0L2 -2L12 -2L18 -4L25 -3L31 0L21 2L13 1L6 2Z", "#24103758");
+    p.restore();
+  }
 
   // The supporting boot stays at an exact point in the painting. The other
   // lifts, passes and lands ahead before support switches to the other leg.
@@ -467,6 +485,11 @@ function walker(
     "M-4 -30L-4 -25Q-7 -14 -11 -11L-7 -19Z M4 -23L7 -10L5 -11Z",
     "#e6ab7259",
   );
+  if (champion) {
+    fill(p, "M-4 -31L3 -29L0 -18L-5 -10L-10 -12L-16 -11Q-8 -21 -4 -31Z", cloth);
+    fill(p, "M-3 -28L-6 -14L-10 -12L-7 -17L-14 -12Z M3 -29L0 -18L-3 -12Z", "#210e3899");
+    fill(p, "M-5 -31L1 -30L-5 -28L-9 -21Z M-16 -11L-8 -14L-10 -12Z", sun);
+  }
   p.restore();
   fill(p, "M3 -31L6 -26L5 -23L3 -26Z M-4 -23L5 -24L4 -22L-4 -21Z", cloth);
   fill(p, "M-3 -30L-3 -37Q0 -42 4 -38L5 -35L5.7 -34L4 -33L4 -31L2 -31L3 -28Z");
@@ -485,6 +508,9 @@ function walker(
   } else if (role === "parasol") {
     fill(p, "M-4 -34L-5 -39Q-9 -43 -4 -43L-1 -40L2 -39L4 -37Z");
     parasol(p, t, weight, cloth);
+  } else if (champion) {
+    fill(p, silhouettes[id % 5]);
+    fill(p, "M-5 -37L-2 -41L2 -40L-2 -39Z M-5 -32L-1 -31L-5 -30Z", sun);
   } else {
     fill(p, "M-5 -35L-2 -40L2 -40L6 -36Z", role === "sailor" ? sun : cloth);
   }
@@ -527,6 +553,7 @@ export function travellers(
   place: LandscapeName,
   t: number,
   night: number,
+  teamHue = 353,
 ) {
   const walks = routes[place];
   if (!walks) return;
@@ -551,10 +578,11 @@ export function travellers(
     for (let i = 0; i < party.length; i++) {
       const id = trip * 7 + i;
       // Offset gait but stop on double support, never with a boot aloft.
-      const local = age - i * spacing;
+      const lag = party[i] === "champion" ? 0.52 * sin(0.43 * t + id * 1.83) : 0;
+      const local = age - i * spacing + lag;
       const rest = local - stop + Math.round(i * spacing);
       const step = local - ramp(rest) + ramp(rest - pause);
-      walker(pen, walk, party[i], step, direction, t + id * 2.7, id, night);
+      walker(pen, walk, party[i], step, direction, t + id * 2.7, id, night, teamHue);
     }
     pen.restore();
   }

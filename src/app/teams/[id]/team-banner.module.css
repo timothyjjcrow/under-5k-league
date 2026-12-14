@@ -1,25 +1,49 @@
 .arena {
   display: flex;
   flex-direction: column;
-  min-height: clamp(15rem, 21vw, 23rem);
+  /* Keep the solar disc below the action row, even on a small phone.
+     The canvas and the painting use the same content rectangle. */
+  --sky-inset: clamp(0px, 4.25rem - 3.45vw, 2.5rem);
+  min-height: calc(clamp(18rem, 28vw, 31rem) + var(--sky-inset));
   background: var(--color-bg);
-  --landscape-fade: 72%;
+  --landscape-fade: 79%;
   --color-muted: #c5d3e6;
   --color-info: #a8d6ff;
+  --roof: linear-gradient(var(--color-bg) var(--sky-inset), transparent calc(var(--sky-inset) + 1.5rem));
   --veil:
+    var(--roof),
     linear-gradient(
       90deg,
-      #07101d99 0%,
-      #07101ded 16%,
-      #081220eb 38%,
-      #081120d9 47%,
-      transparent 64%
+      #050b165c 0%,
+      #050f1a72 29%,
+      #081220db 41%,
+      #081120b3 47%,
+      transparent 59%
     ),
-    linear-gradient(0deg, #050e1d88, transparent 28%);
+    linear-gradient(0deg, #050e1d44, transparent 21%);
 }
 
 .arena [data-landscape] {
-  background-position: 65% 45%;
+  padding-top: var(--sky-inset);
+  background-origin: content-box;
+  background-position: 70% 0%;
+}
+.arena [data-landscape] canvas {
+  top: var(--sky-inset);
+  height: calc(100% - var(--sky-inset));
+}
+.arena :global(.landscape-tools)::before {
+  inset-block-end: -1.5rem;
+  background: linear-gradient(#070e19ed, #070e19ab calc(100% - 2.5rem), transparent);
+}
+@media (width > 110rem) {
+  .arena {
+    min-height: max(31rem, 24vw);
+    --landscape-fade: 82%;
+  }
+  .arena [data-landscape] {
+    background-position: 70% 27%;
+  }
 }
 .identity {
   position: relative;
@@ -99,7 +123,7 @@
     font-size: clamp(1.125rem, 2.8vw, 1.5rem);
   }
   .arena {
-    --veil: linear-gradient(90deg, #081120f5, #081120e6 58%, transparent 80%);
+    --veil: var(--roof), linear-gradient(90deg, #081120bb, #081120db 50%, transparent 72%);
   }
   .identity {
     gap: 0.875rem;
@@ -115,24 +139,39 @@
 
 @media (width < 40rem) {
   .arena {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
     min-height: 0;
-    --landscape-fade: 58%;
+    --arena-height: clamp(11.375rem, 49vw, 15rem);
+    --sky-inset: calc(100% - var(--arena-height));
+    --landscape-fade: 74%;
     --veil:
+      var(--roof),
       linear-gradient(
         0deg,
         var(--color-bg) 4%,
-        #0e1726d9 26%,
-        transparent 47%
+        #0e17269c 17%,
+        transparent 35%
       ),
-      linear-gradient(90deg, #081220c4, transparent 56%);
+      linear-gradient(90deg, #081220be, transparent 36%);
   }
   .arena [data-landscape] {
-    height: clamp(11rem, 46vw, 14rem);
-    background-position: 68% 39%;
+    /* Anchor the scene to the bottom of the tools' grid row so that
+       extra captain or archive actions can wrap without hiding the sun. */
+    grid-row: 1 / 2;
+    bottom: calc(0.5rem - var(--arena-height));
+    padding-top: 0;
+    background-size: auto var(--arena-height);
+    background-position: 99% 100%;
+  }
+  .arena [data-landscape] canvas {
+    top: auto;
+    height: var(--arena-height);
   }
   .identity {
     width: 100%;
-    padding-block: clamp(3.5rem, 19vw, 6rem) 0.875rem;
+    padding-block: calc(var(--arena-height) * 0.74 - 0.25rem) 0.875rem;
     gap: 0.75rem;
   }
   .crest {

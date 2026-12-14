@@ -449,7 +449,7 @@ export default async function TeamPage({
       <div>
         <div>
           <div className={cn(styles.arena, "landscape-band relative isolate bg-surface")}>
-            <Landscape place="arena" />
+            <Landscape place="arena" teamId={team.id} />
             <div
               aria-hidden
               className="pointer-events-none absolute inset-0"

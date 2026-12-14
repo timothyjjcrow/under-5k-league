@@ -141,6 +141,16 @@ for (const viewport of [
     await expect(page).toHaveURL(/\/teams\//);
     await expectDetailScene(page, "arena", true);
     const identity = page.locator('[data-landscape="arena"]').locator("..");
+    const teamId = new URL(page.url()).pathname.split("/").pop()!;
+    const canvas = identity.locator("canvas");
+    await expect(canvas).toHaveAttribute("data-team-hue", teamId);
+    if (viewport.width < 640) {
+      // The mobile scene should start just under the action row, leaving
+      // enough space for the disc between the wings to stay visible.
+      const row = (await identity.locator(".landscape-tools").boundingBox())!;
+      const field = (await canvas.boundingBox())!;
+      expect(field.y + field.height * 0.1).toBeGreaterThan(row.y + row.height);
+    }
     await identity.locator('a[href^="/players/"]').first().click();
     await expect(page).toHaveURL(/\/players\//);
     await expectDetailScene(page, "grove", true);

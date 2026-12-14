@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { hashHue } from "@/lib/team-hues";
 import { paintScene, paintings, type LandscapeName } from "./scene";
 import styles from "./landscape.module.css";
 
@@ -101,7 +102,7 @@ function moonlit(time: number) {
   return hour >= 155 && hour < 432;
 }
 
-export function Landscape({ place }: { place: LandscapeName }) {
+export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: string }) {
   const playing = useSyncExternalStore(subscribe, initialMotion, still);
   const canvas = useRef<HTMLCanvasElement>(null);
   const twilight = useRef<HTMLDivElement>(null);
@@ -115,6 +116,12 @@ export function Landscape({ place }: { place: LandscapeName }) {
     const surface = canvas.current;
     const pen = surface?.getContext("2d");
     if (!surface || !pen) return;
+    // Use the same seasonal colour as the crest, including on a team
+    // created after the layout's palette was published. Never sample a
+    // remote logo or read computed styles on each animation frame.
+    const teamHue = teamId
+      ? Number(getComputedStyle(surface).getPropertyValue("--team-hue").trim() || hashHue(teamId))
+      : undefined;
     const tint = twilight.current;
     const clock = clocks.get(place) ?? readClock(place, sky);
     clocks.set(place, clock);
@@ -156,7 +163,7 @@ export function Landscape({ place }: { place: LandscapeName }) {
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, surface.width, surface.height);
       pen.setTransform(scale, 0, 0, scale, offsetX, offsetY);
-      paintScene(pen, place, clock.time, clock.light);
+      paintScene(pen, place, clock.time, clock.light, teamHue);
       if (tint && tint.style.opacity !== String(clock.light)) {
         tint.style.opacity = String(clock.light);
       }
@@ -225,7 +232,7 @@ export function Landscape({ place }: { place: LandscapeName }) {
       observer.disconnect();
       document.removeEventListener("visibilitychange", update);
     };
-  }, [cycling, night, place, playing, sky]);
+  }, [cycling, night, place, playing, sky, teamId]);
 
   const artwork = paintings[place];
   const lightLabel = night ? "Show sunset" : "Show moonlight";
@@ -245,7 +252,7 @@ export function Landscape({ place }: { place: LandscapeName }) {
         data-playing={playing}
       >
         {place === "home" && <div className={styles.twilight} ref={twilight} />}
-        <canvas ref={canvas} />
+        <canvas ref={canvas} data-team-hue={teamId} />
       </div>
       {place === "home" && (
         <div className={styles.controls} role="group" aria-label="Scenery">

@@ -27,11 +27,13 @@ const chevron = [
   [-3, -0.14],
   [-5, 0.15],
 ];
-type Cut = "standard" | "pennant" | "ribbon" | "cape" | "windsock" | "swag";
+type Cut = "standard" | "pennant" | "ribbon" | "cape" | "windsock" | "swag" | "banner";
 
 // Width along the cut, before the cloth catches the wind.
 function profile(cut: Cut, u: number) {
   switch (cut) {
+    case "banner":
+      return 1 - 0.13 * sin(Math.PI * u);
     case "standard":
       return 0.48 + 0.47 * min(1, 7 * u);
     case "pennant":
@@ -74,11 +76,14 @@ export function cloth(
   // fold out at the tips. The longer scarves are heavier and slower.
   const long = cut === "ribbon" || cut === "swag";
   const cape = cut === "cape";
-  const speed = long ? 0.79 : cut === "pennant" ? 1.3 : 1;
+  const banner = cut === "banner";
+  const speed = banner
+    ? 0.72 + 0.42 * (1 - length / 160)
+    : long ? 0.79 : cut === "pennant" ? 1.3 : 1;
   const phase = t * speed + 0.73 * sin(t * 0.113) + 1.49 * sin(t * 0.051);
   const gust =
     (0.47 + 0.17 * wind + 0.1 * sin(0.83 * phase)) *
-    (long ? 0.62 : cut === "pennant" || cape ? 0.57 : 1);
+    (long ? 0.62 : cut === "pennant" || cape ? 0.57 : banner ? 0.74 : 1);
   const response = cape ? 0.7 : cut === "pennant" ? 0.92 : 1.4;
   const roll = 2.63 * phase + 1.24 * sin(0.71 * phase) + 0.62 * sin(0.31 * t);
   const ripple = 4.87 * phase + 1.74 * sin(0.67 * phase);
@@ -126,17 +131,46 @@ export function cloth(
   }
   pen.save();
   pen.beginPath();
-  const torn = cut !== "windsock" && cut !== "swag";
-  for (let i = 0; i <= (torn ? 94 : 100); i++)
+  const torn = cut !== "windsock" && cut !== "swag" && !banner;
+  const end = torn ? 94 : 100;
+  for (let i = 0; i <= end; i++)
     point(i, -1 + (long ? 0.07 : 0.03) * sin(i * 2));
-  if (torn) for (const [i, v] of tattered) point(i, v);
+  if (banner) point(73, 0);
+  else if (torn) for (const [i, v] of tattered) point(i, v);
   for (let i = torn ? 93 : 100; i >= 0; i--)
     point(i, 1 - (long ? 0.09 : 0.04) * sin(i));
   pen.closePath();
   pen.fillStyle = base;
   pen.fill();
   pen.clip();
-  if (cut === "standard") {
+  if (banner) {
+    // The four points echo the inlay on the floor. Stitch the ornament
+    // and edge binding into the weave so both catch the light of each fold.
+    pen.fillStyle = "#ffe2a1";
+    pen.beginPath();
+    for (const side of [-1, 1]) {
+      point(36, 0.76 * side);
+      point(36 + 5 * side, 0.22 * side);
+      point(36 + 24 * side, 0);
+      point(36 + 5 * side, -0.22 * side);
+    }
+    if (length >= 80) {
+      pen.moveTo(x[36], y[36] - 0.29 * w[36]);
+      point(41, 0);
+      point(36, 0.29);
+      point(31, 0);
+    }
+    pen.fill("evenodd");
+    for (const side of [-1, 1]) {
+      pen.beginPath();
+      point(0, side * 0.92);
+      for (let i = 1; i <= 99; i += 2) point(i, side * 0.92);
+      point(69, 0);
+      pen.strokeStyle = "#ffc46b";
+      pen.lineWidth = width * 0.085;
+      pen.stroke();
+    }
+  } else if (cut === "standard") {
     pen.fillStyle = "#ffcd79";
     for (const at of [34, 50, 66]) {
       pen.beginPath();

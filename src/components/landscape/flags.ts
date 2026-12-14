@@ -68,69 +68,100 @@ function capes(pen: Brush, t: number) {
 }
 
 // Strands lift off the folds of the heavy stone guardians' painted sashes.
-// The gathering has two much shorter pairs, lit from below by the braziers.
 const sashes = [
   [678, 331, -532, 16, -0.78, "#38686e"],
   [1100, 371, 630, 18, -0.73, "#be3a26"],
 ] as const;
-const posts = [
-  [126, 341, 431, 18, 0.78, "#385674"],
-  [206, 437, 326, 17, 0.81, "#932a42"],
-  [972, 198, 150, 9, 0.85, "#4c96ac"],
-  [1615, 149, 181, 10, 1, "#b2373d"],
-  [838, 261, 56, 6, -0.34, "#ba3444"],
+
+// Tower caps in the west gate and the smaller parapets behind the stands.
+// Each flag is attached at two points to a gilded mast. The taller flag's
+// heavier fabric takes longer to unfold as the gust crosses the arena.
+const towers = [
+  [953, 184, 144, 32],
+  [859, 217, 59, 14],
+  [1116, 223, 72, 15],
+  [1245, 207, 44, 10],
+  [1608, 206, 52, 12],
+] as const;
+const swags = [
+  [1040, 287, 1118, 282],
+  [1118, 282, 1225, 280],
+  [1225, 280, 1338, 279],
+  [1512, 282, 1600, 286],
 ] as const;
 
-const swags = [
-  [1064, 222, 1148, 214, 6, "#b33440"],
-  [1169, 218, 1251, 220, 6, "#47899d"],
-  [1428, 199, 1502, 193, 6, "#b5394b"],
-  [1059, 377, 1211, 394, 7, "#3888a1"],
-  [1439, 358, 1529, 335, 7, "#ad3445"],
-  [1531, 338, 1652, 285, 6, "#327388"],
-] as const;
+function arenaFlags(pen: Brush, t: number, hue: number) {
+  const silk = "hsl(" + hue + " 66% 38%)";
+  for (const [x, y, length, width] of towers) {
+    const height = width * 2.35;
+    const rod = width * 0.14;
+    pen.save();
+    pen.translate(x, y - height);
+    // A warm layer of haze remains between us and the far battlements.
+    if (length < 80) pen.globalAlpha = 0.86;
+    cloth(pen, t - x * 0.003, breeze(t, x), {
+      length, width, base: silk, cut: "banner", slope: 0.22,
+    });
+    pen.fillStyle = "#392535";
+    pen.fillRect(-rod * 0.5, -width * 1.23, rod, height + width * 1.23);
+    pen.fillStyle = "#f5aa57";
+    pen.fillRect(rod * 0.12, -width * 1.23, rod * 0.38, height + width * 1.23);
+    for (const tie of [-0.91, 0.91])
+      pen.fillRect(-rod, width * tie, rod * 2, rod * 0.68);
+    pen.translate(0, -width * 1.25);
+    pen.beginPath();
+    pen.moveTo(0, -rod * 2.2);
+    pen.lineTo(rod, 0);
+    pen.lineTo(0, rod);
+    pen.lineTo(-rod, 0);
+    pen.closePath();
+    pen.fillStyle = "#ffcc73";
+    pen.fill();
+    pen.strokeStyle = "#723333";
+    pen.lineWidth = rod * 0.27;
+    pen.stroke();
+    pen.restore();
+  }
+  for (const [x, y, end, endY] of swags) {
+    pen.save();
+    pen.translate(x, y);
+    pen.globalAlpha = 0.82;
+    cloth(pen, t - x * 0.003, breeze(t, x), {
+      length: end - x,
+      slope: (endY - y) / (end - x),
+      width: 6,
+      base: silk,
+      cut: "swag",
+    });
+    pen.restore();
+  }
+}
 
 export function flags(
   pen: Brush,
   place: LandscapeName,
   t: number,
   night: number,
+  teamHue = 355,
 ) {
   if (place === "relay") return windsock(pen, t);
   if (place === "ridge") return capes(pen, t);
-  if (place !== "match" && place !== "arena") return;
-  if (place === "arena") {
-    for (const [x, y, end, endY, width, base] of swags) {
-      pen.save();
-      pen.translate(x, y);
-      cloth(pen, t + x * 0.009, breeze(t, x), {
-        length: end - x,
-        slope: (endY - y) / (end - x),
-        width,
-        base,
-        cut: "swag",
-        night,
-      });
-      pen.restore();
-    }
-  }
-  const ribbons = place === "match" ? sashes : posts;
-  for (const [x, y, reach, width, slope, base] of ribbons) {
+  if (place === "arena") return arenaFlags(pen, t, teamHue);
+  if (place !== "match") return;
+  for (const [x, y, reach, width, slope, base] of sashes) {
     pen.save();
     pen.translate(x, y);
     pen.scale(Math.sign(reach), 1);
     const wind = breeze(t, x);
     const phase = t + x * 0.009;
-    if (place === "match") {
-      cloth(pen, phase - 0.56, wind, {
-        length: Math.abs(reach) * 0.91,
-        width: width * 0.4,
-        base: reach < 0 ? "#5a9798" : "#d95b38",
-        cut: "ribbon",
-        slope: slope + 0.29,
-        night,
-      });
-    }
+    cloth(pen, phase - 0.56, wind, {
+      length: Math.abs(reach) * 0.91,
+      width: width * 0.4,
+      base: reach < 0 ? "#5a9798" : "#d95b38",
+      cut: "ribbon",
+      slope: slope + 0.29,
+      night,
+    });
     cloth(pen, phase, wind, {
       length: Math.abs(reach),
       width,

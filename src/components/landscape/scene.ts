@@ -14,7 +14,7 @@ import { mill, bells, relay } from "./wind";
 import { kites } from "./kites";
 import { narrows } from "./narrows";
 import { observatory } from "./observatory";
-import { tournament } from "./bonfire";
+import { tournament } from "./arena";
 import { caravan } from "./caravan";
 import { standards } from "./standards";
 import { birds, halo, sky } from "./sky";
@@ -369,12 +369,12 @@ export const paintings = {
     "39.5% 15%",
   ),
   arena: painting(
-    "The Gathering",
+    "Sunwing Arena",
     "Team profiles",
-    "fire-ring",
+    "sunwing",
     tournament,
-    "69% 48%",
-    "76% 48%",
+    "69% 0%",
+    "90% 0%",
   ),
   orchard: painting(
     "Amber Narrows",
@@ -504,6 +504,7 @@ export function paintScene(
   place: LandscapeName,
   t: number,
   night: number,
+  teamHue?: number,
 ) {
   pen.save();
   if (place === "harbor") skyBehindRigging(pen);
@@ -519,11 +520,11 @@ export function paintScene(
   paintings[place].paint(pen, t, night);
   pen.restore();
   pen.save();
-  travellers(pen, place, t, night);
+  travellers(pen, place, t, night, teamHue);
   pen.restore();
   pen.save();
   if (place === "harbor") harborForeground(pen, t);
-  flags(pen, place, t, night);
+  flags(pen, place, t, night, teamHue);
   pen.restore();
   pen.save();
   foliage(pen, place, t, night);
