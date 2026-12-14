@@ -44,29 +44,6 @@ function windsock(pen: Brush, t: number) {
   pen.restore();
 }
 
-function capes(pen: Brush, t: number) {
-  // Each mount sits on a painted shoulder, beneath the head silhouette.
-  const walkers = [
-    [1294, 389],
-    [1342, 384],
-    [1393, 379],
-    [1442, 377],
-    [1502, 374],
-  ];
-  for (const [i, [x, y]] of walkers.entries()) {
-    pen.save();
-    pen.translate(x, y);
-    cloth(pen, t - 0.43 * i, breeze(t, x), {
-      length: 37 - i,
-      width: 8.8,
-      base: i % 2 ? "#214e8b" : "#d44020",
-      cut: "cape",
-      slope: 0.48,
-    });
-    pen.restore();
-  }
-}
-
 // Strands lift off the folds of the heavy stone guardians' painted sashes.
 const sashes = [
   [678, 331, -532, 16, -0.78, "#38686e"],
@@ -145,7 +122,6 @@ export function flags(
   teamHue = 355,
 ) {
   if (place === "relay") return windsock(pen, t);
-  if (place === "ridge") return capes(pen, t);
   if (place === "arena") return arenaFlags(pen, t, teamHue);
   if (place !== "match") return;
   for (const [x, y, reach, width, slope, base] of sashes) {

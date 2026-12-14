@@ -1,11 +1,10 @@
-import { sunlight, weather } from "./weather";
-import { travellers } from "./travellers";
+import { breeze, sunlight, weather } from "./weather";
 import { tides } from "./tides";
 import { flags } from "./flags";
 import { forge } from "./forge";
 import { isles } from "./isles";
 import { foliage } from "./foliage";
-import { harbor, harborForeground, skyBehindRigging } from "./harbor";
+import { harbor, skyBehindRigging } from "./harbor";
 import { beacon } from "./beacon";
 import { library, moth } from "./library";
 import { summit } from "./summit";
@@ -15,7 +14,6 @@ import { kites } from "./kites";
 import { narrows } from "./narrows";
 import { observatory } from "./observatory";
 import { tournament } from "./arena";
-import { caravan } from "./caravan";
 import { standards } from "./standards";
 import { birds, halo, sky } from "./sky";
 import { current, falls, mist, reflection, ripples } from "./water";
@@ -25,52 +23,28 @@ type Brush = CanvasRenderingContext2D;
 const { sin, cos, PI } = Math;
 const fraction = (n: number) => n - Math.floor(n);
 const seed = (i: number) => fraction(sin(i * 137.54) * 3987.123);
-const aqua = "#6affff";
-const amber = "#ff7a27";
-
-function bridge(pen: Brush, t: number) {
-  // Spells travel from opposite ends of the bridge. Offset cast times
-  // keep the impacts small and irregular, with a short trail and sparks.
-  for (let i = 0; i < 4; i++) {
-    const cycle = t / (4.1 + i * 0.39) + i * 0.637 + 0.31 * sin(t * 0.181 + i);
-    if (seed(Math.floor(cycle) + i * 151) > 0.85) continue;
-    const p = fraction(cycle) * 2.35;
-    if (p > 1.35) continue;
-    const side = i % 2 ? -1 : 1;
-    const color = side < 0 ? aqua : amber;
-    const hit = 1046 + 60 * (seed(17 * i + Math.floor(cycle)) - 0.5);
-    const length = 155 + seed(i + 4) * 37;
-    const height = 19 + seed(i + 9 + Math.floor(cycle)) * 54;
-    for (let j = 0; j <= 18; j++) {
-      const f = p - j / 96;
-      if (f < 0 || f > 1) continue;
-      const x = hit + side * length * (1 - f);
-      const y = 347 + 8 * (1 - f) - 4 * height * f * (1 - f);
-      pen.globalAlpha = (1 - j / 19) ** 2 * 0.88;
-      pen.fillStyle = color;
-      pen.fillRect(x, y, 3, 1.6);
-      if (j === 0) halo(pen, x, y, 9, color);
-    }
-    if (p >= 1) {
-      const age = (p - 1) / 0.35;
-      pen.globalAlpha = 0.85 * (1 - age);
-      halo(pen, hit, 347, 12 + age * 39, color);
-      // A broken echo on the water below the arch.
-      pen.save();
-      pen.translate(1040 + (hit - 1046) * 0.37, 374);
-      pen.scale(1, 0.22);
-      pen.globalAlpha *= 0.48;
-      halo(pen, 0, 0, 16 + 10 * age, color);
-      pen.restore();
-      for (let k = 0; k < 12; k++) {
-        pen.fillStyle = color;
-        pen.fillRect(
-          hit + (seed(k) - 0.5) * age * 77,
-          347 - 75 * seed(k + 20) * age + 39 * age * age,
-          2,
-          3,
-        );
-      }
+// Firelight stays on the two painted braziers. Gusts carry the embers up
+// the valley, with separate flicker and lift on opposite sides of the arch.
+function bridgeFires(pen: Brush, t: number) {
+  for (const x of [890, 1212]) {
+    const flicker = 0.68 + 0.14 * sin(t * 5 + x) + 0.08 * sin(t * 12.3 - x);
+    pen.globalAlpha = flicker;
+    halo(pen, x, 351, 29, "#ff7227");
+    const wind = breeze(t, x);
+    for (let i = 0; i < 9; i++) {
+      const clock = t * (0.35 + 0.32 * seed(x + i)) + seed(i + x * 2);
+      const u = fraction(clock);
+      const id = x + i + 13 * Math.floor(clock);
+      const height = 16 + 31 * seed(id);
+      const dx = (wind + seed(id + 2) - 0.48) * u * 17;
+      pen.globalAlpha = sin(PI * u) * flicker;
+      pen.fillStyle = i % 2 ? "#ffd47e" : "#ff8a42";
+      pen.fillRect(
+        x + dx + 3 * sin(6 * u + id),
+        352 - height * u,
+        1.6 - u,
+        2.3 - u,
+      );
     }
   }
 }
@@ -82,13 +56,9 @@ function valley(pen: Brush, t: number, night: number) {
   mist(pen, t, 772, 290, 298);
   mist(pen, t, 1223, 458, 396);
   pen.globalCompositeOperation = "lighter";
-  for (const x of [889, 1211]) {
-    pen.globalAlpha = 0.5 + 0.14 * sin(t * 5 + x) + 0.08 * sin(t * 12.3);
-    halo(pen, x, 350, 27, amber);
-  }
+  bridgeFires(pen, t);
   current(pen, t, "upstream", night);
   current(pen, t, "valley", night);
-  bridge(pen, t);
 }
 
 function guardians(pen: Brush, t: number) {
@@ -223,7 +193,6 @@ function crossing(pen: Brush, t: number) {
   mist(pen, t, 730, 239, 373);
   mist(pen, t, 1380, 511, 445);
   current(pen, t, "crossing");
-  caravan(pen, t);
   // A breeze out of the flowering canopy carries petals in small waves.
   // The nearer petals catch more of the gust and briefly show their backs.
   const gust = 0.65 * sin(t * 0.37) + 0.35 * sin(t * 0.82);
@@ -339,7 +308,7 @@ export const paintings = {
   home: painting(
     "Stone River",
     "Home",
-    "stone-river",
+    "river-gates",
     valley,
     "59% 12%",
     "63% 12%",
@@ -347,7 +316,7 @@ export const paintings = {
   ridge: painting(
     "Kite Ridge",
     "Players",
-    "ridge",
+    "windward",
     ridge,
     "72% 45%",
     "77% 45%",
@@ -520,10 +489,6 @@ export function paintScene(
   paintings[place].paint(pen, t, night);
   pen.restore();
   pen.save();
-  travellers(pen, place, t, night, teamHue);
-  pen.restore();
-  pen.save();
-  if (place === "harbor") harborForeground(pen, t);
   flags(pen, place, t, night, teamHue);
   pen.restore();
   pen.save();

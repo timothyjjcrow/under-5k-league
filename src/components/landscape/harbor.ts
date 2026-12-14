@@ -356,10 +356,6 @@ export function harbor(pen: Brush, t: number) {
   reflection(pen, t, 1560, 402, 156, 151, "#99facc");
   reflection(pen, t, 762, 397, 412, 114, "#fffbce");
   rigging(pen, t);
-}
-
-// The racing junk crosses in front of the crews on the moored boats.
-export function harborForeground(pen: Brush, t: number) {
   boat(pen, t);
   gulls(pen, t);
 }

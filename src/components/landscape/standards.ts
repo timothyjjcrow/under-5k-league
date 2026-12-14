@@ -27,7 +27,7 @@ const chevron = [
   [-3, -0.14],
   [-5, 0.15],
 ];
-type Cut = "standard" | "pennant" | "ribbon" | "cape" | "windsock" | "swag" | "banner";
+type Cut = "standard" | "pennant" | "ribbon" | "windsock" | "swag" | "banner";
 
 // Width along the cut, before the cloth catches the wind.
 function profile(cut: Cut, u: number) {
@@ -40,8 +40,6 @@ function profile(cut: Cut, u: number) {
       return 1 - 0.74 * u;
     case "ribbon":
       return (0.15 + 0.85 * min(1, 5 * u)) * (1 - 0.63 * u * u);
-    case "cape":
-      return 0.58 + 0.42 * min(1, 4 * u) - 0.48 * u * u;
     case "swag":
       return sin(Math.PI * u);
     case "windsock":
@@ -75,7 +73,6 @@ export function cloth(
   // A gust lifts the loose end. Smaller waves catch up with the main
   // fold out at the tips. The longer scarves are heavier and slower.
   const long = cut === "ribbon" || cut === "swag";
-  const cape = cut === "cape";
   const banner = cut === "banner";
   const speed = banner
     ? 0.72 + 0.42 * (1 - length / 160)
@@ -83,8 +80,8 @@ export function cloth(
   const phase = t * speed + 0.73 * sin(t * 0.113) + 1.49 * sin(t * 0.051);
   const gust =
     (0.47 + 0.17 * wind + 0.1 * sin(0.83 * phase)) *
-    (long ? 0.62 : cut === "pennant" || cape ? 0.57 : banner ? 0.74 : 1);
-  const response = cape ? 0.7 : cut === "pennant" ? 0.92 : 1.4;
+    (long ? 0.62 : cut === "pennant" ? 0.57 : banner ? 0.74 : 1);
+  const response = cut === "pennant" ? 0.92 : 1.4;
   const roll = 2.63 * phase + 1.24 * sin(0.71 * phase) + 0.62 * sin(0.31 * t);
   const ripple = 4.87 * phase + 1.74 * sin(0.67 * phase);
   const lift = 0.14 * wind + 0.095 * sin(0.53 * phase + cos(t * 0.173));
@@ -109,7 +106,7 @@ export function cloth(
       const bend =
         cut === "standard"
           ? slope - 0.45 * u
-          : slope * (1 - u) ** 2 + (cape ? 0.04 : 0);
+          : slope * (1 - u) ** 2;
       const a =
         bend -
         lift * u * response +
@@ -188,7 +185,7 @@ export function cloth(
   }
   // Edge wear and fine broken strokes follow the moving weave.
   pen.lineWidth = min(width * 0.13, 1.7);
-  const rim = long || cape ? "#ffdb9568" : "#ffe69eb0";
+  const rim = long ? "#ffdb9568" : "#ffe69eb0";
   for (let j = 0; j < (length < 80 ? 6 : 42); j++) {
     const start = (j * 23) % 81;
     const v = j === 0 ? -0.94 : sin(j * 4.66);
