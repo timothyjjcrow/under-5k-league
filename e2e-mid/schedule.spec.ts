@@ -187,7 +187,11 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
   ).toBeVisible();
   // Reschedule as a ready check: two times, one a quick pick and one typed
   // on the captain's own clock, plus a note.
-  await page.locator("summary").filter({ hasText: "Propose new times" }).click();
+  const picker = page.locator("#match-reschedule-picker");
+  const propose = picker.locator("summary").filter({ hasText: "Propose new times" });
+  await untilHydrated(page, propose);
+  await propose.click();
+  await expect(picker).toHaveJSProperty("open", true);
   const proposed = await page.evaluate(() => {
     const d = new Date(Date.now() + 2 * 24 * 3600_000);
     const pad = (n: number) => String(n).padStart(2, "0");

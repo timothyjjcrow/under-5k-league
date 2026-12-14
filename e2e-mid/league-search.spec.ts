@@ -165,9 +165,39 @@ test("long pages have a quick return, and search jumps into inhouse", async ({ p
   const search = page.getByRole("dialog", { name: "Search league" });
   await search.getByRole("searchbox").fill("in-house leaderboard");
   await search.getByRole("button", { name: "Pages", exact: true }).click();
+  // The tiny loading placeholder can put the ladder in view for one frame
+  // even though the full queue will push it right off the phone.
   await search.getByRole("link", { name: /Inhouse ladder/ }).click();
+  await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeVisible();
   await expect(page.locator("#inhouse-ladder")).toBeInViewport();
   await expectNoHorizontalOverflow(page, "/inhouse from global search");
+});
+
+test("a late queue keeps the ladder in view unless the reader moved on", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  for (const move of [false, true]) {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/inhouse", async route => {
+      await held;
+      await route.continue();
+    }, { times: 1 });
+    const loading = page.waitForRequest("**/api/inhouse");
+    try {
+      await page.goto(move ? "/inhouse?ladder=month#inhouse-ladder" : "/inhouse#inhouse-ladder");
+      await loading;
+      await expect(page.getByText("Loading inhouse…", { exact: true })).toBeVisible();
+      await expect(page.locator("#inhouse-ladder")).toBeInViewport();
+      if (move) {
+        await page.keyboard.press("Home");
+        await expect(page.locator("main h1")).toBeInViewport();
+      }
+    } finally {
+      release();
+    }
+    await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeVisible();
+    await expect(page.locator(move ? "main h1" : "#inhouse-ladder")).toBeInViewport();
+  }
 });
 
 test("a followed team stays available in this week's matches after a reload", async ({ page }) => {

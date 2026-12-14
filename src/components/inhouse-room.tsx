@@ -817,6 +817,25 @@ export function InhouseRoom({
     };
   }, [state]);
 
+  // The first room response replaces a short loading message above the
+  // boards. Remember a direct section link until that layout change, unless
+  // the reader has already moved on. Row links manage their own focus.
+  const arrivalSection = useRef<string | null>(null);
+  const roomLoaded = state !== null;
+  useEffect(() => {
+    if (roomLoaded) return;
+    const id = window.location.hash.slice(1);
+    if (!["inhouse-ladder", "inhouse-1v1", "recent-inhouse", "play-later", "opendota-setup"].includes(id))
+      return;
+    arrivalSection.current = id;
+    const cancel = () => { arrivalSection.current = null; };
+    const events = ["pointerdown", "touchstart", "wheel", "keydown", "hashchange", "popstate"];
+    for (const event of events) window.addEventListener(event, cancel, { passive: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, cancel);
+    };
+  }, [roomLoaded]);
+
   // On a phone the page's title, links and the stage strip sit above the
   // room, so a member reaching a stage that needs them (accept, vote, pick,
   // get into the Dota lobby) could see the clock but not the thing to press.
@@ -830,6 +849,8 @@ export function InhouseRoom({
     };
     const focus = shouldFocusStage(prevFocusRef.current, snap);
     prevFocusRef.current = snap;
+    const id = arrivalSection.current;
+    arrivalSection.current = null;
     if (focus) {
       stageRef.current?.scrollIntoView({
         block: "start",
@@ -837,6 +858,8 @@ export function InhouseRoom({
           ? "auto"
           : "smooth",
       });
+    } else if (id && window.location.hash === `#${id}`) {
+      document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" });
     }
   }, [state]);
 
