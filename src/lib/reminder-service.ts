@@ -30,6 +30,7 @@ import { raceHook } from "./race-hook";
 import { mentionsOf } from "./discord-mentions";
 import { firstFixtureBySide, kickoffIsRoutine } from "./kickoff-routine";
 import { weekReminderExpiresAt } from "./league-delivery";
+import { recentCaptainMentions } from "./league-announcement-outbox";
 import {
   announcementDedupeKey,
   claimAnnouncementMarker,
@@ -336,13 +337,18 @@ export async function maybeAnnounceUpcomingWeek(season: {
       })
     : [];
   const userById = new Map(waitingUsers.map((u) => [u.id, u]));
+  // A captain may just have chased these same players, or moved the match
+  // and asked them for a new RSVP. Keep the names, skip the second mention.
+  const recent = waitingUsers.some((u) => !!u.discordId)
+    ? await recentCaptainMentions(matches, now).catch(() => new Map<string, Set<string>>())
+    : null;
   const fixtures = draft.map(({ waitingIds: ids, quietIds, ...f }) => ({
     ...f,
     waitingOn: ids.flatMap((id) => {
       const u = userById.get(id);
-      return u
-        ? [{ name: u.name, discordId: quietIds.has(id) ? null : u.discordId }]
-        : [];
+      if (!u) return [];
+      const quiet = quietIds.has(id) || (u.discordId && recent?.get(f.matchId)?.has(u.discordId));
+      return [{ name: u.name, discordId: quiet ? null : u.discordId }];
     }),
   }));
 

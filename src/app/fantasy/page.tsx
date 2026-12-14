@@ -1,3 +1,7 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { SectionNav } from "@/components/section-nav";
+import { ScorePreview } from "./score-preview";
+import { FantasyStandings } from "./fantasy-standings";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import type { Metadata } from "next";
@@ -10,7 +14,7 @@ import {
   resolveSeasonScope,
   seasonScopeMetadata,
 } from "@/lib/season-scope";
-import { NoSeasonYet, SeasonSwitcher } from "@/components/season-scope";
+import { NoSeasonYet, SeasonBrowseLink, SeasonSwitcher } from "@/components/season-scope";
 import { getSessionUser } from "@/lib/auth";
 import {
   fantasyCap,
@@ -29,12 +33,10 @@ import { LeaderBoard, type LeaderBoardRow } from "@/components/leader-board";
 import {
   Avatar,
   Badge,
-  buttonClasses,
   Card,
   CardBody,
   CardHeader,
   EmptyState,
-  PageTitle,
   PlayerLink,
   SectionTitle,
   textLink,
@@ -68,6 +70,7 @@ function ScoringGuide() {
         headingLevel={2}
       />
       <CardBody className="space-y-3">
+        <ScorePreview />
         <div className="rounded-lg border border-line bg-surface-2/40 px-4 py-2.5 text-sm">
           <span className="font-semibold">Every game</span>
           <span className="ml-2 text-muted">+{FANTASY.KILL} / kill · +{FANTASY.ASSIST} / assist · {FANTASY.DEATH} / death · +{FANTASY.WIN} / win</span>
@@ -169,12 +172,15 @@ export default async function FantasyPage({
   if (members.length === 0) {
     return (
       <div className="space-y-6">
-        <PageTitle
+        <LandscapeHeader
+          scene="isles"
+          compact
           title="Fantasy"
           subtitle={`${season.name}${readOnly ? " · archived" : ""}`}
         />
         {switcher}
         <EmptyState
+          action={<SeasonBrowseLink seasonId={season.id} />}
           title={
             isFinal
               ? "No fantasy league on record"
@@ -195,9 +201,10 @@ export default async function FantasyPage({
   if (!readOnly && !phaseOpen && season.status !== "COMPLETE") {
     return (
       <div className="space-y-6">
-        <PageTitle title="Fantasy" subtitle={season.name} />
+        <LandscapeHeader scene="isles" compact title="Fantasy" subtitle={season.name} />
         {switcher}
         <EmptyState
+          action={<SeasonBrowseLink seasonId={season.id} />}
           title="Fantasy opens after the draft"
           description="When the auction is complete, build your five before the first league game is imported."
         />
@@ -328,12 +335,15 @@ export default async function FantasyPage({
         : null;
       return {
         id: userId,
-        name: m?.user.name ?? playerName.get(userId) ?? "?",
+        name: playerName.get(userId) ?? "Former player",
+        hasProfile: playerName.has(userId),
         avatar: m?.user.avatar ?? null,
         rankTier: m?.user.rankTier ?? null,
         value: points,
-        valueLabel: `${points} pts`,
-        hint: `${total?.games ?? 0} games · ${total ? (points / total.games).toFixed(1) : "0"} pts/game${impact && impact[1] > 0 ? ` · ${BONUS_NAME[impact[0] as FantasyImpact]} bonus most often` : ""}${rosters.length > 0 ? ` · picked by ${pct}%` : ""}`,
+        games: total?.games ?? 0,
+        bonus: impact && impact[1] > 0 ? BONUS_NAME[impact[0] as FantasyImpact] : null,
+        pickedPercentage: rosters.length > 0 ? pct : null,
+        myPick: myPicks.includes(userId),
         team: m?.team.name ?? null,
         isViewer: viewer?.id === userId,
       };
@@ -360,8 +370,10 @@ export default async function FantasyPage({
   });
 
   return (
-    <div className="space-y-6">
-      <PageTitle
+    <div className="space-y-4">
+      <LandscapeHeader
+        scene="isles"
+        compact
         title="Fantasy"
         subtitle={`${season.name}${readOnly ? " · archived" : ""}${status ? `. ${status}` : ""}`}
         action={
@@ -375,73 +387,32 @@ export default async function FantasyPage({
         }
       />
 
-      <nav aria-label="Fantasy sections" className="flex flex-wrap gap-2 text-xs font-medium">
-        {!locked || myRoster ? <a href="#lineup" className={buttonClasses("secondary", "sm")}>{locked ? "Your five" : "Build your five"}</a> : null}
-        {locked && standings.length > 0 ? <a href="#standings" className={buttonClasses("secondary", "sm")}>Standings</a> : null}
-        {locked && topScorers.length > 0 ? <a href="#scorers" className={buttonClasses("secondary", "sm")}>Player scores</a> : null}
-        <a href="#scoring" className={buttonClasses("secondary", "sm")}>How scoring works</a>
-      </nav>
+      <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
+        <SectionNav label="Fantasy sections" openNested="marked" items={[
+          ...(!locked || myRoster ? [{ id: "lineup", label: locked ? "Your five" : "Build your five" }] : []),
+          ...(locked && standings.length ? [{ id: "standings", label: "Standings" }] : []),
+          ...(locked && topScorers.length ? [{ id: "scorers", label: "Player scores" }] : []),
+          { id: "scoring", label: "Scoring" },
+        ]} />
+      </div>
 
       {switcher}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card><CardBody className="py-3"><div className="text-xs uppercase tracking-wide text-muted">Entries</div><div className="mt-1 font-display text-2xl font-semibold tabular-nums">{rosters.length}</div><p className="mt-1 text-xs text-muted">{locked ? "Locked fantasy fives" : "Saved fantasy fives"}</p></CardBody></Card>
-        <Card><CardBody className="py-3"><div className="text-xs uppercase tracking-wide text-muted">Games scored</div><div className="mt-1 font-display text-2xl font-semibold tabular-nums">{scoredGameCount}</div><p className="mt-1 text-xs text-muted">Complete imported games</p></CardBody></Card>
-        {windowTiles.map((tile) => (
-          <Card key={tile.label}><CardBody className="py-3"><div className="text-xs uppercase tracking-wide text-muted">{tile.label}</div><div className="mt-1 truncate font-display text-2xl font-semibold tabular-nums">{tile.value}</div><p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">{tile.hint}</p></CardBody></Card>
-        ))}
-      </div>
-
-      {locked && standings.length > 0 ? (
-        <Card id="standings" className="scroll-mt-24 overflow-hidden">
-          <CardHeader
-            title="Fantasy standings"
-            subtitle={`${standings.length} manager${standings.length === 1 ? "" : "s"} · open any row to see how each pick contributed`}
-            headingLevel={2}
-          />
-          <CardBody className="p-0">
-            <ol className="divide-y divide-line-soft">
-            {standings.map((s) => (
-              <li
-                key={s.managerId}
-                className={cn(
-                  "px-4 py-2.5 text-sm",
-                  s.rank === 1 && "bg-accent/[0.04]",
-                  viewer?.id === s.managerId && "bg-info/[0.07]",
-                )}
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full border text-xs font-bold tabular-nums", s.rank === 1 ? "border-accent/50 bg-accent/15 text-accent" : "border-line bg-surface-2 text-muted")}>{s.rank}</span>
-                  <Avatar name={managerName.get(s.managerId) ?? "?"} src={managerAvatar.get(s.managerId) ?? null} size={32} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <PlayerLink userId={s.managerId} className="min-w-6 truncate font-semibold">{managerName.get(s.managerId) ?? "?"}</PlayerLink>
-                      {viewer?.id === s.managerId ? <Badge tone="info">You</Badge> : null}
-                    </div>
-                    <span className="text-xs text-muted">{s.breakdown.length} player{s.breakdown.length === 1 ? "" : "s"} scoring</span>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <div className={cn("font-display text-2xl font-semibold leading-none tabular-nums", s.rank === 1 && "text-accent")}>{s.points}</div>
-                    <div className="mt-1 text-[10px] uppercase tracking-wide text-muted">points</div>
-                  </div>
-                </div>
-                <details className="mt-2 pl-11 text-xs">
-                  <summary className="w-fit cursor-pointer py-1 font-medium text-info underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60">View fantasy five</summary>
-                  <div className="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
-                    {s.breakdown.map((b) => (
-                      <div key={b.userId} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border border-line bg-surface-2/45 px-2.5 py-2">
-                        <PlayerLink userId={b.userId} className="min-w-6 truncate">{playerName.get(b.userId) ?? "?"}</PlayerLink>
-                        <span className="shrink-0 font-mono tabular-nums">{b.points}</span>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              </li>
-            ))}
-            </ol>
-          </CardBody>
-        </Card>
-      ) : null}
+      <Card className="overflow-hidden">
+        <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
+          {[
+            { label: "Entries", value: rosters.length, hint: locked ? "Locked fives" : "Saved fives" },
+            { label: "Games scored", value: scoredGameCount, hint: <a href="#scoring" className={textLink()}>How scoring works ↓</a> },
+            ...windowTiles,
+          ].map((tile, i) => (
+            <div key={tile.label} className={cn("min-w-0 bg-surface px-3 py-2.5 sm:px-4", i >= 2 && "bg-linear-to-br from-accent/[0.08] to-transparent")}>
+              <dt className="text-xs font-medium text-muted">{tile.label}</dt>
+              <dd className={cn("font-display text-2xl font-semibold tabular-nums", i >= 2 && "text-accent")}>{tile.value}</dd>
+              <dd className="text-xs text-muted [overflow-wrap:anywhere]">{tile.hint}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
 
       {locked && rosters.length === 0 ? (
         <EmptyState
@@ -465,22 +436,7 @@ export default async function FantasyPage({
         </Card>
       ) : null}
 
-      {locked && topScorers.length > 0 ? (
-        <LeaderBoard
-          id="scorers"
-          title="Player scores"
-          subtitle={`Ranked by total impact points. Each row shows games played, points per game and the bonus they earn most often${rosters.length > 0 ? ", plus how often managers picked them" : ""}.`}
-          rows={topScorers}
-          headingLevel={2}
-        />
-      ) : locked && gameCount > 0 ? (
-        <EmptyState title="No linked player scores yet" description="Imported games are present, but fantasy needs complete 5v5 box scores with league players linked before points appear." />
-      ) : null}
-
-      {/* After the lock the section exists only for a manager's own five.
-          Everyone else reads the standings and player scores above; a
-          "you missed it, try next season" card here used to be all a
-          latecomer saw. */}
+      {/* Show a manager their own five before the two long rankings. */}
       {!locked || myRoster ? (
         <section id="lineup" className="scroll-mt-24 space-y-4">
           <SectionTitle
@@ -514,7 +470,7 @@ export default async function FantasyPage({
           ) : locked ? (
             myRoster ? (
               <Card>
-                <CardBody className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                <CardBody className="grid gap-2 p-2 sm:grid-cols-2 lg:grid-cols-5">
                   {myRoster.picks.map((p) => (
                     <div
                       key={p.id}
@@ -527,7 +483,7 @@ export default async function FantasyPage({
                       />
                       <span className="min-w-0 flex-1">
                         <PlayerLink userId={p.userId} className="block truncate font-medium">{p.player.name}</PlayerLink>
-                        <span className="block text-xs text-muted">{playerTotals.get(p.userId)?.games ?? 0} games</span>
+                        <span className="block text-xs text-muted">{playerTotals.get(p.userId)?.games ?? 0} {playerTotals.get(p.userId)?.games === 1 ? "game" : "games"}</span>
                       </span>
                       <span className="shrink-0 font-mono text-xs font-semibold tabular-nums">{playerPoints.get(p.userId) ?? 0}<span className="block text-[10px] font-normal text-muted">pts</span></span>
                     </div>
@@ -556,6 +512,48 @@ export default async function FantasyPage({
           )}
         </section>
       ) : null}
+      {locked && (
+        <div className={cn("grid items-start gap-4", standings.length > 0 && topScorers.length > 0 && "lg:grid-cols-2")}>
+          {standings.length > 0 && (
+            <Card id="standings" className="min-w-0 scroll-mt-24 overflow-hidden">
+              <CardHeader
+                title="Fantasy standings"
+                subtitle={standings.length > 1 ? "Open a five to compare with another manager." : "Open the lineup to see each player’s contribution."}
+                headingLevel={2}
+                prominent
+              />
+              <FantasyStandings
+                key={season.id}
+                managers={standings.map(row => ({
+                  id: row.managerId,
+                  name: managerName.get(row.managerId) ?? "?",
+                  avatar: managerAvatar.get(row.managerId) ?? null,
+                  isViewer: viewer?.id === row.managerId,
+                  rank: row.rank,
+                  points: row.points,
+                  picks: row.breakdown.map(pick => ({
+                    ...pick,
+                    name: playerName.get(pick.userId) ?? "?",
+                    games: playerTotals.get(pick.userId)?.games ?? 0,
+                  })),
+                }))}
+              />
+            </Card>
+          )}
+          {topScorers.length > 0 ? (
+            <LeaderBoard
+              key={season.id}
+              id="scorers"
+              title="Player scores"
+              rows={topScorers}
+              headingLevel={2}
+            />
+          ) : gameCount > 0 ? (
+            <EmptyState title="No linked player scores yet" description="Imported games are present, but fantasy needs complete 5v5 box scores with league players linked before points appear." />
+          ) : null}
+        </div>
+      )}
+
       <ScoringGuide />
     </div>
   );

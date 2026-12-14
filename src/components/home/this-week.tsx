@@ -33,7 +33,10 @@ import {
   matchRoundLabel,
   playoffTotalRounds,
 } from "@/lib/schedule";
+import type { TeamStanding } from "@/lib/standings";
 import { cn } from "@/lib/utils";
+import { SlateBrowser } from "./slate-browser";
+import { teamHueVar } from "@/lib/team-hues";
 import { fmtWhen } from "./when";
 
 /**
@@ -54,6 +57,7 @@ export async function ThisWeek({
   teams,
   teamName,
   teamLogoUrl,
+  table,
   report,
   showCheckins,
   myPicks,
@@ -65,6 +69,7 @@ export async function ThisWeek({
   teams: SeasonSnapshot["teams"];
   teamName: Map<string, string>;
   teamLogoUrl: Map<string, string | null>;
+  table?: TeamStanding[];
   report: ScenarioReport | null;
   showCheckins: boolean;
   /** The viewer's picks on the slate, from SeasonView's one query; null when
@@ -84,8 +89,7 @@ export async function ThisWeek({
   const playoffRounds = playoffTotalRounds(matches);
   // The last series standing is the grand final: say so, and give it the
   // gold clock, instead of dressing it like any other round.
-  const finalOnly =
-    focus.length === 1 && focus[0].phase === MATCH_PHASE.FINAL;
+  const finalOnly = focus.length === 1 && focus[0].phase === MATCH_PHASE.FINAL;
 
   // The league stream, read only when a playoff or final card could link it.
   const stream = focus.some((m) => matchWatchWindow(m, season.isActive))
@@ -99,7 +103,12 @@ export async function ThisWeek({
     showCheckins
       ? prisma.matchAvailability.findMany({
           where: { matchId: { in: focus.map((m) => m.id) } },
-          select: { matchId: true, userId: true, status: true, scheduleRevision: true },
+          select: {
+            matchId: true,
+            userId: true,
+            status: true,
+            scheduleRevision: true,
+          },
         })
       : Promise.resolve([]),
     showCheckins
@@ -128,7 +137,12 @@ export async function ThisWeek({
     if (roster.length === 0) return null;
     const a = teamAvailability(
       roster,
-      avail.filter((r) => r.matchId === matchId && r.scheduleRevision === focus.find((m) => m.id === matchId)?.scheduleRevision),
+      avail.filter(
+        (r) =>
+          r.matchId === matchId &&
+          r.scheduleRevision ===
+            focus.find((m) => m.id === matchId)?.scheduleRevision,
+      ),
     );
     // Out of the SEASON's side size, not the roster we happen to have — a
     // 4-of-5 team used to render "4/4" in success green.
@@ -162,9 +176,10 @@ export async function ThisWeek({
 
   if (focus.length > 1) {
     return (
-      <Card>
+      <Card id="this-week" className="scroll-mt-20">
         <CardHeader
           headingLevel={2}
+          prominent
           title={title}
           subtitle={
             kickoff ? (
@@ -180,19 +195,33 @@ export async function ThisWeek({
           }
           action={fullSchedule}
         />
-        {/* auto-fit, not sm:grid-cols-2: a league plays an ODD number of
-            matches per week whenever it has a bye, and a fixed two-up left a
-            permanently empty cell next to the last fixture. items-start: a
-            LIVE row has no pick line. */}
-        <CardBody className="p-3 sm:p-4">
-          <ul className="grid items-start gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(19rem,100%),1fr))]">
+        {/* Use a full row for each group of three in a six-series week.
+            Two columns keep a four-series slate balanced on wide screens. */}
+        <CardBody className="@container p-3 sm:p-4">
+          <SlateBrowser
+            seasonId={season.id}
+            teams={teams.map(team => pickSide(team.id)).sort((a, b) => a.name.localeCompare(b.name, "en"))}
+            series={focus.map(m => ({
+              id: m.id,
+              teams: [m.homeTeamId, m.awayTeamId],
+              group: m.phase === MATCH_PHASE.REGULAR
+                ? teams.find(team => team.id === m.homeTeamId)?.groupKey ?? null : null,
+              live: m.status === "LIVE",
+              mine: viewerTeamId === m.homeTeamId || viewerTeamId === m.awayTeamId,
+              atStake: [m.homeTeamId, m.awayTeamId].some(id =>
+                slateStakeLine(report?.teams.get(id), m.id)?.tone === "accent"),
+            }))}
+          >
             {focus.map((m) => {
               const pick = pickFor(m);
-              const watch = stream ? matchWatchWindow(m, season.isActive) : null;
+              const watch = stream
+                ? matchWatchWindow(m, season.isActive)
+                : null;
               const live = m.status === "LIVE";
               const mine =
                 !!viewerTeamId &&
-                (m.homeTeamId === viewerTeamId || m.awayTeamId === viewerTeamId);
+                (m.homeTeamId === viewerTeamId ||
+                  m.awayTeamId === viewerTeamId);
               // The week is in the card's title; a playoff or tiebreaker row
               // names its own round, since a slate can hold two.
               const round =
@@ -200,15 +229,19 @@ export async function ThisWeek({
                   ? null
                   : matchRoundLabel(m, playoffRounds, { bestOf: true });
               const ownTime = !live && !kickoff;
+              const group =
+                m.phase === MATCH_PHASE.REGULAR
+                  ? teams.find((team) => team.id === m.homeTeamId)?.groupKey
+                  : null;
               return (
                 // The row is a wrapper, not the link itself: the pick line
                 // holds a <form>, and interactive content inside an <a> is
                 // invalid HTML (a tap on a pick would also be a tap on the
                 // link).
-                <li
+                <div
                   key={m.id}
                   className={cn(
-                    "relative min-w-0 overflow-hidden rounded-xl border text-sm transition-colors has-[>a:hover]:border-info/60",
+                    "relative flex min-w-0 flex-col overflow-hidden rounded-xl border text-sm transition-colors has-[>a:hover]:border-info/60",
                     live
                       ? "border-danger/45 bg-surface-2/40"
                       : mine
@@ -216,16 +249,32 @@ export async function ThisWeek({
                         : "border-line bg-surface-2/40",
                   )}
                 >
+                  {[m.homeTeamId, m.awayTeamId].map((teamId, side) => (
+                    <span
+                      key={teamId}
+                      aria-hidden
+                      data-team-hue={teamId}
+                      className="pointer-events-none absolute inset-0"
+                      style={{
+                        backgroundImage: `linear-gradient(${side ? 285 : 105}deg, hsl(${teamHueVar(teamId)} 75% 55% / 0.1), transparent 55%)`,
+                      }}
+                    />
+                  ))}
                   <Link
                     href={`/matches/${m.id}`}
-                    className="group/match relative block rounded-xl py-2.5 pl-3 pr-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                    className="group/match relative block flex-1 rounded-xl py-2.5 pl-3 pr-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                   >
-                    {mine || live || round || ownTime ? (
+                    {mine || live || round || ownTime || group ? (
                       <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-muted">
                         <span className="flex flex-wrap items-center gap-x-2">
                           {mine ? (
                             <span className="font-semibold uppercase tracking-wider text-accent">
                               Your match
+                            </span>
+                          ) : null}
+                          {group ? (
+                            <span className="font-medium uppercase tracking-wide text-info">
+                              Group {group} · BO{m.bestOf}
                             </span>
                           ) : null}
                           {round ? (
@@ -254,6 +303,9 @@ export async function ThisWeek({
                     ) : null}
                     {[m.homeTeamId, m.awayTeamId].map((teamId) => {
                       const c = checkins(m.id, teamId);
+                      const record = table?.find(
+                        (row) => row.teamId === teamId,
+                      );
                       const stake = slateStakeLine(
                         report?.teams.get(teamId),
                         m.id,
@@ -267,7 +319,7 @@ export async function ThisWeek({
                             name={teamName.get(teamId) ?? "?"}
                             seed={teamId}
                             logoUrl={teamLogoUrl.get(teamId)}
-                            size={26}
+                            size={32}
                             className="shrink-0 rounded-md"
                           />
                           <span className="min-w-0 flex-1">
@@ -289,13 +341,21 @@ export async function ThisWeek({
                               </span>
                             ) : null}
                           </span>
+                          {!live && !c && record?.played ? (
+                            <span className="shrink-0 text-xs tabular-nums text-muted">
+                              {record.points}{" "}
+                              {record.points === 1 ? "pt" : "pts"}
+                            </span>
+                          ) : null}
                           {c ? <CheckinCount checkins={c} /> : null}
                           {live ? (
                             <span
                               aria-hidden
                               className="w-7 shrink-0 rounded bg-surface-2 text-center font-display text-base leading-6 tabular-nums text-fg"
                             >
-                              {teamId === m.homeTeamId ? m.homeScore : m.awayScore}
+                              {teamId === m.homeTeamId
+                                ? m.homeScore
+                                : m.awayScore}
                             </span>
                           ) : null}
                         </div>
@@ -331,10 +391,10 @@ export async function ThisWeek({
                       className="border-t border-line-soft px-3 py-2"
                     />
                   ) : null}
-                </li>
+                </div>
               );
             })}
-          </ul>
+          </SlateBrowser>
         </CardBody>
       </Card>
     );
@@ -348,9 +408,10 @@ export async function ThisWeek({
   const pick = pickFor(m);
   const watch = stream ? matchWatchWindow(m, season.isActive) : null;
   return (
-    <Card>
+    <Card id="this-week" className="scroll-mt-20">
       <CardHeader
         headingLevel={2}
+        prominent
         title={finalOnly ? "The grand final" : title}
         action={fullSchedule}
       />
@@ -471,7 +532,12 @@ export async function ThisWeek({
                             "sm:flex sm:justify-end sm:pl-0 sm:pr-[3.25rem]",
                         )}
                       >
-                        <PlayoffOutlook scenario={outlook} teamNames={teamName} matchId={m.id} compact />
+                        <PlayoffOutlook
+                          scenario={outlook}
+                          teamNames={teamName}
+                          matchId={m.id}
+                          compact
+                        />
                       </div>
                     ) : null}
                   </div>

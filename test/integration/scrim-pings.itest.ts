@@ -85,6 +85,33 @@ beforeEach(() => {
 });
 
 describe("scrim pings (integration)", () => {
+  it("lists quietly without consuming the next announcement's mention window", async () => {
+    const { captains: [poster, other, third] } = await league();
+    const at = NIGHT().getTime();
+    actAs(poster.user);
+    const quiet = await createScrimAction(empty, fd({
+      scheduledAt: "picked", scheduledAtTs: String(at), announcement: "site",
+    }));
+    expect(quiet?.message).toContain("No Discord announcement");
+    expect(sends()).toHaveLength(0);
+    await createScrimAction(empty, fd({ scheduledAt: "picked", scheduledAtTs: String(at + 24 * HOUR) }));
+    expect(mentioned(sends()[0])).toEqual([other.discordId, third.discordId].sort());
+  });
+
+  it("returns an unqueued ping window and keeps an out-of-date second tab quiet", async () => {
+    const { captains: [poster] } = await league(2);
+    actAs(poster.user);
+    const first = NIGHT().getTime();
+    const post = (day: number) => createScrimAction(empty, fd({
+      scheduledAt: "picked", scheduledAtTs: String(first + day * 24 * HOUR), announcement: "ping",
+    }));
+    vi.mocked(sendDiscordMessage).mockResolvedValueOnce(false);
+    expect((await post(0))?.message).toContain("unavailable");
+    expect((await post(1))?.message).toContain("queued");
+    expect((await post(2))?.message).toContain("no announcement");
+    expect(sends()).toHaveLength(2);
+  });
+
   it("pings every other active captain when a time is posted", async () => {
     const { captains } = await league(4);
     const [poster, other, third, withdrawn] = captains;
@@ -103,11 +130,27 @@ describe("scrim pings (integration)", () => {
     expect(result?.ok).toBe(true);
     expect(sends()).toHaveLength(1);
     const [content] = sends()[0];
+    expect(sends()[0][2]).toEqual({
+      dedupeKey: expect.stringMatching(/^scrim-posted:/), expiresAt: night,
+    });
     expect(content).toContain(`**${poster.team.name}** posted a scrim time`);
     expect(content).toContain(`<t:${Math.floor(night.getTime() / 1000)}:F>`);
     expect(mentioned(sends()[0])).toEqual(
       [other.discordId, third.discordId].sort(),
     );
+  });
+
+  it("can announce without mentions even on the first listing", async () => {
+    const { captains: [poster, other] } = await league(2);
+    const at = NIGHT().getTime();
+    actAs(poster.user);
+    const quiet = await createScrimAction(empty, fd({
+      scheduledAt: "picked", scheduledAtTs: String(at), announcement: "channel",
+    }));
+    expect(quiet?.message).toContain("without pings");
+    expect(mentioned(sends()[0])).toEqual([]);
+    await createScrimAction(empty, fd({ scheduledAt: "picked", scheduledAtTs: String(at + 24 * HOUR), announcement: "ping" }));
+    expect(mentioned(sends()[1])).toEqual([other.discordId]);
   });
 
   it("mentions the captains once per posting team per hour, and still posts every time", async () => {

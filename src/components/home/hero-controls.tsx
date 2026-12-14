@@ -59,8 +59,10 @@ export function SignInHereButton({
 
 export function NewcomerStandinLine() {
   return (
-    <p className="w-full text-sm text-muted">
-      New here?{" "}
+    <p className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted max-[370px]:gap-x-3 max-[370px]:text-[13px]">
+      <Link href="/how-it-works" className={textLink()}>
+        How it works
+      </Link>
       <SteamSignInLink next="/me">Sign in to join as a standin</SteamSignInLink>
     </p>
   );
@@ -103,7 +105,7 @@ export function CaptainLine({
         </>
       ) : null}
       {" · "}
-      <Link href="/players" className={textLink()}>
+      <Link href="/players" className={textLink("underline underline-offset-4")}>
         Scout the pool <LinkArrow />
       </Link>
     </p>

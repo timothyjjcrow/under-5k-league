@@ -180,6 +180,12 @@ test("with no lobby bot the 1v1 card offers no Join; a 1v1 is called off, and a 
   await expect(card.getByText(`You beat ${WAITER.name}`)).toBeVisible();
   await expect(card.getByText("Your 1v1 was called off.")).toHaveCount(0);
   await expectNoHorizontalOverflow(page, "/inhouse with the 1v1 board at 390px");
+  await rows.nth(1).getByRole("button", { name: `Ladder details for ${JOINER.name}` }).click();
+  await page.getByRole("dialog").getByRole("link", { name: /1v1 results/ }).click();
+  await expect(page.getByText(`Games with ${JOINER.name}`)).toBeVisible();
+  await page.getByRole("link", { name: "Back to ladder" }).click();
+  await expect(rows.nth(1)).toHaveAttribute("id", "inhouse-1v1-row");
+  await expect(rows.nth(1)).toBeInViewport();
 
   assertNoPageErrors();
 });

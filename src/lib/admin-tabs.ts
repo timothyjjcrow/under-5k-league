@@ -111,6 +111,7 @@ export const ADMIN_SECTION_TAB: Readonly<Record<string, AdminTabId>> = {
   "adm-database": "system",
   "adm-history": "system",
   "adm-activity": "system",
+  "adm-reports": "system",
   "adm-security": "system",
 };
 

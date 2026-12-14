@@ -1,5 +1,8 @@
+import { cn } from "@/lib/utils";
+import { FixtureStrip } from "./fixture-strip";
 import { adminHref } from "@/lib/admin-tabs";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
+import { ScheduleHeader } from "./schedule-header";
 import { AddToCalendar } from "@/components/add-to-calendar";
 import { resolveSiteUrl } from "@/lib/site-url";
 import {
@@ -116,14 +119,14 @@ import {
   standingsSections,
   tableMovement,
 } from "@/lib/season-groups";
-import { SectionNav } from "@/components/section-nav";
+import { SectionHashReveal, SectionNav } from "@/components/section-nav";
 import { weekWrapPath } from "@/lib/week-wrap";
 import {
   Card,
   CardBody,
   CardHeader,
   EmptyState,
-  PageTitle,
+  LinkArrow,
   ScheduleCallout,
   SectionTitle,
   TeamCrest,
@@ -211,7 +214,7 @@ export default async function SchedulePage() {
   if (!season) {
     return (
       <div>
-        <PageTitle title="Schedule" />
+        <ScheduleHeader title="Schedule" />
         <EmptyState
           title="No active season"
           description="There is no live league schedule right now. Browse past seasons or join an inhouse game while the next season is prepared."
@@ -433,7 +436,15 @@ export default async function SchedulePage() {
   // its seeds and the projected matchups.
   const shownDeadHeatTeamIds = publicDeadHeatTeamIds(playoffField, matches);
   // One table per group in a group-stage season (null: the one table).
-  const tableGroups = playoffField.groups ? standingsSections(playoffField) : null;
+  const gridSections = standingsSections(playoffField);
+  const tableGroups = playoffField.groups ? gridSections : null;
+  // Match cards use the same group-local positions as the tables. Avoid
+  // suggesting a rank when the whole group is still level before week one.
+  const rankByTeam = new Map(gridSections.flatMap(({ standings: rows }) =>
+    rows.some((row) => row.played)
+      ? rows.map((row, i) => [row.teamId, i + 1] as const)
+      : [],
+  ));
   const groupOfTeam = new Map(teams.map((team) => [team.id, team.groupKey]));
   // Last 5 and the streak chips from one list in play order (Home's rule).
   const { form: teamForm, streaks: teamStreaks } = standingsForm(
@@ -580,10 +591,15 @@ export default async function SchedulePage() {
       unfinished: seriesStalled(m, scheduleNow),
       homeWin: m.winnerTeamId === m.homeTeamId,
       awayWin: m.winnerTeamId === m.awayTeamId,
+      whenDate: m.scheduledAt ? formatLeagueMatchTime(m.scheduledAt, "date") : null,
       whenFull: fmtWhen(m.scheduledAt),
       whenShort: m.scheduledAt ? fmtWhenShort(m.scheduledAt) : null,
       whenTs: m.scheduledAt?.getTime() ?? null,
       isFinalPhase: m.phase === "FINAL",
+      ...(m.phase === "REGULAR" && m.status !== "COMPLETED" ? {
+        homeRank: rankByTeam.get(m.homeTeamId),
+        awayRank: rankByTeam.get(m.awayTeamId),
+      } : {}),
       ...(m.phase === "REGULAR" && playoffField.groups
         ? { groupLabel: `Group ${groupOfTeam.get(m.homeTeamId) ?? ""}` }
         : {}),
@@ -830,6 +846,7 @@ export default async function SchedulePage() {
     .map((t) => ({ id: t.id, name: t.name, logoUrl: t.logoUrl }));
   const regularWeeks = (
     <ScheduleWeeks
+      seasonId={season.id}
       weeks={orderScheduleWeeks(weekViews, progress.focusWeek)}
       // The page opens on the whole league, with the reader's own series
       // first in each week and marked; "My team" in the filter narrows it.
@@ -954,11 +971,14 @@ export default async function SchedulePage() {
             ) : (
               <>
                 {regularWeeks}
-                {hasTimes ? (
-                  <p className="text-xs text-muted">
-                    Kickoffs are shown in your time zone.
-                  </p>
-                ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                  {hasTimes ? (
+                    <p className="text-xs text-muted">Kickoffs are shown in your time zone.</p>
+                  ) : null}
+                  <a href="#fixtures" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+                    ↑ Week filters
+                  </a>
+                </div>
               </>
             )}
           </section>
@@ -971,14 +991,13 @@ export default async function SchedulePage() {
     playoffField.eligibleTeamIds.length > 2 &&
     standings.some((s) => s.played > 0);
   const showHeadToHead = hasFixtures && teams.length > 1;
-  const gridSections = standingsSections(playoffField);
   // The table, the head-to-head grid and the playoff race are three views of
   // one card, so the grid gets the card's whole width instead of a fold in a
   // 30rem rail (where a group of six scrolled sideways inside a rail that
   // scrolled down). The tabs keep the old fold ids, so links and the jump
   // bar still land on (and select) each view.
   const standingsTabs: ViewTab[] = [
-    { key: "table", label: "Table" },
+    { key: "table", label: "Table", anchor: "standings-table" },
     ...(showHeadToHead
       ? [{ key: "grid", label: "Head-to-head", anchor: "head-to-head" }]
       : []),
@@ -1032,7 +1051,7 @@ export default async function SchedulePage() {
                   clinch={clinchFromReport(stakesReport)}
                   playoffScenarios={stakesReport?.forecast?.basis === "final" ? stakesReport.teams : undefined}
                   viewerTeamId={[...myTeamIds][0]}
-                  movement={tableMovement(standingsSections(playoffField), matches)}
+                  movement={tableMovement(gridSections, matches)}
                 />
               </ViewTabPanel>
               {showHeadToHead ? (
@@ -1055,6 +1074,7 @@ export default async function SchedulePage() {
                           </h3>
                         ) : null}
                         <SeasonGrid
+                          remember
                           teamIds={section.standings.map((s) => s.teamId)}
                           {...(section.title ? { groupTitle: section.title } : {})}
                           teamName={teamName}
@@ -1071,6 +1091,7 @@ export default async function SchedulePage() {
               {showPlayoffRace ? (
                 <ViewTabPanel tab="race" className="p-3 sm:p-4">
                   <PlayoffPicture
+                    places={playoffField.bracketSize}
                     standings={playoffField.eligibleStandings}
                     projectedPairings={playoffField.pairings}
                     seedLabelByTeam={playoffField.seedLabelByTeam}
@@ -1083,6 +1104,19 @@ export default async function SchedulePage() {
                   />
                 </ViewTabPanel>
               ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft px-4 text-sm">
+                <a href="#standings" className={textLink("inline-flex min-h-11 items-center")}>
+                  ↑ Standings views
+                </a>
+                {standings.length > 1 && (
+                  <Link href="/teams?compare=auto#compare-teams" className={textLink("inline-flex min-h-11 items-center")}>
+                    Compare teams
+                  </Link>
+                )}
+                <a href="#fixtures" className={textLink("inline-flex min-h-11 items-center")}>
+                  {postseasonPhase ? "Regular season results" : "Browse fixtures"} <LinkArrow />
+                </a>
+              </div>
             </CardBody>
           </Card>
         </ViewTabs>
@@ -1095,10 +1129,9 @@ export default async function SchedulePage() {
   // A jump bar to each section, in page order, for the phone and tablet
   // reader: mid-season the standings sat under every week, about 3,000px
   // down a phone. From xl the regular season shows them first.
-  // The bar leaves the URL's hash to the page (the browser's own anchor
-  // scroll and each fold's opener), and a chip opens only its own section,
-  // never a card's inner disclosures. The head-to-head and playoff-race
-  // chips land on the standings card's tabs, which select themselves.
+  // Direct links need a scroll after streaming, including on layouts without
+  // the jump bar. Leave individual week and round links to their own folds.
+  // Only open the requested section, never its unrelated disclosures.
   const tiebreakerJump = showTiebreakers
     ? { id: "tiebreakers", label: "Tiebreakers" }
     : null;
@@ -1111,15 +1144,34 @@ export default async function SchedulePage() {
           label: postseasonPhase ? "Regular season" : "Fixtures",
         }
       : null,
-    hasFixtures ? { id: "standings", label: "Standings" } : null,
+    // Focus the table tab to switch back from analysis. The card keeps
+    // #standings for external links and seasons without a tab row.
+    hasFixtures
+      ? {
+          id: standingsTabs.length > 1 ? "standings-table" : "standings",
+          label: "Standings",
+        }
+      : null,
     showHeadToHead ? { id: "head-to-head", label: "Head-to-head" } : null,
     showPlayoffRace ? { id: "playoff-analysis", label: "Playoff race" } : null,
     tiebreakersSettled ? tiebreakerJump : null,
   ].filter((item): item is { id: string; label: string } => item !== null);
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className={cn("space-y-5", standingsBand && jumpItems.length >= 3 && "schedule-with-tabs")}>
+      <SectionHashReveal
+        ids={[
+          "standings",
+          "standings-table",
+          "head-to-head",
+          "playoff-analysis",
+          "fixtures",
+          "this-week",
+          "playoff-bracket",
+        ]}
+        openNested="marked"
+      />
+      <ScheduleHeader
         title={
           season.status === "COMPLETE"
             ? "Season results"
@@ -1129,20 +1181,12 @@ export default async function SchedulePage() {
                 ? "Schedule & Standings"
                 : "Schedule"
         }
-        // The week and the series count stand in for the progress ring the
-        // home page carries: this page leads with the fixtures themselves.
-        // The weekly slot is quoted in the league's zone; each fixture's own
-        // kickoff renders in the reader's.
-        subtitle={[
-          season.name,
-          season.status === "REGULAR_SEASON" ? progressSummary(progress) : null,
-          hasTimes && season.status !== "COMPLETE" && matchNight
-            ? `Match night ${matchNight}`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        action={
+        season={season.name}
+        progress={season.status === "REGULAR_SEASON" ? progressSummary(progress) : null}
+        // The weekly slot uses the league's zone. Each fixture shows
+        // its own kickoff in the reader's zone.
+        matchNight={season.status !== "COMPLETE" ? matchNight : null}
+        calendar={
           hasTimes ? (
             <AddToCalendar
               site={resolveSiteUrl()}
@@ -1153,8 +1197,15 @@ export default async function SchedulePage() {
         }
       />
 
+      {standingsBand ? (
+        <FixtureStrip weeks={weekViews} viewerTeamId={[...myTeamIds][0]} nowMs={scheduleNow} />
+      ) : null}
       {jumpItems.length >= 3 ? (
-        <div className={standingsBand ? "xl:hidden" : undefined}>
+        <div className={cn(
+          "max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-[13px] max-sm:[&_ul]:justify-between",
+          jumpItems.length === 4 && "max-[370px]:[&_ul]:grid max-[370px]:[&_ul]:grid-cols-2 max-[370px]:[&_a]:w-full max-[370px]:[&_a]:justify-center",
+          standingsBand && "schedule-section-links xl:hidden",
+        )}>
           <SectionNav
             items={jumpItems}
             label="Schedule sections"
@@ -1235,12 +1286,12 @@ export default async function SchedulePage() {
             <div className="text-muted">
               {`${pendingMsg} Standings & playoff seeding update once they're entered.`}
             </div>
-            <details className="mt-2">
-              <summary className="cursor-pointer font-medium">View overdue matches</summary>
-              <ul className="mt-1 space-y-1">
+            <details className="mt-1">
+              <summary className="min-h-11 cursor-pointer py-3 font-medium">View overdue matches</summary>
+              <ul className="divide-y divide-line-soft">
                 {progress.awaiting.map((m) => (
                   <li key={m.id}>
-                    <Link href={`/matches/${m.id}`} className={textLink("text-sm")}>
+                    <Link href={`/matches/${m.id}`} className={textLink("inline-flex min-h-11 items-center text-sm")}>
                       Week {m.week} · {teamName.get(m.homeTeamId)} vs {teamName.get(m.awayTeamId)}
                     </Link>
                   </li>
@@ -1395,6 +1446,7 @@ const RACE_GROUP: Record<
 // card's panel: it used to be a second card inside it, with twelve equal
 // tiles in table order.
 function PlayoffPicture({
+  places,
   standings,
   projectedPairings,
   seedLabelByTeam,
@@ -1405,6 +1457,7 @@ function PlayoffPicture({
   tiebreakerError,
   viewerTeamId,
 }: {
+  places: number;
   standings: ReturnType<typeof computeStandings>;
   /** The field's first round (`projectPlayoffField().pairings`): A1–B4… in groups. */
   projectedPairings: Pairing[];
@@ -1427,6 +1480,8 @@ function PlayoffPicture({
   const pairings =
     pendingTeamIds.length > 0 || tiebreakerError ? [] : projectedPairings;
   const groups = playoffRaceGroups(order, report, viewerTeamId);
+  const qualified = groups.find((group) => group.key === "in")?.teamIds.length ?? 0;
+  const remaining = places - qualified;
   const scenarios = groups.flatMap((group) =>
     group.teamIds.flatMap((teamId) => report?.teams.get(teamId) ?? []),
   );
@@ -1453,6 +1508,27 @@ function PlayoffPicture({
           data-testid="playoff-race-groups"
           className="space-y-5"
         >
+          {groups.length > 1 ? (
+            <div className="space-y-2">
+              <div aria-hidden className="flex h-2 gap-1 overflow-hidden rounded-full">
+                {groups.map(({ key, teamIds }) => (
+                  <span
+                    key={key}
+                    className={key === "in" ? "bg-success" : key === "open" ? "bg-accent" : "bg-muted/50"}
+                    style={{ flex: teamIds.length }}
+                  />
+                ))}
+              </div>
+              <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium tabular-nums">
+                {groups.map(({ key, teamIds }) => (
+                  <span key={key} className={RACE_GROUP[key].tone}>
+                    {teamIds.length} {key === "in" ? "qualified" : key === "out" ? "eliminated"
+                      : remaining > 0 ? `chasing ${remaining} ${remaining === 1 ? "place" : "places"}` : "still competing"}
+                  </span>
+                ))}
+              </p>
+            </div>
+          ) : null}
           {groups.map((group) => {
             const copy = RACE_GROUP[group.key];
             return (
@@ -1474,7 +1550,7 @@ function PlayoffPicture({
                     {copy.note}
                   </span>
                 </h3>
-                <ul className="mt-2 grid items-start gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(15rem,100%),1fr))]">
+                <ul className="mt-2 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))]">
                   {group.teamIds.map((teamId) => {
                     const scenario = report!.teams.get(teamId)!;
                     const name = teamName.get(teamId) ?? "?";
@@ -1522,7 +1598,7 @@ function PlayoffPicture({
                             </p>
                           </div>
                         ) : (
-                          <div className="mt-1">
+                          <div className="mt-1 [&_dl]:border-t [&_dl]:border-line-soft [&_dl]:pt-2">
                             <PlayoffOutlook
                               scenario={scenario}
                               teamNames={teamName}

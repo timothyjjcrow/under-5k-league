@@ -24,6 +24,7 @@ import {
   captainContact,
 } from "./hero-controls";
 import { HeroStat, type HeroParts, type HomeViewer } from "./hero";
+import { DraftRosters } from "./draft-rosters";
 
 /**
  * The hero during the Draft phase: the door to the draft room, the captain's
@@ -107,7 +108,7 @@ export async function draftHero(
  * draft room is the live view. The rosters were six tall cards of "Empty
  * slot" rows (about 390px each on a phone), with the $0 captain listed last.
  */
-export function DraftPhaseView({ snapshot }: { snapshot: SeasonSnapshot }) {
+export function DraftPhaseView({ snapshot, viewerId }: { snapshot: SeasonSnapshot; viewerId?: string }) {
   const { teams, season, draftStatus } = snapshot;
   // Budgets are real only once the auction starts: Start replaces every
   // team's placeholder with its MMR-weighted budget from the final captain
@@ -118,144 +119,127 @@ export function DraftPhaseView({ snapshot }: { snapshot: SeasonSnapshot }) {
     draftStatus === DRAFT_STATUS.IN_PROGRESS ||
     draftStatus === DRAFT_STATUS.PAUSED;
   return (
-    <div className="space-y-6">
-      {running ? (
-        <Link
-          href="/draft"
-          className="group flex items-center justify-between gap-3 rounded-[var(--radius)] border border-line bg-surface/60 px-4 py-3 text-sm transition-colors hover:border-muted/60"
-        >
-          <span className="flex min-w-0 items-center gap-2.5">
-            {draftStatus === DRAFT_STATUS.IN_PROGRESS ? (
-              <span
-                aria-hidden
-                className="animate-live-pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-danger"
-              />
-            ) : null}
-            <span className="font-medium">
-              {draftStatus === DRAFT_STATUS.PAUSED
-                ? "The draft is paused"
-                : "The draft is live"}
-            </span>
-          </span>
-          <span className="shrink-0 font-medium text-accent group-hover:underline">
-            Watch <LinkArrow />
-          </span>
-        </Link>
-      ) : null}
-      <Card className="overflow-hidden">
-        <CardHeader
-          headingLevel={2}
-          title="Rosters"
-          subtitle={`${teams.length} ${teams.length === 1 ? "team" : "teams"} · ${season.teamSize} players each`}
-        />
-        <CardBody className="p-0">
-          <table className="w-full table-fixed text-sm">
-            <caption className="sr-only">
-              {budgetsSet
-                ? "Each team's players, captain first, with seats filled and budget left"
-                : "Each team's captain and seats filled"}
-            </caption>
-            <colgroup>
-              <col />
-              <col className="w-16" />
-              {budgetsSet ? <col className="w-20 sm:w-24" /> : null}
-            </colgroup>
-            <thead className="text-xs text-muted">
-              <tr className="border-b border-line">
+    <Card className="overflow-hidden">
+      <CardHeader
+        headingLevel={2}
+        prominent
+        title="Rosters"
+        subtitle={`${teams.length} ${teams.length === 1 ? "team" : "teams"} · ${season.teamSize} seats each${running ? " · At page load" : ""}`}
+        action={running ? (
+          <Link href="/draft" className={buttonClasses("secondary", "sm")}>
+            {draftStatus === DRAFT_STATUS.PAUSED ? "Draft paused" : "Watch live"} <LinkArrow />
+          </Link>
+        ) : null}
+      />
+      <CardBody className="p-0">
+        {/* One row group per team, with the roster explicitly labelled by the team name. */}
+        <DraftRosters teams={teams.map((t) => ({
+          id: t.id,
+          mine: t.members.some((m) => m.userId === viewerId),
+          names: [t.name, ...t.members.map((m) => m.user.name)],
+          row: (
+            <>
+              <tr className="align-top">
                 <th
-                  scope="col"
-                  id="draft-roster-col-team"
-                  className="px-4 py-2 text-left font-medium"
+                  scope="row"
+                  id={`draft-roster-${t.id}`}
+                  className="min-w-0 px-4 pt-3 text-left font-normal"
                 >
-                  Team
+                  <Link
+                    href={`/teams/${t.id}`}
+                    className="flex min-w-0 items-center gap-2 font-semibold hover:text-info"
+                  >
+                    <TeamCrest
+                      name={t.name}
+                      seed={t.id}
+                      logoUrl={t.logoUrl}
+                      size={22}
+                      className="shrink-0 rounded"
+                    />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {t.name}
+                    </span>
+                  </Link>
                 </th>
-                <th scope="col" className="px-2 py-2 text-right font-medium">
-                  Seats
-                </th>
+                <td rowSpan={2} className="px-2 py-3 text-right tabular-nums">
+                  <span className={t.members.length >= season.teamSize ? "text-success" : undefined}>
+                    {t.members.length}/{season.teamSize}
+                  </span>
+                  <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-line">
+                    <span className="block h-full bg-success" style={{ width: `${100 * t.members.length / Math.max(1, season.teamSize)}%` }} />
+                  </span>
+                </td>
                 {budgetsSet ? (
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
-                    Budget left
-                  </th>
+                  <td
+                    rowSpan={2}
+                    className="px-4 py-3 text-right font-medium tabular-nums text-accent"
+                  >
+                    ${t.budget}
+                  </td>
                 ) : null}
               </tr>
-            </thead>
-            {/* One row group per team. The row header is the team alone: the
-                roster sits in its own cell below it (Seats and Budget span
-                both rows), so a screen reader names each cell by the team,
-                not by the whole roster. The roster cell points back at the
-                team and the Team column with `headers`. */}
-            {teams.map((t, i) => (
-              <tbody
-                key={t.id}
-                className={i > 0 ? "border-t border-line-soft" : undefined}
+              <tr className="align-top">
+                {/* leading-7: two wrapped lines of tap-safe links must not
+                    overlap each other. */}
+                <td
+                  headers={`draft-roster-col-team draft-roster-${t.id}`}
+                  className="min-w-0 px-4 pt-1 pb-3 leading-7 text-muted [overflow-wrap:anywhere]"
+                >
+                  {rosterOrder(t.members).map((m, j) => (
+                    <Fragment key={m.id}>
+                      {j > 0 ? ", " : null}
+                      <PlayerLink userId={m.userId} className={m.userId === viewerId ? "text-accent" : "text-fg"}>
+                        {m.user.name}{m.userId === viewerId ? " (you)" : null}
+                      </PlayerLink>
+                      {m.isCaptain ? (
+                        <span
+                          title="Captain"
+                          className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded border border-accent/40 bg-accent/15 px-1 align-middle text-[11px] font-semibold text-accent"
+                        >
+                          <span aria-hidden>C</span>
+                          <span className="sr-only">captain</span>
+                        </span>
+                      ) : budgetsSet ? (
+                        <span className="text-xs"> ${m.price}</span>
+                      ) : null}
+                    </Fragment>
+                  ))}
+                </td>
+              </tr>
+            </>
+          ),
+        }))}>
+          <caption className="sr-only">
+            {budgetsSet
+              ? "Each team's players, captain first, with seats filled and budget left"
+              : "Each team's captain and seats filled"}
+          </caption>
+          <colgroup>
+            <col />
+            <col className="w-16" />
+            {budgetsSet ? <col className="w-20 sm:w-24" /> : null}
+          </colgroup>
+          <thead className="text-xs text-muted">
+            <tr className="border-b border-line">
+              <th
+                scope="col"
+                id="draft-roster-col-team"
+                className="px-4 py-2 text-left font-medium"
               >
-                <tr className="align-top">
-                  <th
-                    scope="row"
-                    id={`draft-roster-${t.id}`}
-                    className="min-w-0 px-4 pt-3 text-left font-normal"
-                  >
-                    <Link
-                      href={`/teams/${t.id}`}
-                      className="flex min-w-0 items-center gap-2 font-semibold hover:text-info"
-                    >
-                      <TeamCrest
-                        name={t.name}
-                        seed={t.id}
-                        logoUrl={t.logoUrl}
-                        size={22}
-                        className="shrink-0 rounded"
-                      />
-                      <span className="min-w-0 [overflow-wrap:anywhere]">
-                        {t.name}
-                      </span>
-                    </Link>
-                  </th>
-                  <td rowSpan={2} className="px-2 py-3 text-right tabular-nums">
-                    {t.members.length}/{season.teamSize}
-                  </td>
-                  {budgetsSet ? (
-                    <td
-                      rowSpan={2}
-                      className="px-4 py-3 text-right tabular-nums"
-                    >
-                      ${t.budget}
-                    </td>
-                  ) : null}
-                </tr>
-                <tr className="align-top">
-                  {/* leading-7: two wrapped lines of tap-safe links must not
-                      overlap each other. */}
-                  <td
-                    headers={`draft-roster-col-team draft-roster-${t.id}`}
-                    className="min-w-0 px-4 pt-1 pb-3 leading-7 text-muted [overflow-wrap:anywhere]"
-                  >
-                    {rosterOrder(t.members).map((m, j) => (
-                      <Fragment key={m.id}>
-                        {j > 0 ? ", " : null}
-                        <PlayerLink userId={m.userId} className="text-fg">
-                          {m.user.name}
-                        </PlayerLink>
-                        {m.isCaptain ? (
-                          <span
-                            title="Captain"
-                            className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded border border-accent/40 bg-accent/15 px-1 align-middle text-[11px] font-semibold text-accent"
-                          >
-                            <span aria-hidden>C</span>
-                            <span className="sr-only">captain</span>
-                          </span>
-                        ) : budgetsSet ? (
-                          <span className="text-xs"> ${m.price}</span>
-                        ) : null}
-                      </Fragment>
-                    ))}
-                  </td>
-                </tr>
-              </tbody>
-            ))}
-          </table>
-        </CardBody>
-      </Card>
-    </div>
+                Team
+              </th>
+              <th scope="col" className="px-2 py-2 text-right font-medium">
+                Seats
+              </th>
+              {budgetsSet ? (
+                <th scope="col" className="px-4 py-2 text-right font-medium">
+                  Budget left
+                </th>
+              ) : null}
+            </tr>
+          </thead>
+        </DraftRosters>
+      </CardBody>
+    </Card>
   );
 }

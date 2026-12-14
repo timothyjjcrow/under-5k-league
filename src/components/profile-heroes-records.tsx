@@ -134,7 +134,7 @@ export function ProfileHeroesAndRecords({
                 return (
                   <Link
                     key={record.key}
-                    href={`/matches/${record.matchId}`}
+                    href={`/matches/${record.matchId}${record.gameId ? `#game-${record.gameId}` : ""}`}
                     className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm transition-colors hover:border-muted/60"
                     title={`${record.title}: ${recordDisplayValue(record)}`}
                   >

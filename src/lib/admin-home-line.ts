@@ -90,7 +90,9 @@ export function adminHomeLine(i: AdminHomeInput): AdminHomeLine {
   });
   const n = i.attentionCount;
   return {
-    step: step.title,
+    // Home doesn't load the roll call. Let the preflight decide readiness.
+    step: step.jump?.href === "#adm-draft" && (!i.draftStatus || i.draftStatus === "NOT_STARTED")
+      ? "Review draft readiness." : step.title,
     attention:
       n > 0 ? `${n} match${n === 1 ? " needs" : "es need"} attention` : null,
   };

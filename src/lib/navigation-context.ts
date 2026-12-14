@@ -1,7 +1,61 @@
-/** Only public league lists can supply a remembered return destination. */
+import { safeReturnPath } from "./return-path";
+
+// A cached initial route can prepend the original anchor to a later one
+// (e.g. #fixtures#standings). Only collapse simple league section IDs.
+export function sectionHash(hash: string) {
+  return /^#[\w-]+(?:#[\w-]+)+$/.test(hash) ? hash.slice(hash.lastIndexOf("#")) : hash;
+}
+
+// Only restore reading preferences. A general sign-in button should never
+// accept a queue invite, submit a signup or repeat an authentication error.
+const readingKeys: Record<string, string[]> = {
+  "/": ["slate"],
+  "/players": ["q", "pos", "sort", "cap", "status", "team", "mmr", "history", "inhouse", "discord", "active", "scout", "saved"],
+  "/players/compare": ["a", "b"],
+  "/leaders": ["season", "team", "stat"],
+  "/records": ["season"],
+  "/teams": ["q", "group", "view", "following", "sort", "compare", "against", "compareWeek"],
+  "/schedule": ["team", "weeks", "week", "slate", "rounds", "matchup", "fixtures", "standings"],
+  "/inhouse": ["ladder", "rankPlayer", "duelist", "rankSort", "rankPage", "duelSort", "duelPage"],
+  "/inhouse/history": ["player", "page", "q", "mine", "game", "ladder"],
+  "/inhouse/history/duels": ["player", "page", "q", "mine", "ladder"],
+};
+
+export function readingPath({ pathname, search, hash }: Pick<URL,"pathname"|"search"|"hash">) {
+  const allowed = readingKeys[pathname] ??
+    (/^\/players\/[\w-]+$/.test(pathname) ? ["season", "metric", "point"]
+      : /^\/meta\/[\w-]+$/.test(pathname) ? ["season", "player", "result", "build"] : undefined);
+  if (!allowed) return safeReturnPath(pathname) ?? "/";
+  const filters = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(search)) {
+    if (allowed.includes(key) && !filters.has(key)) filters.set(key, value);
+  }
+  const anchor = /^#[\w-]+$/.test(hash) ? hash : "";
+  return safeReturnPath(pathname + (filters.size ? "?" + filters : "") + anchor) ?? pathname;
+}
+
+/** Additional entry points for a match or profile. Only labels from this
+ * list may appear in the contextual link, never text from browser storage. */
+const sources = new Map([
+  ["/leaders", "Rankings"], ["/records", "Records"], ["/inhouse", "Inhouse"],
+  ["/inhouse/history", "5v5 history"], ["/inhouse/history/duels", "1v1 history"],
+  ["/players/compare", "Comparison"], ["/pickem", "Pick’em"], ["/fantasy", "Fantasy"],
+  ["/standins", "Standins"], ["/hall-of-fame", "Hall of Fame"],
+]);
+
+export function sourceLabel(path: string) {
+  if (sources.has(path)) return sources.get(path);
+  if (/^\/players\/[\w-]+$/.test(path)) return "Player profile";
+  if (/^\/teams\/[\w-]+$/.test(path)) return "Team page";
+  if (/^\/matches\/[\w-]+$/.test(path)) return "Match";
+  if (/^\/meta\/[\w-]+$/.test(path)) return "Hero stats";
+  if (/^\/seasons\/[\w-]+\/weeks\/\d+$/.test(path)) return "Week recap";
+}
+
 export function isLeagueList(pathname: string): boolean {
   return (
-    ["/players", "/teams", "/schedule"].includes(pathname) ||
+    !!sourceLabel(pathname) ||
+    ["/", "/players", "/teams", "/schedule"].includes(pathname) ||
     /^\/seasons\/[^/]+$/.test(pathname)
   );
 }
@@ -11,6 +65,13 @@ export function isLeagueDetail(pathname: string): boolean {
     /^\/(players|teams|matches)\/[^/]+$/.test(pathname) &&
     pathname !== "/players/compare"
   );
+}
+
+export function canReturnToList(from: string, to: string): boolean {
+  if (from === to) return false;
+  if (from === "/") return /^\/matches\/[^/]+$/.test(to);
+  if (to === "/players/compare") return from === "/players";
+  return isLeagueList(from) && isLeagueDetail(to);
 }
 
 export type NavigationContext = {
@@ -24,7 +85,7 @@ export type NavigationContext = {
 /** Session storage is optional and untrusted; never turn it into an open URL. */
 export function parseNavigationContext(
   raw: string | null,
-  fallbackHref: string,
+  fallbackHref: string | null,
 ): NavigationContext | null {
   if (!raw) return null;
   try {
@@ -33,11 +94,10 @@ export function parseNavigationContext(
       return null;
     const base = "https://league.invalid";
     const url = new URL(value.href, base);
-    const fallback = new URL(fallbackHref, base);
     if (
       url.origin !== base ||
       !isLeagueList(url.pathname) ||
-      url.pathname !== fallback.pathname
+      (fallbackHref === null ? !sourceLabel(url.pathname) : url.pathname !== new URL(fallbackHref, base).pathname)
     )
       return null;
     if (
@@ -52,8 +112,13 @@ export function parseNavigationContext(
     )
       return null;
     const anchor = new URL(value.anchorHref, base);
-    if (anchor.origin !== base || !isLeagueDetail(anchor.pathname)) return null;
-    return { ...value, href: url.pathname + url.search + url.hash };
+    if (anchor.origin !== base || !canReturnToList(url.pathname, anchor.pathname)) return null;
+    // A home result may sit below the active slate. Let its saved anchor
+    // restore the exact row rather than jumping to a previous section hash.
+    const href = url.pathname === "/" || sourceLabel(url.pathname)
+      ? readingPath({ pathname: url.pathname, search: url.search, hash: "" })
+      : url.pathname + url.search + url.hash;
+    return { ...value, href };
   } catch {
     return null;
   }

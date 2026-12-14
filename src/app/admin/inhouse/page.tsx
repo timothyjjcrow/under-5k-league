@@ -29,7 +29,7 @@ export default async function AdminInhousePage({
   const raw = singleSearchParam((await searchParams).q);
   const search = raw ? raw.slice(0, 100) : null;
   return (
-    <AdminFrame tab="inhouse" counts={ctx.tabCounts}>
+    <AdminFrame tab="inhouse" counts={ctx.tabCounts} sections={ctx.sections}>
       {/* Streamed: its Discord interested count must never hold up the page. */}
       <Suspense fallback={<CardSkeleton rows={2} />}>
         <AdminInhouseNight />

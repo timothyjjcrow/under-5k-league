@@ -316,20 +316,24 @@ describe("match page check-in reminder", () => {
     );
     expect(PAGE).toMatch(/nudgeTeamId && checkinOpen\s*\? teamAvailability\(/);
     expect(PAGE).toMatch(/\.unansweredUserIds\.filter\(\(id\) => id !== viewer!\.id\)/);
-    expect(PAGE).toMatch(/nudgeTeamId && nudgeWaiting > 0 && \(await getWebhookUrl\(\)\)/);
+    expect(PAGE).toContain("previewCheckinNudge(match, nudgeTeamId, nudgeWaiting, previewNow)");
+    const service = sourceFile("src/lib/checkin-nudge-service.ts").text;
+    expect(service).toContain("!waiting.length || !discordMutationsAllowed() || !(await getWebhookUrl())");
     expect(PAGE).toContain("{nudge && s.teamId === nudge.teamId ? (");
     // The control is shared with the Captains page.
     expect(PAGE).toContain(
       "<CheckinNudgeControl matchId={match.id} nudge={nudge} />",
     );
-    expect(NUDGE).toMatch(/action=\{remindUnansweredCheckins\}\s*hidden=\{\{ matchId \}\}/);
+    expect(NUDGE).toContain("expectedAudience: nudge.fingerprint");
   });
 
-  it("is a single press with no confirm, and says when the next one is allowed", () => {
+  it("shows recipients before sending and says when the next reminder is allowed", () => {
     expect(NUDGE).toMatch(
       /action=\{remindUnansweredCheckins\}[\s\S]{0,300}<SubmitButton variant="secondary" size="sm">/,
     );
-    expect(PAGE).toContain("checkinNudgeBlockedSince(");
+    expect(NUDGE).toContain("Review Discord reminder");
+    expect(NUDGE).toContain("Send one reminder");
+    expect(sourceFile("src/lib/checkin-nudge-service.ts").text).toContain("checkinNudgeBlockedSince(");
     expect(NUDGE).toContain("You can send another from");
   });
 });

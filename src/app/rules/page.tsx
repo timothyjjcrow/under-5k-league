@@ -1,3 +1,5 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { FinderText, ListFinder } from "@/components/list-finder";
 import { prisma } from "@/lib/prisma";
 import { getActiveSeason } from "@/lib/season";
 import { latestSeason } from "@/lib/season-scope";
@@ -15,7 +17,6 @@ import {
   Card,
   CardBody,
   CardHeader,
-  PageTitle,
   textLink,
 } from "@/components/ui";
 
@@ -67,8 +68,10 @@ export default async function RulesPage() {
   });
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageTitle
+    <div className="mx-auto max-w-6xl">
+      <LandscapeHeader
+        scene="bells"
+        compact
         title="Rules"
         subtitle={rules.basis}
         action={
@@ -78,34 +81,38 @@ export default async function RulesPage() {
         }
       />
 
-      <nav aria-label="Rules sections" className="mb-5">
-        <ul className="flex flex-wrap gap-x-4 gap-y-3 text-sm">
-          {rules.sections.map((section) => (
-            <li key={section.id} className="min-w-0">
-              <a href={`#${section.id}`} className={textLink()}>
-                {section.title}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <div className="space-y-4">
-        {rules.sections.map((section) => (
-          <Card key={section.id} id={section.id} className="scroll-mt-24">
-            <CardHeader title={section.title} headingLevel={2} />
-            <CardBody>
-              <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed [overflow-wrap:anywhere] marker:text-muted">
-                {section.rules.map((rule) => (
-                  <li key={rule}>{rule}</li>
-                ))}
-              </ul>
-            </CardBody>
-          </Card>
-        ))}
+      <div id="find-rules" className="scroll-mt-24">
+        <ListFinder
+          label="Search rules"
+          placeholder="Search rules"
+          indexLabel="Rules sections"
+          className="space-y-4"
+          entries={rules.sections.map((section) => ({
+            id: section.id,
+            label: section.title,
+            keywords: section.rules.join(" "),
+            content: (
+              <Card id={section.id} className="scroll-mt-56 target:border-accent/60 lg:scroll-mt-24">
+                <CardHeader
+                  className="items-center gap-x-2 py-1.5 [&>div]:basis-32"
+                  title={section.title}
+                  headingLevel={2}
+                  action={<a className={textLink("inline-flex min-h-10 items-center text-xs")} href="#find-rules">Search ↑</a>}
+                />
+                <CardBody>
+                  <ul className="list-disc space-y-2.5 pl-5 text-sm leading-relaxed [overflow-wrap:anywhere] marker:text-muted">
+                    {section.rules.map((rule) => (
+                      <li key={rule}><FinderText text={rule} /></li>
+                    ))}
+                  </ul>
+                </CardBody>
+              </Card>
+            ),
+          }))}
+        />
       </div>
 
-      <p className="mt-6 text-sm font-semibold text-fg">{rules.closing}</p>
+      <p className="mt-6 text-sm font-semibold text-fg lg:ml-[18.5rem]">{rules.closing}</p>
     </div>
   );
 }

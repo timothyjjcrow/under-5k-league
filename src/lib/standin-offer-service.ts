@@ -529,6 +529,11 @@ export type StandinOfferResult =
         announcement: string;
         mentions: MentionAllowlist | undefined;
         throttleKey: string;
+        matchId: string;
+        teamId: string;
+        scheduleRevision: number;
+        captainId: string;
+        volunteerId: string;
       };
     };
 
@@ -633,6 +638,9 @@ export async function offerToStandIn(opts: {
     ok: true,
     message: standinOfferedToast(need.teamName),
     post: {
+      matchId, teamId, scheduleRevision,
+      captainId: need.captainId,
+      volunteerId: userId,
       announcement: standinOfferedMessage({
         standinName: standin?.name ?? "A standin",
         standinMmr: viewer.mmr,
@@ -646,7 +654,7 @@ export async function offerToStandIn(opts: {
         whenMs: need.scheduledAt?.getTime() ?? null,
         matchId,
       }),
-      mentions: await mentionUsers([need.captainId]),
+      mentions: await mentionUsers([need.captainId]).catch(() => undefined),
       throttleKey: offerPingKey(matchId, teamId, match.scheduleRevision),
     },
   };

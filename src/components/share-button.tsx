@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { offerLinkCopy } from "@/components/manual-link";
 import { pushToast } from "@/components/toaster";
 import { textLink } from "@/components/ui";
 import { shareCancelled, shareMethod, shareUrl } from "@/lib/share-link";
@@ -35,7 +36,8 @@ export function ShareButton({
       setTimeout(() => setCopied(false), 2500);
     } catch {
       // Clipboard access is permission-gated and refused over plain HTTP.
-      pushToast("error", `Couldn't copy — the link is ${url}`);
+      setCopied(false);
+      offerLinkCopy(url);
     }
   }
 

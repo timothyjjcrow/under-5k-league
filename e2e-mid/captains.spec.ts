@@ -197,6 +197,12 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     await expect(
       main.getByRole("link", { name: /Line up cover/ }),
     ).toHaveAttribute("href", hub);
+    await expect(shortcuts.getByRole("link", { name: "Check in" }))
+      .toHaveAttribute("href", "#captain-check-in");
+    await expect(main.getByRole("link", { name: "Team roster", exact: true }))
+      .toHaveAttribute("href", `/teams/${f.homeId}#team-roster`);
+    await expect(main.getByRole("link", { name: /Team check-ins/ }))
+      .toHaveAttribute("href", "#captain-check-in");
 
     // Needs you → the game on the Standins page → book cover there.
     const needs = main.getByRole("list", { name: "Needs you" });
@@ -206,6 +212,8 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     await expect(page).toHaveURL(new RegExp(`/standins\\?match=${f.matchId}$`));
     const standins = page.locator(`#cover-${f.matchId}`);
     await untilHydrated(page, standins);
+    await expect(standins.getByRole("link", { name: /Captain tools/ }))
+      .toHaveAttribute("href", `/captains?match=${f.matchId}#matches`);
     // Nobody has offered yet: the card says to share the game.
     await expect(standins).toContainText("Nobody has said they can play yet.");
     await standins
@@ -243,6 +251,27 @@ test("a captain runs their team from the Captains page", async ({ page, request 
       )
       .toEqual({ status: "IN" });
 
+    // The player's private team view uses this same kickoff revision and
+    // leads the captain back to the selected fixture, even at phone width.
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(`/teams/${f.homeId}`);
+    await expect(main.locator("#team-prep").getByRole("button", { name: "✓ I'm in" }))
+      .toHaveAttribute("aria-pressed", "true");
+    const tools = main.getByRole("link", { name: "Captain tools", exact: true });
+    await expect(tools).toHaveAttribute("href", `/captains?match=${f.matchId}#matches`);
+    await expectNoHorizontalOverflow(page, "captain team prep");
+    await tools.click();
+    await expect(page.locator("#captain-check-in")).toBeVisible();
+    const brief = main.locator("summary").filter({ hasText: "Match brief for Discord" });
+    await brief.click();
+    const draft = main.getByRole("textbox", { name: "Match brief for Discord" });
+    await expect(draft).toHaveValue(/<t:\d+:F>/);
+    expect(await draft.inputValue()).toContain(`/matches/${f.matchId}>`);
+    expect(await draft.inputValue()).not.toContain(f.standin.name);
+    await expectNoHorizontalOverflow(page, "captain match brief");
+    await brief.click();
+    await page.setViewportSize({ width: 1280, height: 900 });
+
     // Move the match: a ready check sent from here.
     await main.locator("summary").filter({ hasText: "Propose new times" }).click();
     await main.locator('input[name="customTime"]').fill(await localInput(page, 3));
@@ -259,6 +288,13 @@ test("a captain runs their team from the Captains page", async ({ page, request 
 
     // Scrims: post a time, see it, cancel it.
     const scrims = page.locator("#scrims");
+    await scrims.locator('input[name="scheduledAt"]').fill(await localInput(page, 2));
+    const warning = scrims.getByRole("alert").filter({ hasText: "Too close" });
+    await expect(warning.getByRole("link")).toHaveAttribute("href", `/matches/${f.matchId}`);
+    await warning.getByRole("button", { name: /^Use / }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(scrims.locator('input[name="scheduledAtTs"]')).toHaveValue(/^\d+$/);
+    await expect(scrims.getByText(/League time ·/)).toBeVisible();
     await scrims.locator('input[name="scheduledAt"]').fill(await localInput(page, 4));
     await scrims.getByRole("button", { name: "Post availability", exact: true }).click();
     await expect(
@@ -365,6 +401,14 @@ test("a captain runs their team from the Captains page", async ({ page, request 
       dock.getByRole("link", { name: "Captains", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expectNoHorizontalOverflow(page, "/captains at 390px");
+    const sections = main.getByRole("navigation", { name: "Captains sections" });
+    for (const label of ["Scrims", "Team", "Matches"]) {
+      const tab = sections.getByRole("link", { name: label, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-current", "location");
+      await expect(sections).toBeInViewport();
+      await expect(main.locator(`#${label.toLowerCase()}`)).toBeInViewport();
+    }
     noErrors();
   });
 });

@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { InviteLink } from "@/components/invite-link";
+import { SectionHashReveal, SectionLink } from "@/components/section-nav";
 import type { User } from "@prisma/client";
 import Link from "@/components/app-link";
 import { redirect } from "next/navigation";
@@ -96,6 +97,8 @@ import { MatchNightPollNote } from "@/components/match-night-poll/poll-note";
 import { Countdown } from "@/components/countdown";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { HeroPicker } from "@/components/hero-picker";
+import { SignupReview } from "./signup-review";
+import { accountSignupGate, type SignupGate } from "./signup-gate";
 import { MmrField } from "@/components/mmr-field";
 import { SavedSignupForm } from "@/components/saved-signup-form";
 import { ReturningJoinCard } from "@/components/returning-join-card";
@@ -115,6 +118,7 @@ import {
 } from "@/lib/smurf-check";
 import { adminInhouseMmr } from "@/lib/inhouse-mmr-cap";
 import { hasFinishedInhouse } from "@/lib/inhouse-service";
+import { CheckinBanner } from "@/components/checkin-banner";
 import { AwayDatesCard } from "@/components/away-dates-card";
 import { listAwayFixtures } from "@/lib/availability-service";
 import {
@@ -181,7 +185,8 @@ export default async function MePage({
 
   // Async server component: Date.now is request-time state, not render replay.
   // eslint-disable-next-line react-hooks/purity
-  const freshFrom = new Date(Date.now() - AUTO_SYNC.WINDOW_HOURS * 3600_000);
+  const nowMs = Date.now();
+  const freshFrom = new Date(nowMs - AUTO_SYNC.WINDOW_HOURS * 3600_000);
   // Returning player: no signup for this season yet, but one from a past
   // season — carry those answers into the fresh form so they don't retype.
   const seasonComplete = season?.status === SEASON_STATUS.COMPLETE;
@@ -460,14 +465,14 @@ export default async function MePage({
   // above (behind <Suspense>), and an unknown answer counts as done, as the
   // action accepts it. Without a bot the link is all there is to check.
   const signupPolicy = signupDiscordPolicy();
-  const signupGate: SignupGate =
-    !signupDiscordJudged(reg?.status) || !signupPolicy.linkRequired
-      ? "none"
-      : !dbUser?.discordId
-        ? "link"
-        : signupPolicy.membershipCheckable
-          ? "membership"
-          : "linked";
+  const signupGate = accountSignupGate({
+    hasSeason: !!season,
+    registrationClosed: seasonRegistrationClosed,
+    rejoinPaused,
+    judged: signupDiscordJudged(reg?.status),
+    linked: !!dbUser?.discordId,
+    policy: signupPolicy,
+  });
   const checklistInput: ChecklistInput = {
     steamName: dbUser?.name ?? user.name,
     // The consent carries guilds.join exactly when the Discord card's does.
@@ -476,10 +481,26 @@ export default async function MePage({
     handle: dbUser?.discordName || null,
     callback: discordParam ?? null,
   };
+  // Share the exact seat and current-kickoff checks from Away dates.
+  // Start this as we hand off to Suspense, after the page's blocking reads.
+  const away = listAwayFixtures(user.id, nowMs);
 
   return (
-    <div className="space-y-6">
-      <PageTitle title="My account" />
+    <div className="space-y-5">
+      <SectionHashReveal ids={["profile-away", "profile-signup", "profile-discord", "profile-dota"]} openNested="marked" />
+      <PageTitle
+        title="My account"
+        action={
+          <nav aria-label="Account sections" className="flex flex-wrap gap-x-2.5 text-xs min-[360px]:gap-x-3 min-[360px]:text-sm sm:gap-x-4">
+            <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-signup">{isRostered ? "My team" : "Signup"}</SectionLink>
+            <Suspense fallback={null}>
+              <AwayDatesLink away={away} />
+            </Suspense>
+            <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-discord">Discord</SectionLink>
+            <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-dota">Steam &amp; Dota</SectionLink>
+          </nav>
+        }
+      />
       {signupLive ? null : (
         <AccountNextStepBanner
           step={accountNextSteps({ ...stepFacts, membership: null })[0]}
@@ -718,41 +739,20 @@ export default async function MePage({
               </Link>
             ) : null}
             {member && nextTeamMatch ? (
-              <Link
-                href={`/matches/${nextTeamMatch.id}`}
-                className="block rounded-lg border border-line bg-surface-2/40 px-3 py-2.5 transition-colors hover:border-muted/60"
-              >
-                <div className="text-xs uppercase tracking-wide text-muted">
-                  Your next match
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                  <Badge tone="info">
-                    {matchRoundLabel(
-                      nextTeamMatch,
-                      playoffRounds.get(nextTeamMatch.seasonId) ?? 0,
-                    )}
-                  </Badge>
-                  <span className="min-w-0">
-                    vs{" "}
-                    <span className="font-medium text-fg">
-                      {nextTeamMatch.homeTeamId === member.teamId
-                        ? nextTeamMatch.awayTeam.name
-                        : nextTeamMatch.homeTeam.name}
-                    </span>
-                  </span>
-                </div>
-                <div className="mt-1 text-xs text-muted">
-                  {nextTeamMatch.scheduledAt ? (
-                    <LocalTime
-                      ts={nextTeamMatch.scheduledAt.getTime()}
-                      variant="full"
-                      initial={formatLeagueMatchTime(nextTeamMatch.scheduledAt, "full")}
-                    />
-                  ) : (
-                    "Time TBD"
+              <Suspense fallback={<p role="status" className="text-sm text-muted">Loading your next match…</p>}>
+                <AccountMatch
+                  away={away}
+                  match={nextTeamMatch}
+                  round={matchRoundLabel(
+                    nextTeamMatch,
+                    playoffRounds.get(nextTeamMatch.seasonId) ?? 0,
                   )}
-                </div>
-              </Link>
+                  opponent={nextTeamMatch.homeTeamId === member.teamId
+                    ? nextTeamMatch.awayTeam.name
+                    : nextTeamMatch.homeTeam.name}
+                  isCaptain={isCaptain}
+                />
+              </Suspense>
             ) : null}
 
             {/* Renders for a STANDIN signup (empty state included) and for ANY
@@ -936,7 +936,7 @@ export default async function MePage({
                 <ActionForm
                   action={saveRegistration}
                   trackChanges
-                  className="space-y-5"
+                  className="space-y-4"
                   // The draft time printed above this form. Joining the pool
                   // with it counts as confirming it; the server stamps that
                   // only if these still match the season when it saves.
@@ -962,18 +962,19 @@ export default async function MePage({
                       </div>
                     </div>
                   ) : (
-                    <div>
-                      <label className="mb-1.5 block text-sm font-medium">
+                    <fieldset className="group/participation min-w-0">
+                      <legend className="mb-1.5 block text-sm font-medium">
                         Participation
-                      </label>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {typeDefault === null && <span className="ml-2 text-xs text-accent">Choose one</span>}
+                      </legend>
+                      <div className="grid grid-cols-2 gap-2">
                         <RadioTile
                           name="type"
                           value="PLAYER"
                           defaultChecked={typeDefault === REGISTRATION_TYPE.PLAYER}
                           required={typeDefault === null}
                           title="Full player"
-                          desc="Get drafted onto a team and play every week."
+                          desc="Join the draft and play every week."
                         />
                         <RadioTile
                           name="type"
@@ -981,7 +982,7 @@ export default async function MePage({
                           defaultChecked={typeDefault === REGISTRATION_TYPE.STANDIN}
                           required={typeDefault === null}
                           title="Standin"
-                          desc="Fill in for teams when someone can't play."
+                          desc="Fill in when a team needs cover."
                         />
                       </div>
                       {/* Captain volunteering is a signup-phase choice for
@@ -990,24 +991,24 @@ export default async function MePage({
                           the server keeps the stored answer (a missing box
                           submits nothing). */}
                       {signupsOpen ? (
-                        <label className="mt-2 flex items-center gap-3 rounded-lg border border-line bg-surface-2/40 p-3">
+                        <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line bg-surface-2/40 px-3 py-2 group-has-[[value=STANDIN]:checked]/participation:hidden">
                           <input
                             type="checkbox"
                             name="wantsCaptain"
                             defaultChecked={form?.wantsCaptain ?? false}
-                            className="h-4 w-4 accent-[var(--color-brand)]"
+                            className="size-4 shrink-0 accent-[var(--color-accent)]"
                           />
                           <span className="text-sm">
                             <span className="block">
                               I&apos;d like to be considered as a team captain
                             </span>
                             <span className="block text-xs text-muted">
-                              Full players only.
+                              Optional for full players.
                             </span>
                           </span>
                         </label>
                       ) : null}
-                    </div>
+                    </fieldset>
                   )}
 
                   <div>
@@ -1091,22 +1092,24 @@ export default async function MePage({
                     <legend className="mb-1.5 block text-sm font-medium">
                       Preferred roles
                     </legend>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
                       {DOTA_ROLES.map((r) => (
                         <label
                           key={r.key}
-                          className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/10"
+                          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-2 py-1.5 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent/10"
                         >
                           <input
                             type="checkbox"
                             name="roles"
                             value={r.key}
                             defaultChecked={myRoles.includes(r.key)}
-                            className="h-4 w-4 accent-[var(--color-accent)]"
+                            className="size-4 shrink-0 accent-[var(--color-accent)]"
                           />
-                          {r.label}{" "}
-                          <span className="text-xs text-muted">
-                            ({r.short})
+                          <span className="leading-tight">
+                            {r.label}{" "}
+                            <span className="block text-xs text-muted">
+                              ({r.short})
+                            </span>
                           </span>
                         </label>
                       ))}
@@ -1119,12 +1122,12 @@ export default async function MePage({
                   {/* Padding on the summary, not the box: a 44px summary
                       inside p-3 left an empty band under the closed label. */}
                   <details className="rounded-lg border border-line px-3">
-                    <summary className="cursor-pointer py-2.5 font-medium">Optional scouting profile</summary>
+                    <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">Optional scouting profile</summary>
                     <div className="space-y-5 pb-3 pt-2">
                   <div>
-                    <label className="mb-1.5 block text-sm font-medium">
+                    <p className="mb-1.5 block text-sm font-medium">
                       Favorite heroes
-                    </label>
+                    </p>
                     <HeroPicker
                       name="favoriteHeroes"
                       defaultValue={form?.favoriteHeroes}
@@ -1155,15 +1158,18 @@ export default async function MePage({
                       maxLength={ABOUT_MAX_LENGTH}
                       defaultValue={form ? aboutText(form) : ""}
                       placeholder="How you play, what you're working on, what you want from the league…"
-                      className="w-full rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm outline-none focus:border-accent/60"
+                      className="w-full rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-base outline-none focus:border-accent/60 sm:text-sm"
                     />
                   </div>
 
                     </div>
                   </details>
 
-                  <div className="flex flex-wrap gap-3">
-                    <SubmitButton>
+                  <div className="flex flex-col gap-x-4 gap-y-2 border-t border-line-soft pt-2 sm:flex-row-reverse sm:items-start">
+                    <div className="min-w-0 flex-1">
+                      <SignupReview />
+                    </div>
+                    <SubmitButton className="min-h-11">
                       {isRegistered
                         ? "Update signup"
                         : playerLocked
@@ -1254,7 +1260,7 @@ export default async function MePage({
       </section>
 
       <Suspense fallback={null}>
-        <AwayDatesSection userId={user.id} />
+        <AwayDatesSection away={away} />
       </Suspense>
       </div>
 
@@ -1290,15 +1296,77 @@ export default async function MePage({
   );
 }
 
+type AwayList = ReturnType<typeof listAwayFixtures>;
+
+async function AwayDatesLink({ away }: { away: AwayList }) {
+  if (!(await away)) return null;
+  return (
+    <SectionLink id="profile-away" className={textLink("inline-flex min-h-11 items-center")}>
+      Away dates
+    </SectionLink>
+  );
+}
+
+async function AccountMatch({
+  away, match, round, opponent, isCaptain,
+}: {
+  away: AwayList;
+  match: { id: string; seasonId: string; status: string; scheduledAt: Date | null; scheduleRevision: number };
+  round: string;
+  opponent: string;
+  isCaptain: boolean;
+}) {
+  const matches = await away;
+  // A covered seat, stale kickoff, live series or missing time still has
+  // a match page. Only offer the pre-game check-in for an active roster seat.
+  const seat = matches?.seasonId === match.seasonId && matches.fixtures.find(
+    item => !item.standin && item.matchId === match.id &&
+      item.scheduleRevision === match.scheduleRevision &&
+      item.kickoffMs === match.scheduledAt?.getTime(),
+  );
+  const href = `/matches/${match.id}`;
+  const when = match.scheduledAt && formatLeagueMatchTime(match.scheduledAt, "full");
+  if (seat && match.status === MATCH_STATUS.SCHEDULED) {
+    return (
+      <CheckinBanner
+        variant="panel"
+        matchId={match.id}
+        scheduleRevision={seat.scheduleRevision}
+        eyebrow={`Your next match · ${round}`}
+        heading={`vs ${opponent}`}
+        when={when}
+        whenTs={seat.kickoffMs}
+        myRsvp={seat.rsvp}
+        viewerIsCaptain={isCaptain}
+        detailsHref={href}
+      />
+    );
+  }
+  return (
+    <Link href={href} className="flex items-center gap-3 rounded-lg border border-line bg-surface-2/40 px-3 py-2.5 hover:border-muted/60">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-xs uppercase tracking-wide text-info">
+          {match.status === MATCH_STATUS.LIVE ? "Live now" : "Your next match"} · {round}
+        </p>
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">vs {opponent}</p>
+        <p className="text-xs text-muted">
+          {match.scheduledAt && when ? (
+            <LocalTime ts={match.scheduledAt.getTime()} variant="full" initial={when} />
+          ) : "Time TBD"}
+        </p>
+      </div>
+      <LinkArrow />
+    </Link>
+  );
+}
+
 /**
  * "I'm away": only for a viewer with at least one upcoming fixture they can
  * check in for, judged by the same seat rules the save uses. Streamed, so the
  * roster and cover lookups never hold up the rest of the profile.
  */
-async function AwayDatesSection({ userId }: { userId: string }) {
-  // Async server component: the clock is request-time state, not render replay.
-  // eslint-disable-next-line react-hooks/purity
-  const away = await listAwayFixtures(userId, Date.now());
+async function AwayDatesSection({ away: upcoming }: { away: AwayList }) {
+  const away = await upcoming;
   if (!away) return null;
   return (
     <AwayDatesCard
@@ -1310,9 +1378,6 @@ async function AwayDatesSection({ userId }: { userId: string }) {
     />
   );
 }
-
-/** What the signup card can tell about the Discord rule before Discord answers. */
-type SignupGate = "none" | "link" | "linked" | "membership";
 
 type ChecklistInput = Omit<Parameters<typeof signupChecklist>[0], "discord">;
 
@@ -1592,7 +1657,7 @@ function RadioTile({
         value={value}
         defaultChecked={defaultChecked}
         required={required}
-        className="mt-1 h-4 w-4 accent-[var(--color-accent)]"
+        className="mt-0.5 size-4 shrink-0 accent-[var(--color-accent)]"
       />
       <span>
         <span className="block text-sm font-medium">{title}</span>

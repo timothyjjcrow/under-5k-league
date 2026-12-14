@@ -16,6 +16,7 @@ vi.mock("@/lib/discord", async (importOriginal) => ({
 }));
 
 import { prisma } from "@/lib/prisma";
+import { scoreRevision, weekBaseline, weekMoves } from "@/lib/admin-fixture-review";
 import { formatLeagueTime } from "@/lib/zoned-time";
 import { sendDiscordMessage } from "@/lib/discord";
 import {
@@ -96,6 +97,53 @@ async function seasonWithMatches() {
 // ---------------------------------------------------------------------------
 
 describe("admin schedule writes only touch the rows they claim to", () => {
+  it("rejects score and time forms opened before a captain moved the fixture", async () => {
+    const { season, matches } = await seasonWithMatches();
+    const first = matches[0];
+    const newTime = new Date(first.scheduledAt!.getTime() + 3600_000);
+    await prisma.match.update({
+      where: { id: first.id },
+      data: { scheduledAt: newTime, scheduleRevision: { increment: 1 } },
+    });
+    vi.mocked(sendDiscordMessage).mockClear();
+    const common = { expectedActiveSeasonId: season.id, matchId: first.id };
+    const time = await setMatchTime({}, fd({
+      ...common, scheduledAt: "", scheduledAtTs: "", expectedKickoff: String(first.scheduleRevision),
+    }));
+    expect(time?.error).toMatch(/changed in another tab/);
+    const score = await recordResult({}, fd({
+      ...common, homeScore: "1", awayScore: "0", forfeit: "on",
+      expectedScore: scoreRevision({ ...first, games: [] }),
+    }));
+    expect(score?.error).toMatch(/changed since you opened/);
+    const latest = await prisma.match.findUniqueOrThrow({ where: { id: first.id } });
+    expect(latest.scheduledAt).toEqual(newTime);
+    expect(latest.status).toEqual(MATCH_STATUS.SCHEDULED);
+    expect(sendDiscordMessage).not.toHaveBeenCalled();
+  });
+
+  it("rejects the whole previewed cascade if even one later fixture changed", async () => {
+    const { season, matches } = await seasonWithMatches();
+    const current = matches.filter(match => match.week === 1);
+    const later = matches.filter(match => match.week > 1);
+    const night = new Date(current[0].scheduledAt!.getTime() + 3600_000);
+    const plan = weekMoves(current, later, weekBaseline(current), night);
+    await prisma.match.update({
+      where: { id: later[0].id },
+      data: { scheduledAt: null, scheduleRevision: { increment: 1 } },
+    });
+    vi.mocked(sendDiscordMessage).mockClear();
+    const result = await setWeekNight({}, fd({
+      expectedActiveSeasonId: season.id, expectedMoves: plan.revision, week: "1",
+      cascade: "on", night: night.toISOString(), nightTs: String(night.getTime()),
+    }));
+    expect(result?.error).toMatch(/nothing was changed/);
+    expect(await prisma.match.findMany({
+      where: { seasonId: season.id, week: 1 }, orderBy: { id: "asc" },
+    })).toEqual(current);
+    expect(sendDiscordMessage).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("cascades a daylight-saving week move and keeps the playoff anchor (existing anchor: %s)", async (hasAnchor) => {
     const { season } = await seasonWithMatches();
     const dates = ["2026-03-15T19:00:00Z", "2026-03-22T19:00:00Z", "2026-03-29T18:00:00Z"];
@@ -853,7 +901,24 @@ describe("admin retimes announce on Discord", () => {
       "900000000000000001",
       "900000000000000002",
     ]);
-    expect(out?.message).toContain("captains notified on Discord");
+    expect(out?.message).toContain("Discord accepted the kickoff notice for delivery");
+  });
+
+  it("reports an unqueued kickoff notice without retrying or undoing a saved retime", async () => {
+    const { season, matches } = await seasonWithMatches();
+    const target = matches[0];
+    const send = vi.mocked(sendDiscordMessage);
+    send.mockClear().mockResolvedValueOnce(false);
+    const when = new Date(target.scheduledAt!.getTime() + 3600_000);
+    const out = await setMatchTime({}, fd({
+      matchId: target.id, expectedActiveSeasonId: season.id,
+      expectedKickoff: String(target.scheduleRevision),
+      scheduledAt: when.toISOString(), scheduledAtTs: String(when.getTime()),
+    }));
+    expect(out?.error).toBeUndefined();
+    expect(out?.message).toContain("Tell captains and booked standins directly");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await prisma.match.findUniqueOrThrow({ where: { id: target.id } })).scheduledAt).toEqual(when);
   });
 
   it("setWeekNight posts one message for the whole move", async () => {

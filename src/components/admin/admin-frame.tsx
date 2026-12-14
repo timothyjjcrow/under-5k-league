@@ -1,3 +1,6 @@
+import { AdminJump } from "@/components/admin/admin-jump";
+import { loadAdminContext } from "./admin-context";
+import { ADMIN_PHASE_LABEL } from "@/lib/season-copy";
 import { redirect } from "next/navigation";
 import Link from "@/components/app-link";
 import { EmptyState, PageTitle, buttonClasses } from "@/components/ui";
@@ -59,19 +62,22 @@ export function AdminTabs({
   return (
     <nav
       aria-label="Admin sections"
-      className="border-b border-line-soft bg-bg/95 pb-2 lg:sticky lg:top-16 lg:z-20 lg:backdrop-blur"
+      className="min-w-0 border-b border-line-soft pb-2 lg:order-first lg:flex-1 lg:border-none lg:pb-0"
     >
-      <ul className="flex flex-wrap gap-1">
+      <ul className="grid grid-cols-4 gap-1 sm:flex sm:flex-wrap lg:flex-nowrap lg:gap-0 xl:gap-1">
         {ADMIN_TABS.map((tab) => {
           const current = tab.id === active;
           const count = counts[tab.id] ?? 0;
           return (
-            <li key={tab.id}>
+            <li
+              key={tab.id}
+              className={tab.id === "discord" ? "col-span-2" : undefined}
+            >
               <Link
                 href={tab.path}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:px-3 lg:min-h-10",
+                  "inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-lg border text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 max-sm:flex-wrap max-sm:content-center max-sm:gap-y-0 max-sm:leading-5 sm:px-2 sm:text-sm lg:min-h-10 lg:whitespace-nowrap xl:px-3",
                   current
                     ? "border-accent/60 bg-accent/10 text-fg"
                     : "border-transparent text-muted hover:bg-surface-2 hover:text-fg",
@@ -114,21 +120,65 @@ function tabAnchors(tab: AdminTabId): string[] {
  * folded AdminSection opens (`openNested="marked"`), never a danger fold or
  * an edit form.
  */
-export function AdminFrame({
+export async function AdminFrame({
   tab,
   counts,
+  sections,
   children,
 }: {
   tab: AdminTabId;
   counts: Partial<Record<AdminTabId, number>>;
+  sections: ReadonlyMap<string, string>;
   children: React.ReactNode;
 }) {
+  const ctx = await loadAdminContext();
+  const season = ctx.gate === "admin" ? ctx.season : null;
+  const groups = [adminTab(tab), ...ADMIN_TABS.filter((t) => t.id !== tab)]
+    .map((t) => ({
+      label: t.id === tab ? `On this page · ${t.label}` : t.label,
+      current: t.id === tab,
+      options: tabAnchors(t.id).flatMap((id) => {
+        const title = sections.get(id);
+        return title ? [{ id, title }] : [];
+      }),
+    }))
+    .filter((g) => g.options.length > 0);
   return (
-    <div className="space-y-5">
-      <PageTitle title="Admin" subtitle={adminTab(tab).subtitle} />
-      <AdminTabs active={tab} counts={counts} />
+    <div className="space-y-4">
+      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h1 className="font-display text-3xl font-semibold sm:text-4xl">
+          Admin
+        </h1>
+        {season && (
+          <>
+            <span className="rounded-md border border-accent/30 bg-accent/10 px-2 py-1 text-xs font-semibold text-accent">
+              {ADMIN_PHASE_LABEL[season.status]}
+            </span>
+            <span className="min-w-0 text-sm font-medium text-muted [overflow-wrap:anywhere]">
+              {season.name}
+            </span>
+          </>
+        )}
+        <p className="sr-only text-sm text-muted sm:not-sr-only sm:w-full">
+          {adminTab(tab).subtitle}
+        </p>
+      </div>
+      <div className="contents lg:sticky lg:top-16 lg:z-20 lg:flex lg:min-h-[3.125rem] lg:items-center lg:gap-2 lg:border-b lg:border-line-soft lg:bg-bg/95 lg:backdrop-blur">
+        <div className="sticky top-16 z-20 flex min-h-14 items-center gap-2 bg-bg/95 backdrop-blur lg:static lg:min-h-0 lg:shrink-0 lg:bg-transparent">
+          <span className="max-w-24 text-sm font-semibold text-fg lg:hidden">
+            {adminTab(tab).label}
+          </span>
+          <AdminJump groups={groups} />
+        </div>
+        <AdminTabs active={tab} counts={counts} />
+      </div>
       <SectionHashReveal ids={tabAnchors(tab)} openNested="marked" />
-      {children}
+      <section aria-labelledby="admin-tab-heading" className="space-y-5">
+        <h2 id="admin-tab-heading" className="sr-only">
+          {adminTab(tab).label} tools
+        </h2>
+        {children}
+      </section>
     </div>
   );
 }

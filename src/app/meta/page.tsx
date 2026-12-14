@@ -1,3 +1,4 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { getSessionUser } from "@/lib/auth";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import {
@@ -13,7 +14,7 @@ import {
   resolveSeasonScope,
   seasonScopeMetadata,
 } from "@/lib/season-scope";
-import { NoSeasonYet, SeasonSwitcher } from "@/components/season-scope";
+import { NoSeasonYet, SeasonBrowseLink, SeasonSwitcher } from "@/components/season-scope";
 import { finishedSeasonLink } from "@/lib/season-choices";
 import { prisma } from "@/lib/prisma";
 import { getSeasonGameScores } from "@/lib/cached-queries";
@@ -35,7 +36,6 @@ import {
 import {
   EmptyState,
   LinkArrow,
-  PageTitle,
   PlayerLink,
   buttonClasses,
   textLink,
@@ -131,7 +131,9 @@ export default async function MetaPage({
     ? season.name
     : season.name + " · archived";
   const pageTitle = (
-    <PageTitle
+    <LandscapeHeader
+      scene="forge"
+      compact
       title="Hero meta"
       subtitle={seasonSubtitle + " · The heroes the league picks, and who plays them most"}
       action={
@@ -182,6 +184,7 @@ export default async function MetaPage({
         {switcher}
         {dataNotice}
         <EmptyState
+          action={<SeasonBrowseLink seasonId={season.id} />}
           title={games.length > 0 ? "No usable box scores" : "No games yet"}
           description={
             games.length > 0
@@ -225,6 +228,10 @@ export default async function MetaPage({
         hero,
         href: heroPagePath(hero, season.isActive ? undefined : season.id),
         picks: row.picks,
+        pickRate: row.pickRate,
+        kda: row.kda,
+        averages: [row.killsPerPick, row.deathsPerPick, row.assistsPerPick],
+        players: row.mappedPlayers,
         wins: row.wins,
         losses: row.losses,
         winRate: row.winRate,
@@ -240,8 +247,7 @@ export default async function MetaPage({
   });
   const pickedIds = new Set(meta.rows.map((row) => row.heroId));
   const neverPicked = HEROES.filter((hero) => !pickedIds.has(hero.id))
-    .map((hero) => hero.name)
-    .sort((a, b) => a.localeCompare(b));
+    .sort((a, b) => a.name.localeCompare(b.name));
   const archivedId = season.isActive ? undefined : season.id;
   const signatureHero = signature ? heroOf.get(signature.heroId) : undefined;
 
@@ -305,8 +311,15 @@ export default async function MetaPage({
           <summary className="cursor-pointer font-medium text-fg">
             {`${neverPicked.length} ${neverPicked.length === 1 ? "hero" : "heroes"} not picked yet`}
           </summary>
-          <p className="mt-2 leading-relaxed text-muted">
-            {neverPicked.join(", ")}
+          <p className="mt-2 leading-9 text-muted">
+            {neverPicked.map((hero, index) => (
+              <span key={hero.id}>
+                <Link className={textLink("whitespace-nowrap leading-5")} href={heroPagePath(hero, archivedId)}>
+                  {hero.name}
+                </Link>
+                {index < neverPicked.length - 1 ? ", " : ""}
+              </span>
+            ))}
           </p>
         </details>
       ) : null}
@@ -339,7 +352,7 @@ function Headline({
   detail: React.ReactNode;
 }) {
   return (
-    <div className="relative min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
+    <div className="relative min-w-0 overflow-hidden rounded-xl border border-line bg-linear-to-r from-surface via-surface to-info/15">
       {hero ? (
         <div
           aria-hidden="true"

@@ -58,7 +58,9 @@ export function AutoOpenDetails({
     };
   }, [id, openFor, openFromWidth]);
   return (
-    <details ref={ref} id={id} className={className}>
+    // Navigating to a fragment inside a fold can set its native open
+    // attribute before hydration. Leave that browser state intact.
+    <details ref={ref} id={id} className={className} suppressHydrationWarning>
       {children}
     </details>
   );

@@ -163,8 +163,12 @@ export function ProfileOverview({
                 ) : (
                   <FormStat
                     label="Hero pool"
-                    value={careerSummary.topHeroes.length}
-                    hint="heroes played"
+                    value={tiles.topHeroes.length}
+                    hint={
+                      hasSeasonGames && careerSummary.games > seasonSummary.games
+                        ? `this season · ${careerSummary.topHeroes.length} career`
+                        : "heroes played"
+                    }
                   />
                 )}
               </dl>

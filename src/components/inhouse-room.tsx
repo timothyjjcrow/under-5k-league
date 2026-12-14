@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { SceneryControl } from "@/components/landscape/landscape";
 import { useRouter } from "next/navigation";
 import { Badge, buttonClasses } from "@/components/ui";
 import { pushToast } from "@/components/toaster";
@@ -1273,6 +1274,7 @@ export function InhouseRoom({
       return (
         <details
           key={l.id}
+          data-jump-group={label ?? inhouseGameLabel(l.slot)}
           className="rounded-[var(--radius)] border border-line bg-surface/40"
         >
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
@@ -1289,6 +1291,7 @@ export function InhouseRoom({
       <section
         key={l.id}
         aria-label={label ?? "Live game"}
+        data-jump-group={label ?? undefined}
         className="space-y-3"
       >
         {label ? (
@@ -1317,7 +1320,7 @@ export function InhouseRoom({
           shows). While the queue card shows (no lobby), a phone's "You're
           queued" is the card's, in its place-in-line cell, so the badge's
           line goes. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-3">
         <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
           <span
             aria-hidden
@@ -1359,8 +1362,9 @@ export function InhouseRoom({
         ) : null}
         <RoomStages
           lobby={lobby ?? (soleWatched ? otherLobbies[0] : null)}
-          className="flex-1"
+          className="flex-1 max-[26rem]:gap-0.5 max-[26rem]:font-display max-[26rem]:[&>li]:text-[11px] max-[23rem]:[&>li]:text-[10px]"
         />
+        {!lobby ? <SceneryControl /> : null}
         <button
           type="button"
           onClick={toggleSound}
@@ -1376,12 +1380,28 @@ export function InhouseRoom({
             "secondary",
             "sm",
             cn(
-              "shrink-0 rounded-full bg-surface-2/40 px-3 text-xs text-muted hover:text-fg",
+              "shrink-0 rounded-full bg-surface-2/40 text-xs text-muted hover:text-fg max-sm:w-10 max-sm:px-0 sm:h-10",
+              sound === "on" && "text-fg",
               sound === "locked" && "border-accent/50 text-accent",
             ),
           )}
         >
-          <span aria-hidden>{soundOn ? "🔔" : "🔕"}</span>
+          <svg
+            aria-hidden
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M6 9a6 6 0 1 1 12 0c0 6 2 6 2 8H4c0-2 2-2 2-8ZM10 20q2 2 4 0" />
+            {sound === "muted" && <path d="M3 3 21 21" />}
+            {sound === "locked" && <path d="M12 8v5M9.5 10.5h5" />}
+            {sound === "on" && <path d="M4 3Q2 5 2 9M20 3q2 2 2 6" />}
+          </svg>
           <span className="sr-only sm:not-sr-only">
             {sound === "locked"
               ? "Turn on sound"

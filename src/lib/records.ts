@@ -27,6 +27,8 @@ export type RecordLine = {
 };
 
 export type RecordGame = {
+  /** Optional for older snapshots and callers that pass only a fixture. */
+  gameId?: string;
   matchId: string;
   seasonId: string;
   radiantWin: boolean;
@@ -38,6 +40,7 @@ export type RecordGame = {
 
 /** A record held by a single player's game line. */
 export type PlayerRecord = {
+  gameId?: string;
   key: string;
   title: string;
   emoji: string;
@@ -52,6 +55,7 @@ export type PlayerRecord = {
 
 /** A record held by a game as a whole. */
 export type GameRecord = {
+  gameId?: string;
   key: string;
   title: string;
   emoji: string;
@@ -203,6 +207,7 @@ export type RecordBook = {
  *  what fetchAllGamesForRecords selects, so both /records and the profile page
  *  can share one mapping. */
 export type StoredRecordGame = {
+  id?: string;
   matchId: string;
   radiantWin: boolean;
   durationSecs: number;
@@ -288,6 +293,7 @@ export function analyzeRecordGames(
       safeStoredGameMetric(g.radiantScore) &&
       safeStoredGameMetric(g.direScore);
     games.push({
+      gameId: g.id,
       matchId: g.matchId,
       seasonId: g.match.seasonId,
       radiantWin: g.radiantWin,
@@ -435,6 +441,7 @@ export function recordLadders(
           value,
           userId: line.userId,
           heroId: line.heroId,
+          gameId: game.gameId,
           matchId: game.matchId,
           seasonId: game.seasonId,
           won: line.isRadiant === game.radiantWin,
@@ -454,6 +461,7 @@ export function recordLadders(
         title: spec.title,
         emoji: spec.emoji,
         value,
+        gameId: game.gameId,
         matchId: game.matchId,
         seasonId: game.seasonId,
         score: `${game.radiantScore}–${game.direScore}`,
@@ -485,6 +493,7 @@ export function leagueRecords(games: RecordGame[]): RecordBook {
             value,
             userId: line.userId,
             heroId: line.heroId,
+            gameId: game.gameId,
             matchId: game.matchId,
             seasonId: game.seasonId,
             won: line.isRadiant === game.radiantWin,
@@ -507,6 +516,7 @@ export function leagueRecords(games: RecordGame[]): RecordBook {
           title: spec.title,
           emoji: spec.emoji,
           value,
+          gameId: game.gameId,
           matchId: game.matchId,
           seasonId: game.seasonId,
           score: `${game.radiantScore}–${game.direScore}`,

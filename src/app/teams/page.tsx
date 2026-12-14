@@ -1,5 +1,14 @@
-import { MATCH_LIST_ORDER } from "@/lib/schedule";
-import type { ReactNode } from "react";
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { MATCH_LIST_ORDER, playoffTotalRounds } from "@/lib/schedule";
+import { heroPortrait } from "@/lib/heroes";
+import { teamHueVar } from "@/lib/team-hues";
+import { teamTint } from "@/lib/team-tint";
+import { roleLabels } from "@/lib/roles";
+import { rosterHero, rosterMatch } from "./team-directory";
+import { TeamSeries } from "./team-series";
+import { FollowTeam } from "./follow-team";
+import { CompareToggle, TeamComparison } from "./team-comparison";
+import { weeklyRecords } from "./compare-data";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
 import Link from "@/components/app-link";
 import { getActiveSeason } from "@/lib/season";
@@ -18,6 +27,7 @@ import { DraftRecapCard } from "@/components/draft-recap-card";
 import { draftBudgetsForDisplay } from "@/lib/draft-budgets";
 import { powerRankings } from "@/lib/power-rankings";
 import { formByTeam } from "@/lib/team-matches";
+import { RosterDirectory } from "@/components/roster-directory";
 import { rosterOrder } from "@/lib/team-roster";
 import { rosterAverageMmr } from "@/lib/pool-stats";
 import { SeriesRecord } from "@/components/series-record";
@@ -38,8 +48,8 @@ import {
   placeInTable,
   placeLabel,
   placeOrder,
+  standingsSections,
 } from "@/lib/season-groups";
-import { PlayoffStatusLine } from "@/components/playoff-status-line";
 import { cn } from "@/lib/utils";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { getTeamJersey } from "@/lib/team-jerseys";
@@ -52,9 +62,9 @@ import {
   EmptyState,
   FormStrip,
   LinkArrow,
-  PageTitle,
   PlayerLink,
   RankBadge,
+  RoleBadges,
   TeamCrest,
   buttonClasses,
   textLink,
@@ -65,14 +75,18 @@ export function generateMetadata() {
   return seasonPageMetadata("teams");
 }
 
-export default async function TeamsPage() {
+export default async function TeamsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ compare?: string | string[] }>;
+}) {
   const season = await getActiveSeason();
   if (!season) {
     // The Hall of Fame is linked once a season has a champion.
     const { hasChampion } = await getPublicLeagueContent(null);
     return (
       <div className="space-y-6">
-        <PageTitle title="Teams" />
+        <LandscapeHeader scene="harbor" title="Teams" />
         <EmptyState
           title="League offseason"
           description="There are no active rosters right now. Past teams, standings, and champions remain available in Season history."
@@ -107,8 +121,11 @@ export default async function TeamsPage() {
       where: { seasonId: season.id },
       orderBy: { draftOrder: "asc" },
       include: {
-        captain: true,
-        members: { include: { user: true }, orderBy: { price: "desc" } },
+        captain: { select: { name: true } },
+        members: {
+          include: { user: { select: { name: true, avatar: true, rankTier: true } } },
+          orderBy: { price: "desc" },
+        },
       },
     }),
     prisma.match.findMany({
@@ -125,9 +142,14 @@ export default async function TeamsPage() {
   if (teams.length === 0) {
     return (
       <div className="space-y-6">
-        <PageTitle title="Teams" subtitle={season.name} />
+        <LandscapeHeader scene="harbor" title="Teams" subtitle={season.name} />
         <EmptyState
           title="No teams yet"
+          action={
+            <Link href="/players" className={buttonClasses("secondary", "sm")}>
+              Player pool <LinkArrow />
+            </Link>
+          }
           description={
             season.status === "SIGNUPS"
               ? "Teams appear here as league administrators designate captains during signups."
@@ -168,7 +190,14 @@ export default async function TeamsPage() {
   const regs = registrationUserIds.length
     ? await prisma.registration.findMany({
         where: { seasonId: season.id, userId: { in: registrationUserIds } },
-        select: { userId: true, mmr: true, status: true, type: true },
+        select: {
+          userId: true,
+          mmr: true,
+          status: true,
+          type: true,
+          roles: true,
+          favoriteHeroes: true,
+        },
       })
     : [];
   const displayBudgets = draftBudgetsForDisplay({
@@ -194,7 +223,13 @@ export default async function TeamsPage() {
       ? draftRecap(await readDraftSales(prisma, draft.activeRunId))
       : null;
 
+  const rolesByPlayer = new Map(regs.map(r => [r.userId, r.roles]));
   const championPresentation = resolveChampionPresentation(season, matches);
+  const showBudget = isDraft || displayBudgets.isProjected;
+  const rounds = playoffTotalRounds(matches);
+  // One snapshot for every card, including both sides of the same fixture.
+  // eslint-disable-next-line react-hooks/purity -- async server component
+  const nowMs = Date.now();
   // Once the bracket exists, each card says where the team stands in it.
   const postseason =
     season.status === SEASON_STATUS.PLAYOFFS ||
@@ -204,8 +239,7 @@ export default async function TeamsPage() {
         teams,
         matches,
         championPresentation.championTeamId,
-        // eslint-disable-next-line react-hooks/purity -- async server component
-        Date.now(),
+        nowMs,
       )
     : new Map<string, TeamPlayoffStatus>();
   const seedOf = seedsFromFirstRound(
@@ -240,18 +274,6 @@ export default async function TeamsPage() {
             (a, b) => (rankOf.get(a.id) ?? 99) - (rankOf.get(b.id) ?? 99),
           )
         : teams;
-  // Teams with Fourthwall jerseys link to them on their own page.
-  const withJersey = new Set(
-    teams
-      .filter((team) =>
-        getTeamJersey({
-          id: team.id,
-          roster: team.members.map((m) => m.user),
-        }),
-      )
-      .map((team) => team.id),
-  );
-
   // Elo power rankings: only regular-season series feed the rating, so it
   // stops moving once the regular season is over.
   const power = powerRankings(
@@ -265,42 +287,76 @@ export default async function TeamsPage() {
     ]),
   );
   const powerFrozen = postseason;
+  const canCompare = teams.length > 1 && (
+    postseason || season.status === SEASON_STATUS.REGULAR_SEASON || (isDraft && draft?.status === "COMPLETE")
+  );
+  // Only prepare and transmit the week-by-week history on request.
+  const compare = canCompare && typeof (await searchParams).compare === "string";
+  const records = compare ? weeklyRecords(standingsSections(field), matches) : null;
+  const featuredSeries = (team: (typeof teams)[number]) => rosterMatch(
+    team.id, matches, nowMs, season.isActive && season.status !== SEASON_STATUS.COMPLETE && !team.withdrawn, rounds,
+  );
 
   return (
     <div className="space-y-5">
-      <PageTitle
+      <LandscapeHeader
+        scene="harbor"
         title="Teams"
-        subtitle={`${season.name} · ${teams.length} teams`}
+        subtitle={`${season.name} · ${teams.length} teams · ${season.teamSize} players per roster`}
         action={
-          // Signup week has no standings yet; captains are scouting the pool.
-          season.status === SEASON_STATUS.SIGNUPS ? (
-            <Link href="/players" className={textLink("text-sm")}>
-              Player pool →
-            </Link>
-          ) : isDraft ? (
-            <Link href="/draft" className={textLink("text-sm")}>
-              Draft room →
-            </Link>
-          ) : (
-            <Link href="/schedule" className={textLink("text-sm")}>
-              Standings →
-            </Link>
-          )
+          <div className="flex flex-wrap items-center gap-3">
+            {canCompare && !compare && <CompareToggle active={false} />}
+            {viewerTeamId ? (
+              <Link
+                href={`/teams/${viewerTeamId}#team-roster`}
+                className={buttonClasses("secondary", "sm")}
+              >
+                My roster
+              </Link>
+            ) : null}
+            {season.status === SEASON_STATUS.SIGNUPS ? (
+              <Link href="/players" className={textLink("text-sm")}>
+                Player pool →
+              </Link>
+            ) : isDraft ? (
+              <Link href="/draft" className={textLink("text-sm")}>
+                Draft room →
+              </Link>
+            ) : (
+              <Link href="/schedule#standings" className={textLink("text-sm")}>
+                View standings →
+              </Link>
+            )}
+          </div>
         }
       />
 
+      {records && (
+        <TeamComparison
+          seasonId={season.id}
+          viewerTeamId={viewerTeamId}
+          teams={ordered.map(t => {
+            const place = placeInTable(field, t.id);
+            return {
+              id: t.id, name: t.name, logoUrl: t.logoUrl, withdrawn: t.withdrawn,
+              opponentId: featuredSeries(t)?.opponentId,
+              mmr: rosterAverageMmr(t.members.map(m => m.userId), regs),
+              place: !played || !place ? null : rowOf.get(t.id)?.idDecided
+                ? place.groupKey ? `Tied · Group ${place.groupKey}` : "Tied"
+                : placeLabel(place),
+              weeks: records.get(t.id) ?? [],
+            };
+          })}
+        />
+      )}
       <section aria-label="Team rosters" className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Rosters</h2>
-          {/* The title's subtitle already counts the teams. */}
-          <span className="text-xs text-muted">
-            {season.teamSize} players per roster
-          </span>
-        </div>
-        {/* Three across on a desktop: two left a 12-team league four
-            screens tall, each card a wide band with its chips on the left. */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {ordered.map((t) => {
+        <RosterDirectory
+          key={season.id}
+          seasonId={season.id}
+          heading={<h2 className="max-lg:sr-only text-lg font-semibold">Rosters</h2>}
+          orderLabel={playoffStatus.size ? "Playoff run" : played ? "Standings" : "Draft order"}
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+          rosters={ordered.map((t) => {
             // Its place in its own table: its group's in a group season.
             const place = placeInTable(field, t.id);
             const seed = playoffStatus.size > 0 ? seedOf.get(t.id) : undefined;
@@ -308,136 +364,104 @@ export default async function TeamsPage() {
             const row = played ? rowOf.get(t.id) : undefined;
             const isChampion = championPresentation.championTeamId === t.id;
             const budget = displayBudgets.byTeam.get(t.id) ?? t.budget;
-            const showBudget = isDraft || displayBudgets.isProjected;
             const form = forms.get(t.id) ?? [];
-            const short = t.members.length < season.teamSize;
-            // One line in place of the standings: where the team sits, its
-            // record and points. Before any result, how full the roster is.
-            const summary: ReactNode[] = [];
-            if (seed) {
-              summary.push(
-                <span key="seed" className="font-medium text-fg">
-                  Seed {seedLabelOf.get(t.id) ?? seed}
-                </span>,
-              );
-            } else if (row && place) {
-              summary.push(
-                <span key="rank" className="font-medium text-fg">
-                  {place.groupKey ? placeLabel(place) : `Rank ${place.place}`}
-                </span>,
-              );
-            }
-            if (row) {
-              summary.push(
-                <span key="record" className="tabular-nums">
-                  {seed ? "Regular season " : null}
-                  <span className="font-medium text-fg">
-                    <SeriesRecord record={row} />
-                  </span>
-                </span>,
-                <span key="points" className="tabular-nums">
-                  <span className="font-medium text-fg">{row.points}</span>{" "}
-                  {row.points === 1 ? "pt" : "pts"}
-                </span>,
-              );
-            }
-            if (!row || short) {
-              summary.push(
-                <span key="players" className="tabular-nums">
-                  {t.members.length}/{season.teamSize} players
-                </span>,
-              );
-            }
-            // The roster's strength at a glance, the same figure as the team
-            // page's "Avg MMR". Left out while no member's MMR is known.
-            const avgMmr = rosterAverageMmr(
-              t.members.map((m) => m.userId),
-              regs,
-            );
-            if (avgMmr > 0) {
-              summary.push(
-                <span key="mmr" className="tabular-nums">
-                  <span className="font-medium text-fg">{avgMmr}</span> avg MMR
-                </span>,
-              );
-            }
-            return (
+            const members = rosterOrder(t.members);
+            const ids = members.map((m) => m.userId);
+            const avgMmr = rosterAverageMmr(ids, regs);
+            const hero = rosterHero(ids, regs);
+            const short = members.length < season.teamSize;
+            const showCaptain = !members.some((m) => m.isCaptain);
+            const captainRoles = showBudget && members.length === 1 && members[0].isCaptain
+              ? roleLabels(regs.find((r) => r.userId === t.captainId)?.roles)
+              : [];
+            const jersey = getTeamJersey({
+              id: t.id,
+              roster: t.members.map((m) => m.user),
+            });
+            const wideCaptain = !jersey && members.length % 2 === 1;
+            const fixture = status ? null : featuredSeries(t);
+            const playing = status?.kind === "playing" ? status : null;
+            const card = (
               <Card
                 key={t.id}
                 className={cn(
-                  "min-w-0 overflow-hidden border-t-2",
-                  isChampion
-                    ? "border-t-accent ring-1 ring-accent/30"
-                    : t.withdrawn
-                      ? "border-t-danger/70"
-                      : "border-t-cyan-300/40",
+                  "flex min-w-0 flex-col overflow-hidden transition-colors focus-within:border-info/60",
+                  "group-data-[view=list]/directory:lg:flex-row group-data-[view=list]/directory:lg:flex-wrap",
+                  isChampion && "border-accent/60 ring-1 ring-accent/30",
+                  t.id === viewerTeamId && "border-info/60",
                 )}
               >
-                <div className="border-b border-line-soft bg-gradient-to-br from-surface-2/65 to-surface px-4 py-3">
-                  <div
-                    className={cn(
-                      "grid items-center gap-3",
-                      showBudget
-                        ? "grid-cols-[3.5rem_minmax(0,1fr)_auto]"
-                        : "grid-cols-[3.5rem_minmax(0,1fr)]",
-                    )}
+                <div className="relative flex min-w-0 items-center overflow-hidden bg-surface group-data-[view=list]/directory:lg:flex-1">
+                  <span aria-hidden className="pointer-events-none absolute inset-0" {...teamTint(t.id)} />
+                  <span
+                    aria-hidden
+                    data-team-hue={t.id}
+                    className="pointer-events-none absolute inset-x-0 top-0 h-0.5"
+                    style={{ backgroundColor: `hsl(${teamHueVar(t.id)} 62% 54%)` }}
+                  />
+                  {hero ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      alt=""
+                      src={heroPortrait(hero)}
+                      loading="lazy"
+                      decoding="async"
+                      className="profile-hero-bg pointer-events-none absolute inset-y-0 right-0 h-full w-[58%] object-cover opacity-40"
+                    />
+                  ) : (
+                    <span aria-hidden className="hero-grid pointer-events-none absolute inset-0 opacity-50" />
+                  )}
+                  <Link
+                    href={`/teams/${t.id}`}
+                    aria-labelledby={`team-title-${t.id}`}
+                    data-page-jump={t.name}
+                    aria-describedby={`team-place-${t.id}${showBudget || row ? ` team-tally-${t.id}` : ""}`}
+                    className="group relative flex min-w-0 flex-1 items-center gap-2.5 py-4 pl-3.5 focus-visible:-outline-offset-2 group-data-[view=list]/directory:py-2"
                   >
-                    {/* The crest opens the team too. Only the name is
-                        announced and focusable, so the team is one stop. */}
-                    <Link
-                      href={`/teams/${t.id}`}
-                      tabIndex={-1}
-                      aria-hidden
-                      className="block rounded-xl"
-                    >
-                      <TeamCrest
-                        name={t.name}
-                        seed={t.id}
-                        logoUrl={t.logoUrl}
-                        size={56}
-                        imageFit="cover"
-                      />
-                    </Link>
-                    <div className="min-w-0">
-                      <Link
-                        href={`/teams/${t.id}`}
-                        className="inline-flex min-h-11 items-center gap-1.5 font-display text-xl font-semibold leading-tight hover:text-info [overflow-wrap:anywhere]"
+                    <TeamCrest
+                      name={t.name}
+                      seed={t.id}
+                      logoUrl={t.logoUrl}
+                      size={56}
+                      imageFit="cover"
+                      fluid
+                      className="size-14 text-[22px] group-data-[view=list]/directory:size-10 group-data-[view=list]/directory:text-base"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        id={`team-title-${t.id}`}
+                        className="font-display text-[1.375rem] font-semibold leading-tight group-hover:text-info [overflow-wrap:anywhere] group-data-[view=list]/directory:text-lg"
                       >
-                        <span>{t.name}</span>
-                        {isChampion ? (
-                          <span
-                            className="shrink-0"
-                            role="img"
-                            aria-label="Champion"
-                          >
-                            🏆
-                          </span>
+                        {t.name}
+                        {isChampion ? <span role="img" aria-label="Champion"> 🏆</span> : null}
+                      </h3>
+                      <div id={`team-place-${t.id}`} className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium">
+                        {seed ? (
+                          <span>Seed {seedLabelOf.get(t.id) ?? seed}</span>
+                        ) : row && place ? (
+                          <span>{place.groupKey ? placeLabel(place) : `Rank ${place.place}`}</span>
+                        ) : place?.groupKey ? (
+                          <span>Group {place.groupKey}</span>
                         ) : null}
-                      </Link>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                        {summary.flatMap((part, i) =>
-                          i === 0
-                            ? [part]
-                            : [
-                                <span key={`dot-${i}`} aria-hidden>
-                                  ·
-                                </span>,
-                                part,
-                              ],
-                        )}
                         {row?.idDecided &&
                         !seed &&
                         !(tiebreakerPending.has(t.id) && !t.withdrawn) ? (
                           <TiedChip className="font-medium" />
                         ) : null}
-                        {form.length > 0 ? (
-                          <FormStrip form={form} size={4} />
+                        {!row || short ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
+                            <span>{members.length}/{season.teamSize} players</span>
+                            {!row && season.teamSize <= 8 ? (
+                              <span aria-hidden className="flex gap-0.5">
+                                {Array.from({ length: season.teamSize }, (_, i) => (
+                                  <span key={i} className={cn("h-1.5 w-2 rounded-sm", i < members.length ? "bg-info" : "bg-muted/35")} />
+                                ))}
+                              </span>
+                            ) : null}
+                          </span>
                         ) : null}
                         {t.id === viewerTeamId ? (
-                          // Neutral, as in the standings: blue reads as a link.
-                          <span className="rounded bg-surface-3 px-1.5 py-0.5 font-medium text-fg">
-                            Your team
-                          </span>
+                          <span className="rounded bg-surface-3 px-1.5 py-0.5">Your team</span>
                         ) : null}
                         {t.withdrawn ? (
                           <Badge
@@ -449,90 +473,151 @@ export default async function TeamsPage() {
                         ) : null}
                       </div>
                     </div>
-                    {showBudget ? (
+                    {showBudget || row ? (
                       <div
+                        id={`team-tally-${t.id}`}
                         className="shrink-0 text-right"
-                        title={
-                          displayBudgets.isProjected
-                            ? "Projected starting budget; finalized when the auction starts"
-                            : "Remaining auction budget"
-                        }
+                        title={showBudget ? (displayBudgets.isProjected
+                          ? "Projected starting budget, finalized when the auction starts"
+                          : "Remaining auction budget") : "Regular season points"}
                       >
                         <span className="font-display text-2xl font-semibold leading-none tabular-nums text-accent">
-                          ${budget}
+                          {showBudget ? `$${budget}` : row?.points}
                         </span>
-                        <span className="mt-1 block text-[10px] text-muted">
-                          {displayBudgets.isProjected ? "projected" : "left"}
+                        <span className="mt-0.5 block text-xs font-medium">
+                          {showBudget
+                            ? displayBudgets.isProjected ? "projected" : "left"
+                            : row?.points === 1 ? "pt" : "pts"}
                         </span>
                       </div>
                     ) : null}
-                  </div>
-                  {status ? (
-                    <PlayoffStatusLine
-                      status={status}
-                      teamName={teamName}
-                      className="mt-2 text-sm"
-                    />
-                  ) : null}
+                  </Link>
+                  <FollowTeam iconOnly seasonId={season.id} teamId={t.id} name={t.name} />
                 </div>
-                <CardBody className="p-4">
+                {row || form.length || avgMmr || captainRoles.length ? (
+                  <div className={cn(
+                    "flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-y border-line-soft bg-surface-2/35 px-3.5 py-2 text-xs tabular-nums",
+                    "group-data-[view=list]/directory:lg:w-[33%] group-data-[view=list]/directory:lg:border-x group-data-[view=list]/directory:lg:border-y-0",
+                    (fixture || status) && "group-data-[view=list]/directory:max-lg:hidden",
+                  )}>
+                    {row ? (
+                      <span className="font-semibold">
+                        {seed ? <span className="font-normal text-muted">Regular season </span> : null}
+                        <SeriesRecord record={row} />
+                      </span>
+                    ) : null}
+                    {captainRoles.length ? (
+                      <span className="text-muted">
+                        Captain plays <span className="text-fg">{captainRoles.join(", ")}</span>
+                      </span>
+                    ) : null}
+                    {avgMmr > 0 ? (
+                      <span className="text-muted">
+                        <span className="font-semibold text-fg">{avgMmr}</span> avg MMR
+                      </span>
+                    ) : null}
+                    {form.length ? (
+                      <span className="inline-flex items-center gap-1.5" title="Recent series, newest first">
+                        <span className="text-muted">Form</span>
+                        <FormStrip form={form} size={4.5} />
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+                <CardBody className="p-3.5 group-data-[hide-rosters]/directory:hidden group-data-[view=list]/directory:lg:order-last group-data-[view=list]/directory:lg:w-full">
                   {/* Custom padding must reset PlayerLink's TAP_SAFE outdent so
                       wrapped roster links never overlap another tap target. */}
+                  {showCaptain ? (
+                    <p className="mb-2 text-sm text-muted [overflow-wrap:anywhere]">
+                      Captain{" "}
+                      <PlayerLink userId={t.captainId}>{t.captain.name}</PlayerLink>
+                    </p>
+                  ) : null}
                   {t.members.length === 0 ? (
                     <p className="text-sm text-muted">No players yet.</p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {rosterOrder(t.members).map((m) => (
-                        <PlayerLink
-                          key={m.id}
-                          userId={m.userId}
-                          className="my-0 flex max-w-full min-w-6 items-center gap-1.5 rounded-lg border border-line-soft bg-surface-2/40 py-1 pl-1 pr-2 text-xs hover:border-muted/60 hover:no-underline"
-                        >
-                          <Avatar
-                            name={m.user.name}
-                            src={m.user.avatar}
-                            size={24}
-                          />
-                          <span className="min-w-0 [overflow-wrap:anywhere]">
-                            {m.user.name}
+                  ) : null}
+                  <div className="flex flex-wrap gap-1.5">
+                    {members.map((m) => (
+                      <PlayerLink
+                        key={m.id}
+                        userId={m.userId}
+                        className={cn(
+                          "my-0 flex min-h-9 max-w-full min-w-6 grow items-center gap-1.5 rounded-lg border border-line-soft bg-surface-2/40 py-1 pl-1 pr-2 text-[13px] leading-tight hover:border-muted/60 hover:no-underline",
+                          "group-data-[view=roles]/directory:basis-full group-data-[view=roles]/directory:min-h-11",
+                          // Preserve long Steam names without a five-line chip.
+                          (wideCaptain && m.isCaptain) || m.user.name.length > 20
+                            ? "basis-full"
+                            : "basis-[calc(50%_-_0.25rem)]",
+                        )}
+                      >
+                        <Avatar
+                          name={m.user.name}
+                          src={m.user.avatar}
+                          size={24}
+                        />
+                        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                          {m.user.name}
+                        </span>
+                        {m.isCaptain ? (
+                          <Badge
+                            tone="accent"
+                            className="px-1.5 py-0"
+                            title="Captain"
+                          >
+                            <span aria-hidden className="group-data-[view=roles]/directory:hidden">{wideCaptain ? "Captain" : "C"}</span>
+                            <span aria-hidden className="hidden group-data-[view=roles]/directory:inline">C</span>
+                            <span className="sr-only">Captain</span>
+                          </Badge>
+                        ) : null}
+                        <RankBadge rankTier={m.user.rankTier} className="group-data-[view=roles]/directory:hidden" />
+                        <span className="hidden w-28 shrink-0 group-data-[view=roles]/directory:block">
+                          {rolesByPlayer.get(m.userId) ? (
+                            <RoleBadges columns labelled roles={rolesByPlayer.get(m.userId)} className="grid grid-cols-5 gap-1" pillClassName="min-w-0 px-0" />
+                          ) : (
+                            <span className="text-xs text-muted">No roles listed</span>
+                          )}
+                        </span>
+                        {isDraft && !m.isCaptain ? (
+                          <span className="tabular-nums text-muted">
+                            ${m.price}
                           </span>
-                          {m.isCaptain ? (
-                            <Badge
-                              tone="accent"
-                              className="px-1.5 py-0"
-                              title="Captain"
-                            >
-                              <span aria-hidden>C</span>
-                              <span className="sr-only">Captain</span>
-                            </Badge>
-                          ) : null}
-                          <RankBadge rankTier={m.user.rankTier} />
-                          {isDraft && !m.isCaptain ? (
-                            <span className="tabular-nums text-muted">
-                              ${m.price}
-                            </span>
-                          ) : null}
-                        </PlayerLink>
-                      ))}
-                    </div>
-                  )}
-                  {withJersey.has(t.id) ? (
-                    <div className="mt-3 flex justify-end">
+                        ) : null}
+                      </PlayerLink>
+                    ))}
+                    {jersey ? (
                       <Link
                         href={`/teams/${t.id}#team-jersey`}
-                        className={textLink("text-xs")}
+                        className={textLink("my-0 inline-flex min-h-9 grow basis-[calc(50%_-_0.25rem)] items-center justify-center gap-1.5 rounded-lg bg-info/5 py-0 text-xs")}
                       >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={jersey.frontImage} alt="" width={28} height={28} loading="lazy" decoding="async" />
                         Team jerseys
-                        <span className="sr-only"> for {t.name}</span>{" "}
+                        <span className="sr-only"> for {t.name}</span>
                         <LinkArrow />
                       </Link>
-                    </div>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </CardBody>
+                <TeamSeries status={status} names={teamName} fixture={fixture} teams={teamById} />
               </Card>
             );
+            return {
+              teamId: t.id,
+              hasRoles: ids.some(id => !!rolesByPlayer.get(id)),
+              group: place?.groupKey,
+              mmr: avgMmr,
+              budget: showBudget ? budget : undefined,
+              live: playing?.when === "live" || fixture?.state === "Live now",
+              kickoff: (playing?.when === "upcoming" ? playing.scheduledAt : fixture?.kickoff)?.getTime(),
+              names: [
+                t.name,
+                ...(showCaptain ? [t.captain.name] : []),
+                ...t.members.map((m) => m.user.name),
+              ],
+              card,
+            };
           })}
-        </div>
+        />
       </section>
 
       <PowerRankingsCard rows={power} teams={powerTeams} frozen={powerFrozen} />

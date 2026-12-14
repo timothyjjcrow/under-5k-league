@@ -30,6 +30,7 @@ import {
   postNewsToDiscord,
 } from "@/lib/discord";
 import { newsDiscordPostingMark } from "@/lib/news";
+import { newsVersion } from "@/lib/news-version";
 import { onceAt, setRaceHook } from "@/lib/race-hook";
 import { prisma } from "@/lib/prisma";
 import { makeUser, ON_POSTGRES, raceN, sessionFor } from "./factories";
@@ -225,11 +226,17 @@ describe("news admin actions", () => {
     );
     expect(postNewsToDiscord).not.toHaveBeenCalled();
 
+    const unconfirmed = createForm("44444444-4444-4444-8444-444444444444", {
+      postToDiscord: "on", pingEveryone: "on",
+    });
+    expect((await createNewsPost({}, unconfirmed))?.error).toMatch(/confirm/i);
+    expect(postNewsToDiscord).not.toHaveBeenCalled();
     const loud = await createNewsPost(
       {},
       createForm("44444444-4444-4444-8444-444444444444", {
         postToDiscord: "on",
         pingEveryone: "on",
+        confirmEveryone: "on",
       }),
     );
     expect(loud?.message).toMatch(/with an @everyone ping\.$/);
@@ -682,4 +689,16 @@ describe("the Discord copy follows the post's lifecycle", () => {
 
     expect(await storedCopy(post.id)).toBe("888");
   });
+});
+
+it("keeps an intervening news edit on the site and in Discord", async () => {
+  await createNewsPost({}, createForm());
+  const saved = await prisma.newsPost.findFirstOrThrow();
+  const old = form({ postId: saved.id, title: "A stale edit", body: saved.body, version: newsVersion(saved) });
+  await prisma.newsPost.update({ where: { id: saved.id }, data: { title: "Latest edit" } });
+  expect((await updateNewsPost({}, old))?.error).toMatch(/another admin/i);
+  expect((await deleteNewsPost({}, old))?.error).toMatch(/another admin/i);
+  expect((await prisma.newsPost.findFirstOrThrow()).title).toBe("Latest edit");
+  expect(editNewsOnDiscord).not.toHaveBeenCalled();
+  expect(deleteNewsFromDiscord).not.toHaveBeenCalled();
 });

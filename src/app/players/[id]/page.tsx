@@ -33,7 +33,6 @@ import { getSessionUser } from "@/lib/auth";
 import {
   currentStreak,
   summarizePlayerGames,
-  wonGame,
   type PlayerGameLine,
   decodeGamePlayers,
   trustedGamePlayers,
@@ -56,9 +55,9 @@ import {
   MATCH_STATUS,
   REGISTRATION_STATUS,
 } from "@/lib/constants";
-import type { FormResult } from "@/lib/team-matches";
 import {
   groupBySeries,
+  historyGameForm,
   pickStandout,
   recordedAverage,
   seasonHistoryView,
@@ -347,18 +346,16 @@ export default async function PlayerProfilePage({
 
   const streak = currentStreak(careerLines); // newest-first (games desc)
   const streakLabel =
-    streak.count > 1 ? `${streak.type}${streak.count} streak` : undefined;
-  // Recent W/L form (newest first), reusing the team form strip.
-  const recentFormStrip: FormResult[] = careerLines
-    .slice(0, 8)
-    .map((l) => (wonGame(l) ? "W" : "L"));
-  // KDA per game, oldest→newest, for a performance trend sparkline.
-  const kdaByGame = [...careerLines]
-    .reverse()
-    .map(
-      (l) =>
-        Math.round(((l.kills + l.assists) / Math.max(1, l.deaths)) * 10) / 10,
-    );
+    streak.count > 1
+      ? `${streak.type}${streak.count} streak${hasSeasonGames && streak.count > seasonLines.length ? " across seasons" : ""}`
+      : undefined;
+  const trend = [...gameRows].reverse().map(({ game, stat, won }) => ({
+    id: game.id, match: game.matchId, heroId: stat.heroId, won,
+    round: matchRoundLabel(game.match, playoffRoundsBySeason.get(game.match.seasonId) ?? 0),
+    opponent: seriesOpponent(game.match, stat.teamId),
+    kda: Math.round(((stat.kills + stat.assists) / Math.max(1, stat.deaths)) * 10) / 10,
+    gpm: stat.gpm, net: stat.netWorth, hits: stat.lastHits,
+  }));
 
   // Match history is one entry per series (how the league scores), latest
   // first. gameRows is newest-first, so series and seasons keep that order.
@@ -431,14 +428,10 @@ export default async function PlayerProfilePage({
   // season's card.
   const editSignupLink =
     isSelf && !!season && (inCurrentSeason || seasonRows.length === 0);
-  // A signature hero for the banner backdrop: most-played if we have games,
-  // otherwise the player's first listed favorite.
-  const signatureHero =
-    (careerSummary.topHeroes[0]
-      ? heroById(careerSummary.topHeroes[0].heroId)
-      : null) ??
-    parseHeroList(activeReg?.favoriteHeroes).matched[0] ??
-    null;
+  const mostPlayed = careerSummary.topHeroes[0]
+    ? heroById(careerSummary.topHeroes[0].heroId)
+    : null;
+  const favorite = parseHeroList(activeReg?.favoriteHeroes).matched[0];
 
   const hasLeagueGames = gameRows.length > 0;
   // What they wrote about themselves, shown once under the header. Signups
@@ -469,6 +462,7 @@ export default async function PlayerProfilePage({
   const bestView = bestGame
     ? {
         matchId: bestGame.game.matchId,
+        gameId: bestGame.game.id,
         hero: heroById(bestGame.stat.heroId),
         heroId: bestGame.stat.heroId,
         won: bestGame.won,
@@ -542,9 +536,24 @@ export default async function PlayerProfilePage({
         user={user}
         isSelf={isSelf}
         poolListed={!!season}
+        poolSeasonId={activeReg ? season?.id : undefined}
         canSeeLeagueContact={canSeeLeagueContact}
         comparable={hasLeagueGames}
-        signatureHero={signatureHero}
+        recentGames={gameRows.slice(0, 5).map(({ game, stat, won }) => ({
+          matchId: game.matchId,
+          gameId: game.id,
+          heroId: stat.heroId,
+          won,
+          kda: `${stat.kills}/${stat.deaths}/${stat.assists}`,
+          opponent: seriesOpponent(game.match, stat.teamId),
+        }))}
+        signatureHero={
+          mostPlayed
+            ? { hero: mostPlayed, label: "Most played" }
+            : favorite
+              ? { hero: favorite, label: "Favorite" }
+              : null
+        }
         isCaptain={isCaptain}
         isStandin={isStandin}
         wantsCaptainNow={wantsCaptainNow}
@@ -593,7 +602,7 @@ export default async function PlayerProfilePage({
           <ProfileMatchHistory
             playerId={id}
             history={history}
-            recentForm={recentFormStrip}
+            form={historyGameForm(gameRows, history.selected?.seasonId)}
           />
         ) : null}
 
@@ -604,7 +613,7 @@ export default async function PlayerProfilePage({
             avgNet={avgNet}
             avgGpm={avgGpm}
             avgLh={avgLh}
-            kdaByGame={kdaByGame}
+            trend={trend}
             bestView={bestView}
             reportCard={reportCard}
             verdicts={verdicts}

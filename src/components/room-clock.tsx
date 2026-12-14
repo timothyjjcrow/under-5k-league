@@ -159,7 +159,7 @@ export function usePollHealth(threshold = ROOM_POLL_FAIL_THRESHOLD) {
  * header is h-16 (64px) — this rootMargin and the compact bars' `top-16`
  * must change TOGETHER (see the CLAUDE.md mobile rules).
  */
-export function useBannerOffscreen(active: boolean) {
+export function useBannerOffscreen(active: boolean, stickyHeader?: string) {
   // CALLBACK ref, not useRef: the banner element can mount LATER than the
   // component that calls this hook. The draft room mounts once in its
   // waiting-room state (no banner in that branch) and flips to live via its
@@ -182,12 +182,36 @@ export function useBannerOffscreen(active: boolean) {
   useEffect(() => {
     if (!active) return;
     if (!el || typeof IntersectionObserver === "undefined") return;
-    const obs = new IntersectionObserver(
-      ([entry]) => setOffscreen(!entry.isIntersecting),
-      { rootMargin: "-64px 0px 0px 0px" },
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [active, el]);
+    // Inhouse has a second sticky row on wider screens. Watch the clock
+    // itself there and pin as soon as its digits start to be obscured.
+    // The auction continues watching its whole banner until it leaves.
+    const header = stickyHeader ? document.querySelector(stickyHeader) : null;
+    let obs: IntersectionObserver | undefined;
+    let lastInset = -1;
+    const observe = () => {
+      const inset = header && getComputedStyle(header).position === "sticky"
+        ? Math.ceil(header.getBoundingClientRect().height)
+        : 0;
+      if (lastInset === inset) return;
+      lastInset = inset;
+      obs?.disconnect();
+      obs = new IntersectionObserver(
+        ([entry]) => setOffscreen(
+          stickyHeader ? entry.intersectionRatio < 1 : !entry.isIntersecting,
+        ),
+        { rootMargin: `-${64 + inset}px 0px 0px 0px`, threshold: stickyHeader ? 1 : 0 },
+      );
+      obs.observe(el);
+    };
+    observe();
+    const resize = header && typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(observe)
+      : null;
+    if (header) resize?.observe(header);
+    return () => {
+      resize?.disconnect();
+      obs?.disconnect();
+    };
+  }, [active, el, stickyHeader]);
   return { ref, offscreen };
 }

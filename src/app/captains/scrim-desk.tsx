@@ -18,6 +18,8 @@ import type { SessionUser } from "@/lib/auth";
 import { CAPTAINS_ANCHOR, captainsHref } from "@/lib/captains";
 import { SCRIM_STATUS } from "@/lib/constants";
 import { formatLeagueMatchTime } from "@/lib/match-time";
+import { clashAt, commitmentsFor } from "@/components/scrims/schedule-preview";
+import { getSeasonMatches } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 import { scrimJoinCheck, scrimNotPlayedCutoff } from "@/lib/scrim-view";
 import { cn } from "@/lib/utils";
@@ -79,7 +81,7 @@ export async function ScrimDesk({
       { status: SCRIM_STATUS.OPEN, scheduledAt: { gte: now } },
     ],
   };
-  const [mine, others] = await Promise.all([
+  const [mine, others, matches] = await Promise.all([
     prisma.scrim.findMany({
       where: {
         seasonId,
@@ -95,6 +97,7 @@ export async function ScrimDesk({
         bestOf: true,
         scheduledAt: true,
         hostTeamId: true,
+        opponentTeamId: true,
         hostScore: true,
         awayScore: true,
         hostTeam: { select: { name: true } },
@@ -119,7 +122,9 @@ export async function ScrimDesk({
         hostTeam: { select: { name: true, withdrawn: true } },
       },
     }),
+    getSeasonMatches(seasonId),
   ]);
+  const events = commitmentsFor(team.id, matches, mine);
   // The scrims with something to manage: claimed, not yet final.
   const booked = mine.filter((s) => s.status !== SCRIM_STATUS.OPEN);
   const managed =
@@ -138,7 +143,7 @@ export async function ScrimDesk({
           }
         />
         <CardBody className="space-y-5">
-          {seasonOpen && !team.withdrawn ? <ScrimPostForm /> : null}
+          {seasonOpen && !team.withdrawn ? <ScrimPostForm events={events} teamId={team.id} nowMs={nowMs} /> : null}
           <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-2">
             <div className="min-w-0">
               <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -246,6 +251,7 @@ export async function ScrimDesk({
                         scheduledAtMs: s.scheduledAt.getTime(),
                         nowMs,
                       })?.canJoin === true;
+                    const clash = canJoin ? clashAt(events, s.scheduledAt.getTime()) : null;
                     return (
                       <li
                         key={s.id}
@@ -262,7 +268,11 @@ export async function ScrimDesk({
                             <When date={s.scheduledAt} /> · Best of {s.bestOf}
                           </span>
                         </span>
-                        {canJoin ? <ScrimJoinButton scrimId={s.id} /> : null}
+                        {clash ? (
+                            <Link href={clash.href} className={textLink("text-xs")}>
+                              Within 4h of your {clash.type} →
+                            </Link>
+                          ) : canJoin ? <ScrimJoinButton scrimId={s.id} /> : null}
                       </li>
                     );
                   })}

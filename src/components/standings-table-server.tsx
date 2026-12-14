@@ -30,6 +30,7 @@ export function StandingsTable({
   eligibleTeams,
   seedLabelByTeam,
   label,
+  sharedKey,
 }: {
   standings: ReturnType<typeof computeStandings>;
   teamName: Map<string, string>;
@@ -63,6 +64,8 @@ export function StandingsTable({
   seedLabelByTeam?: Map<string, string>;
   /** The table's accessible name (default "League standings"). */
   label?: string;
+  /** The grouped layout supplies a common scoring key below the tables. */
+  sharedKey?: boolean;
 }) {
   // "Everyone makes the bracket" must be judged against the whole league,
   // not the (possibly sliced) rows this table happens to show.
@@ -131,6 +134,7 @@ export function StandingsTable({
   return (
     <StandingsTableView
       rows={rows}
+      sharedKey={sharedKey}
       playoffCut={playoffCut}
       viewerTeamId={viewerTeamId}
       totalTeams={fieldSize}

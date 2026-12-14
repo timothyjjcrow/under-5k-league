@@ -9,6 +9,7 @@ import { SiteHeader } from "@/components/site-header";
 import { InviteRefCapture } from "@/components/invite-ref-capture";
 import { TRANSLATION_DOM_GUARD } from "@/lib/translation-dom-guard";
 import { SiteFooter } from "@/components/site-footer";
+import { ManualLinkDialog } from "@/components/manual-link";
 import { Toaster } from "@/components/toaster";
 import { ResultSyncPing } from "@/components/result-sync-ping";
 import { NavigationContextTracker } from "@/components/context-back-link";
@@ -226,6 +227,7 @@ export default async function RootLayout({
           content={navContent}
         />
         <Toaster />
+        <ManualLinkDialog />
         <NavigationContextTracker />
         {/* Observe worker progress so parked pages refresh after results land. */}
         <ResultSyncPing initialCursor={resultCursorAtRender} />

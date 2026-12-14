@@ -44,7 +44,7 @@ export async function PinnedNotices({ className }: { className?: string }) {
     <aside
       aria-label="Pinned announcements"
       className={cn(
-        "rounded-lg border border-accent/30 bg-accent/5 px-4 py-2 text-sm",
+        "rounded-lg border border-accent/25 bg-accent/5 px-3 text-sm",
         className,
       )}
     >
@@ -52,9 +52,12 @@ export async function PinnedNotices({ className }: { className?: string }) {
         <Link
           key={post.id}
           href={`/news?${new URLSearchParams({ post: post.id })}`}
-          className="block py-2 text-fg hover:text-info"
+          className="flex min-h-11 items-center gap-2 py-1 text-fg hover:text-info"
         >
-          <span aria-hidden="true">📌</span> Pinned notice: {post.title}{" "}
+          <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" className="shrink-0 text-accent" fill="none" strokeWidth="1.7" strokeLinejoin="round">
+            <path d="M3 10v5h5l11 5V4L8 9H3v1ZM7 15l2 6h3l-2-5M8 9v6M22 10v4" />
+          </svg>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="font-semibold text-accent">Pinned notice: </span>{post.title}</span>
           <LinkArrow />
         </Link>
       ))}
@@ -70,6 +73,7 @@ export async function LeagueNews({ className }: { className?: string }) {
     <Card className={className}>
       <CardHeader
         headingLevel={2}
+        prominent
         title="League news"
         subtitle="The latest from the admins"
         action={

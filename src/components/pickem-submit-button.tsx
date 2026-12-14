@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { SubmitButton } from "@/components/action-form";
+import { atPickDeadline } from "@/components/pickem-timer";
 import { cn } from "@/lib/utils";
 
 /**
@@ -32,12 +33,7 @@ export function PickemSubmitButton({
 
   useEffect(() => {
     if (locksAt == null) return;
-    const remaining = locksAt - Date.now();
-    const id = window.setTimeout(
-      () => setPassedAt(locksAt),
-      Math.max(0, Math.min(remaining, 2_147_483_647)),
-    );
-    return () => window.clearTimeout(id);
+    return atPickDeadline(locksAt, () => setPassedAt(locksAt));
   }, [locksAt]);
 
   return (

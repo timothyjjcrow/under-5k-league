@@ -112,6 +112,7 @@ export const loadAdminContext = cache(async () => {
   sections.set("adm-database", "Database performance");
   sections.set("adm-history", "Historical records");
   sections.set("adm-activity", "Activity");
+  sections.set("adm-reports", "League reports");
   sections.set("adm-security", "Security");
 
   const attention =

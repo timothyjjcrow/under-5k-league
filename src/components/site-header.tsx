@@ -3,9 +3,13 @@
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 
 import Link from "@/components/app-link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { readingPath, SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import { useEffect, useRef, useState } from "react";
 import { Avatar, Badge } from "@/components/ui";
+import { PageJumps } from "@/components/page-jumps";
+import { PageSymbol } from "@/components/page-symbol";
+import { LeagueSearch, SearchTrigger } from "@/components/league-search";
 import { MerchIcon, MerchShopLinks } from "@/components/merch-link";
 import { seasonPhaseTone } from "@/lib/season-copy";
 import {
@@ -13,6 +17,7 @@ import {
   headerStatus,
   phoneDock,
   seasonNav,
+  searchPages,
   type DockIconName,
   type JoinCta,
   type NavContent,
@@ -37,6 +42,7 @@ function isActive(
   myTeamHref: string | null,
 ): boolean {
   if (href === "/") return pathname === "/";
+  if (href === "/schedule" && pathname.startsWith("/matches/")) return true;
   const onPath = pathname === href || pathname.startsWith(href + "/");
   if (!onPath) return false;
   if (
@@ -82,6 +88,7 @@ export function SiteHeader({
   seasonId?: string | null;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   // Every list below comes from src/lib/site-nav.ts, which the footer shares:
   // one name, one group and one visibility rule per page.
   const navState = { ...content, phase, draftStatus, draftRoomSoon, seasonId };
@@ -90,12 +97,18 @@ export function SiteHeader({
   const desktopItems = items.filter((item) => item.href !== "/");
   const exploreSections = exploreNav(navState);
   const status = headerStatus({ phase, draftStatus, seriesLive });
+  const compactPhase = status?.live ? "Live"
+    : phase === "REGULAR_SEASON" ? "Season"
+    : phase === "SIGNUPS" ? "Signups"
+    : phase === "DRAFT" ? "Draft"
+    : status?.label;
   const statusPath = status?.href.split("#")[0];
   const myTeamHref = myTeamId ? `/teams/${myTeamId}` : null;
   // Four disclosures: the desktop Explore dropdown, the desktop Merch menu
   // (one link per shop), the account menu (every width) and the phone tab
   // bar's sheet. Phones used to add a ☰ menu and an Explore section inside
   // it, which listed the same pages again.
+  const [searchLogin, setSearchLogin] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [desktopExploreOpen, setDesktopExploreOpen] = useState(false);
   const [merchOpen, setMerchOpen] = useState(false);
@@ -108,6 +121,7 @@ export function SiteHeader({
   const accountRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const sheetClose = useRef<HTMLButtonElement>(null);
   const dockExploreRef = useRef<HTMLButtonElement>(null);
 
   // Close every menu whenever the route changes (e.g. a link was tapped).
@@ -117,11 +131,42 @@ export function SiteHeader({
   const [menuPath, setMenuPath] = useState(pathname);
   if (menuPath !== pathname) {
     setMenuPath(pathname);
+    setSearchLogin(null);
     setSheetOpen(false);
     setDesktopExploreOpen(false);
     setMerchOpen(false);
     setAccountOpen(false);
   }
+
+  function showSearch() {
+    setSheetOpen(false);
+    setDesktopExploreOpen(false);
+    setAccountOpen(false);
+    setMerchOpen(false);
+    setSearchLogin(currentLoginLink());
+  }
+
+  useEffect(() => {
+    function onShortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        document.querySelector('dialog[open], [aria-modal="true"]')
+      ) return;
+      // Require a modifier so dictation and single-character shortcuts in
+      // assistive technology never bring up a modal.
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "k") return;
+      const target = event.target;
+      if (target instanceof HTMLElement &&
+          (target.isContentEditable || target.closest("input, textarea, select, [role=textbox]"))) return;
+      event.preventDefault();
+      showSearch();
+    }
+    document.addEventListener("keydown", onShortcut);
+    return () => document.removeEventListener("keydown", onShortcut);
+  }, []);
 
   // Switching between the desktop bar and phone dock must not leave a hidden
   // disclosure open, ready to reappear on the next resize.
@@ -156,7 +201,7 @@ export function SiteHeader({
       setAccountOpen(false);
       returnTo?.focus();
     }
-    function onPointerDown(e: PointerEvent) {
+    function closeOutside(e: Event) {
       const target = e.target as Node;
       if (!desktopExploreRef.current?.contains(target)) {
         setDesktopExploreOpen(false);
@@ -175,10 +220,13 @@ export function SiteHeader({
       }
     }
     document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
+    if (sheetOpen) sheetClose.current?.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
     };
   }, [sheetOpen, desktopExploreOpen, merchOpen, accountOpen]);
 
@@ -190,6 +238,7 @@ export function SiteHeader({
   // Three pages in the tab bar; the sheet behind its last slot lists the rest.
   const dock = phoneDock(items, myTeamHref, join);
   // The signup form is on /me, and /login is already the way there.
+  const loginHref = pathname && pathname !== "/" ? `/login?next=${encodeURIComponent(pathname)}` : "/login";
   const headerJoin =
     join && pathname !== "/me" && pathname !== "/login" ? join : null;
   const sheetActive =
@@ -198,8 +247,8 @@ export function SiteHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-line/80 bg-bg/80 backdrop-blur">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8 xl:gap-4">
+      <header className="sticky top-0 z-30 border-b border-line-soft bg-bg/95 backdrop-blur-xl">
+        <div className="group/header mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 max-[360px]:gap-1 max-[360px]:px-2 sm:gap-3 sm:px-6 lg:gap-2 lg:px-8 xl:gap-3">
           <Link
             href="/"
             aria-label={`${LEAGUE_CONFIG.name} — home`}
@@ -211,18 +260,24 @@ export function SiteHeader({
               src={LEAGUE_CONFIG.branding.navLogo}
               style={{ mixBlendMode: LEAGUE_CONFIG.branding.blendMode }}
               alt={LEAGUE_CONFIG.name}
+              aria-hidden={pathname === "/" && !status?.live ? true : undefined}
               width={LEAGUE_CONFIG.branding.navWidth}
               height={LEAGUE_CONFIG.branding.navHeight}
-              className="h-14 w-auto"
+              className="h-11 w-auto shrink-0 brightness-125 min-[360px]:h-12 sm:h-13"
             />
+            {pathname === "/" && !status?.live ? (
+              <span className="ml-1.5 max-w-[34vw] truncate font-display text-base font-bold tracking-wide min-[378px]:text-xl sm:max-w-48 lg:hidden xl:block">
+                {LEAGUE_CONFIG.name}
+              </span>
+            ) : null}
           </Link>
 
           {/* What is happening in the league right now, on every width. A
             live draft or series links to it from every page, Home included;
             otherwise the chip names the phase on inner pages and links Home,
             whose hero already says it. Kept inside the 64px header (draft-room
-            sticky offsets depend on that height). On a narrow phone the
-            label may truncate rather than push the account button off. */}
+            sticky offsets depend on that height). Use a shorter label
+            on small screens when Jump to needs the extra space. */}
           {status && seasonName && (status.live || pathname !== "/") ? (
             <Link
               href={status.href}
@@ -247,7 +302,8 @@ export function SiteHeader({
                   <span className="hidden sm:inline lg:hidden">
                     {seasonName} ·{" "}
                   </span>
-                  {status.label}
+                  <span className="max-[350px]:hidden max-[400px]:group-has-[dialog]/header:hidden">{status.label}</span>
+                  <span className="hidden max-[350px]:inline max-[400px]:group-has-[dialog]/header:inline">{compactPhase}</span>
                 </span>
               </Badge>
             </Link>
@@ -256,7 +312,7 @@ export function SiteHeader({
           {/* The desktop row fits from 1024px, including a rostered admin in
             draft or postseason. Keep Explore beside its sibling links and
             reserve the right edge for merch and the account menu. */}
-          <div className="relative hidden min-w-0 flex-1 items-center gap-1 lg:flex">
+          <div className="relative hidden shrink-0 items-center gap-1 lg:flex">
             <nav
               aria-label="Primary"
               className="flex shrink-0 items-center gap-0.5 xl:gap-1"
@@ -319,8 +375,14 @@ export function SiteHeader({
             </div>
           </div>
 
-          <div className="flex-1 lg:hidden" />
-
+          {/* Let the actual space between Explore and the account controls
+            determine whether Search has room for text and its shortcut. */}
+          <div className="@container/search flex min-w-11 flex-1 items-center justify-end max-lg:has-[dialog]:min-w-22">
+            <PageJumps key={pathname} />
+            <div className="@container/search flex min-w-11 max-w-[12rem] justify-end lg:flex-1">
+              <SearchTrigger onOpen={showSearch} />
+            </div>
+          </div>
           {/* During signups, joining is the one thing to do; Merch stays in
             the footer and the phone menu. */}
           {headerJoin ? (
@@ -352,7 +414,7 @@ export function SiteHeader({
                 )}
               >
                 <MerchIcon />
-                Merch
+                <span className="max-xl:sr-only">Merch</span>
                 <ChevronIcon open={merchOpen} />
               </button>
               {merchOpen ? (
@@ -399,7 +461,7 @@ export function SiteHeader({
                   )}
                 >
                   <Avatar name={user.name} src={user.avatar} size={28} />
-                  <span className="hidden max-w-32 truncate xl:block">
+                  <span className="hidden max-w-28 truncate xl:block">
                     {user.name}
                   </span>
                   <span className="hidden lg:block">
@@ -466,11 +528,14 @@ export function SiteHeader({
               <Link
                 // Carry the current page through sign-in — landing back on the
                 // dashboard after every login was a pointless extra hop.
-                href={
-                  pathname && pathname !== "/"
-                    ? `/login?next=${encodeURIComponent(pathname)}`
-                    : "/login"
-                }
+                href={loginHref}
+                onNavigate={event => {
+                  const next = currentLoginLink();
+                  if (next !== loginHref) {
+                    event.preventDefault();
+                    router.push(next);
+                  }
+                }}
                 className={cn(
                   "inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:px-4 lg:min-h-10",
                   // Beside the red join button, sign-in is the quiet choice
@@ -487,6 +552,17 @@ export function SiteHeader({
           </div>
         </div>
       </header>
+      {searchLogin ? (
+        <LeagueSearch
+          seasonId={seasonId ?? null}
+          key={`${seasonId}:${phase}`}
+          pages={searchPages(
+            items, exploreSections, user?.id ?? null, join,
+            { admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null },
+          )}
+          onDismiss={() => setSearchLogin(null)}
+        />
+      ) : null}
       <nav
         ref={dockRef}
         aria-label="Quick navigation"
@@ -501,9 +577,7 @@ export function SiteHeader({
           )}
         >
           {dock.tabs.map((item) => {
-            const active =
-              isActive(pathname, item.href, myTeamHref) ||
-              (item.href === "/schedule" && pathname.startsWith("/matches/"));
+            const active = isActive(pathname, item.href, myTeamHref);
             return (
               <Link
                 key={item.href}
@@ -512,7 +586,7 @@ export function SiteHeader({
                 aria-current={active ? "page" : undefined}
                 onClick={() => setSheetOpen(false)}
                 className={cn(
-                  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   active
                     ? "bg-accent/10 text-accent"
                     : "text-muted hover:bg-surface-2 hover:text-fg",
@@ -534,7 +608,7 @@ export function SiteHeader({
               setAccountOpen(false);
             }}
             className={cn(
-              "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               sheetActive || sheetOpen
                 ? "bg-accent/10 text-accent"
                 : "text-muted hover:bg-surface-2 hover:text-fg",
@@ -547,20 +621,22 @@ export function SiteHeader({
       </nav>
       {/* The one phone menu: every page the tab bar doesn't hold, the Explore
         groups, then Merch. A solid panel, so the page never shows through. */}
+      {sheetOpen && <div aria-hidden className="fixed inset-0 z-[35] bg-black/60 lg:hidden" />}
       {sheetOpen ? (
         <nav
           ref={sheetRef}
           id="mobile-discovery"
           aria-label="Explore league"
-          className="mobile-discovery fixed inset-x-3 z-40 mx-auto max-h-[calc(100dvh-10rem)] max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-2xl shadow-black/50 lg:hidden"
+          className="mobile-discovery fixed inset-x-3 z-40 mx-auto max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-2xl shadow-black/50 lg:hidden"
         >
-          <div className="mb-2 flex items-center justify-between border-b border-line-soft pb-2 pl-3">
+          <div className="sticky -top-3 z-10 -mt-2 mb-2 flex items-center justify-between border-b border-line-soft bg-surface py-1 pl-2">
             <span className="font-display text-lg font-semibold">
               Explore the league
             </span>
             <button
               type="button"
               aria-label="Close explore"
+              ref={sheetClose}
               onClick={() => {
                 setSheetOpen(false);
                 dockExploreRef.current?.focus();
@@ -571,7 +647,8 @@ export function SiteHeader({
             </button>
           </div>
           {dock.sheet.length > 0 ? (
-            <div className="mb-3 grid grid-cols-3 gap-1 border-b border-line-soft pb-3">
+            <div className={cn("mb-3 grid gap-1 border-b border-line-soft pb-3",
+              dock.sheet.length === 4 || dock.sheet.length === 2 ? "grid-cols-2" : "grid-cols-[repeat(auto-fit,minmax(min(5.5rem,100%),1fr))]")}>
               {dock.sheet.map((item) => {
                 const active = isActive(pathname, item.href, myTeamHref);
                 return (
@@ -581,12 +658,13 @@ export function SiteHeader({
                     onClick={() => setSheetOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-11 items-center justify-center rounded-lg px-2 text-center text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      "flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 text-center text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
                       active
                         ? "bg-accent/15 text-fg"
                         : "bg-surface-2/60 hover:bg-surface-3",
                     )}
                   >
+                    {dock.sheet.length === 4 || dock.sheet.length === 2 ? <PageSymbol href={item.href} /> : null}
                     {item.label}
                   </Link>
                 );
@@ -691,6 +769,12 @@ function CloseIcon() {
   );
 }
 
+function currentLoginLink() {
+  window.dispatchEvent(new Event(SAVE_LIST_CONTEXT_EVENT));
+  const path = readingPath(window.location);
+  return path === "/" ? "/login" : "/login?next=" + encodeURIComponent(path);
+}
+
 function ExploreLinks({
   sections,
   pathname,
@@ -718,7 +802,7 @@ function ExploreLinks({
             key={section.group}
             className={cn(wide && "col-span-2 sm:col-span-1")}
           >
-            <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wider text-muted">
+            <p className="mb-1 px-1.5 text-xs font-semibold uppercase tracking-wider text-accent sm:px-2">
               {section.label}
             </p>
             <div
@@ -733,12 +817,15 @@ function ExploreLinks({
                     aria-current={active ? "page" : undefined}
                     onClick={onNavigate}
                     className={cn(
-                      "flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      "group flex min-h-11 items-center gap-2 rounded-lg px-1.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-2 sm:text-sm",
                       active
                         ? "bg-accent/15 text-fg"
-                        : "text-muted hover:bg-surface-2 hover:text-fg",
+                        : "text-fg hover:bg-surface-2",
                     )}
                   >
+                    <span className={cn("text-muted group-hover:text-accent", wide && "hidden sm:block")}>
+                      <PageSymbol href={item.href} />
+                    </span>
                     {item.label}
                   </Link>
                 );

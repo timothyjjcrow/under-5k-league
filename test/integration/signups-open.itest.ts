@@ -47,6 +47,14 @@ function createForm(name: string): FormData {
 }
 
 describe("signups-open announcement", () => {
+  it("can open a season on the site without a Discord submission", async () => {
+    const form = createForm("Season 9");
+    form.set("signupNotice", "quiet");
+    expect((await createSeason({}, form))?.message).toContain("No Discord post requested");
+    expect(await prisma.season.count({ where: { isActive: true } })).toBe(1);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
   it("posts once when an admin opens a season, mentioning nobody", async () => {
     const res = await createSeason({}, createForm("Season 9"));
     expect(res?.error).toBeUndefined();

@@ -26,7 +26,12 @@ export function Toaster() {
         message: string;
       };
       const id = ++counter;
-      setToasts((t) => [...t, { id, type, message }]);
+      // Repeated submissions refresh the same notice. Keep distinct errors
+      // visible even if another action succeeds immediately afterwards.
+      setToasts((t) => [
+        ...t.filter(item => item.type !== type || item.message !== message),
+        { id, type, message },
+      ]);
       setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5000);
     }
     window.addEventListener("ld2l-toast", onToast);
@@ -44,21 +49,22 @@ export function Toaster() {
           key={t.id}
           role={t.type === "error" ? "alert" : "status"}
           className={cn(
-            "toast-in pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm shadow-lg backdrop-blur",
+            "toast-in pointer-events-auto flex items-start gap-2.5 rounded-lg border bg-surface px-3.5 py-2.5 text-sm shadow-lg",
+            t.type === "success" && "max-sm:[&:has(~[role=status])]:hidden",
             t.type === "error"
-              ? "border-danger/40 bg-danger/15 text-danger-soft"
+              ? "border-danger/55 text-danger-soft"
               : t.type === "success"
-                ? "border-success/40 bg-success/15 text-success"
-                : "border-info/40 bg-info/15 text-info",
+                ? "border-success/55 text-success"
+                : "border-info/55 text-info",
           )}
         >
           <ToastIcon type={t.type} />
-          <span className="min-w-0 flex-1 pt-px text-fg">{t.message}</span>
+          <span className="min-w-0 flex-1 pt-px text-fg [overflow-wrap:anywhere]">{t.message}</span>
           <button
             type="button"
             aria-label="Dismiss"
             onClick={() => dismiss(t.id)}
-            className="-mr-1 shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+            className="-my-2 -mr-2 grid size-9 shrink-0 place-items-center rounded opacity-80 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
           >
             <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden>
               <path d="M6 6l12 12M18 6 6 18" />

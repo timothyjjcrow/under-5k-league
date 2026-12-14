@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { ProfileGameTrend } from "./profile-game-trend";
 import Link from "@/components/app-link";
 import {
   Badge,
@@ -7,7 +9,6 @@ import {
   HeroIcon,
   KDA,
   SectionTitle,
-  Sparkline,
   Stat,
 } from "@/components/ui";
 import {
@@ -24,6 +25,7 @@ import { cn, formatNetWorth } from "@/lib/utils";
 /** Their best game by impact points, ready to render. */
 type StandoutGame = {
   matchId: string;
+  gameId: string;
   hero: Hero | null;
   heroId: number;
   won: boolean;
@@ -47,7 +49,7 @@ export function ProfilePerformance({
   avgNet,
   avgGpm,
   avgLh,
-  kdaByGame,
+  trend,
   bestView,
   reportCard,
   verdicts,
@@ -58,7 +60,7 @@ export function ProfilePerformance({
   avgGpm: number | null;
   avgLh: number | null;
   /** KDA per game, oldest first. */
-  kdaByGame: number[];
+  trend: ComponentProps<typeof ProfileGameTrend>["games"];
   bestView: StandoutGame | null;
   reportCard: CareerReport;
   verdicts: ReportVerdicts;
@@ -93,26 +95,10 @@ export function ProfilePerformance({
                   <Stat label="Last hits" value={avgLh} />
                 ) : null}
               </div>
-              {kdaByGame.length >= 2 ? (
-                /* Full width, like the tiles above and the Standout game
-                   below (a max-w-md box left a ragged right edge), with the
-                   sparkline beside its label rather than justify-between,
-                   which held ~700px of dead middle at desktop. */
-                <div className="flex items-center gap-6 rounded-lg border border-line bg-surface-2/40 px-3 py-2.5">
-                  <div>
-                    <div className="text-xs font-medium uppercase tracking-wide text-muted">
-                      KDA by game
-                    </div>
-                    <div className="text-xs text-muted">
-                      last {kdaByGame.length}
-                    </div>
-                  </div>
-                  <Sparkline values={kdaByGame} width={160} height={38} />
-                </div>
-              ) : null}
+              {trend.length >= 2 && <ProfileGameTrend games={trend} />}
               {bestView ? (
                 <Link
-                  href={`/matches/${bestView.matchId}`}
+                  href={`/matches/${bestView.matchId}#game-${bestView.gameId}`}
                   className="block rounded-lg border border-line bg-surface-2/40 p-3 text-sm transition-colors hover:border-muted/60"
                 >
                   <span

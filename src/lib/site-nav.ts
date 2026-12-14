@@ -12,6 +12,7 @@
 // Pure on purpose (no React, no Prisma): the client header, the server footer
 // and the unit tests all import it.
 
+import { ADMIN_TABS } from "./admin-tabs";
 import { CAPTAINS_HREF, CAPTAINS_LABEL } from "./captains";
 import { DRAFT_STATUS, REGISTRATION_STATUS, SEASON_STATUS } from "./constants";
 import { draftPhasePresentation, seasonPhaseLabel } from "./season-copy";
@@ -90,7 +91,7 @@ const always = () => true;
 // Complete instead).
 const seasonActive = ({ phase }: Pick<NavState, "phase">) => phase !== null;
 
-const teamsExist = ({ phase }: NavState) =>
+export const teamsExist = ({ phase }: Pick<NavState, "phase">) =>
   phase === SEASON_STATUS.DRAFT ||
   phase === SEASON_STATUS.REGULAR_SEASON ||
   phase === SEASON_STATUS.PLAYOFFS ||
@@ -451,6 +452,56 @@ export function exploreNav(state: NavState): NavSection[] {
       (page) => page.group === group && page.visible(state),
     ).map((page) => linkFor(page, state)),
   })).filter((section) => section.links.length > 0);
+}
+
+/** Search mirrors the current menus, including personal shortcuts and the
+ * table inside Schedule. A hidden page never appears in the results. */
+export function searchPages(
+  items: NavLink[],
+  sections: NavSection[],
+  userId: string | null,
+  join: JoinCta | null,
+  { admin, loginHref }: { admin?: boolean; loginHref?: string | null } = {},
+): NavLink[] {
+  const pages = [...items];
+  if (items.some((item) => item.href === "/schedule")) {
+    pages.push({ href: "/schedule#standings", label: "Standings" });
+    if (items.some(item => item.href === "/teams")) {
+      pages.push({ href: "/teams?compare=auto#compare-teams", label: "Compare teams" });
+    }
+  }
+  if (items.some((item) => item.href === "/inhouse")) {
+    pages.push(
+      { href: "/inhouse#inhouse-ladder", label: "Inhouse ladder" },
+      { href: "/inhouse#inhouse-1v1", label: "1v1 ladder" },
+      { href: "/inhouse/history", label: "Inhouse history" },
+      { href: "/inhouse/history/duels", label: "1v1 results" },
+      { href: "/inhouse#play-later", label: "Play later" },
+      { href: "/inhouse#opendota-setup", label: "Inhouse setup" },
+    );
+    if (userId) pages.push(
+      { href: "/inhouse/history?mine=1", label: "My 5v5 games" },
+      { href: "/inhouse/history/duels?mine=1", label: "My 1v1 duels" },
+    );
+  }
+  if (userId) {
+    pages.push({ href: "/me", label: join?.href === "/me" ? join.label : "My account" });
+    pages.push({ href: `/players/${userId}`, label: "My profile" });
+  }
+  if (join && !pages.some((page) => page.href === join.href)) pages.push({ href: join.href, label: join.label });
+  pages.push(...sections.flatMap((section) => section.links));
+  if (!userId && loginHref && !pages.some((page) => page.href === loginHref)) {
+    pages.push({ href: loginHref, label: "Sign in" });
+  }
+  if (userId && admin) {
+    pages.push(
+      ...ADMIN_TABS.map((tab) => ({ href: tab.path, label: `Admin · ${tab.label}` })),
+      { href: "/admin/activity", label: "Admin · Activity" },
+      { href: "/admin/health", label: "Admin · League health" },
+      { href: "/admin/data-quality", label: "Admin · Imported-game quality" },
+    );
+  }
+  return pages;
 }
 
 /** A listed page's link, under the one name every menu uses. */

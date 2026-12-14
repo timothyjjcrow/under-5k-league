@@ -7,6 +7,7 @@ import { CompleteView, completeHero } from "@/components/home/complete-view";
 import { DraftPhaseView, draftHero } from "@/components/home/draft-view";
 import {
   DefendingChampionLine,
+  DashboardNav,
   Hero,
   LeaguePitch,
   SeasonTimeline,
@@ -200,7 +201,7 @@ export default async function Home() {
       break;
     case "DRAFT":
       heroParts = await draftHero(snapshot, viewer);
-      view = <DraftPhaseView snapshot={snapshot} />;
+      view = <DraftPhaseView snapshot={snapshot} viewerId={user?.id} />;
       break;
     case "REGULAR_SEASON":
     case "PLAYOFFS":
@@ -328,7 +329,7 @@ export default async function Home() {
       action={heroParts.action}
       meta={heroParts.meta}
       aside={heroParts.aside}
-      rail={<SeasonTimeline phase={season.status} />}
+      rail={<SeasonTimeline phase={season.status} matches={matches} />}
     />
   );
 
@@ -340,8 +341,11 @@ export default async function Home() {
     season.status === "COMPLETE";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-home-top={top ? "notices" : "season"}>
       {top}
+      {season.status === "REGULAR_SEASON" && matches.length > 0 && (
+        <DashboardNav matches={matches} />
+      )}
       {defending || isAdmin || showCaptainStrip ? (
         <div className="space-y-3">
           {hero}

@@ -1,12 +1,17 @@
+import { Landscape } from "@/components/landscape/landscape";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import type { LandscapeName } from "@/components/landscape/scene";
 import { safeReturnPath } from "@/lib/return-path";
 import { getActiveSeason } from "@/lib/season";
+import { SEASON_STATUS } from "@/lib/constants";
+import { standinSignupOpen } from "@/lib/how-it-works";
 import { singleSearchParam } from "@/lib/search-params";
 import { Card, CardBody, buttonClasses, textLink } from "@/components/ui";
 import { SteamSignInNote } from "@/components/steam-sign-in";
+import { signInContext } from "./sign-in-context";
 
 export const metadata = { title: "Sign in" };
 
@@ -18,6 +23,25 @@ const LOGIN_ERRORS: Record<string, string> = {
   rate: "Too many sign-in attempts — wait a minute, then try again.",
 };
 const GENERIC_LOGIN_ERROR = "Sign-in didn't go through — please try again.";
+
+// Only public guest links participate. Keep filters and fragments intact
+// for the return journey without using them to select the painting.
+function signInScenery(guest?: string): LandscapeName {
+  const path = guest?.split(/[?#]/)[0];
+  if (!path) return "match";
+  if (path === "/inhouse") return "inhouse";
+  if (path === "/teams") return "harbor";
+  if (path.startsWith("/teams/")) return "arena";
+  if (path === "/scrims" || path.startsWith("/scrims/")) return "mill";
+  if (path === "/players/compare" || path === "/players") return "ridge";
+  if (path === "/standins") return "relay";
+  if (path === "/fantasy") return "isles";
+  if (path.startsWith("/players/")) return "grove";
+  if (path === "/draft") return "draft";
+  if (path === "/schedule") return "crossing";
+  if (path === "/pickem") return "orchard";
+  return "match";
+}
 
 export default async function LoginPage({
   searchParams,
@@ -59,26 +83,27 @@ export default async function LoginPage({
   const devSuffix = next ? `&redirect=${encodeURIComponent(next)}` : "";
 
   const devLogin = process.env.ALLOW_DEV_LOGIN === "true";
-  // Every "Join" link (the header, the phone bar, Discord's "Join them")
-  // lands here with next=/me. While a season takes signups, say that this is
-  // the way in, not "continue setting up", which reads as an existing account.
-  const joining =
-    next === "/me" ? await signupsOpenSeasonName() : null;
-  const intro = joining
-    ? `Sign in with Steam to join ${joining}. Your signup form opens next.`
-    : next === "/me"
-      ? "Sign in to open your account and continue setting up for the league."
-      : next
-        ? "Sign in to continue where you left off."
-        : "Use Steam to create or return to your league account.";
+  // Both player and standin signups lead to /me. Keep the same wording
+  // through the handoff to Steam, without assuming a visitor has a signup.
+  const joining = next === "/me" ? await signupIntro() : null;
+  const context = next ? signInContext(next) : null;
+  // Keep the place the player just left in sight through the Steam handoff.
+  const scene = signInScenery(context?.guest?.href);
+  const intro = joining ?? context?.purpose ?? "Use Steam to create or return to your league account.";
 
   return (
-    <div className="mx-auto max-w-md">
-      <Card>
-        <CardBody className="space-y-6 text-center">
+    <div className="mx-auto max-w-md sm:pt-8">
+      <Card className="overflow-hidden shadow-xl shadow-black/20">
+        <div className="relative isolate h-36 [--controls-left:0.75rem] [--controls-right:auto] [--controls-top:calc(100%_-_3.625rem)] [--veil:linear-gradient(transparent_64%,var(--color-surface)_99%)] sm:h-44">
+          <Landscape place={scene} controls="inline" />
+        </div>
+        <CardBody className="space-y-5 pt-1 text-center">
           {/* No logo in the card: the header already shows it. */}
           <div>
-            <h1 className="font-display text-2xl font-semibold text-fg">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">
+              {LEAGUE_CONFIG.gameServerRegion} servers
+            </p>
+            <h1 className="font-display text-3xl font-semibold text-fg">
               Sign in to {LEAGUE_CONFIG.name}
             </h1>
             <p className="mt-3 text-sm text-muted">
@@ -109,6 +134,7 @@ export default async function LoginPage({
           <div className="space-y-3">
             <a
               href={steamHref}
+              rel="nofollow"
               className={buttonClasses("primary", "lg", "w-full gap-3")}
             >
               <SteamIcon />
@@ -116,6 +142,11 @@ export default async function LoginPage({
             </a>
             <SteamSignInNote />
           </div>
+          {context?.guest ? (
+            <Link href={context.guest.href} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+              {context.guest.label} as a guest →
+            </Link>
+          ) : null}
 
           {devLogin ? (
             <div className="space-y-3 border-t border-line pt-5 text-left">
@@ -141,19 +172,11 @@ export default async function LoginPage({
         </CardBody>
       </Card>
 
-      <p className="mt-6 text-center text-sm text-muted">
-        Just looking? You can{" "}
-        <Link href="/players" className={textLink()}>
-          browse the league
-        </Link>{" "}
-        without signing in — use Steam when you&apos;re ready to participate or
-        manage your account.
-      </p>
-      <p className="mt-2 text-center text-sm text-muted">
-        <Link href="/" className="hover:text-fg">
-          ← Back to home
-        </Link>
-      </p>
+      <nav aria-label="Browse without signing in" className="mt-5 flex flex-wrap justify-center gap-x-5 text-sm">
+        <Link href="/" className={textLink("inline-flex min-h-11 items-center")}>← Back to home</Link>
+        <Link href="/players" className={textLink("inline-flex min-h-11 items-center")}>Browse players</Link>
+        <Link href="/how-it-works" className={textLink("inline-flex min-h-11 items-center")}>How it works</Link>
+      </nav>
     </div>
   );
 }
@@ -189,8 +212,14 @@ function SteamIcon() {
   );
 }
 
-/** The active season's name while it takes player signups, else null. */
-async function signupsOpenSeasonName(): Promise<string | null> {
+async function signupIntro(): Promise<string | null> {
   const season = await getActiveSeason();
-  return season?.status === "SIGNUPS" ? season.name : null;
+  if (!season) return null;
+  if (season.status === SEASON_STATUS.SIGNUPS) {
+    return `Sign in with Steam to join ${season.name}. Your signup form opens next.`;
+  }
+  if (standinSignupOpen({ phase: season.status, registrationStatus: null })) {
+    return `Standin signups are open for ${season.name}. Sign in to register or manage your account.`;
+  }
+  return null;
 }

@@ -34,6 +34,7 @@ import {
 } from "@/components/ui";
 import { AdminAnchor } from "@/components/admin/admin-section";
 import { selectCls } from "@/components/admin/admin-fields";
+import { RosterDecision } from "./roster-choice";
 import { cn } from "@/lib/utils";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 
@@ -61,6 +62,14 @@ export function TeamControls({
       : null);
   const captainUserIds = new Set(data.teams.map((t) => t.captainId));
   const nonCaptains = data.players.filter((p) => !captainUserIds.has(p.userId));
+  const captainChoices = nonCaptains.map(p => ({
+    value: p.userId,
+    name: p.user.name,
+    note: [
+      p.wantsCaptain ? "Volunteered" : "Check consent",
+      !p.user.discordId ? "No Discord link" : "",
+    ].filter(Boolean).join(" · "),
+  }));
   // Captains are ACTIVE PLAYER registrations too (addCaptain requires it), so
   // their row is in `data.players` — it is only filtered out of the list above.
   const captainReg = new Map(data.players.map((p) => [p.userId, p]));
@@ -92,7 +101,7 @@ export function TeamControls({
           title="Teams"
           subtitle={
             setupOpen
-              ? "One team per captain. Make captains in Signups below; budgets are projected until the auction starts."
+              ? "Choose captains in Signups. Budgets are estimates until the auction starts."
               : "Names and logos, captain hand-overs, and a team that quits the season."
           }
         />
@@ -100,9 +109,9 @@ export function TeamControls({
             <h3 className="mb-2 text-sm font-medium text-muted">
               Captains ({data.teams.length})
             </h3>
-            <div className={compact ? "divide-y divide-line rounded-lg border border-line" : "space-y-2"}>
+            <div className={compact ? "divide-y divide-line rounded-lg border border-line" : "grid items-start gap-2 md:grid-cols-2 xl:grid-cols-3"}>
               {data.teams.length === 0 ? (
-                <p className="text-sm text-muted">
+                <p className="col-span-full text-sm text-muted">
                   {setupOpen
                     ? "No captains yet. Use “make captain” beside an eligible player in Signups below; each designation creates their team."
                     : "No captain teams were recorded for this season."}
@@ -127,7 +136,11 @@ export function TeamControls({
                   return data.teams.map((t) => (
                     <div
                       key={t.id}
-                      className={cn("px-3 py-2 text-sm", compact ? "flex flex-wrap items-center gap-x-4 gap-y-1" : "rounded-lg border border-line")}
+                      data-person-name={t.captain.name}
+                      data-person-team={t.name}
+                      data-person-kind="Captain"
+                      tabIndex={-1}
+                      className={cn("min-w-0 px-3 py-2 text-sm [&_summary]:py-1.5", compact ? "flex flex-wrap items-center gap-x-4 gap-y-1" : "rounded-lg border border-line bg-bg/35 has-[details[open]]:border-info/50")}
                     >
                       {/* Wraps on a phone: the budget + remove drop to their
                           own line once the name's basis-48 can't fit beside
@@ -175,7 +188,7 @@ export function TeamControls({
                             </span>
                           </span>
                         </span>
-                        <span className="ml-auto flex shrink-0 items-center gap-2">
+                        <span className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
                           {/* Budgets matter until the auction ends; after
                               it, the roster's size is what an admin needs,
                               and a short one is flagged. */}
@@ -199,6 +212,7 @@ export function TeamControls({
                               {setupOpen ? " projected" : null}
                             </Badge>
                           )}
+                          {!t.captain.discordId && <Badge tone="accent">No Discord link</Badge>}
                           {setupOpen ? (
                             <ActionForm
                               action={removeCaptain}
@@ -219,8 +233,8 @@ export function TeamControls({
                                 <SubmitButton
                                   variant="ghost"
                                   size="sm"
-                                  className="shrink-0 text-danger-soft hover:underline"
-                                  confirm={`Remove ${t.captain.name} as captain and delete ${t.name}? Its name and logo go with it. To keep the team and hand it to someone else, use Change captain instead.`}
+                                  className="min-h-11 shrink-0 text-danger-soft hover:underline sm:min-h-9"
+                                  confirm={`Remove ${t.captain.name} as captain and delete ${t.name}? Its name and logo go with it. To keep the team and hand it to someone else, use Change captain instead. Discord can mention the outgoing captain.`}
                                 >
                                   remove
                                 </SubmitButton>
@@ -231,6 +245,7 @@ export function TeamControls({
                                 title={`Remove ${t.captain.name} as captain and delete ${t.name}?`}
                                 consequences={[
                                   `${t.name} and its ${t.members.length} roster place(s) are deleted.`,
+                                  "Discord can mention the outgoing captain.",
                                   `All ${regularCount} fixture(s) in the season are cleared — not just this team's — because the round robin no longer fits.`,
                                   ...(collateral.rsvps
                                     ? [
@@ -311,32 +326,19 @@ export function TeamControls({
                               expectedCaptainUserId: t.captainId,
                             }}
                           >
-                            <select
-                              name="newCaptainUserId"
-                              required
-                              defaultValue=""
-                              aria-label={`New captain for ${t.name}`}
-                              className={selectCls}
-                            >
-                              <option value="" disabled>
-                                New captain…
-                              </option>
-                              {nonCaptains.map((p) => (
-                                <option key={p.userId} value={p.userId}>
-                                  {p.user.name}
-                                </option>
-                              ))}
-                            </select>
-                            <SubmitButton
-                              variant="secondary"
-                              size="sm"
-                              confirm={`Hand ${t.name} to the selected player? ${t.captain.name} goes back to the player pool. The team keeps its logo and draft-order slot${isGeneratedTeamNameFor(t.name, t.captain.name) ? ", and its name follows the new captain" : ", and its name"}.`}
-                            >
-                              Change captain
-                            </SubmitButton>
+                            <RosterDecision
+                              key={t.captainId}
+                              choices={captainChoices}
+                              field="newCaptainUserId"
+                              label={`New captain for ${t.name}`}
+                              placeholder="New captain…"
+                              action="Change captain"
+                              question={`Hand ${t.name} to`}
+                              consequence={`${t.captain.name} returns to the player pool. The team keeps its logo and draft-order slot${isGeneratedTeamNameFor(t.name, t.captain.name) ? ", and its name follows the new captain" : ", and its name"}. Discord can mention both linked captains.`}
+                            />
                           </ActionForm>
                           <p className="mt-1 text-xs text-muted">
-                            Keeps the team, unlike remove. {t.captain.name} stays
+                            The team keeps its slot. {t.captain.name} stays
                             signed up and can be drafted.
                           </p>
                         </details>
@@ -373,31 +375,22 @@ export function TeamControls({
                               expectedCaptainUserId: t.captainId,
                             }}
                           >
-                            <select
-                              name="newCaptainUserId"
-                              required
-                              defaultValue=""
-                              aria-label={`New captain for ${t.name}`}
-                              className={selectCls}
-                            >
-                              <option value="" disabled>
-                                New captain…
-                              </option>
-                              {t.members
-                                .filter((m) => m.userId !== t.captainId)
-                                .map((m) => (
-                                  <option key={m.userId} value={m.userId}>
-                                    {m.user.name}
-                                  </option>
-                                ))}
-                            </select>
-                            <SubmitButton
-                              variant="secondary"
-                              size="sm"
-                              confirm={`Hand ${t.name} to a new captain? ${t.captain.name} stays on the roster as a normal player (you can release them afterwards).`}
-                            >
-                              Make captain
-                            </SubmitButton>
+                            <RosterDecision
+                              key={t.captainId}
+                              choices={t.members
+                                .filter(m => m.userId !== t.captainId)
+                                .map(m => ({
+                                  value: m.userId,
+                                  name: m.user.name,
+                                  note: m.user.discordId ? undefined : "No Discord link",
+                                }))}
+                              field="newCaptainUserId"
+                              label={`New captain for ${t.name}`}
+                              placeholder="New captain…"
+                              action="Make captain"
+                              question={`Hand ${t.name} to`}
+                              consequence={`${t.captain.name} stays on the roster. You can release them afterwards. Discord can mention both linked captains.`}
+                            />
                           </ActionForm>
                           <p className="mt-1 text-xs text-muted">
                             For a captain who&apos;s gone inactive — the team

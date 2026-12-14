@@ -155,8 +155,13 @@ describe("a team's wash", () => {
     expect(failures).toEqual([]);
   });
 
-  it("would fail on a lighter surface, which is why hosts are checked", () => {
-    // surface-2 leaves the success and danger Badges almost no headroom.
+  it("keeps Booked and Final legible on the elevated scrim card", () => {
+    const success = tones.find((t) => t.tone === "success")!;
+    const fill = over(success.bg, token("surface-3"), success.alpha);
+    expect(contrastRatio(success.text, fill)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keeps green badges readable where danger still needs a darker host", () => {
     const fill = over(
       hslRgb(60, flat.saturation, flat.lightness),
       token("surface-2"),
@@ -165,6 +170,10 @@ describe("a team's wash", () => {
     const success = tones.find((t) => t.tone === "success")!;
     expect(
       contrastRatio(success.text, over(success.bg, fill, success.alpha)),
+    ).toBeGreaterThanOrEqual(4.5);
+    const danger = tones.find((t) => t.tone === "danger")!;
+    expect(
+      contrastRatio(danger.text, over(danger.bg, fill, danger.alpha)),
     ).toBeLessThan(4.5);
   });
 });

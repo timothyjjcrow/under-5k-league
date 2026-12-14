@@ -109,9 +109,9 @@ export function SeasonPlanFold({
         className,
       )}
     >
-      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-1.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
-        <span className="font-medium text-fg">Season plan</span>
-        <span className="min-w-0 text-muted">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-x-1.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
+        <span className="shrink-0 font-medium text-fg">Season plan</span>
+        <span className="min-w-0 text-xs text-muted sm:text-sm">
           · {formatLine}
           {playoffs?.from ? (
             <>
@@ -119,9 +119,9 @@ export function SeasonPlanFold({
             </>
           ) : null}
         </span>
-        <span aria-hidden className="ml-auto text-xs text-info group-open:hidden">
-          Show
-        </span>
+        <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto shrink-0 text-muted transition-transform group-open:rotate-180">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </summary>
       <p className="text-xs text-muted">{description}</p>
       <SeasonPlanList plan={plan} className="mt-2 pb-2" />

@@ -6,12 +6,13 @@
 
 /* Leave focused links clear of the site bar and desktop column headings. */
 html:has(.directory) {
-  scroll-padding-top: 5rem;
+  /* Keep links clear of both the site bar and the pinned player search. */
+  scroll-padding-top: 8rem;
 }
 
 @media (width >= 64rem) {
   html:has(.directory) {
-    scroll-padding-top: 7rem;
+    scroll-padding-top: 10.5rem;
   }
 }
 

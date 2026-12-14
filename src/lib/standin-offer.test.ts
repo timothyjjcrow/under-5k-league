@@ -471,7 +471,7 @@ describe("board window and copy", () => {
     const raccoons = { teamName: "Raccoons", opponentName: "Straits" };
     expect(standinHomeLine(1, [raccoons])).toEqual({
       title: "You said you can play",
-      text: "You're on the list for Raccoons vs Straits. The captain picks, and you're pinged on Discord if it's you.",
+      text: "You're on the list for Raccoons vs Straits. The captain picks. Check the match page for confirmation.",
       cta: "Open the Standins page",
     });
     expect(standinHomeLine(3, [raccoons]).text).toMatch(
@@ -492,7 +492,7 @@ describe("board window and copy", () => {
 
   it("tells a standin who gave their seat back that the captain knows", () => {
     expect(standinReleasedToast("Raccoons")).toBe(
-      "You're off this match. The Raccoons captain is told, and the seat is back on the Standins page for someone else.",
+      "You're off this match. The Raccoons captain can see the open seat on the Standins page.",
     );
   });
 

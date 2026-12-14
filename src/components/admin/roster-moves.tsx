@@ -5,11 +5,10 @@ import {
   releasePlayer,
   promoteStandinToPlayer,
 } from "@/app/actions/admin-roster";
-import { freeAgentSeatLabel } from "@/lib/free-agent-rule";
+import { RosterDecision, SignCandidate } from "./roster-choice";
 import { standinMmrLabel } from "@/lib/standin";
-import { ActionForm, SubmitButton } from "@/components/action-form";
+import { ActionForm } from "@/components/action-form";
 import { Card, CardBody, CardHeader } from "@/components/ui";
-import { selectCls } from "@/components/admin/admin-fields";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 import { rosterMovesVisible } from "@/components/admin/season-admin-rules";
 
@@ -53,7 +52,7 @@ export function RosterMoves({ season, data }: { season: Season; data: AdminData 
     : data.teams.flatMap((t) =>
         t.members
           .filter((m) => !m.isCaptain)
-          .map((m) => ({ id: m.id, name: m.user.name, teamName: t.name })),
+          .map((m) => ({ value: m.id, name: m.user.name, note: `${t.name} · $${m.price} refund` })),
       );
   // Late joiners register as standins once signups close — promoting one is
   // the first step of the mid-season roster refill (promote → sign above).
@@ -75,8 +74,8 @@ export function RosterMoves({ season, data }: { season: Season; data: AdminData 
         title="Roster moves"
         subtitle={
           preStart
-            ? "Promote late-joining standins to full players — before the auction runs, a promoted player simply joins the draft pool."
-            : "Sign free agents onto short teams; release players who've left; promote late-joining standins to full players."
+            ? "Promote standins to full players before the auction."
+            : "Fill open seats, promote standins or release a player."
         }
       />
       <CardBody className="space-y-3">
@@ -108,71 +107,15 @@ export function RosterMoves({ season, data }: { season: Season; data: AdminData 
             action={signFreeAgent}
             className="flex flex-wrap items-center gap-2"
           >
-            <select
-              name="userId"
-              required
-              defaultValue=""
-              aria-label="Free agent to sign"
-              className={selectCls}
-            >
-              <option value="" disabled>
-                Free agent…
-              </option>
-              {/* Worded like the team options beside it ("3,200 MMR",
-                  "MMR unknown"): an unknown is not 0. */}
-              {freeAgents.map((p) => (
-                <option key={p.userId} value={p.userId}>
-                  {p.user.name} ({standinMmrLabel(p.mmr)})
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-muted">joins</span>
-            <select
-              name="teamId"
-              required
-              defaultValue=""
-              aria-label="Team with an open seat"
-              className={selectCls}
-            >
-              <option value="" disabled>
-                Team…
-              </option>
-              {/* Each team's yardstick for the 100-MMR rule, so the gap
-                  shows before submitting (the free agents show their MMR). */}
-              {short.map((t) => {
-                const baseline = data.freeAgentBaselines[t.id];
-                return (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.members.length}/{season.teamSize})
-                    {baseline ? ` · ${freeAgentSeatLabel(baseline)}` : ""}
-                  </option>
-                );
-              })}
-            </select>
-            {/* The free agent is held to 100 MMR above the player they
-                replace (or the team's lowest MMR); over it, or with an MMR
-                unknown, signFreeAgent refuses unless this is ticked, and the
-                toast, the log and the Discord post say so with both MMRs. */}
-            <label
-              className="flex items-center gap-1.5 text-xs text-muted"
-              title="Over 100 MMR above the player they replace (or the team's lowest MMR), or with an MMR unknown, a signing needs this ticked. The announcement then shows both MMRs."
-            >
-              <input
-                type="checkbox"
-                name="overMmrRule"
-                className="h-3.5 w-3.5 accent-[var(--color-brand)]"
-              />
-              Sign over the 100-MMR rule
-            </label>
-            {/* Additive and undoable by Release — but Release permanently
-                erases the player's draft price, so the round trip is lossy. */}
-            <SubmitButton
-              variant="secondary"
-              size="sm"
-              confirm="Sign this player onto that team for the rest of the season? Releasing them again frees the seat but permanently erases their draft price."
-            >
-              Sign player
-            </SubmitButton>
+            <SignCandidate
+              players={freeAgents.map(p => ({
+                userId: p.userId, user: { name: p.user.name }, mmr: p.mmr, linked: !!p.user.discordId,
+              }))}
+              teams={short.map(t => ({
+                id: t.id, name: t.name, size: t.members.length, baseline: data.freeAgentBaselines[t.id],
+              }))}
+              teamSize={season.teamSize}
+            />
           </ActionForm>
         ) : null}
 
@@ -181,38 +124,23 @@ export function RosterMoves({ season, data }: { season: Season; data: AdminData 
             action={promoteStandinToPlayer}
             className="flex flex-wrap items-center gap-2"
           >
-            <select
-              name="userId"
-              required
-              defaultValue=""
-              aria-label="Standin to promote to full player"
-              className={selectCls}
-            >
-              <option value="" disabled>
-                Standin…
-              </option>
-              {promotableStandins.map((s) => (
-                <option key={s.userId} value={s.userId}>
-                  {s.user.name}
-                  {s.mmr > 0 ? ` (${s.mmr} MMR)` : ""}
-                </option>
-              ))}
-            </select>
-            <SubmitButton
-              variant="secondary"
-              size="sm"
-              confirm={
-                preStart
-                  ? "Promote to full player? They join the draft pool and will be auctioned normally on draft night."
-                  : "Promote to full player? They leave the standin pool and can be signed onto a roster."
-              }
-            >
-              Promote to player
-            </SubmitButton>
+            <RosterDecision
+              choices={promotableStandins.map(s => ({
+                value: s.userId, name: s.user.name, note: standinMmrLabel(s.mmr),
+              }))}
+              field="userId"
+              label="Standin to promote to full player"
+              placeholder="Standin…"
+              action="Promote to player"
+              question="Promote to full player —"
+              consequence={preStart
+                ? "They join the player pool. An open roll call still decides draft spots. No Discord post."
+                : "They become a free agent. Sign them separately to fill a seat. No Discord post for promotion."}
+            />
             <span className="text-xs text-muted">
               {preStart
-                ? "they join the draft pool and get auctioned normally"
-                : "then sign them with the form above — it appears once a team is short and a free agent exists"}
+                ? "If roll call is open, they still need to lock in."
+                : "Promotion is silent. Sign them separately once a seat opens."}
             </span>
           </ActionForm>
         ) : null}
@@ -221,39 +149,22 @@ export function RosterMoves({ season, data }: { season: Season; data: AdminData 
             action={releasePlayer}
             className="flex flex-wrap items-center gap-2"
           >
-            <select
-              name="memberId"
-              required
-              defaultValue=""
-              aria-label="Rostered player to release"
-              className={selectCls}
-            >
-              <option value="" disabled>
-                Rostered player…
-              </option>
-              {releasable.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.teamName})
-                </option>
-              ))}
-            </select>
-            <SubmitButton
-              variant="secondary"
-              size="sm"
-              className="text-danger-soft"
-              confirm="Release this player from their roster? They go back to the free-agent pool, their fee is refunded to the team, and any standin booked to cover them on an unplayed match is cancelled (that standin is told to stand down in Discord)."
-            >
-              Release player
-            </SubmitButton>
+            <RosterDecision
+              choices={releasable}
+              field="memberId"
+              label="Rostered player to release"
+              placeholder="Rostered player…"
+              action="Release player"
+              question="Release"
+              consequence="They return to free agency. Their draft price is lost. Cover for unstarted matches is cancelled. Discord can mention them and notify affected standins and captains."
+            />
           </ActionForm>
         ) : null}
         {!preStart ? (
           <p className="text-xs text-muted">
-            Signings and releases last the rest of the season (unlike standins,
-            which cover a single match) and are announced in Discord. Both are
-            reversible from this card — release undoes a signing and refunds it,
-            and a released player goes back to the free-agent list. Captains
-            can&apos;t be released; hand over captaincy first.
+            Discord can announce signings and releases, mention the player and notify anyone whose cover changes.
+            Releasing refunds the fee. Signing again does not restore their draft price.
+            Hand over captaincy before releasing a captain.
           </p>
         ) : null}
       </CardBody>

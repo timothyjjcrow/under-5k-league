@@ -296,7 +296,7 @@ export function standinHomeLine(
         : `${offered.length} games`;
     return {
       title: "You said you can play",
-      text: `You're on the list for ${named}. The captain picks, and you're pinged on Discord if it's you.${
+      text: `You're on the list for ${named}. The captain picks. Check the match page for confirmation.${
         others > 0
           ? ` ${others === 1 ? "1 more game needs" : `${others} more games need`} a standin.`
           : ""
@@ -320,17 +320,16 @@ export function standinHomeLine(
 
 /**
  * The toast after a booked standin said they can't make it and the seat went
- * back (`releaseOwnStandinBooking`): what happened, and that nobody else has
- * to be told.
+ * back (`releaseOwnStandinBooking`). Delivery of a ping is never guaranteed.
  */
 export function standinReleasedToast(teamName: string): string {
-  return `You're off this match. The ${teamName} captain is told, and the seat is back on the Standins page for someone else.`;
+  return `You're off this match. The ${teamName} captain can see the open seat on the Standins page.`;
 }
 
 /** The toast after "I can play". */
 export function standinOfferedToast(teamName: string): string {
   // "the list for X", never "X's list": team names end in anything.
-  return `You're on the list for ${teamName}. Their captain picks, and you're pinged on Discord if it's you.`;
+  return `You're on the list for ${teamName}. Check the match page for confirmation. A linked Discord account lets the captain mention you.`;
 }
 
 /**

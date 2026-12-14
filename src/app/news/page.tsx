@@ -1,3 +1,6 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { cn } from "@/lib/utils";
+import { CopyPostLink } from "@/components/copy-post-link";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
@@ -14,8 +17,8 @@ import {
   CardBody,
   EmptyState,
   LinkifiedText,
-  PageTitle,
   buttonClasses,
+  textLink,
 } from "@/components/ui";
 
 export const metadata = shareMetadata(
@@ -24,13 +27,23 @@ export const metadata = shareMetadata(
   "/news",
 );
 
-export default async function NewsPage({ searchParams }: { searchParams: Promise<{ page?: string | string[]; post?: string | string[] }> }) {
+export default async function NewsPage({ searchParams }: { searchParams: Promise<{ page?: string | string[]; post?: string | string[]; q?: string | string[] }> }) {
   const query = await searchParams;
   const page = listPage(query.page);
   const post = singleSearchParam(query.post);
   if (post === null) notFound();
+  const term = !post ? singleSearchParam(query.q)?.slice(0, 80) : undefined;
+  const search = term ? {
+    contains: term,
+    ...(/^postgres(ql)?:/.test(process.env.DATABASE_URL ?? "") && { mode: "insensitive" as const }),
+  } : null;
+  function pageLink(number: number) {
+    const params = new URLSearchParams({ page: String(number) });
+    if (term) params.set("q", term);
+    return "/news?" + params.toString();
+  }
   const results = await prisma.newsPost.findMany({
-    where: post ? { id: post } : {},
+    where: post ? { id: post } : search ? { OR: [{ title: search }, { body: search }] } : {},
     skip: post ? 0 : (page - 1) * 20,
     take: post ? 1 : 21,
     include: { author: { select: { name: true } } },
@@ -39,62 +52,128 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
 
   if (post && !results.length) notFound();
   const posts = results.slice(0, 20);
+  const browsing = !post && (!!term || page > 1 || posts.length > 1);
+  const titles = (
+    <ul className="divide-y divide-line-soft text-sm">
+      {posts.map(item => (
+        <li key={item.id}>
+          <a href={`#${item.id}`} aria-label={item.title}
+            className="flex min-h-11 items-center gap-2 rounded-md px-2 py-2 hover:bg-surface-2 hover:text-info">
+            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", item.pinned ? "bg-accent" : "bg-info")} />
+            <span className="min-w-0">
+              <span className="block font-medium [overflow-wrap:anywhere]">{item.title}</span>
+              <span className="text-xs text-muted">
+                <LocalTime ts={item.createdAt.getTime()} variant="full" initial={formatLeagueMatchTime(item.createdAt, "full")} />
+              </span>
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <div className="space-y-6">
+    <div className={cn("mx-auto space-y-5", browsing ? "max-w-6xl" : "max-w-3xl")}>
       <NewsHashLink />
-      <PageTitle
+      <LandscapeHeader
+        scene="beacon"
+        compact
         title="League news"
         subtitle="Announcements from the league admins"
+        action={post ? <Link href="/news" className={buttonClasses("secondary")}>All announcements</Link> : undefined}
       />
-      {posts.length === 0 ? (
-        <EmptyState
-          title="Nothing yet"
-          description="Announcements land here when the admins have news."
-        />
-      ) : (
-        <div className="space-y-4">
-          {posts.map((p) => (
-            <article key={p.id} id={p.id} className="scroll-mt-24">
-              <Card>
-                <CardBody>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="min-w-0 flex-1 font-display text-lg font-semibold [overflow-wrap:anywhere]">
-                      {p.title}
-                    </h2>
-                    {p.pinned && <Badge tone="accent">📌 Pinned</Badge>}
-                    <a
-                      href={`/news?${new URLSearchParams({ post: p.id })}#${p.id}`}
-                      className="-m-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-sm text-muted hover:bg-surface-2 hover:text-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                      aria-label={`Permalink to “${p.title}”`}
-                      title={`Permalink to “${p.title}”`}
-                    >
-                      #
-                    </a>
-                  </div>
-                  <div className="mt-0.5 text-xs text-muted">
-                    <LocalTime
-                      ts={p.createdAt.getTime()}
-                      variant="full"
-                      initial={formatLeagueMatchTime(p.createdAt, "full")}
-                    />
-                    {p.author ? ` · ${p.author.name}` : ""}
-                  </div>
-                  <LinkifiedText
-                    text={p.body}
-                    mediaLabel={`Media attached to “${p.title}”`}
-                    className="mt-3 block [overflow-wrap:anywhere] whitespace-pre-wrap text-sm leading-relaxed text-fg/90"
-                  />
-                </CardBody>
-              </Card>
-            </article>
-          ))}
+      <div className={cn("grid items-start gap-4 lg:gap-6", browsing && "lg:grid-cols-[19rem_minmax(0,1fr)]")}>
+        {browsing && (
+          <div id="news-search" className="min-w-0 scroll-mt-20 space-y-3 lg:sticky lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:p-3">
+            <form role="search" aria-label="League news" action="/news" className="flex flex-wrap items-center gap-2">
+              <input type="search" key={term ?? ""} name="q" defaultValue={term}
+                aria-label="Search all announcements" placeholder="Search news" maxLength={80}
+                className="h-11 min-w-0 flex-1 basis-36 rounded-lg border border-line bg-surface-2 px-3 text-base placeholder:text-muted sm:text-sm" />
+              <button type="submit" className={buttonClasses("secondary", "md", "min-h-11")}>Search</button>
+              {term && <Link href="/news" className={textLink("inline-flex min-h-11 items-center px-2 text-sm")}>Clear search</Link>}
+            </form>
+            {posts.length > 1 && (
+              <>
+                <details className="rounded-lg border border-line bg-surface/60 lg:hidden">
+                  <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Jump to an announcement ({posts.length})</summary>
+                  <div className="px-2">{titles}</div>
+                </details>
+                <nav aria-label="Announcements on this page" className="hidden overflow-auto lg:block">
+                  <p className="mb-1 px-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                    {term ? "Search results" : "On this page"} · {posts.length}
+                  </p>
+                  {titles}
+                </nav>
+              </>
+            )}
+          </div>
+        )}
+        <div className="min-w-0 space-y-4">
+          {posts.length === 0 ? (
+            <EmptyState
+              title={term ? "No announcements found" : "No announcements yet"}
+              description={term ? "Try fewer words or check the spelling." : "League updates will appear here when the admins publish them."}
+              action={<Link href="/" className={textLink("inline-flex min-h-11 items-center")}>Back to home</Link>}
+            />
+          ) : (
+            <div className="space-y-4">
+              {posts.map((p) => (
+                <article key={p.id} id={p.id} className="scroll-mt-24 rounded-xl target:ring-2 target:ring-info/60">
+                  <Card className={p.pinned ? "border-accent/40 bg-linear-to-br from-accent/10 via-surface to-surface" : undefined}>
+                    <CardBody>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="min-w-0 flex-1 font-display text-lg font-semibold [overflow-wrap:anywhere]">
+                          {p.title}
+                        </h2>
+                        {p.pinned && <Badge tone="accent">
+                          <svg className="mr-1 size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                            <path d="M16 3 21 8l-5 2-3 8-7-7 8-3Zm-6 11-7 7" strokeLinejoin="round" />
+                          </svg>
+                          Pinned
+                        </Badge>}
+                        <a
+                          href={`/news?${new URLSearchParams({ post: p.id })}#${p.id}`}
+                          className="-m-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-sm text-muted hover:bg-surface-2 hover:text-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                          aria-label={`Permalink to “${p.title}”`}
+                          title={`Permalink to “${p.title}”`}
+                        >
+                          <svg aria-hidden width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                            <path d="M10 13a5 5 0 0 0 7 .2l3-3a5 5 0 0 0-7-7L11 5m3 6a5 5 0 0 0-7-.2l-3 3a5 5 0 0 0 7 7l2-2M8 16l8-8" />
+                          </svg>
+                        </a>
+                      </div>
+                      <div className="mt-0.5 text-xs text-muted">
+                        <LocalTime
+                          ts={p.createdAt.getTime()}
+                          variant="full"
+                          initial={formatLeagueMatchTime(p.createdAt, "full")}
+                        />
+                        {p.author ? ` · ${p.author.name}` : ""}
+                      </div>
+                      <LinkifiedText
+                        text={p.body}
+                        mediaLabel={`Media attached to “${p.title}”`}
+                        className="mt-3 block [overflow-wrap:anywhere] whitespace-pre-wrap text-sm leading-relaxed text-fg/90"
+                      />
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft">
+                        <CopyPostLink path={`/news?${new URLSearchParams({ post: p.id })}#${p.id}`} title={p.title} />
+                        {posts.length > 2 && (
+                          <a href="#news-search" className={textLink("inline-flex min-h-11 items-center text-sm lg:hidden")}>
+                            Back to search ↑
+                          </a>
+                        )}
+                      </div>
+                    </CardBody>
+                  </Card>
+                </article>
+              ))}
+            </div>
+          )}
+          {!post && (page > 1 || results.length > 20) ? <nav aria-label="News pages" className="flex flex-wrap gap-3">
+            {!post && page > 1 ? <Link href={pageLink(page - 1)} className={buttonClasses("secondary")}>← Newer announcements</Link> : null}
+            {!post && results.length > 20 ? <Link href={pageLink(page + 1)} className={buttonClasses("secondary")}>Older announcements →</Link> : null}
+          </nav> : null}
         </div>
-      )}
-      <nav aria-label="News pages" className="flex flex-wrap gap-3">
-        {post ? <Link href="/news" className={buttonClasses("secondary")}>All announcements</Link> : null}
-        {!post && page > 1 ? <Link href={`/news?page=${page - 1}`} className={buttonClasses("secondary")}>← Newer announcements</Link> : null}
-        {!post && results.length > 20 ? <Link href={`/news?page=${page + 1}`} className={buttonClasses("secondary")}>Older announcements →</Link> : null}
-      </nav>
+      </div>
     </div>
   );
 }

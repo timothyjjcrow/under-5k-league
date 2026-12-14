@@ -9,6 +9,7 @@
 // meant (the LocalDatetimeField rule, for a date-only input), so the action
 // only ever sees `awayFromTs` / `awayBackTs`.
 
+import Link from "@/components/app-link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ActionForm, SubmitButton } from "./action-form";
 import { LocalTime } from "./local-time";
@@ -30,7 +31,7 @@ export type AwayDatesFixture = AwayCardFixture & {
 };
 
 const FIELD =
-  "h-10 w-full rounded-lg border border-line bg-surface-2/50 px-3 text-sm outline-none focus:border-accent/60";
+  "h-11 w-full rounded-lg border border-line bg-surface-2/50 px-3 text-base outline-none focus:border-accent/60 sm:text-sm";
 
 const plural = (n: number) => (n === 1 ? "fixture" : "fixtures");
 
@@ -52,8 +53,25 @@ export function AwayDatesCard({
   const backId = useId();
   const backHintId = useId();
   const fromRef = useRef<HTMLInputElement>(null);
+  const backRef = useRef<HTMLInputElement>(null);
   const [fromValue, setFromValue] = useState("");
   const [backValue, setBackValue] = useState("");
+
+  function selectFixtureDay(kickoffMs: number) {
+    if (!fromRef.current || !backRef.current) return;
+    // The same local calendar as LocalTime. Adding 24 hours to kickoff
+    // could skip a date (or repeat it) across a daylight saving change.
+    const date = new Date(kickoffMs);
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    const from = `${date.getFullYear()}-${month}-${day}`;
+    const back = dayAfter(from);
+    if (!back) return;
+    fromRef.current.value = from;
+    backRef.current.value = back;
+    setFromValue(from);
+    setBackValue(back);
+  }
 
   // ActionForm resets the form after a successful save. The date inputs are
   // uncontrolled, so the preview has to follow them back to empty.
@@ -80,6 +98,7 @@ export function AwayDatesCard({
   const coveredIds = new Set(covered.map((f) => f.matchId));
   const alreadyOut = covered.filter((f) => f.rsvp === AVAILABILITY.OUT).length;
   const toMark = covered.length - alreadyOut;
+  const includesStandin = covered.some(f => f.standin && f.rsvp !== AVAILABILITY.OUT);
 
   let preview: string | null = null;
   if (problem) preview = problem;
@@ -98,8 +117,9 @@ export function AwayDatesCard({
     <Card id="profile-away" className="scroll-mt-24">
       <CardHeader
         headingLevel={2}
+        focusableHeading
         title="Away dates"
-        subtitle="Going to miss a few match nights? Pick your dates and we'll mark you out for every fixture in between, with one message to your captain."
+        subtitle="Pick a date range or choose a match day below. Review the highlighted fixtures before marking yourself out."
       />
       <CardBody>
         <ActionForm
@@ -132,6 +152,7 @@ export function AwayDatesCard({
                 Back on
               </label>
               <input
+                ref={backRef}
                 id={backId}
                 name="awayBack"
                 type="date"
@@ -167,14 +188,14 @@ export function AwayDatesCard({
                 <li
                   key={f.matchId}
                   className={cn(
-                    "flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm",
+                    "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-sm",
                     inRange
                       ? "border-danger/40 bg-danger/10"
                       : "border-line bg-surface-2/40",
                   )}
                 >
-                  <div className="min-w-0">
-                    <p className="font-medium [overflow-wrap:anywhere]">
+                  <Link href={`/matches/${f.matchId}`} className="group flex min-h-11 min-w-0 flex-1 basis-40 flex-col justify-center">
+                    <p className="font-medium text-info underline-offset-4 group-hover:underline [overflow-wrap:anywhere]">
                       {f.label}
                     </p>
                     <p className="text-xs text-muted">
@@ -185,7 +206,7 @@ export function AwayDatesCard({
                       />
                       {f.standin ? " · as a standin" : ""}
                     </p>
-                  </div>
+                  </Link>
                   {out ? (
                     <Badge tone="danger" className="shrink-0">
                       Out
@@ -199,19 +220,39 @@ export function AwayDatesCard({
                       In
                     </Badge>
                   ) : null}
+                  {!out && (
+                    <button
+                      type="button"
+                      onClick={() => selectFixtureDay(f.kickoffMs)}
+                      aria-label={`Use this day for ${f.label}`}
+                      className="min-h-11 rounded-lg px-2 text-sm font-medium text-info hover:bg-surface-2"
+                    >
+                      Use this day
+                    </button>
+                  )}
                 </li>
               );
             })}
           </ul>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <SubmitButton disabled={!range || toMark === 0}>
+            <SubmitButton
+              disabled={!range || toMark === 0}
+              confirm={includesStandin ? "Marking yourself out may release your booked standin spot. Continue?" : undefined}
+            >
               {toMark > 0
                 ? `Mark me out for ${toMark} ${plural(toMark)}`
                 : "Mark me out"}
             </SubmitButton>
+            {touched && (
+              <button type="reset" className="min-h-11 text-sm font-medium text-info hover:underline">
+                Clear dates
+              </button>
+            )}
             <p className="min-w-0 flex-1 basis-48 text-xs text-muted">
-              Changed your mind about one? Check in on that match as usual.
+              {includesStandin
+                ? "Marking yourself out may release your standin booking."
+                : "Your captain gets one message. Open a match to update a team check-in."}
             </p>
           </div>
         </ActionForm>

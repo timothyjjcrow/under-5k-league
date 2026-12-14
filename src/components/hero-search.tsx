@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
 import { heroPagePath, searchHeroes } from "@/lib/heroes";
@@ -24,6 +24,7 @@ export function HeroSearch({
 }) {
   const router = useRouter();
   const inputId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -34,6 +35,7 @@ export function HeroSearch({
     <form
       role="search"
       aria-label="Hero search"
+      data-page-jump="Find a hero"
       action="/meta/find"
       method="get"
       className={cn("relative", className)}
@@ -50,7 +52,25 @@ export function HeroSearch({
         }
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape") setOpen(false);
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape" && showList) {
+          event.preventDefault();
+          input.current?.focus();
+          setOpen(false);
+          return;
+        }
+        if (!matches.length || !query.trim() || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+        event.preventDefault();
+        if (!showList) {
+          setOpen(true);
+          return;
+        }
+        const links = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>("ul a"));
+        const index = links.indexOf(event.target as HTMLAnchorElement);
+        const next = index < 0
+          ? event.key === "ArrowDown" ? 0 : links.length - 1
+          : index + (event.key === "ArrowDown" ? 1 : -1);
+        (links[next] ?? input.current)?.focus();
       }}
     >
       <label htmlFor={inputId} className="sr-only">
@@ -59,6 +79,7 @@ export function HeroSearch({
       {seasonId ? <input type="hidden" name="season" value={seasonId} /> : null}
       <div className="flex gap-2">
         <input
+          ref={input}
           id={inputId}
           name="q"
           type="search"
@@ -68,6 +89,7 @@ export function HeroSearch({
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           placeholder="Find a hero (try “jugg” or “am”)"
           autoComplete="off"
           aria-controls={showList ? listId : undefined}
@@ -83,14 +105,14 @@ export function HeroSearch({
           className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-line bg-surface-3 shadow-lg shadow-black/30"
         >
           {matches.length > 0 ? (
-            <ul aria-label="Matching heroes" className="max-h-80 overflow-y-auto py-1">
+            <ul aria-label="Matching heroes" className="max-h-[min(45dvh,20rem)] overflow-y-auto overscroll-contain py-1">
               {matches.map((hero) => (
                 <li key={hero.id}>
                   <Link
                     href={heroPagePath(hero, seasonId)}
                     prefetch={false}
                     onClick={() => setOpen(false)}
-                    className="flex min-h-11 items-center gap-2.5 px-3 text-sm text-fg hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none sm:min-h-10"
+                    className="flex min-h-11 items-center gap-2.5 px-3 text-sm text-fg hover:bg-surface-2 focus-visible:bg-accent/15 focus-visible:text-accent focus-visible:outline-offset-[-2px] sm:min-h-10"
                   >
                     <span aria-hidden="true" className="flex shrink-0">
                       <HeroIcon hero={hero} size={24} className="rounded" />

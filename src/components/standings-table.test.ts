@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { SeasonStandings } from "./season-standings";
 import { StandingsTable } from "./standings-table-server";
 import { STANDINGS_RULES, TiedChip } from "./standings-table";
 import type { ClinchStatus, TeamStanding } from "@/lib/standings";
@@ -197,7 +198,7 @@ describe("one standings table", () => {
     expect(html).toContain('aria-label="League standings"');
   });
 
-  it("shows W-D-L, game difference and points, with the one-line rules", () => {
+  it("explains the columns and scoring without needing to hover a heading", () => {
     const html = render();
     expect(headers(html).map((h) => h.replace(/<[^>]+>/g, "|"))).toEqual([
       "|#||Rank|", "Team", "|W-D-L||Series won, drawn and lost|",
@@ -206,10 +207,25 @@ describe("one standings table", () => {
     const alpha = teamRowHtml(html, "alpha");
     expect(alpha).toContain('aria-label="5 won, 0 drawn, 0 lost"');
     expect(alpha).toContain("+5");
-    expect(html).toContain(`<caption class="caption-bottom`);
-    expect(html).toContain(STANDINGS_RULES);
+    const key = html.match(/<caption class="caption-bottom[^"]*">(.*?)<\/caption>/)?.[1];
+    expect(key).toContain("Series win (3 pts), draw (1), loss (0)");
+    expect(key).toContain("Games won minus games lost");
+    expect(key).toContain(STANDINGS_RULES);
+    expect(key).not.toContain("Newest first");
+    expect(render({ formByTeam: form })).toContain("Newest first");
     // Diff never hides on a phone: only Last 5 does.
     expect(html.match(/hidden [^"]*:table-cell/g) ?? []).toHaveLength(0);
+  });
+
+  it("gives the crest and full team name a single link, even when the name wraps", () => {
+    const longName = "The Couriers of Catastrophe With Very Long Name";
+    const html = render({ teamName: new Map(names).set("alpha", longName) });
+    const team = teamRowHtml(html, "alpha");
+    expect(team.match(/<a\b/g)).toHaveLength(1);
+    const link = team.match(/<a\b[^>]*>(.*?)<\/a>/)?.[1];
+    expect(link).toContain('data-team-hue="alpha"');
+    expect(link).toContain(longName);
+    expect(link).not.toContain("Seed 1");
   });
 
   // Last 5 shows once the TABLE is 36rem wide (@xl, a container query), so
@@ -325,5 +341,23 @@ describe("one standings table", () => {
     expect(teamRowHtml(html, "foxtrot")).toContain("Eliminated");
     expect(teamRowHtml(html, "echo")).toContain("Withdrawn");
     expect(teamRowHtml(html, "echo")).toContain("withdrawn and excluded from playoff seeding");
+  });
+});
+
+
+describe("group standings", () => {
+  it("uses one key for independent group tables when side by side", () => {
+    const groups = ["A", "B"].map((key, index) => ({
+      key, title: `Group ${key}`, label: `Group ${key} standings`,
+      standings: standings.slice(index * 3, index * 3 + 3),
+      playoffCut: 2, playoffSeedByTeam: new Map<string, number>(), totalTeams: 3, eligibleTeams: 3,
+    }));
+    const html = renderToStaticMarkup(createElement(SeasonStandings, {
+      groups, standings, teamName: names, sideBySide: true,
+    }));
+    expect(html).toContain("@[70rem]:grid-cols-2");
+    expect(html).toContain('aria-label="Group A standings"');
+    expect(html).toContain('aria-label="Group B standings"');
+    expect(html.split(STANDINGS_RULES)).toHaveLength(2);
   });
 });

@@ -1,5 +1,6 @@
 import { sendDiscordMessage } from "./discord";
-import { claimThrottle } from "./settings";
+import { standinOfferNoticeKey } from "./captain-notices";
+import { claimThrottle, releaseUnsentThrottle } from "./settings";
 import { STANDIN_OFFER_PING_THROTTLE_SECONDS } from "./standin-offer";
 import type { StandinOfferResult } from "./standin-offer-service";
 
@@ -15,16 +16,19 @@ export async function sendStandinOfferPost(
   result: StandinOfferResult,
 ): Promise<void> {
   if (!result.ok || !result.post) return;
+  const { post } = result;
+  const nowMs = Date.now();
   try {
-    if (
-      await claimThrottle(
-        result.post.throttleKey,
-        STANDIN_OFFER_PING_THROTTLE_SECONDS,
-        Date.now(),
-      )
-    ) {
-      await sendDiscordMessage(result.post.announcement, result.post.mentions);
-    }
+    if (!(await claimThrottle(post.throttleKey, STANDIN_OFFER_PING_THROTTLE_SECONDS, nowMs))) return;
+    const queued = await sendDiscordMessage(post.announcement, post.mentions, {
+      dedupeKey: standinOfferNoticeKey(
+        post.matchId, post.teamId, post.scheduleRevision,
+        post.captainId, post.volunteerId, nowMs,
+      ),
+      // Beyond the window another offer can already have asked this captain.
+      expiresAt: new Date(nowMs + STANDIN_OFFER_PING_THROTTLE_SECONDS * 1000),
+    }).catch(() => false);
+    if (!queued) await releaseUnsentThrottle(post.throttleKey, nowMs);
   } catch {
     // Never let a post undo or fail the offer.
   }

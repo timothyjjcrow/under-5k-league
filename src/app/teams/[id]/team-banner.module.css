@@ -1,0 +1,175 @@
+.arena {
+  display: flex;
+  align-items: center;
+  min-height: clamp(12rem, 16vw, 15rem);
+  padding: 1.25rem clamp(1.25rem, 2.3vw, 2rem);
+  --color-muted: #c5d3e6;
+  --color-info: #a8d6ff;
+  --veil:
+    linear-gradient(
+      90deg,
+      #07101df5 10%,
+      #081220eb 38%,
+      #081120d9 47%,
+      transparent 64%
+    ),
+    linear-gradient(0deg, #050e1d88, transparent 28%);
+}
+
+.arena [data-landscape] {
+  background-position: 65% 39%;
+}
+.identity {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  width: 49%;
+}
+.crest {
+  grid-row: span 2;
+  width: fit-content;
+  padding: 0.25rem;
+  border-radius: 1.3125rem;
+  border: 1px solid;
+  background: #07101db3;
+  box-shadow: 0 8px 24px #0005;
+}
+.identity h1 {
+  font-size: clamp(2.125rem, 3.3vw, 3rem);
+  line-height: 1.08;
+}
+.detail {
+  display: grid;
+  gap: 0.875rem;
+}
+.stats {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--color-line);
+  padding: 0.875rem 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.stats > div {
+  flex: 1;
+  padding-inline: 0.5rem;
+}
+.stats > div + div {
+  border-left: 1px solid var(--color-line);
+}
+.stats .record,
+.stats .form {
+  flex: 1.5;
+}
+.record dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.stats dt {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--color-muted);
+}
+.stats dd {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 0.25rem;
+}
+.form dd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.875rem;
+  font-family: inherit;
+}
+
+@media (40rem <= width < 64rem) {
+  .stats .record {
+    flex: 2;
+  }
+  .stats dd {
+    font-size: clamp(1.125rem, 2.8vw, 1.5rem);
+  }
+  .arena {
+    --veil: linear-gradient(90deg, #081120f5, #081120e6 58%, transparent 80%);
+  }
+  .identity {
+    gap: 0.875rem;
+    width: 60%;
+  }
+  .detail {
+    grid-column: 1 / -1;
+  }
+  .crest {
+    grid-row: auto;
+  }
+}
+
+@media (width < 40rem) {
+  .arena {
+    --controls-left: 1rem;
+    --controls-right: auto;
+    align-items: end;
+    padding: clamp(5.625rem, 24vw, 7rem) 1rem 0.875rem;
+    --veil:
+      linear-gradient(
+        0deg,
+        var(--color-surface) 4%,
+        #0e1726d9 26%,
+        transparent 47%
+      ),
+      linear-gradient(90deg, #081220c4, transparent 56%);
+  }
+  .arena [data-landscape] {
+    height: clamp(8.25rem, 35vw, 9.875rem);
+    background-position: 65% 39%;
+    mask-image: linear-gradient(black 72%, transparent);
+  }
+  .identity {
+    width: 100%;
+    gap: 0.75rem;
+  }
+  .crest {
+    grid-row: auto;
+    border-radius: 1rem;
+    padding: 0.1875rem;
+  }
+  .detail {
+    grid-column: 1 / -1;
+  }
+  .detail > div:last-child {
+    row-gap: 0;
+    margin-block: -0.5rem;
+  }
+  .detail > div:last-child a {
+    min-height: 2.5rem;
+  }
+  .identity h1 {
+    font-size: clamp(1.5rem, 7.5vw, 2rem);
+  }
+  .stats {
+    flex-wrap: wrap;
+    row-gap: 0.625rem;
+    padding: 0.625rem 0;
+  }
+  .stats .record,
+  .stats .form {
+    flex-basis: 49%;
+    padding-inline: 0.125rem;
+  }
+  .stats .form + div,
+  .stats .record + div:not(.form) {
+    border-left: 0;
+  }
+  .stats dd {
+    font-size: clamp(1.125rem, 5.6vw, 1.25rem);
+  }
+  .form dd {
+    min-height: 1.5625rem;
+  }
+}

@@ -11,6 +11,9 @@ import {
   MARKER_UUID_SOURCE,
 } from "./announcement-marker";
 import { databaseNow } from "./database-time";
+import { captainNotice, matchTimeNoticeKey } from "./captain-notices";
+import { checkinNudgeAnnouncementGroup } from "./availability";
+import { CHECKIN_NUDGE_THROTTLE_SECONDS } from "./constants";
 import {
   DELIVERY_RECENT_MS,
   DISCARDED_ERROR_CODE,
@@ -151,6 +154,47 @@ function parseMentions(value: string): MentionAllowlist | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Keep automatic reminders quiet for the individual accounts a captain
+ * just mentioned about this exact kickoff. Include pending posts because
+ * those drain first after an outage. A cancelled post buys no quiet time.
+ */
+export async function recentCaptainMentions(
+  matches: { id: string; scheduleRevision: number }[],
+  nowMs: number,
+): Promise<Map<string, Set<string>>> {
+  const recent = new Map<string, Set<string>>();
+  if (!matches.length) return recent;
+  const cutoff = new Date(nowMs - CHECKIN_NUDGE_THROTTLE_SECONDS * 1000);
+  const posts = await prisma.leagueAnnouncement.findMany({
+    where: {
+      OR: matches.flatMap(({ id, scheduleRevision }) => [
+        { dedupeKey: matchTimeNoticeKey(id, scheduleRevision) },
+        { dedupeKey: { startsWith: `${checkinNudgeAnnouncementGroup(id)}v1:${scheduleRevision}:` } },
+      ]),
+      AND: {
+        OR: [
+          { status: LEAGUE_ANNOUNCEMENT_STATUS.SENT, sentAt: { gte: cutoff } },
+          {
+            status: { in: [LEAGUE_ANNOUNCEMENT_STATUS.PENDING, LEAGUE_ANNOUNCEMENT_STATUS.SENDING] },
+            createdAt: { gte: cutoff },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date(nowMs) } }],
+          },
+        ],
+      },
+    },
+    select: { dedupeKey: true, mentions: true },
+  });
+  for (const post of posts) {
+    const notice = captainNotice(post.dedupeKey);
+    if (notice?.kind !== "checkin-nudge" && notice?.kind !== "match-time") continue;
+    const users = recent.get(notice.matchId) ?? new Set<string>();
+    for (const id of parseMentions(post.mentions)?.users ?? []) users.add(id);
+    recent.set(notice.matchId, users);
+  }
+  return recent;
 }
 
 export class InvalidLeagueAnnouncementError extends Error {
@@ -383,13 +427,56 @@ export async function deliverLeagueAnnouncements(
         });
         break;
       }
-      if (event.markerKey && event.markerEventId) {
-        let source: { value: string } | null;
+      const notice = captainNotice(event.dedupeKey);
+      const night = /^draft-night:([^:]+):(\d+)$/.exec(event.dedupeKey ?? "");
+      const clock = /^draft-live:([^:]+):clock:(PAUSED|IN_PROGRESS):/.exec(event.dedupeKey ?? "");
+      let post = { content: event.content, mentions };
+      if (notice || event.markerKey || night || clock) {
+        let current = true;
         try {
-          source = await prisma.setting.findUnique({
-            where: { key: event.markerKey },
-            select: { value: true },
-          });
+          if (event.markerKey && event.markerEventId) {
+            const source = await prisma.setting.findUnique({
+              where: { key: event.markerKey },
+              select: { value: true },
+            });
+            current = !!source && announcementMarkerOwnsEvent(source.value, event.markerEventId);
+          }
+          // A later change can be intentionally silent. Check the source even
+          // when there is no replacement announcement waiting behind this one.
+          const draftEvent = night ?? clock;
+          if (current && event.markerKey?.startsWith("signupsOpenAnnounced:")) {
+            const origin = await prisma.season.findUnique({
+              where: { id: event.markerKey.slice("signupsOpenAnnounced:".length) },
+              select: { isActive: true, status: true },
+            });
+            current = !!origin?.isActive && origin.status === "SIGNUPS";
+          }
+          if (current && draftEvent) {
+            const season = await prisma.season.findUnique({
+              where: { id: draftEvent[1] },
+              select: {
+                isActive: true, status: true, draftRevision: true,
+                draft: { select: { status: true } },
+              },
+            });
+            const { draftSetupOpen } = await import("./draft-setup");
+            current = !!season?.isActive && (night
+              ? season.draftRevision === Number(night[2]) &&
+                draftSetupOpen(season.status, season.draft?.status)
+              : season.status === "DRAFT" && season.draft?.status === clock?.[2]);
+          }
+          if (current && notice) {
+            // Load the domain readers only for these notices. Their actions
+            // also enqueue posts, so don't import them on outbox startup.
+            const { currentCaptainPost } = await import("./captain-notice-delivery");
+            const updated = await currentCaptainPost(notice, post, now.getTime());
+            if (updated) {
+              post = updated;
+              current = isValidDiscordContent(materializeAllowedMentions(post.content, post.mentions));
+            } else {
+              current = false;
+            }
+          }
         } catch {
           await prisma.leagueAnnouncement.updateMany({
             where: {
@@ -407,10 +494,7 @@ export async function deliverLeagueAnnouncements(
           });
           break;
         }
-        if (
-          !source ||
-          !announcementMarkerOwnsEvent(source.value, event.markerEventId)
-        ) {
+        if (!current) {
           await prisma.leagueAnnouncement.updateMany({
             where: {
               id: event.id,
@@ -430,7 +514,7 @@ export async function deliverLeagueAnnouncements(
 
       let result: LeagueSendResult = false;
       try {
-        result = await options.send(event.content, mentions);
+        result = await options.send(post.content, post.mentions);
       } catch {
         // The production transport resolves false. Keep injected transports and
         // future refactors from losing a leased row when they reject instead.
@@ -445,6 +529,8 @@ export async function deliverLeagueAnnouncements(
           },
           data: {
             status: LEAGUE_ANNOUNCEMENT_STATUS.SENT,
+            // The sent history is also the source of recent mention counts.
+            ...(notice && { content: post.content, mentions: JSON.stringify(post.mentions ?? {}) }),
             sentAt: now,
             claimedAt: null,
             claimToken: null,
@@ -530,10 +616,12 @@ export async function resumeLeagueAnnouncements(): Promise<number> {
  */
 export async function discardWaitingLeagueAnnouncements(
   upTo: Date,
+  postId?: string,
 ): Promise<number> {
   const now = await databaseNow();
   const discarded = await prisma.leagueAnnouncement.updateMany({
     where: {
+      id: postId,
       createdAt: { lte: upTo },
       OR: [
         { status: LEAGUE_ANNOUNCEMENT_STATUS.PENDING },

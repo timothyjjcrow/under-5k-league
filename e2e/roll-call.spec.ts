@@ -46,13 +46,12 @@ test("an admin opens the roll call and a player locks in for the match night fro
   try {
     const assertAdminErrors = trackPageErrors(page);
     page.on("dialog", (dialog) => dialog.accept());
-    await page.goto(`${ADMIN_LOGIN}&redirect=${encodeURIComponent("/admin/season")}`);
+    // Follow the actual deep link. Setting details.open directly can race
+    // hydration and makes the test pass even if the link stops working.
+    await page.goto(`${ADMIN_LOGIN}&redirect=${encodeURIComponent("/admin/season#adm-roll-call")}`);
     const section = page.locator("#adm-roll-call");
-    // Set, not clicked: a toggle races the tab's hash follower, which opens
-    // a section itself when the page lands on its anchor.
-    await section.evaluate((details) => {
-      (details as HTMLDetailsElement).open = true;
-    });
+    await expect(section).toHaveJSProperty("open", true);
+    await expect(section).toBeInViewport();
     await section.getByRole("button", { name: "Open the roll call", exact: true }).click();
     await expect(page.getByText(/^Roll call open:/)).toBeVisible();
     await expect(section.getByRole("button", { name: "Close the roll call" })).toBeVisible();
@@ -168,6 +167,16 @@ test("with captains set, the roll call is the draft line: places, captains and t
       "aria-valuenow",
       "2",
     );
+    const lookup = card.getByRole("searchbox", { name: "Find a player" });
+    await lookup.fill(PLAYER.name);
+    await expect(inDraft.getByRole("link")).toHaveCount(1);
+    await expect(inDraft.getByRole("link", { name: `2. ${PLAYER.name}` })).toBeVisible();
+    await lookup.fill("absent-player-for-test");
+    await expect(card.getByText(/No players found/)).toBeVisible();
+    await card.getByRole("button", { name: "My spot" }).click();
+    await expect(inDraft.getByRole("link", { name: `2. ${PLAYER.name}` })).toBeVisible();
+    await card.getByRole("button", { name: "My spot" }).click();
+    await expect(inDraft.getByRole("link")).toHaveCount(2);
     // Captains sit on their own row, never in the numbered line.
     const captains = card.getByRole("heading", { name: "Captains: 1 of 2 in" }).locator("..");
     await expect(captains.getByRole("link", { name: miracle.name })).toBeVisible();
@@ -187,7 +196,13 @@ test("with captains set, the roll call is the draft line: places, captains and t
     const assertAdminErrors = trackPageErrors(page);
     await page.goto(`${ADMIN_LOGIN}&redirect=${encodeURIComponent("/admin/season")}`);
     await expect(page.getByText(`Start waits for ${puppey.name}: they tap I'm in on Home.`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start draft", exact: true })).toBeDisabled();
     await expect(page.getByText(/Player pool:.*the roll call's draft line, first come, first served/)).toBeVisible();
+    await page.goto("/admin");
+    const next = page.getByRole("region", { name: "Next step" });
+    await expect(next.getByText(/Waiting for captains to confirm/)).toBeVisible();
+    await next.getByRole("link", { name: /Review roll call/ }).click();
+    await expect(page.locator("#adm-roll-call")).toBeInViewport();
 
     assertPlayerErrors();
     assertAdminErrors();

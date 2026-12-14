@@ -1,3 +1,5 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { WeekLinks, seasonWeeks } from "./week-links";
 import { adminHref } from "@/lib/admin-tabs";
 import { shareMetadata } from "@/lib/share-metadata";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
@@ -18,7 +20,6 @@ import {
   CardBody,
   EmptyState,
   LinkArrow,
-  PageTitle,
   TeamCrest,
   textLink,
 } from "@/components/ui";
@@ -27,6 +28,8 @@ import {
   HISTORY_PHASE_LABEL as PHASE_LABEL,
   seasonPhaseLabel,
 } from "@/lib/season-copy";
+import { preseasonAction } from "./preseason";
+import { GrandFinalLink } from "@/components/grand-final-link";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { productionDeleteBackupRequired } from "@/lib/backup-receipt.mjs";
 
@@ -37,7 +40,7 @@ export const metadata = shareMetadata(
 );
 
 export default async function SeasonsPage() {
-  const [seasons, viewer, activePlayers] = await Promise.all([
+  const [seasons, viewer, activePlayers, weekCounts] = await Promise.all([
     prisma.season.findMany({
       orderBy: { createdAt: "desc" },
       include: {
@@ -52,6 +55,9 @@ export default async function SeasonsPage() {
             winnerTeamId: true,
             homeTeamId: true,
             awayTeamId: true,
+            homeScore: true,
+            awayScore: true,
+            forfeit: true,
           },
         },
         draft: { select: { status: true } },
@@ -70,6 +76,13 @@ export default async function SeasonsPage() {
       },
       _count: { _all: true },
     }),
+    // Group in the database so the season history never fetches every
+    // regular match or imports any box scores to build the week links.
+    prisma.match.groupBy({
+      by: ["seasonId", "week", "status"],
+      where: { phase: "REGULAR" },
+      _count: { _all: true },
+    }),
   ]);
   const playersIn = new Map(
     activePlayers.map((row) => [row.seasonId, row._count._all]),
@@ -79,17 +92,23 @@ export default async function SeasonsPage() {
   const championOf = new Map(
     seasons.map((season) => [
       season.id,
-      resolveChampionPresentation(season, season.matches).championTeamId,
+      resolveChampionPresentation(season, season.matches),
     ]),
   );
   // The Hall of Fame is linked once a season has a champion (the menus' rule);
   // before that it is empty boards or a copy of Leaders.
-  const hasChampion = [...championOf.values()].some((id) => id !== null);
+  const hasChampion = [...championOf.values()].some((row) => row.championTeamId !== null);
+  const leagueYear = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    timeZone: LEAGUE_CONFIG.timeZone,
+  });
   const backupReceiptRequired = productionDeleteBackupRequired(process.env);
 
   return (
     <div className="space-y-8">
-      <PageTitle
+      <LandscapeHeader
+        scene="heartwood"
+        compact
         title="Season history"
         subtitle="Every season the league has run — champions, standings, and rosters."
         action={
@@ -126,76 +145,148 @@ export default async function SeasonsPage() {
       ) : null}
 
       {seasons.length === 0 ? (
-        <EmptyState title="No seasons yet" />
+        <EmptyState
+          title="No seasons yet"
+          action={
+            <Link href="/how-it-works" className={buttonClasses("secondary", "sm")}>
+              How the league works <LinkArrow />
+            </Link>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:[&>:only-child]:col-span-2">
           {seasons.map((s) => {
-            const championTeamId = championOf.get(s.id);
+            const presentation = championOf.get(s.id)!;
+            const shortcut = preseasonAction(s, s._count.matches) ??
+              (s.isActive && !s.matches.length && s._count.matches > 0
+                ? { href: "/schedule", label: "Schedule" }
+                : null);
+            const { championTeamId } = presentation;
+            const href = `/seasons/${s.id}`;
+            const weeks = seasonWeeks(weekCounts
+              .filter(row => row.seasonId === s.id)
+              .map(row => ({ week: row.week, status: row.status, count: row._count._all })));
+            const latest = weeks.filter(w => w.completed === w.total).at(-1);
             const champion = championTeamId
               ? s.teams.find((team) => team.id === championTeamId)
               : null;
             return (
-              <div key={s.id} className="flex h-full flex-col gap-1.5">
-                <Link
-                  href={`/seasons/${s.id}`}
-                  className="group block flex-1 hover:no-underline"
-                >
-                <Card interactive className="h-full">
-                  <CardBody className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-display text-xl font-bold group-hover:text-info">
-                        {s.name}
-                      </span>
-                      {s.isActive ? (
-                        <Badge tone="success">Current</Badge>
-                      ) : (
-                        <Badge tone="neutral">
-                          {PHASE_LABEL[s.status] ?? s.status}
-                        </Badge>
-                      )}
-                    </div>
-                    {champion ? (
-                      <div className="flex items-center gap-2 text-sm">
-                        <TeamCrest
-                          name={champion.name}
-                          seed={champion.id}
-                          logoUrl={champion.logoUrl}
-                          size={26}
-                          className="rounded-lg"
-                        />
-                        <span>
-                          🏆 <b>{champion.name}</b>
+              <div key={s.id} className="flex h-full min-w-0 flex-col gap-2">
+                <Card className="flex flex-1 flex-col overflow-hidden">
+                  {s.isActive && <div className="h-1 bg-linear-to-r from-accent via-accent/40 to-transparent" />}
+                  <Link
+                    href={href}
+                    className="group block flex-1 transition-colors hover:bg-surface-2/60 hover:no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <CardBody className="space-y-3 bg-linear-to-r from-surface to-surface-2/60 [overflow-wrap:anywhere]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display text-2xl font-bold group-hover:text-info">
+                          {s.name}
                         </span>
+                        {s.isActive ? (
+                          <Badge tone="success">Current</Badge>
+                        ) : (
+                          <Badge tone="neutral">
+                            {PHASE_LABEL[s.status] ?? s.status}
+                          </Badge>
+                        )}
+                        <span className="ml-auto text-info"><LinkArrow /></span>
                       </div>
-                    ) : (
-                      <div className="text-sm text-muted">
-                        {s.status === "COMPLETE"
-                          ? "Champion state needs review"
-                          : s.isActive
-                            ? // Where the season is, in the header chip's
-                              // words: "Signups open" is not "in progress".
-                              seasonPhaseLabel(s.status, s.draft?.status)
-                            : "No champion recorded"}
+                      {champion ? (
+                        <div className="flex items-center gap-2 text-sm">
+                          <TeamCrest
+                            name={champion.name}
+                            seed={champion.id}
+                            logoUrl={champion.logoUrl}
+                            size={26}
+                            className="rounded-lg"
+                          />
+                          <span>
+                            🏆 <b>{champion.name}</b>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="text-sm text-muted">
+                          {s.status === "COMPLETE"
+                            ? "Champion state needs review"
+                            : s.isActive
+                              ? // Where the season is, in the header chip's
+                                // words: "Signups open" is not "in progress".
+                                seasonPhaseLabel(s.status, s.draft?.status)
+                              : "No champion recorded"}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                        {/* A season still in signups has no teams or
+                            matches yet: "0 teams · 0 matches" read as empty. */}
+                        {s.teams.length > 0 ? (
+                          <span>{s.teams.length} {s.teams.length === 1 ? "team" : "teams"}</span>
+                        ) : null}
+                        <span>
+                          {playersIn.get(s.id) ?? 0} player
+                          {(playersIn.get(s.id) ?? 0) === 1 ? "" : "s"}
+                        </span>
+                        {s._count.matches > 0 ? (
+                          <span>{s._count.matches} {s._count.matches === 1 ? "match" : "matches"}</span>
+                        ) : null}
+                        <span>{leagueYear.format(s.createdAt)}</span>
                       </div>
-                    )}
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                      {/* A season still in signups has no teams or
-                          matches yet: "0 teams · 0 matches" read as empty. */}
-                      {s.teams.length > 0 ? (
-                        <span>{s.teams.length} teams</span>
-                      ) : null}
-                      <span>
-                        {playersIn.get(s.id) ?? 0} player
-                        {(playersIn.get(s.id) ?? 0) === 1 ? "" : "s"}
-                      </span>
-                      {s._count.matches > 0 ? (
-                        <span>{s._count.matches} matches</span>
-                      ) : null}
-                      <span>{new Date(s.createdAt).getFullYear()}</span>
+                    </CardBody>
+                  </Link>
+                  {weeks.length > 0 && (
+                    <div className="px-3 pb-4 pt-2 sm:px-5">
+                      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-sm">
+                        <h2 className="font-semibold">Weekly results</h2>
+                        {latest && (
+                          <Link className={textLink("inline-flex min-h-11 items-center gap-1 text-xs font-medium")}
+                            href={`${href}/weeks/${latest.week}`}>
+                            Week {latest.week} wrap <LinkArrow />
+                          </Link>
+                        )}
+                      </div>
+                      <WeekLinks seasonId={s.id} weeks={weeks} label={`${s.name} regular season weeks`} />
                     </div>
-                  </CardBody>
+                  )}
+                  {champion && presentation.authoritativeFinalId ? (
+                    <div className="px-4 pb-2 sm:px-5">
+                      <GrandFinalLink
+                        presentation={presentation}
+                        matches={s.matches}
+                        teamName={new Map(s.teams.map((team) => [team.id, team.name]))}
+                      />
+                    </div>
+                  ) : null}
+                  {s.teams.length || s.matches.length || shortcut ? (
+                    <nav
+                      aria-label={`${s.name} shortcuts`}
+                      className="flex flex-wrap gap-x-5 border-t border-line-soft bg-surface-2/30 px-4 text-sm sm:px-5"
+                    >
+                      {s.teams.length && s._count.matches ? (
+                        <Link href={`${href}#standings`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
+                          Standings
+                        </Link>
+                      ) : null}
+                      {s.matches.length ? (
+                        <Link href={`${href}#playoffs`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
+                          Playoffs
+                        </Link>
+                      ) : null}
+                      {s.teams.length ? (
+                        <Link href={`${href}#rosters`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
+                          Rosters
+                        </Link>
+                      ) : null}
+                      {shortcut ? (
+                        <Link
+                          href={shortcut.href}
+                          className={textLink("my-0 inline-flex min-h-11 items-center")}
+                        >
+                          {shortcut.label}
+                        </Link>
+                      ) : null}
+                    </nav>
+                  ) : null}
                 </Card>
-                </Link>
                 {isAdmin && !s.isActive ? (
                   <div className="flex flex-col gap-2">
                     {activeSeason ? (

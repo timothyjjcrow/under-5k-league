@@ -90,13 +90,19 @@ test("schedule renders weeks, cards, the LIVE chip, and the calendar menu", asyn
   await expect(download).toHaveAttribute("href", "/api/calendar");
   await page.keyboard.press("Escape");
 
-  // Below `sm` the page title can still keep the button beside the heading,
-  // at the right edge (from about 460px); the menu must open back across
-  // the screen there, not off its right side.
-  for (const width of [390, 560]) {
-    await page.setViewportSize({ width, height: 844 });
+  // The entire menu, including its subscription note, must fit between
+  // the sticky header and the phone dock even on short screens.
+  const dock = page.getByRole("navigation", { name: "Quick navigation" });
+  const panel = page.getByRole("list", { name: "Calendar apps" }).locator("..");
+  for (const width of [320, 390, 560]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
     await addToCalendar.click();
     await expect(download).toBeVisible();
+    await expect.poll(async () => {
+      const box = await panel.boundingBox();
+      const nav = await dock.boundingBox();
+      return !!box && !!nav && box.y >= 64 && box.y + box.height <= nav.y;
+    }).toBe(true);
     await expectNoHorizontalOverflow(page, `/schedule calendar menu at ${width}px`);
     await page.keyboard.press("Escape");
     await expect(download).toHaveCount(0);
@@ -121,7 +127,9 @@ test("a captain can find and finish a stalled series from the schedule", async (
     await expect(page.getByRole("link", { name: "Report result →", exact: true }).first())
       .toHaveAttribute("href", `/matches/${match.id}#match-report`);
     const overdue = page.locator("details").filter({ has: page.getByText("View overdue matches") });
+    await untilHydrated(page, overdue.locator("summary"));
     await overdue.locator("summary").click();
+    await expect(overdue).toHaveJSProperty("open", true);
     await expect(overdue.locator(`a[href="/matches/${match.id}"]`)).toBeVisible();
   } finally {
     await db.match.update({ where: { id: match.id }, data: { scheduledAt: match.scheduledAt } });
@@ -281,6 +289,31 @@ test("desktop leads with the standings, and the head-to-head grid fits without s
     ),
   ).toBe(true);
   await expectNoHorizontalOverflow(page, "/schedule head-to-head tab");
+  const matchups = page.getByRole("combobox", { name: "League matchups by team" });
+  await matchups.selectOption({ index: 1 });
+  await expect(grid).toBeHidden();
+  await expect(page.getByText(/scores shown first/)).toBeVisible();
+  const focused = page.getByRole("tabpanel", { name: "Head-to-head" });
+  const firstMatchup = focused.locator('a[href^="/matches/"]').first();
+  await expect(firstMatchup).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await expectNoHorizontalOverflow(page, "focused team matchups");
+  const chosen = await matchups.inputValue();
+  await expect(page).toHaveURL(/matchup=.+#head-to-head$/);
+  const selectedUrl = page.url();
+  await firstMatchup.click();
+  await expect(page).toHaveURL(/\/matches\//);
+  const back = page.locator("#main a[data-context-back]");
+  const selected = new URL(selectedUrl);
+  await expect(back).toHaveAttribute("href", selected.pathname + selected.search + selected.hash);
+  await back.click();
+  await expect(page).toHaveURL(selectedUrl);
+  await expect(matchups).toHaveValue(chosen);
+  await expect(firstMatchup).toBeFocused();
+  await expect(firstMatchup).toBeInViewport();
+  await page.getByRole("button", { name: "Show full grid" }).click();
+  await expect(page).not.toHaveURL(/matchup=/);
+  await expect(grid).toBeVisible();
   assertNoErrors();
 });
 
@@ -309,6 +342,50 @@ test("fully-played past weeks start collapsed and expand on click", async ({
   // Expanded, the week shows the full match cards instead.
   await expect(results).toHaveCount(0);
 
+  assertNoErrors();
+});
+
+test("week links, results and live filters keep the selected team and browser history", async ({
+  page,
+}) => {
+  const assertNoErrors = trackPageErrors(page);
+  await page.setViewportSize({ width: 320, height: 750 });
+  await page.goto("/schedule?week=1&team=all#fixtures");
+  const fixtures = page.locator("#fixtures");
+  const filter = fixtures.getByRole("combobox", { name: "Filter by week or status" });
+  const team = fixtures.getByRole("combobox", { name: "Show matches for" });
+  await untilHydrated(page, filter);
+  await expect(filter).toHaveValue("1");
+  await expect(fixtures.getByRole("button", { name: "Week 1" })).toHaveAttribute("aria-expanded", "true");
+  await expect(fixtures.getByRole("article")).toHaveCount(3);
+  await expect(fixtures.getByRole("button", { name: "Previous week" })).toBeDisabled();
+  await fixtures.getByRole("button", { name: "Next week" }).click();
+  await expect(filter).toHaveValue("2");
+  await expect(fixtures.getByRole("button", { name: "Week 2" })).toBeVisible();
+  const shortcuts = fixtures.getByRole("group", { name: "Season by week" });
+  await shortcuts.getByRole("button", { name: /^Show W1 / }).click();
+  await expect(filter).toHaveValue("1");
+  await expect(shortcuts.getByRole("button", { name: /^Show W1 / })).toHaveAttribute("aria-pressed", "true");
+
+  await filter.selectOption("all");
+  await fixtures.getByRole("button", { name: "1 live now" }).click();
+  await expect(filter).toHaveValue("live");
+  await expect(fixtures.getByRole("article")).toHaveCount(1);
+  await expect(fixtures.getByRole("img", { name: /Live — series at/ })).toBeVisible();
+  await filter.selectOption("results");
+  await team.selectOption({ label: "Dire Straits" });
+  await expect(fixtures.getByRole("list", { name: /^Week \d+ results$/ })).toHaveCount(4);
+  await expect(page).toHaveURL(/week=results/);
+  await page.reload();
+  await expect(filter).toHaveValue("results");
+  await expect(team.locator("option:checked")).toHaveText("Dire Straits");
+  await expectNoHorizontalOverflow(page, "schedule with a team and results filter");
+
+  await filter.selectOption("all");
+  await expect(page).not.toHaveURL(/week=/);
+  await page.goBack();
+  await expect(filter).toHaveValue("results");
+  await expect(team.locator("option:checked")).toHaveText("Dire Straits");
   assertNoErrors();
 });
 
@@ -430,4 +507,71 @@ test("a rostered player lands on the whole league with their series first, and M
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page, "/schedule signed-in player");
   assertNoErrors();
+});
+
+test("shared standings links land on the selected panel on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const current = page.getByRole("navigation", { name: "Schedule sections" })
+    .locator('a[aria-current="location"]');
+  for (const [fragment, name] of [
+    ["head-to-head", "Head-to-head"],
+    ["playoff-analysis", "Playoff race"],
+    ["standings", "Table"],
+  ]) {
+    // Cold navigation, without an existing schedule or a saved scroll position.
+    await page.goto("about:blank");
+    await page.goto(`/schedule#${fragment}`);
+    await expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.getByRole("tabpanel", { name, exact: true })).toBeInViewport();
+    await expect(current).toHaveText(name === "Table" ? "Standings" : name);
+  }
+  await page.getByRole("tab", { name: "Table", exact: true }).press("ArrowRight");
+  await expect(current).toHaveText("Head-to-head");
+  await page.getByRole("tab", { name: "Playoff race", exact: true }).click();
+  await expect(current).toHaveText("Playoff race");
+});
+
+test("previewing another week keeps the full schedule filters and survives a match visit", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/schedule?week=results&slate=1");
+  const strip = page.getByRole("region", { name: "Featured matches" });
+  const next = strip.getByRole("button", { name: "Preview next week" });
+  await untilHydrated(page, next);
+  await expect(strip.getByRole("button", { name: "Preview previous week" })).toBeDisabled();
+  await next.click();
+  await expect(strip.getByText("Week 2", { exact: true })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Filter by week or status" })).toHaveValue("results");
+  const link = strip.locator('a[href^="/matches/"]').first();
+  await link.click();
+  await page.locator("#main a[data-context-back]").click();
+  await expect(page).toHaveURL(/week=results&slate=2$/);
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  await strip.getByRole("link", { name: /Week 2 fixtures/ }).click();
+  await expect(page.getByRole("combobox", { name: "Filter by week or status" })).toHaveValue("2");
+  await expect(page.locator("#fixtures")).toBeInViewport();
+});
+
+test("returning to a filtered result keeps the row in view after the section loads", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/schedule?week=results#fixtures");
+  const fixtures = page.locator("#fixtures");
+  const team = fixtures.getByRole("combobox", { name: "Show matches for" });
+  await untilHydrated(page, team);
+  await team.selectOption({ label: "Dire Straits" });
+  const link = fixtures.locator('a[href^="/matches/"]').last();
+  await link.evaluate((a) => a.scrollIntoView({ block: "center" }));
+  await link.click();
+  await page.locator("#main a[data-context-back]").click();
+  await expect(link).toBeFocused();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await expect(link).toBeInViewport();
+  await page.getByRole("navigation", { name: "Schedule sections" }).getByRole("link", { name: "Fixtures" }).click();
+  await expect(team).toBeInViewport();
 });

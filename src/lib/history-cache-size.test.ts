@@ -95,8 +95,8 @@ describe("all-history public cache entries at 500 games", () => {
     expect(Object.keys(sizes).sort()).toEqual([
       "career-facts-v1:all",
       "compare-directory-v1:all",
-      "record-book-view-v2:all",
-      `record-book-view-v2:${history.seasons[2].id}`,
+      "record-book-view-v3:all",
+      `record-book-view-v3:${history.seasons[2].id}`,
       "record-watch-book-v1:all",
     ]);
     for (const [entry, bytes] of Object.entries(sizes)) {

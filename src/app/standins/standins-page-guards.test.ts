@@ -169,7 +169,7 @@ describe("standins page", () => {
     expect(LINK).toContain(
       "`${window.location.origin}${standinOfferPath(matchId, teamId)}`",
     );
-    expect(LINK).toMatch(/catch \{[\s\S]*?Couldn't copy: the standin link is/);
+    expect(LINK).toMatch(/catch \{[\s\S]*?offerLinkCopy\(url\)/);
   });
 });
 

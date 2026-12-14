@@ -16,6 +16,7 @@ import { singleActiveSeason } from "./season";
 import { UserFacingError } from "./user-facing-error";
 import { parseAdminSteamIds, resolveSessionRole } from "./users";
 import {
+  availableScrimCaptains,
   describeScrimConflict,
   findConfirmedScrimConflict,
   scrimCollisionRange,
@@ -514,21 +515,16 @@ export async function createScrim(
     }
     throw error;
   }
-  // The captains who could claim it: every other team still in the league.
+  // The captains who could claim it: other active teams free at that time.
   // Read after the commit — a ping list has no business in the transaction.
   // The scrim is posted by now, so a failed read costs the ping, never the
   // booking: throwing here would tell the captain the post failed and send
   // them to post the same time again.
   let notifyUserIds: string[] = [];
   try {
-    const otherCaptains = await prisma.team.findMany({
-      where: {
-        seasonId: posted.seasonId,
-        withdrawn: false,
-        id: { not: posted.hostTeam.id },
-      },
-      select: { captainId: true },
-    });
+    const otherCaptains = await availableScrimCaptains(
+      prisma, posted.seasonId, posted.hostTeam.id, posted.scheduledAt,
+    );
     notifyUserIds = otherCaptains
       .map((team) => team.captainId)
       .filter((captainId) => captainId !== viewerId);

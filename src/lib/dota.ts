@@ -69,13 +69,7 @@ export function accountIdToSteamId64(accountId: number): string {
   return (BigInt(accountId) + STEAM64_BASE).toString();
 }
 
-/** Pull a numeric Dota match id out of a raw id or an OpenDota/Dotabuff/Stratz URL. */
-export function parseMatchId(input: string): string | null {
-  const m = String(input)
-    .trim()
-    .match(/(\d{6,})/);
-  return m ? m[1] : null;
-}
+export { parseMatchId } from "./match-reference";
 
 /**
  * Parse a Valve league id from user input: a raw id or a pasted league URL.

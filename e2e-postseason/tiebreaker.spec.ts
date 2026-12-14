@@ -177,6 +177,7 @@ test("a tied playoff place requires a BO1 weekend before the bracket starts", as
   const settledSummary = extraWeek.locator(":scope > summary");
   await expect(settledSummary).toContainText(`${winnerName} took seed`);
   await expect(settledSummary).toContainText(`${loserName} missed the playoffs`);
+  await untilHydrated(page, settledSummary);
   await expect(bracket).toBeHidden();
   await settledSummary.click();
   await expect(bracket).toBeVisible();
@@ -351,6 +352,9 @@ for (const resetFinal of [false, true]) {
       await form.locator('input[name="homeScore"]').fill(awayWins ? "0" : "1");
       await form.locator('input[name="awayScore"]').fill(awayWins ? "1" : "0");
       await form.getByRole("button", { name: "Save as final", exact: true }).click();
+      // A committed result can add another game and rebuild the bracket.
+      // Wait for this submission before counting links on the refreshed page.
+      await expect(form.getByRole("button", { name: "Working…" })).toHaveCount(0, { timeout: 30_000 });
       // A new fixture is created automatically after each decisive result.
       await expect(results.locator('a[href^="/matches/"]')).toHaveCount(Math.min(stage + 1, totalGames));
       await expect(adminMatches).toHaveCount(Math.min(stage + 1, totalGames));

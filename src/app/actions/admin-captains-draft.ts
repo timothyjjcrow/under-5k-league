@@ -6,6 +6,7 @@
 // the "Sync ranks & stats" refresh on the admin Draft card.
 
 import { updateTag } from "next/cache";
+import { randomUUID } from "node:crypto";
 import { AUTOMATION_GATE_TAG } from "@/lib/automation-gate-constants";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -1477,7 +1478,7 @@ export async function startDraft(
     seasonName: started.seasonName,
     captains,
   });
-  await sendDiscordMessage(
+  const announced = await sendDiscordMessage(
     liveAnnouncement.content,
     mentionsOf(liveAnnouncement.mentionUserIds),
     { expiryGroup: draftLiveAnnouncementGroup(season.id) },
@@ -1496,12 +1497,11 @@ export async function startDraft(
   const lineNote = started.fromRollCall
     ? ` · pool: the ${started.poolCount} who locked in first on the roll call${started.freeAgents > 0 ? `; ${started.freeAgents} other signup${started.freeAgents === 1 ? " is a free agent" : "s are free agents"}` : ""}`
     : "";
-  return {
-    message:
-      started.shortfall > 0
-        ? `Draft started — heads up: ${started.poolCount} players for ${started.openSeats} seats, so ${started.shortfall} seat(s) will go unfilled${lineNote}${budgetNote}`
-        : `Draft started — the auction is live${lineNote}${budgetNote}`,
-  };
+  const message = started.shortfall > 0
+    ? `Draft started — ${started.poolCount} players for ${started.openSeats} seats, so ${started.shortfall} seat(s) will go unfilled${lineNote}${budgetNote}`
+    : `Draft started — the auction is live${lineNote}${budgetNote}`;
+  const notice = announced ? "Discord announcement queued." : "Discord announcement unavailable.";
+  return { message: `${message}. ${notice}` };
 }
 
 /**
@@ -1680,6 +1680,20 @@ export async function abortDraftAction(
   return { message: `${bits.join(" · ")}.` };
 }
 
+function noticeResult(queued: boolean) {
+  return queued ? "Discord announcement queued without mentions." : "Discord announcement unavailable.";
+}
+
+async function draftClockNotice(fd: FormData, seasonId: string, seasonName: string, paused: boolean) {
+  if (fd.get("notice") === "quiet") return "No Discord post.";
+  const content = paused ? draftPausedMessage(seasonName) : draftResumedMessage(seasonName);
+  const status = paused ? DRAFT_STATUS.PAUSED : DRAFT_STATUS.IN_PROGRESS;
+  return noticeResult(await sendDiscordMessage(content, undefined, {
+    expiryGroup: draftLiveAnnouncementGroup(seasonId),
+    dedupeKey: `clock:${status}:${seasonId}:${randomUUID()}`,
+  }));
+}
+
 /** Admin: pause the live auction (clocks park; nothing can sell). */
 export async function pauseDraftAction(
   _prev: ActionResult,
@@ -1703,14 +1717,15 @@ export async function pauseDraftAction(
   if (!res.ok) return { error: res.error };
   await logAdminAction({
     action: "pauseDraft",
-    summary: "Paused the live auction and parked its clock",
+    actor: admin,
+    summary: formData.get("notice") === "quiet"
+      ? "Paused the live auction and parked its clock. No Discord post requested."
+      : "Paused the live auction and parked its clock",
     seasonId: season.id,
   });
-  await sendDiscordMessage(draftPausedMessage(season.name), undefined, {
-    expiryGroup: draftLiveAnnouncementGroup(season.id),
-  });
+  const notice = await draftClockNotice(formData, season.id, season.name, true);
   refresh();
-  return { message: "Auction paused — clocks are parked until you resume." };
+  return { message: `Auction paused until you resume. ${notice}` };
 }
 
 /** Admin: resume a paused auction with a fresh clock. */
@@ -1733,14 +1748,15 @@ export async function resumeDraftAction(
   if (!res.ok) return { error: res.error };
   await logAdminAction({
     action: "resumeDraft",
-    summary: "Resumed the auction with a fresh clock",
+    actor: admin,
+    summary: formData.get("notice") === "quiet"
+      ? "Resumed the auction with a fresh clock. No Discord post requested."
+      : "Resumed the auction with a fresh clock",
     seasonId: season.id,
   });
-  await sendDiscordMessage(draftResumedMessage(season.name), undefined, {
-    expiryGroup: draftLiveAnnouncementGroup(season.id),
-  });
+  const notice = await draftClockNotice(formData, season.id, season.name, false);
   refresh();
-  return { message: "Auction resumed — the clock is running again." };
+  return { message: `Auction resumed with a fresh clock. ${notice}` };
 }
 
 /** Admin: cancel a mistaken live lot after pausing, keeping the same turn. */
@@ -1759,21 +1775,25 @@ export async function voidCurrentLotAction(
         "The active season changed while this draft control was open — reload before voiding the lot.",
     };
   }
-  const res = await voidCurrentLot(season.id, admin);
+  const res = await voidCurrentLot(season.id, admin, {
+    version: str(formData, "expectedDraftVersion"),
+    lotId: str(formData, "expectedLotId"),
+    playerId: str(formData, "expectedNominee"),
+  });
   if (!res.ok) return { error: res.error };
   await logAdminAction({
     action: "voidCurrentLot",
     summary: `Voided the paused live lot for ${res.player}; ${res.nominator} keeps the nomination turn`,
     seasonId: season.id,
   });
-  await sendDiscordMessage(
+  const queued = await sendDiscordMessage(
     draftLotVoidedMessage(season.name, res.player),
     undefined,
     { expiryGroup: draftLiveAnnouncementGroup(season.id) },
   );
   refresh();
   return {
-    message: `Voided ${res.player}'s lot — no sale recorded. ${res.nominator} keeps the turn; Resume when ready.`,
+    message: `Voided ${res.player}'s lot. No sale recorded. ${res.nominator} keeps the turn. ${noticeResult(queued)}`,
   };
 }
 
@@ -1940,8 +1960,13 @@ export async function setDraftNight(
   }
 
   const raw = str(formData, "draftAt").trim();
-  const when = localDate(formData, "draftAt", "draftAtTs");
-  if (raw && !when) return { error: "Invalid draft night" };
+  const clear = formData.get("intent") === "clear";
+  const expectedRevision = str(formData, "expectedDraftRevision");
+  if (!clear && !raw) return { error: "Choose a time or use Clear draft night." };
+  const when = clear ? null : localDate(formData, "draftAt", "draftAtTs");
+  if (!clear && (!when || when.getTime() !== Number(str(formData, "draftAtTs")))) {
+    return { error: "Choose a valid draft time on the league clock." };
+  }
 
   // A no-op resubmit (same timestamp) must neither re-announce to Discord nor
   // invalidate confirmations. A real change bumps the revision instead of
@@ -1951,6 +1976,7 @@ export async function setDraftNight(
   // as the schedule update so a start-draft request cannot cross in the gap.
   let changed = false;
   let replacedExistingTime = false;
+  let noticeKey = "";
   await raceHook("admin.setDraftNight.beforeTx");
   try {
     await prisma.$transaction(
@@ -1968,19 +1994,22 @@ export async function setDraftNight(
             draftSetupLockedMessage(currentSeason.status, draft?.status),
           );
         }
+        if (String(currentSeason.draftRevision) !== expectedRevision) {
+          throw new ActiveSeasonChangedError();
+        }
         changed =
           (when?.getTime() ?? null) !==
           (currentSeason.draftAt?.getTime() ?? null);
-        replacedExistingTime = changed && currentSeason.draftAt != null;
+        if (!changed) return;
+        replacedExistingTime = currentSeason.draftAt != null;
+        noticeKey = `draft-night:${season.id}:${currentSeason.draftRevision + 1}`;
         const updated = await tx.season.updateMany({
           where: {
             id: expectedActiveSeasonId,
             isActive: true,
             status: currentSeason.status,
           },
-          data: changed
-            ? { draftAt: when, draftRevision: { increment: 1 } }
-            : { draftAt: when },
+          data: { draftAt: when, draftRevision: { increment: 1 } },
         });
         if (updated.count === 0) throw new ActiveSeasonChangedError();
         if (changed) {
@@ -2042,40 +2071,30 @@ export async function setDraftNight(
     throw error;
   }
   // Rule P (draft-room-version.ts): the waiting room counts down to it.
-  if (changed) await publishDraftRoomChange();
+  if (!changed) return { message: "Draft night unchanged. No Discord post." };
+  await publishDraftRoomChange();
   // Best-effort announcement — the countdown surfaces update either way.
-  if (changed) {
-    if (when) {
-      await sendDiscordMessage(
-        replacedExistingTime
-          ? draftRescheduledMessage(season.name, when.getTime())
-          : draftScheduledMessage(season.name, when.getTime()),
-        undefined,
-        // Stuck behind a webhook outage, "the draft is set for <time>" is
-        // dropped once that time has passed rather than posted after it.
-        { expiresAt: when },
-      );
-    } else {
-      await sendDiscordMessage(draftCancelledMessage(season.name));
-    }
-  }
-  if (changed) {
-    await logAdminAction({
-      action: "setDraftNight",
-      summary: when
-        ? `${replacedExistingTime ? "Rescheduled" : "Scheduled"} the draft for ${when.toISOString()}`
-        : "Cleared the scheduled draft night",
-      seasonId: season.id,
-    });
-  }
+  const queued = await sendDiscordMessage(
+    !when
+      ? draftCancelledMessage(season.name)
+      : replacedExistingTime
+        ? draftRescheduledMessage(season.name, when.getTime())
+        : draftScheduledMessage(season.name, when.getTime()),
+    undefined,
+    { dedupeKey: noticeKey, ...(when ? { expiresAt: when } : {}) },
+  );
+  await logAdminAction({
+    action: "setDraftNight",
+    summary: when
+      ? `${replacedExistingTime ? "Rescheduled" : "Scheduled"} the draft for ${when.toISOString()}`
+      : "Cleared the scheduled draft night",
+    seasonId: season.id,
+  });
   refresh();
-  return {
-    // League time, named: the admin's own clock is what hid a mis-entered
-    // night before the form read the league's.
-    message: when
-      ? replacedExistingTime
-        ? `Draft night moved to ${formatLeagueTime(when)} — players need to confirm the new time`
-        : `Draft night set for ${formatLeagueTime(when)} 🗓️`
-      : "Draft night cleared",
-  };
+  const message = when
+    ? replacedExistingTime
+      ? `Draft night moved to ${formatLeagueTime(when)} — players need to confirm the new time`
+      : `Draft night set for ${formatLeagueTime(when)}`
+    : "Draft night cleared";
+  return { message: `${message}. ${noticeResult(queued)}` };
 }

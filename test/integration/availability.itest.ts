@@ -277,7 +277,7 @@ describe("setAvailability — assigned standins", () => {
 
     const out = await setAvailability({}, rsvpForm(match, "OUT"));
     expect(out?.message).toBe(
-      "You're off this match. The Home captain is told, and the seat is back on the Standins page for someone else.",
+      "You're off this match. The Home captain can see the open seat on the Standins page.",
     );
     expect(
       await prisma.standinAssignment.count({ where: { matchId: match.id } }),
@@ -426,6 +426,9 @@ describe("setAvailability — assigned standins", () => {
     expect(String(call![0])).toContain(`The seat for **${player.name}** is open again.`);
     // …and PING the captain, not just state it into the channel.
     expect(call![1]).toEqual({ users: ["555666777888999000"] });
+    expect(call![2]?.dedupeKey).toMatch(
+      new RegExp(`^rsvp:${match.id}:${home.id}:0:${standin.id}:OUT:[0-9]+:${player.id}$`),
+    );
   });
 
   // Pins: the drop-out post ends with the game's share link: the mentioned
@@ -672,6 +675,8 @@ describe("setAvailability — closing the OUT loop", () => {
 
     expect(outs()).toHaveLength(1);
     expect(backIns()).toHaveLength(1);
+    expect(outs()[0]![2]?.dedupeKey).toContain(`rsvp:${match.id}:${home.id}:0:${player.id}:OUT:`);
+    expect(backIns()[0]![2]?.dedupeKey).toContain(`rsvp:${match.id}:${home.id}:0:${player.id}:IN:`);
     const [content, mentions] = backIns()[0]!;
     expect(content).toContain("**Roster Player** can make the week 1 match after all");
     expect(content).toContain(`/standins?match=${match.id}>`);

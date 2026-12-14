@@ -1,5 +1,7 @@
 "use client";
 
+import { Landscape } from "@/components/landscape/landscape";
+import styles from "./queue-view.module.css";
 import { Fragment, useId } from "react";
 import {
   Avatar,
@@ -15,7 +17,7 @@ import { HARD_MMR_CEILING, INHOUSE } from "@/lib/constants";
 import { INHOUSE_QUEUE_INVITE_PATH } from "@/lib/inhouse-queue-invite";
 import { signInHref } from "@/lib/sign-in";
 import { roleCoverage } from "@/lib/pool-stats";
-import { parseRoleOrder } from "@/lib/roles";
+import { DOTA_ROLES, parseRoleOrder } from "@/lib/roles";
 import type { InhouseFixedMmr } from "@/lib/inhouse-mmr-cap";
 import type { InhouseState } from "@/lib/inhouse-service";
 import { QueueTools } from "@/components/inhouse/queue-tools";
@@ -68,7 +70,7 @@ const PHONE_GRID = {
   grid: "grid-cols-[2.5rem_auto_minmax(0,1fr)_auto]",
   title: "max-md:col-span-2",
   join: "max-md:col-start-4 max-md:row-start-1 max-md:justify-self-end",
-  context: "max-md:col-span-2 max-md:col-start-1 max-md:row-start-2 max-md:w-30 max-md:self-start",
+  context: "max-md:col-span-2 max-md:col-start-1 max-md:row-start-2 max-md:w-30 max-md:self-start max-[22.5rem]:w-[6.25rem]",
   positions: "max-md:col-span-2 max-md:col-start-3 max-md:row-start-2 max-md:min-w-0",
 } as const;
 
@@ -127,7 +129,7 @@ function QueueAction({
   const mmrInputId = useId();
   // A phone's size: a 44px button, not 48 (40, the kit's small control
   // there, in the filled card's ring row, beside its 40px ring).
-  const big = cn(compact ? "max-md:h-10" : "max-md:h-11", "max-md:px-4 max-md:text-sm");
+  const big = cn(compact ? "max-md:h-10" : "max-md:h-11", "max-md:px-4 max-md:text-sm max-[22.5rem]:px-2");
   // Signing in comes back to the queue's invite link, which joins them: the
   // button says "Sign in to queue", and a friend who opened the invite
   // signed out still ends up in the queue.
@@ -201,7 +203,7 @@ function QueueAction({
             ? cn(
                 "md:contents",
                 PHONE_GRID.context,
-                "max-md:flex max-md:h-10 max-md:items-center max-md:gap-1 max-md:rounded-lg max-md:border max-md:border-line max-md:bg-surface-2/50 max-md:pl-2 max-md:focus-within:border-accent/60",
+                "max-md:flex max-md:h-10 max-md:items-center max-md:gap-1 max-md:rounded-lg max-md:border max-md:border-line max-md:bg-surface-2/50 max-md:pl-2 max-md:focus-within:border-accent/60 max-[22.5rem]:w-28 max-[22.5rem]:pl-1 max-[22.5rem]:gap-0.5",
               )
             : "contents",
         )}
@@ -367,8 +369,8 @@ function QueueMmrHint({
 
 /**
  * The single join/leave/sign-in control used by the empty queue and the
- * compact live-lobby card, stacked: the action, the positions, the MMR
- * note. The filled queue card lays the same parts out in its own grid.
+ * compact live-lobby card. Show preferences before the action that saves
+ * them. The filled queue card lays the same parts out in its own grid.
  * Keeping them one set of components prevents the live path from drifting
  * back to a hidden API-only affordance.
  */
@@ -389,7 +391,7 @@ function QueueControls({
   /**
    * The empty queue's card on a phone (below md): the picker's label beside
    * its toggles and a 24px "How your MMR is set", tighter, so the card keeps
-   * a phone's first screen. md and up render exactly what shipped.
+   * a phone's first screen. On larger screens it shares a row with Join.
    */
   phoneCompact?: boolean;
 }) {
@@ -410,37 +412,34 @@ function QueueControls({
       join={join}
     />
   );
+  const choosing = me.isLoggedIn && !refused;
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        {me.isLoggedIn && !me.inQueue && fixedMmr && !refused ? (
-          <div className="flex flex-col items-center gap-2">
-            {action}
-            <FixedMmrNote fixedMmr={fixedMmr} className="text-center" />
-          </div>
-        ) : (
-          action
-        )}
+    <div className={cn(choosing && phoneCompact && styles.preferences)}>
+      {choosing ? (
+        <div>
+          <QueuePositions
+            pending={pending}
+            setRolesDraft={setRolesDraft}
+            act={act}
+            join={join}
+            phoneRow={phoneCompact}
+            saveClassName="mt-2 flex justify-center"
+          />
+        </div>
+      ) : null}
+      <div className={cn("text-center", choosing && "mt-3")}>
+        {action}
+        {choosing && !me.inQueue && fixedMmr ? (
+          <FixedMmrNote fixedMmr={fixedMmr} className="mt-1.5" />
+        ) : null}
+        {mmrHint && !refused ? (
+          <QueueMmrHint
+            mmrHint={mmrHint}
+            phoneDense={phoneCompact}
+            className="mt-1.5"
+          />
+        ) : null}
       </div>
-
-      {me.isLoggedIn && !refused ? (
-        <QueuePositions
-          pending={pending}
-          setRolesDraft={setRolesDraft}
-          act={act}
-          join={join}
-          phoneRow={phoneCompact}
-          saveClassName="mt-2 flex justify-center"
-        />
-      ) : null}
-
-      {mmrHint && !refused ? (
-        <QueueMmrHint
-          mmrHint={mmrHint}
-          phoneDense={phoneCompact}
-          className={cn("mt-3 text-center", phoneCompact && "max-md:mt-1.5")}
-        />
-      ) : null}
     </div>
   );
 }
@@ -464,8 +463,9 @@ export function NextGameQueueCard({
   return (
     <section
       aria-labelledby={titleId}
-      className="rounded-[var(--radius)] border border-accent/30 bg-accent/5 px-4 py-4 sm:px-5"
+      className={cn(styles.waiting, "relative isolate overflow-hidden rounded-[var(--radius)] border border-accent/30 bg-surface px-4 py-4 sm:px-5")}
     >
+      <Landscape place="inhouse" />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -606,17 +606,18 @@ export function QueueView({
         // label beside its toggles.
         <section
           aria-label={nextGame ? "Next-game queue" : "Inhouse queue"}
-          className="overflow-hidden rounded-2xl border border-accent/25 bg-surface/90 shadow-xl shadow-black/10"
+          className={cn(styles.occupied, "relative isolate overflow-hidden rounded-2xl border border-accent/25 bg-surface shadow-xl shadow-black/10")}
         >
+          <Landscape place="inhouse" />
           <div className="grid md:grid-cols-[1fr_1.35fr] lg:grid-cols-[0.85fr_1.35fr]">
-            <div className="relative overflow-hidden bg-[radial-gradient(ellipse_at_top_left,color-mix(in_srgb,var(--color-accent)_12%,transparent),transparent_75%)] px-3 pt-2.5 md:border-r md:border-line md:p-5 lg:py-4">
+            <div className="relative overflow-hidden px-3 pt-2.5 max-[22.5rem]:px-2 max-[22.5rem]:pt-2 md:border-r md:border-line md:p-5 lg:py-4">
               <div
                 className={cn(
-                  "grid items-center gap-x-2.5 gap-y-2 md:grid-cols-1 md:justify-items-center md:gap-y-3 md:text-center lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-x-5 lg:gap-y-2.5 lg:justify-items-start lg:text-left",
+                  "grid items-center gap-x-2.5 gap-y-2 max-[22.5rem]:gap-x-1.5 md:grid-cols-1 md:justify-items-center md:gap-y-3 md:text-center lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-x-5 lg:gap-y-2.5 lg:justify-items-start lg:text-left",
                   PHONE_GRID.grid,
                 )}
               >
-                <div className="relative grid h-10 w-10 shrink-0 place-items-center md:h-32 md:w-32">
+                <div className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-bg/65 md:h-32 md:w-32">
                   <svg
                     viewBox="0 0 120 120"
                     aria-hidden
@@ -793,7 +794,7 @@ export function QueueView({
               </div>
             </div>
 
-            <div className="min-w-0 px-3 pb-2.5 pt-2 md:p-4">
+            <div className="min-w-0 px-3 pb-2.5 pt-2 max-[22.5rem]:p-2 md:bg-bg/45 md:p-4">
               {/* One line at every width: a second line here cost a phone
                   its first screen once wider type (Linux's DejaVu) wrapped
                   it. Below md, the average gives way first: it sits in a
@@ -840,7 +841,7 @@ export function QueueView({
                   )}
                 </span>
               </div>
-              <ul className="grid grid-cols-2 gap-1 md:gap-2">
+              <ul className="grid grid-cols-2 gap-1 max-[22.5rem]:gap-y-0.5 md:gap-2">
                 {slots.map((q, i) => {
                   if (!q) {
                     return (
@@ -866,10 +867,10 @@ export function QueueView({
                     <li
                       key={q.userId}
                       className={cn(
-                        "flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg border px-1.5 transition-colors md:min-h-12 md:gap-2 md:rounded-xl md:px-2.5 md:py-[3px]",
+                        "flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg border px-1.5 max-[22.5rem]:gap-1 max-[22.5rem]:px-1 transition-colors md:min-h-12 md:gap-2 md:rounded-xl md:px-2.5 md:py-[3px]",
                         isMe
                           ? "border-accent/50 bg-accent/10"
-                          : "border-line bg-surface-2/50",
+                          : "border-line bg-surface-2/85",
                       )}
                     >
                       <Avatar
@@ -972,6 +973,7 @@ export function QueueView({
       {present.length > 0 && mmrHint ? (
         <QueueMmrHint mmrHint={mmrHint} dense className="px-1 text-center md:hidden" />
       ) : null}
+      {showCoverage && <QueuePositionsGuide players={present} />}
       {/* Under the card, so the card keeps a phone's first screen: the
           invite, desktop alerts and the tab-switching note, as one panel. A
           queued phone player's ready-check reminder, which the card keeps for
@@ -1034,6 +1036,57 @@ export function QueueView({
   );
 }
 
+/** Keep the compact grid intact. The expanded list gives the positions
+ * their full names and distinguishes ordered preferences from signups. */
+function QueuePositionsGuide({ players }: { players: InhouseState["queue"] }) {
+  const groups = DOTA_ROLES.map(role => ({
+    ...role,
+    players: players.flatMap(player => {
+      const index = parseRoleOrder(player.roles).indexOf(role.key);
+      return index < 0 ? [] : [{ ...player, first: player.rolesRanked && index === 0 }];
+    }),
+  }));
+  const missing = groups.filter(role => !role.players.length);
+  return (
+    <details className="group rounded-xl border border-line bg-surface/70">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium hover:bg-surface-2/50 sm:px-4 [&::-webkit-details-marker]:hidden">
+        <span>Who plays each position</span>
+        <span className={cn("ml-auto text-right text-xs", missing.length ? "text-accent" : "text-muted")}>
+          {missing.length === 1 ? `No ${missing[0].label} listed` : `${groups.length - missing.length} of 5 listed`}
+        </span>
+        <span aria-hidden className="text-info group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="border-t border-line px-3 py-3 sm:px-4">
+        <p className="mb-3 text-xs text-muted">
+          A star marks an inhouse first choice. Players can list several positions. Only players who are here count.
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          {groups.map(role => (
+            <div key={role.key} className="min-w-0 rounded-lg bg-surface-2/60 p-2.5">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <RoleBadges roles={role.key} /> {role.label}
+                <span className="ml-auto text-xs tabular-nums text-muted">{role.players.length}</span>
+              </div>
+              {role.players.length ? (
+                <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs lg:block">
+                  {role.players.map(player => (
+                    <li key={player.userId} className="min-w-0">
+                      <PlayerLink userId={player.userId} className="inline-flex min-h-7 items-center gap-1 [overflow-wrap:anywhere]">
+                        {player.name}
+                        {player.first && <span role="img" aria-label="first choice" className="text-accent">★</span>}
+                      </PlayerLink>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="mt-2 text-xs text-accent">Nobody listed this position.</p>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </details>
+  );
+}
+
 /**
  * The queue with nobody in it — the state most visitors see. Ten dashed "Open
  * slot" boxes beside a 0/10 ring made the scene look dead and pushed the page
@@ -1055,46 +1108,36 @@ function EmptyQueueCard({
   return (
     <section
       aria-label={nextGame ? "Next-game queue" : "Inhouse queue"}
-      className="rounded-2xl border border-accent/25 bg-surface/90 p-5 shadow-xl shadow-black/10 max-sm:p-4 sm:p-6"
+      className={cn(styles.empty, "relative isolate overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-xl shadow-black/10 sm:p-6 lg:p-8")}
     >
-      {/* Below md, tighter (no eyebrow, a smaller title and blurb, the
-          picker's label beside its toggles): with Safari's toolbars
-          showing, the card keeps a phone's first screen. */}
-      <div className="flex flex-col gap-5 max-md:gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent max-md:hidden">
+      <Landscape place="inhouse" controls="expand" />
+      <div className={styles.welcome}>
+        <div className={styles.intro}>
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent max-md:hidden">
             {nextGame ? "Up next" : "Pick-up Dota"}
           </p>
-          <h2 className="mt-1 font-display text-2xl font-semibold tracking-tight max-md:mt-0 max-md:text-xl">
-            {nextGame ? "Next-game queue" : "Inhouse queue"}
-          </h2>
-          <p className="mt-1.5 max-w-xl text-sm text-muted max-md:mt-1 max-md:text-xs">
-            {lobbySize} players queue up, vote on captains, draft two teams and
-            play one game of Dota. The result records itself and moves
-            everyone&apos;s Elo.
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-white md:text-4xl">
+              {nextGame ? "Next-game queue" : "Inhouse queue"}
+            </h2>
+            <span
+              role="progressbar"
+              aria-label={nextGame ? "Next-game queue progress" : "Inhouse queue progress"}
+              aria-valuemin={0}
+              aria-valuemax={lobbySize}
+              aria-valuenow={0}
+              aria-valuetext={`0 players queued; ${lobbySize} more needed`}
+              className="rounded-full border border-white/20 bg-bg/75 px-2.5 py-1 text-xs tabular-nums text-muted"
+            >
+              <strong className="text-fg">0</strong> / {lobbySize} queued
+            </span>
+          </div>
+          <p className="mt-1.5 max-w-md text-sm text-muted max-md:mt-1 max-md:text-[13px] max-md:leading-[18px] text-pretty">
+            {lobbySize} players accept, vote for captains and draft two teams.
+            Elo updates automatically after the game.
           </p>
         </div>
-        <div className="shrink-0">{controls}</div>
-      </div>
-      <div className="mt-5 flex items-center gap-3 max-md:mt-4">
-        <div
-          role="progressbar"
-          aria-label={
-            nextGame ? "Next-game queue progress" : "Inhouse queue progress"
-          }
-          aria-valuemin={0}
-          aria-valuemax={lobbySize}
-          aria-valuenow={0}
-          aria-valuetext={`0 players queued; ${lobbySize} more needed`}
-          className="flex min-w-0 flex-1 gap-1"
-        >
-          {Array.from({ length: lobbySize }, (_, i) => (
-            <span key={i} className="h-2 flex-1 rounded-full bg-line" />
-          ))}
-        </div>
-        <span className="shrink-0 text-sm tabular-nums text-muted">
-          <strong className="text-fg">0</strong> / {lobbySize} queued
-        </span>
+        <div className={styles.entry}>{controls}</div>
       </div>
       {away.length > 0 ? <AwayLine away={away} lobbySize={lobbySize} /> : null}
     </section>

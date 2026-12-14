@@ -1,3 +1,4 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -9,24 +10,24 @@ import {
   type GameRecord,
   type PlayerRecord,
 } from "@/lib/records";
-import { heroById } from "@/lib/heroes";
+import { heroById, heroPagePath } from "@/lib/heroes";
 import { formatNetWorth } from "@/lib/utils";
 import { getSessionUser } from "@/lib/auth";
 import {
   Card,
   EmptyState,
   LinkArrow,
-  PageTitle,
   SectionTitle,
   textLink,
 } from "@/components/ui";
 import {
+  PlayerRecords,
   RecordList,
   type RecordListMark,
   type RecordListRow,
 } from "@/components/record-list";
 import { StatsDataNotice, StatsNav } from "@/components/stats-nav";
-import { SeasonSwitcher } from "@/components/season-scope";
+import { SeasonBrowseLink, SeasonSwitcher } from "@/components/season-scope";
 import { seasonSwitcherChoices } from "@/lib/season-choices";
 import { shareMetadata } from "@/lib/share-metadata";
 import { singleSearchParam } from "@/lib/search-params";
@@ -95,6 +96,7 @@ export default async function RecordsPage({
     : [];
   const userOf = new Map(users.map((user) => [user.id, user]));
   const seasonName = new Map(seasons.map((season) => [season.id, season.name]));
+  const activeId = seasons.find((season) => season.isActive)?.id;
   const matchupOf = new Map(view.matchups.map(({ matchId, home, away }) => [
     matchId,
     { home, away },
@@ -128,12 +130,14 @@ export default async function RecordsPage({
     return {
       value: playerValue(record),
       matchId: record.matchId,
+      gameId: record.gameId,
       player: {
         id: holder ? record.userId : null,
         name: holder?.name ?? "Former player",
         avatar: holder?.avatar ?? null,
         isViewer: viewer?.id === record.userId,
         hero,
+        heroHref: hero ? heroPagePath(hero, record.seasonId === activeId ? undefined : record.seasonId) : null,
         heroName: hero?.name ?? `Hero #${record.heroId}`,
       },
       season: seasonLabel(record.seasonId),
@@ -142,6 +146,7 @@ export default async function RecordsPage({
   const gameMark = (record: GameRecord): RecordListMark => ({
     value: gameValue(record),
     matchId: record.matchId,
+    gameId: record.gameId,
     game: matchupOf.get(record.matchId) ?? { home: null, away: null },
     score: record.score,
     season: seasonLabel(record.seasonId),
@@ -166,7 +171,9 @@ export default async function RecordsPage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <LandscapeHeader
+        scene="library"
+        compact
         title="Record book"
         subtitle={selectedSeason
           ? `The best single-game performances of ${selectedSeason.name}.`
@@ -185,6 +192,7 @@ export default async function RecordsPage({
 
       {categoryCount === 0 ? (
         <EmptyState
+          action={<SeasonBrowseLink seasonId={selectedSeason?.id} />}
           title={selectedSeason ? `No ${selectedSeason.name} records yet` : "No records yet"}
           description={view.scopedGames > 0
             ? "Stored games need a complete, valid 5v5 box score before they enter the record book."
@@ -194,16 +202,23 @@ export default async function RecordsPage({
         <>
           {playerRecords.length > 0 ? (
             <section aria-labelledby="player-records" className="space-y-3">
-              <SectionTitle><span id="player-records">Player records</span></SectionTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <SectionTitle><span id="player-records">Player records</span></SectionTitle>
+                {gameRows.length ? (
+                  <a href="#match-records" className={textLink("text-sm font-medium")}>
+                    Match records <span aria-hidden>↓</span>
+                  </a>
+                ) : null}
+              </div>
               <Card className="overflow-hidden">
-                <RecordList rows={playerRows} />
+                <PlayerRecords rows={playerRows} />
               </Card>
             </section>
           ) : null}
 
           {book.games.length > 0 ? (
             <section aria-labelledby="match-records" className="space-y-3">
-              <SectionTitle><span id="match-records">Match records</span></SectionTitle>
+              <SectionTitle><span id="match-records" className="scroll-mt-24">Match records</span></SectionTitle>
               <Card className="overflow-hidden">
                 <RecordList rows={gameRows} />
               </Card>

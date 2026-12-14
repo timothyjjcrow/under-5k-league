@@ -20,20 +20,12 @@ export function AddToCalendar({
   site,
   teams,
   initialTeamId,
-  align = "start",
 }: {
   /** Canonical site origin, resolved on the server. */
   site: string;
   teams: { id: string; name: string }[];
   /** The reader's own team, offered when the URL picks none. */
   initialTeamId?: string | null;
-  /**
-   * Which edge of the button the menu lines up with. "start" follows where
-   * the button actually sits: its left edge when the button is on the left
-   * half of the screen, its right edge otherwise. "end" suits one kept at
-   * the right edge of a card.
-   */
-  align?: "start" | "end";
 }) {
   const params = useSearchParams();
   const teamId = scheduleFilterTeamId(
@@ -44,13 +36,16 @@ export function AddToCalendar({
   const team = teams.find((entry) => entry.id === teamId) ?? null;
   const [wholeLeague, setWholeLeague] = useState(false);
   const [open, setOpen] = useState(false);
-  const [fromRight, setFromRight] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
   useEffect(() => {
     if (!open) return;
+    // The document reserves space for the phone dock via scroll-padding.
+    // Scroll only as far as needed, leaving the trigger in reach.
+    panel.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
     const onPointer = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -82,32 +77,16 @@ export function AddToCalendar({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => {
-          // Measure rather than trust a breakpoint: Schedule's page title
-          // keeps the button beside the heading from about 460px, well below
-          // `sm`, and a left-anchored menu there ran 167px off the screen.
-          if (!open && button.current) {
-            const box = button.current.getBoundingClientRect();
-            setFromRight(box.left + box.width / 2 > window.innerWidth / 2);
-          }
-          setOpen((value) => !value);
-        }}
+        onClick={() => setOpen((value) => !value)}
         className={buttonClasses("secondary", "sm")}
       >
         Add to calendar
       </button>
       {open ? (
         <div
+          ref={panel}
           id={panelId}
-          className={cn(
-            "absolute top-full z-30 mt-2 rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30",
-            align === "end"
-              ? "right-0 w-[min(20rem,calc(100vw-4rem))]"
-              : cn(
-                  "w-[min(20rem,calc(100vw-2rem))]",
-                  fromRight ? "right-0" : "left-0",
-                ),
-          )}
+          className="absolute right-0 top-full z-30 mt-2 max-h-[calc(100dvh-var(--mobile-dock-height)-9rem)] w-[min(20rem,calc(100vw-4rem))] scroll-mt-32 overflow-y-auto rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
         >
           {team ? (
             <div
@@ -162,9 +141,9 @@ export function AddToCalendar({
               </a>
             </li>
           </ul>
-          <p className="px-3 pb-1 pt-2 text-xs leading-relaxed text-muted">
+          <p className="px-3 pb-1 pt-2 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
             {chosen ? `${chosen.name}'s matches` : "Every league match"}. Apple,
-            Outlook and Google keep moved matches up to date; a downloaded
+            Outlook and Google follow schedule changes. A downloaded
             file is a one-time copy.
           </p>
         </div>

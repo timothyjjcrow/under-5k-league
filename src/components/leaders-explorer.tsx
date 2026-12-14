@@ -20,7 +20,7 @@ import { HeroIcon } from "@/components/hero-icon";
 import type { Hero } from "@/lib/heroes";
 import { rankByCell } from "@/lib/leader-ranking";
 import type { LeaderCell, LeaderStat } from "@/lib/leader-table";
-import { cn } from "@/lib/utils";
+import { cn, normalizeRosterName } from "@/lib/utils";
 
 export type LeadersExplorerPlayer = {
   id: string;
@@ -55,18 +55,22 @@ export function LeadersExplorer({
   stats,
   players,
   initialStat = 0,
+  initialTeam = "",
   compareWith,
 }: {
   stats: LeaderStat[];
   players: LeadersExplorerPlayer[];
   /** Index into `stats` the page opens on (the `?stat=` link). */
   initialStat?: number;
+  initialTeam?: string;
   /** The viewer's id when they have a career to compare; null otherwise. */
   compareWith: string | null;
 }) {
   const [statIndex, setStatIndex] = useState(initialStat);
-  const [team, setTeam] = useState("");
+  const [team, setTeam] = useState(initialTeam);
   const [query, setQuery] = useState("");
+  const [mine, setMine] = useState(false);
+  const playerSearch = useRef<HTMLInputElement>(null);
   const [showAll, setShowAll] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const listId = useId();
@@ -107,11 +111,13 @@ export function LeadersExplorer({
 
   const stat = stats[statIndex];
   const ranking = rankings[statIndex];
-  const needle = query.trim().toLowerCase();
-  const filtering = team !== "" || needle !== "";
+  const viewer = players.find(player => player.isViewer);
+  const needle = normalizeRosterName(query);
+  const filtering = team !== "" || needle !== "" || mine;
   const matches = (player: LeadersExplorerPlayer) =>
+    (!mine || player.isViewer) &&
     (team === "" || player.team === team) &&
-    (needle === "" || player.name.toLowerCase().includes(needle));
+    (needle === "" || normalizeRosterName(player.name).includes(needle));
 
   const ranked = ranking.order
     .filter(({ row }) => matches(row))
@@ -133,12 +139,15 @@ export function LeadersExplorer({
   const scale =
     stat.scaleMax ?? ranking.order[0]?.row.cells[statIndex]?.value ?? 0;
 
-  function pickStat(index: number) {
+  // Share the selected ranking and roster. A typed search stays local.
+  function pickRanking(index: number, roster: string) {
     setStatIndex(index);
-    // Keep the choice in the address, so a ranking can be linked.
+    setTeam(roster);
     const url = new URL(window.location.href);
     if (index === 0) url.searchParams.delete("stat");
     else url.searchParams.set("stat", stats[index].key);
+    if (roster) url.searchParams.set("team", roster);
+    else url.searchParams.delete("team");
     window.history.replaceState(null, "", url);
   }
 
@@ -166,6 +175,36 @@ export function LeadersExplorer({
       className="space-y-3"
       style={{ "--stat-cols": stats.length } as React.CSSProperties}
     >
+      <div className={cn("flex flex-wrap items-center justify-between gap-2 text-sm",
+        showAll && "max-xl:sticky max-xl:top-16 max-xl:z-20 max-xl:bg-bg max-xl:py-1")}>
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-muted xl:hidden">
+          <span className="shrink-0">Rank by</span>
+          <select value={statIndex} onChange={e => pickRanking(Number(e.target.value), team)}
+            className={cn(FIELD, "w-full px-2 text-base sm:max-w-60 sm:text-sm")}>
+            {stats.map((s, i) => <option key={s.key} value={i}>{s.label}</option>)}
+          </select>
+        </label>
+        <span className="hidden text-muted xl:inline">{ranking.order.length} of {players.length} players ranked · {stat.title}</span>
+        {showAll && !filtering ? (
+          <button type="button" className={textLink("min-h-11 px-1 xl:hidden")}
+            onClick={() => {
+              setShowAll(false);
+              document.getElementById("rankings")?.scrollIntoView({ block: "start" });
+            }}>Top 10 ↑</button>
+        ) : null}
+        {viewer ? (
+          <button type="button" aria-pressed={mine}
+            className="min-h-11 rounded-lg border border-line bg-surface px-3 font-medium text-info hover:border-info aria-pressed:border-accent aria-pressed:text-accent sm:min-h-10"
+            onClick={() => {
+              setQuery("");
+              pickRanking(statIndex, "");
+              setOpenId(mine ? null : viewer.id);
+              setMine(!mine);
+            }}>
+            {mine ? "All players" : "My stats"}
+          </button>
+        ) : null}
+      </div>
       {/* One tile per stat, naming its leader: the page's "who leads what",
           and the control that ranks the list. A phone scrolls the strip
           sideways (ten tiles in rows of three would be 300px); from sm they
@@ -188,7 +227,7 @@ export function LeadersExplorer({
                 key={option.key}
                 type="button"
                 aria-pressed={active}
-                onClick={() => pickStat(index)}
+                onClick={() => pickRanking(index, team)}
                 className={cn(
                   "min-w-0 shrink-0 basis-[6.75rem] rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent motion-reduce:transition-none sm:flex-[1_1_6.75rem]",
                   active
@@ -220,7 +259,7 @@ export function LeadersExplorer({
         </div>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-clip">
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-line-soft px-4 py-3">
           <div className="min-w-0 flex-1 basis-64">
             <h3
@@ -239,8 +278,8 @@ export function LeadersExplorer({
               <select
                 aria-label="Team"
                 value={team}
-                onChange={(event) => setTeam(event.target.value)}
-                className={cn(FIELD, "flex-1")}
+                onChange={(event) => { setMine(false); pickRanking(statIndex, event.target.value); }}
+                className={cn(FIELD, "flex-1 max-[370px]:px-1")}
               >
                 <option value="">All teams</option>
                 {teams.map((name) => (
@@ -251,21 +290,42 @@ export function LeadersExplorer({
               </select>
             ) : null}
             <input
+              ref={playerSearch}
               type="search"
               aria-label="Find a player"
-              placeholder="Find a player"
+              placeholder="Player name"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className={cn(FIELD, "flex-1 placeholder:text-muted/70")}
+              onChange={(event) => { setMine(false); setQuery(event.target.value); }}
+              className={cn(FIELD, "flex-1 placeholder:text-muted max-[370px]:px-1")}
             />
           </div>
         </div>
+
+        {filtering ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line-soft bg-surface-2/30 px-4 text-xs text-muted">
+            <span role="status" className="py-2 tabular-nums">
+              {everyone.length} of {players.length} players · {ranked.length} ranked
+            </span>
+            <button
+              type="button"
+              className={textLink("min-h-11 font-semibold")}
+              onClick={() => {
+                setMine(false);
+                setQuery("");
+                pickRanking(statIndex, "");
+                playerSearch.current?.focus();
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        ) : null}
 
         {/* Column headings, from xl: each one ranks the list by its stat. */}
         <div
           className={cn(
             ROW_GRID,
-            "hidden border-b border-line bg-surface-2/60 px-4 py-1 text-xs text-muted xl:grid",
+            "sticky top-16 z-10 hidden border-b border-line bg-surface-2 px-4 py-1 text-xs text-muted xl:grid",
           )}
         >
           <span className="col-span-3 font-medium">Player</span>
@@ -276,7 +336,7 @@ export function LeadersExplorer({
               aria-pressed={index === statIndex}
               aria-label={`Rank by ${option.title}`}
               title={option.title}
-              onClick={() => pickStat(index)}
+              onClick={() => pickRanking(index, team)}
               className={cn(
                 "inline-flex min-h-8 min-w-0 items-center justify-end gap-0.5 rounded px-1 text-right font-medium leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                 index === statIndex ? "text-accent" : "hover:text-fg",
@@ -292,7 +352,7 @@ export function LeadersExplorer({
         {everyone.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted">
             {filtering
-              ? "No player matches that. Clear the team or the search to see everyone."
+              ? "No player matches that selection."
               : "No eligible players for this ranking yet."}
           </p>
         ) : (
@@ -336,7 +396,10 @@ export function LeadersExplorer({
             type="button"
             aria-expanded={showAll}
             aria-controls={listId}
-            onClick={() => setShowAll((value) => !value)}
+            onClick={() => {
+              if (showAll) document.getElementById("rankings")?.scrollIntoView({ block: "start" });
+              setShowAll((value) => !value);
+            }}
             className="min-h-11 w-full border-t border-line-soft bg-surface-2/20 px-4 py-2 text-center text-sm font-medium text-muted transition-colors hover:bg-surface-2/60 hover:text-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info/60 sm:min-h-10"
           >
             {showAll

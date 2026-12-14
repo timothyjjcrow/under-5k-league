@@ -9,12 +9,16 @@ import {
   toggleNewsPin,
   updateNewsPost,
 } from "@/app/actions/news";
-import { NEWS_LIMITS, newsDiscordCopy, type NewsDiscordCopy } from "@/lib/news";
+import { newsDiscordCopy, type NewsDiscordCopy } from "@/lib/news";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { LocalTime } from "@/components/local-time";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { CardBody, buttonClasses } from "@/components/ui";
-import { Field, inputCls } from "@/components/admin/admin-fields";
+import { getWebhookUrl } from "@/lib/discord";
+import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
+import { resolveSiteUrl } from "@/lib/site-url";
+import { newsVersion } from "@/lib/news-version";
+import { NewsEditor } from "./news-editor";
 import { AdminSection } from "@/components/admin/admin-section";
 
 type NewsPostRow = {
@@ -53,7 +57,10 @@ export async function AdminNews({
     }));
   return (
     <div className="space-y-3">
-      <NewsControls posts={posts} />
+      <NewsControls
+        posts={posts}
+        connected={discordMutationsAllowed() && !!(await getWebhookUrl())}
+      />
       {/* Only with somewhere to go: an empty nav still took space-y's gap. */}
       {page > 1 || results.length > 20 ? (
         <nav aria-label="Admin news pages" className="flex gap-3 text-sm">
@@ -79,46 +86,24 @@ export async function AdminNews({
   );
 }
 
-function NewsControls({ posts }: { posts: NewsPostRow[] }) {
+function NewsControls({
+  posts,
+  connected,
+}: {
+  posts: NewsPostRow[];
+  connected: boolean;
+}) {
+  const newsUrl = `${resolveSiteUrl()}/news`;
   return (
     <AdminSection
       id="adm-news"
       title="League news"
-      subtitle="Announcements shown on the dashboard and /news, and in Discord when you tick it."
+      subtitle="Publish to Home and News. Choose whether to share a copy in Discord."
     >
       <CardBody className="space-y-4">
         <ActionForm action={createNewsPost} className="space-y-3">
           <input type="hidden" name="requestId" value={randomUUID()} />
-          <Field label="Title" htmlFor="newsTitle">
-            <input
-              id="newsTitle"
-              name="title"
-              required
-              maxLength={NEWS_LIMITS.TITLE_MAX}
-              placeholder="Week 3 moved to Thursday"
-              className={inputCls}
-            />
-          </Field>
-          <Field label="Post" htmlFor="newsBody">
-            <textarea
-              id="newsBody"
-              name="body"
-              required
-              rows={4}
-              maxLength={NEWS_LIMITS.BODY_MAX}
-              placeholder="What the league needs to know…"
-              className="w-full rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm outline-none focus:border-accent/60"
-            />
-            <p className="mt-1 text-xs text-muted">
-              Drop a GIF link on its own line to embed it on the site and in
-              Discord. Easiest: a <strong>Giphy</strong> or{" "}
-              <strong>Tenor</strong> page link. Klipy page links don’t embed —
-              right-click the GIF → “Copy image address” (a static.klipy.com/…​
-              .gif URL) instead. Direct image/GIF/MP4 URLs also work.
-            </p>
-          </Field>
-          <NewsDiscordChoices idSuffix="new" postByDefault />
-          <SubmitButton variant="accent">Post announcement</SubmitButton>
+          <NewsEditor connected={connected} newsUrl={newsUrl} />
         </ActionForm>
 
         {posts.length > 0 && (
@@ -156,6 +141,7 @@ function NewsControls({ posts }: { posts: NewsPostRow[] }) {
                 </ActionForm>
                 <ActionForm action={deleteNewsPost} className="inline">
                   <input type="hidden" name="postId" value={p.id} />
+                  <input type="hidden" name="version" value={newsVersion(p)} />
                   <SubmitButton
                     variant="secondary"
                     size="sm"
@@ -180,52 +166,18 @@ function NewsControls({ posts }: { posts: NewsPostRow[] }) {
                   <ActionForm
                     action={updateNewsPost}
                     className="mt-2 space-y-3"
-                    hidden={{ postId: p.id }}
+                    hidden={{ postId: p.id, version: newsVersion(p) }}
                   >
-                    <Field label="Title" htmlFor={`newsTitle-${p.id}`}>
-                      <input
-                        id={`newsTitle-${p.id}`}
-                        name="title"
-                        required
-                        maxLength={NEWS_LIMITS.TITLE_MAX}
-                        defaultValue={p.title}
-                        className={inputCls}
-                      />
-                    </Field>
-                    <Field label="Post" htmlFor={`newsBody-${p.id}`}>
-                      <textarea
-                        id={`newsBody-${p.id}`}
-                        name="body"
-                        required
-                        rows={4}
-                        maxLength={NEWS_LIMITS.BODY_MAX}
-                        defaultValue={p.body}
-                        className="w-full rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm outline-none focus:border-accent/60"
-                      />
-                    </Field>
-                    {p.discord.state === "posted" ? (
-                      <p className="text-xs text-muted">
-                        Saving also updates the Discord copy. Edits never ping
-                        anyone.
-                      </p>
-                    ) : p.discord.state === "posting" &&
-                      !p.discord.interrupted ? (
-                      <p className="text-xs text-muted">
-                        A post to Discord is in progress.
-                      </p>
-                    ) : (
-                      <>
-                        <p className="text-xs text-muted">
-                          {p.discord.state === "posting"
-                            ? "An earlier post to Discord was interrupted. Check the channel before posting it again."
-                            : "This post has no Discord copy the site can update. Posts from before edits existed may still be in the channel."}
-                        </p>
-                        <NewsDiscordChoices idSuffix={p.id} />
-                      </>
-                    )}
-                    <SubmitButton variant="secondary" size="sm">
-                      Save changes
-                    </SubmitButton>
+                    <NewsEditor
+                      connected={connected}
+                      newsUrl={newsUrl}
+                      original={{ id: p.id, title: p.title, body: p.body }}
+                      copy={
+                        p.discord.state === "posting" && p.discord.interrupted
+                          ? "interrupted"
+                          : p.discord.state
+                      }
+                    />
                   </ActionForm>
                 </details>
               </li>
@@ -244,52 +196,4 @@ function newsDiscordLabel(copy: NewsDiscordCopy): string {
     return copy.interrupted ? "Discord post interrupted" : "posting to Discord";
   }
   return "not on Discord";
-}
-
-/**
- * The two Discord choices on a news form. @everyone is never ticked for the
- * admin: it notifies every member of the server, so it has to be a choice.
- */
-function NewsDiscordChoices({
-  idSuffix,
-  postByDefault = false,
-}: {
-  idSuffix: string;
-  postByDefault?: boolean;
-}) {
-  return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <label
-          htmlFor={`newsDiscord-${idSuffix}`}
-          className="inline-flex items-center gap-2"
-        >
-          <input
-            id={`newsDiscord-${idSuffix}`}
-            type="checkbox"
-            name="postToDiscord"
-            defaultChecked={postByDefault}
-            className="h-4 w-4 accent-[var(--color-brand)]"
-          />
-          Also post to Discord
-        </label>
-        <label
-          htmlFor={`newsEveryone-${idSuffix}`}
-          className="inline-flex items-center gap-2"
-        >
-          <input
-            id={`newsEveryone-${idSuffix}`}
-            type="checkbox"
-            name="pingEveryone"
-            className="h-4 w-4 accent-[var(--color-brand)]"
-          />
-          Ping @everyone
-        </label>
-      </div>
-      <p className="text-xs text-muted">
-        @everyone notifies every member of the server, so keep it for news
-        everyone has to see. It only applies when the post goes to Discord.
-      </p>
-    </div>
-  );
 }

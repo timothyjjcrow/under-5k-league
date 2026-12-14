@@ -48,9 +48,29 @@ export type StandingsRowView = {
   streak?: number;
 };
 
-/** The scoring and tiebreak order, in the one line under every table. */
+/** Tiebreak order, following the scoring key under every table. */
 export const STANDINGS_RULES =
-  "Win 3 points, draw 1, loss 0. Level teams split on game difference, then series wins, then head-to-head.";
+  "Ties on points go to game difference, then series wins, then head-to-head.";
+
+/** One compact scoring key can serve a pair of group tables. */
+export function StandingsKey({ hasForm }: { hasForm: boolean }) {
+  return (
+    <span className="flex flex-wrap gap-x-5 gap-y-0.5">
+      <span>
+        <b className="font-semibold text-fg">W-D-L</b> Series win (3 pts), draw (1), loss (0)
+      </span>
+      <span>
+        <b className="font-semibold text-fg">Diff</b> Games won minus games lost
+      </span>
+      {hasForm ? (
+        <span className="hidden @xl:inline">
+          <b className="font-semibold text-fg">Last 5</b> Newest first
+        </span>
+      ) : null}
+      <span>{STANDINGS_RULES}</span>
+    </span>
+  );
+}
 
 export function StandingsTableView({
   rows,
@@ -59,10 +79,12 @@ export function StandingsTableView({
   totalTeams,
   eligibleTeams,
   label = "League standings",
+  sharedKey = false,
 }: {
   rows: StandingsRowView[];
   /** The table's accessible name: "Group A standings" in a group season. */
   label?: string;
+  sharedKey?: boolean;
   /** How many top teams make playoffs — draws a "playoff cut" line when set. */
   playoffCut?: number;
   /** The signed-in viewer's team — its row gets a subtle highlight. */
@@ -94,32 +116,33 @@ export function StandingsTableView({
   const cols = hasForm ? 6 : 5;
   // Points is the last column on phones; with Last 5 beside it from @xl up,
   // it hands its right-hand gutter to that column.
-  const pointsPad = cn("pl-1 pr-3 @lg:pr-5", hasForm && "@xl:pr-2");
+  const pointsPad = cn("pr-3 @md:pl-2 @md:pr-4 @lg:pr-5", hasForm && "@xl:pr-2");
 
   return (
-    // Size columns against the table's container. The team name can wrap in
-    // the remaining space, while record, difference and points stay aligned.
+    // Size against the table's container, including /schedule's rail.
     // Last 5 must stay last: hidden cells do not occupy a <col> on phones.
     <div className="@container">
       <table aria-label={label} className="w-full table-fixed text-sm">
-        <caption className="caption-bottom border-t border-line-soft px-4 py-3 text-left text-xs leading-relaxed text-muted @lg:px-5">
-          {STANDINGS_RULES}
-        </caption>
+        {sharedKey ? null : (
+          <caption className="caption-bottom border-t border-line-soft px-4 py-3 text-left text-xs leading-relaxed text-muted @lg:px-5">
+            <StandingsKey hasForm={hasForm} />
+          </caption>
+        )}
         <colgroup>
-          <col className="w-9 @md:w-16" />
+          <col className="w-8 @max-[21rem]:w-7 @md:w-[4.25rem] @lg:w-[4.5rem]" />
           <col />
-          <col className="w-[3.25rem] @lg:w-16" />
-          <col className="w-9 @lg:w-12" />
-          <col className={hasForm ? "w-11 @lg:w-14 @xl:w-12" : "w-11 @lg:w-14"} />
-          {hasForm ? <col className="w-0 @xl:w-28" /> : null}
+          <col className="w-14 @max-[21rem]:w-12 @lg:w-20" />
+          <col className="w-10 @max-[21rem]:w-9 @lg:w-14" />
+          <col className={hasForm ? "w-11 @max-[21rem]:w-10 @md:w-14 @lg:w-16 @xl:w-12" : "w-11 @max-[21rem]:w-10 @md:w-14 @lg:w-16"} />
+          {hasForm ? <col className="w-0 @xl:w-32" /> : null}
         </colgroup>
         <thead>
-          <tr className="border-b border-line-soft bg-surface-2/35 text-left text-[10px] uppercase tracking-[0.12em] text-muted">
-            <th scope="col" className="py-2.5 pl-3 pr-1 font-medium @lg:pl-4">
+          <tr className="border-b border-line bg-surface-2/50 text-left text-xs uppercase tracking-wide text-muted">
+            <th scope="col" className="py-2.5 text-center font-medium @md:pl-4 @md:text-left @lg:pl-5">
               <span aria-hidden>#</span>
               <span className="sr-only">Rank</span>
             </th>
-            <th scope="col" className="py-2.5 pl-1 pr-2 font-medium @lg:pl-2">
+            <th scope="col" className="py-2.5 font-medium @md:px-2">
               Team
             </th>
             <th scope="col" className="px-1 py-2.5 text-right font-medium @lg:px-2">
@@ -130,7 +153,7 @@ export function StandingsTableView({
               <span aria-hidden>Diff</span>
               <span className="sr-only">Game difference</span>
             </th>
-            <th scope="col" className={cn("py-2.5 text-right font-medium", pointsPad)}>
+            <th scope="col" className={cn("py-2.5 text-right font-semibold text-accent", pointsPad)}>
               <span aria-hidden>Pts</span>
               <span className="sr-only">Points</span>
             </th>
@@ -152,14 +175,15 @@ export function StandingsTableView({
                 <tr
                   className={cn(
                     "border-b border-line-soft transition-colors last:border-0 hover:bg-surface-2/60",
+                    "[&>*]:py-2 [&>*]:align-top @2xl:[&>*]:py-2.5",
                     isViewer && "bg-info/[0.07]",
                   )}
                 >
-                  <td className="py-2 pl-3 pr-1 @lg:pl-4">
+                  <td className="@md:pl-4 @lg:pl-5">
                     {/* From 28rem wide the movement sits beside the rank, not
                         under it, so a team that moved keeps a one-line row. */}
-                    <span className="flex flex-col @md:flex-row @md:items-baseline @md:gap-1">
-                      <span className="block font-display text-lg font-medium leading-none text-muted tabular-nums">
+                    <span className="flex flex-col items-center @md:flex-row @md:items-baseline @md:gap-1.5">
+                      <span className="block font-display text-lg font-semibold leading-6 text-fg tabular-nums">
                         {row.rank}
                       </span>
                       {row.move !== 0 ? (
@@ -168,8 +192,8 @@ export function StandingsTableView({
                           aria-label={`${row.move > 0 ? "up" : "down"} ${Math.abs(row.move)} from last week`}
                           title={`${row.move > 0 ? "Up" : "Down"} ${Math.abs(row.move)} from last week`}
                           className={cn(
-                            "mt-1.5 block whitespace-nowrap text-xs font-semibold @md:mt-0",
-                            row.move > 0 ? "text-success" : "text-danger",
+                            "mt-1 block whitespace-nowrap text-xs font-semibold @md:mt-0",
+                            row.move > 0 ? "text-success" : "text-danger-soft",
                           )}
                         >
                           <span aria-hidden>
@@ -191,32 +215,32 @@ export function StandingsTableView({
                       </span>
                     ) : null}
                   </td>
-                  <th scope="row" className="py-2 pl-1 pr-2 text-left font-normal @lg:pl-2">
-                    <div className="flex min-h-11 min-w-0 items-center gap-1.5 @lg:min-h-12 @lg:gap-2">
-                      <TeamCrest
-                        name={row.name}
-                        seed={row.teamId}
-                        logoUrl={row.logoUrl}
-                        size={24}
-                        className="shrink-0 rounded-md"
-                      />
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <Link
-                          href={`/teams/${row.teamId}`}
-                          title={row.name}
-                          className="-my-1 block min-h-8 w-fit min-w-6 max-w-full content-center rounded-sm py-1 text-sm font-semibold leading-snug [overflow-wrap:anywhere] transition-colors hover:text-info focus-visible:outline-2 focus-visible:outline-info"
-                        >
-                          {row.name}
-                        </Link>
-                        <StatusLine
-                          row={row}
-                          playoffCut={playoffCut}
-                          isViewer={isViewer}
+                  <th scope="row" className="pr-1 text-left font-normal @md:px-2">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/teams/${row.teamId}`}
+                        title={row.name}
+                        className="-my-1 flex min-h-8 min-w-6 max-w-full items-center gap-2 rounded-md py-1 text-sm font-semibold leading-tight transition-colors hover:text-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <TeamCrest
+                          name={row.name}
+                          seed={row.teamId}
+                          logoUrl={row.logoUrl}
+                          size={24}
+                          className="shrink-0 rounded-md"
                         />
-                      </div>
+                        <span className="min-w-0 [overflow-wrap:anywhere] @max-[21rem]:text-[13px]">
+                          {row.name}
+                        </span>
+                      </Link>
+                      <StatusLine
+                        row={row}
+                        playoffCut={playoffCut}
+                        isViewer={isViewer}
+                      />
                     </div>
                   </th>
-                  <td className="px-1 py-2 text-right font-mono text-xs tabular-nums @lg:px-2">
+                  <td className="px-1 text-right text-xs leading-6 @lg:px-2 tabular-nums @lg:text-sm">
                     <span
                       role="img"
                       aria-label={`${row.wins} won, ${row.draws} drawn, ${row.losses} lost`}
@@ -227,22 +251,26 @@ export function StandingsTableView({
                       </span>
                     </span>
                   </td>
-                  <td className="px-1 py-2 text-right font-mono text-xs tabular-nums text-muted @lg:px-2">
+                  <td className="px-1 text-right text-xs leading-6 @lg:px-2 tabular-nums text-muted @lg:text-sm">
                     {row.gameDiff > 0 ? `+${row.gameDiff}` : row.gameDiff}
                   </td>
                   <td
                     className={cn(
-                      "py-2.5 text-right font-display text-xl font-semibold tabular-nums @lg:py-2",
+                      "text-right font-display text-xl font-semibold leading-6 tabular-nums text-accent",
                       pointsPad,
                     )}
                   >
                     {row.points}
                   </td>
                   {hasForm ? (
-                    <td className="hidden py-2 pl-2 pr-4 @xl:table-cell @xl:pr-5">
+                    <td className="hidden pl-2 pr-4 @xl:table-cell @xl:pr-5">
                       <span className="flex justify-center">
                         {row.form?.length ? (
-                          <FormStrip form={row.form.slice(0, 5)} size={4} />
+                          <FormStrip
+                            form={row.form.slice(0, 5)}
+                            size={4.5}
+                            className="gap-0.5 [&>span]:text-xs"
+                          />
                         ) : (
                           <span className="text-xs text-muted">—</span>
                         )}
@@ -253,7 +281,7 @@ export function StandingsTableView({
                 {hasCut && !row.tiebreakerPending && row.playoffSeed === playoffCut ? (
                   <tr className="bg-success/[0.03]">
                     <td colSpan={cols} className="px-4 py-1.5 @lg:px-5">
-                      <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.15em] text-success/80">
+                      <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.15em] text-success">
                         <span
                           aria-hidden
                           className="h-px flex-1 border-t border-dashed border-success/35"
@@ -340,7 +368,9 @@ function StatusLine({
     return null;
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-medium leading-tight">
+    // Use the space below the three stat columns (at least 7.75rem) so
+    // statuses can sit beneath the team name without wrapping every word.
+    <div className="relative -mr-28 ml-8 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs font-medium leading-tight">
       {status}
       {isViewer ? (
         // Neutral on purpose: blue text reads as a link on this site.

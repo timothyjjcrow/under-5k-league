@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
  */
 const TABLE_SOURCES = [
   "src/components/hero-meta-table.tsx",
-  "src/app/inhouse/page.tsx",
+  "src/app/inhouse/ladder-search.tsx",
 ];
 const BREAKPOINTS = ["", "sm", "md", "lg", "xl"] as const;
 

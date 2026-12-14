@@ -166,7 +166,10 @@ describe("the /players filters (standins share the table)", () => {
     Sub: { pub: pub(120) },
   };
   const facts = new Map(
-    rows.map((r) => [r.userId, poolRowFacts(r, scout[r.userId], standins, NOW)]),
+    rows.map((r) => [
+      r.userId,
+      poolRowFacts(r, scout[r.userId], standins, NOW, r.drafted ? "dire" : undefined),
+    ]),
   );
   const names = (over: Partial<PoolPageFilter>, heroIds = new Set<number>()) =>
     filterPoolPage(rows, facts, { ...EMPTY_POOL_FILTER, ...over }, heroIds).map(
@@ -182,6 +185,17 @@ describe("the /players filters (standins share the table)", () => {
   });
   it("positions are any-of: Pos 4 or 5 finds both supports", () => {
     expect(names({ roles: ["4", "5"] })).toEqual(["Sub", "Spare"]);
+  });
+  it("narrows positions and search to a roster but keeps alternate status counts", () => {
+    const filter = { ...EMPTY_POOL_FILTER, teamId: "dire" };
+    expect(names(filter)).toEqual(["Drafted"]);
+    expect(names({ ...filter, roles: ["2"] })).toEqual([]);
+    expect(names({ ...filter, query: "draft" })).toEqual(["Drafted"]);
+    const counts = poolFacetCounts(rows, facts, filter, new Set());
+    expect(counts.status).toEqual({ player: 3, standin: 2, drafted: 1, free: 2 });
+    expect(counts.roles).toEqual({ "1": 1, "2": 0, "3": 0, "4": 0, "5": 0 });
+    expect(poolPanelFilterCount(filter)).toBe(1);
+    expect(poolFilterActive(filter)).toBe(true);
   });
   it("the Standins chip narrows to standins and keeps the other filters", () => {
     expect(names({ status: "standin" })).toEqual(["Sub", "Spare"]);
@@ -290,6 +304,13 @@ describe("sortPoolPage", () => {
     expect(order("inhouse")).toEqual(["Low", "High", "Mid"]);
     expect(order("newest")).toEqual(["Low", "Mid", "High"]);
   });
+  it("reverses name and signup MMR, keeping unknown ratings last", () => {
+    expect(order("name-desc")).toEqual(["Mid", "Low", "High"]);
+    const withUnknown = [mk({ name: "Unknown", mmr: 0 }), ...rows];
+    expect(sortPoolPage(withUnknown, "mmr-low", ctx).map((p) => p.name))
+      .toEqual(["Low", "Mid", "High", "Unknown"]);
+    expect(withUnknown[0].name).toBe("Unknown");
+  });
   it("keeps the MMR order for signups without a time", () => {
     expect(
       sortPoolPage(rows, "newest", { ...ctx, signedUpAt: {} }).map((p) => p.name),
@@ -318,6 +339,7 @@ describe("the /players address bar", () => {
       query: "lion",
       roles: ["4", "5"],
       status: "standin",
+      teamId: "",
       captainOnly: true,
       mmr: { min: 3000, max: 3500 },
       history: "returning",
@@ -330,6 +352,25 @@ describe("the /players address bar", () => {
   });
   it("leaves defaults out, so an unfiltered pool is a bare /players", () => {
     expect(poolParamsQuery(EMPTY_POOL_FILTER, "mmr")).toBe("");
+  });
+  it("keeps the expanded player alongside the current filters", () => {
+    const active = { ...EMPTY_POOL_FILTER, query: "abc" };
+    expect(poolParamsQuery(active, "name", "p&1")).toBe("q=abc&sort=name&scout=p%261");
+    expect(poolParamsQuery(active, "name", null)).toBe("q=abc&sort=name");
+  });
+  it.each(["mmr-low", "name-desc"])("preserves %s in roster links", (key) => {
+    const qs = `pos=3&sort=${key}`;
+    const { filter, sort } = read(qs);
+    expect(sort).toBe(key);
+    expect(poolParamsQuery(filter, sort)).toBe(qs);
+  });
+  it("shares a roster only if its team and draft status are visible", () => {
+    const gates = { ...open, teams: new Map([["dire", "Dire"]]) };
+    const { filter, sort } = read("status=free&team=dire&pos=2", gates);
+    expect(filter.status).toBe("all");
+    expect(poolParamsQuery(filter, sort)).toBe("pos=2&team=dire");
+    expect(read("team=gone", gates).filter).toEqual(EMPTY_POOL_FILTER);
+    expect(read("team=dire", { ...gates, draftStatus: false }).filter).toEqual(EMPTY_POOL_FILTER);
   });
   it("keeps an old single-position link working", () => {
     expect(read("pos=1").filter.roles).toEqual(["1"]);
@@ -393,7 +434,7 @@ describe("MMR ranges", () => {
 });
 
 describe("filter state", () => {
-  it("counts only the Filters panel's own filters on its button", () => {
+  it("counts every filter in the phone sheet, including its position and status shortcuts", () => {
     expect(poolPanelFilterCount(EMPTY_POOL_FILTER)).toBe(0);
     expect(
       poolPanelFilterCount({
@@ -404,7 +445,7 @@ describe("filter state", () => {
         mmr: { min: 3000, max: null },
         hideInactive: true,
       }),
-    ).toBe(2);
+    ).toBe(4);
   });
   it("says when anything narrows the list", () => {
     expect(poolFilterActive(EMPTY_POOL_FILTER)).toBe(false);

@@ -1,3 +1,5 @@
+import { Landscape } from "@/components/landscape/landscape";
+import styles from "./scoreboard.module.css";
 import Link from "@/components/app-link";
 import {
   matchWatchWindow,
@@ -14,6 +16,7 @@ import {
   matchLobbyHosts,
   type LobbyHostCaptain,
 } from "@/lib/match-hosting";
+import { gameDuration, matchCalendar } from "./match-summary";
 import { seriesStalled } from "@/lib/schedule";
 import { calledItCount, pickemControlFor } from "@/lib/pickem";
 import type { ChampionPresentation } from "@/lib/champion-presentation";
@@ -37,6 +40,7 @@ import {
   PlayerLink,
   TeamCrest,
   buttonClasses,
+  textLink,
 } from "@/components/ui";
 import {
   loadDraftStatus,
@@ -115,6 +119,16 @@ export async function MatchScoreboard({
     !resultPending
       ? match.scheduledAt.getTime()
       : null;
+  const calendar =
+    kickoffAt == null
+      ? null
+      : matchCalendar(
+          match,
+          roundLabel,
+          match.homeTeam.name,
+          match.awayTeam.name,
+          match.season.name,
+        );
   // The league stream on a playoff or final match still to be played:
   // where it will be streamed, then "Live now" and a player (broadcast.ts).
   const watch = matchWatchWindow(match, match.season.isActive);
@@ -131,164 +145,208 @@ export async function MatchScoreboard({
     : null;
 
   return (
-    <Card className="relative overflow-hidden">
-      {/* Each half washed faintly in its team's colour, clearing before the
-          score in the middle. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-0 w-1/2"
-        {...teamTint(match.homeTeamId, "to right")}
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 w-1/2"
-        {...teamTint(match.awayTeamId, "to left")}
-      />
-      <div
-        aria-hidden
-        className="hero-grid pointer-events-none absolute inset-0 opacity-40"
-      />
-      {/* Each side glows with its team's own color identity (home left, away right). */}
-      <div
-        aria-hidden
-        className="animate-hero-glow pointer-events-none absolute -left-10 top-0 h-40 w-40 -translate-y-1/3 rounded-full blur-3xl"
-        data-team-hue={match.homeTeamId}
-        style={{
-          backgroundColor: `hsl(${teamHueVar(match.homeTeamId)} 70% 50% / 0.24)`,
-        }}
-      />
-      <div
-        aria-hidden
-        className="animate-hero-glow-alt pointer-events-none absolute -right-10 bottom-0 h-40 w-40 translate-y-1/3 rounded-full blur-3xl"
-        data-team-hue={match.awayTeamId}
-        style={{
-          backgroundColor: `hsl(${teamHueVar(match.awayTeamId)} 70% 50% / 0.24)`,
-        }}
-      />
-      <CardBody className="relative space-y-4 px-3 py-5 sm:space-y-5 sm:px-6 sm:py-6">
-        {/* The page's h1 names the fixture, like its tab title and link
-            preview, so someone moving by headings knows which match this
-            is. On screen the team names right below say the same. */}
-        <h1 className="sr-only">
-          {match.homeTeam.name} vs {match.awayTeam.name}
-        </h1>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Badge>{roundLabel}</Badge>
-          <Badge>Bo{match.bestOf}</Badge>
-          {match.status === "COMPLETED" ? (
-            <>
-              <Badge tone="success">Series complete</Badge>
-              {match.phase === "FINAL" &&
-              match.id === championPresentation.authoritativeFinalId &&
-              match.winnerTeamId === championPresentation.championTeamId ? (
-                <Badge tone="accent">🏆 League champion crowned</Badge>
-              ) : null}
-              {!match.winnerTeamId ? <Badge tone="accent">Draw</Badge> : null}
-              {match.forfeit ? (
-                <Badge
-                  tone="accent"
-                  title="This score includes an admin ruling (forfeit / default); its recorded score counts in the standings and game-diff tiebreak."
-                >
-                  forfeit
-                </Badge>
-              ) : null}
-            </>
-          ) : seriesStalled(match, renderedAt) ? (
-            // Stopped partway, its kickoff past the result window: not live.
-            <Badge tone="accent">Unfinished</Badge>
-          ) : match.status === "LIVE" || games.length > 0 ? (
-            <Badge tone="danger">LIVE</Badge>
-          ) : resultPending ? (
-            <Badge tone="accent">Awaiting result</Badge>
-          ) : (
-            <Badge tone="info">
-              {match.scheduledAt ? "Upcoming" : "Time TBD"}
-            </Badge>
+    <Card id="series-score" className="relative scroll-mt-24 overflow-hidden">
+      <CardBody className="p-0">
+        <div
+          className={cn(
+            styles.stage,
+            "relative isolate overflow-hidden bg-surface",
           )}
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-8">
-          <TeamSide
-            name={match.homeTeam.name}
-            teamId={match.homeTeamId}
-            logoUrl={match.homeTeam.logoUrl}
-            win={match.winnerTeamId === match.homeTeamId}
+        >
+          <Landscape place="match" />
+          {/* Each half washed faintly in its team's colour, clearing before the
+            score in the middle. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/2"
+            {...teamTint(match.homeTeamId, "to right")}
           />
-          <div className="text-center">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-0 w-1/2"
+            {...teamTint(match.awayTeamId, "to left")}
+          />
+          {/* Each side glows with its team's own color identity (home left, away right). */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -left-10 top-0 h-40 w-40 -translate-y-1/3 rounded-full blur-3xl"
+            data-team-hue={match.homeTeamId}
+            style={{
+              backgroundColor: `hsl(${teamHueVar(match.homeTeamId)} 70% 50% / 0.24)`,
+            }}
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -right-10 bottom-0 h-40 w-40 translate-y-1/3 rounded-full blur-3xl"
+            data-team-hue={match.awayTeamId}
+            style={{
+              backgroundColor: `hsl(${teamHueVar(match.awayTeamId)} 70% 50% / 0.24)`,
+            }}
+          />
+          {/* The page's h1 names the fixture, like its tab title and link
+              preview, so someone moving by headings knows which match this
+              is. On screen the team names right below say the same. */}
+          <h1 className="sr-only">
+            {match.homeTeam.name} vs {match.awayTeam.name}
+          </h1>
+          <div className={styles.badges}>
+            <Badge>{roundLabel}</Badge>
+            <Badge>Bo{match.bestOf}</Badge>
+            {match.status === "COMPLETED" ? (
+              <>
+                <Badge tone="success">Series complete</Badge>
+                {match.phase === "FINAL" &&
+                match.id === championPresentation.authoritativeFinalId &&
+                match.winnerTeamId === championPresentation.championTeamId ? (
+                  <Badge tone="accent">🏆 League champion crowned</Badge>
+                ) : null}
+                {!match.winnerTeamId ? <Badge tone="accent">Draw</Badge> : null}
+                {match.forfeit ? (
+                  <Badge
+                    tone="accent"
+                    title="This score includes an admin ruling (forfeit / default); its recorded score counts in the standings and game-diff tiebreak."
+                  >
+                    forfeit
+                  </Badge>
+                ) : null}
+              </>
+            ) : seriesStalled(match, renderedAt) ? (
+              // Stopped partway, its kickoff past the result window: not live.
+              <Badge tone="accent">Unfinished</Badge>
+            ) : match.status === "LIVE" || games.length > 0 ? (
+              <Badge tone="danger">LIVE</Badge>
+            ) : resultPending ? (
+              <Badge tone="accent">Awaiting result</Badge>
+            ) : (
+              <Badge tone="info">
+                {match.scheduledAt ? "Upcoming" : "Time TBD"}
+              </Badge>
+            )}
+          </div>
+          <div className={styles.duel}>
+            <TeamSide
+              name={match.homeTeam.name}
+              teamId={match.homeTeamId}
+              logoUrl={match.homeTeam.logoUrl}
+              win={match.winnerTeamId === match.homeTeamId}
+            />
             <div
-              role="img"
-              aria-label={
-                hasSeriesScore
-                  ? `${match.homeTeam.name} ${match.homeScore}, ${match.awayTeam.name} ${match.awayScore}`
-                  : "Series score not recorded"
-              }
-              className="flex items-center justify-center gap-2 font-display text-4xl font-bold tabular-nums tracking-tight sm:gap-4 sm:text-7xl"
+              className={cn(
+                styles.center,
+                "col-start-2 row-start-1 text-center",
+                hasSeriesScore && styles.plate,
+              )}
             >
-              {hasSeriesScore ? (
-                <>
-                  <span
-                    className={
-                      match.winnerTeamId === match.homeTeamId
-                        ? "text-accent"
-                        : "text-fg"
-                    }
-                  >
-                    {match.homeScore}
-                  </span>
-                  <span
-                    aria-hidden
-                    className="text-xl font-normal text-muted/50 sm:text-3xl"
-                  >
-                    –
-                  </span>
-                  <span
-                    className={
-                      match.winnerTeamId === match.awayTeamId
-                        ? "text-accent"
-                        : "text-fg"
-                    }
-                  >
-                    {match.awayScore}
-                  </span>
-                </>
-              ) : (
-                <span className="text-2xl font-medium text-muted sm:text-4xl">
-                  VS
+              <div
+                role="img"
+                aria-label={
+                  hasSeriesScore
+                    ? `${match.homeTeam.name} ${match.homeScore}, ${match.awayTeam.name} ${match.awayScore}`
+                    : "Series score not recorded"
+                }
+                className="flex items-center justify-center gap-2 font-display text-4xl font-bold tabular-nums tracking-tight sm:gap-4 sm:text-7xl"
+              >
+                {hasSeriesScore ? (
+                  <>
+                    <span
+                      className={
+                        match.winnerTeamId === match.homeTeamId
+                          ? "text-accent"
+                          : "text-fg"
+                      }
+                    >
+                      {match.homeScore}
+                    </span>
+                    <span
+                      aria-hidden
+                      className="text-xl font-normal text-muted/75 sm:text-3xl"
+                    >
+                      –
+                    </span>
+                    <span
+                      className={
+                        match.winnerTeamId === match.awayTeamId
+                          ? "text-accent"
+                          : "text-fg"
+                      }
+                    >
+                      {match.awayScore}
+                    </span>
+                  </>
+                ) : (
+                  <span className={styles.versus}>VS</span>
+                )}
+              </div>
+              {hasSeriesScore && (
+                <span className="mt-2 block text-xs font-medium uppercase tracking-[0.2em] text-muted">
+                  series
                 </span>
               )}
             </div>
-            <span className="mt-2 block text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
-              series
-            </span>
-          </div>
-          <TeamSide
-            name={match.awayTeam.name}
-            teamId={match.awayTeamId}
-            logoUrl={match.awayTeam.logoUrl}
-            win={match.winnerTeamId === match.awayTeamId}
-          />
-        </div>
-        {kickoffAt != null ? (
-          <KickoffCountdown
-            targetMs={kickoffAt}
-            tone={match.phase === "FINAL" ? "final" : "default"}
-            nowText={
-              match.phase === "FINAL"
-                ? "The grand final is on"
-                : "It's kickoff time"
-            }
-          />
-        ) : null}
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 border-t border-line/60 pt-4 text-center text-sm text-muted">
-          {match.scheduledAt ? (
-            <LocalTime
-              ts={match.scheduledAt.getTime()}
-              variant="full"
-              initial={formatLeagueMatchTime(match.scheduledAt, "full")}
+            <TeamSide
+              name={match.awayTeam.name}
+              teamId={match.awayTeamId}
+              logoUrl={match.awayTeam.logoUrl}
+              win={match.winnerTeamId === match.awayTeamId}
             />
-          ) : (
-            <span>Kickoff time TBD</span>
-          )}
-          {lobbyHosts ? <LobbyHostLine {...lobbyHosts} /> : null}
+            {kickoffAt != null ? (
+              <KickoffCountdown
+                className={cn(
+                  styles.clock,
+                  "col-span-full sm:col-span-1 sm:col-start-2 sm:row-start-2",
+                )}
+                targetMs={kickoffAt}
+                tone={match.phase === "FINAL" ? "final" : "default"}
+                nowText={
+                  match.phase === "FINAL"
+                    ? "The grand final is on"
+                    : "It's kickoff time"
+                }
+              />
+            ) : null}
+          </div>
+        </div>
+        <div className="relative flex flex-wrap items-center justify-center gap-x-4 gap-y-3 border-t border-line/60 px-3 py-4 text-center text-sm text-muted sm:px-6">
+          <div className={lobbyHosts ? styles.details : undefined}>
+            <div className={styles.when}>
+              {match.scheduledAt ? (
+                <LocalTime
+                  ts={match.scheduledAt.getTime()}
+                  className="font-medium text-fg"
+                  variant="full"
+                  initial={formatLeagueMatchTime(match.scheduledAt, "full")}
+                />
+              ) : (
+                <span>Kickoff time TBD</span>
+              )}
+              {calendar ? (
+                <a
+                  href={calendar}
+                  download="match.ics"
+                  className={textLink(
+                    "inline-flex min-h-9 items-center gap-1 text-sm",
+                  )}
+                  title="Download this kickoff as a one-time calendar event"
+                >
+                  <svg
+                    aria-hidden
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    fill="none"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                  >
+                    <rect x="3" y="5" width="18" height="16" rx="3" />
+                    <path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5" />
+                  </svg>
+                  Save match (.ics)
+                </a>
+              ) : null}
+            </div>
+            {lobbyHosts ? <LobbyHostLine {...lobbyHosts} /> : null}
+          </div>
           {watch && stream ? <WatchLink stream={stream} watch={watch} /> : null}
           {pickVerdict ? (
             <PickemTray
@@ -317,7 +375,10 @@ export async function MatchScoreboard({
             // captain gets its own line under the scoreboard.
             <nav
               aria-label="Captain shortcuts"
-              className="flex basis-full flex-wrap items-center justify-center gap-2"
+              className={cn(
+                styles.shortcuts,
+                "flex basis-full flex-wrap items-center justify-center gap-2",
+              )}
             >
               {captainLinks.map((jump) => {
                 const href = captainCardHref(match.id, jump.anchor, true);
@@ -354,8 +415,13 @@ export async function MatchScoreboard({
         />
       ) : null}
       {games.length > 0 ? (
-        <div className="relative flex flex-wrap justify-center gap-2 border-t border-line bg-bg/30 px-3 py-3">
+        <nav
+          id="game-index"
+          aria-label="Game box scores"
+          className="relative flex scroll-mt-24 flex-wrap justify-center gap-2 border-t border-line bg-bg/30 px-3 py-3"
+        >
           {games.map((game, index) => {
+            const duration = gameDuration(game.durationSecs);
             const winner =
               game.winnerTeamId === match.homeTeamId
                 ? match.homeTeam
@@ -366,11 +432,9 @@ export async function MatchScoreboard({
               <a
                 key={game.id}
                 href={`#game-${game.id}`}
-                className="flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-line bg-surface/80 px-3 py-2 text-xs transition-colors hover:border-muted hover:bg-surface-2"
+                className="flex min-h-12 w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-surface/80 px-2 py-2 text-sm transition-colors hover:border-muted hover:bg-surface-2 sm:w-auto sm:max-w-full sm:px-4"
               >
-                <span className="shrink-0 font-semibold">
-                  Game {index + 1}
-                </span>
+                <span className="shrink-0 font-semibold">Game {index + 1}</span>
                 {winner ? (
                   <>
                     <TeamCrest
@@ -384,24 +448,28 @@ export async function MatchScoreboard({
                     </span>
                   </>
                 ) : (
-                  <span className="text-muted">
-                    Box score <LinkArrow />
-                  </span>
+                  <span className="text-muted">Box score</span>
                 )}
+                {duration ? (
+                  <span className="ml-auto shrink-0 text-xs tabular-nums text-muted">
+                    <span className="sr-only">Duration </span>
+                    {duration}
+                  </span>
+                ) : null}
+                <span aria-hidden className="shrink-0 text-info">
+                  ↓
+                </span>
               </a>
             );
           })}
-        </div>
+        </nav>
       ) : null}
     </Card>
   );
 }
 
-/**
- * A team's crest over its name. The crest is the header's centrepiece:
- * about 110px on a phone (it shrinks with its column on a narrower one),
- * 140px from sm and 190px from lg.
- */
+/** The crest and the name each occupy a shared row across the two teams.
+ * A long name never pulls the score away from the centre of the crests. */
 function TeamSide({
   name,
   teamId,
@@ -414,11 +482,18 @@ function TeamSide({
   win: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col items-center gap-3 self-stretch text-center sm:gap-4">
+    <Link
+      href={`/teams/${teamId}`}
+      className={cn(
+        styles.team,
+        "group relative min-w-0 rounded-xl text-center text-white",
+      )}
+    >
       <div
         className={cn(
-          "w-full max-w-32 rounded-2xl border p-2 shadow-lg shadow-black/15 sm:max-w-40 lg:max-w-52 lg:rounded-3xl lg:p-2.5",
-          win ? "border-accent/40 bg-accent/5" : "border-line/60 bg-surface/60",
+          "w-full max-w-32 self-center sm:max-w-40 lg:max-w-52",
+          styles.crest,
+          win && styles.winner,
         )}
       >
         <TeamCrest
@@ -428,22 +503,25 @@ function TeamSide({
           size={192}
           imageFit="cover"
           fluid
-          className="aspect-square w-full rounded-xl text-[2.75rem] sm:text-[3.5rem] lg:rounded-2xl lg:text-7xl"
+          className="aspect-square w-full rounded-xl"
         />
       </div>
-      <Link
-        href={`/teams/${teamId}`}
-        className="min-h-11 min-w-0 max-w-full content-center font-display text-base font-semibold leading-tight text-fg [overflow-wrap:anywhere] hover:text-info sm:text-2xl"
+      <span
+        className={cn(
+          styles.name,
+          "font-display font-semibold group-hover:underline group-focus-visible:underline",
+        )}
       >
         {name}
-      </Link>
-    </div>
+        {win && <span className={styles.victory}>Series winner</span>}
+      </span>
+    </Link>
   );
 }
 
 /**
  * "Lobby host: <home captain> (<team> captain) · Backup: <away captain>
- * (<team> captain)", on its own line under the kickoff time. Each name links
+ * (<team> captain)", aligned with the teams above. Each name links
  * to the captain's profile; the viewer's own name reads "you".
  */
 function LobbyHostLine({
@@ -454,11 +532,14 @@ function LobbyHostLine({
   backup: LobbyHostCaptain;
 }) {
   return (
-    <p data-lobby-host className="basis-full [overflow-wrap:anywhere]">
-      <b className="text-fg">Lobby host:</b> <LobbyCaptain captain={host} />
-      {" · "}
-      <span className="whitespace-nowrap">Backup:</span>{" "}
-      <LobbyCaptain captain={backup} />
+    <p data-lobby-host className={styles.hosts}>
+      <span>
+        <b>Lobby host:</b> <LobbyCaptain captain={host} />
+      </span>
+      <span className="sr-only">{" · "}</span>
+      <span>
+        <b>Backup:</b> <LobbyCaptain captain={backup} />
+      </span>
     </p>
   );
 }
@@ -472,8 +553,8 @@ function LobbyCaptain({ captain }: { captain: LobbyHostCaptain }) {
         <PlayerLink userId={captain.id} className="font-medium text-fg">
           {captain.name}
         </PlayerLink>
-      )}
-      {` (${captain.teamName} captain)`}
+      )}{" "}
+      <span className="block text-xs">({captain.teamName} captain)</span>
     </>
   );
 }

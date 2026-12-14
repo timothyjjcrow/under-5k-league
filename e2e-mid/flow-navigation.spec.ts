@@ -52,6 +52,17 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
     .getByRole("status")
     .filter({ hasText: "Navigation feedback check" });
   await expect(toast).toBeVisible();
+  await page.evaluate(() => {
+    for (const message of ["Navigation feedback check", "Saved again", "Saved again"]) {
+      window.dispatchEvent(new CustomEvent("ld2l-toast", { detail: { type: "success", message } }));
+    }
+  });
+  const latest = page.getByRole("status").filter({ hasText: "Saved again" });
+  await expect(latest).toHaveCount(1);
+  await expect(latest).toBeVisible();
+  await expect(toast).toBeHidden();
+  await latest.getByRole("button", { name: "Dismiss" }).click();
+  await expect(toast).toBeVisible();
   const toastBounds = (await toast.boundingBox())!;
   expect(toastBounds.y + toastBounds.height).toBeLessThan(
     (await dock.boundingBox())!.y,

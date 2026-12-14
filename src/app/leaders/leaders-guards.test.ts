@@ -65,7 +65,9 @@ describe("/leaders layout", () => {
   });
 
   it("keeps both weekly honors on one baseline when they share a line", () => {
-    const row = PAGE.slice(PAGE.indexOf("<span aria-hidden>🛡️</span>") - 200, PAGE.indexOf("<span aria-hidden>🛡️</span>"));
+    const team = PAGE.indexOf("<TeamCrest name={teamNameOf.get(honors.team.teamId)");
+    expect(team).toBeGreaterThan(-1);
+    const row = PAGE.slice(team - 200, team);
     expect(row).not.toMatch(/className="mt-[\d.]+ /);
   });
 

@@ -40,6 +40,7 @@ import {
 import { announceSeasonBreak } from "@/lib/season-break-announcement";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { regularScheduleRevision } from "@/lib/schedule-revision";
+import { scoreRevision, weekBaseline, weekMoves } from "@/lib/admin-fixture-review";
 import { formatProblems, formatToken, parseFormatChoice } from "@/lib/season-builder";
 import { playedSeriesFinalError, seriesScoreError } from "@/lib/standings";
 import {
@@ -979,8 +980,9 @@ export async function startPlayoffs(
   // this one dropped their live @-mentioned instruction in silence. Post-commit
   // and best-effort, before the pairings announcement so the correction lands
   // ahead of the new fixtures.
+  let standDownsMissed = 0;
   for (const a of outcome.standDowns) {
-    await sendDiscordMessage(
+    const accepted = await sendDiscordMessage(
       standinRemovedMessage({
         standinName: a.standinName,
         teamName: name.get(a.teamId) ?? "their team",
@@ -992,11 +994,12 @@ export async function startPlayoffs(
       }),
       mentionsOf([a.discordId]),
     );
+    if (!accepted) standDownsMissed++;
   }
   // Seeds come from the frozen first-round pairings, the same source the
   // bracket on the site labels them from ("A1" in a group season).
   const seeds = bracketSeedLabels(seedsFromFirstRound(bracket), teams);
-  await sendDiscordMessage(
+  const bracketAccepted = await sendDiscordMessage(
     playoffsStartedMessage(
       season.name,
       season.id,
@@ -1016,9 +1019,16 @@ export async function startPlayoffs(
   const requestsNote = outcome.standinRequestsCancelled
     ? `${outcome.standinRequestsCancelled} standin request(s) cancelled`
     : "";
+  const missed = [
+    ...(!bracketAccepted ? ["the bracket announcement"] : []),
+    ...(standDownsMissed ? [`${standDownsMissed} standin cancellation${standDownsMissed === 1 ? "" : "s"}`] : []),
+  ];
+  const discordNote = missed.length
+    ? ` · Discord could not queue ${missed.join(" and ")}. Notify the affected players manually.`
+    : "";
   await logAdminAction({
     action: "startPlayoffs",
-    summary: `${intent === "reset" ? "Reset and reseeded" : "Seeded"} the playoff bracket (${bracket.length} first-round match(es))${outcome.removedGameCount ? ` — archived ${outcome.removedGameCount} deleted OpenDota game id(s)` : ""}${requestsNote ? ` — ${requestsNote}` : ""}`,
+    summary: `${intent === "reset" ? "Reset and reseeded" : "Seeded"} the playoff bracket (${bracket.length} first-round match(es))${outcome.removedGameCount ? ` — archived ${outcome.removedGameCount} deleted OpenDota game id(s)` : ""}${requestsNote ? ` — ${requestsNote}` : ""}${discordNote}`,
     seasonId: season.id,
   });
   // Reset can cascade imported Games. The league-state cursor is stamped in
@@ -1036,7 +1046,7 @@ export async function startPlayoffs(
         ? "Playoff bracket reset and reseeded"
         : "Playoff bracket created") +
       (requestsNote ? ` · ${requestsNote}` : "") +
-      scrimNote,
+      scrimNote + discordNote,
   };
 }
 
@@ -1206,7 +1216,8 @@ export async function recordResult(
             forfeit: true,
             bestOf: true,
             completedAt: true,
-            games: { select: { winnerTeamId: true } },
+            scheduleRevision: true,
+            games: { select: { id: true, winnerTeamId: true } },
             homeTeam: { select: { name: true } },
             awayTeam: { select: { name: true } },
             season: {
@@ -1241,6 +1252,11 @@ export async function recordResult(
         }
         const resultLock = await matchResultLockReason(tx, match);
         if (resultLock) throw new ResultWriteError(resultLock);
+        if (formData.has("expectedScore") && str(formData, "expectedScore") !== scoreRevision(match)) {
+          throw new ResultWriteError(
+            "The kickoff, score or imported games changed since you opened this row. Reload and check the current result.",
+          );
+        }
         if (
           match.status !== snapshot.status ||
           match.homeScore !== snapshot.homeScore ||
@@ -2361,15 +2377,7 @@ export async function setWeekNight(
         // The delta later weeks shift by is measured from the week's CANONICAL
         // night — most common, earliest on a tie. A captain-rescheduled outlier
         // must not become the baseline for the rest of the season.
-        const timeCounts = new Map<number, number>();
-        for (const match of currentMatches) {
-          if (!match.scheduledAt) continue;
-          const time = match.scheduledAt.getTime();
-          timeCounts.set(time, (timeCounts.get(time) ?? 0) + 1);
-        }
-        const current = [...timeCounts.entries()].sort(
-          (a, b) => b[1] - a[1] || a[0] - b[0],
-        )[0]?.[0];
+        const current = weekBaseline(currentMatches);
         const delta = current == null ? 0 : night.getTime() - current;
         const laterMatches =
           cascade && current != null && delta !== 0
@@ -2384,14 +2392,10 @@ export async function setWeekNight(
               })
             : [];
 
-        const currentMoves = currentMatches
-          .filter((match) => match.scheduledAt?.getTime() !== night.getTime())
-          .map((match) => ({ match, scheduledAt: night }));
-        const laterMoves = laterMatches.map((match) => ({
-          match,
-          scheduledAt: shiftMatchNight(match.scheduledAt!, new Date(current!), night),
-        }));
-        const moves = [...currentMoves, ...laterMoves];
+        const { moves, currentMoves, laterMoves, revision } = weekMoves(currentMatches, laterMatches, current, night);
+        if (formData.has("expectedMoves") && str(formData, "expectedMoves") !== revision) {
+          throw new ScheduleMatchChangedError();
+        }
 
         // A genuine no-op returns before touching any fixture-adjacent state.
         // Resubmitting the same time must not cost ten player check-ins or make a
@@ -2598,7 +2602,7 @@ export async function setWeekNight(
             : " · couldn't cascade (week had no previous time)"
         : "") +
       ` · ${outcome.rsvps} check-in(s) cleared · ${outcome.proposals} open reschedule proposal(s) cancelled` +
-      (announced ? " · captains notified on Discord" : "") +
+      retimeNotice(announced) +
       (clashes.length
         ? ` · ⚠ standin clash: ${clashes.join("; ")} — remove one of those assignments`
         : ""),
@@ -2756,6 +2760,7 @@ export async function setMatchTime(
               select: {
                 id: true,
                 scheduledAt: true,
+                scheduleRevision: true,
                 seasonId: true,
                 week: true,
                 status: true,
@@ -2775,7 +2780,8 @@ export async function setMatchTime(
         if (!postAuctionWorkOpen(currentSeason.status, currentDraft?.status)) {
           throw new PostAuctionWorkLockedError();
         }
-        if (before.status !== MATCH_STATUS.SCHEDULED) {
+        if (before.status !== MATCH_STATUS.SCHEDULED ||
+            (formData.has("expectedKickoff") && str(formData, "expectedKickoff") !== String(before.scheduleRevision))) {
           throw new ScheduleMatchChangedError();
         }
 
@@ -2913,12 +2919,20 @@ export async function setMatchTime(
       scheduledAt
         ? " · its Discord match-night reminder posts for the new kickoff unless that kickoff's reminder already went out"
         : ""
-    }${announced ? " · captains notified on Discord" : ""}${
+    }${retimeNotice(announced)}${
       clashes.length
         ? ` · ⚠ standin clash: ${clashes.join("; ")} — remove one of those assignments`
         : ""
     }`,
   };
+}
+
+// A true return means the durable queue accepted the post. It may still
+// be retrying the webhook, so avoid implying delivery or prompting a resend.
+function retimeNotice(accepted: boolean) {
+  return accepted
+    ? " · Discord accepted the kickoff notice for delivery"
+    : " · Discord could not queue the notice. Tell captains and booked standins directly.";
 }
 
 /** Import all games from the season's Dota league id (OpenDota). */

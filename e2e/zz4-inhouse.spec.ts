@@ -93,6 +93,47 @@ async function checkRoomHeader(page: Page, stage: string) {
   if (viewport) await page.setViewportSize(viewport);
 }
 
+/** Both rows stay actionable on a timer, even for a spectator well below
+ * the next-game queue. Use the longer accept phase to check both layouts. */
+async function checkPinnedClock(page: Page) {
+  const clock = page.getByRole("button", { name: "Back to the match accept" });
+  const nav = page.getByRole("navigation", { name: "Inhouse sections" });
+  const duel = nav.getByRole("link", { name: "1v1" });
+  const main = page.locator("[data-inhouse-countdown]");
+  const viewport = page.viewportSize();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 500 });
+    // Partially hide just the timer, while its taller row is still visible.
+    await expect(async () => {
+      await main.evaluate((badge) => {
+        const title = document.querySelector(".inhouse-title");
+        const inset = title && getComputedStyle(title).position === "sticky"
+          ? title.getBoundingClientRect().height : 0;
+        window.scrollBy({ top: badge.getBoundingClientRect().top - 54 - inset, behavior: "instant" });
+      });
+      await expect(clock).toBeInViewport({ timeout: 800 });
+    }).toPass({ timeout: 5_000 });
+    // At the ladder both menus should be pinned. Below the end of the
+    // inhouse page the normal footer intentionally pushes them offscreen.
+    await page.locator("#inhouse-ladder").evaluate((ladder) => {
+      window.scrollBy({ top: ladder.getBoundingClientRect().top - 140, behavior: "instant" });
+    });
+    await expect(duel).toBeInViewport();
+    const button = (await clock.boundingBox())!;
+    expect((await duel.boundingBox())!.y).toBeGreaterThanOrEqual(button.y + button.height);
+    await duel.click();
+    await expect(page.locator("#inhouse-1v1")).toBeInViewport();
+    await clock.press("Enter");
+    await expect(page).not.toHaveURL(/#inhouse-1v1$/);
+    await expect(page.getByRole("region", { name: "Ready check" })).toBeFocused();
+    await expect(clock).toHaveCount(0);
+    await expect(main).toBeInViewport({ ratio: 0.99 });
+  }
+  if (viewport) await page.setViewportSize(viewport);
+  await page.emulateMedia({ reducedMotion: null });
+}
+
 /** Optional review artifacts; keep CI's timed ready checks free of capture work. */
 async function captureRoom(page: Page, stage: string) {
   const directory = process.env.INHOUSE_UI_CAPTURE_DIR;
@@ -219,6 +260,7 @@ test("full lobby lifecycle: accept → vote → draft → ready → in progress"
     spectatorPage.getByText("Spectating · join the next-game queue above."),
   ).toBeVisible();
   await expect(spectatorPage.getByText(/you're next in line/i)).toHaveCount(0);
+  await checkPinnedClock(spectatorPage);
 
   await page.getByRole("button", { name: "ACCEPT MATCH" }).click();
   await expect(page.getByText(/Accepted — waiting/)).toBeVisible();

@@ -8,9 +8,11 @@ import { groupPlayoffRounds, matchRoundLabel } from "@/lib/schedule";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
 import { AdminMatchTools } from "@/components/admin-match-tools";
-import { ContextBackLink } from "@/components/context-back-link";
+import Link from "@/components/app-link";
+import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { ShareButton } from "@/components/share-button";
-import { SectionNav } from "@/components/section-nav";
+import { comparisonPath } from "@/app/teams/compare-data";
+import { SectionHashReveal, SectionNav } from "@/components/section-nav";
 import { CardSkeleton, EmptyState, textLink } from "@/components/ui";
 import { CaptainTodos } from "./captain-todos";
 import { CaptainTools } from "./captain-tools";
@@ -99,11 +101,10 @@ export default async function MatchDetailPage({
     match.status !== "COMPLETED" &&
     match.scheduledAt != null &&
     match.scheduledAt.getTime() < renderedAt;
-  // Each label names the card it jumps to. Played games get no entry: the
-  // scoreboard's Game chips already jump to each box score.
   const sectionItems = [
     ...(hasPreview
       ? [
+          { id: "series-score", label: "Overview" },
           { id: "match-matchup", label: "Matchup" },
           { id: "match-scouting", label: "Scouting" },
         ]
@@ -115,32 +116,61 @@ export default async function MatchDetailPage({
 
   return (
     <div className="space-y-5">
+      {games.length ? (
+        <SectionHashReveal
+          ids={[
+            "series-score", "game-index", "series-totals", "match-games",
+            ...games.flatMap(({ id }) => [`game-${id}`, `radiant-${id}`, `dire-${id}`]),
+          ]}
+          openNested="marked"
+        />
+      ) : null}
       {/* A small back link, not a title block: the scoreboard below is the
           page's visible title, so a phone reaches it without scrolling past
           the team names printed twice. The destination still follows how
           the viewer arrived (schedule, bracket or a season's archive). */}
       {/* Share sits on the back link's line, so it costs no height. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <ContextBackLink
-          href={
-            match.season.isActive
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 max-[24rem]:[&_a]:text-[0.8125rem]">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 min-[24rem]:gap-x-4">
+          <SourceBackLink />
+          {match.season.isActive && (
+            <ContextBackLink href="/" onlyOnReturn className={textLink("inline-flex min-h-10 items-center text-sm")}>
+              ← Home
+            </ContextBackLink>
+          )}
+          <ContextBackLink
+            href={
+              match.season.isActive
+                ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
+                  ? match.phase === "TIEBREAKER"
+                    ? "/schedule#tiebreakers"
+                    : `/schedule?week=${match.week}&team=all#fixtures`
+                  : "/schedule#playoff-bracket"
+                : `/seasons/${match.seasonId}`
+            }
+            className={textLink("inline-flex min-h-10 items-center text-sm [overflow-wrap:anywhere]")}
+          >
+            {match.season.isActive
               ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
-                ? match.phase === "TIEBREAKER"
-                  ? "/schedule#tiebreakers"
-                  : "/schedule#fixtures"
-                : "/schedule#playoff-bracket"
-              : `/seasons/${match.seasonId}`
-          }
-          className={textLink("text-sm")}
-        >
-          {match.season.isActive
-            ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
-              ? "← Schedule"
-              : "← Playoff bracket"
-            : `← ${match.season.name}`}
-        </ContextBackLink>
+                ? "← Schedule"
+                : "← Playoff bracket"
+              : `← ${match.season.name}`}
+          </ContextBackLink>
+          {match.season.isActive ? (
+            <Link href="/schedule#standings" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+              Standings
+            </Link>
+          ) : null}
+        </div>
+        {match.season.isActive && (
+          <Link href={comparisonPath(match.homeTeamId, match.awayTeamId)}
+            className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            <span>Compare<span className="max-[24rem]:sr-only"> teams</span></span>
+          </Link>
+        )}
         <ShareButton
           path={`/matches/${match.id}`}
+          className="min-h-10 max-[24rem]:text-[0.8125rem]"
           title={`${postseasonLabel} · ${match.homeTeam.name} vs ${match.awayTeam.name}`}
         />
       </div>
@@ -204,12 +234,8 @@ export default async function MatchDetailPage({
         />
       ) : null}
 
-      {/* A jump bar earns its space only with three places to go; with one
-          or two it just points at what is already on screen. Never pinned
-          here: a pinned bar sat over the box scores. A jump opens only its
-          target (the Scouting fold is the target itself): opening the first
-          disclosure inside Captain tools unfolded the lobby steps and the
-          import form that are folded on purpose. */}
+      {/* Keep the report reachable even on a phone where it starts closed.
+          Played matches have their own game chips and box-score controls. */}
       {sectionItems.length >= 3 ? (
         <SectionNav
           items={sectionItems}
@@ -297,6 +323,17 @@ export default async function MatchDetailPage({
           viewer={viewer!}
           renderedAt={renderedAt}
         />
+      ) : null}
+
+      {match.season.isActive && match.phase === "REGULAR" ? (
+        <nav aria-label="More from this week" className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line-soft pt-2">
+          <Link href={`/schedule?week=${match.week}&team=all#fixtures`} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+            Week {match.week} fixtures
+          </Link>
+          <Link href="/schedule#head-to-head" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+            Head-to-head →
+          </Link>
+        </nav>
       ) : null}
 
       {/* For casters, last and folded: the OBS overlay's links. The overlay

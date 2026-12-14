@@ -6,7 +6,7 @@ import {
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { LocalTime } from "@/components/local-time";
 import { SteamSignInButton, SteamSignInNote } from "@/components/steam-sign-in";
-import { Avatar, Badge, PlayerLink, textLink } from "@/components/ui";
+import { Badge, textLink } from "@/components/ui";
 import type { SessionUser } from "@/lib/auth";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import {
@@ -15,11 +15,11 @@ import {
   draftSpotsLine,
   rollCallCountLine,
   type RollCallLineView,
-  type RollCallPlayer,
   type RollCallView,
 } from "@/lib/roll-call";
 import { loadHomeRollCall } from "@/lib/roll-call-service";
 import { cn } from "@/lib/utils";
+import { RollCallDirectory } from "./roll-call-directory";
 import { RollCallClock, RollCallYourTime } from "./roll-call-clock";
 
 /**
@@ -156,25 +156,12 @@ function RollCallSection({
             />
           </div>
 
-          {line ? (
-            <DraftLineLists line={line} waiting={view.waiting} viewerId={viewerId} />
-          ) : (
-            <>
-              <PlayerList
-                title="Locked in"
-                players={view.locked}
-                viewerId={viewerId}
-                done
-                empty="Nobody yet. Be the first."
-              />
-              <PlayerList
-                title="Not yet"
-                players={view.waiting}
-                viewerId={viewerId}
-                empty="Everyone signed up is in."
-              />
-            </>
-          )}
+          <RollCallDirectory
+            viewerId={viewerId}
+            line={line}
+            locked={line ? [] : view.locked}
+            waiting={view.waiting}
+          />
         </div>
       </div>
     </section>
@@ -350,154 +337,5 @@ function LinePlace({ line }: { line: RollCallLineView }) {
       past the {line.seats} draft spots: you&apos;re a free agent unless a spot
       opens before the draft.
     </p>
-  );
-}
-
-/**
- * The draft line's lists: who is in the draft, numbered in the order they
- * locked in; who locked in after the last spot; the captains; and the
- * signed-up players still to answer.
- */
-function DraftLineLists({
-  line,
-  waiting,
-  viewerId,
-}: {
-  line: RollCallLineView;
-  waiting: RollCallPlayer[];
-  viewerId: string | null;
-}) {
-  const inDraft = line.order.slice(0, line.seats);
-  const past = line.order.slice(line.seats);
-  const captainIds = new Set(line.captains.map((c) => c.player.id));
-  return (
-    <>
-      <PlayerList
-        title="In the draft"
-        players={inDraft}
-        viewerId={viewerId}
-        done
-        numberFrom={1}
-        empty="Nobody yet. Be the first."
-      />
-      {past.length > 0 ? (
-        <PlayerList
-          title={`Past the ${line.seats} spots · free agents`}
-          players={past}
-          viewerId={viewerId}
-          numberFrom={line.seats + 1}
-          empty=""
-        />
-      ) : null}
-      {line.captains.length > 0 ? (
-        <div className="min-w-0">
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">
-            {captainsInLine(line.captains.filter((c) => c.in).length, line.captains.length)}
-          </h3>
-          <ul className="flex flex-wrap gap-2">
-            {line.captains.map(({ player, in: captainIn }) => (
-              <li key={player.id} className="min-w-0 max-w-full">
-                <PlayerChip player={player} viewerId={viewerId} done={captainIn} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <PlayerList
-        title="Not yet"
-        players={waiting.filter((p) => !captainIds.has(p.id))}
-        viewerId={viewerId}
-        empty="Everyone signed up is in."
-      />
-    </>
-  );
-}
-
-/** One side of the list: chips by name, the viewer's own ringed. */
-function PlayerList({
-  title,
-  players,
-  viewerId,
-  done = false,
-  numberFrom,
-  empty,
-}: {
-  title: string;
-  players: RollCallPlayer[];
-  viewerId: string | null;
-  done?: boolean;
-  /** Number the chips from here, in the order given (the draft line). */
-  numberFrom?: number;
-  empty: string;
-}) {
-  return (
-    <div className="min-w-0">
-      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
-        {title}
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 text-[11px] tabular-nums",
-            done ? "bg-success/15 text-success" : "bg-surface-2 text-muted",
-          )}
-        >
-          {players.length}
-        </span>
-      </h3>
-      {players.length === 0 ? (
-        <p className="text-sm text-muted">{empty}</p>
-      ) : (
-        <ul className="flex flex-wrap gap-2">
-          {players.map((player, index) => (
-            <li key={player.id} className="min-w-0 max-w-full">
-              <PlayerChip
-                player={player}
-                viewerId={viewerId}
-                done={done}
-                place={numberFrom != null ? numberFrom + index : undefined}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-/** One player's chip: avatar, name, a tick when in, and a place in line. */
-function PlayerChip({
-  player,
-  viewerId,
-  done,
-  place,
-}: {
-  player: RollCallPlayer;
-  viewerId: string | null;
-  done: boolean;
-  place?: number;
-}) {
-  return (
-    <PlayerLink
-      userId={player.id}
-      className={cn(
-        "flex min-w-6 max-w-full items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 hover:no-underline",
-        done
-          ? "border-success/30 bg-success/10 text-fg hover:border-success/60"
-          : "border-line bg-surface-2/40 text-muted hover:border-muted/60",
-        player.id === viewerId && "ring-2 ring-accent/70",
-      )}
-    >
-      <Avatar name={player.name} src={player.avatar} size={22} />
-      {place != null ? (
-        <span className="shrink-0 text-xs font-semibold tabular-nums text-muted">
-          {place}.
-        </span>
-      ) : null}
-      <span className="min-w-0 truncate text-sm">{player.name}</span>
-      {done ? (
-        <span aria-hidden className="shrink-0 text-xs text-success">
-          ✓
-        </span>
-      ) : null}
-    </PlayerLink>
   );
 }

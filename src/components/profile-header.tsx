@@ -1,16 +1,19 @@
 import Link from "@/components/app-link";
-import { ContextBackLink } from "@/components/context-back-link";
+import { Landscape } from "@/components/landscape/landscape";
+import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
+import { SavePlayer } from "@/components/player-shortlist";
 import { PlayerSeasonCard } from "@/components/player-season-card";
 import { ShareButton } from "@/components/share-button";
 import { DiscordTag } from "@/components/discord-tag";
 import {
   Avatar,
   Badge,
+  HeroIcon,
   LinkArrow,
   RoleBadges,
   textLink,
 } from "@/components/ui";
-import { heroPortrait, type Hero } from "@/lib/heroes";
+import { heroById, heroPagePath, heroPortrait, type Hero } from "@/lib/heroes";
 import {
   championTitles,
   playerCardHasContent,
@@ -23,8 +26,18 @@ import {
   type PoolPub,
   type PubActivity,
 } from "@/lib/pub-stats";
-import { roleLabels } from "@/lib/roles";
-import { cn } from "@/lib/utils";
+import { DOTA_ROLES, parseRoles, rolesAccessibleName } from "@/lib/roles";
+import { cn, initials } from "@/lib/utils";
+import styles from "./profile-header.module.css";
+
+type RecentGame = {
+  matchId: string;
+  gameId: string;
+  heroId: number;
+  opponent: string;
+  won: boolean;
+  kda: string;
+};
 
 /**
  * A joined player's profile header: the back link, then the banner with their
@@ -36,8 +49,10 @@ export function ProfileHeader({
   user,
   isSelf,
   poolListed,
+  poolSeasonId,
   canSeeLeagueContact,
   comparable,
+  recentGames = [],
   signatureHero,
   isCaptain,
   isStandin,
@@ -66,13 +81,16 @@ export function ProfileHeader({
   /** An active season exists, so the menus list /players (site-nav). With
    *  none, the pool is empty and the menus hide it; so does the back link. */
   poolListed: boolean;
+  poolSeasonId?: string;
   /** The shared league-contact policy (canViewLeagueContact): the Discord
    *  tokens and the private-match-data flag are members-only. */
   canSeeLeagueContact: boolean;
   /** Has an imported league game, so the Compare page can list them. */
   comparable: boolean;
-  /** Banner backdrop: their most-played or first favorite hero. */
-  signatureHero: Hero | null;
+  /** Career-wide, newest first. Each icon opens that game's box score. */
+  recentGames?: RecentGame[];
+  /** Keep a self-reported favorite distinct from recorded game history. */
+  signatureHero: { hero: Hero; label: "Most played" | "Favorite" } | null;
   isCaptain: boolean;
   isStandin: boolean;
   wantsCaptainNow: boolean;
@@ -92,7 +110,8 @@ export function ProfileHeader({
   /** What they wrote about themselves on the signup. */
   signupAbout: string | null;
 }) {
-  const roles = roleLabels(signup?.roles);
+  const positions = parseRoles(signup?.roles);
+  const roles = DOTA_ROLES.filter(({ key }) => positions.includes(key));
   const titles = championTitles(card.titles);
   const hasLinks = Boolean(user.profileUrl || accountId || canSeeLeagueContact);
   const showPubRecord = pubScout && pubHasWindow(pubScout);
@@ -101,25 +120,27 @@ export function ProfileHeader({
     (signupAbout.length > 280 || signupAbout.split("\n").length > 4);
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2 sm:gap-x-4">
+        <SourceBackLink />
         {poolListed ? (
-          <ContextBackLink href="/players" className={textLink("text-sm")}>
+          <ContextBackLink href="/players" className={textLink("inline-flex min-h-11 items-center text-sm max-[340px]:text-xs")}>
             ← All players
           </ContextBackLink>
         ) : null}
-        <span className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="ml-auto flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
+          {poolSeasonId && <SavePlayer seasonId={poolSeasonId} id={user.id} name={user.name} compact />}
           {/* Compare lists players with an imported league game (the same
               trusted lines as gameRows); anyone else, such as a standin who
               never played, would open onto "Player unavailable". */}
           {comparable ? (
             <Link
               href={`/players/compare?a=${user.id}`}
-              className={textLink("text-sm")}
+              className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
             >
-              Compare vs… <LinkArrow />
+              Compare <LinkArrow />
             </Link>
           ) : null}
-          <ShareButton path={`/players/${user.id}`} title={user.name} />
+          <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
         </span>
       </div>
       <div className="overflow-hidden rounded-[var(--radius)] border border-line bg-surface">
@@ -130,29 +151,26 @@ export function ProfileHeader({
               "lg:grid-cols-[minmax(0,1fr)_minmax(18rem,32%)]",
           )}
         >
-          <div className="relative isolate flex min-w-0 items-end overflow-hidden bg-linear-to-br from-surface-2 via-surface to-bg">
-            <div aria-hidden className="hero-grid pointer-events-none absolute inset-0 opacity-50" />
+          <div className={styles.banner}>
+            <Landscape place="grove" controls="inline" />
             {signatureHero ? (
-              <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-3/4 sm:w-2/3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={heroPortrait(signatureHero)}
-                  alt=""
-                  className="h-full w-full object-cover object-[center_35%] opacity-85 mask-l-from-25% mask-l-to-100%"
-                />
-              </div>
+              <SignatureHero {...signatureHero} />
             ) : null}
-            <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-t from-bg via-bg/45 to-transparent" />
-            <div className="relative grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-x-3 gap-y-3 px-4 pt-12 pb-5 sm:gap-x-5 sm:px-6 sm:pt-16 sm:pb-6 lg:px-8 lg:pt-20 lg:pb-8">
+            <div className={styles.identity}>
               <Avatar
                 name={user.name}
                 src={user.avatar}
                 size={72}
-                className="rounded-xl bg-surface-2 text-2xl font-display font-bold text-fg shadow-lg ring-1 ring-white/25 max-sm:h-14! max-sm:w-14!"
+                className="rounded-xl bg-surface-2 font-display text-2xl font-bold text-fg shadow-lg ring-2 ring-accent/60 ring-offset-2 ring-offset-bg max-sm:h-14! max-sm:w-14!"
               />
               <div className="min-w-0">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-                  <h1 className="font-display text-4xl font-bold leading-none tracking-tight text-white [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">
+                  <h1 className={cn(
+                    "font-display font-bold leading-[1.12] tracking-tight text-white [overflow-wrap:anywhere]",
+                    user.name.length > 20
+                      ? "text-2xl sm:text-3xl xl:text-4xl"
+                      : "text-4xl sm:text-5xl xl:text-6xl",
+                  )}>
                     {user.name}
                   </h1>
                   {/* Every title they won, newest first: three, then a count.
@@ -198,11 +216,20 @@ export function ProfileHeader({
                   <Badge tone="neutral">Wants to captain</Badge>
                 ) : null}
                 {roles.length > 0 ? (
-                  <span className="flex items-center gap-2 text-xs font-medium text-fg">
-                    Positions <RoleBadges roles={signup?.roles} labelled />
+                  <span
+                    role="img"
+                    aria-label={rolesAccessibleName(signup?.roles) ?? undefined}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-medium text-fg"
+                  >
+                    {roles.map(({ key, label }) => (
+                      <span key={key} className="inline-flex items-center gap-1">
+                        <RoleBadges roles={key} /> {label}
+                      </span>
+                    ))}
                   </span>
                 ) : null}
               </div>
+              {recentGames.length > 0 ? <LatestGames games={recentGames} /> : null}
             </div>
           </div>
           {playerCardHasContent(card) ? (
@@ -348,6 +375,73 @@ export function ProfileHeader({
   );
 }
 
+function SignatureHero({ hero, label }: { hero: Hero; label: string }) {
+  return (
+    <Link
+      href={heroPagePath(hero)}
+      className={styles.signature}
+      aria-label={`${label} hero, ${hero.name}. View league stats`}
+    >
+      <span aria-hidden className="relative grid size-8 sm:h-9 sm:w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-2 font-display font-semibold">
+        {initials(hero.name)}
+        <span
+          className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url("${heroPortrait(hero)}")` }}
+        />
+      </span>
+      <span className="min-w-0 text-xs sm:text-sm font-semibold leading-tight [overflow-wrap:anywhere]">
+        <span className="block text-xs font-normal text-muted">{label}</span>
+        {hero.name} <LinkArrow />
+      </span>
+    </Link>
+  );
+}
+
+function LatestGames({ games }: { games: RecentGame[] }) {
+  return (
+    <div className={styles.games}>
+      <a
+        href="#player-matches"
+        className={textLink("inline-flex min-h-9 items-center gap-1 text-xs font-medium text-fg")}
+      >
+        <span>Latest<span className="max-[370px]:sr-only"> games</span></span>
+        <span aria-hidden>↓</span>
+      </a>
+      <div role="group" aria-label="Recent league games, newest first" className="flex flex-wrap gap-1 min-[371px]:gap-1.5">
+        {games.map((game, i) => {
+          const hero = heroById(game.heroId);
+          const result = game.won ? "Win" : "Loss";
+          const label = `${result} as ${hero?.name ?? "unknown hero"} vs ${game.opponent} · ${game.kda}`;
+          return (
+            <Link
+              key={game.gameId}
+              href={`/matches/${game.matchId}#game-${game.gameId}`}
+              title={label}
+              aria-label={`${i === 0 ? "Latest game" : `Recent game ${i + 1}`}, ${label}, open box score`}
+              className={cn(
+                "relative grid size-9 place-items-center rounded-lg border bg-bg/85 transition-colors hover:border-white sm:size-11",
+                game.won ? "border-success/60" : "border-danger/70",
+              )}
+            >
+              {hero ? (
+                <HeroIcon hero={hero} size={26} title={label} className="rounded" />
+              ) : (
+                <span aria-hidden className="text-sm font-medium text-muted">?</span>
+              )}
+              <span aria-hidden className={cn(
+                "absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded border bg-bg text-[11px] font-bold",
+                game.won ? "border-success/60 text-success" : "border-danger/60 text-danger-soft",
+              )}>
+                {game.won ? "W" : "L"}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** The whole profile of an account that has joined nothing yet. */
 export function UnjoinedProfile({
   user,
@@ -369,34 +463,37 @@ export function UnjoinedProfile({
             </ContextBackLink>
           </div>
         ) : null}
-        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-[var(--radius)] border border-line bg-linear-to-br from-surface-2 via-surface to-bg px-4 py-6 sm:gap-5 sm:p-8">
-          <Avatar
-            name={user.name}
-            src={user.avatar}
-            size={72}
-            className="rounded-xl bg-surface-2 font-display text-2xl font-bold text-fg ring-1 ring-white/25 max-sm:h-14! max-sm:w-14!"
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="font-display text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
-                {user.name}
-              </h1>
-              {user.role === "ADMIN" ? (
-                <Badge tone="accent">Admin</Badge>
+        <div className={cn(styles.banner, "overflow-hidden rounded-[var(--radius)] border border-line")}>
+          <Landscape place="grove" controls="inline" />
+          <div className={styles.identity}>
+            <Avatar
+              name={user.name}
+              src={user.avatar}
+              size={72}
+              className="rounded-xl bg-surface-2 font-display text-2xl font-bold text-fg ring-1 ring-white/25 max-sm:h-14! max-sm:w-14!"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h1 className="font-display text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
+                  {user.name}
+                </h1>
+                {user.role === "ADMIN" ? (
+                  <Badge tone="accent">Admin</Badge>
+                ) : null}
+              </div>
+              <p className="mt-1 text-sm text-muted">
+                Hasn&apos;t joined a season yet
+              </p>
+              {isSelf ? (
+                <p className="mt-2.5 text-sm text-muted">
+                  Your profile fills in once you sign up for a season or play an
+                  inhouse.{" "}
+                  <Link href="/me" className={textLink()}>
+                    Go to My account <LinkArrow />
+                  </Link>
+                </p>
               ) : null}
             </div>
-            <p className="mt-1 text-sm text-muted">
-              Hasn&apos;t joined a season yet
-            </p>
-            {isSelf ? (
-              <p className="mt-2.5 text-sm text-muted">
-                Your profile fills in once you sign up for a season or play an
-                inhouse.{" "}
-                <Link href="/me" className={textLink()}>
-                  Go to My account <LinkArrow />
-                </Link>
-              </p>
-            ) : null}
           </div>
         </div>
       </div>

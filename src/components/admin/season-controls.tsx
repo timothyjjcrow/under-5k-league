@@ -161,7 +161,7 @@ export function SeasonControls({
             advanceState.available ? (
               <ActionForm
                 action={setSeasonPhase}
-                hidden={{ expectedActiveSeasonId: season.id }}
+                hidden={{ expectedActiveSeasonId: season.id, expectedPhase: season.status }}
               >
                 <input type="hidden" name="phase" value={advance.target} />
                 <SubmitButton
@@ -226,7 +226,7 @@ export function SeasonControls({
                     {state.available ? (
                       <ActionForm
                         action={setSeasonPhase}
-                        hidden={{ expectedActiveSeasonId: season.id }}
+                        hidden={{ expectedActiveSeasonId: season.id, expectedPhase: season.status }}
                       >
                         <input type="hidden" name="phase" value={phase} />
                         <SubmitButton
@@ -292,7 +292,7 @@ export function SeasonControls({
         <p className="text-xs text-muted">
           The season&apos;s name, match night, MMR limit, draft settings and
           series lengths are in{" "}
-          <a href={adminHref("adm-settings")} className={textLink()}>
+          <a href={adminHref("adm-settings")} className={textLink("underline underline-offset-4")}>
             Settings on the Season tab
           </a>
           .

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   groupBySeries,
+  historyGameForm,
   pickStandout,
   recordedAverage,
   seasonHistoryView,
@@ -180,6 +181,18 @@ describe("recordedAverage", () => {
 });
 
 describe("seasonHistoryView", () => {
+  it("scopes game totals and newest-first form to the history season before truncating", () => {
+    const games = Array.from({ length: 12 }, (_, i) => ({
+      game: { match: { seasonId: i < 9 ? "2" : "1" } },
+      won: i < 10,
+    }));
+    expect(historyGameForm(games, "1")).toEqual({
+      wins: 1, losses: 2, recent: ["W", "L", "L"],
+    });
+    expect(historyGameForm(games)).toEqual({
+      wins: 10, losses: 2, recent: Array(8).fill("W"),
+    });
+  });
   const s = (id: string, seasonId: string) => ({
     id,
     match: { seasonId, season: { name: `Season ${seasonId}` } },

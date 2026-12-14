@@ -142,6 +142,22 @@ type HistorySeriesLike = {
   match: { seasonId: string; season: { name: string } };
 };
 
+/** Filter in game order, before series grouping puts the oldest game first. */
+export function historyGameForm(
+  newestFirst: readonly { game: { match: { seasonId: string } }; won: boolean }[],
+  selectedSeasonId?: string,
+) {
+  const games = selectedSeasonId
+    ? newestFirst.filter(({ game }) => game.match.seasonId === selectedSeasonId)
+    : newestFirst;
+  const wins = games.filter((game) => game.won).length;
+  return {
+    wins,
+    losses: games.length - wins,
+    recent: games.slice(0, 8).map(({ won }): "W" | "L" => won ? "W" : "L"),
+  };
+}
+
 type SeasonHistoryGroup<T> = {
   seasonId: string;
   seasonName: string;

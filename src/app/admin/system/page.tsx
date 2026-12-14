@@ -34,8 +34,9 @@ export default async function AdminSystemPage() {
   const ctx = await loadAdminContext();
   if (ctx.gate !== "admin") return <AdminGateScreen gate={ctx.gate} path="/admin/system" />;
   const query = ctx.season ? `?season=${ctx.season.id}` : "";
+  const reportLink = textLink("inline-flex min-h-12 items-center justify-between rounded-lg border border-line bg-surface-2 px-3");
   return (
-    <AdminFrame tab="system" counts={ctx.tabCounts}>
+    <AdminFrame tab="system" counts={ctx.tabCounts} sections={ctx.sections}>
       {/* Evergreen: cron also owns offseason and inhouse maintenance, and an
           absent active season must never hide the only production scheduler
           health surface. The query is isolated so an unavailable health
@@ -69,26 +70,23 @@ export default async function AdminSystemPage() {
           <AdminActivity />
         </Suspense>
       </div>
-      <Card>
+      <Card id="adm-reports" className="scroll-mt-40">
         <CardHeader
           headingLevel={2}
           title="League reports"
           subtitle="Counts for one season: signups, check-ins, standins and Discord reach, and the imported games worth a second look."
         />
         <CardBody>
-          {/* inline-flex min-h-6: on 12px text TAP_SAFE alone left a 22px
-              target, under the 24px minimum. gap-y-2 keeps 8px between the
-              two links when they wrap. */}
-          <p className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
+          <p className="grid gap-2 text-sm sm:grid-cols-2">
             <Link
               href={`/admin/data-quality${query}`}
-              className={textLink("inline-flex min-h-6 items-center")}
+              className={reportLink}
             >
               Check imported-game quality <LinkArrow />
             </Link>
             <Link
               href={`/admin/health${query}`}
-              className={textLink("inline-flex min-h-6 items-center")}
+              className={reportLink}
             >
               League health <LinkArrow />
             </Link>

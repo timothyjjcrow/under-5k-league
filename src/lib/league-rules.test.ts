@@ -919,8 +919,8 @@ describe("the /rules page", () => {
     expect(text).toContain("section.rules.map(");
     expect(text).toContain("{rules.closing}");
     expect(text).toContain("export const dynamic = \"force-dynamic\"");
-    // One h1 (PageTitle) and an h2 per section.
-    expect(text.match(/<PageTitle\b/g)).toHaveLength(1);
+    // One page heading and an h2 per section.
+    expect(text.match(/<(?:LandscapeHeader|PageTitle|h1)\b/g)).toHaveLength(1);
     expect(text).toContain("headingLevel={2}");
   });
 
@@ -964,6 +964,8 @@ describe("the /rules page", () => {
       "@/lib/league-rules",
       "@/lib/share-metadata",
       "@/components/ui",
+      "@/components/list-finder",
+      "@/components/landscape/landscape-header",
     ]);
     for (const file of files) {
       const { texts, numbers, imports } = shownText(file);

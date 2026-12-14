@@ -1,3 +1,4 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import Link from "@/components/app-link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -7,6 +8,7 @@ import { getSeasonHeroGames } from "@/lib/cached-queries";
 import { heroPageView, type HeroGameRow, type HeroItemTally } from "@/lib/hero-games";
 import { HEROES, heroBySlug, heroSlug, type Hero } from "@/lib/heroes";
 import { itemOrUnknown } from "@/lib/items";
+import { finishedItemIds } from "@/lib/player-items";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { gameClock } from "@/lib/tale-of-the-tape";
 import {
@@ -18,6 +20,8 @@ import { singleSearchParam } from "@/lib/search-params";
 import { NoSeasonYet, SeasonSwitcher } from "@/components/season-scope";
 import { StatsNav } from "@/components/stats-nav";
 import { HeroSearch } from "@/components/hero-search";
+import { SectionNav } from "@/components/section-nav";
+import { BuildButton, HeroGameList } from "@/components/hero-game-list";
 import { ItemBuild } from "@/components/item-build";
 import { ItemIcon } from "@/components/item-icon";
 import { LocalTime } from "@/components/local-time";
@@ -30,7 +34,6 @@ import {
   HeroIcon,
   KDA,
   LinkArrow,
-  PageTitle,
   PlayerLink,
   StatCell,
   StatStrip,
@@ -100,6 +103,7 @@ export default async function HeroGamesPage({
     ? await prisma.user.findMany({
         where: { id: { in: userIds } },
         select: { id: true, name: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
       })
     : [];
   const nameOf = new Map(users.map((user) => [user.id, user.name]));
@@ -109,7 +113,9 @@ export default async function HeroGamesPage({
     : "/meta";
   const header = (
     <>
-      <PageTitle
+      <LandscapeHeader
+        scene="forge"
+        detail
         title={hero.name}
         subtitle={`${season.isActive ? season.name : `${season.name} · archived`} · Every league game on ${hero.name} and the items players finished with`}
         action={
@@ -175,27 +181,40 @@ export default async function HeroGamesPage({
         />
       </StatStrip>
 
+      <div className="sticky top-16 z-20 bg-bg lg:contents">
+        <SectionNav
+          label={`${hero.name} sections`}
+          items={[
+            { id: "hero-builds", label: "Builds" },
+            { id: "hero-games", label: "Games" },
+            ...(view.players.length ? [{ id: "hero-players", label: "Players" }] : []),
+          ]}
+          sticky
+        />
+      </div>
       <BuildsCard hero={hero} view={view} />
 
-      <Card>
-        <CardHeader
-          headingLevel={2}
-          title="Games"
-          subtitle={`${view.rows.length} ${view.rows.length === 1 ? "game" : "games"}, newest first`}
-        />
-        <ol className="divide-y divide-line-soft">
-          {view.rows.map((row) => (
-            <GameRow
-              key={row.gameId}
-              row={row}
-              playerName={row.userId ? nameOf.get(row.userId) : undefined}
-            />
-          ))}
-        </ol>
-      </Card>
+      <HeroGameList
+        key={`${season.id}-${hero.id}`}
+        players={users}
+        builds={[
+          ...view.items.map(t => ({ id: String(t.itemId), name: itemOrUnknown(t.itemId).name })),
+          ...view.neutrals.map(t => ({ id: `n${t.itemId}`, name: itemOrUnknown(t.itemId).name })),
+        ]}
+        games={view.rows.map((row) => ({
+          id: row.gameId,
+          won: row.won,
+          builds: row.items ? [
+            ...finishedItemIds(row).map(String),
+            ...(row.neutral === null ? [] : [`n${row.neutral}`]),
+          ] : [],
+          playerId: row.userId && nameOf.has(row.userId) ? row.userId : null,
+          content: <GameRow row={row} playerName={row.userId ? nameOf.get(row.userId) : undefined} />,
+        }))}
+      />
 
       {view.players.length > 0 ? (
-        <Card>
+        <Card id="hero-players" className="scroll-mt-32">
           <CardHeader
             headingLevel={2}
             title={`Who plays ${hero.name}`}
@@ -214,9 +233,22 @@ export default async function HeroGamesPage({
                 ) : (
                   <span className="truncate text-muted">Former player</span>
                 )}
-                <span className="shrink-0 tabular-nums text-muted">
-                  {`${player.games} ${player.games === 1 ? "game" : "games"} · ${player.wins}–${player.games - player.wins}`}
-                </span>
+                {nameOf.has(player.userId) && users.length > 1 ? (
+                  <Link
+                    prefetch={false}
+                    href={`/meta/${heroSlug(hero)}?${new URLSearchParams({
+                      ...(archivedId ? { season: archivedId } : {}), player: player.userId,
+                    })}#hero-games`}
+                    aria-label={`Show ${nameOf.get(player.userId)}'s ${hero.name} games`}
+                    className={textLink("inline-flex min-h-10 shrink-0 items-center gap-1 tabular-nums")}
+                  >
+                    {`${player.games} ${player.games === 1 ? "game" : "games"} · ${player.wins}–${player.games - player.wins}`} <LinkArrow />
+                  </Link>
+                ) : (
+                  <span className="shrink-0 tabular-nums text-muted">
+                    {`${player.games} ${player.games === 1 ? "game" : "games"} · ${player.wins}–${player.games - player.wins}`}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -246,10 +278,10 @@ function BuildsCard({
     view.itemGames === 0
       ? undefined
       : missing > 0
-        ? `Finished items from ${view.itemGames} of ${view.rows.length} games; older games fill in over the next few days`
-        : `Finished items across ${view.itemGames} ${view.itemGames === 1 ? "game" : "games"}, with the record when built`;
+        ? `Items recorded in ${view.itemGames} of ${view.rows.length} games. Choose an item to see those games.`
+        : `Finished items across ${view.itemGames} ${view.itemGames === 1 ? "game" : "games"}. Choose an item to see those games.`;
   return (
-    <Card>
+    <Card id="hero-builds" className="scroll-mt-32">
       <CardHeader headingLevel={2} title="Most-built items" subtitle={subtitle} />
       <CardBody className="space-y-4">
         {view.itemGames === 0 ? (
@@ -293,13 +325,14 @@ function ItemTallyList({
     <ul
       aria-label={label}
       // Two across even on a phone (12 rows in one column ran a screen and a
-      // half); grid-cols-2 is minmax(0, 1fr), so a long name truncates.
-      className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:gap-x-6 lg:grid-cols-3"
+      // half). A long name can wrap so the whole item stays identifiable.
+      className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4"
     >
       {tallies.map((tally) => {
         const item = itemOrUnknown(tally.itemId);
         return (
-          <li key={tally.itemId} className="flex min-w-0 items-center gap-2.5">
+          <li key={tally.itemId} className="min-w-0">
+           <BuildButton id={`${round ? "n" : ""}${tally.itemId}`} name={item.name}>
             <span aria-hidden="true" className="flex shrink-0">
               <ItemIcon
                 item={{ id: item.id, img: item.img, name: item.name }}
@@ -307,14 +340,19 @@ function ItemTallyList({
                 round={round}
               />
             </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-fg">
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium leading-snug text-fg [overflow-wrap:anywhere]">
                 {item.name}
               </span>
               <span className="block text-xs tabular-nums text-muted">
-                {`${tally.games} ${tally.games === 1 ? "game" : "games"} · ${tally.wins}–${tally.games - tally.wins}`}
+                <span className="hidden sm:inline">{`${tally.games} ${tally.games === 1 ? "game" : "games"} · `}</span>
+                {`${tally.wins}W ${tally.games - tally.wins}L`}
+              </span>
+              <span aria-hidden className="mt-1 flex h-1 overflow-hidden rounded-full bg-danger/70">
+                <span className="bg-success/90" style={{ width: `${100 * tally.wins / tally.games}%` }} />
               </span>
             </span>
+           </BuildButton>
           </li>
         );
       })}
@@ -336,7 +374,7 @@ function GameRow({
         <Badge tone={row.won ? "success" : "danger"} className="shrink-0">
           {row.won ? "Win" : "Loss"}
         </Badge>
-        <span className="min-w-0 font-medium text-fg">
+        <span className="min-w-0 font-medium text-fg [overflow-wrap:anywhere]">
           {row.userId && playerName ? (
             <PlayerLink userId={row.userId} className="min-w-6">
               {playerName}
@@ -380,7 +418,7 @@ function GameRow({
           </span>
         </div>
         <Link
-          href={`/matches/${row.matchId}`}
+          href={`/matches/${row.matchId}#game-${row.gameId}`}
           prefetch={false}
           className={textLink("shrink-0 text-sm")}
         >

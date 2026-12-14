@@ -28,7 +28,7 @@ describe("ShareButton", () => {
     expect(copy).toMatch(
       /await navigator\.clipboard\.writeText\(url\);\s*setCopied\(true\);\s*pushToast\("success"/,
     );
-    expect(copy).toMatch(/catch \{\s*[\s\S]*pushToast\("error", `Couldn't copy — the link is \$\{url\}`\);/);
+    expect(copy).toMatch(/catch \{[\s\S]*setCopied\(false\);\s*offerLinkCopy\(url\);/);
   });
 
   it("is a kit text control, sized like the back link beside it", () => {

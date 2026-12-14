@@ -2,8 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+let params = new URLSearchParams();
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => params,
 }));
 
 import { ScheduleWeeks, type MatchView, type WeekView } from "./schedule-weeks";
@@ -22,6 +23,7 @@ const baseMatch: MatchView = {
   live: false,
   homeWin: false,
   awayWin: false,
+  whenDate: "Sun, Sep 6",
   whenFull: "Sun, Sep 6, 6:00 PM",
   whenShort: "Sep 6, 6:00 PM",
   whenTs: Date.parse("2026-09-07T01:00:00Z"),
@@ -128,6 +130,14 @@ describe("ScheduleWeeks: what a card leaves unsaid", () => {
     expect(render({ done: true, homeWin: true, homeScore: 2 })).toMatch(
       />Final score</,
     );
+  });
+
+  it("shows current group positions only on pending fixtures", () => {
+    const ranked = { groupLabel: "Group A", homeRank: 3, awayRank: 1 };
+    expect(render(ranked)).toContain('title="Current Group A rank"');
+    expect(render(ranked)).toMatch(/#3.*#1/);
+    expect(render({ ...ranked, done: true })).not.toContain("Current rank");
+    expect(render({})).not.toContain("Current rank");
   });
 
   it("prints a week's shared kickoff once, in the header", () => {
@@ -254,5 +264,129 @@ describe("/schedule wires the page to the tested rules", () => {
     const race = page.slice(page.indexOf("function PlayoffPicture("), page.indexOf("function ProjectedSide("));
     expect(race.length).toBeGreaterThan(500);
     expect(race).not.toContain("<Card");
+  });
+});
+
+describe("ScheduleWeeks filters", () => {
+  const teams = [
+    { id: "home", name: "Radiant Raiders" },
+    { id: "away", name: "Dire Wolves" },
+    { id: "guest", name: "Other" },
+  ];
+  const earlier = {
+    ...baseMatch,
+    id: "earlier",
+    done: true,
+    homeScore: 2,
+    homeWin: true,
+    whenTs: Date.parse("2026-08-31T01:00:00Z"),
+    whenDate: "Sun, Aug 30",
+    whenShort: "Aug 30, 6:00 PM",
+    whenFull: "Sun, Aug 30, 6:00 PM",
+  };
+  const weeks: WeekView[] = [
+    {
+      week: 2,
+      completed: 1,
+      total: 2,
+      isCurrent: true,
+      isOverdue: false,
+      matches: [
+        { ...earlier, id: "finished", homeTeamId: "guest", homeName: "Other" },
+        { ...baseMatch, live: true },
+      ],
+      byes: [],
+    },
+    {
+      week: 1,
+      completed: 1,
+      total: 1,
+      isCurrent: false,
+      isOverdue: false,
+      matches: [earlier],
+      byes: [{ id: "guest", name: "Other" }],
+      earlier: true,
+    },
+  ];
+  const show = (search: string, data = weeks) => {
+    params = new URLSearchParams(search);
+    return renderToStaticMarkup(createElement(ScheduleWeeks, { weeks: data, teams }));
+  };
+
+  it("opens the requested regular week, including a filtered bye", () => {
+    const html = show("week=1");
+    expect(html).toContain('aria-label="Week 1" aria-expanded="true"');
+    expect(hrefs(html)).toEqual(["/matches/earlier"]);
+    const bye = show("week=1&team=guest");
+    expect(bye).toContain("No fixture · bye week");
+    expect(hrefs(bye)).toEqual([]);
+  });
+
+  it("limits the filter to this team's matches and shows the correct kickoff after a move", () => {
+    const html = show("week=2&team=home");
+    expect(hrefs(html)).toEqual(["/matches/m1"]);
+    expect(html).toContain("0 of 1 series complete");
+    expect(html).toContain(">Sep 6, 6:00 PM</time>");
+    expect(html).not.toContain(">Aug 30, 6:00 PM</time>");
+  });
+
+  it("makes chronological week shortcuts show progress and the selected side’s results", () => {
+    const all = show("week=1");
+    expect(all).toContain('aria-label="Show W1 · 1 of 1 played" aria-pressed="true"');
+    expect(all).toContain('aria-label="Show W2 · current week · live now"');
+    expect(show("team=home")).toContain("Show W1 · Win 2–0 vs Dire Wolves");
+    expect(show("team=away")).toContain("Show W1 · Loss 0–2 vs Radiant Raiders");
+    expect(show("team=guest")).toContain("Show W1 · bye");
+    expect(show("", weeks.map((w) => ({ ...w, label: "Round" })))).not.toContain("Season by week");
+  });
+
+  it("keeps the chosen side first in score lines, on match cards and for live scores", () => {
+    const html = show("team=away");
+    expect(html).toContain('aria-label="0 wins, 0 draws, 2 losses"');
+    expect(html).toContain("Listed first in every matchup");
+    expect(html).toMatch(/Week 1 results.*Dire Wolves.*Loss.*0–2.*Radiant Raiders/);
+    expect(articles(show("team=away&week=1"))).toEqual(["Dire Wolves vs Radiant Raiders · Final score"]);
+    const live = show("team=away&week=live", [
+      weekOf([{
+        live: true, homeScore: 1, homeRank: 2, awayRank: 5,
+        rsvp: { home: { confirmed: 3, expected: 5, out: 1 }, away: { confirmed: 5, expected: 5, out: 0 } },
+      }]),
+    ]);
+    expect(live).toContain('aria-label="Live — series at 0–1"');
+    expect(live).toMatch(/#5.*Dire Wolves.*5 of 5 confirmed.*#2.*Radiant Raiders.*3 of 5 confirmed/);
+    expect(articles(show("week=1"))).toEqual(["Radiant Raiders vs Dire Wolves · Final score"]);
+  });
+
+  it("labels the picker with the selected team's date after a reschedule", () => {
+    const moved = {
+      ...weeks[0], isCurrent: false,
+      nightTs: earlier.whenTs, nightInitial: earlier.whenDate,
+    };
+    expect(show("", [moved])).toContain("W2 · Sun, Aug 30");
+    expect(show("team=home", [moved])).toContain("W2 · Sun, Sep 6");
+    const unscheduled = { ...baseMatch, whenTs: null, whenDate: null };
+    expect(show("team=home", [{ ...moved, matches: [unscheduled] }])).toContain("W2 · Time TBD");
+    expect(show("team=guest")).toContain("W1 · Bye");
+  });
+
+  it("includes partial weeks in both results and unfinished views", () => {
+    expect(hrefs(show("week=results"))).toEqual(["/matches/finished", "/matches/earlier"]);
+    expect(hrefs(show("week=open"))).toEqual(["/matches/m1"]);
+    expect(hrefs(show("week=live"))).toEqual(["/matches/m1"]);
+    expect(show("week=live&team=guest")).toContain("No live matches for Other.");
+    expect(show("week=live&team=guest")).toContain("Show all weeks");
+  });
+
+  it("ignores stale weeks and never filters playoff rounds by a regular season week", () => {
+    expect(hrefs(show("week=999"))).toEqual(hrefs(show("")));
+    const rounds = weeks.map((w) => ({ ...w, label: `Round ${w.week}` }));
+    expect(hrefs(show("week=1", rounds))).toEqual(hrefs(show("", rounds)));
+  });
+
+  it("preserves an explicit collapse and exposes a kickoff without opening the cards", () => {
+    const upcoming = [{ ...weeks[0], matches: [baseMatch] }];
+    const html = show("week=2&weeks=-2", upcoming);
+    expect(html).toContain('aria-label="Week 2" aria-expanded="false"');
+    expect(html).toContain(">Sep 6, 6:00 PM</time>");
   });
 });

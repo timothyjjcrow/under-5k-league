@@ -8,6 +8,7 @@ import {
   EmptyState,
   LinkArrow,
   PageTitle,
+  TeamCrest,
   buttonClasses,
 } from "@/components/ui";
 import { getSessionUser } from "@/lib/auth";
@@ -23,7 +24,8 @@ import { getSeasonMatches, getSeasonSnapshot } from "@/lib/queries";
 import { playoffTotalRounds } from "@/lib/schedule";
 import { singleSearchParam } from "@/lib/search-params";
 import { DraftDesk } from "./draft-desk";
-import { MatchDesk, openFixtures } from "./match-desk";
+import { MatchDesk } from "./match-desk";
+import { openFixtures } from "./fixture-order";
 import { NeedsYou } from "./needs-you";
 import { ScrimDesk } from "./scrim-desk";
 import { TeamDesk } from "./team-desk";
@@ -76,7 +78,7 @@ export default async function CaptainsPage({
       nowMs,
     }),
   ]);
-  const fixtures = openFixtures(matches, team.id);
+  const fixtures = openFixtures(matches, team.id, nowMs);
   // A repeated or unknown ?match= falls back to the next fixture.
   const requested = singleSearchParam(query.match);
   const selected =
@@ -89,7 +91,7 @@ export default async function CaptainsPage({
   }
   const sections = [
     fixturesOpen
-      ? { id: CAPTAINS_ANCHOR.needsYou, label: "Needs you" }
+      ? { id: CAPTAINS_ANCHOR.needsYou, label: todos.length ? `Needs you (${todos.length})` : "Needs you" }
       : { id: "draft", label: "Draft" },
     ...(selected ? [{ id: CAPTAINS_ANCHOR.matches, label: "Matches" }] : []),
     { id: CAPTAINS_ANCHOR.scrims, label: "Scrims" },
@@ -97,14 +99,22 @@ export default async function CaptainsPage({
   ];
 
   return (
-    <div className="space-y-5">
-      <PageTitle
-        title="Captains"
-        subtitle={`${team.name} · ${season.name}. Move matches, book standins, check your roster in, set up lobbies, run your scrims and edit your team, all from here.`}
-      />
-      <SectionNav items={sections} label="Captains sections" />
+    <div className="space-y-4 [&_[id].scroll-mt-24]:scroll-mt-32">
+      <header className="flex min-w-0 items-center gap-3">
+        <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={48} />
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-3xl font-bold">Captains</h1>
+          <p className="text-sm text-muted [overflow-wrap:anywhere]">{team.name} · {season.name}</p>
+        </div>
+        <Link href={`/teams/${team.id}`} aria-label="View team page" className={buttonClasses("secondary", "sm", "min-h-11 max-sm:px-2")}>
+          <span className="max-sm:hidden">View team page</span><span className="sm:hidden">Team</span> <LinkArrow />
+        </Link>
+      </header>
+      <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_ul]:justify-between max-sm:[&_a]:px-2 max-[370px]:[&_a]:px-1 max-[370px]:[&_a]:text-xs">
+        <SectionNav items={sections} label="Captains sections" openNested="marked" firstVisible />
+      </div>
       {fixturesOpen ? (
-        <NeedsYou todos={todos} />
+        <NeedsYou todos={todos} fixtures={fixtures} />
       ) : (
         <Suspense fallback={<CardSkeleton rows={3} />}>
           <DraftDesk snapshot={snapshot} teamId={team.id} />

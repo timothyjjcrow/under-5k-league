@@ -1,0 +1,51 @@
+import { expect, test } from "@playwright/test";
+import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+
+test("share a week, swap opponents and return to the original directory", async ({ page, context }) => {
+  const assertClean = trackPageErrors(page);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 320, height: 812 });
+  await page.goto("/teams?view=list");
+  await page.getByRole("link", { name: "Compare teams", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Team comparison" });
+  const first = panel.getByLabel("First team", { exact: true });
+  const second = panel.getByLabel("Second team", { exact: true });
+  const week = panel.getByLabel("Inspect week");
+  const left = await first.inputValue();
+  const right = await second.inputValue();
+  expect(left).not.toBe(right);
+  await week.selectOption({ index: 0 });
+  await panel.getByRole("button", { name: "Swap teams" }).click();
+  await expect(first).toHaveValue(right);
+  await expect(second).toHaveValue(left);
+  await expect(page).toHaveURL(/compareWeek=1/);
+  await page.reload();
+  await expect(week).toHaveValue("0");
+  await panel.getByRole("button", { name: /Copy link to/ }).click();
+  await expect(panel.getByText("Link copied")).toBeVisible();
+  const share = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(share.searchParams.get("compare")).toBe(right);
+  expect(share.searchParams.get("against")).toBe(left);
+  expect(share.searchParams.get("compareWeek")).toBe("1");
+  expect(share.searchParams.has("view")).toBe(false);
+  await expectNoHorizontalOverflow(page, "Team comparison");
+  await panel.getByRole("link", { name: "Close comparison" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(/\/teams\?view=list$/);
+  await expect(page.getByRole("button", { name: "Compact list" })).toHaveAttribute("aria-pressed", "true");
+  assertClean();
+});
+
+test("sign-in keeps public schedule filters for guests and Steam", async ({ page }) => {
+  await page.goto("/schedule?week=2#fixtures");
+  await expect(page.getByRole("combobox", { name: "Show matches for" })).toBeEnabled();
+  await page.getByRole("banner").getByRole("link", { name: "Sign in", exact: true }).click();
+  const path = "/schedule?week=2#fixtures";
+  const guest = page.getByRole("link", { name: /View the schedule as a guest/ });
+  await expect(guest).toHaveAttribute("href", path);
+  await expect(page.locator('a[href^="/api/auth/steam"]')).toHaveAttribute("href", "/api/auth/steam?next=" + encodeURIComponent(path));
+  await guest.click();
+  await expect(page).toHaveURL(/\/schedule\?week=2#fixtures$/);
+  await expect(page.getByRole("combobox", { name: "Filter by week or status" })).toHaveValue("2");
+  await expect(page.locator("#fixtures")).toBeInViewport();
+});

@@ -574,6 +574,13 @@ export async function claimThrottle(
   return claimed > 0;
 }
 
+/** A committed action couldn't queue its post. Give back only this claim. */
+export async function releaseUnsentThrottle(key: string, nowMs: number): Promise<void> {
+  await prisma.setting.deleteMany({
+    where: { key, value: new Date(nowMs).toISOString() },
+  });
+}
+
 /**
  * Claim the right to ANSWER an earlier throttled announcement, such as "can
  * make it after all" after an OUT ping. Only an announcement whose throttle

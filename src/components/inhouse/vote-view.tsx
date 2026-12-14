@@ -13,7 +13,7 @@ import {
 } from "@/lib/inhouse-room-view";
 import type { InhouseState } from "@/lib/inhouse-service";
 import { SecondsClock } from "@/components/inhouse/clocks";
-import { scrollToRoomTop, type RoomLobby } from "@/components/inhouse/shared";
+import { returnToStage, type RoomLobby } from "@/components/inhouse/shared";
 
 type Candidate = NonNullable<RoomLobby["vote"]>["candidates"][number];
 
@@ -41,7 +41,7 @@ export function VoteView({
   const candidatesRef = useRef<HTMLDivElement>(null);
   // The 25s vote clock must stay visible while a player scrolls the nominate
   // list — same compact-bar treatment as the draft's pick clock.
-  const { ref: bannerRef, offscreen } = useBannerOffscreen(clockBar);
+  const { ref: clockRef, offscreen } = useBannerOffscreen(clockBar, ".inhouse-title");
   if (!vote) return null;
 
   const myMethod = me.myVote?.method ?? null;
@@ -81,8 +81,9 @@ export function VoteView({
       {offscreen ? (
         <button
           type="button"
-          onClick={scrollToRoomTop}
+          onClick={() => returnToStage(lobby.id)}
           aria-label="Back to the captain vote"
+          data-inhouse-clock-bar
           className="fixed inset-x-0 top-16 z-20 border-b border-line bg-bg/90 text-left backdrop-blur"
         >
           <div className="mx-auto flex h-11 w-full max-w-7xl items-center justify-between gap-3 px-4 text-sm sm:px-6 lg:px-8">
@@ -104,9 +105,10 @@ export function VoteView({
       ) : null}
 
       <section
-        ref={bannerRef}
+        id={`stage-${lobby.id}`}
+        tabIndex={-1}
         aria-label="Captain vote"
-        className="rounded-2xl border border-accent/40 bg-gradient-to-br from-accent/10 to-surface p-4 sm:p-5"
+        className="scroll-mt-36 rounded-2xl border border-accent/40 bg-gradient-to-br from-accent/10 to-surface p-4 sm:p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -116,12 +118,13 @@ export function VoteView({
             <h2 className="font-display text-xl font-semibold sm:text-2xl">
               Choose your captains
             </h2>
-            <p className="mt-1 text-xs text-muted tabular-nums">
+            <p role="status" className="mt-1 text-xs text-muted tabular-nums [overflow-wrap:anywhere]">
               {vote.votedCount}/{vote.voterCount} voted · {myLine}
             </p>
           </div>
           <SecondsClock
             prominent
+            clockRef={clockBar ? clockRef : undefined}
             endsAtMs={lobby.voteEndsAt}
             offsetMs={offset}
             urgentAt={5}
@@ -132,7 +135,7 @@ export function VoteView({
           <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
             If time ran out now
           </p>
-          <p className="mt-0.5 text-sm text-fg">
+          <p className="mt-0.5 text-sm text-fg [overflow-wrap:anywhere]">
             {voteProjectionText(projection)}
           </p>
         </div>
@@ -156,7 +159,7 @@ export function VoteView({
                   .matches
                   ? "instant"
                   : "smooth",
-                block: "nearest",
+                block: "start",
               });
             }}
             preview={hasNominations ? byVotes.slice(0, 2) : []}
@@ -187,6 +190,7 @@ export function VoteView({
 
         <div
           ref={candidatesRef}
+          role="group"
           tabIndex={-1}
           aria-label="Captain nominations"
           className="min-w-0 scroll-mt-32 rounded-2xl border border-line bg-surface/80 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
@@ -194,7 +198,7 @@ export function VoteView({
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5 text-sm">
             <span className="font-semibold">Nominate a captain</span>
             <span className="text-xs text-muted">
-              {me.canVote ? "tap a player to vote for them" : "spectating"}
+              {me.canVote ? "Select a player to vote" : "Spectating"}
             </span>
           </div>
           <div className="grid grid-cols-1 gap-1.5 p-2.5 sm:grid-cols-2">
@@ -217,7 +221,7 @@ export function VoteView({
                     act({ action: "vote", method: "VOTE", nomineeId: c.userId })
                   }
                   className={cn(
-                    "flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors",
+                    "flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors",
                     me.canVote ? "hover:border-accent/50" : "cursor-default",
                     picked
                       ? "border-accent bg-accent/15"
@@ -344,7 +348,7 @@ function MethodCard({
             </span>
           ))
         ) : previewEmpty ? (
-          <span className="text-muted/80">· {previewEmpty}</span>
+          <span className="text-muted">· {previewEmpty}</span>
         ) : null}
       </span>
     </button>

@@ -1,6 +1,7 @@
 import Link from "@/components/app-link";
 import type { ReactNode } from "react";
-import { EmptyState, PageTitle } from "@/components/ui";
+import { getActiveSeason } from "@/lib/season";
+import { EmptyState, PageTitle, buttonClasses, LinkArrow } from "@/components/ui";
 import {
   seasonHref,
   showSeasonSwitcher,
@@ -88,9 +89,27 @@ export function NoSeasonYet({
       <PageTitle title={title} />
       {children}
       <EmptyState
+        action={<SeasonBrowseLink />}
         title="No seasons yet"
         description="This page fills in once the league's first season is under way."
       />
     </div>
+  );
+}
+
+/** Point empty boards to something people can use in this phase. Preserve
+ * the selected season when browsing past results. */
+export async function SeasonBrowseLink({ seasonId }: { seasonId?: string }) {
+  const active = await getActiveSeason();
+  const id = seasonId ?? active?.id;
+  const [href, label] = !id
+    ? ["/inhouse", "Play an inhouse"]
+    : id === active?.id && (active.status === "SIGNUPS" || active.status === "DRAFT")
+      ? ["/players", "Browse players"]
+      : [`/seasons/${id}`, "View season"];
+  return (
+    <Link href={href} className={buttonClasses("secondary", "md", "min-h-11")}>
+      {label} <LinkArrow />
+    </Link>
   );
 }

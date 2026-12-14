@@ -1,3 +1,4 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "@/components/app-link";
@@ -7,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { singleSearchParam } from "@/lib/search-params";
 import { getActiveSeason } from "@/lib/season";
 import { getCaptainTeam } from "@/lib/captains-service";
+import { STANDIN_MMR_ALLOWANCE } from "@/lib/standin";
 import { shareMetadata } from "@/lib/share-metadata";
 import {
   orderStandinBoard,
@@ -43,12 +45,13 @@ import {
   CardBody,
   EmptyState,
   CardSkeleton,
-  PageTitle,
+  TeamCrest,
   textLink,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { StandinAcceptCard } from "./accept-card";
 import { coverCardId } from "./cover-card";
+import { SeatCheck } from "./seat-check";
 import { MyStandinGames } from "./my-games";
 import { TeamCover } from "./team-cover";
 
@@ -188,28 +191,44 @@ export default async function StandinsPage({
   const ordered = orderStandinBoard(others, { ownTeamId, linked }).filter(
     (n) => !acceptNeed || !isLinked(n),
   );
-  const yourTeamsGame =
-    !!linked && !!myTeam && linked.teamId === myTeam.id;
+  const myStandinGame = standinViewer && offerViewer?.commitments.some(
+    (c) => c.matchId === focus && c.kind !== "declined",
+  );
+  const yourTeamsGame = !!linked && (linked.teamId === myTeam?.id || myStandinGame);
+  const seats = ordered.reduce((total, need) => total + need.seats, 0);
   const sectionsAbove = !!myTeam || standinViewer || !!acceptNeed;
+  // A captain's cover card streams in after the board. Don't let a second
+  // open side on that board steal the scroll before the captain can act.
+  const targets: string[] = [];
+  if (focus && !acceptNeed) {
+    if (myStandinGame) targets.push(`my-standin-${focus}`);
+    else if (myTeam && (!linked || yourTeamsGame)) targets.push(coverCardId(focus));
+    else {
+      const game = ordered.find((n) => n.matchId === focus && (!linked || isLinked(n)));
+      if (game) targets.push(`need-${game.matchId}-${game.teamId}`);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageTitle
+      <LandscapeHeader
+        scene="relay"
+        compact
         title="Standins"
         subtitle={
           myTeam
-            ? "Line up your team's cover, and see every game that needs a player. Standins say they can play; each team's captain picks."
-            : "Games that need a player. Say you can play, and that team's captain picks from everyone who did."
+            ? "Choose a match to line up cover, review requests or see who can play."
+            : offerViewer?.rostered
+              ? "Share your team’s open seats. Only players without a roster can offer to cover."
+              : "Find a game this week. Offering to play puts you on the list until the captain chooses."
         }
       />
-      {focus && !acceptNeed ? (
-        // The accept card is first on the page: nothing to scroll to.
-        <ScrollToStandinGame
-          ids={[coverCardId(focus), ...needs
-            .filter((n) => n.matchId === focus)
-            .map((n) => `need-${n.matchId}-${n.teamId}`)]}
-        />
+      {sectionsAbove && ordered.length > 0 ? (
+        <a href="#standin-board" className={textLink("mb-3 inline-flex min-h-11 items-center text-sm")}>
+          See {seats} open {seats === 1 ? "seat" : "seats"} below ↓
+        </a>
       ) : null}
+      {targets.length > 0 ? <ScrollToStandinGame ids={targets} /> : null}
       <div className="space-y-6">
         {acceptNeed ? (
           <StandinAcceptCard
@@ -232,6 +251,7 @@ export default async function StandinsPage({
               season={season}
               team={myTeam}
               viewer={viewer}
+              nowMs={nowMs}
               focusMatchId={focus}
             />
           </Suspense>
@@ -241,7 +261,7 @@ export default async function StandinsPage({
             <MyStandinGames season={season} viewer={viewer} nowMs={nowMs} />
           </Suspense>
         ) : null}
-        <section aria-labelledby={sectionsAbove ? "board-title" : undefined} className="space-y-4">
+        <section id="standin-board" aria-labelledby={sectionsAbove ? "board-title" : undefined} className="scroll-mt-24 space-y-4">
         {sectionsAbove ? (
           <h2 id="board-title" className="font-display text-xl font-semibold">
             {myTeam || acceptNeed
@@ -255,6 +275,18 @@ export default async function StandinsPage({
             {needs.length > 0 ? " These games still need someone:" : ""}
           </p>
         ) : null}
+        {ordered.length > 0 && !offerViewer?.rostered && (
+          <SeatCheck
+            signupMmr={offerViewer?.mmr ?? 0}
+            seats={ordered.map(need => ({
+              anchor: `need-${need.matchId}-${need.teamId}`,
+              teamId: need.teamId,
+              name: need.teamName,
+              round: need.roundLabel,
+              baseline: need.baselineMmr,
+            }))}
+          />
+        )}
         {ordered.length === 0 ? (
           myTeam || acceptNeed ? (
             <p className="text-sm text-muted">
@@ -263,7 +295,7 @@ export default async function StandinsPage({
           ) : (
             <EmptyState
               title="No game needs a standin right now"
-              description="A game shows here as soon as a player says they can't make it, or a team is a player short. Captains are told when you say you can play."
+              description="This board covers the coming week. A match appears when a player can’t make it or a team is short."
               action={
                 viewer && offerViewer?.activeSignup ? undefined : (
                   <SignupStep viewer={viewer} next="/standins" />
@@ -287,25 +319,29 @@ export default async function StandinsPage({
             ))}
           </ul>
         )}
+        {ordered.length === 0 && !acceptNeed && !myTeam && (
+          <div className="flex flex-wrap gap-2">
+            <Link href="/schedule" className={buttonClasses("secondary", "sm", "min-h-11 flex-auto")}>Check the schedule</Link>
+            <Link href="/inhouse" className={buttonClasses("secondary", "sm", "min-h-11 flex-auto")}>Play an inhouse</Link>
+          </div>
+        )}
         </section>
         <p className="text-sm text-muted">
-          A standin plays one match for a team that is a player down. Your own
-          captain always picks; up to 100 MMR above the seat that pick is
-          final, and higher also needs the other captain&apos;s OK.{" "}
-          <Link href="/rules#rosters" className={textLink("whitespace-nowrap")}>
+          A standin covers one match. Up to {STANDIN_MMR_ALLOWANCE} MMR above the seat, the team’s captain can book directly. Higher or unknown ratings also need the other captain’s approval.{" "}
+          <Link href="/rules#rosters" className={textLink("whitespace-nowrap underline underline-offset-4")}>
             Standin rules
           </Link>
           {" · "}
           <Link
             href="/players?status=standin"
-            className={textLink("whitespace-nowrap")}
+            className={textLink("whitespace-nowrap underline underline-offset-4")}
           >
             The standin pool
           </Link>
           {viewer?.role === "ADMIN" ? (
             <>
               {" · "}
-              <Link href="/admin" className={textLink("whitespace-nowrap")}>
+              <Link href="/admin" className={textLink("whitespace-nowrap underline underline-offset-4")}>
                 Admins: book any team&apos;s cover on /admin
               </Link>
             </>
@@ -395,14 +431,20 @@ function NeedCard({
   const hidden = { matchId: need.matchId, teamId: need.teamId, scheduleRevision: String(need.scheduleRevision) };
   // A captain's own sides are in their team's section, never here.
   const offers = standinOfferCountLabel(need.offerCount);
+  const canOffer = standing.kind === "open";
   return (
     <Card
       tone={highlighted ? "feature" : "default"}
-      className="overflow-hidden"
+      className="scroll-mt-24 overflow-hidden"
       id={`need-${need.matchId}-${need.teamId}`}
     >
       <CardBody className="space-y-3">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          {canOffer ? (
+            <Badge tone={standing.outcome === "book" ? "success" : "neutral"}>
+              {standing.outcome === "book" ? "Captain can book" : "Approval needed"}
+            </Badge>
+          ) : null}
           <Badge tone="info">{need.roundLabel}</Badge>
           {ownTeam ? <Badge tone="accent">Your team</Badge> : null}
           <span className="text-muted">
@@ -417,22 +459,25 @@ function NeedCard({
             )}
           </span>
         </div>
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold [overflow-wrap:anywhere]">
-            {need.teamName} {standinNeedLabel(need.seats)}
-          </h2>
-          <p className="text-sm text-muted [overflow-wrap:anywhere]">
-            vs {need.opponentName}
-            {" · "}
-            <Link
-              href={`/matches/${need.matchId}`}
-              className={textLink("whitespace-nowrap")}
-            >
-              Match page
-            </Link>
-          </p>
+        <div className="flex items-center gap-3">
+          <TeamCrest seed={need.teamId} name={need.teamName} size={40} />
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold [overflow-wrap:anywhere]">
+              {need.teamName} <span className="text-accent">{standinNeedLabel(need.seats)}</span>
+            </h2>
+            <p className="text-sm text-muted [overflow-wrap:anywhere]">
+              vs {need.opponentName}
+              {" · "}
+              <Link
+                href={`/matches/${need.matchId}`}
+                className={textLink("whitespace-nowrap underline underline-offset-4")}
+              >
+                Match page
+              </Link>
+            </p>
+          </div>
         </div>
-        <p className="text-sm text-muted">
+        <p className="border-l-2 border-accent/50 pl-3 text-sm text-muted">
           {standinSeatLine(need.baselineMmr)}
           {offers ? (
             <>
@@ -445,19 +490,27 @@ function NeedCard({
           // Their own side: the link, where a standin would see "I can play".
           <div className="space-y-2">
             <p className="text-sm">
-              Share this game in Discord: a standin who opens the link can
-              accept it in one tap, and your captain picks.
+              Share the link or copy a Discord message with the kickoff. Your captain picks from the volunteers.
             </p>
             <CopyStandinLink
               matchId={need.matchId}
               teamId={need.teamId}
               variant="secondary"
+              game={need.scheduledAt ? {
+                teamName: need.teamName,
+                opponentName: need.opponentName,
+                kickoffMs: need.scheduledAt.getTime(),
+                seats: need.seats,
+              } : undefined}
             />
           </div>
         ) : standing.kind === "open" ? (
           <div className="space-y-2">
             <p className="text-sm">
               {standinOfferOutcomeLine(standing.outcome, need.opponentName)}
+            </p>
+            <p className="text-xs text-muted">
+              Offering can alert the captain on Discord. You can withdraw quietly.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <ActionForm action={offerToStandInAction} hidden={hidden}>
@@ -482,7 +535,7 @@ function NeedCard({
                 need.opponentName,
                 true,
               )}{" "}
-              You&apos;re pinged on Discord if it&apos;s you.
+              Check Your games for confirmation. Withdrawing sends no Discord alert.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <ActionForm action={withdrawStandinOfferAction} hidden={hidden}>

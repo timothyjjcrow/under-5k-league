@@ -1,5 +1,6 @@
 "use client";
 
+import { offerLinkCopy } from "@/components/manual-link";
 import { pushToast } from "@/components/toaster";
 import { buttonClasses, textLink } from "@/components/ui";
 import { OVERLAY_WIDGETS, overlayPath } from "@/lib/stream-overlay-page";
@@ -20,7 +21,7 @@ export function StreamOverlayLinks({ matchId }: { matchId: string }) {
     } catch {
       // The clipboard can refuse (a permission, plain HTTP): show the link
       // rather than claim a copy that didn't happen.
-      pushToast("error", `Couldn't copy. The link is ${url}`);
+      offerLinkCopy(url);
     }
   };
   return (

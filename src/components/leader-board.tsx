@@ -1,137 +1,99 @@
 "use client";
 
-// One ranked board (Fantasy's standings). The server precomputes every value
-// and rank; this client component only handles the expand control, and pins
-// the viewer's own row under the preview with its real rank. /leaders used
-// one of these per stat until 2026-11; it is one ranking any stat can sort
-// now (leaders-explorer.tsx).
-
-import { useId, useState } from "react";
-import {
-  Avatar,
-  Card,
-  CardBody,
-  CardHeader,
-  PlayerLink,
-  RankBadge,
-} from "@/components/ui";
+import { useState } from "react";
+import { Avatar, Card, CardBody, CardHeader, PlayerLink, RankBadge } from "@/components/ui";
+import { LeaderRank, SideGameList } from "@/components/side-game-list";
 import { cn } from "@/lib/utils";
 import { competitionRanks } from "@/lib/leader-ranking";
 
 export type LeaderBoardRow = {
   id: string;
   name: string;
+  hasProfile: boolean;
   avatar: string | null;
   rankTier: number | null;
+  team: string | null;
   value: number;
-  /** Value at the same precision as valueLabel, used for visible ties. */
-  rankValue?: number;
-  valueLabel: string;
-  hint: string;
+  games: number;
+  bonus: string | null;
+  pickedPercentage: number | null;
   isViewer: boolean;
-  /** The player's team this season, when known — shown below their name. */
-  team?: string | null;
-  /** False for a historical line whose User row no longer exists. */
-  hasProfile?: boolean;
+  myPick: boolean;
 };
 
-const DEFAULT_PREVIEW_COUNT = 5;
+type Order = "total" | "average" | "ownership";
+
+/** Rank the complete list by the displayed precision. Filtering happens
+ * later and should never turn a 30th-place scorer into a leader. */
+export function rankedScorers(rows: LeaderBoardRow[], order: Order) {
+  const sorted = rows.map(row => {
+    const average = row.games ? (row.value / row.games).toFixed(1) : "0.0";
+    const value = order === "total" ? row.value : order === "average" ? Number(average) : row.pickedPercentage ?? 0;
+    const hints = [
+      `${row.games} ${row.games === 1 ? "game" : "games"}`,
+      order === "total" ? `${average} pts/game` : `${row.value} pts`,
+      row.bonus ? `${row.bonus} bonus most often` : null,
+      order !== "ownership" && row.pickedPercentage != null ? `picked by ${row.pickedPercentage}%` : null,
+    ];
+    return {
+      ...row, value,
+      valueLabel: order === "ownership" ? value + "%" : order === "average" ? average + " avg" : value + " pts",
+      keywords: row.team ?? "",
+      hint: hints.filter(Boolean).join(" · "),
+    };
+  }).sort((a, b) => b.value - a.value);
+  const ranks = competitionRanks(sorted.map(row => row.value));
+  return sorted.map((row, index) => ({ ...row, rank: ranks[index] }));
+}
 
 export function LeaderBoard({
-  id,
-  title,
-  subtitle,
-  rows,
-  headingLevel = 3,
-  scaleMax,
-  valueUnit,
-  previewCount = DEFAULT_PREVIEW_COUNT,
+  id, title, rows, headingLevel = 3,
 }: {
   id?: string;
   title: string;
-  subtitle?: string;
   rows: LeaderBoardRow[];
   headingLevel?: 2 | 3;
-  /** Fixed upper bound for percentages; count metrics compare to the leader. */
-  scaleMax?: number;
-  /** Short context displayed with every value, e.g. "team kills". */
-  valueUnit?: string;
-  /** How many leaders appear before the board expands. */
-  previewCount?: number;
 }) {
-  const [showAll, setShowAll] = useState(false);
-  const listId = useId();
-  const max =
-    scaleMax ?? (rows.length ? Math.max(...rows.map((r) => r.value)) : 0);
-  const ranks = competitionRanks(rows.map((row) => row.rankValue ?? row.value));
-  const visibleIndexes = showAll
-    ? rows.map((_, index) => index)
-    : rows.slice(0, previewCount).map((_, index) => index);
-  const viewerIdx = rows.findIndex((r) => r.isViewer);
-  const pinnedViewer =
-    !showAll && viewerIdx >= previewCount ? rows[viewerIdx] : undefined;
-
+  const [order, setOrder] = useState<Order>("total");
+  const [mine, setMine] = useState(false);
+  const ranked = rankedScorers(rows, order);
+  const showMine = rows.some(row => row.myPick);
+  const max = order === "ownership" ? 100 : ranked[0]?.value ?? 0;
   return (
-    // A subgrid of two rows (header, list): boards side by side in the
-    // leaders grid share one header height, so their first rows and their
-    // "Show all" buttons line up. Outside a grid it is a plain two-row grid.
-    <Card
-      id={id}
-      className="row-span-2 grid min-w-0 scroll-mt-24 grid-rows-subgrid gap-0 overflow-hidden"
-    >
+    <Card id={id} className="min-w-0 scroll-mt-24 overflow-hidden">
       <CardHeader
         title={title}
-        subtitle={subtitle}
+        subtitle={order === "ownership" ? "Share of managers who picked each player." :
+          order === "average" ? "Average impact points per game played." : "Total impact points from scored games."}
         headingLevel={headingLevel}
-      />
-      <CardBody className="flex flex-col p-0">
-        {rows.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-muted">
-            No eligible players for this metric yet.
-          </p>
-        ) : (
-          <>
-            <ul id={listId} className="divide-y divide-line-soft">
-              {visibleIndexes.map((index) => (
-                <BoardRow
-                  key={rows[index].id}
-                  row={rows[index]}
-                  rank={ranks[index]}
-                  max={max}
-                  valueUnit={valueUnit}
-                />
-              ))}
-              {pinnedViewer ? (
-                <>
-                  <li
-                    aria-hidden
-                    className="bg-surface-2/25 px-4 py-1 text-center text-[10px] tracking-[0.3em] text-muted"
-                  >
-                    ⋯
-                  </li>
-                  <BoardRow
-                    row={pinnedViewer}
-                    rank={ranks[viewerIdx]}
-                    max={max}
-                    valueUnit={valueUnit}
-                  />
-                </>
-              ) : null}
-            </ul>
-            {rows.length > previewCount ? (
-              <button
-                type="button"
-                aria-expanded={showAll}
-                aria-controls={listId}
-                aria-label={`${showAll ? `Show top ${previewCount}` : `Show all ${rows.length}`} ${title} leaders`}
-                onClick={() => setShowAll((v) => !v)}
-                className="mt-auto min-h-10 w-full border-t border-line-soft bg-surface-2/20 px-4 py-2 text-center text-xs font-medium text-muted transition-colors hover:bg-surface-2/60 hover:text-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
-              >
-                {showAll ? `Show top ${previewCount} ↑` : `Show all ${rows.length} ↓`}
-              </button>
-            ) : null}
-          </>
+        prominent
+        action={showMine && (
+          <button type="button" aria-pressed={mine} onClick={() => setMine(!mine)}
+            className="min-h-10 rounded-lg border border-line px-3 text-sm font-medium text-info hover:bg-surface-2 aria-pressed:border-accent aria-pressed:bg-accent/10 aria-pressed:text-accent">
+            My picks only
+          </button>
         )}
+      />
+      <CardBody className="p-0">
+        <SideGameList
+          rows={mine && showMine ? ranked.filter(row => row.myPick) : ranked}
+          label="Search player scores"
+          placeholder="Player or team"
+          noun="scorers"
+          filters={
+            <select
+              aria-label="Rank players by"
+              className="min-h-11 min-w-0 rounded-lg border border-line bg-surface-2 px-2 text-base text-fg max-[420px]:flex-auto sm:text-sm"
+              value={order}
+              onChange={event => setOrder(event.target.value as Order)}
+            >
+              <option value="total">Total points</option>
+              <option value="average">Points per game</option>
+              {rows.some(row => row.pickedPercentage != null) && <option value="ownership">Most picked</option>}
+            </select>
+          }
+          renderRow={row => <BoardRow key={row.id} row={row} rank={row.rank} max={max} />}
+        />
       </CardBody>
     </Card>
   );
@@ -146,18 +108,16 @@ function BoardRow({
   row: r,
   rank,
   max,
-  valueUnit,
 }: {
-  row: LeaderBoardRow;
+  row: ReturnType<typeof rankedScorers>[number];
   rank: number;
   max: number;
-  valueUnit?: string;
 }) {
   const pct = max > 0 ? Math.max(0, (r.value / max) * 100) : 0;
   return (
     <li
       className={cn(
-        "group/leader grid min-w-0 grid-cols-[1.5rem_1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 px-4 py-2.5 text-sm transition-colors hover:bg-surface-2/45",
+        "group/leader grid min-w-0 grid-cols-[1.5rem_1.75rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-2.5 sm:px-4 text-sm transition-colors hover:bg-surface-2/45",
         rank === 1 && "bg-accent/[0.035]",
         r.isViewer && "bg-info/[0.07]",
       )}
@@ -166,18 +126,14 @@ function BoardRow({
       <Avatar name={r.name} src={r.avatar} size={28} />
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-          {r.hasProfile === false ? (
-            <span className="min-w-0 font-semibold leading-snug [overflow-wrap:anywhere]">
-              {r.name}
-            </span>
-          ) : (
+          {r.hasProfile ? (
             <PlayerLink
               userId={r.id}
               className="min-w-6 font-semibold leading-snug [overflow-wrap:anywhere]"
             >
               {r.name}
             </PlayerLink>
-          )}
+          ) : <span className="font-semibold">{r.name}</span>}
           {r.isViewer ? (
             <span className="rounded bg-info/15 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-info-soft">
               You
@@ -192,7 +148,7 @@ function BoardRow({
             dot: a part too long for one line wraps inside itself, and its
             second line then starts in the visible area, not under the clip
             (that cut the first letters off "pressure bonus most often"). */}
-        <div className="mt-0.5 overflow-hidden text-[11px] leading-snug text-muted">
+        <div className="mt-0.5 overflow-hidden text-xs leading-snug text-muted">
           <div className="-ml-3 flex flex-wrap">
             {[r.team, ...r.hint.split(" · ")].map((part, index) =>
               part ? (
@@ -216,11 +172,6 @@ function BoardRow({
         >
           {r.valueLabel}
         </span>
-        {valueUnit ? (
-          <span className="mt-0.5 block text-[10px] leading-tight text-muted">
-            {valueUnit}
-          </span>
-        ) : null}
       </span>
       <div
         className="col-start-3 col-end-5 mt-2 h-1 overflow-hidden rounded-full bg-surface-3/65"
@@ -237,32 +188,5 @@ function BoardRow({
         />
       </div>
     </li>
-  );
-}
-
-// Top-3 get a colored medal rank (gold/silver/bronze); the rest a plain number.
-function LeaderRank({ rank }: { rank: number }) {
-  if (rank > 3) {
-    return (
-      <span className="w-6 shrink-0 text-center text-xs text-muted">
-        <span className="sr-only">Rank </span>{rank}
-      </span>
-    );
-  }
-  const tone =
-    rank === 1
-      ? "bg-amber-400/20 text-amber-300 ring-amber-400/40"
-      : rank === 2
-        ? "bg-slate-300/15 text-slate-200 ring-slate-300/40"
-        : "bg-orange-500/15 text-orange-300 ring-orange-500/40";
-  return (
-    <span
-      className={cn(
-        "grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold ring-1",
-        tone,
-      )}
-    >
-      <span className="sr-only">Rank </span>{rank}
-    </span>
   );
 }

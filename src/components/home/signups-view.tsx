@@ -44,6 +44,7 @@ import { prisma } from "@/lib/prisma";
 import { effectiveSoftMmrLimit } from "@/lib/registration";
 import type { SeasonSnapshot } from "@/lib/queries";
 import { DRAFT_PASSED_LABEL, MATCH_NIGHT_POLL_LABEL } from "@/lib/season-copy";
+import { cn } from "@/lib/utils";
 import { CaptainLine } from "./hero-controls";
 import { HeroStat, type HeroParts, type HomeViewer } from "./hero";
 
@@ -167,7 +168,13 @@ export function signupsHero(
         // owes the draft-night confirmation reads it in the hero's panel
         // instead, printed beside the button that confirms it.
         <span className="text-sm text-muted">
-          <span aria-hidden>🗓️</span> Draft{" "}
+          <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+            className="mr-1 inline-block align-text-bottom text-accent">
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M3 10h18M8 3v4M16 3v4" />
+          </svg>{" "}
+          Draft{" "}
           <strong className="font-medium text-fg">
             <LocalTime
               ts={season.draftAt.getTime()}
@@ -367,7 +374,16 @@ export function SignupsView({
             description="Signed-up players are voting on it in the poll above. The time the most can make wins."
           />
         ) : (
-          <ScheduleCallout label={season.matchSchedule} />
+          <ScheduleCallout
+            label={season.matchSchedule}
+            description={
+              isStandin
+                ? "Captains can request cover for individual matches."
+                : isActivePlayer
+                  ? "Plan to play each week. If your availability changes, update your signup."
+                  : undefined
+            }
+          />
         )
       ) : null}
       {/* The viewer's own signup, as a status line. Joining is the hero's
@@ -527,7 +543,8 @@ async function WhoIsIn({
     mmr: reg.mmr,
   }));
   const shown = captainChips.length + latestChips.length;
-  const shortage = shortRolesLine(roleCoverage(pool), teamsNeeded, pool.length);
+  const coverage = roleCoverage(pool);
+  const shortage = shortRolesLine(coverage, teamsNeeded, pool.length);
   // Teams are captains, so the pool's size only matters up to the number of
   // players willing to captain. Designated captains count as offered.
   const offered = new Set([
@@ -540,24 +557,16 @@ async function WhoIsIn({
     <Card>
       <CardHeader
         headingLevel={2}
+        prominent
         title="Who's in"
-        /* Names the cap: the list stops at the latest few, so a 30-player
-           season silently hid 18 people behind a "View all →" that gave no
-           reason to click. */
-        subtitle={
-          captainChips.length > 0
-            ? `Captains first, then the latest signups${shown < playerCount ? ` · ${shown} of ${playerCount} players` : ""}`
-            : shown < playerCount
-              ? `Latest ${shown} of ${playerCount} players`
-              : "Latest players to sign up"
-        }
+        subtitle={shown < playerCount ? `Showing ${shown} of ${playerCount} players` : undefined}
         action={
-          <Link href="/players" className={textLink("text-sm")}>
+          <Link href="/players" className={textLink("text-sm font-medium")}>
             View all <LinkArrow />
           </Link>
         }
       />
-      <CardBody className="space-y-3">
+      <CardBody className="space-y-4">
         {shown === 0 ? (
           <EmptyState
             title="No signups yet"
@@ -583,21 +592,89 @@ async function WhoIsIn({
               </p>
             ) : null}
             {shortage ? <p className="text-sm text-muted">{shortage}</p> : null}
-            {/* Compact on phones: name, captain mark and MMR only, so the
-                chips wrap two to a row instead of stacking twelve tall rows
-                of medals and bare role digits. */}
-            <div className="flex flex-wrap gap-2">
-              {captainChips.map((player) => (
-                <SignupChip key={player.userId} player={player} captain />
-              ))}
-              {latestChips.map((player) => (
-                <SignupChip key={player.userId} player={player} />
-              ))}
+            {coverage.some((role) => role.count) ? (
+              <nav aria-label="Browse players by role" className="space-y-2">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <h3 className="text-sm font-semibold">Browse by role</h3>
+                  <span className="text-xs text-muted">Players can list multiple roles.</span>
+                </div>
+                <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-5 sm:gap-2">
+                  {coverage.map(({ key, label, count }) => {
+                    const content = (
+                      <>
+                        <RoleBadges roles={key} pillClassName="size-6 rounded-full text-xs" />
+                        <span className="text-xs font-medium lg:text-sm">{label}</span>
+                        <span className="font-display text-lg leading-tight tabular-nums lg:ml-auto lg:text-xl">{count}</span>
+                        <span aria-hidden className="hidden text-muted group-hover:text-info xl:inline">{count ? "→" : ""}</span>
+                      </>
+                    );
+                    const style = cn(
+                      "group col-span-2 flex flex-col items-center justify-center gap-1 rounded-lg border border-line-soft bg-surface-2/50 px-1 py-2 text-center sm:col-span-1 lg:flex-row lg:gap-2 lg:px-3 lg:py-3",
+                      Number(key) > 3 && "col-span-3",
+                    );
+                    return count ? (
+                      <Link
+                        key={key}
+                        prefetch={false}
+                        href={`/players?pos=${key}&status=player`}
+                        aria-label={`${label} · ${count} ${count === 1 ? "player" : "players"}`}
+                        className={cn(style, "transition-colors hover:border-info/50 hover:bg-info/10 focus-visible:ring-2 focus-visible:ring-accent")}
+                      >
+                        {content}
+                      </Link>
+                    ) : (
+                      <span key={key} className={cn(style, "text-muted")}>{content}</span>
+                    );
+                  })}
+                </div>
+              </nav>
+            ) : null}
+            <div className={cn(
+              "grid gap-5",
+              captainChips.length && latestChips.length && "lg:grid-cols-2",
+            )}>
+              <SignupGroup players={captainChips} captain alone={!latestChips.length} />
+              <SignupGroup players={latestChips} alone={!captainChips.length} />
             </div>
           </>
         )}
       </CardBody>
     </Card>
+  );
+}
+
+function SignupGroup({
+  players, captain = false, alone,
+}: {
+  players: SignupChipPlayer[];
+  captain?: boolean;
+  alone: boolean;
+}) {
+  if (!players.length) return null;
+  return (
+    <section className="min-w-0">
+      <h3 className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
+        {captain ? (
+          <svg aria-hidden className="size-4 text-accent" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M2 5l5.5 4L12 2l4.5 7L22 5l-2 12H4zm2 14h16v2H4z" />
+          </svg>
+        ) : (
+          <svg aria-hidden className="size-4 text-info" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none">
+            <circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" />
+          </svg>
+        )}
+        {captain ? "Captains" : "Latest signups"}
+        <span className="text-xs font-normal tabular-nums text-muted">{players.length}</span>
+      </h3>
+      <div className={cn(
+        "grid grid-cols-2 gap-x-2 border-t border-line-soft",
+        alone ? "md:grid-cols-3 xl:grid-cols-4" : "md:grid-cols-3 lg:grid-cols-2",
+      )}>
+        {players.map((player) => (
+          <SignupChip key={player.userId} player={player} captain={captain} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -611,24 +688,30 @@ function SignupChip({
   return (
     <PlayerLink
       userId={player.userId}
-      className="flex min-w-6 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-2/50 py-1 pl-1 pr-2.5 hover:border-muted/60 hover:no-underline sm:gap-2 sm:pr-3"
+      className="my-0 flex min-h-12 min-w-6 items-center gap-1.5 rounded-md px-0.5 py-1.5 transition-colors hover:bg-surface-2 hover:no-underline sm:gap-2 sm:px-2"
     >
-      <Avatar name={player.name} src={player.avatar} size={22} />
-      <span className="min-w-0 truncate text-sm">{player.name}</span>
-      {captain ? (
-        <span
-          title="Captain"
-          className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded border border-accent/40 bg-accent/15 px-1 text-[11px] font-semibold text-accent"
-        >
-          <span aria-hidden>C</span>
-          <span className="sr-only">captain</span>
+      <Avatar name={player.name} src={player.avatar} size={28} />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1">
+          <span className="min-w-0 truncate text-sm font-medium" title={player.name}>
+            {player.name}
+          </span>
+          {captain ? (
+            <span
+              title="Captain"
+              className="hidden h-5 min-w-5 shrink-0 items-center justify-center rounded border border-accent/40 bg-accent/15 px-1 text-[11px] font-semibold text-accent sm:inline-flex"
+            >
+              <span aria-hidden>C</span>
+              <span className="sr-only">captain</span>
+            </span>
+          ) : null}
         </span>
-      ) : null}
+        {player.mmr > 0 ? (
+          <span className="block text-xs tabular-nums text-muted">{player.mmr} MMR</span>
+        ) : null}
+      </span>
       <RankBadge rankTier={player.rankTier} className="hidden sm:inline-flex" />
-      <RoleBadges roles={player.roles} className="hidden sm:inline-flex" />
-      {player.mmr > 0 ? (
-        <span className="shrink-0 text-xs text-muted">{player.mmr} MMR</span>
-      ) : null}
+      <RoleBadges roles={player.roles} labelled className="hidden max-w-16 sm:inline-flex" />
     </PlayerLink>
   );
 }

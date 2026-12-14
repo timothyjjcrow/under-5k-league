@@ -22,9 +22,11 @@ export async function AdminRollCall() {
       id="adm-roll-call"
       title="Roll call"
       subtitle={
-        rollCall.open && rollCall.view
-          ? `Open on Home: ${rollCallCountLine(rollCall.view.locked.length, total)}. Players signed up for the draft tap "I'm in" for the match night.`
-          : 'Before the first match night, ask every player signed up for the draft to tap "I\'m in" on Home: they can play the match night every week and will play for whichever team drafts them.'
+        rollCall.live && rollCall.view
+          ? `Live on Home · ${rollCallCountLine(rollCall.view.locked.length, total)} · ${rollCall.view.waiting.length} waiting`
+          : rollCall.open
+            ? "Hidden on Home. Check the season phase and match night before reminding anyone."
+            : 'Ask players to confirm they can play every week for whichever team drafts them.'
       }
       defaultOpen={rollCall.open}
     >

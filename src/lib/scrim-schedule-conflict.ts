@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { SCRIM_STATUS } from "./constants";
+import { MATCH_STATUS, SCRIM_STATUS } from "./constants";
 import { formatLeagueTime } from "./zoned-time";
 
 export const SCRIM_COLLISION_WINDOW_MS = 4 * 60 * 60 * 1000;
@@ -9,6 +9,35 @@ export function scrimCollisionRange(scheduledAt: Date) {
     gte: new Date(scheduledAt.getTime() - SCRIM_COLLISION_WINDOW_MS),
     lte: new Date(scheduledAt.getTime() + SCRIM_COLLISION_WINDOW_MS),
   };
+}
+
+// Mirror assertTeamTimeAvailable for the entire audience in one query.
+// Other OPEN offers are options, never bookings. Reuse this at delivery
+// because an invitation can be queued before another match is scheduled.
+export function availableScrimCaptains(
+  db: Pick<Prisma.TransactionClient, "team">,
+  seasonId: string,
+  hostTeamId: string,
+  scheduledAt: Date,
+) {
+  const range = scrimCollisionRange(scheduledAt);
+  const official = { scheduledAt: range, status: { not: MATCH_STATUS.COMPLETED } };
+  const booked = {
+    scheduledAt: range,
+    status: { in: [SCRIM_STATUS.SCHEDULED, SCRIM_STATUS.LIVE] },
+  };
+  return db.team.findMany({
+    where: {
+      seasonId,
+      id: { not: hostTeamId },
+      withdrawn: false,
+      homeMatches: { none: official },
+      awayMatches: { none: official },
+      hostedScrims: { none: booked },
+      opponentScrims: { none: booked },
+    },
+    select: { captainId: true },
+  });
 }
 
 /** A booked (SCHEDULED or LIVE) scrim that sits too close to another time. */

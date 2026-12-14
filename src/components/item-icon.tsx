@@ -148,7 +148,7 @@ export function ItemStrip({
         <span
           role="group"
           aria-label="Backpack"
-          className="ml-1 flex items-center gap-0.5 opacity-60"
+          className="ml-1 flex items-center gap-0.5 border-l border-line pl-1 opacity-90"
         >
           {backpack.map((item, index) => (
             <ItemIcon key={index} item={item} height={Math.round(height * 0.75)} />

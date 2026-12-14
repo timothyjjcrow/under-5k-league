@@ -12,6 +12,8 @@ import {
 } from "@/app/actions/admin-season";
 import { formatLeagueTime } from "@/lib/zoned-time";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
+import { getWebhookUrl } from "@/lib/discord";
+import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
 import { LocalDatetimeField } from "@/components/local-datetime-field";
 import { cn } from "@/lib/utils";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -28,7 +30,7 @@ import type { Season } from "@/components/admin/season-admin-data";
  * reachable, folded, because reactivating an older season needs no active
  * season.
  */
-export function OpenNextSeason({
+export async function OpenNextSeason({
   season,
   previous,
   championName,
@@ -37,14 +39,23 @@ export function OpenNextSeason({
   /** The crowned active season; null in the offseason. */
   season: Season | null;
   /** The season the new one follows (carried settings); null for the first. */
-  previous: CarriedSeasonSettings & { name: string } | null;
+  previous: (CarriedSeasonSettings & { name: string }) | null;
   championName: string | null;
   /** The next season's planned signup date Home shows; null for none. */
   nextSignupsAtMs: number | null;
 }) {
   const nextName = nextSeasonName(previous?.name ?? null);
+  const discord = discordMutationsAllowed() && !!(await getWebhookUrl());
+  const countdown = {
+    expectedActiveSeasonId: season?.id ?? "",
+    expectedDate: String(nextSignupsAtMs ?? ""),
+  };
   return (
-    <Card id="adm-new-season" tone="feature" className="scroll-mt-40 lg:scroll-mt-56">
+    <Card
+      id="adm-new-season"
+      tone="feature"
+      className="scroll-mt-40 lg:scroll-mt-56"
+    >
       <CardHeader
         headingLevel={2}
         title={season ? "Season handoff" : "Open a new season"}
@@ -63,13 +74,33 @@ export function OpenNextSeason({
           hidden={{ expectedActiveSeasonId: season?.id ?? "" }}
         >
           <h3 className="text-base font-semibold text-fg">
-            {nextName ? `Open ${nextName} signups` : "Open the next season's signups"}
+            {nextName
+              ? `Open ${nextName} signups`
+              : "Open the next season's signups"}
           </h3>
-          <p className="text-sm text-muted">
-            {season
-              ? `Players see the new season on the home page with signups open. ${season.name} moves to Season history with its champion, results and rosters.`
-              : "Players see the new season on the home page with signups open."}
-          </p>
+          <dl className="grid gap-2 text-sm sm:grid-cols-2">
+            <div className="rounded-lg border border-line bg-surface-2/50 p-3">
+              <dt className="mb-1 font-semibold text-fg">
+                {previous
+                  ? `Carried over from ${previous.name}`
+                  : "Starting settings"}
+              </dt>
+              <dd className="text-muted">
+                {carriedSettingsLine(carriedSeasonSettings(previous))}. You can
+                edit these after opening.
+              </dd>
+            </div>
+            <div className="rounded-lg border border-line bg-surface-2/50 p-3">
+              <dt className="mb-1 font-semibold text-fg">
+                Fresh signups, draft and schedule
+              </dt>
+              <dd className="text-muted">
+                Players can sign up immediately.{" "}
+                {season &&
+                  `${season.name} moves to Season history with its champion, results and rosters. News pinned before the final is unpinned.`}
+              </dd>
+            </div>
+          </dl>
           <Field label="New season name" htmlFor="newSeasonName">
             <input
               id="newSeasonName"
@@ -81,13 +112,29 @@ export function OpenNextSeason({
               className={cn(inputCls, "sm:max-w-sm")}
             />
           </Field>
-          <p className="text-sm text-muted">
-            {previous ? `Carried over from ${previous.name}: ` : "Starts with: "}
-            <span className="text-fg">
-              {carriedSettingsLine(carriedSeasonSettings(previous))}
-            </span>
-            . You can change any of them once the season is open.
-          </p>
+          {discord ? (
+            <fieldset className="flex flex-wrap gap-x-4 text-sm">
+              <legend className="font-medium">Signup announcement</legend>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <input
+                  type="radio"
+                  name="signupNotice"
+                  defaultChecked
+                  value="announce"
+                />
+                One Discord post · no mentions
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <input type="radio" name="signupNotice" value="quiet" />
+                Site only
+              </label>
+            </fieldset>
+          ) : (
+            <p className="text-sm text-muted">
+              <input type="hidden" name="signupNotice" value="quiet" />
+              Site only · Discord posting is off.
+            </p>
+          )}
           <SubmitButton
             variant="accent"
             confirm={
@@ -102,17 +149,15 @@ export function OpenNextSeason({
         {season ? (
           <div className="space-y-3 border-t border-line-soft pt-4">
             <h3 className="text-base font-semibold text-fg">
-              Next season&rsquo;s date
+              Next season&rsquo;s date · Home countdown
             </h3>
             <p className="text-sm text-muted">
-              Until you open signups, the home page tells players the next
-              season is coming soon. Set the date its signups will open and
-              Home shows that date with a countdown instead. It only informs
-              players: signups still open when you press Open signups above.
+              Set a public countdown on Home without a Discord post. You still
+              need to press Open signups when the time comes.
             </p>
             <ActionForm
               action={setNextSeasonDate}
-              hidden={{ expectedActiveSeasonId: season.id }}
+              hidden={countdown}
               className="flex flex-wrap items-end gap-2"
             >
               <div className="flex min-w-0 flex-col gap-1">
@@ -126,7 +171,7 @@ export function OpenNextSeason({
                   required
                   defaultTs={nextSignupsAtMs}
                   timeZone={LEAGUE_CONFIG.timeZone}
-                  className="h-8 rounded-md border border-line bg-surface-2/50 px-2 text-xs text-fg"
+                  className="h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2/50 px-2 text-base text-fg sm:text-sm"
                 />
               </div>
               <SubmitButton variant="secondary" size="sm">
@@ -136,12 +181,17 @@ export function OpenNextSeason({
             {nextSignupsAtMs != null ? (
               <ActionForm
                 action={clearNextSeasonDate}
+                hidden={countdown}
                 className="flex flex-wrap items-center gap-2 text-xs text-muted"
               >
                 <span>
                   Home shows {formatLeagueTime(new Date(nextSignupsAtMs))}.
                 </span>
-                <SubmitButton variant="ghost" size="sm">
+                <SubmitButton
+                  variant="ghost"
+                  size="sm"
+                  confirm="Remove the signup countdown from Home? Players will see Coming soon."
+                >
                   Clear date
                 </SubmitButton>
               </ActionForm>
@@ -155,15 +205,14 @@ export function OpenNextSeason({
             </summary>
             <div className="space-y-3 pb-2">
               <p className="text-muted">
-                Use this only to reactivate an older season from Season
-                history, which needs the league to have no active season.
-                Archiving takes the league out of Complete: the home page
-                swaps the champion card and bracket for an offseason notice
-                that still names the champion as the defending champion, and
-                nobody can sign up until you open the next season here. Results, the champion,
-                rosters and records stay public under Season history. For a
-                long break, stay in Complete and pin a League news post
-                instead.
+                Use this only to reactivate an older season from Season history,
+                which needs the league to have no active season. Archiving takes
+                the league out of Complete: the home page swaps the champion
+                card and bracket for an offseason notice that still names the
+                champion as the defending champion, and nobody can sign up until
+                you open the next season here. Results, the champion, rosters
+                and records stay public under Season history. For a long break,
+                stay in Complete and pin a League news post instead.
               </p>
               <ActionForm
                 action={archiveCompletedSeasonAction}

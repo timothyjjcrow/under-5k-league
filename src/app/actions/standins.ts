@@ -18,6 +18,7 @@ import {
   cancelStandinRequest,
   declineStandinRequest,
   removeStandinGuarded,
+  type StandinServiceResult,
 } from "@/lib/standin-service";
 import { sendDiscordMessage } from "@/lib/discord";
 import { reachabilityNote, withReachabilityNote } from "@/lib/discord-roles";
@@ -28,6 +29,22 @@ function refresh() {
   revalidatePath("/", "layout");
   // The #schedule status card lists this week's standins.
   void refreshLeagueStatus();
+}
+
+// The booking or decision has committed. A queue failure is a reason for
+// direct follow-up, never a reason for the captain to submit it again.
+async function announceStandin(
+  res: Extract<StandinServiceResult, { ok: true }>,
+  fallback: string,
+): Promise<ActionResult> {
+  const queued = await sendDiscordMessage(res.announcement, res.mentions, {
+    dedupeKey: res.noticeKey,
+  }).catch(() => false);
+  refresh();
+  const note = !queued
+    ? ` Discord unavailable. ${fallback}`
+    : res.reachUserId ? await reachabilityNote(res.reachUserId) : "";
+  return { message: withReachabilityNote(res.message, note) };
 }
 
 /** A captain assigns a standin to cover a player on THEIR team for a match. */
@@ -62,18 +79,9 @@ export async function captainAssignStandin(
     overLimit: "ask",
   });
   if (!res.ok) return { error: res.error };
-  await sendDiscordMessage(res.announcement, res.mentions);
-  refresh();
-  // If the announcement structurally can't reach whoever must act on it (the
-  // standin, or the other captain for a request: unlinked, not in the server,
-  // stuck behind the rules screen), the captain finds out NOW, not on match
-  // night. "" when reachable or unknowable.
-  return {
-    message: withReachabilityNote(
-      res.message,
-      await reachabilityNote(res.reachUserId ?? str(formData, "standinUserId")),
-    ),
-  };
+  return announceStandin(res, res.pending
+    ? "Ask the other captain to review the request here."
+    : "Contact the standin directly.");
 }
 
 /**
@@ -97,14 +105,7 @@ export async function captainApproveStandinRequest(
     actingUserId: user.id,
   });
   if (!res.ok) return { error: res.error };
-  await sendDiscordMessage(res.announcement, res.mentions);
-  refresh();
-  return {
-    message: withReachabilityNote(
-      res.message,
-      res.reachUserId ? await reachabilityNote(res.reachUserId) : "",
-    ),
-  };
+  return announceStandin(res, "Tell the standin and requesting captain directly.");
 }
 
 /** The other captain declines a standin request; the asking captain is told. */
@@ -124,9 +125,7 @@ export async function captainDeclineStandinRequest(
     actingUserId: user.id,
   });
   if (!res.ok) return { error: res.error };
-  await sendDiscordMessage(res.announcement, res.mentions);
-  refresh();
-  return { message: res.message };
+  return announceStandin(res, "Tell the requesting captain directly.");
 }
 
 /** The asking captain withdraws their request, freeing the seat. */
@@ -167,7 +166,5 @@ export async function captainRemoveStandin(
     actingUserId: user.id,
   });
   if (!res.ok) return { error: res.error };
-  await sendDiscordMessage(res.announcement, res.mentions);
-  refresh();
-  return { message: res.message };
+  return announceStandin(res, "Tell the standin directly.");
 }

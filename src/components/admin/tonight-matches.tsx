@@ -1,5 +1,6 @@
 import { adminHref } from "@/lib/admin-tabs";
 import { adminMatchRowId } from "@/lib/match-anchors";
+import { matchCoverId } from "@/lib/admin-fixture-review";
 import Link from "@/components/app-link";
 import { MATCH_STATUS } from "@/lib/constants";
 import { autoCheckStatus } from "@/lib/result-sync";
@@ -58,20 +59,19 @@ export function TonightMatches({
                   ? ([
                       [home, m.homeTeamId],
                       [away, m.awayTeamId],
-                    ] as const).map(([name, teamId]) => ({
-                      name: name ?? "?",
-                      label: nightSideLabel(
-                        matchNightSide(
-                          rosters.get(teamId) ?? [],
-                          teamId,
-                          m.standins,
-                          m.availability,
-                          season.teamSize,
-                        ),
-                        m.status === MATCH_STATUS.LIVE,
-                      ),
-                    }))
+                    ] as const).map(([name, teamId]) => {
+                      const counts = matchNightSide(
+                        rosters.get(teamId) ?? [], teamId, m.standins, m.availability, season.teamSize,
+                      );
+                      return {
+                        name: name ?? "?", counts,
+                        label: nightSideLabel(counts, m.status === MATCH_STATUS.LIVE),
+                        needsCover: counts.out + counts.openSeats > 0,
+                      };
+                    })
                   : [];
+              const reviewCover = sides.some(side => side.needsCover) ||
+                data.standinRequests.some(r => r.matchId === m.id);
               return (
                 <li
                   key={m.id}
@@ -111,22 +111,35 @@ export function TonightMatches({
                       />
                     </p>
                   ) : null}
-                  {sides.map((side, index) => (
-                    <p
-                      key={index}
-                      className="text-xs text-muted [overflow-wrap:anywhere]"
-                    >
-                      {side.name}: {side.label}
-                    </p>
-                  ))}
+                  {sides.length ? (
+                    <div className="grid gap-2 py-1 sm:grid-cols-2">
+                      {sides.map(({ name, label, counts, needsCover }, index) => (
+                        <div key={index} className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">
+                          <strong className="block text-fg">{name}</strong>
+                          <div aria-hidden className="my-1 flex h-1.5 overflow-hidden rounded-full bg-line">
+                            <span style={{ width: `${counts.in / Math.max(1, counts.of) * 100}%` }} className="bg-success" />
+                            <span style={{ width: `${(counts.out + counts.openSeats) / Math.max(1, counts.of) * 100}%` }} className="bg-danger" />
+                          </div>
+                          <span className={needsCover ? "text-danger-soft" : ""}>{label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                   {check ? <AutoCheckLine check={check} /> : null}
                   {open ? (
-                    <a
-                      href={adminHref(adminMatchRowId(m.id))}
-                      className={textLink("inline-block text-xs")}
-                    >
-                      Result controls →
-                    </a>
+                    <div className="flex flex-wrap items-center gap-x-5 text-xs">
+                      <a
+                        href={adminHref(adminMatchRowId(m.id))}
+                        className={textLink("inline-flex min-h-11 items-center")}
+                      >
+                        Result controls →
+                      </a>
+                      {reviewCover ? (
+                        <a href={adminHref(matchCoverId(m.id))} className={textLink("inline-flex min-h-11 items-center")}>
+                          Review cover →
+                        </a>
+                      ) : null}
+                    </div>
                   ) : null}
                 </li>
               );

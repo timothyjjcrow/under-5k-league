@@ -3,7 +3,7 @@ import type { SessionUser } from "@/lib/auth";
 import { getRecordWatchBook } from "@/lib/cached-queries";
 import { GAME_VIEW_COLUMNS } from "@/lib/game-participants";
 import { prisma } from "@/lib/prisma";
-import { parseGamePlayers } from "@/lib/player-stats";
+import { decodeGamePlayers } from "@/lib/player-stats";
 import { getSeasonDraftStatus } from "@/lib/queries";
 import { SEASON_FORMAT_SELECT } from "@/lib/season-format";
 import { STANDIN_REQUEST_STATUS } from "@/lib/constants";
@@ -65,10 +65,12 @@ export type MatchViewer = SessionUser | null;
 
 /** The match's games in play order, each with its box score decoded. */
 export function parseMatchGames(match: MatchPageMatch) {
-  return match.games.map((g) => ({
-    ...g,
-    parsed: parseGamePlayers(g.players),
-  }));
+  return match.games.map((g) => {
+    // Keep readable individual lines for inspection and identity repairs.
+    // Aggregates need ten distinct players with valid side assignments.
+    const { players, completeRoster } = decodeGamePlayers(g.players);
+    return { ...g, parsed: players, completeRoster };
+  });
 }
 
 export type MatchPageGame = ReturnType<typeof parseMatchGames>[number];

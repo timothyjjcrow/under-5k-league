@@ -7,7 +7,7 @@
 // (TBD slots for rounds that don't exist yet) and lets the viewer select,
 // hover, or focus a team to light up its path to the final.
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/app-link";
 import { TeamCrest } from "@/components/ui";
 import { LocalTime, useLocalTimeText } from "@/components/local-time";
@@ -45,6 +45,17 @@ export function Bracket({
   const tracedTeam = hoveredTeam ?? focusedTeam ?? selectedTeam;
   const cueId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(() => {
+      setScrollable(container.scrollWidth > container.clientWidth + 1);
+    });
+    observer.observe(container);
+    if (container.firstElementChild) observer.observe(container.firstElementChild);
+    return () => observer.disconnect();
+  }, [rounds]);
   const layout = mirrorLayout(rounds);
   if (!layout) return null;
   const { left, right, final, finalName } = layout;
@@ -73,59 +84,121 @@ export function Bracket({
     },
   };
 
+  // The latest appearance also tells a phone which side of the mirrored
+  // bracket to bring into view. A team can have several earlier cards.
+  const latest = new Map<string, { team: BracketSide; matchId: string }>();
+  for (const round of rounds) {
+    for (const match of round.slots) {
+      if (!match) continue;
+      for (const team of [match.home, match.away]) {
+        if (team) latest.set(team.teamId, { team, matchId: match.id });
+      }
+    }
+  }
+  const motion = (): ScrollBehavior =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  const follow = (id: string) => {
+    setSelectedTeam(id || null);
+    const matchId = latest.get(id)?.matchId;
+    const view = scrollRef.current;
+    if (!view || !matchId) return;
+    const card = Array.from(view.querySelectorAll<HTMLElement>("[data-bracket-match]"))
+      .find((card) => card.dataset.bracketMatch === matchId);
+    card?.scrollIntoView({ inline: "center", block: "nearest", behavior: motion() });
+  };
+
   return (
-    <div
-      ref={scrollRef}
-      role="region"
-      aria-label="Playoff bracket"
-      aria-describedby={cueId}
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        const reduceMotion = window.matchMedia(
-          "(prefers-reduced-motion: reduce)",
-        ).matches;
-        scrollRef.current?.scrollBy({
-          left: event.key === "ArrowLeft" ? -240 : 240,
-          behavior: reduceMotion ? "auto" : "smooth",
-        });
-      }}
-      className="overflow-x-auto rounded-lg pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-    >
-      {/* Centred when the card is wider than the bracket (auto margins
-          fall to zero when it is narrower, so it still scrolls from its
-          first round). */}
-      <div className="mx-auto flex w-max min-w-max items-stretch">
-        {left.map((round, c) => (
-          <WingColumn
-            key={`L${c}`}
-            round={round}
-            wing="left"
-            inner={c === left.length - 1}
-            receives={c > 0}
-            trace={trace}
-          />
-        ))}
-        <FinalColumn
-          final={final}
-          finalName={finalName}
-          hasWings={left.length > 0}
-          trace={trace}
-        />
-        {[...right].reverse().map((round, idx) => {
-          const c = right.length - 1 - idx;
-          return (
+    <div className="min-w-0">
+      {left.length ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <select
+            aria-label="Follow a team through the playoff bracket"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-2 text-base text-fg sm:max-w-64 sm:text-sm"
+            value={selectedTeam ?? ""}
+            onChange={(event) => follow(event.target.value)}
+          >
+            <option value="">Follow a team</option>
+            {[...latest.values()].sort((a, b) => (a.team.seed ?? Infinity) - (b.team.seed ?? Infinity)).map(({ team }) => (
+              <option key={team.teamId} value={team.teamId}>
+                {team.seed != null ? `${team.seedLabel ?? team.seed} · ` : ""}{team.name}
+              </option>
+            ))}
+          </select>
+          {scrollable ? (
+            <div role="group" aria-label="Jump within bracket" className="flex grow gap-1 sm:grow-0">
+              {["← Left", "Final", "Right →"].map((label, index) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    const view = scrollRef.current;
+                    if (view) view.scrollTo({
+                      left: (view.scrollWidth - view.clientWidth) * index / 2,
+                      behavior: motion(),
+                    });
+                  }}
+                  className="min-h-11 flex-1 whitespace-nowrap rounded-lg border border-line px-2 text-sm font-medium hover:bg-surface-2 sm:px-4"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <div
+        ref={scrollRef}
+        role="region"
+        aria-label="Playoff bracket"
+        aria-describedby={cueId}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const reduceMotion = window.matchMedia(
+            "(prefers-reduced-motion: reduce)",
+          ).matches;
+          scrollRef.current?.scrollBy({
+            left: event.key === "ArrowLeft" ? -240 : 240,
+            behavior: reduceMotion ? "auto" : "smooth",
+          });
+        }}
+        className="overflow-x-auto rounded-lg pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        {/* Centred when the card is wider than the bracket (auto margins
+            fall to zero when it is narrower, so it still scrolls from its
+            first round). */}
+        <div className="mx-auto flex w-max min-w-max items-stretch">
+          {left.map((round, c) => (
             <WingColumn
-              key={`R${c}`}
+              key={`L${c}`}
               round={round}
-              wing="right"
-              inner={c === right.length - 1}
+              wing="left"
+              inner={c === left.length - 1}
               receives={c > 0}
               trace={trace}
             />
-          );
-        })}
+          ))}
+          <FinalColumn
+            final={final}
+            finalName={finalName}
+            hasWings={left.length > 0}
+            trace={trace}
+          />
+          {[...right].reverse().map((round, idx) => {
+            const c = right.length - 1 - idx;
+            return (
+              <WingColumn
+                key={`R${c}`}
+                round={round}
+                wing="right"
+                inner={c === right.length - 1}
+                receives={c > 0}
+                trace={trace}
+              />
+            );
+          })}
+        </div>
       </div>
       <p id={cueId} className="mt-1 px-4 text-center text-xs text-muted">
         Swipe or scroll sideways to explore every round. Keyboard: focus the
@@ -159,7 +232,7 @@ function WingColumn({
   const outEdge = wing === "left" ? "right-0" : "left-0";
   const outBorder = wing === "left" ? "border-r" : "border-l";
   return (
-    <div className={cn("flex w-48 flex-col sm:w-52", "-ml-px first:ml-0")}>
+    <div className={cn("flex w-56 flex-col sm:w-60", "-ml-px first:ml-0")}>
       <h3
         className={cn(
           "mb-2 h-5 px-4 text-sm font-medium uppercase tracking-wide text-muted",
@@ -232,8 +305,8 @@ function FinalColumn({
 }) {
   const crowned = trace.championTeamId != null;
   return (
-    <div className={cn("flex w-48 flex-col sm:w-52", hasWings && "-ml-px")}>
-      <h3 className="mb-2 h-5 px-4 text-center text-sm font-medium uppercase tracking-wide text-muted">
+    <div className={cn("flex w-56 flex-col sm:w-60", hasWings && "-ml-px")}>
+      <h3 className="mb-2 h-5 px-4 text-center text-sm font-semibold uppercase tracking-wide text-accent">
         {finalName}
       </h3>
       <div className="flex flex-1 flex-col">
@@ -325,6 +398,7 @@ function MatchCard({
   const matchLinkLabel = `${isFinal ? "Grand final" : "Playoff match"}: ${homeName} versus ${awayName}, ${matchState}, best of ${m.bestOf}. View match details`;
   return (
     <div
+      data-bracket-match={m.id}
       className={cn(
         "min-w-0 flex-1 rounded-lg border bg-surface-2/40 px-2 py-1.5 transition-colors",
         traced ? "border-info/60 bg-info/10" : "border-line",
@@ -357,7 +431,7 @@ function MatchCard({
         href={`/matches/${m.id}`}
         prefetch={false}
         aria-label={matchLinkLabel}
-        className="flex items-center justify-between gap-2 rounded px-1 pt-1 text-xs text-muted hover:text-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
+        className="flex items-center justify-between gap-2 rounded min-h-9 px-1 pt-1 text-xs font-medium text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
       >
         <span className="truncate">
           {live ? (
@@ -435,14 +509,14 @@ function TeamRow({
         completed && !won && "text-muted",
       )}
     >
-      <span className="w-4 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted">
+      <span className="w-5 shrink-0 text-right font-mono text-xs tabular-nums text-muted">
         {side.seedLabel ?? side.seed ?? ""}
       </span>
       <TeamCrest
         name={side.name}
         seed={side.teamId}
         logoUrl={side.logoUrl}
-        size={18}
+        size={22}
         className="shrink-0 rounded"
       />
       {/* Two lines, then an ellipsis: "Radiant Raiders" reads whole in a
@@ -463,7 +537,7 @@ function TeamRow({
       {showScore ? (
         <span
           className={cn(
-            "shrink-0 font-mono text-xs tabular-nums",
+            "shrink-0 font-mono text-sm tabular-nums",
             won && "font-semibold text-fg",
           )}
         >

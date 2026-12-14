@@ -45,9 +45,12 @@ export function ReadyView({
               Teams are set!
             </h2>
             <p className="mt-1 max-w-xl text-sm text-muted">
-              Get into the Dota lobby and your team’s voice channel, then play.
+              {me.inLobby
+                ? "Get into the Dota lobby and your team’s voice channel, then play."
+                : "The teams are getting ready in Dota."}{" "}
               The result records itself from OpenDota.
             </p>
+            {setup && <a href={`#rosters-${lobby.id}`} className="mt-1 inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline xl:hidden">See both rosters ↓</a>}
           </div>
           {/* A game hosted by hand stays READY for its whole length, so once
               it is plausibly being played the way out of it lives here too. */}
@@ -107,7 +110,9 @@ export function ReadyView({
             }
           />
         ) : null}
-        <MatchupGrid lobby={lobby} rail={setup} myTeam={me.myTeam} />
+        <div id={`rosters-${lobby.id}`} data-page-jump="Match rosters" className="min-w-0 scroll-mt-36">
+          <MatchupGrid lobby={lobby} rail={setup} myTeam={me.myTeam} />
+        </div>
       </div>
     </div>
   );

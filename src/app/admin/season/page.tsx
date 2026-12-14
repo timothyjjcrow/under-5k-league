@@ -56,7 +56,7 @@ export default async function AdminSeasonPage() {
       ? parseNextSeasonPlan(await getSetting(SETTING_KEYS.NEXT_SEASON_PLAN), season.id)
       : null;
   return (
-    <AdminFrame tab="season" counts={ctx.tabCounts}>
+    <AdminFrame tab="season" counts={ctx.tabCounts} sections={ctx.sections}>
       {season && data ? <SeasonSettings season={season} data={data} /> : null}
       {season ? <LeagueControls season={season} /> : null}
       {season && data && ctx.formatCard ? (

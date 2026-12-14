@@ -27,6 +27,14 @@ const base: AdminPhaseInput = {
 const at = (o: Partial<AdminPhaseInput>) => adminNextStep({ ...base, ...o });
 
 describe("adminNextStep — signups", () => {
+  it("routes the operator to roll call until the auction can start", () => {
+    const ready = { playerCount: 10, teamCount: 2 };
+    expect(at({ ...ready, draftCheck: { blocker: "Waiting on Rowan", waitingCaptains: ["Rowan"] } }))
+      .toMatchObject({ detail: "Waiting on Rowan", jump: { href: "#adm-roll-call" } });
+    expect(at({ ...ready, draftCheck: { blocker: null, waitingCaptains: [] } }))
+      .toMatchObject({ title: "Ready to start the draft", jump: { href: "#adm-draft" } });
+  });
+
   it("counts down to the draft threshold rather than demanding an action", () => {
     const s = at({ playerCount: 4, minPlayers: 10 });
     expect(s.tone).toBe("waiting");
@@ -457,7 +465,7 @@ describe("adminNextStep — playoffs and completion", () => {
     expect(s.tone).toBe("done");
     expect(s.title).toMatch(/open the next season/i);
     // Name the control EXACTLY as the page labels it, where it now is.
-    expect(s.detail).toContain("“Season handoff” at the top of this page");
+    expect(s.detail).toContain("Season history");
     expect(s.detail).not.toMatch(/offseason/i);
     // Handing off sounds destructive; say plainly that nothing is lost.
     expect(s.detail).toMatch(/stay under Season history/i);
@@ -613,8 +621,8 @@ describe("adminNextStep — links to the control", () => {
   it("links nothing while there is nothing to do", () => {
     expect(at({ playerCount: 2, minPlayers: 10 }).jump).toBeUndefined();
     expect(
-      at({ seasonStatus: SEASON_STATUS.COMPLETE, hasChampion: true }).jump,
-    ).toBeUndefined();
+      at({ seasonStatus: SEASON_STATUS.COMPLETE, hasChampion: true }).jump?.href,
+    ).toBe("#adm-new-season");
   });
 });
 

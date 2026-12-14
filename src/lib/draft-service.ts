@@ -715,6 +715,7 @@ export type VoidLotSummary = {
 export async function voidCurrentLot(
   seasonId: string,
   viewer: SessionUser,
+  expected?: { version: string; lotId: string; playerId: string },
 ): Promise<VoidLotSummary | { ok: false; error: string }> {
   if (viewer.role !== "ADMIN") return { ok: false, error: "Admins only" };
   const result = await prisma.$transaction(
@@ -734,6 +735,17 @@ export async function voidCurrentLot(
       }
       if (!draft.nominatedUserId) {
         return { ok: false as const, error: "There is no live lot to void" };
+      }
+      if (
+        expected &&
+        (expected.version !== String(draft.updatedAt.getTime()) ||
+          expected.lotId !== (draft.currentLotId ?? "") ||
+          expected.playerId !== draft.nominatedUserId)
+      ) {
+        return {
+          ok: false as const,
+          error: "The paused lot changed. Reload and review the current player before voiding.",
+        };
       }
       const [player, nominator] = await Promise.all([
         tx.user.findUnique({

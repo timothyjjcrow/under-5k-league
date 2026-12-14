@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SeasonGrid } from "./season-grid";
-import type { CrossMatch } from "@/lib/cross-table";
+import { teamMeetings } from "./season-grid-focus";
+import { crossTable, type CrossMatch } from "@/lib/cross-table";
 
 const teamName = new Map([
   ["a", "Radiant Raiders"],
@@ -39,7 +40,24 @@ describe("SeasonGrid", () => {
   it("names the table and scrolls it inside a clipped box", () => {
     const html = render([match({})]);
     expect(html).toContain("<caption class=\"sr-only\">Head-to-head results.");
-    expect(html).toMatch(/^<div class="min-w-0 overflow-hidden[^"]*"><div class="overflow-x-auto">/);
+    expect(html).toMatch(/<thead><tr><th scope="col"[^>]*>Team<\/th>/);
+    expect(html).toMatch(/^<div class="min-w-0 overflow-hidden[^"]*">.*<div class="overflow-x-auto"><table/);
+    expect(html).toContain('aria-label="League matchups by team"');
+    expect(html).toContain('<option value="b">#2 · Dire Wolves</option>');
+  });
+
+  it("keeps every return meeting in week order with the chosen side first", () => {
+    const teams = Array.from(teamName, ([id, name]) => ({ id, name }));
+    const table = crossTable([...teamName.keys()], [
+      match({ id: "second", week: 2 }),
+      match({ id: "first", week: 1, homeTeamId: "b", awayTeamId: "a", winnerTeamId: "b" }),
+    ]);
+    const row = teamMeetings(teams, table.cells.get("b")!);
+    expect(row.map(({ opponent, cell }) => [opponent.name, cell.week, cell.result, cell.score])).toEqual([
+      ["Radiant Raiders", 1, "W", "2–0"],
+      ["Radiant Raiders", 2, "L", "0–2"],
+    ]);
+    expect(teamMeetings(teams, table.cells.get("c")!)).toEqual([]);
   });
 
   it("shows a live series' running score from each row's side", () => {
@@ -47,10 +65,10 @@ describe("SeasonGrid", () => {
       match({ id: "live", status: "LIVE", homeScore: 1, awayScore: 0, winnerTeamId: null }),
     ]);
     expect(html).toContain(
-      'aria-label="Radiant Raiders 1–0 in week 1, series in progress"',
+      'aria-label="Radiant Raiders 1–0 in week 1, series in progress, against Dire Wolves"',
     );
     expect(html).toContain(
-      'aria-label="Dire Wolves 0–1 in week 1, series in progress"',
+      'aria-label="Dire Wolves 0–1 in week 1, series in progress, against Radiant Raiders"',
     );
     expect(html).toMatch(/>Live<\/span><span>1–0<\/span>/);
   });
@@ -69,8 +87,8 @@ describe("SeasonGrid", () => {
       ],
       Date.parse("2026-11-21T08:00:00Z"),
     );
-    expect(html).toContain('aria-label="Radiant Raiders 1–0 in week 1, series unfinished"');
-    expect(html).toContain('aria-label="Dire Wolves 0–1 in week 1, series unfinished"');
+    expect(html).toContain('aria-label="Radiant Raiders 1–0 in week 1, series unfinished, against Dire Wolves"');
+    expect(html).toContain('aria-label="Dire Wolves 0–1 in week 1, series unfinished, against Radiant Raiders"');
     expect(html).not.toContain(">Live<");
     expect(html).not.toContain("series in progress");
     expect(html).toContain("border-dashed");
@@ -82,7 +100,7 @@ describe("SeasonGrid", () => {
       match({ id: "ff", forfeit: true, homeScore: 0, awayScore: 2, winnerTeamId: "b" }),
     ]);
     expect(html).toContain("L · F");
-    expect(html).toContain('aria-label="Dire Wolves won 2–0 by forfeit in week 1"');
+    expect(html).toContain('aria-label="Dire Wolves won 2–0 by forfeit in week 1, against Radiant Raiders"');
   });
 
   it("keeps row names for screen readers but shows only rank and crest on phones", () => {
@@ -104,7 +122,7 @@ describe("SeasonGrid", () => {
     const html = render([
       match({ id: "next", week: 5, status: "SCHEDULED", homeScore: 0, awayScore: 0, winnerTeamId: null }),
     ]);
-    expect(html).toContain('aria-label="Week 5, not played yet"');
+    expect(html).toContain('aria-label="Radiant Raiders, week 5, not played yet, against Dire Wolves"');
     expect(html).toContain("<span>wk 5</span>");
     expect(html).not.toMatch(/>W5</);
   });

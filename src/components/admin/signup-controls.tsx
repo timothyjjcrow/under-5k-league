@@ -17,6 +17,7 @@ import {
 } from "@/lib/registration";
 import { AdminSignupReview } from "@/components/admin-signup-review";
 import { draftSetupOpen } from "@/lib/draft-setup";
+import { standinMmrLabel } from "@/lib/standin";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { AdminPlayerRankEditor } from "@/components/admin-player-rank-editor";
 import {
@@ -38,13 +39,16 @@ import {
 
 /**
  * Stands in for a signup row's "remove" when withdrawSignup would only refuse
- * it (see signupRemovalBlockers): says why, and the title says what to do.
+ * it (see signupRemovalBlockers). The fix must be readable on touch screens.
  */
 function RemovalBlockedNote({ blocker }: { blocker: SignupRemovalBlocker }) {
   return (
-    <span className="text-xs text-muted" title={blocker.fix}>
-      {blocker.note}
-    </span>
+    <details className="min-w-0 max-w-full text-xs leading-relaxed [overflow-wrap:anywhere]">
+      <summary className="min-h-10 cursor-pointer content-center text-info">
+        {blocker.note}
+      </summary>
+      <p className="max-w-xs pb-2 text-left text-muted">{blocker.fix}</p>
+    </details>
   );
 }
 
@@ -64,6 +68,23 @@ export function SignupControls({
   const setupOpen = draftSetupOpen(season.status, data.draft?.status);
   const captainUserIds = new Set(data.teams.map((t) => t.captainId));
   const nonCaptains = data.players.filter((p) => !captainUserIds.has(p.userId));
+  const rosters = new Map(data.teams.flatMap(t =>
+    t.members.map(m => [m.userId, t.name] as const),
+  ));
+  const reviewFacts = (p: AdminData["players"][number]) => {
+    const flags = regSignupFlags(p, season.maxMmr);
+    return {
+      name: p.user.name,
+      needsReview: signupNeedsReview(flags, !!p.user.discordId),
+      flagged: flags.some(f => f.tone === "accent"),
+      volunteered: setupOpen && p.wantsCaptain && p.type === REGISTRATION_TYPE.PLAYER,
+      linked: !!p.user.discordId,
+      mmr: p.mmr,
+      team: rosters.get(p.userId),
+      freeAgent: data.draft?.status === DRAFT_STATUS.COMPLETE &&
+        !rosters.has(p.userId) && p.type === REGISTRATION_TYPE.PLAYER,
+    };
+  };
   // Real STANDIN registrations, for the moderation list below (data.standins
   // also carries undrafted PLAYERs for the cover dropdowns — those rows are
   // already in the eligible list above).
@@ -111,8 +132,8 @@ export function SignupControls({
           title="Signups"
           subtitle={
             setupOpen
-              ? "Review signups and make captains: each captain becomes a team in Teams above."
-              : "Every active player and standin signup, and the removed ones, which can be reinstated."
+              ? "Each new captain gets a team. A linked captain can be mentioned in the Discord announcement."
+              : "Review players, standins and removed signups. Captains are listed under Teams."
           }
         />
         <CardBody>
@@ -141,11 +162,7 @@ export function SignupControls({
                 rowClassName="rounded-lg border border-line px-3 py-1.5 text-sm"
                 rows={nonCaptains.map((p) => ({
                   key: p.id,
-                  name: p.user.name,
-                  needsReview: signupNeedsReview(
-                    regSignupFlags(p, season.maxMmr),
-                    !!p.user.discordId,
-                  ),
+                  ...reviewFacts(p),
                   node: (
                     <>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -170,10 +187,10 @@ export function SignupControls({
                             className="shrink-0"
                           />
                           <span className="shrink-0 text-xs text-muted">
-                            {p.mmr}
+                            {standinMmrLabel(p.mmr)}
                           </span>
                         </span>
-                        <span className="ml-auto flex shrink-0 items-center gap-3">
+                        <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3 [overflow-wrap:anywhere]">
                           {setupOpen ? (
                             <ActionForm
                               action={addCaptain}
@@ -191,8 +208,8 @@ export function SignupControls({
                               <SubmitButton
                                 variant="ghost"
                                 size="sm"
-                                className="text-xs text-accent hover:underline"
-                                confirm={`Make ${p.user.name} a captain? They get their own team. Change captain can hand that team to someone else later; removing the team also clears the schedule once one exists.`}
+                                className="min-h-11 bg-accent/10 text-accent hover:underline sm:min-h-9"
+                                confirm={`Make ${p.user.name} captain of a new team? ${p.wantsCaptain ? "They volunteered to captain." : "They did not volunteer. Confirm they agreed."}\n\n${p.user.discordId ? "Discord can mention them if announcements are on." : "No Discord link. Contact them directly."}\n\nTo keep the schedule later, use Change captain. Deleting a team clears any existing schedule.`}
                               >
                                 make captain
                               </SubmitButton>
@@ -223,7 +240,7 @@ export function SignupControls({
                                 <SubmitButton
                                   variant="ghost"
                                   size="sm"
-                                  className="text-danger-soft hover:underline"
+                                  className="min-h-11 text-danger-soft hover:underline sm:min-h-9"
                                   confirm={
                                     season.status === "SIGNUPS"
                                       ? `Remove ${p.user.name}'s signup? They leave the player pool and can't re-add themselves — you can reinstate them below.`
@@ -247,8 +264,12 @@ export function SignupControls({
                         maxMmr={season.maxMmr}
                         leading={
                           <>
-                            {p.wantsCaptain ? (
-                              <Badge tone="accent">wants C</Badge>
+                            {rosters.has(p.userId) && season.status === SEASON_STATUS.COMPLETE ? (
+                              <span className="text-xs font-medium text-info [overflow-wrap:anywhere]">{rosters.get(p.userId)}</span>
+                            ) : !rosters.has(p.userId) && data.draft?.status === DRAFT_STATUS.COMPLETE ? (
+                              <Badge>Free agent</Badge>
+                            ) : setupOpen && p.wantsCaptain ? (
+                              <Badge tone="accent">Wants captain</Badge>
                             ) : null}
                             {p.user.fhUnavailable === true ? (
                               <Badge
@@ -291,19 +312,20 @@ export function SignupControls({
             {(() => {
               if (standinRegs.length === 0) return null;
               return (
-                <div className="mt-4 border-t border-line/60 pt-3">
+                <div id="people-standins" className="mt-4 scroll-mt-40 border-t border-line/60 pt-3 lg:scroll-mt-56">
                   <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
                     Registered standins ({standinRegs.length})
                   </h4>
-                  <ul
-                    aria-label="Registered standins"
-                    className="space-y-1.5 md:max-h-80 md:overflow-y-auto md:pr-1"
-                  >
-                    {standinRegs.map((s) => (
-                      <li
-                        key={s.id}
-                        className="rounded-lg border border-line px-3 py-1.5 text-sm"
-                      >
+                  <AdminSignupReview
+                    standins
+                    label="Registered standins"
+                    listClassName="space-y-1.5 md:max-h-[32rem] md:overflow-y-auto md:pr-1"
+                    rowClassName="rounded-lg border border-line px-3 py-1.5 text-sm"
+                    rows={standinRegs.map(s => ({
+                      key: s.id,
+                      ...reviewFacts(s),
+                      node: (
+                      <>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
                             <Avatar
@@ -323,12 +345,12 @@ export function SignupControls({
                               className="shrink-0"
                             />
                             <span className="shrink-0 text-xs text-muted">
-                              {s.mmr}
+                              {standinMmrLabel(s.mmr)}
                             </span>
                           </span>
                           {season.status !== SEASON_STATUS.COMPLETE ? (
                             removalBlockers.has(s.userId) ? (
-                              <span className="ml-auto shrink-0">
+                              <span className="ml-auto max-w-full">
                                 <RemovalBlockedNote blocker={removalBlockers.get(s.userId)!} />
                               </span>
                             ) : (
@@ -340,7 +362,7 @@ export function SignupControls({
                                 <SubmitButton
                                   variant="ghost"
                                   size="sm"
-                                  className="text-danger-soft hover:underline"
+                                  className="min-h-11 text-danger-soft hover:underline sm:min-h-9"
                                   confirm={`Remove ${s.user.name}'s standin signup? They leave the standin lists and can't re-add themselves — you can reinstate them below.`}
                                 >
                                   remove
@@ -366,16 +388,17 @@ export function SignupControls({
                           />
                         ) : null}
                         </div>
-                      </li>
-                    ))}
-                  </ul>
+                      </>
+                      ),
+                    }))}
+                  />
                 </div>
               );
             })()}
             {/* Removal is sticky (the player can't re-add themselves from /me),
                 so it has to be undoable from here. */}
             {data.removed.length > 0 ? (
-              <div className="mt-4 border-t border-line/60 pt-3">
+              <div id="people-removed" className="mt-4 scroll-mt-40 border-t border-line/60 pt-3 lg:scroll-mt-56">
                 <h4 className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
                   Removed signups ({data.removed.length})
                 </h4>
@@ -383,10 +406,16 @@ export function SignupControls({
                   {data.removed.map((r) => (
                     <div
                       key={r.id}
+                      data-person-name={r.user.name}
+                      data-person-kind="Removed"
+                      tabIndex={-1}
                       className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-1.5 text-sm"
                     >
-                      <span className="min-w-0 truncate text-muted">
-                        {r.user.name}
+                      <span className="min-w-0 text-muted [overflow-wrap:anywhere]">
+                        <PlayerLink userId={r.userId}>{r.user.name}</PlayerLink>
+                        <span className="block text-xs">
+                          {r.type === REGISTRATION_TYPE.PLAYER ? "Player" : "Standin"} · {standinMmrLabel(r.mmr)}
+                        </span>
                       </span>
                       {season.status === SEASON_STATUS.COMPLETE ? null : r.type ===
                           REGISTRATION_TYPE.PLAYER &&
@@ -403,7 +432,7 @@ export function SignupControls({
                           action={reinstateSignup}
                           hidden={{ registrationId: r.id }}
                         >
-                          <SubmitButton variant="ghost" size="sm">
+                          <SubmitButton variant="ghost" size="sm" className="min-h-11 text-info">
                             reinstate
                           </SubmitButton>
                         </ActionForm>

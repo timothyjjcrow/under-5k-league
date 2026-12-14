@@ -1,4 +1,6 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import Link from "@/components/app-link";
+import { SectionNav } from "@/components/section-nav";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
@@ -9,7 +11,7 @@ import {
   SEASON_STATUS,
 } from "@/lib/constants";
 import { formatLeagueMatchTime } from "@/lib/match-time";
-import { heroById } from "@/lib/heroes";
+import { heroById, heroPagePath } from "@/lib/heroes";
 import { parseGamePlayers } from "@/lib/player-stats";
 import {
   isScrimNotPlayed,
@@ -43,13 +45,14 @@ import {
   EmptyState,
   HeroIcon,
   KDA,
-  PageTitle,
   PlayerLink,
   TAP_SAFE,
   TeamCrest,
   textLink,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { ShareButton } from "@/components/share-button";
+import { scrimReturnHref, type ScrimHistoryQuery } from "../history-links";
 
 export async function generateMetadata({
   params,
@@ -236,10 +239,12 @@ async function openScrimJoinCheck(
 
 export default async function ScrimDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<ScrimHistoryQuery>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const [scrim, viewer] = await Promise.all([
     prisma.scrim.findUnique({
       where: { id },
@@ -362,11 +367,16 @@ export default async function ScrimDetailPage({
           scrimLobbyPassword(scrim.id),
         )
       : ("members-only" as const);
+  const showResults = scrim.opponentTeam && scrim.status !== SCRIM_STATUS.CANCELLED &&
+    (!notPlayed || showResultTools || gamesRecorded > 0);
+  const title = scrim.opponentTeam
+    ? `${scrim.hostTeam.name} vs ${scrim.opponentTeam.name}`
+    : `${scrim.hostTeam.name} scrim time`;
   const resultsSubtitle =
     scrim.status === SCRIM_STATUS.COMPLETED
       ? "Practice only: these games count for scrim history and the scrim leaders board, never league standings."
       : notPlayed
-        ? "No games were recorded within 36 hours of the start, so this booking is listed as not played."
+        ? "Add a missing game below to update the score."
         : scrimRecordingLine({
             hasTicket,
             status: scrim.status,
@@ -376,20 +386,21 @@ export default async function ScrimDetailPage({
 
   return (
     <div className="space-y-6">
-      <PageTitle
-        title={
-          scrim.opponentTeam
-            ? `${scrim.hostTeam.name} vs ${scrim.opponentTeam.name}`
-            : `${scrim.hostTeam.name} scrim time`
-        }
+      <LandscapeHeader
+        scene="mill"
+        detail
+        title={title}
         subtitle={`${scrim.season.name} scrim · Best of ${scrim.bestOf} · practice only, outside league standings`}
         action={
-          <Link
-            href={`/scrims?season=${encodeURIComponent(scrim.season.id)}`}
-            className={textLink("text-sm")}
-          >
-            ← All scrims
-          </Link>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link
+              href={scrimReturnHref(scrim.season.id, query)}
+              className={textLink("inline-flex min-h-10 items-center text-sm")}
+            >
+              ← {query.historyPage ? "Scrim history" : "All scrims"}
+            </Link>
+            <ShareButton path={`/scrims/${scrim.id}`} title={title} className="min-h-10" />
+          </div>
         }
       />
 
@@ -529,6 +540,19 @@ export default async function ScrimDetailPage({
         ) : null}
       </Card>
 
+      {showResults || booked ? (
+        <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-2 max-sm:[&_a]:text-xs">
+          <SectionNav label="Scrim details" openNested="marked" items={[
+            ...(booked && scrim.opponentTeam ? [{ id: "lobby", label: "Lobby setup" }] : []),
+            ...(showResults && gamesRecorded < 2 ? [{ id: "results", label: "Results" }] : []),
+            ...(gamesRecorded > 1 ? scrim.games.map((game, index) => ({
+              id: `game-${game.id}`, label: `Game ${index + 1}`,
+            })) : []),
+            { id: "lineups", label: "Lineups" },
+          ]} />
+        </div>
+      ) : null}
+
       {booked && scrim.opponentTeam ? (
         <ScrimLobbyCard
           scrimId={scrim.id}
@@ -552,7 +576,7 @@ export default async function ScrimDetailPage({
         </Card>
       ) : null}
 
-      {scrim.opponentTeam && scrim.status !== SCRIM_STATUS.CANCELLED ? (
+      {showResults ? (
         <Card id="results" className="scroll-mt-24">
           <CardHeader
             title="Results"
@@ -561,10 +585,14 @@ export default async function ScrimDetailPage({
           />
           <CardBody className="space-y-6">
             {gamesRecorded === 0 ? (
-              <EmptyState inline title="No games recorded yet" />
+              notPlayed ? null : <EmptyState inline title="No games recorded yet" />
             ) : (
               scrim.games.map((game, gameIndex) => {
                 const lines = parseGamePlayers(game.players);
+                const sides = [true, false].map(side => lines.filter(line => line.isRadiant === side));
+                const netWorth = sides.every(side => side.length === 5 && side.every(line => line.netWorth != null && line.netWorth >= 0))
+                  ? sides.map(side => side.reduce((sum, line) => sum + (line.netWorth ?? 0), 0))
+                  : null;
                 const radiantName =
                   game.radiantTeamId === scrim.hostTeamId
                     ? scrim.hostTeam.name
@@ -579,7 +607,8 @@ export default async function ScrimDetailPage({
                 return (
                   <section
                     key={game.id}
-                    className="overflow-hidden rounded-lg border border-line"
+                    id={`game-${game.id}`}
+                    className="scroll-mt-24 overflow-hidden rounded-lg border border-line"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface-2/40 px-4 py-3">
                       <div className="min-w-0">
@@ -587,7 +616,10 @@ export default async function ScrimDetailPage({
                           Game {gameIndex + 1} · {radiantName} {game.radiantScore}–{game.direScore}{" "}
                           {direName}
                         </h3>
-                        <p className="text-xs text-muted">{duration}</p>
+                        <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">
+                          <span className="font-medium text-success">{game.radiantWin ? radiantName : direName} won</span>
+                          {" · "}{duration}
+                        </p>
                       </div>
                       <div className="flex items-center gap-2">
                         <a
@@ -617,74 +649,111 @@ export default async function ScrimDetailPage({
                         ) : null}
                       </div>
                     </div>
+                    <div className="space-y-2 border-b border-line bg-bg/40 p-3 text-xs sm:px-4">
+                      <div className="grid grid-cols-2 gap-4 font-medium [overflow-wrap:anywhere]">
+                        <span className="text-success">Radiant · {radiantName}</span>
+                        <span className="text-right text-danger-soft">Dire · {direName}</span>
+                      </div>
+                      <TeamTotals label="Kills" radiant={game.radiantScore} dire={game.direScore} />
+                      {netWorth && <TeamTotals label="Net worth" radiant={netWorth[0]} dire={netWorth[1]} />}
+                    </div>
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[620px] text-sm">
+                      <table className="w-full table-fixed text-sm md:table-auto">
                         <caption className="sr-only">
                           Scrim game {gameIndex + 1} player box score
                         </caption>
                         <thead>
                           <tr className="border-b border-line/70 text-left text-xs uppercase text-muted">
-                            <th className="px-4 py-2 font-medium">Side</th>
                             <th className="px-2 py-2 font-medium">Player</th>
-                            <th className="px-2 py-2 font-medium">Hero</th>
-                            <th className="px-2 py-2 font-medium">K/D/A</th>
-                            <th className="px-2 py-2 text-right font-medium">GPM</th>
-                            <th className="px-4 py-2 text-right font-medium">Net worth</th>
+                            <th className="hidden px-2 py-2 font-medium md:table-cell">Hero</th>
+                            <th className="w-24 px-2 py-2 text-right font-medium md:w-auto">K/D/A</th>
+                            <th className="hidden px-2 py-2 text-right font-medium md:table-cell">GPM</th>
+                            <th className="hidden px-4 py-2 text-right font-medium md:table-cell">Net worth</th>
                           </tr>
                         </thead>
-                        <tbody>
-                          {lines.map((line, index) => {
-                            const participant =
-                              line.accountId == null
-                                ? null
-                                : participantByAccount.get(line.accountId);
-                            const name =
-                              participant?.displayName ??
-                              line.personaname ??
-                              "Unknown stand-in";
-                            const hero = heroById(line.heroId);
-                            return (
-                              <tr
-                                key={`${line.accountId ?? "unknown"}-${line.heroId}-${index}`}
-                                className="border-b border-line/40 last:border-0"
-                              >
-                                <td className="px-4 py-2 text-xs text-muted">
-                                  {line.isRadiant ? radiantName : direName}
-                                </td>
-                                <td className="max-w-48 truncate px-2 py-2">
-                                  {participant?.userId ? (
-                                    <PlayerLink userId={participant.userId}>
-                                      {name}
-                                    </PlayerLink>
-                                  ) : (
-                                    name
-                                  )}
-                                </td>
-                                <td className="px-2 py-2">
-                                  <span className="flex items-center gap-2">
-                                    {hero ? <HeroIcon hero={hero} size={24} /> : null}
-                                    <span className="truncate text-xs text-muted">
-                                      {hero?.name ?? `Hero ${line.heroId}`}
+                        {[true, false].map((radiant) => {
+                          const players = sides[radiant ? 0 : 1];
+                          if (!players.length) return null;
+                          const side = radiant ? radiantName : direName;
+                          return (
+                            <tbody key={radiant ? "radiant" : "dire"}>
+                              <tr className={radiant ? "bg-success/10" : "bg-danger/10"}>
+                                {/* Two visible columns on phones. A five-column span adds
+                                    three empty columns to the fixed mobile table. */}
+                                <th scope="rowgroup" colSpan={2} className="px-2 py-2 text-left">
+                                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span className={cn("text-xs font-semibold", radiant ? "text-success" : "text-danger-soft")}>
+                                      {radiant ? "Radiant" : "Dire"}
                                     </span>
+                                    <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{side}</span>
+                                    {game.radiantWin === radiant ? <Badge tone="success">Winner</Badge> : null}
                                   </span>
-                                </td>
-                                <td className="px-2 py-2">
-                                  <KDA
-                                    kills={line.kills}
-                                    deaths={line.deaths}
-                                    assists={line.assists}
-                                  />
-                                </td>
-                                <td className="px-2 py-2 text-right tabular-nums">
-                                  {line.gpm ?? "—"}
-                                </td>
-                                <td className="px-4 py-2 text-right tabular-nums">
-                                  {line.netWorth?.toLocaleString("en-US") ?? "—"}
+                                </th>
+                                <td className="hidden px-4 py-2 text-right text-xs text-muted md:table-cell" colSpan={3}>
+                                  {radiant ? game.radiantScore : game.direScore} kills
                                 </td>
                               </tr>
-                            );
-                          })}
-                        </tbody>
+                              {players.map((line, index) => {
+                                const participant =
+                                  line.accountId == null
+                                    ? null
+                                    : participantByAccount.get(line.accountId);
+                                const name =
+                                  participant?.displayName ??
+                                  line.personaname ??
+                                  "Unknown stand-in";
+                                const hero = heroById(line.heroId);
+                                const heroName = hero?.name ?? `Hero ${line.heroId}`;
+                                const heroLink = hero ? (
+                                  <Link
+                                    href={heroPagePath(hero, scrim.seasonId)}
+                                    prefetch={false}
+                                    className={textLink("inline-flex items-center gap-1.5 text-xs")}
+                                  >
+                                    <span aria-hidden><HeroIcon hero={hero} size={22} /></span>
+                                    {heroName}
+                                  </Link>
+                                ) : heroName;
+                                const worth = line.netWorth?.toLocaleString("en-US") ?? "—";
+                                return (
+                                  <tr
+                                    key={`${line.accountId ?? "unknown"}-${line.heroId}-${index}`}
+                                    className="border-b border-line/40 last:border-0"
+                                  >
+                                    <td className="max-w-48 px-2 py-2 [overflow-wrap:anywhere]">
+                                      {participant?.userId ? (
+                                        <PlayerLink userId={participant.userId}>
+                                          {name}
+                                        </PlayerLink>
+                                      ) : (
+                                        name
+                                      )}
+                                      <span className="mt-1 block text-xs text-muted md:hidden">{heroLink}</span>
+                                    </td>
+                                    <td className="hidden px-2 py-2 md:table-cell">
+                                      {heroLink}
+                                    </td>
+                                    <td className="px-2 py-2 text-right text-xs tabular-nums md:text-sm">
+                                      <KDA
+                                        kills={line.kills}
+                                        deaths={line.deaths}
+                                        assists={line.assists}
+                                      />
+                                      <span className="mt-1 block text-xs text-muted md:hidden">{line.gpm ?? "—"} GPM</span>
+                                      <span className="block text-xs text-muted md:hidden">{worth} gold</span>
+                                    </td>
+                                    <td className="hidden px-2 py-2 text-right tabular-nums md:table-cell">
+                                      {line.gpm ?? "—"}
+                                    </td>
+                                    <td className="hidden px-4 py-2 text-right tabular-nums md:table-cell">
+                                      {worth}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                          </tbody>
+                          );
+                        })}
                       </table>
                     </div>
                   </section>
@@ -707,10 +776,12 @@ export default async function ScrimDetailPage({
         </Card>
       ) : null}
 
-      <Card id="lineups">
+      <Card id="lineups" className="scroll-mt-24">
         <CardHeader
           title="Scrim lineups"
-          subtitle="Games are matched to these Dota accounts: at least 3 a side must play. Rosters are copied in when the scrim is booked; captains and coaches can add a guest who plays for their side, without touching the league roster."
+          subtitle={scrim.status === SCRIM_STATUS.COMPLETED
+            ? scrim.participants.length ? "Players listed when the scrim was booked. See Results for who played." : "No saved lineup. See Results for the players in each game."
+            : "Games are matched to these Dota accounts. At least 3 a side must play. Captains and coaches can add a guest without changing the league roster."}
           headingLevel={2}
         />
         <CardBody>
@@ -734,6 +805,24 @@ export default async function ScrimDetailPage({
           />
         </CardBody>
       </Card>
+    </div>
+  );
+}
+
+function TeamTotals({ label, radiant, dire }: { label: string; radiant: number; dire: number }) {
+  return (
+    <div>
+      <div className="grid grid-cols-3 gap-2 font-medium tabular-nums">
+        <span>{radiant.toLocaleString("en-US")}</span>
+        <span className="text-center text-muted">{label}</span>
+        <span className="text-right">{dire.toLocaleString("en-US")}</span>
+      </div>
+      <div aria-hidden className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-line">
+        {radiant + dire > 0 && <>
+          <span className="bg-success" style={{ width: `${100 * radiant / (radiant + dire)}%` }} />
+          <span className="flex-1 bg-danger-soft" />
+        </>}
+      </div>
     </div>
   );
 }

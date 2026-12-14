@@ -32,9 +32,9 @@ export async function DiscordReachCard({
       <CardHeader
         headingLevel={2}
         title="Discord reach"
-        subtitle="Who league mentions and pings reach, and who to chase."
+        subtitle="Check account links and server access before reminding players."
       />
-      <CardBody>
+      <CardBody className="[overflow-wrap:anywhere]">
         {reach.registered > 0 ? (
           <DiscordReachLine reach={reach} rosterUnlinked={rosterUnlinked} />
         ) : rosterUnlinked && rosterUnlinked.length > 0 ? (
@@ -115,20 +115,18 @@ async function ReturningPlayersLine({
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <ReturningCopy
+              key={JSON.stringify([seasonName, players.notBack])}
               players={players}
               seasonName={seasonName}
               signedUp={signedUp}
             />
-            <span className="text-xs text-muted">
-              One Discord post: it mentions the {linked} with Discord linked
-              (your paste pings them) and names the rest. Their answers carry
-              over, so rejoining is one tap on My account.
-            </span>
           </div>
         </>
       ) : (
         <p className="mt-1 text-xs text-success">
-          Everyone from {players.previousSeasonName} is back.
+          {players.back === players.previous
+            ? `Everyone from ${players.previousSeasonName} is back.`
+            : "No returning players need a reminder. Withdrawn and removed players are skipped."}
         </p>
       )}
     </div>
@@ -272,15 +270,7 @@ function DiscordReachLine({
       ) : null}
       {anyoneToChase ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <ChaseCopy reach={reach} />
-          <span className="text-xs text-muted">
-            {/* Honest about the reach: a channel post lands with the linked
-                members — the not-in-server names WON'T see it, so it asks
-                teammates to relay and gives the admin the list to DM. */}
-            Builds the lists above into one Discord post. Players not in the
-            server won&apos;t see it — DM them the invite, or let teammates
-            relay it.
-          </span>
+          <ChaseCopy key={JSON.stringify(reach)} reach={reach} />
         </div>
       ) : null}
     </div>

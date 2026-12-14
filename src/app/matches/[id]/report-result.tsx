@@ -164,7 +164,7 @@ function HowToHost({ parts, note }: { parts: string[]; note: string }) {
       <p>
         <b className="text-fg">How to host:</b>{" "}
         <span className="text-muted">{parts.join(" · ")}</span>{" "}
-        <Link href="/rules#hosting" className={textLink("whitespace-nowrap")}>
+        <Link href="/rules#hosting" className={textLink("underline underline-offset-2")}>
           League rules <LinkArrow />
         </Link>
       </p>

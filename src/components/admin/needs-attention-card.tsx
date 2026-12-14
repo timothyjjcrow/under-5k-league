@@ -8,6 +8,8 @@ import {
 } from "@/lib/admin-attention";
 import Link from "@/components/app-link";
 import { MATCH_STATUS } from "@/lib/constants";
+import { unverifiedCaptainMmrsFor } from "@/lib/captain-mmr";
+import { draftSetupOpen } from "@/lib/draft-setup";
 import { parseFormatConfig } from "@/lib/season-format";
 import {
   leagueDeliveryAttention,
@@ -160,6 +162,33 @@ export function AdminAttention({
   const matchById = new Map(data.matches.map((match) => [match.id, match]));
   const { items, matches } = attention;
   const standinsLabel = sections.get("adm-standins");
+  const setup = draftSetupOpen(season.status, data.draft?.status);
+  const unverified = setup ? unverifiedCaptainMmrsFor(season, data) : [];
+  const finished = data.matches.filter(
+    (m) => m.status === MATCH_STATUS.COMPLETED,
+  ).length;
+  const line = data.draftLine;
+  const metrics = setup
+    ? ([
+        ["Player signups", data.players.length, "adm-signups"],
+        ["Captains", data.teams.length, "adm-teams"],
+        ...(line
+          ? [
+              [
+                "Roll call",
+                `${line.lockedIn}/${data.players.length}`,
+                "adm-roll-call",
+              ],
+            ]
+          : []),
+        ["MMR to verify", unverified.length, "adm-teams"],
+      ] as const)
+    : ([
+        ["Teams", data.teams.length, "adm-teams"],
+        ["Results in", `${finished}/${data.matches.length}`, "adm-schedule"],
+        ["To review", matches.length, "adm-schedule"],
+        ["Cover requests", data.standinRequests.length, "adm-standins"],
+      ] as const);
   return (
     <Card id="adm-attention" className="scroll-mt-40 lg:scroll-mt-56">
       <CardHeader
@@ -168,14 +197,49 @@ export function AdminAttention({
       />
       <CardBody className="space-y-3">
         {nextStep ? <NextStepBanner nextStep={nextStep} /> : null}
+        <nav
+          aria-label="Season totals"
+          className="grid grid-cols-2 gap-1.5 sm:flex"
+        >
+          {metrics.map(
+            ([label, value, id]) =>
+              sections.has(String(id)) && (
+                <a
+                  key={label}
+                  href={adminHref(String(id))}
+                  className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 rounded-lg bg-bg/60 px-3 py-2 hover:bg-surface-2 hover:no-underline"
+                >
+                  <span className="text-xs font-medium text-muted">
+                    {label}
+                  </span>
+                  <strong className="text-lg tabular-nums text-info">
+                    {value}
+                  </strong>
+                </a>
+              ),
+          )}
+        </nav>
+        {unverified.length > 0 && (
+          <details className="rounded-lg border border-line-soft px-3 text-sm">
+            <summary className="cursor-pointer py-3 text-accent">
+              Check captain MMR before setting budgets ({unverified.length})
+            </summary>
+            <p className="pb-3 text-muted [overflow-wrap:anywhere]">
+              {unverified.map((c) => c.name).join(", ")}.{" "}
+              <a href={adminHref("adm-teams")} className={textLink()}>
+                Edit medal &amp; MMR on Teams →
+              </a>
+            </p>
+          </details>
+        )}
         {items.length > 0 ? (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-line-soft rounded-lg border border-line-soft [&_a]:inline-block [&_a]:py-1">
             {items.map((item) => {
               const label = sections.get(item.href.replace(/^#/, ""));
               return (
                 <li
                   key={item.key}
-                  className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-sm"
+                  className="px-3 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]"
                 >
                   {item.text}
                   {label ? (
@@ -194,16 +258,12 @@ export function AdminAttention({
         {matches.length > 0 ? (
           <details open={matches.length <= 5}>
             <summary className="min-h-11 cursor-pointer text-sm font-medium">
-              {matches.length} match{matches.length === 1 ? "" : "es"} to
-              review
+              {matches.length} match{matches.length === 1 ? "" : "es"} to review
             </summary>
             {/* One ruled list, not a box per match. */}
             <ul className="divide-y divide-line-soft rounded-lg border border-line">
               {matches.map((item) => (
-                <li
-                  key={item.id}
-                  className="px-3 py-2 text-sm"
-                >
+                <li key={item.id} className="px-3 py-2 text-sm">
                   {/* The fixture opens the match page's Admin tools, where
                       it can be fixed; its row in Schedule & results or
                       Playoffs on Matches holds the same controls. */}
@@ -214,7 +274,10 @@ export function AdminAttention({
                     >
                       {fixture(matchById.get(item.id)!)}
                     </Link>
-                    <a href={adminHref(adminMatchRowId(item.id))} className={textLink("text-xs")}>
+                    <a
+                      href={adminHref(adminMatchRowId(item.id))}
+                      className={textLink("text-xs")}
+                    >
                       Result controls →
                     </a>
                   </span>
@@ -223,7 +286,10 @@ export function AdminAttention({
                     {item.uncovered > 0 && standinsLabel ? (
                       <>
                         {" "}
-                        <a href={adminHref("adm-standins")} className={textLink()}>
+                        <a
+                          href={`/admin/matches#adm-match-cover-${item.id}`}
+                          className={textLink("underline underline-offset-4")}
+                        >
                           {standinsLabel} →
                         </a>
                       </>

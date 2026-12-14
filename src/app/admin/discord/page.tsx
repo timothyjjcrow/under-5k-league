@@ -26,7 +26,7 @@ export default async function AdminDiscordPage({
   const ctx = await loadAdminContext();
   if (ctx.gate !== "admin") return <AdminGateScreen gate={ctx.gate} path="/admin/discord" />;
   return (
-    <AdminFrame tab="discord" counts={ctx.tabCounts}>
+    <AdminFrame tab="discord" counts={ctx.tabCounts} sections={ctx.sections}>
       {/* Streamed: Discord health has bounded network calls and must never
           hold up the rest of the page. */}
       <Suspense fallback={<CardSkeleton rows={6} />}>

@@ -2,17 +2,17 @@ import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
 import { parseRescheduleOptions } from "@/lib/reschedule-ready-check";
 import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "@/lib/constants";
-import { setWeekNight } from "@/app/actions/admin-schedule-results";
+import { NIGHT_TOOLS_ID } from "@/lib/admin-fixture-review";
+import { MoveMatchNight } from "@/components/admin/move-match-night";
 import { cancelReschedule } from "@/app/actions/reschedule";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { formatLeagueTime } from "@/lib/zoned-time";
-import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { LocalTime } from "@/components/local-time";
-import { LocalDatetimeField } from "@/components/local-datetime-field";
 import { SeasonFormatBuilder } from "@/components/admin/season-format-builder";
 import { SeasonFormatControls } from "@/components/admin/season-format-controls";
 import { parseBreakDates } from "@/lib/season-breaks";
-import { projectPlayoffField } from "@/lib/playoff-field";
+import { bracketShapeProblem, projectPlayoffField } from "@/lib/playoff-field";
+import { parseFormatConfig } from "@/lib/season-format";
 import { regularScheduleRevision } from "@/lib/schedule-revision";
 import {
   matchCorrectionContext,
@@ -30,7 +30,7 @@ import {
   MatchRowsHelp,
   resultsLockNote,
 } from "@/components/admin-match-tools";
-import { adminMatchRowId } from "@/lib/match-anchors";
+import { adminMatchRowId, matchAnchorPath, MATCH_ANCHOR } from "@/lib/match-anchors";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, CardBody, CardHeader, textLink } from "@/components/ui";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
@@ -48,7 +48,8 @@ export function ScheduleControls({
 }) {
   const status = regularSeasonStatus(data.matches);
   // Only fixtures past kickoff (or live) are missing a result.
-  const due = regularSeasonStatus(regularResultsDue(data.matches, nowMs));
+  const resultsDue = regularResultsDue(data.matches, nowMs);
+  const due = regularSeasonStatus(resultsDue);
   const nextKickoff = nextRegularKickoff(data.matches, nowMs);
   const regularMatches = data.matches.filter((m) => m.phase === "REGULAR");
   const regularCount = regularMatches.length;
@@ -60,6 +61,8 @@ export function ScheduleControls({
     (m) => m.phase === "TIEBREAKER",
   );
   const playoffField = projectPlayoffField(data.teams, data.matches, season);
+  const reviewField = playoffField.eligibleTeamIds.length < 2 ||
+    !!bracketShapeProblem(playoffField) || parseFormatConfig(season.formatConfig).kind === "UNREADABLE";
   // The fixtures these forms show: a rebuild refuses if another admin's
   // generate or rebuild replaced them since (regularScheduleRevision).
   const scheduleRevision = regularScheduleRevision(regularMatches.map((match) => match.id));
@@ -104,7 +107,7 @@ export function ScheduleControls({
   const scheduleGenerationLockedReason =
     scheduleEditingLockedReason ??
     (resultsLanded
-      ? "A regular-season result or imported game already exists. Correct fixtures individually; replacing the round robin would discard recorded competition."
+      ? "A regular-season result or imported game already exists. Edit matches individually."
       : withdrawnTeams.length > 0
         ? `${withdrawnTeams.map((team) => team.name).join(", ")} ${withdrawnTeams.length === 1 ? "is" : "are"} withdrawn. Reinstate ${withdrawnTeams.length === 1 ? "that team" : "those teams"} before generating or replacing the round robin.`
         : data.teams.length < 2
@@ -155,70 +158,24 @@ export function ScheduleControls({
         </div>
     </>
   );
-  const moveNight = (() => {
-    const openWeeks = [
-      ...new Set(
-        data.matches
-          .filter((m) => m.status === MATCH_STATUS.SCHEDULED)
-          .map((m) => m.week),
-      ),
-    ].sort((a, b) => a - b);
-    return scheduleEditingOpen && openWeeks.length > 0 ? (
-      <ActionForm
-        action={setWeekNight}
-        hidden={{ expectedActiveSeasonId: season.id }}
-        className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2/30 p-3 text-xs"
-      >
-        <span className="font-medium text-fg">
-          Move a match night
-        </span>
-        <select
-          name="week"
-          aria-label="Week to move"
-          className="h-8 rounded-md border border-line bg-surface-2/50 px-2 text-xs text-fg"
-        >
-          {openWeeks.map((w) => (
-            <option key={w} value={w}>
-              Week {w}
-            </option>
-          ))}
-        </select>
-        <span aria-label="New match night" role="group">
-          <LocalDatetimeField
-            name="night"
-            tsName="nightTs"
-            timeZone={LEAGUE_CONFIG.timeZone}
-            className="h-8 rounded-md border border-line bg-surface-2/50 px-2 text-xs text-fg"
-          />
-        </span>
-        <label className="flex items-center gap-1.5 text-muted">
-          <input type="checkbox" name="cascade" />
-          shift later weeks too
-        </label>
-        {/* This had NO confirmation, and with the cascade ticked it
-            retimes every LATER week too and deletes the check-ins on
-            all of them — the widest-reaching unconfirmed control on
-            the page. The times can be moved back; the check-ins
-            cannot, so ten players per fixture have to be asked again.
-            The dialog cannot know whether the cascade box is ticked
-            (it is server-rendered), so it names both effects. */}
-        <SubmitButton
-          variant="secondary"
-          size="sm"
-          confirm={`Move this week's match night?\n\nEvery scheduled match in the week is retimed and its check-ins are cleared — players will have to check in again. Live and final matches stay on their recorded kickoff. If "shift later weeks too" is ticked, every later scheduled week moves by the same amount and loses its check-ins as well.`}
-        >
-          Move night
-        </SubmitButton>
-        <span className="w-full text-muted">
-          Retimes every scheduled match in the week and clears its
-          check-ins and any open reschedule proposals; the cascade
-          keeps the weekly rhythm by moving later scheduled weeks by
-          the same amount.
-        </span>
-      </ActionForm>
-    ) : null;
-  })();
-
+  const openWeeks = data.matches.filter(m => m.status === MATCH_STATUS.SCHEDULED);
+  const names = new Map(data.teams.map(team => [team.id, team.name]));
+  const moveNight = scheduleEditingOpen && openWeeks.length > 0 ? (
+    <MoveMatchNight
+      seasonId={season.id}
+      matches={openWeeks.map(m => ({
+        id: m.id,
+        week: m.week,
+        scheduledAt: m.scheduledAt,
+        scheduleRevision: m.scheduleRevision,
+        name: `${names.get(m.homeTeamId) ?? "?"} vs ${names.get(m.awayTeamId) ?? "?"}`,
+        checkins: m.availability.length,
+        covers: m.standins.length,
+        proposals: m.reschedules.filter(request => request.status === "PENDING").length,
+      }))}
+    />
+  ) : null;
+  const firstOpenWeek = status.weeks.find(w => w.pending > 0)?.week;
   return (
     <Card>
       <CardHeader
@@ -227,7 +184,7 @@ export function ScheduleControls({
         subtitle={
           regularCount === 0
             ? "Choose the season's layout and generate the schedule."
-            : "Weekly results first; the tools that move a night, add a break or rebuild the schedule fold under the weeks."
+            : "Enter results by week. Open Schedule tools to move kickoffs, add breaks or edit the format."
         }
         action={
           // The lock reason sits where the control would be, not in a banner
@@ -283,10 +240,22 @@ export function ScheduleControls({
                       ? `✓ All ${status.total} regular-season results in — the bracket is running. Enter playoff scores in the Playoffs card.`
                       : season.status === SEASON_STATUS.COMPLETE
                         ? `✓ Season complete — all ${status.total} regular-season results recorded.`
-                        : playoffField.seedingDeadHeatTeamIds.length > 0 ||
+                        : reviewField
+                          ? `All ${status.total} results in. Review the playoff field before seeding.`
+                        : !playoffField.tiebreakers.resolved || playoffField.seedingDeadHeatTeamIds.length > 0 ||
                             playoffField.tiebreakers.error
-                          ? `All ${status.total} regular-season results in — finish the bracket in Tiebreakers above before starting playoffs.`
+                          ? `All ${status.total} regular-season results in. Resolve remaining ties before starting playoffs.`
                           : `✓ All ${status.total} results in — ready to start the playoffs.`}
+                {regularResultsOpen && resultsDue.length > 0 ? (
+                  <a href={`#${adminMatchRowId(resultsDue[0].id)}`} className={textLink("my-0 flex min-h-11 items-center font-medium underline underline-offset-2")}>
+                    Go to first outstanding result ↓
+                  </a>
+                ) : null}
+                {status.allComplete && season.status === SEASON_STATUS.REGULAR_SEASON ? (
+                  <a href="#adm-playoffs" className={textLink("flex min-h-11 items-center font-medium")}>
+                    {playoffField.tiebreakers.resolved ? "Review playoff seeds" : "Check tiebreaker setup"} ↓
+                  </a>
+                ) : null}
               </div>
             ) : null}
             <MatchRowsHelp
@@ -323,12 +292,15 @@ export function ScheduleControls({
               return (
                 <details
                   key={`w${w.week}`}
-                  open={w.pending > 0}
+                  open={w.week === firstOpenWeek || w.week === nextKickoff?.week || due.weeks.some(pending => pending.week === w.week)}
                 >
-                  <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+                  <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-medium hover:bg-surface-2">
                     Week {w.week}
                     <span className="ml-2 text-xs font-normal text-muted">
                       {w.completed}/{w.total} entered
+                      {due.weeks.some((pending) => pending.week === w.week) ? (
+                        <span className="ml-2 font-medium text-accent">Result due</span>
+                      ) : null}
                     </span>
                     {w.pending === 0 ? (
                       <Badge tone="success" className="ml-2">
@@ -386,7 +358,7 @@ export function ScheduleControls({
                 ▾
               </span>
             </summary>
-            <div className="space-y-3 pb-3">
+            <div id={NIGHT_TOOLS_ID} className="scroll-mt-40 space-y-3 pb-3 lg:scroll-mt-56">
               {moveNight}
               {regularCount > 0 ? tools : null}
             </div>
@@ -425,10 +397,9 @@ async function PendingReschedules({
       {pending.map((r) => (
         <div key={r.id} className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1">
-            <Link href={`/matches/${r.matchId}`} className={textLink()}>
-              Wk {r.match.week}
-            </Link>
-            : {name(r.match.homeTeamId)} vs {name(r.match.awayTeamId)} —{" "}
+            <Link href={matchAnchorPath(r.matchId, MATCH_ANCHOR.reschedule)} className={textLink("inline-block py-2 [overflow-wrap:anywhere]")}>
+              Wk {r.match.week} · {name(r.match.homeTeamId)} vs {name(r.match.awayTeamId)}
+            </Link>{" "}·{" "}
             <strong>{r.proposedBy.name}</strong> proposes{" "}
             {parseRescheduleOptions(r.options, r.proposedTime).map((ts, i, all) => (
               <span key={ts}>
@@ -442,7 +413,10 @@ async function PendingReschedules({
             ))}
           </span>
           <ActionForm action={cancelReschedule} hidden={{ requestId: r.id }}>
-            <SubmitButton variant="secondary" size="sm">
+            <SubmitButton
+              variant="secondary"
+              confirm={`Clear the proposed times for ${name(r.match.homeTeamId)} vs ${name(r.match.awayTeamId)}? The existing kickoff stays in place and no Discord post goes out.`}
+            >
               Clear
             </SubmitButton>
           </ActionForm>

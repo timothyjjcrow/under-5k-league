@@ -198,6 +198,7 @@ export async function CompleteView({
           <Card>
             <CardHeader
               headingLevel={2}
+              prominent
               title="Final standings"
               action={
                 <Link href="/schedule#fixtures" className={textLink("text-sm")}>
@@ -285,7 +286,7 @@ function CompleteBracket({
   if (rounds.length === 0) return null;
   return (
     <Card className="overflow-hidden">
-      <CardHeader headingLevel={2} title="How it was won" />
+      <CardHeader headingLevel={2} prominent title="How it was won" />
       <CardBody className="p-0 pt-4">
         <Bracket rounds={rounds} championTeamId={championTeamId} />
       </CardBody>

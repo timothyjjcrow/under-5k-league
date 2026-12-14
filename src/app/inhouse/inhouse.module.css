@@ -1,0 +1,15 @@
+/* The compact return button sits directly under the 64px site header.
+   Keep both the section links and the ladder headings below its h-11 + rule. */
+.room {
+  --inhouse-clock: 0px;
+}
+
+.room:has([data-inhouse-clock-bar]) {
+  --inhouse-clock: calc(2.75rem + 1px);
+}
+
+/* A jump from the main clock can pin the compact clock mid-scroll. Reserve
+   the full stack in advance for section links and keyboard focus. */
+.room:has([data-inhouse-countdown]) :is([id], [tabindex], :focus-visible) {
+  scroll-margin-top: 11rem;
+}

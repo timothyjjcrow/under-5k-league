@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   expectNoHorizontalOverflow,
   trackPageErrors,
+  untilHydrated,
 } from "../e2e-mid/helpers";
 
 // Runs after zz-admin-draft (alphabetical) so the seeded season is already in
@@ -16,11 +17,21 @@ test("draft room on a phone: pool first, working anchor, unclipped clock bar", a
   page,
 }) => {
   const assertNoErrors = trackPageErrors(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   // The admin is not a captain, but sees the same room layout.
   await page.goto(
     "/api/auth/dev?name=Admin&steamId=76561190000000001&admin=1&redirect=/draft",
   );
   await expect(page.getByText(/Available ·/)).toBeVisible();
+
+  // A spectator can stop the scenery independently of the auction.
+  const hall = page.locator('[data-landscape="draft"]');
+  await expect(hall).toBeInViewport();
+  const pause = page.getByRole("button", { name: "Pause scenery" });
+  await expect(pause).toBeInViewport();
+  await pause.click();
+  await expect(hall).toHaveAttribute("data-playing", "false");
+  await expect(page.getByRole("button", { name: "Play scenery" })).toBeVisible();
 
   // Pool-first: on a phone the pool card must sit ABOVE the team cards. The
   // cards are located by their labelled section, not by a "max $" line: that
@@ -72,5 +83,27 @@ test("draft room on a phone: pool first, working anchor, unclipped clock bar", a
   await expect(bar).toBeVisible();
   const barBox = (await bar.boundingBox())!;
   expect(barBox.y).toBeGreaterThanOrEqual(64);
+  assertNoErrors();
+});
+
+test("draft home finds a roster by player and returns to my team", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  await page.goto("/api/auth/dev?name=Cap+One&steamId=76561190000003001&redirect=/");
+  const search = page.getByRole("searchbox", { name: "Team or player" });
+  await untilHydrated(page, search);
+  const rows = page.locator("table tbody");
+  const total = await rows.count();
+  expect(total).toBeGreaterThan(1);
+  await search.fill("cap two");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Cap Two");
+  await search.fill("missing team");
+  await expect(page.getByText(/No matching rosters/)).toBeVisible();
+  await search.press("Escape");
+  await expect(rows).toHaveCount(total);
+  await page.getByRole("button", { name: "My team", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Cap One (you)");
+  await expectNoHorizontalOverflow(page, "Draft home");
   assertNoErrors();
 });

@@ -1,9 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MmrField } from "./mmr-field";
+import { MmrField, validateMmrFormat } from "./mmr-field";
 
 describe("MmrField", () => {
+  it("blocks valid numeric spellings that would silently save as unknown MMR", () => {
+    let message = "";
+    const field = {
+      value: "",
+      get validity() { return { valid: !message } as ValidityState; },
+      setCustomValidity(text: string) { message = text; },
+    };
+    for (const value of ["3e3", "3000.0", "4E+3"]) {
+      validateMmrFormat(Object.assign(field, { value }));
+      expect(message).toContain("digits only");
+    }
+    for (const value of ["3000", "", "0"]) {
+      message = "old warning";
+      validateMmrFormat(Object.assign(field, { value }));
+      expect(message).toBe("");
+    }
+    validateMmrFormat({ ...field, value: "2.5", validity: { valid: false } as ValidityState });
+    expect(message).toBe("");
+  });
   it("renders the form's mmr box with the number it will be listed at", () => {
     const html = renderToStaticMarkup(
       createElement(MmrField, {

@@ -1,3 +1,4 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
 import { SteamSignInButton, SteamSignInNote } from "@/components/steam-sign-in";
 import styles from "./directory.module.css";
@@ -7,6 +8,7 @@ import { hasText } from "@/lib/utils";
 import { getActiveSeason } from "@/lib/season";
 import { getSessionUser } from "@/lib/auth";
 import { getPublicLeagueContent } from "@/lib/public-navigation";
+import { getCompareDirectory } from "@/lib/cached-queries";
 import { prisma } from "@/lib/prisma";
 import { effectiveDotaAccountId } from "@/lib/dota-account";
 import { PlayerPool, type PoolDraftInfo } from "@/components/player-pool";
@@ -31,7 +33,6 @@ import {
 import {
   EmptyState,
   LinkArrow,
-  PageTitle,
   Skeleton,
   buttonClasses,
   textLink,
@@ -52,7 +53,7 @@ export default async function PlayersPage() {
   if (!season) {
     return (
       <div className="space-y-6">
-        <PageTitle title="Players" />
+        <LandscapeHeader scene="ridge" compact title="Players" />
         <EmptyState
           title="League offseason"
           description="There is no active player pool right now. Browse past rosters and careers, compare league players, or join an inhouse while the next season is organized."
@@ -81,7 +82,7 @@ export default async function PlayersPage() {
 
   const viewer = await getSessionUser();
 
-  const [players, standins, teams, viewerReg, draft, ladder] =
+  const [players, standins, teams, viewerReg, draft, ladder, careers] =
     await Promise.all([
       prisma.registration.findMany({
         where: { seasonId: season.id, status: "ACTIVE", type: "PLAYER" },
@@ -118,6 +119,8 @@ export default async function PlayersPage() {
       // Full-history inhouse ladder — memoised in-process (60s TTL), so this is
       // one indexed scan per cold minute, not per view.
       loadInhouseLadder(),
+      // Use the exact same public, attributed careers as the comparison picker.
+      hasGames ? getCompareDirectory() : null,
     ]);
 
   const directory = playerDirectoryPresentation(
@@ -197,6 +200,7 @@ export default async function PlayersPage() {
   // eslint-disable-next-line react-hooks/purity -- async server component
   const nowMs = Date.now();
   const poolUserIds = poolRegistrations.map((p) => p.userId);
+  const careerIds = new Set(careers?.participantIds);
   const inhouseInfo = buildPoolInhouseInfo(ladder, poolUserIds);
   // Returning players' last league season (team, series record, price,
   // title). One small query and nothing else until an earlier season exists.
@@ -225,42 +229,47 @@ export default async function PlayersPage() {
   const showSteamJoin = !signupRemoved && canSignUp && !viewer;
   return (
     <div className={styles.directory}>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1 border-b border-line-soft pb-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:pb-3.5">
-        <h1 className="font-display text-[1.75rem] font-semibold leading-tight tracking-tight sm:text-4xl">
-          Players
-        </h1>
-        <div className="flex flex-wrap items-center justify-end gap-2 sm:max-w-sm">
-          {signupRemoved ? (
-            <Link href="/me" className={buttonClasses("secondary", "sm", "h-auto min-h-10 text-center")}>
-              Signup removed — see details
-            </Link>
-          ) : showSteamJoin ? (
-            <SteamSignInButton next="/me" size="sm" className="max-sm:text-[13px]">
-              Sign in with Steam to join
-            </SteamSignInButton>
-          ) : canSignUp ? (
-            <Link href="/me" className={buttonClasses("primary", "sm")}>
-              Join the season <LinkArrow />
-            </Link>
-          ) : null}
-          {hasGames ? (
-            <Link href="/players/compare" className={textLink("text-[13px] sm:text-sm")}>
-              Compare players <LinkArrow />
-            </Link>
-          ) : null}
-        </div>
-        <p className="col-span-full text-pretty text-[13px] text-muted sm:col-span-1 sm:text-[15px]">
-          {poolSubtitle({
-            seasonName: season.name,
-            players: players.length,
-            standins: standins.length,
-            averageMmr: averageMmr(players),
-          })}
-        </p>
-        {showSteamJoin ? (
-          <SteamSignInNote className="col-span-full mt-1 leading-snug sm:col-span-1 sm:max-w-sm" />
-        ) : null}
-      </div>
+      <LandscapeHeader
+        scene="ridge"
+        compact
+        title="Players"
+        subtitle={poolSubtitle({
+          seasonName: season.name,
+          players: players.length,
+          standins: standins.length,
+          averageMmr: averageMmr(players),
+        })}
+        action={
+          signupRemoved || canSignUp || hasGames ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {signupRemoved ? (
+                <Link href="/me" className={buttonClasses("secondary", "sm", "h-auto min-h-10 text-center")}>
+                  Signup removed — see details
+                </Link>
+              ) : showSteamJoin ? (
+                <SteamSignInButton next="/me" size="sm" className="max-sm:text-[13px]">
+                  Sign in with Steam to join
+                </SteamSignInButton>
+              ) : canSignUp ? (
+                <Link href="/me" className={buttonClasses("primary", "sm")}>
+                  Join the season <LinkArrow />
+                </Link>
+              ) : null}
+              {hasGames ? (
+                <Link href="/players/compare" className={buttonClasses("secondary", "sm", "min-h-10 gap-2")}>
+                  <svg aria-hidden viewBox="0 0 20 20" className="size-4 text-accent" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 6h14l-4-4M17 14H3l4 4" />
+                  </svg>
+                  Compare players
+                </Link>
+              ) : null}
+              {showSteamJoin ? (
+                <SteamSignInNote className="basis-full leading-snug" />
+              ) : null}
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* The pool is the page: this page is named Players, and post-draft
           "who is still available" is the question that brings a captain
@@ -277,7 +286,10 @@ export default async function PlayersPage() {
           fallback={<Skeleton className="h-96 w-full rounded-[var(--radius)]" />}
         >
           <PlayerPool
+            key={season.id}
+            seasonId={season.id}
             players={poolPlayers}
+            comparableIds={poolUserIds.filter((id) => careerIds.has(id))}
             standinIds={standins.map((s) => s.userId)}
             showDraftStatus={directory.showDraftStatus}
             captainSelectionOpen={directory.captainSelectionOpen}

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getSetting, SETTING_KEYS } from "./settings";
 import { resolveSiteUrl } from "./site-url";
 import { MATCH_ANCHOR, matchAnchorPath } from "./match-anchors";
-import { splitLinks } from "./linkify";
+import { newsCopy } from "./news-preview";
 import { escapeDiscordText } from "./discord-escape";
 import {
   DISCORD_CONTENT_MAX,
@@ -1519,7 +1519,7 @@ export function rescheduleDeclinedMessage(m: {
  *  answer instead: it is the week's first nudge, when a whole side may not
  *  have answered yet, and it splits across posts rather than truncating
  *  (weekReminderAnnouncements). */
-const WAITING_SHOWN = 8;
+export const WAITING_SHOWN = 8;
 
 export type WeekReminderFixture = {
   matchId: string;
@@ -2239,26 +2239,7 @@ export function testMessage(): string {
  * Given the post id, the link deep-links to that specific post (/news#id).
  */
 export function newsMessage(title: string, body: string, id?: string): string {
-  // Pull the first GIF/image/video out of the body so it's never lost to the
-  // 200-char snippet truncation, and append the *normalized* direct URL on its
-  // own trailing line where Discord reliably auto-embeds it (a pasted Giphy/
-  // Tenor page link is rewritten to its direct media URL — see normalizeMediaUrl).
-  const tokens = splitLinks(body);
-  const media = tokens.find((t) => t.type === "image" || t.type === "video");
-  const prose = tokens
-    .filter((t) => t !== media)
-    .map((t) => t.value)
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
-  const snippet =
-    prose.length > 200 ? `${prose.slice(0, 199).trimEnd()}…` : prose;
-  const link = `${resolveSiteUrl()}/news${id ? `#${id}` : ""}`;
-  const lines = [`📣 **${title}**`];
-  if (snippet) lines.push(snippet);
-  lines.push(`More: <${link}>`);
-  if (media) lines.push(media.value);
-  return lines.join("\n");
+  return newsCopy(title, body, `${resolveSiteUrl()}/news${id ? `#${id}` : ""}`);
 }
 
 // ---------------------------------------------------------------------------

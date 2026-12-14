@@ -28,9 +28,22 @@ export type RoomGameOver = {
   press: (requeue: boolean) => void;
 };
 
-export function scrollToRoomTop() {
-  window.scrollTo({
-    top: 0,
+/** A spectator's clock may be a full screen below the queue. Return
+ * directly to the relevant stage even when two games are in progress. */
+export function returnToStage(lobbyId: string) {
+  const stage = document.getElementById(`stage-${lobbyId}`);
+  if (!stage) return;
+  // The room now owns the scroll position. A stale standings fragment can
+  // make the section observer scroll back down as the compact clock unmounts.
+  // Preserve ladder filters and avoid putting a temporary lobby ID in the URL.
+  if (window.location.hash) {
+    const url = new URL(window.location.href);
+    url.hash = "";
+    window.history.replaceState(null, "", url);
+  }
+  stage.focus({ preventScroll: true });
+  stage.scrollIntoView({
+    block: "start",
     behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? "auto"
       : "smooth",

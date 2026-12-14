@@ -1,125 +1,144 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { nameMatchesQuery } from "@/lib/name-search";
+import {
+  signupReview,
+  type ReviewFacts,
+  type ReviewGroup,
+  type ReviewSort,
+} from "./admin/signup-review-filter";
 
-// The "Needs review" view of the admin signup list. The soft MMR limit is a
-// review threshold, not a block (over-limit players join the pool), and the
-// review it asks for used to have no tool: the flags were scattered through
-// a long list. This toggle narrows the list to the signups worth a look
-// before the draft (over the soft limit, MMR ≠ medal, blank, no Discord
-// link), with each row's MMR edit and remove controls right there.
-//
-// The rows are rendered on the server (they carry forms and streamed
-// Discord chips); this only decides which are shown. Hidden rows stay
-// mounted with `hidden`, so toggling never throws away a half-typed MMR edit.
-// Rows that carry a `name` can also be found by it: a season's signups run
-// to forty and more.
-
-export type SignupReviewRow = {
+export type SignupReviewRow = ReviewFacts & {
   key: string;
-  needsReview: boolean;
   node: ReactNode;
-  /** What the search box matches, case-insensitively (the player's name). */
-  name?: string;
 };
 
-const segment = (active: boolean) =>
-  cn(
-    "min-h-11 min-w-0 truncate rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:min-h-9",
-    active ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg",
-  );
+/** Only an explicit jump may clear signup filters. The header's finder can
+ * target a hidden row, or request a particular queue, without reloading the
+ * page or destroying an unsaved rank edit. */
+export function revealSignups(target: HTMLElement, group: ReviewGroup = "all") {
+  target.dispatchEvent(new CustomEvent("reveal-signups", { bubbles: true, detail: group }));
+}
+
+function queueLabel({ id, count }: { id: ReviewGroup; count: number }) {
+  switch (id) {
+    case "all": return `All (${count})`;
+    case "review": return `Needs review (${count})`;
+    case "volunteer": return `Wants captain (${count})`;
+    case "unlinked": return `No Discord link (${count})`;
+    case "flagged": return `Signup flags (${count})`;
+    case "free": return `Free agents (${count})`;
+  }
+}
 
 export function AdminSignupReview({
   label,
   rows,
   listClassName,
   rowClassName,
+  standins = false,
 }: {
-  /** The list's accessible name, matching the heading above it. */
   label: string;
   rows: SignupReviewRow[];
   listClassName?: string;
   rowClassName?: string;
+  standins?: boolean;
 }) {
-  const [onlyReview, setOnlyReview] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const [group, setGroup] = useState<ReviewGroup>("all");
+  const [order, setOrder] = useState<ReviewSort>("default");
   const [query, setQuery] = useState("");
-  const reviewCount = rows.filter((r) => r.needsReview).length;
-  // Nothing left to review (or a review emptied the list): show everyone,
-  // never an empty list behind a pressed toggle.
-  const filtering = onlyReview && reviewCount > 0;
-  // The search box shows once the list is long enough to need it.
-  const searchable = rows.length > 8 && rows.every((r) => r.name !== undefined);
-  const searching = searchable && query.trim() !== "";
-  const shown = (r: SignupReviewRow) =>
-    (!filtering || r.needsReview) && (!searching || nameMatchesQuery(r.name, query));
-  const shownCount = rows.filter(shown).length;
+  const { counts, active, ordered, visible } = signupReview(rows, group, query, order);
+  const filtered = active !== "all" || query.trim().length > 0;
+  const searchable = rows.length > 8;
+  const options = counts.filter(c => c.count > 0);
+  useEffect(() => {
+    const root = list.current;
+    const reveal = (event: Event) => {
+      setQuery("");
+      setGroup((event as CustomEvent<ReviewGroup>).detail);
+    };
+    root?.addEventListener("reveal-signups", reveal);
+    return () => root?.removeEventListener("reveal-signups", reveal);
+  }, []);
+
   return (
-    <>
-      {searchable ? (
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Find a player"
-            aria-label={`Find a player in ${label}`}
-            className="h-10 w-64 max-w-full rounded-lg border border-line bg-surface-2/50 px-3 text-sm outline-none focus:border-accent/60 sm:h-9"
-          />
-          {searching ? (
-            <span role="status" className="text-xs text-muted">
-              {shownCount === 0
-                ? "No player by that name in this list."
-                : `${shownCount} of ${filtering ? reviewCount : rows.length} shown`}
+    <div ref={list} data-signup-review={standins ? "standins" : "players"}>
+      {searchable || options.length > 1 || filtered || order !== "default" ? (
+        <div className="mb-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {searchable || query ? (
+              <input
+                type="search"
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                placeholder={standins ? "Find a standin" : "Player or team"}
+                aria-label={`Find a player in ${label}`}
+                className="h-11 min-w-0 flex-1 basis-40 rounded-lg border border-line bg-surface-2/50 px-3 text-base outline-none focus:border-accent/60 sm:h-10 sm:max-w-xs sm:text-sm"
+              />
+            ) : null}
+            {searchable || order !== "default" ? (
+              <select aria-label={`Sort ${label}`} value={order}
+                onChange={event => setOrder(event.target.value as ReviewSort)}
+                className="h-11 min-w-0 max-w-full rounded-lg border border-line bg-surface-2/50 px-2 text-base sm:h-10 sm:text-sm">
+                <option value="default">Default order</option>
+                <option value="name">Name A–Z</option>
+                <option value="high">Highest MMR</option>
+                <option value="low">Lowest MMR</option>
+              </select>
+            ) : null}
+            <span role="status" className="text-xs tabular-nums text-muted">
+              {visible.size} of {rows.length} shown
             </span>
-          ) : null}
-        </div>
-      ) : null}
-      {reviewCount > 0 ? (
-        <div className="mb-2">
-          <div
-            role="group"
-            aria-label="Which signups to show"
-            className="inline-grid grid-cols-2 gap-1 rounded-lg bg-surface-2/60 p-1"
-          >
-            <button
-              type="button"
-              aria-pressed={!filtering}
-              onClick={() => setOnlyReview(false)}
-              className={segment(!filtering)}
-            >
-              All ({rows.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={filtering}
-              onClick={() => setOnlyReview(true)}
-              className={segment(filtering)}
-            >
-              Needs review ({reviewCount})
-            </button>
+            {filtered || order !== "default" ? (
+              <button type="button" className="min-h-10 px-2 text-sm text-info" onClick={() => {
+                setGroup("all"); setQuery(""); setOrder("default");
+              }}>Reset filters</button>
+            ) : null}
           </div>
-          {filtering ? (
-            <p className="mt-1 text-xs text-muted">
-              Over the soft MMR limit, MMR ≠ medal, a blank signup, or no
-              Discord link. None of these stop anyone joining; they are worth
-              a look before the draft.
+          {options.length > 1 ? (
+            <div role="group" aria-label={standins ? "Which standins to show" : "Which signups to show"}
+              className="flex flex-wrap gap-1.5">
+              {options.map(option => (
+                <button key={option.id} type="button"
+                  aria-pressed={active === option.id}
+                  onClick={() => setGroup(option.id)}
+                  className={cn(
+                    "min-h-11 rounded-lg border px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-info sm:min-h-9 sm:px-3 sm:text-sm",
+                    active === option.id ? "border-accent/50 bg-accent/10 text-accent" : "border-line text-muted hover:border-info/60 hover:text-fg",
+                  )}>
+                  {queueLabel(option)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {active === "review" || active === "flagged" ? (
+            <p className="text-xs leading-relaxed text-muted">
+              Review the signup flags{active === "review" ? " or missing Discord link" : ""} before deciding.
+              These checks are advisory.
+            </p>
+          ) : null}
+          {visible.size === 0 ? (
+            <p className="rounded-lg bg-bg/50 p-3 text-sm text-muted">
+              No matching {standins ? "standins" : "players"} in this view. Reset filters to see everyone.
             </p>
           ) : null}
         </div>
       ) : null}
       <ul aria-label={label} className={listClassName}>
-        {rows.map((r) => (
-          <li
-            key={r.key}
-            hidden={!shown(r)}
-            className={rowClassName}
-          >
+        {ordered.map(r => (
+          <li key={r.key}
+            data-person-name={r.name}
+            data-person-team={r.team}
+            data-person-kind={standins ? "Standin" : "Player"}
+            tabIndex={-1}
+            hidden={!visible.has(r)}
+            className={rowClassName}>
             {r.node}
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

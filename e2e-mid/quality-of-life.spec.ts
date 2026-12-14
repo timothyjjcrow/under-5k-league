@@ -377,6 +377,14 @@ test("news and admin history paginate while old news hashes still resolve", asyn
       })),
     });
     await page.goto("/news");
+    const news = page.getByRole("search", { name: "League news" });
+    await news.getByRole("searchbox").fill("pagination FIXTURE");
+    await news.getByRole("button", { name: "Search" }).click();
+    await expect(page.locator("#main article")).toHaveCount(20);
+    await page.getByRole("link", { name: "Older announcements →" }).click();
+    await expect(page.locator("#main article")).toHaveCount(2);
+    await expect(news.getByRole("searchbox")).toHaveValue("pagination FIXTURE");
+    await news.getByRole("link", { name: "Clear search" }).click();
     await expect(page.locator("#main article")).toHaveCount(20);
     await page.getByRole("link", { name: "Older announcements →" }).click();
     await expect(
@@ -390,6 +398,8 @@ test("news and admin history paginate while old news hashes still resolve", asyn
     await page.goto(
       "/api/auth/dev?name=QoL+Admin&steamId=76561190000991999&admin=1&redirect=/admin/activity",
     );
+    await expect(page.getByRole("searchbox", { name: /Search actions/ })).toBeVisible();
+    await page.getByText("Season, action, admin & dates", { exact: true }).click();
     await page.getByLabel("Actor name contains").fill(`QoL ${suffix}`);
     await page.getByRole("button", { name: "Filter activity" }).click();
     await expect(
@@ -439,9 +449,19 @@ test("scrim history pages preserve full team records and invalid season links fa
     await page.goto(`/scrims?season=${seasonId}`);
     await expect(page.locator('#history a[href^="/scrims/"]')).toHaveCount(20);
     await expect(page.locator("#team-stats")).toContainText("22-0-0");
+    await page.setViewportSize({ width: 320, height: 900 });
+    await expectNoHorizontalOverflow(page, "scrim history with 22 results");
+    const teamFilter = page.locator("#history").getByRole("combobox", { name: "Scrim history team" });
+    await page.locator(`#team-stats a[href*="team=${teams[0].id}"]`).click();
+    await expect(teamFilter).toHaveValue(teams[0].id);
     await page.getByRole("link", { name: "Older results →" }).click();
     await expect(page.locator('#history a[href^="/scrims/"]')).toHaveCount(2);
     await expect(page.locator("#team-stats")).toContainText("22-0-0");
+    await expect(teamFilter).toHaveValue(teams[0].id);
+    await page.locator('#history a[href^="/scrims/"]').first().click();
+    await page.getByRole("link", { name: "Scrim history" }).click();
+    await expect(teamFilter).toHaveValue(teams[0].id);
+    await expect(page.locator('#history a[href^="/scrims/"]')).toHaveCount(2);
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/scrims/${ids[0]}`);

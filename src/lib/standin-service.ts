@@ -21,6 +21,7 @@ import {
   type StandinRequestCancelReason,
 } from "./discord";
 import { mentionsOf } from "./discord-mentions";
+import { standinBookingNoticeKey, standinRemovalNoticeKey, standinRequestNoticeKey } from "./captain-notices";
 import { AVAILABILITY } from "./availability";
 import {
   agreeTooLateError,
@@ -75,6 +76,8 @@ export type StandinServiceResult =
       /** The match's season, so the admin log files the entry under it. */
       seasonId: string;
       announcement: string;
+      /** Tie any delayed post to this exact request or booking. */
+      noticeKey?: string;
       /** Who the announcement is FOR — the action passes it to the send. */
       mentions?: MentionAllowlist;
       /**
@@ -974,15 +977,17 @@ export async function assignStandinGuarded(opts: {
   // which they must, since SSI only detects the cycle when every participant is
   // serializable. Re-reading the registration INSIDE the transaction is what
   // puts it in this transaction's read set.
+  let assignmentId: string;
   try {
-    await prisma.$transaction(
+    assignmentId = await prisma.$transaction(
       async (tx) => {
         // The captain's card refuses a declined standin even within the
         // allowance, as its picker does; the admin panel's "book" doesn't.
         await recheckCover(tx, target, cover, {
           refuseDeclined: overLimit === "ask",
         });
-        await tx.standinAssignment.create({
+        const created = await tx.standinAssignment.create({
+          select: { id: true },
           data: {
             matchId,
             teamId: cover.coverTeamId,
@@ -996,6 +1001,7 @@ export async function assignStandinGuarded(opts: {
         await tx.standinOffer.deleteMany({
           where: { matchId, userId: standinUserId },
         });
+        return created.id;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -1033,6 +1039,7 @@ export async function assignStandinGuarded(opts: {
       overNote ? ` — ${overNote}` : ""
     }`,
     seasonId: match.seasonId,
+    noticeKey: standinBookingNoticeKey(assignmentId, match.scheduleRevision),
     reachUserId: standinUserId,
     // Being assigned is the single most action-demanding event a standin can
     // get — the action layer posts this so they hear about it without
@@ -1087,11 +1094,13 @@ async function requestStandinApproval(
   const { match, standinUser } = cover;
   const other = otherSide(match, cover.coverTeamId);
   const standinName = standinUser?.name ?? "The standin";
+  let requestId: string;
   try {
-    await prisma.$transaction(
+    requestId = await prisma.$transaction(
       async (tx) => {
         await recheckCover(tx, target, cover, { refuseDeclined: true });
-        await tx.standinRequest.create({
+        const created = await tx.standinRequest.create({
+          select: { id: true },
           data: {
             matchId: target.matchId,
             teamId: cover.coverTeamId,
@@ -1103,6 +1112,7 @@ async function requestStandinApproval(
             baselineUserId: ask.lowerOut?.userId ?? null,
           },
         });
+        return created.id;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -1144,6 +1154,7 @@ async function requestStandinApproval(
     seasonId: match.seasonId,
     // The other captain is the one who must act, and the only one pinged:
     // the standin isn't booked yet and hears once it's agreed.
+    noticeKey: standinRequestNoticeKey(requestId, other.captainId, match.scheduleRevision),
     reachUserId: other.captainId,
     mentions: mentionsOf([otherCaptain?.discordId]),
     announcement: standinApprovalRequestedMessage({
@@ -1255,8 +1266,9 @@ export async function approveStandinRequest(
   const actorId = opts.actingUserId ?? opts.actingCaptainId;
   // Test seam: the read-time status check above and the claim below.
   await raceHook("standin.approveRequest.beforeTx");
+  let assignmentId: string;
   try {
-    await prisma.$transaction(
+    assignmentId = await prisma.$transaction(
       async (tx) => {
         if (opts.actingCaptainId) {
           const current = await tx.team.findUnique({
@@ -1298,7 +1310,8 @@ export async function approveStandinRequest(
         });
         if (claimed.count === 0) throw new StandinRaceError(REQUEST_JUST_ANSWERED);
         await recheckCover(tx, target, cover, { excludeRequestId: request.id });
-        await tx.standinAssignment.create({
+        const created = await tx.standinAssignment.create({
+          select: { id: true },
           data: {
             matchId: request.matchId,
             teamId: request.teamId,
@@ -1311,6 +1324,7 @@ export async function approveStandinRequest(
         await tx.standinOffer.deleteMany({
           where: { matchId: request.matchId, userId: request.standinUserId },
         });
+        return created.id;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -1351,6 +1365,7 @@ export async function approveStandinRequest(
       cover.coverTeamName
     } in ${coverLogLabel(match)} (${reason})`,
     seasonId: match.seasonId,
+    noticeKey: standinBookingNoticeKey(assignmentId, match.scheduleRevision),
     reachUserId: request.standinUserId,
     // The standin hears it's their game night; the asking captain hears
     // their request went through (they didn't press this button).
@@ -1442,7 +1457,7 @@ export async function declineStandinRequest(opts: {
     : null;
   return {
     ok: true,
-    message: `Declined — ${request.standin.name} isn't booked, and the ${coverTeam.name} captain is told to find someone else`,
+    message: `Declined — ${request.standin.name} isn't booked. ${coverTeam.name} still needs cover`,
     summary: `${byCaptain ? `The ${other.name} captain` : "An admin"} declined ${
       request.standin.name
     } covering ${request.replaced?.name ?? "an open seat"} for ${
@@ -1815,6 +1830,8 @@ export async function removeStandinGuarded(opts: {
       },
     )}`,
     seasonId: assignment.match.seasonId,
+    noticeKey: standinRemovalNoticeKey(assignment),
+    reachUserId: assignment.standinUserId,
     // They were told to show up; they need to hear that they no longer are.
     // An admin's removal also reaches the captain, whose seat is open again.
     mentions: mentionsOf([

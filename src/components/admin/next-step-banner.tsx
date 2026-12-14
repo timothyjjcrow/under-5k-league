@@ -8,7 +8,12 @@ import { projectPlayoffField } from "@/lib/playoff-field";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { unverifiedCaptainMmrsFor } from "@/lib/captain-mmr";
 import { nextRegularKickoff, regularResultsDue } from "@/lib/schedule-status";
-import { textLink } from "@/components/ui";
+import { buttonClasses, textLink } from "@/components/ui";
+import {
+  draftRosterCounts,
+  draftSetupOpen,
+  startDraftCheck,
+} from "@/lib/draft-setup";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 
 /**
@@ -32,7 +37,28 @@ export function adminNextStepFor(
     data.matches,
   );
   const captainIds = new Set(data.teams.map((team) => team.captainId));
+  const counts = draftRosterCounts(data.teams, data.players);
+  const line = data.draftLine;
+  const check = draftSetupOpen(season.status, data.draft?.status)
+    ? startDraftCheck({
+        ...counts,
+        teamSize: season.teamSize,
+        poolCount: line?.poolCount ?? counts.poolCount,
+        captainsNotIn: line?.captainsNotIn,
+      })
+    : null;
   return adminNextStep({
+    draftCheck: check
+      ? {
+          blocker: check.blocker,
+          waitingCaptains:
+            !counts.boughtCount &&
+            counts.captainCount >= 2 &&
+            (line?.poolCount ?? 0) > 0
+              ? (line?.captainsNotIn ?? [])
+              : [],
+        }
+      : undefined,
     seasonStatus: season.status,
     draftStatus: data.draft?.status ?? null,
     playerCount: data.players.length,
@@ -64,8 +90,11 @@ export function adminNextStepFor(
     existingTiebreakerCount: data.matches.filter(
       (match) => match.phase === MATCH_PHASE.TIEBREAKER,
     ).length,
-    unresolvedPlayoffTieCount: projectPlayoffField(data.teams, data.matches, season)
-      .seedingDeadHeatTeamIds.length,
+    unresolvedPlayoffTieCount: projectPlayoffField(
+      data.teams,
+      data.matches,
+      season,
+    ).seedingDeadHeatTeamIds.length,
     playoffMatchCount: playoff.length,
     unfinishedPlayoffCount: playoff.filter((m) => m.status !== "COMPLETED")
       .length,
@@ -89,37 +118,46 @@ export function adminNextStepFor(
 export function NextStepBanner({ nextStep }: { nextStep: AdminNextStep }) {
   return (
     <section aria-label="Next step" className="space-y-2">
-      <p
+      <div
         className={cn(
-          "rounded-lg border px-3 py-2 text-sm",
+          "flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-xl border bg-linear-to-r to-surface px-4 py-4",
           nextStep.tone === "action"
-            ? "border-accent/30 bg-accent/10 text-fg"
+            ? "border-accent/30 from-accent/10"
             : nextStep.tone === "warning"
-              ? "border-danger/40 bg-danger/10 text-fg"
+              ? "border-accent/40 from-accent/10"
               : nextStep.tone === "done"
-                ? "border-success/40 bg-success/10 text-fg"
-                : "border-line bg-surface-2/40 text-muted",
+                ? "border-success/40 from-success/10"
+                : "border-info/30 from-info/10",
         )}
       >
-        <b className="text-fg">{nextStep.title}</b>
-        {nextStep.detail ? <> {nextStep.detail}</> : null}
+        <div className="min-w-0 flex-1 basis-96 [overflow-wrap:anywhere]">
+          <h3 className="font-display text-2xl font-semibold leading-tight text-fg">
+            {nextStep.title}
+          </h3>
+          <p className="mt-1 max-w-[82ch] text-sm leading-relaxed text-muted">
+            {nextStep.detail}
+          </p>
+        </div>
         {nextStep.jump ? (
-          <>
-            {" "}
-            <a href={adminHref(nextStep.jump.href)} className={textLink("whitespace-nowrap")}>
-              {nextStep.jump.label} →
-            </a>
-          </>
+          <a
+            href={adminHref(nextStep.jump.href)}
+            className={buttonClasses("accent", "sm", "min-h-11 max-sm:w-full")}
+          >
+            {nextStep.jump.label} →
+          </a>
         ) : null}
-      </p>
+      </div>
       {/* A standing condition, not this phase's step: Valve needs about 15
           days to issue a ticket, so this shows from the first signup rather
           than surfacing when week 1 is already lost. The link opens the
           collapsed league-id section on Season, which opens on the hash. */}
       {nextStep.ticketWarning ? (
-        <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-fg">
+        <p className="rounded-lg border-l-2 border-danger-soft bg-danger/5 px-3 py-2 text-sm text-fg">
           {nextStep.ticketWarning}{" "}
-          <a href={adminHref("adm-league")} className={textLink()}>
+          <a
+            href={adminHref("adm-league")}
+            className={textLink("underline underline-offset-4")}
+          >
             Set the league id →
           </a>
         </p>

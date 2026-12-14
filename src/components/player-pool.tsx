@@ -10,6 +10,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import {
@@ -81,6 +82,9 @@ import { averageMmr } from "@/lib/pool-stats";
 import { cn, hasText } from "@/lib/utils";
 import { DiscordTag } from "@/components/discord-tag";
 import { usePersistedFlag } from "@/components/room-clock";
+import { Bookmark, SavePlayer } from "./player-shortlist";
+import { usePlayerPins } from "./team-pins";
+import { PoolJump, SavedComparison } from "./player-pool-tools";
 
 /** Which team drafted a player, keyed by userId (parallel to the frozen
  * PoolPlayer type). `price` is null for captains — no draft price shown.
@@ -112,6 +116,7 @@ const PANEL_ID = "pool-filters";
  * in docs/features/pages-and-ui.md ("The player pool").
  */
 export function PlayerPool({
+  seasonId,
   players,
   standinIds,
   showDraftStatus,
@@ -122,8 +127,11 @@ export function PlayerPool({
   showContact = false,
   signedUpAt,
   listTitle,
+  comparableIds,
 }: {
+  seasonId: string;
   players: PoolPlayer[];
+  comparableIds?: string[];
   /** Which rows are STANDIN registrations. A parallel list rather than a
    *  PoolPlayer field: that shape is shared with the draft room, which never
    *  lists standins. */
@@ -153,21 +161,41 @@ export function PlayerPool({
   const scoutMap = useMemo(() => scout ?? {}, [scout]);
   const signups = useMemo(() => signedUpAt ?? {}, [signedUpAt]);
   const standinSet = useMemo(() => new Set(standinIds ?? []), [standinIds]);
+  const careers = useMemo(() => new Set(comparableIds), [comparableIds]);
+  const teams = useMemo(() => {
+    const options = new Map<string, string>();
+    if (showDraftStatus) {
+      for (const player of players) {
+        const team = draftInfo?.[player.userId];
+        if (player.drafted && team && !standinSet.has(player.userId)) {
+          options.set(team.teamId, team.teamName);
+        }
+      }
+    }
+    return new Map([...options].sort((a, b) => a[1].localeCompare(b[1], "en")));
+  }, [showDraftStatus, players, draftInfo, standinSet]);
   const facts = useMemo(
     () =>
       new Map(
         players.map((p) => [
           p.userId,
-          poolRowFacts(p, scoutMap[p.userId], standinSet, now),
+          poolRowFacts(
+            p,
+            scoutMap[p.userId],
+            standinSet,
+            now,
+            p.drafted ? draftInfo?.[p.userId]?.teamId : undefined,
+          ),
         ]),
       ),
-    [players, scoutMap, standinSet, now],
+    [players, scoutMap, standinSet, now, draftInfo],
   );
   // Data-presence gates (never season phase): a control renders only where
   // it does something, and a column only where someone has data for it.
   const anyDrafted = players.some((p) => p.drafted);
   const gates: PoolFilterGates = {
     captainSelectionOpen,
+    teams,
     draftStatus: showDraftStatus && anyDrafted,
     anyStandin: players.some((p) => standinSet.has(p.userId)),
     anyInhouse: players.some((p) => facts.get(p.userId)?.inhouse),
@@ -189,13 +217,29 @@ export function PlayerPool({
   const [seed] = useState(() => readPoolParams(params, gates));
   const [filter, setFilter] = useState<PoolPageFilter>(seed.filter);
   const [sort, setSort] = useState<PoolPageSort>(seed.sort);
+  const { pinned, ready, togglePin } = usePlayerPins(seasonId);
+  // A shared link never carries a person's saved list. Ignore players who
+  // left the active pool and fall back to the full pool on a fresh device.
+  const saved = useMemo(() => pinned.filter(id => facts.has(id)), [facts, pinned]);
+  const savedIds = useMemo(() => new Set(saved), [saved]);
+  const [savedOnly, setSavedOnly] = useState(() => params.get("saved") === "1");
+  if (ready && savedOnly && !saved.length) setSavedOnly(false);
+  const source = useMemo(() => savedOnly && saved.length
+    ? players.filter(p => savedIds.has(p.userId))
+    : players, [players, saved, savedIds, savedOnly]);
   const [details, setDetails] = usePersistedFlag("playerPoolDetails", false);
   const [scoutFull, setScoutFull] = usePersistedFlag(
     "playerPoolScoutFull",
     false,
   );
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The scouting card contains a second profile link. Restore it immediately
+  // so returning from that link can focus and scroll to the original anchor.
+  const [openId, setOpenId] = useState(() => {
+    const id = params.get("scout");
+    return id && facts.has(id) ? id : null;
+  });
   const [panelOpen, setPanelOpen] = useState(false);
+  const filterAtOpen = useRef(filter);
   const update = (patch: Partial<PoolPageFilter>) =>
     setFilter((f) => ({ ...f, ...patch }));
 
@@ -206,7 +250,8 @@ export function PlayerPool({
   // keystroke; a click through to a profile flushes it first.
   useEffect(() => {
     const syncFilters = () => {
-      const qs = poolParamsQuery(filter, sort);
+      if (window.location.pathname !== "/players") return;
+      const qs = [poolParamsQuery(filter, sort, openId), savedOnly && "saved=1"].filter(Boolean).join("&");
       const next =
         (qs ? `${window.location.pathname}?${qs}` : window.location.pathname) +
         window.location.hash;
@@ -223,7 +268,7 @@ export function PlayerPool({
       clearTimeout(t);
       window.removeEventListener(SAVE_LIST_CONTEXT_EVENT, syncFilters);
     };
-  }, [filter, sort]);
+  }, [filter, sort, openId, savedOnly]);
 
   const heroes = useMemo(
     () => heroesForPlayerSearch(filter.query),
@@ -232,19 +277,22 @@ export function PlayerPool({
   const heroIds = useMemo(() => new Set(heroes.map((h) => h.id)), [heroes]);
   const shown = useMemo(
     () =>
-      sortPoolPage(filterPoolPage(players, facts, filter, heroIds), sort, {
+      sortPoolPage(filterPoolPage(source, facts, filter, heroIds), sort, {
         scout: scoutMap,
         signedUpAt: signups,
       }),
-    [players, facts, filter, heroIds, sort, scoutMap, signups],
+    [source, facts, filter, heroIds, sort, scoutMap, signups],
   );
   const counts = useMemo(
-    () => poolFacetCounts(players, facts, filter, heroIds),
-    [players, facts, filter, heroIds],
+    () => poolFacetCounts(source, facts, filter, heroIds),
+    [source, facts, filter, heroIds],
   );
-  const filtersActive = poolFilterActive(filter);
+  const filtersActive = savedOnly || poolFilterActive(filter);
   // Sort is an ordering preference, not a filter: Clear keeps it.
-  const resetFilters = () => setFilter(EMPTY_POOL_FILTER);
+  const resetFilters = () => {
+    setSavedOnly(false);
+    setFilter(EMPTY_POOL_FILTER);
+  };
   const panelCount = poolPanelFilterCount(filter);
   const toggleRow = (userId: string) => {
     const next = openId === userId ? null : userId;
@@ -263,37 +311,77 @@ export function PlayerPool({
     }
   };
   const titleId = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const pool = useRef<HTMLDivElement>(null);
+
+  // Address the non-sticky container. The search box itself can already
+  // be at the top of the viewport hundreds of rows into the directory.
+  function returnToFilters() {
+    pool.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    search.current?.focus({ preventScroll: true });
+  }
+
+  const revealResults = () => {
+    const heading = document.getElementById(titleId);
+    if (heading && heading.getBoundingClientRect().top < 116) {
+      heading.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  };
+  const sortResults = (order: PoolPageSort) => {
+    setSort(order);
+    revealResults();
+  };
 
   return (
-    <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1fr)_16.25rem] xl:grid-rows-[auto_auto_1fr] xl:gap-x-5">
+    <div ref={pool} data-player-pool className="grid grid-cols-[minmax(0,1fr)] gap-2.5 xl:grid-cols-[minmax(0,1fr)_16.25rem] xl:grid-rows-[auto_auto_auto_1fr] xl:gap-x-5">
       <Toolbar
+        jump={<PoolJump shown={shown} sort={sort} onTop={returnToFilters} />}
+        savedCount={saved.length}
+        savedOnly={savedOnly}
+        onSaved={() => {
+          setSavedOnly(!savedOnly);
+          revealResults();
+        }}
+        search={search}
         filter={filter}
-        update={update}
+        update={(patch) => {
+          revealResults();
+          update(patch);
+        }}
         heroes={heroes.map((h) => h.name)}
         counts={counts}
         gates={gates}
         panelOpen={panelOpen}
-        onPanelOpen={() => setPanelOpen(true)}
+        onPanelOpen={() => {
+          filterAtOpen.current = filter;
+          setPanelOpen(true);
+        }}
         panelCount={panelCount}
       />
 
       <FilterPanel
         open={panelOpen}
-        onClose={() => setPanelOpen(false)}
+        onClose={() => {
+          setPanelOpen(false);
+          if (filterAtOpen.current !== filter) revealResults();
+        }}
         onReset={resetFilters}
         resultCount={shown.length}
         filter={filter}
-        update={update}
+        update={(patch) => {
+          if (!panelOpen) revealResults();
+          update(patch);
+        }}
         counts={counts}
         gates={gates}
         shownAvgMmr={averageMmr(shown)}
       />
 
       {/* The empty state supplies its own reset when there are no results. */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 xl:col-start-1 xl:row-start-2">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 xl:col-start-1">
         <div className="min-w-0 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-3">
           <h2 id={titleId} className="text-sm font-semibold text-fg">
-            {listTitle}
+            {savedOnly ? "Saved players" : listTitle}
           </h2>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5">
             {/* aria-live: filtering is a keyboard action whose only feedback
@@ -303,12 +391,17 @@ export function PlayerPool({
               <span className="font-medium tabular-nums text-fg">
                 {shown.length}
               </span>{" "}
-              of {players.length} players
+              of {source.length} players
             </p>
             <p aria-live="polite" className="text-xs tabular-nums text-muted sm:hidden">
-              {shown.length} of {players.length}
+              {shown.length} of {source.length}
               {filtersActive ? "" : " shown"}
             </p>
+            {savedOnly && shown.length < saved.length ? (
+              <button type="button" onClick={() => setFilter(EMPTY_POOL_FILTER)} className={textLink("text-xs")}>
+                Show all {saved.length} saved
+              </button>
+            ) : null}
             {filtersActive && shown.length > 0 ? (
               <button
                 type="button"
@@ -343,23 +436,28 @@ export function PlayerPool({
           </button>
           <select
             value={sort}
-            onChange={(e) => setSort(e.target.value as PoolPageSort)}
+            onChange={(e) => sortResults(e.target.value as PoolPageSort)}
             aria-label="Sort players"
             className="h-11 rounded-lg border border-line bg-surface-2/50 px-2 text-[13px] outline-none focus:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/60 max-sm:field-sizing-content sm:h-8 sm:text-sm"
           >
             <option value="mmr">Sort: MMR</option>
+            <option value="mmr-low">MMR low first</option>
             {gates.anyInhouse ? <option value="inhouse">Sort: Inhouse</option> : null}
             {/* "Medal", not "Rank": the Inhouse column shows ladder ranks
                 (#1), and this sorts by Dota medal. The value stays "rank" so
                 shared ?sort=rank links keep working. */}
             <option value="rank">Sort: Medal</option>
             <option value="name">Sort: Name</option>
+            <option value="name-desc">Name Z–A</option>
             <option value="newest">Sort: Newest</option>
           </select>
         </div>
       </div>
 
-      <div className="min-w-0 xl:col-start-1 xl:row-start-3">
+      <div className="min-w-0 space-y-3 xl:col-start-1">
+        {savedOnly && saved.length >= 2 && shown.length >= 2 && (
+          <SavedComparison players={shown} scout={scoutMap} careers={careers} now={now} seasonId={seasonId} />
+        )}
         {shown.length === 0 ? (
           <EmptyState
             title="No players match"
@@ -382,27 +480,50 @@ export function PlayerPool({
             {/* The column header exists from lg, where rows are columns;
                 below it each row is two lines with nothing to label. */}
             <div
-              aria-hidden
               className={cn(
                 ROW_GRID,
-                "sticky top-16 z-10 hidden min-h-9 items-center border-b border-line bg-surface-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-fg/80 lg:grid",
+                "sticky top-[7.25rem] z-10 hidden min-h-10 items-center border-b border-line bg-surface-2 text-xs font-semibold uppercase tracking-wide text-fg/80 lg:grid",
               )}
             >
               <span />
-              <span>Player</span>
-              <span className="text-right tracking-normal">Signup MMR</span>
+              <button
+                type="button"
+                aria-label={sort === "name" ? "Sort names Z to A" : "Sort names A to Z"}
+                onClick={() => sortResults(sort === "name" ? "name-desc" : "name")}
+                className={cn(
+                  "min-h-10 text-left uppercase hover:underline",
+                  (sort === "name" || sort === "name-desc") && "text-accent",
+                )}
+              >
+                Player {sort === "name" ? "↑" : sort === "name-desc" ? "↓" : "↕"}
+              </button>
+              <button
+                type="button"
+                aria-label={sort === "mmr" ? "Sort by lowest signup MMR" : "Sort by highest signup MMR"}
+                onClick={() => sortResults(sort === "mmr" ? "mmr-low" : "mmr")}
+                className={cn(
+                  "min-h-10 text-right text-[11px] uppercase tracking-normal hover:underline",
+                  (sort === "mmr" || sort === "mmr-low") && "text-accent",
+                )}
+              >
+                Signup MMR {sort === "mmr" ? "↓" : sort === "mmr-low" ? "↑" : "↕"}
+              </button>
               <span>Positions</span>
               {columns.inhouse ? <span className="border-l border-line text-right">Inhouse</span> : null}
               {columns.pubs ? <span>Pubs</span> : null}
               {columns.favorites ? <span>Favorites</span> : null}
               <span className="border-l border-line pl-2">Team / status</span>
-              <span />
+              <span className="sr-only">Save or scout</span>
             </div>
             <ul aria-labelledby={titleId} className="divide-y divide-line/70">
               {shown.map((p) => (
                 <PoolRow
+                  seasonId={seasonId}
+                  saved={savedIds.has(p.userId)}
+                  togglePin={togglePin}
                   key={p.userId}
                   player={p}
+                  comparable={careers.has(p.userId)}
                   scout={scoutMap[p.userId]}
                   facts={facts.get(p.userId)!}
                   columns={columns}
@@ -421,6 +542,15 @@ export function PlayerPool({
                 />
               ))}
             </ul>
+            {shown.length > 12 ? (
+              <button
+                type="button"
+                onClick={returnToFilters}
+                className="flex min-h-11 w-full items-center justify-center gap-2 border-t border-line bg-surface-2/50 text-sm font-medium text-fg hover:text-info"
+              >
+                Back to search and filters <span aria-hidden>↑</span>
+              </button>
+            ) : null}
           </div>
         )}
       </div>
@@ -433,6 +563,11 @@ const cardIdFor = (userId: string) => `pool-scout-${userId}`;
 // --- Toolbar ---------------------------------------------------------------------
 
 function Toolbar({
+  jump,
+  savedCount,
+  savedOnly,
+  onSaved,
+  search,
   filter,
   update,
   heroes,
@@ -442,6 +577,11 @@ function Toolbar({
   onPanelOpen,
   panelCount,
 }: {
+  jump: ReactNode;
+  savedCount: number;
+  savedOnly: boolean;
+  onSaved: () => void;
+  search: RefObject<HTMLInputElement | null>;
   filter: PoolPageFilter;
   update: (patch: Partial<PoolPageFilter>) => void;
   heroes: string[];
@@ -451,34 +591,25 @@ function Toolbar({
   onPanelOpen: () => void;
   panelCount: number;
 }) {
-  const toggleRole = (key: string) =>
-    update({
-      roles: filter.roles.includes(key)
-        ? filter.roles.filter((r) => r !== key)
-        : [...filter.roles, key],
-    });
-  const statusChip = (value: PoolPageFilter["status"], label: string, n: number) => (
-    <Chip
-      active={filter.status === value}
-      onClick={() => update({ status: filter.status === value ? "all" : value })}
-      count={n}
-    >
-      {label}
-    </Chip>
-  );
-  const anyStatus = gates.anyStandin || gates.draftStatus || gates.captainSelectionOpen;
   const range = mmrRangeLabel(filter.mmr);
   return (
-    <div className="min-w-0 space-y-2 xl:col-start-1 xl:row-start-1">
-      <div className="flex items-center gap-2">
+    <>
+      <div className="sticky top-16 z-20 -my-1 flex min-w-0 items-center gap-1 bg-bg py-1 sm:gap-2 xl:col-start-1">
         <div className="relative min-w-0 flex-1">
           <input
+            ref={search}
             type="search"
             value={filter.query}
             onChange={(e) => update({ query: e.target.value })}
-            placeholder="Search players or heroes…"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && filter.query && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                update({ query: "" });
+              }
+            }}
+            placeholder={savedCount ? "Name or hero…" : "Search players or heroes…"}
             aria-label="Search players or heroes"
-            className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-9 text-base outline-none placeholder-shown:pr-1 focus:border-accent/60 max-sm:placeholder:text-[13px] max-[380px]:pl-2 sm:text-[15px] [&::-webkit-search-cancel-button]:hidden"
+            className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-9 text-base outline-none placeholder-shown:pr-1 focus:border-accent/60 max-sm:placeholder:text-[13px] max-[430px]:pl-2 sm:text-[15px] [&::-webkit-search-cancel-button]:hidden"
           />
           <svg
             aria-hidden
@@ -486,7 +617,7 @@ function Toolbar({
             fill="none"
             stroke="currentColor"
             strokeWidth="1.8"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted max-[380px]:hidden"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted max-[430px]:hidden"
           >
             <circle cx="10.5" cy="10.5" r="6.5" />
             <path d="m15.5 15.5 5 5" />
@@ -494,7 +625,10 @@ function Toolbar({
           {filter.query ? (
             <button
               type="button"
-              onClick={() => update({ query: "" })}
+              onClick={() => {
+                update({ query: "" });
+                search.current?.focus();
+              }}
               aria-label="Clear search"
               className="absolute right-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-fg sm:h-8 sm:w-8"
             >
@@ -502,6 +636,21 @@ function Toolbar({
             </button>
           ) : null}
         </div>
+        {jump}
+        {savedCount > 0 && (
+          <button
+            type="button"
+            aria-label={`Saved players (${savedCount})`}
+            aria-pressed={savedOnly}
+            title="Show only players saved on this browser"
+            onClick={onSaved}
+            className={cn(CHIP_BASE, "inline-flex h-11 shrink-0 items-center gap-1 px-2 tabular-nums", savedOnly ? CHIP_ON : CHIP_OFF)}
+          >
+            <Bookmark filled={savedOnly} />
+            <span className="hidden min-[430px]:inline">Saved</span>
+            {savedCount}
+          </button>
+        )}
         {/* The sidebar holds these from xl; below it they fold out here. */}
         <button
           type="button"
@@ -525,85 +674,126 @@ function Toolbar({
           ) : null}
         </button>
       </div>
-      {heroes.length > 0 ? (
-        <p className="text-xs text-muted">
-          Also finding players of{" "}
-          <span className="text-fg">{heroes.join(", ")}</span>: a favorite, or
-          in their pubs.
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        <div
-          className="flex w-full items-center gap-1 sm:w-auto"
-          role="group"
-          aria-label="Filter by role"
-        >
-          <span className="mr-1 text-xs font-medium text-muted">Positions</span>
-          <Chip
-            active={filter.roles.length === 0}
-            onClick={() => update({ roles: [] })}
-            label="All roles"
-            square
+      <div className="min-w-0 space-y-2 xl:col-start-1">
+        {heroes.length > 0 ? (
+          <p className="text-xs text-muted">
+            Also finding players of{" "}
+            <span className="text-fg">{heroes.join(", ")}</span> in favorites or pubs.
+          </p>
+        ) : null}
+        <QuickFilters filter={filter} update={update} gates={gates} counts={counts} />
+        {filter.teamId ? (
+          <button
+            type="button"
+            onClick={() => update({ teamId: "" })}
+            aria-label={`Remove team filter for ${gates.teams?.get(filter.teamId)}`}
+            className={cn(CHIP_BASE, CHIP_ON, "min-h-10 max-w-full px-3 [overflow-wrap:anywhere] xl:hidden")}
           >
-            All
-          </Chip>
-          {DOTA_ROLES.map((r) => (
-            <Chip
-              key={r.key}
-              active={filter.roles.includes(r.key)}
-              onClick={() => toggleRole(r.key)}
-              title={`${r.short} · ${r.label}`}
-              // A bare "1" is not a name: text content beats `title` for the
-              // accessible name, and touch never shows a tooltip.
-              label={`Position ${r.key} — ${r.label}`}
-              square
-            >
-              {r.key}
-            </Chip>
-          ))}
-        </div>
-
-        {anyStatus ? (
-          <div
-            className="flex w-full flex-wrap items-center gap-1 sm:w-auto max-sm:[&>button]:grow max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs"
-            role="group"
-            aria-label="Filter by status"
-          >
-            <span className="mr-1 hidden text-xs font-medium text-muted sm:inline">Status</span>
-            {/* Players and Standins split the pool by registration type, so
-                both exist only while there are standins to split off. Players
-                leads: Drafted and Free agents are kinds of player. */}
-            {gates.anyStandin ? statusChip("player", "Players", counts.status.player) : null}
-            {gates.draftStatus ? (
-              <>
-                {statusChip("drafted", "Drafted", counts.status.drafted)}
-                {statusChip("free", "Free agents", counts.status.free)}
-              </>
-            ) : null}
-            {gates.anyStandin ? statusChip("standin", "Standins", counts.status.standin) : null}
-            {gates.captainSelectionOpen ? (
-              <Chip
-                active={filter.captainOnly}
-                onClick={() => update({ captainOnly: !filter.captainOnly })}
-                count={counts.captain}
-              >
-                Captain volunteers
-              </Chip>
-            ) : null}
-          </div>
+            {gates.teams?.get(filter.teamId)} <span aria-hidden>×</span>
+          </button>
+        ) : null}
+        {range ? (
+          <p className="text-xs text-muted xl:hidden">
+            MMR <span className="ml-1 tabular-nums text-accent">{range}</span>
+          </p>
         ) : null}
       </div>
-      {range ? (
-        <p className="text-xs text-muted xl:hidden">
-          MMR <span className="ml-1 tabular-nums text-accent">{range}</span>
-        </p>
+    </>
+  );
+}
+
+/** On a phone these also live in the pinned filter sheet, so a captain
+ * can change roles or availability without scrolling back to the header. */
+function QuickFilters({ filter, update, counts, gates }: {
+  filter: PoolPageFilter;
+  update: (patch: Partial<PoolPageFilter>) => void;
+  counts: PoolFacetCounts;
+  gates: PoolFilterGates;
+}) {
+  const statusChip = (value: PoolPageFilter["status"], label: string, n: number) => (
+    <Chip
+      active={filter.status === value}
+      onClick={() => update({ status: filter.status === value ? "all" : value, teamId: "" })}
+      count={n}
+      variant="status"
+    >
+      {label}
+    </Chip>
+  );
+  const anyStatus = gates.anyStandin || gates.draftStatus || gates.captainSelectionOpen;
+  return (
+    <div className={cn("grid grid-cols-1 gap-2", anyStatus && "lg:grid-cols-2 lg:gap-4")}>
+      <div
+        className="flex w-full items-center gap-1"
+        role="group"
+        aria-label="Filter by role"
+      >
+        <span className="mr-1 text-xs font-medium text-muted min-[360px]:hidden">Positions</span>
+        <Chip
+          active={filter.roles.length === 0}
+          onClick={() => update({ roles: [] })}
+          label="All roles"
+          variant="position"
+        >
+          All
+        </Chip>
+        {DOTA_ROLES.map((r) => (
+          <Chip
+            key={r.key}
+            active={filter.roles.includes(r.key)}
+            onClick={() => update({ roles: toggleRole(filter.roles, r.key) })}
+            title={`${r.short} · ${r.label}`}
+            // A bare "1" is not a name: text content beats `title` for the
+            // accessible name, and touch never shows a tooltip.
+            label={`Position ${r.key} — ${r.label}`}
+            variant="position"
+          >
+            <RoleBadges roles={r.key} pillClassName="text-xs" />
+            <span className="hidden whitespace-nowrap text-xs min-[360px]:inline max-[380px]:text-[11px]">
+              {r.key === "4" ? "Soft sup" : r.key === "5" ? "Hard sup" : r.label}
+            </span>
+          </Chip>
+        ))}
+      </div>
+
+      {anyStatus ? (
+        <div
+          className="flex w-full flex-wrap items-center gap-1"
+          role="group"
+          aria-label="Filter by status"
+        >
+          {/* Players and Standins split the pool by registration type, so
+              both exist only while there are standins to split off. Players
+              leads: Drafted and Free agents are kinds of player. */}
+          {gates.anyStandin ? statusChip("player", "Players", counts.status.player) : null}
+          {gates.draftStatus ? (
+            <>
+              {statusChip("drafted", "Drafted", counts.status.drafted)}
+              {statusChip("free", "Free agents", counts.status.free)}
+            </>
+          ) : null}
+          {gates.anyStandin ? statusChip("standin", "Standins", counts.status.standin) : null}
+          {gates.captainSelectionOpen ? (
+            <Chip
+              active={filter.captainOnly}
+              onClick={() => update({ captainOnly: !filter.captainOnly })}
+              count={counts.captain}
+              variant="status"
+            >
+              Captain volunteers
+            </Chip>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
 }
 
 // --- Filter panel (the sidebar from xl) ---------------------------------------
+
+function toggleRole(roles: readonly string[], key: string) {
+  return roles.includes(key) ? roles.filter(r => r !== key) : [...roles, key];
+}
 
 function FilterPanel({
   open,
@@ -636,6 +826,11 @@ function FilterPanel({
       onReset={onReset}
       resultCount={resultCount}
     >
+      {open ? (
+        <div className="border-b border-line-soft p-3">
+          <QuickFilters filter={filter} update={update} gates={gates} counts={counts} />
+        </div>
+      ) : null}
       <div className="md:grid md:grid-cols-2 xl:block">
         <PanelSection
           title="MMR"
@@ -648,6 +843,21 @@ function FilterPanel({
           />
         </PanelSection>
 
+        {gates.teams?.size ? (
+          <PanelSection title="Team">
+            <select
+              aria-label="Filter by team"
+              value={filter.teamId}
+              onChange={(event) => update({ teamId: event.target.value, status: "all" })}
+              className="h-11 w-full rounded-lg border border-line bg-surface-2/50 px-2 text-base text-fg outline-none focus:border-accent/60 sm:h-9 sm:text-sm"
+            >
+              <option value="">All teams</option>
+              {[...gates.teams].map(([id, name]) => (
+                <option key={id} value={id}>{name}</option>
+              ))}
+            </select>
+          </PanelSection>
+        ) : null}
         {anyPlayerFilter ? (
           <PanelSection title="Players">
             <div className="flex flex-wrap gap-x-1 gap-y-2">
@@ -711,15 +921,19 @@ function FilterPanel({
           </PanelSection>
         ) : null}
 
-        {/* The shape of what is listed, beside the list: how many of the
-            players matching everything else play each position. Read-only;
-            the position chips filter. Wide screens only, where it has room. */}
+        {/* These stay available when the top row of chips scrolls away. */}
         <PanelSection title="Positions" className="hidden xl:block">
-          <div className="space-y-1.5">
+          <div className="space-y-0.5">
             {DOTA_ROLES.map((r) => (
-              <div key={r.key} className="flex items-center gap-2 text-xs">
-                <span className="w-[7.75rem] shrink-0 text-muted">
-                  {r.short} · {r.label}
+              <button
+                key={r.key}
+                type="button"
+                aria-pressed={filter.roles.includes(r.key)}
+                onClick={() => update({ roles: toggleRole(filter.roles, r.key) })}
+                className="flex min-h-8 w-full items-center gap-2 rounded-md border border-transparent px-1.5 text-left text-xs text-muted hover:bg-surface-2 hover:text-fg aria-pressed:border-accent/40 aria-pressed:bg-accent/10 aria-pressed:text-accent"
+              >
+                <span className="flex w-[7.25rem] shrink-0 items-center gap-1.5">
+                  <RoleBadges roles={r.key} /> {r.label}
                 </span>
                 <span
                   aria-hidden
@@ -733,7 +947,7 @@ function FilterPanel({
                 <span className="w-6 shrink-0 text-right tabular-nums text-fg">
                   {counts.roles[r.key]}
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </PanelSection>
@@ -773,7 +987,7 @@ function FilterContainer({
       <aside
         id={PANEL_ID}
         aria-label="More filters"
-        className="sticky top-20 col-start-2 row-span-3 row-start-1 hidden max-h-[calc(100dvh-6rem)] min-w-0 self-start overflow-y-auto rounded-[var(--radius)] border border-line bg-surface/80 xl:block"
+        className="sticky top-20 col-start-2 row-span-4 row-start-1 hidden max-h-[calc(100dvh-6rem)] min-w-0 self-start overflow-y-auto rounded-[var(--radius)] border border-line bg-surface/80 xl:block"
       >
         <h2 className="sr-only">More filters</h2>
         {children}
@@ -978,13 +1192,13 @@ function poolColumns(cols: { inhouse: boolean; pubs: boolean; favorites: boolean
   return [
     "1.75rem", // avatar
     "minmax(0,1.14fr)", // name
-    "4.875rem", // MMR + medal
+    "5.5rem", // MMR + medal and direction indicator
     "7.25rem", // roles: five pills, 5 x 20px + 4 x 4px
     cols.inhouse ? "4.75rem" : null,
     cols.pubs ? "4.75rem" : null,
     cols.favorites ? "6.625rem" : null, // three icons and the remaining count
     "minmax(10.5rem,1fr)", // team, price or captain mark
-    "2rem", // the scouting toggle
+    "4.25rem", // bookmark and scouting toggle
   ]
     .filter(Boolean)
     .join(" ");
@@ -994,10 +1208,14 @@ function poolColumns(cols: { inhouse: boolean; pubs: boolean; favorites: boolean
  *  toggle; line two spans the whole row), the shared column variable from
  *  lg. */
 const ROW_GRID =
-  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] gap-x-2 gap-y-1.5 px-2.5 lg:[grid-template-columns:var(--pool-columns)] lg:gap-x-3 lg:gap-y-1 lg:px-3";
+  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] gap-x-2 gap-y-1.5 px-2.5 max-[360px]:gap-x-1 lg:[grid-template-columns:var(--pool-columns)] lg:gap-x-3 lg:gap-y-1 lg:px-3";
 
 function PoolRow({
+  seasonId,
+  saved,
+  togglePin,
   player: p,
+  comparable,
   scout: sc,
   facts,
   columns,
@@ -1014,7 +1232,11 @@ function PoolRow({
   scoutFull,
   onScoutFullChange,
 }: {
+  seasonId: string;
+  saved: boolean;
+  togglePin: (id: string) => void;
   player: PoolPlayer;
+  comparable: boolean;
   scout: PoolScout | undefined;
   facts: PoolRowFacts;
   columns: { inhouse: boolean; pubs: boolean; favorites: boolean };
@@ -1048,6 +1270,7 @@ function PoolRow({
 
   return (
     <li
+      id={`pool-row-${p.userId}`}
       // The whole row opens the card for a pointer; the chevron is the
       // keyboard's and screen reader's control. Links and buttons inside
       // keep their own clicks, and so does selecting text.
@@ -1059,24 +1282,27 @@ function PoolRow({
       }}
       className={cn(
         ROW_GRID,
-        "cursor-pointer items-center py-1.5 transition-colors even:bg-surface hover:bg-surface-2/60 lg:min-h-[46px]",
+        "cursor-pointer items-center py-1.5 transition-colors even:bg-surface hover:bg-surface-2/60 focus-within:bg-surface-2 lg:min-h-[46px]",
+        saved && "shadow-[inset_3px_0_0_var(--color-accent)]",
         open && "bg-surface-2/50 shadow-[inset_3px_0_0_var(--color-accent)] hover:bg-surface-2/50",
       )}
     >
-      {/* Decorative: the name beside it is the link. */}
-      <span aria-hidden className="self-center">
-        <Avatar name={p.name} src={p.avatar} size={28} />
-      </span>
-
-      <span className="min-w-0 max-lg:contents">
-        <PlayerLink
-          userId={p.userId}
-          className="block min-w-6 max-w-full text-sm font-semibold [overflow-wrap:anywhere]"
-        >
-          {p.name}
-        </PlayerLink>
+      <span className="col-span-2 min-w-0 max-lg:contents lg:grid lg:grid-cols-subgrid">
+        <span className="relative col-span-2 grid grid-cols-subgrid items-center">
+          {/* Extend the one name link over the portrait, keeping fallback
+              initials out of the link's text and accessible name. */}
+          <span aria-hidden>
+            <Avatar name={p.name} src={p.avatar} size={28} className="ring-1 ring-white/10" />
+          </span>
+          <PlayerLink
+            userId={p.userId}
+            className="block text-sm font-semibold [overflow-wrap:anywhere] before:absolute before:inset-y-0 before:left-0 before:w-7"
+          >
+            {p.name}
+          </PlayerLink>
+        </span>
         {heroHits.length > 0 ? (
-          <span className="col-span-full row-start-2 block min-w-0 text-xs text-accent [overflow-wrap:anywhere] lg:mt-0.5">
+          <span className="row-start-2 mt-1 block min-w-0 text-xs text-accent [overflow-wrap:anywhere] max-lg:col-span-full lg:col-start-2">
             {heroHits.map((h) => h.text).join(" · ")}
           </span>
         ) : null}
@@ -1195,17 +1421,32 @@ function PoolRow({
       {/* Beside the MMR on line one below lg, so line two has the row's
           whole width and a long team name can't push the toggle under it;
           the last column from lg. */}
-      <button
-        type="button"
-        onClick={() => onToggle(p.userId)}
-        aria-expanded={open}
-        aria-controls={open ? cardId : undefined}
-        aria-label={`Scouting for ${p.name}`}
-        title={open ? "Close the scouting card" : "Open the scouting card"}
-        className="col-start-4 row-start-1 -my-1 grid size-11 place-items-center self-center justify-self-end rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:col-start-auto lg:row-start-auto lg:my-0 lg:size-8"
-      >
-        <ChevronIcon open={open} />
-      </button>
+      <div className="col-start-4 row-start-1 -my-1 flex items-center justify-end lg:col-start-auto lg:row-start-auto lg:my-0 lg:gap-1">
+        <button
+          type="button"
+          onClick={() => togglePin(p.userId)}
+          aria-label={`Bookmark ${p.name}`}
+          aria-pressed={saved}
+          title={saved ? "Remove from saved players" : "Save for this season on this browser"}
+          className={cn(
+            "grid size-11 place-items-center rounded-lg transition-colors hover:bg-surface-3 hover:text-accent max-[360px]:w-9 lg:size-8",
+            saved ? "bg-accent/10 text-accent" : "text-muted",
+          )}
+        >
+          <Bookmark filled={saved} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onToggle(p.userId)}
+          aria-expanded={open}
+          aria-controls={open ? cardId : undefined}
+          aria-label={`Scouting for ${p.name}`}
+          title={open ? "Close the scouting card" : "Open the scouting card"}
+          className="grid size-11 place-items-center rounded-md text-muted transition-colors hover:bg-surface-3 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 max-[360px]:w-9 lg:size-8"
+        >
+          <ChevronIcon open={open} />
+        </button>
+      </div>
 
       {details ? (
         <DetailLines scout={sc} ctx={ctx} now={now} about={about} />
@@ -1223,7 +1464,10 @@ function PoolRow({
             full={scoutFull}
             onFullChange={onScoutFullChange}
             actions={
-              <CardLinks player={p} showContact={showContact} />
+              <>
+                <SavePlayer seasonId={seasonId} id={p.userId} name={p.name} />
+                <CardLinks player={p} showContact={showContact} comparable={comparable} />
+              </>
             }
           />
         </div>
@@ -1419,12 +1663,21 @@ function PubScoutLine({ parts, title }: { parts: ScoutPart[]; title: string }) {
 }
 
 /** The card's links: the profile, Dotabuff and how to reach them. */
-function CardLinks({ player: p, showContact }: { player: PoolPlayer; showContact: boolean }) {
+function CardLinks({ player: p, showContact, comparable }: {
+  player: PoolPlayer;
+  showContact: boolean;
+  comparable: boolean;
+}) {
   return (
     <>
       <Link href={`/players/${p.userId}`} className={textLink()}>
         Full profile <LinkArrow />
       </Link>
+      {comparable ? (
+        <Link href={`/players/compare?a=${p.userId}`} className={textLink()}>
+          Compare <LinkArrow />
+        </Link>
+      ) : null}
       {p.accountId ? (
         <a
           href={`https://www.dotabuff.com/players/${p.accountId}`}
@@ -1491,7 +1744,7 @@ function Chip({
   title,
   label,
   count,
-  square = false,
+  variant = "filter",
   children,
 }: {
   active: boolean;
@@ -1500,8 +1753,7 @@ function Chip({
   label?: string;
   /** How many rows it would show; part of its name ("Standins 3"). */
   count?: number;
-  /** The one-character position chips: square, 44px on a phone. */
-  square?: boolean;
+  variant?: "position" | "status" | "filter";
   children: ReactNode;
 }) {
   return (
@@ -1513,8 +1765,10 @@ function Chip({
       aria-pressed={active}
       className={cn(
         CHIP_BASE,
-        "inline-flex h-11 items-center justify-center gap-1.5 sm:h-9",
-        square ? "min-w-0 flex-1 sm:min-w-9 sm:flex-none" : "px-3",
+        "inline-flex items-center justify-center",
+        variant === "filter" && "h-11 gap-1.5 px-3 sm:h-9",
+        variant === "position" && "h-11 min-w-0 flex-1 flex-col gap-1 min-[360px]:h-14 sm:flex-row sm:gap-2 lg:flex-col lg:gap-1",
+        variant === "status" && "h-12 grow flex-col-reverse bg-surface/70 px-1 text-xs leading-4 sm:h-14 sm:text-sm",
         active ? CHIP_ON : CHIP_OFF,
       )}
     >
@@ -1522,8 +1776,9 @@ function Chip({
       {count != null ? (
         <span
           className={cn(
-            "text-xs font-normal tabular-nums",
-            active ? "text-accent/80" : "text-muted",
+            variant === "status" ? "font-display text-lg font-semibold leading-tight sm:text-xl" : "text-xs font-normal",
+            "tabular-nums",
+            active ? "text-accent" : variant === "status" ? "text-fg" : "text-muted",
           )}
         >
           {count}

@@ -669,6 +669,21 @@ describe("cached record book forms", () => {
     expect(recordBookView(rows, "missing")).toMatchObject({ scopedGames: 0, eligibleGames: 0 });
     expect(JSON.parse(JSON.stringify(all))).toEqual(all);
   });
+  it("keeps the exact box score when the record and next mark share a series", () => {
+    const view = recordBookView([
+      { ...stored("series", "new", 10, "Home"), id: "first" },
+      { ...stored("series", "new", 17, "Home"), id: "second" },
+    ], "new");
+    expect(view.book.players.find((entry) => entry.key === "kills")?.gameId).toBe("second");
+    expect(view.book.games.find((entry) => entry.key === "longest")?.gameId).toBe("second");
+    for (const [rows, key] of [
+      [view.ladders.players, "kills"],
+      [view.ladders.games, "longest"],
+    ] as const) {
+      const ladder = rows.find((row) => row.key === key);
+      expect(ladder?.entries.slice(0, 2).map((entry) => entry.gameId)).toEqual(["second", "first"]);
+    }
+  });
 });
 
 describe("recordLadders", () => {

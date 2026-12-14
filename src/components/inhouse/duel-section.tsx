@@ -77,6 +77,15 @@ export function DuelSection({
   );
   const others = duel.games.filter((g) => !g.mine);
   const waiting = duel.queue.players;
+  const acceptId = me?.canAccept && myGame ? myGame.id : null;
+  const acceptPanel = useRef<HTMLDivElement>(null);
+  // The duel is deliberately below all 5v5 games. Bring a new personal
+  // ready check into view once, without moving spectators on every poll.
+  useEffect(() => {
+    if (!acceptId || document.querySelector("dialog[open]")) return;
+    if (document.activeElement?.matches("input, select, textarea, [contenteditable]")) return;
+    acceptPanel.current?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [acceptId]);
 
   // A 1v1 result landing refreshes the server-rendered 1v1 leaderboard
   // below the room (the first reply is never news).
@@ -90,15 +99,17 @@ export function DuelSection({
 
   return (
     <section id={DUEL_ROOM_ANCHOR} aria-label="1v1 mid" className="scroll-mt-28">
-      <Card className="overflow-hidden">
+      <Card className={cn("overflow-hidden", acceptId && "border-accent/70")}>
         <CardHeader
           headingLevel={2}
+          prominent
           title="1v1 mid"
           subtitle={DUEL_CARD_INTRO}
           action={
-            waiting.length > 0 ? (
-              <Badge tone="accent">{count.format(waiting.length)} waiting</Badge>
-            ) : null
+            <div className="flex flex-wrap items-center gap-2">
+              {waiting.length > 0 && <Badge tone="accent">{count.format(duel.queue.present)} present</Badge>}
+              <a href="#inhouse-1v1" className="inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline">1v1 standings ↓</a>
+            </div>
           }
         />
         <CardBody className="space-y-4">
@@ -124,18 +135,20 @@ export function DuelSection({
           ) : null}
 
           {myGame && me && viewerId ? (
-            <DuelGameCard
-              game={myGame}
-              viewerId={viewerId}
-              canAccept={me.canAccept}
-              canDecline={me.canDecline}
-              canCallOff={me.canCallOff}
-              canOver={me.canOver}
-              canRecord={me.canRecord}
-              offset={offset}
-              pending={pending}
-              act={act}
-            />
+            <div ref={acceptPanel}>
+              <DuelGameCard
+                game={myGame}
+                viewerId={viewerId}
+                canAccept={me.canAccept}
+                canDecline={me.canDecline}
+                canCallOff={me.canCallOff}
+                canOver={me.canOver}
+                canRecord={me.canRecord}
+                offset={offset}
+                pending={pending}
+                act={act}
+              />
+            </div>
           ) : null}
 
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
@@ -186,13 +199,13 @@ export function DuelSection({
             ) : row.kind === "refused" ? (
               <p className="min-w-0 text-sm text-muted">{row.reason}</p>
             ) : row.kind === "no-bot" ? (
-              <p role="status" className="min-w-0 text-sm text-muted">
+              <p role="status" className="min-w-0 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm text-muted">
                 {DUEL_NO_BOT_NOTE}
               </p>
             ) : null}
-            {row.kind === "join" && waiting.length === 0 ? (
+            {row.kind === "join" && duel.queue.present === 0 ? (
               <p className="min-w-0 text-sm text-muted">
-                Nobody is waiting yet. Join and the next player in plays you.
+                {waiting.length ? "Everyone waiting is away." : "Nobody is waiting yet."} Join to wait for the next available player.
               </p>
             ) : null}
           </div>
@@ -245,15 +258,13 @@ export function DuelSection({
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                 Other 1v1s
               </h3>
-              <ul className="mt-2 space-y-3">
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2">
                 {others.map((g) => (
-                  <li key={g.id} className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm">
-                    <span className="min-w-0 truncate">
-                      {g.radiant.name} vs {g.dire.name}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted">
-                      · {duelStageLabel(g.status)}
-                    </span>
+                  <li key={g.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm">
+                    <PlayerLink userId={g.radiant.id} className="min-w-6 font-medium text-success [overflow-wrap:anywhere]">{g.radiant.name}</PlayerLink>
+                    <span className="text-xs text-muted">vs</span>
+                    <PlayerLink userId={g.dire.id} className="min-w-6 font-medium text-danger-soft [overflow-wrap:anywhere]">{g.dire.name}</PlayerLink>
+                    <Badge className="ml-auto">{duelStageLabel(g.status)}</Badge>
                   </li>
                 ))}
               </ul>

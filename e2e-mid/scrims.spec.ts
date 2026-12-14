@@ -164,6 +164,19 @@ test("a booked scrim shows each viewer their next step and the lobby setup", asy
     }
     await expect(page.locator("#results")).toContainText("No games recorded yet");
 
+    // The shared picker checks confirmed scrims as well as league fixtures.
+    await page.goto("/scrims");
+    const team = page.locator("#your-team");
+    await untilHydrated(page, team);
+    await team.getByRole("button", { name: "Next hour" }).click();
+    const warning = team.getByRole("alert").filter({ hasText: "Too close" });
+    await expect(warning.getByRole("link")).toHaveAttribute("href", `/scrims/${f.scrimId}`);
+    await page.setViewportSize({ width: 320, height: 850 });
+    await expectNoHorizontalOverflow(page, "scrim conflict notice and suggested time");
+    await team.getByRole("button", { name: "Tomorrow 8 PM" }).click();
+    await expect(warning).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 900 });
+
     // A teammate: their own next step and the same password.
     await login(page, f.teammate, `/scrims/${f.scrimId}`);
     await expect(nextStep).toContainText("Your team plays this scrim.");

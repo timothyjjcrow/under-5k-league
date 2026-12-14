@@ -1,35 +1,37 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { SectionNav } from "@/components/section-nav";
+import { getSessionUser } from "@/lib/auth";
+import { WeekLinks, seasonWeeks } from "../../../week-links";
 import Link from "@/components/app-link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { HeroIcon } from "@/components/hero-icon";
-import { LocalTime } from "@/components/local-time";
-import { UpsetChip } from "@/components/home/week-highlights";
+import { ShareButton } from "@/components/share-button";
+import { StandingsTableView } from "@/components/standings-table";
+import { WeekSeries } from "./week-series";
 import { SEASON_FORMAT_SELECT } from "@/lib/season-format";
 import {
   Card,
   CardBody,
   CardHeader,
+  TeamCrest,
   EmptyState,
   LinkArrow,
-  PageTitle,
   PlayerLink,
-  TeamCrest,
   textLink,
 } from "@/components/ui";
 import { getPublicSeasonHonorReadiness } from "@/lib/cached-queries";
-import { MATCH_PHASE, MATCH_STATUS } from "@/lib/constants";
+import { MATCH_PHASE } from "@/lib/constants";
 import { heroById } from "@/lib/heroes";
 import { weeklyHonors } from "@/lib/honors";
 import { HONOR_WEEK_STATE } from "@/lib/honors-readiness";
-import { formatLeagueMatchTime } from "@/lib/match-time";
 import { weekOracles } from "@/lib/pickem";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import { prisma } from "@/lib/prisma";
 import { MATCH_LIST_ORDER } from "@/lib/schedule";
 import { standingsSections } from "@/lib/season-groups";
 import { shareMetadata } from "@/lib/share-metadata";
-import { seriesUpset, upsetContext } from "@/lib/upsets";
-import { cn } from "@/lib/utils";
+import { upsetContext } from "@/lib/upsets";
 import {
   bestGameOfWeek,
   weekProgress,
@@ -127,11 +129,10 @@ export default async function WeekWrapPage({
     season.teams.flatMap((t) => t.members.map((m) => [m.userId, t.id] as const)),
   );
   const weeks = [...new Set(regular.map((m) => m.week))].sort((a, b) => a - b);
-  const prevWeek = weeks.filter((w) => w < week).pop() ?? null;
   const nextWeek = weeks.find((w) => w > week) ?? null;
-  const upsets = upsetContext(teamIds, season.matches);
+  const upsets = upsetContext(teamIds, season.matches, season.teams);
 
-  const [readinessRows, predictions] = await Promise.all([
+  const [readinessRows, predictions, viewer] = await Promise.all([
     getPublicSeasonHonorReadiness(season.id),
     progress.done
       ? prisma.prediction.findMany({
@@ -139,7 +140,9 @@ export default async function WeekWrapPage({
           select: { matchId: true, userId: true, pickedTeamId: true },
         })
       : Promise.resolve([]),
+    getSessionUser(),
   ]);
+  const viewerTeamId = viewer ? teamOf.get(viewer.id) : undefined;
   const readiness = readinessRows.find((row) => row.week === week) ?? null;
   const ready = readiness?.state === HONOR_WEEK_STATE.READY;
   const honors = ready && readiness ? weeklyHonors(readiness.games, teamOf) : null;
@@ -171,155 +174,111 @@ export default async function WeekWrapPage({
   const moved = tables.some((table) => table.rows.some((row) => row.movement !== null));
   const upNext = nextWeek ? regular.filter((m) => m.week === nextWeek) : [];
 
-  const teamLine = (teamId: string) => {
-    const t = team.get(teamId);
-    return (
-      <span className="flex min-w-0 items-center gap-2">
-        <TeamCrest name={t?.name ?? "?"} seed={teamId} logoUrl={t?.logoUrl} size={22} />
-        <span className="min-w-0 truncate">{t?.name ?? "?"}</span>
-      </span>
-    );
-  };
+  // eslint-disable-next-line react-hooks/purity -- request time for open fixtures
+  const nowMs = Date.now();
+  const seasonPath = `/seasons/${encodeURIComponent(season.id)}`;
+  const hasPlayoffs = season.matches.some((m) =>
+    m.phase === MATCH_PHASE.PLAYOFF || m.phase === MATCH_PHASE.FINAL,
+  );
 
-  const tableList = (rows: WeekWrapRow[]) => (
-    <ol className="divide-y divide-line-soft">
-      {rows.map((row) => (
-        <li
-          key={row.teamId}
-          className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 px-4 py-2 text-sm"
-        >
-          <span className="tabular-nums text-muted">{row.rank}</span>
-          <Link href={`/teams/${row.teamId}`} className="min-w-0 hover:text-info">
-            {teamLine(row.teamId)}
-          </Link>
-          <span className="tabular-nums text-muted">
-            {row.wins}-{row.draws}-{row.losses} · {row.points} pts
-          </span>
-          <span
-            className={cn(
-              "w-8 text-right text-xs tabular-nums",
-              row.movement && row.movement > 0
-                ? "text-success"
-                : row.movement && row.movement < 0
-                  ? "text-danger-soft"
-                  : "text-muted",
-            )}
-          >
-            {row.movement == null ? "" : row.movement > 0 ? (
-              <span role="img" aria-label={`up ${row.movement}`}>▲{row.movement}</span>
-            ) : row.movement < 0 ? (
-              <span role="img" aria-label={`down ${-row.movement}`}>▼{-row.movement}</span>
-            ) : (
-              <span role="img" aria-label="no change">–</span>
-            )}
-          </span>
-        </li>
-      ))}
-    </ol>
+  // Only historical values belong here. A team's current playoff place or
+  // winning streak may reflect games played long after this week.
+  const tableList = (rows: WeekWrapRow[], title?: string | null) => (
+    <StandingsTableView
+      viewerTeamId={viewerTeamId}
+      label={`${title ?? "League"} standings after week ${week}`}
+      rows={rows.map((row) => ({
+        ...row,
+        name: team.get(row.teamId)?.name ?? "?",
+        logoUrl: team.get(row.teamId)?.logoUrl,
+        move: row.movement ?? 0,
+        form: null,
+        clinch: null,
+        withdrawn: false,
+        playoffSeed: null,
+        idDecided: false,
+      }))}
+    />
   );
 
   return (
-    <div className="space-y-6">
-      <PageTitle
+    <div className="space-y-4">
+      <LandscapeHeader
+        scene="crossing"
+        detail
         title={`Week ${week} wrap`}
+        action={<ShareButton path={weekWrapPath(season.id, week)} title={`Week ${week} wrap · ${season.name}`} />}
         subtitle={
           progress.done
             ? `${season.name} · every series is final`
             : `${season.name} · ${progress.final} of ${progress.total} series final so far`
         }
       />
-      <nav aria-label="Weeks" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        {prevWeek ? (
-          <Link href={weekWrapPath(season.id, prevWeek)} className={textLink()}>
-            ← Week {prevWeek}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+          <Link href={seasonPath} className={textLink("inline-flex min-h-10 items-center")}>← Season</Link>
+          <Link href={`/leaders?season=${encodeURIComponent(season.id)}`} className={textLink("inline-flex min-h-10 items-center")}>
+            Leaders <LinkArrow />
           </Link>
-        ) : null}
-        {nextWeek ? (
-          <Link href={weekWrapPath(season.id, nextWeek)} className={textLink()}>
-            Week {nextWeek} →
-          </Link>
-        ) : null}
-        <Link href={`/seasons/${encodeURIComponent(season.id)}`} className={textLink()}>
-          Season page
-        </Link>
-        <Link
-          href={`/leaders?season=${encodeURIComponent(season.id)}`}
-          className={textLink()}
-        >
-          Leaderboards
-        </Link>
-      </nav>
+        </div>
+        <WeekLinks seasonId={season.id} weeks={seasonWeeks(regular)} selected={week} label="Weeks" />
+      </div>
+      <div className="sticky top-16 z-20 bg-bg max-sm:[&_a]:px-1 max-sm:[&_a]:text-[13px] max-sm:[&_ul]:justify-between">
+        <SectionNav label="Week sections" items={[
+          { id: "scores", label: "Results" },
+          { id: "honors", label: "Honors" },
+          { id: "standings", label: "Standings" },
+          { id: "up-next", label: nextWeek ? `Week ${nextWeek}` : "Final week" },
+        ]} />
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        <Card className="min-w-0">
+        <Card id="scores" className="min-w-0 scroll-mt-32">
           <CardHeader headingLevel={2} title="Results" />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line-soft">
-              {slate.map((m) => {
-                const upset = seriesUpset(m, upsets);
-                const final = m.status === MATCH_STATUS.COMPLETED;
-                return (
-                  <li key={m.id}>
-                    <Link
-                      href={`/matches/${m.id}`}
-                      prefetch={false}
-                      className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 px-4 py-2.5 text-sm hover:bg-surface-2/50"
-                    >
-                      <span className={cn("min-w-0 justify-self-end", m.winnerTeamId === m.homeTeamId && "font-semibold")}>
-                        {team.get(m.homeTeamId)?.name ?? "?"}
-                      </span>
-                      <span className="flex flex-col items-center tabular-nums">
-                        {final ? `${m.homeScore}–${m.awayScore}` : "vs"}
-                        <span className="text-[11px] text-muted">
-                          {upset ? <UpsetChip upset={upset} /> : final ? (m.forfeit ? "ruling" : "final") : "to play"}
-                        </span>
-                      </span>
-                      <span className={cn("min-w-0", m.winnerTeamId === m.awayTeamId && "font-semibold")}>
-                        {team.get(m.awayTeamId)?.name ?? "?"}
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            <WeekSeries viewerTeamId={viewerTeamId} matches={slate} teams={team} nowMs={nowMs} upsets={upsets} />
           </CardBody>
         </Card>
 
-        <Card className="min-w-0">
+        <Card id="honors" className="min-w-0 scroll-mt-32">
           <CardHeader headingLevel={2} title="Honors" />
-          <CardBody className="space-y-3 text-sm">
+          <CardBody className="space-y-3 text-sm [overflow-wrap:anywhere]">
             {honors && (honors.player || honors.team) ? (
-              <>
+              <div className="grid gap-2 min-[460px]:grid-cols-2">
                 {honors.player ? (
-                  <p>
-                    <span aria-hidden>⭐ </span>
-                    <span className="text-muted">Player of the Week: </span>
-                    <PlayerLink userId={honors.player.userId} className="font-medium">
-                      {names.get(honors.player.userId) ?? "Former player"}
-                    </PlayerLink>
-                    <span className="text-muted">
-                      {" "}
-                      · {honors.player.points} impact points
+                  <div className="min-w-0 space-y-2 rounded-lg border border-accent/35 bg-linear-to-br from-accent/10 to-transparent p-3">
+                    <span className="text-xs font-semibold text-accent">Player of the Week</span>
+                    <div className="flex items-center gap-2">
+                      {honors.player.heroId && heroById(honors.player.heroId) ? (
+                        <HeroIcon hero={heroById(honors.player.heroId)!} size={30} />
+                      ) : null}
+                      <PlayerLink userId={honors.player.userId} className="font-display text-xl font-semibold">
+                        {names.get(honors.player.userId) ?? "Former player"}
+                      </PlayerLink>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted">
+                      {honors.player.points} impact points
                       {honors.player.heroId != null
-                        ? ` (best game on ${heroById(honors.player.heroId)?.name ?? `hero #${honors.player.heroId}`})`
+                        ? ` · best game on ${heroById(honors.player.heroId)?.name ?? `hero #${honors.player.heroId}`}`
                         : ""}
-                    </span>
-                  </p>
+                    </p>
+                  </div>
                 ) : null}
                 {honors.team ? (
-                  <p>
-                    <span aria-hidden>🛡️ </span>
-                    <span className="text-muted">Team of the Week: </span>
-                    <Link href={`/teams/${honors.team.teamId}`} className={textLink("font-medium")}>
+                  <div className="min-w-0 space-y-2 rounded-lg border border-info/35 bg-linear-to-br from-info/10 to-transparent p-3">
+                    <span className="text-xs font-semibold text-info">Team of the Week</span>
+                    <Link href={`/teams/${honors.team.teamId}`} className="flex items-center gap-2 font-display text-xl font-semibold hover:text-info">
+                      <TeamCrest name={team.get(honors.team.teamId)?.name ?? "?"}
+                        seed={honors.team.teamId} logoUrl={team.get(honors.team.teamId)?.logoUrl}
+                        size={30} className="rounded-lg" />
                       {team.get(honors.team.teamId)?.name ?? "?"}
                     </Link>
-                    <span className="text-muted">
-                      {" "}
-                      · {honors.team.gameWins} game win{honors.team.gameWins === 1 ? "" : "s"}
-                    </span>
-                  </p>
+                    <p className="text-xs text-muted">
+                      {honors.team.gameWins} game win{honors.team.gameWins === 1 ? "" : "s"}
+                    </p>
+                  </div>
                 ) : null}
-              </>
+              </div>
             ) : (
               <p className="text-muted">
                 {!progress.done
@@ -374,7 +333,7 @@ export default async function WeekWrapPage({
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        <Card className="min-w-0 overflow-hidden">
+        <Card id="standings" className="min-w-0 scroll-mt-32 overflow-hidden">
           <CardHeader
             headingLevel={2}
             title={grouped ? `The groups after week ${week}` : `The table after week ${week}`}
@@ -397,7 +356,7 @@ export default async function WeekWrapPage({
                     <h3 className="bg-surface-2/35 px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-[0.15em] text-fg">
                       {table.title}
                     </h3>
-                    {tableList(table.rows)}
+                    {tableList(table.rows, table.title)}
                   </section>
                 ))}
               </div>
@@ -407,44 +366,27 @@ export default async function WeekWrapPage({
           </CardBody>
         </Card>
 
-        <Card className="min-w-0">
+        <Card id="up-next" className="min-w-0 scroll-mt-32">
           <CardHeader
             headingLevel={2}
-            title={nextWeek ? `Up next: week ${nextWeek}` : "Up next"}
+            title={nextWeek ? `Week ${nextWeek}` : "End of regular season"}
+            action={nextWeek ? (
+              <Link href={weekWrapPath(season.id, nextWeek)} className={textLink("text-sm")}>
+                Week wrap <LinkArrow />
+              </Link>
+            ) : undefined}
           />
           <CardBody className={upNext.length ? "p-0" : undefined}>
             {upNext.length ? (
-              <ul className="divide-y divide-line-soft">
-                {upNext.map((m) => (
-                  <li key={m.id}>
-                    <Link
-                      href={`/matches/${m.id}`}
-                      prefetch={false}
-                      className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 text-sm hover:bg-surface-2/50"
-                    >
-                      <span className="min-w-0">
-                        {team.get(m.homeTeamId)?.name ?? "?"}{" "}
-                        <span className="text-muted">vs</span>{" "}
-                        {team.get(m.awayTeamId)?.name ?? "?"}
-                      </span>
-                      <span className="text-xs text-muted">
-                        {m.scheduledAt ? (
-                          <LocalTime
-                            ts={m.scheduledAt.getTime()}
-                            variant="short"
-                            initial={formatLeagueMatchTime(m.scheduledAt, "short")}
-                          />
-                        ) : (
-                          "time to be set"
-                        )}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <WeekSeries viewerTeamId={viewerTeamId} matches={upNext} teams={team} nowMs={nowMs} upsets={upsets} />
             ) : (
               <EmptyState
-                title="That was the last regular week"
+                title={`Week ${week} is the last regular week`}
+                action={
+                  <Link href={`${seasonPath}#${hasPlayoffs ? "playoffs" : "results"}`} className={textLink("text-sm")}>
+                    {hasPlayoffs ? "Playoff bracket" : "All results"} <LinkArrow />
+                  </Link>
+                }
                 description={
                   grouped
                     ? "The group tables above are final once every series is in."
@@ -461,7 +403,7 @@ export default async function WeekWrapPage({
                 href={
                   season.isActive
                     ? "/schedule"
-                    : `/seasons/${encodeURIComponent(season.id)}#results`
+                    : `${seasonPath}#results`
                 }
                 className={textLink("text-sm")}
               >

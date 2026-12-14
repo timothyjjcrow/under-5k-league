@@ -36,15 +36,7 @@ export function returningReminderMessage(
   opts: { seasonName: string; signedUp: number; signupUrl: string },
 ): string | null {
   if (players.notBack.length === 0) return null;
-  const head = [
-    `📣 **${pasteSafeName(opts.seasonName)} signups are open**: ${opts.signedUp} player${opts.signedUp === 1 ? "" : "s"} in so far, and every few more is another team.`,
-    `Played in ${pasteSafeName(players.previousSeasonName)}? Your roles, heroes and MMR carry over, so rejoining is one tap: <${opts.signupUrl}>`,
-  ].join("\n");
-  const tags = players.notBack.map((player) =>
-    player.discordId && DISCORD_ID.test(player.discordId)
-      ? `<@${player.discordId}>`
-      : pasteSafeName(player.name),
-  );
+  const { head, tags } = returningReminderParts(players, opts);
   let line = "";
   let shown = 0;
   for (const tag of tags) {
@@ -55,4 +47,22 @@ export function returningReminderMessage(
   }
   const more = tags.length - shown;
   return `${head}\n${line}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/** Expose the full list so the admin can copy separate messages without
+ * dropping people beyond the single-message budget. */
+export function returningReminderParts(
+  players: ReturningPlayers,
+  opts: Parameters<typeof returningReminderMessage>[1],
+) {
+  const head = [
+    `📣 **${pasteSafeName(opts.seasonName)} signups are open**: ${opts.signedUp} player${opts.signedUp === 1 ? "" : "s"} in so far, and every few more is another team.`,
+    `Played in ${pasteSafeName(players.previousSeasonName)}? Your roles, heroes and MMR carry over, so rejoining is one tap: <${opts.signupUrl}>`,
+  ].join("\n");
+  const tags = players.notBack.map((player) =>
+    player.discordId && DISCORD_ID.test(player.discordId)
+      ? `<@${player.discordId}>`
+      : pasteSafeName(player.name),
+  );
+  return { head, tags };
 }

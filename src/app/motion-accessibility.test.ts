@@ -11,6 +11,10 @@ describe("global reduced-motion fallback", () => {
     expect(css).toMatch(
       /prefers-reduced-motion:\s*reduce[\s\S]*?animation-duration:\s*0\.01ms\s*!important/,
     );
-    expect(css).toMatch(/transition-duration:\s*0\.01ms\s*!important/);
+    // Even a sub-frame transition or delay on every element can leave
+    // breakpoint layout one frame behind a section jump on rotation.
+    expect(css).toMatch(
+      /prefers-reduced-motion:\s*reduce[\s\S]*?transition-duration:\s*0s\s*!important;\s*transition-delay:\s*0s\s*!important/,
+    );
   });
 });

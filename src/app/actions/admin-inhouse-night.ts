@@ -8,7 +8,7 @@
 
 import type { ActionResult } from "@/lib/action-result";
 import { logAdminAction } from "@/lib/admin-log";
-import { localDate, str } from "@/lib/form";
+import { bool, localDate, str } from "@/lib/form";
 import {
   clearInhouseNight,
   publishInhouseNight,
@@ -77,17 +77,18 @@ export async function setInhouseNight(
   if (save.change === "unchanged") {
     return { message: `Nothing changed: the inhouse night is still ${when}.` };
   }
+  const mentionRole = bool(formData, "mentionRole");
   await logAdminAction({
     action: "setInhouseNight",
     summary:
       save.change === "new"
-        ? `Set an inhouse night for ${when}`
+        ? `Set an inhouse night for ${when} · ${mentionRole ? "Role mention requested" : "No initial role mention"}`
         : save.change === "moved"
           ? `Moved the inhouse night to ${when}`
           : `Changed the inhouse night's note (${when})`,
   });
   // After the commit and best-effort: the night is saved whatever Discord says.
-  const publication = await publishInhouseNight(save);
+  const publication = await publishInhouseNight(save, { mentionRole });
   refresh();
   const lead =
     save.change === "new"

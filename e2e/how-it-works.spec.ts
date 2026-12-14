@@ -5,6 +5,7 @@ import { LEAGUE_CONFIG } from "../src/lib/league-config";
 import {
   expectNoHorizontalOverflow,
   trackPageErrors,
+  untilHydrated,
 } from "../e2e-mid/helpers";
 
 // The same disposable database as playwright.config.ts. Never inherit
@@ -15,6 +16,23 @@ const db = new PrismaClient({
 
 test.afterAll(async () => {
   await db.$disconnect();
+});
+
+test("newcomers can preview both rank limits privately on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/how-it-works");
+  const guide = page.locator("#main details").filter({ hasText: "Check my MMR and medal" });
+  await guide.locator("summary").click();
+  const mmr = guide.getByLabel("Current MMR");
+  await untilHydrated(page, mmr);
+  await mmr.fill("4501");
+  await expect(guide.getByRole("status")).toContainText("above 4,500 MMR");
+  await guide.getByRole("combobox", { name: "Current medal" }).selectOption("73");
+  await expect(guide.getByRole("status")).toContainText("admin approval");
+  await mmr.fill("5001");
+  await expect(guide.getByRole("status")).toContainText("above the league");
+  await expect(page).toHaveURL(/\/how-it-works$/);
+  await expectNoHorizontalOverflow(page, "Open rank guide at 320px");
 });
 
 test("How it works explains the league on one screen and asks newcomers to join", async ({

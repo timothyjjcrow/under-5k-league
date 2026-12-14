@@ -365,6 +365,35 @@ test("the playoff bracket scrolls inside itself at 360px, not across the page", 
   const trace = scroller.locator('button[title^="Trace "]').first();
   await trace.click();
   await expect(trace).toHaveAttribute("aria-pressed", "true");
+
+  const jump = section.getByRole("group", { name: "Jump within bracket" });
+  await jump.getByRole("button", { name: "Final" }).click();
+  const middle = (dimensions.scrollWidth - dimensions.clientWidth) / 2;
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeCloseTo(middle, -1);
+  await jump.getByRole("button", { name: /Right/ }).click();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeCloseTo(2 * middle, -1);
+  await jump.getByRole("button", { name: /Left/ }).click();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBe(0);
+  const follow = section.getByRole("combobox", { name: "Follow a team through the playoff bracket" });
+  await follow.selectOption({ index: 1 });
+  await expect(scroller.locator('button[aria-pressed="true"]').first()).toBeVisible();
+  await follow.selectOption("");
+  await expect(scroller.locator('button[aria-pressed="true"]')).toHaveCount(0);
+
+  if (process.env.BRACKET_CAPTURE_DIR) {
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: width < 640 ? 844 : 980 });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(300);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: `${process.env.BRACKET_CAPTURE_DIR}/bracket-${width}.png`,
+        fullPage: true,
+        animations: "disabled",
+        style: "nextjs-portal,.mobile-dock{display:none!important}",
+      });
+    }
+  }
   assertNoErrors();
 });
 
@@ -533,7 +562,9 @@ test("complete-season public pages agree on the champion and recap", async ({
   await expect(
     page.getByRole("heading", { name: /Upcoming matches/ }),
   ).toHaveCount(0);
-  await expect(page.locator("button[aria-pressed]")).toHaveCount(0);
+  // The archive's Upsets filter is still available. Only pick submissions close.
+  await expect(page.locator("form button[aria-pressed]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Upsets/ })).toBeVisible();
 
   await page.setViewportSize({ width: 360, height: 812 });
   await page.goto(
@@ -722,6 +753,7 @@ test("after the final, Home says what's next and the champion's page shows the t
 
   // Clearing it puts "coming soon" back.
   await page.goto("/admin/season");
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Clear date" }).click();
   await expect(
     page.getByText("Next season's date cleared: Home says coming soon"),
@@ -855,7 +887,7 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   ).toBeVisible();
   await expect(page.getByLabel("New season name")).toHaveValue("Season 10");
   await expect(
-    page.getByText(/Carried over from Season 9 \(fixture\):/),
+    page.getByText(/Carried over from Season 9 \(fixture\)/),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Open signups" })).toBeVisible();
   // Archiving without opening the next season is folded away, for
@@ -958,7 +990,7 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   await expect(page.getByText(/Created Season 10 \(audit\)/)).toBeVisible();
   await page.goto("/admin");
   await expect(
-    page.getByText(/Season 10 \(audit\) — phase control/),
+    page.getByRole("heading", { name: /Season 10 \(audit\) — phase control/ }),
   ).toBeVisible();
 
   await page.goto("/seasons");
@@ -1166,7 +1198,7 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
       page.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Archived", { exact: true })).toBeVisible();
-    await expect(page.locator("button[aria-pressed]")).toHaveCount(0);
+    await expect(page.locator("form button[aria-pressed]")).toHaveCount(0);
     await expect(
       page.locator("#main").getByRole("link", {
         name: "Side Game Viewer",

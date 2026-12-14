@@ -78,7 +78,7 @@ export function BoxScoreLine({
       <div className="min-w-0">
         {name}
         <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[11px] text-muted [overflow-wrap:anywhere]">
+          <span className="text-xs text-muted [overflow-wrap:anywhere]">
             {heroName}
           </span>
           {report ? (
@@ -89,7 +89,7 @@ export function BoxScoreLine({
               onClick={() => setOpen((was) => !was)}
               title={`vs the world on this hero: ${report.average}`}
               className={cn(
-                "inline-flex min-h-6 items-center gap-1 rounded border px-1.5 text-xs font-semibold uppercase tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                "inline-flex min-h-7 items-center gap-1 rounded border px-1.5 text-xs font-semibold uppercase tracking-wide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
                 GRADE_CHIP[report.tone],
               )}
             >

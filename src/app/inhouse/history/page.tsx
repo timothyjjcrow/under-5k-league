@@ -1,3 +1,6 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { lobbyWhere, historyFilters, historyHref, type HistoryQuery } from "./history-filters";
+import { HistorySearch } from "./history-search";
 import { shareMetadata } from "@/lib/share-metadata";
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
@@ -28,7 +31,6 @@ import {
   CardHeader,
   EmptyState,
   LinkArrow,
-  PageTitle,
   PlayerLink,
   buttonClasses,
   textLink,
@@ -60,23 +62,20 @@ const HISTORY_RESULT_SELECT = {
 export default async function InhouseHistoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string | string[]; game?: string | string[] }>;
+  searchParams: Promise<HistoryQuery>;
 }) {
   // Admins get a per-row Void — the durable home for "the scan picked up the
   // wrong game". The room's own void button requires the admin to have PLAYED
   // the game and vanishes 10 minutes after it; this page is where a reported
   // wrong result actually gets fixed.
-  const [viewer, total, query] = await Promise.all([
-    getSessionUser(),
-    prisma.inhouseLobby.count({
-      where: { status: INHOUSE_STATUS.COMPLETED },
-    }),
-    searchParams,
-  ]);
+  const [viewer, query] = await Promise.all([getSessionUser(), searchParams]);
+  const filters = historyFilters(query, !!viewer);
+  const where = lobbyWhere(filters, viewer?.id);
+  const total = await prisma.inhouseLobby.count({ where });
   const isAdmin = viewer?.role === "ADMIN";
   const { page, pages, skip } = inhouseHistoryPage(query.page, total);
   const lobbies = await prisma.inhouseLobby.findMany({
-    where: { status: INHOUSE_STATUS.COMPLETED },
+    where,
     // `id` makes page boundaries stable when a fixture/import creates several
     // rows with the same database timestamp.
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -93,7 +92,7 @@ export default async function InhouseHistoryPage({
     inPage ??
     (expandedId && expandedId.length <= 128
       ? await prisma.inhouseLobby.findFirst({
-          where: { id: expandedId, status: INHOUSE_STATUS.COMPLETED },
+          where: { ...where, id: expandedId },
           select: HISTORY_RESULT_SELECT,
         })
       : null);
@@ -103,13 +102,14 @@ export default async function InhouseHistoryPage({
     : lobbies;
   // Each row names its sides after the two captains and, for a signed-in
   // player, says whether they won. Only the captains and the viewer's own row
-  // are read (at most three per game), never the full ten.
+  // are read, plus the exact player if selected from a leaderboard.
   const sideRows = displayedLobbies.length
     ? await prisma.inhouseLobbyPlayer.findMany({
         where: {
           lobbyId: { in: displayedLobbies.map((l) => l.id) },
           OR: [
             { isCaptain: true },
+            ...(filters.player ? [{ userId: filters.player }] : []),
             ...(viewer ? [{ userId: viewer.id }] : []),
           ],
         },
@@ -171,22 +171,22 @@ export default async function InhouseHistoryPage({
   const avatarMap = new Map(
     roster.map((player) => [player.userId, player.user.avatar]),
   );
-  const resultHref = (id?: string) => {
-    const params = new URLSearchParams();
-    if (page > 1) params.set("page", String(page));
-    if (id) params.set("game", id);
-    const suffix = params.toString();
-    return `/inhouse/history${suffix ? `?${suffix}` : ""}`;
-  };
+  const resultHref = (id?: string) =>
+    historyHref("/inhouse/history", filters, page, id);
+  const filtered = !!filters.q || filters.mine || !!filters.player;
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <LandscapeHeader
+        scene="inhouse"
+        detail
         title="Inhouse history"
         subtitle={
-          total > 0
-            ? `${total} game${total === 1 ? "" : "s"}. Every score, roster, and result.`
-            : "Every finished game's score, roster, and result."
+          filtered
+            ? `${total} matching game${total === 1 ? "" : "s"}`
+            : total > 0
+              ? `${total} game${total === 1 ? "" : "s"}. Every score, roster, and result.`
+              : "Every finished game's score, roster, and result."
         }
         action={
           <Link href="/inhouse" className={buttonClasses("accent", "md")}>
@@ -195,7 +195,21 @@ export default async function InhouseHistoryPage({
         }
       />
 
-      <Link href="/inhouse/history/duels" className={textLink()}>1v1 results</Link>
+      <HistorySearch
+        filters={filters}
+        playerName={sideRows.find(row => row.userId === filters.player)?.user.name}
+        signedIn={!!viewer}
+        page={page}
+        pages={pages}
+        results={lobbies.map((lobby) => {
+          const team = sidesByLobby.get(lobby.id)?.find(p => p.userId === (filters.player ?? viewer?.id))?.team;
+          return {
+            id: `result-${lobby.id}`,
+            ts: inhousePlayedAt(lobby).getTime(),
+            won: team != null && lobby.winnerTeam != null ? team === lobby.winnerTeam : null,
+          };
+        })}
+      />
 
       {/* What every game's grades mean, built from the weights themselves. */}
       <details className="group rounded-[var(--radius)] border border-line bg-surface/80 px-4 py-3 text-sm">
@@ -231,8 +245,8 @@ export default async function InhouseHistoryPage({
           {rows.length === 0 ? (
             <div className="p-5">
               <EmptyState
-                title="No games recorded yet"
-                description="Finish an inhouse and it shows up here."
+                title={filtered ? "No matching games" : "No games recorded yet"}
+                description={filtered ? "Try another player or match ID, or clear the filters." : "Finish an inhouse and it shows up here."}
               />
             </div>
           ) : (
@@ -245,6 +259,9 @@ export default async function InhouseHistoryPage({
                   const { lobby, players, radiantWin, mvp, sides, playedAt } =
                     row;
                   const isExpanded = lobby.id === expanded?.id;
+                  const tracked = filters.player && filters.player !== viewer?.id
+                    ? sidesByLobby.get(lobby.id)?.find(p => p.userId === filters.player)
+                    : null;
                   const duration = lobby.durationSecs;
                   const durationLabel =
                     duration != null && duration > 0
@@ -255,18 +272,20 @@ export default async function InhouseHistoryPage({
                     <li
                       key={lobby.id}
                       id={`result-${lobby.id}`}
+                      tabIndex={-1}
                       className={cn(
-                        "scroll-mt-28",
+                        "scroll-mt-28 target:bg-accent/10 target:ring-2 target:ring-inset target:ring-accent/70 focus-visible:-outline-offset-2",
                         isExpanded && "bg-surface-2/25",
                       )}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5">
-                        <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 sm:px-5">
+                        <div className="min-w-0 flex-1 basis-72">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                             {isExpanded && linkedOutsidePage ? (
                               <Badge tone="info">Linked game</Badge>
                             ) : null}
                             <span
+                              role="img"
                               aria-label={`Radiant ${lobby.radiantScore ?? "unknown"}, Dire ${lobby.direScore ?? "unknown"}`}
                               className="whitespace-nowrap font-mono text-xl font-semibold tabular-nums"
                             >
@@ -280,12 +299,17 @@ export default async function InhouseHistoryPage({
                               <span className="px-1.5 text-muted">–</span>
                               <span
                                 className={
-                                  !radiantWin ? "text-danger" : "text-muted"
+                                  !radiantWin ? "text-danger-soft" : "text-muted"
                                 }
                               >
                                 {lobby.direScore ?? "—"}
                               </span>
                             </span>
+                            {tracked && tracked.team != null && lobby.winnerTeam != null ? (
+                              <Badge tone={tracked.team === lobby.winnerTeam ? "success" : "neutral"} className="max-w-full truncate">
+                                {tracked.name} {tracked.team === lobby.winnerTeam ? "won" : "lost"}
+                              </Badge>
+                            ) : null}
                             {sides.viewer ? (
                               <Badge
                                 tone={
@@ -409,11 +433,7 @@ export default async function InhouseHistoryPage({
                 >
                   {page > 1 ? (
                     <Link
-                      href={
-                        page === 2
-                          ? "/inhouse/history"
-                          : `/inhouse/history?page=${page - 1}`
-                      }
+                      href={historyHref("/inhouse/history", filters, page - 1)}
                       className={buttonClasses("secondary", "sm")}
                     >
                       ← Newer games
@@ -429,7 +449,7 @@ export default async function InhouseHistoryPage({
                   </span>
                   {page < pages ? (
                     <Link
-                      href={`/inhouse/history?page=${page + 1}`}
+                      href={historyHref("/inhouse/history", filters, page + 1)}
                       className={buttonClasses("secondary", "sm")}
                     >
                       Older games <LinkArrow />
@@ -444,6 +464,11 @@ export default async function InhouseHistoryPage({
         </CardBody>
       </Card>
 
+      {rows.length > 5 ? (
+        <a href="#history-search" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+          ↑ Back to search
+        </a>
+      ) : null}
       {isAdmin ? <RecentFailedLobbies /> : null}
     </div>
   );

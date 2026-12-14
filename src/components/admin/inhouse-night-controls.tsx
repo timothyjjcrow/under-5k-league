@@ -1,4 +1,7 @@
-import { cancelInhouseNight, setInhouseNight } from "@/app/actions/admin-inhouse-night";
+import {
+  cancelInhouseNight,
+  setInhouseNight,
+} from "@/app/actions/admin-inhouse-night";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { InhouseNightHeadcount } from "@/components/inhouse-night";
 import { CopyInhouseNightInvite } from "@/components/inhouse-night-invite";
@@ -16,7 +19,7 @@ import { nextSlotOccurrence } from "@/lib/match-night-poll";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 
 const FIELD =
-  "h-10 rounded-lg border border-line bg-surface-2/50 px-3 text-sm outline-none focus:border-accent/60";
+  "h-11 min-w-0 max-w-full rounded-lg border border-line bg-surface-2/50 px-3 text-base sm:text-sm outline-none focus:border-accent/60";
 
 /** A new night's suggested start: the coming Friday, 8 PM on the league's clock. */
 const SUGGESTED_SLOT = { day: 5, minute: 20 * 60 };
@@ -31,12 +34,16 @@ export function InhouseNightControls({
   night,
   rsvps,
   nowMs,
+  channel,
+  role,
 }: {
   /** The stored night, over or not. */
   night: InhouseNight | null;
   /** Its "I'm in" list (readInhouseNightRsvps); null with no night. */
   rsvps: InhouseNightRsvps | null;
   nowMs: number;
+  channel: boolean;
+  role: boolean;
 }) {
   const saidIn = rsvps?.players.length ?? 0;
   const phase = night ? inhouseNightPhase(night, nowMs) : null;
@@ -56,18 +63,27 @@ export function InhouseNightControls({
   );
   return (
     <CardBody className="space-y-4">
-      <p className="text-sm text-muted">
-        Pick an evening for inhouses. Home shows it in a bar at the top and
-        the inhouse page in a card, with a countdown, calendar links and an
-        &ldquo;I&apos;m in&rdquo; button. Planning a night posts in the inhouse
-        channel, pinging the inhouse role, and the bot adds it to the
-        server&apos;s Discord events, where players can mark themselves
-        interested instead. At the start the inhouse channel is pinged again
-        with the queue so far, and so is everyone who said they&apos;re in on
-        the site with a linked Discord account. A new time moves the planned
-        night (the channel hears about it, without a ping) and keeps its
-        list; once a night has started, saving plans the next one.
-      </p>
+      <dl className="grid gap-2 text-sm sm:grid-cols-2">
+        <div className="rounded-lg border border-line bg-surface-2/40 p-3">
+          <dt className="font-medium text-fg">
+            {upcoming ? "When you edit" : "When you publish"}
+          </dt>
+          <dd className="mt-1 text-muted">
+            {upcoming
+              ? "A new time keeps the signup list. Note edits make no channel post."
+              : "Home and Inhouse show a countdown, calendar links and an RSVP button."}{" "}
+            The bot syncs a Discord event when configured.
+          </dd>
+        </div>
+        <div className="rounded-lg border border-line bg-surface-2/40 p-3">
+          <dt className="font-medium text-fg">At the start</dt>
+          <dd className="mt-1 text-muted">
+            {channel
+              ? `The queue update mentions ${role ? "the inhouse role and " : ""}linked players who signed up on the site.`
+              : "Channel alerts are off. Check the webhook in Inhouse Discord for announcements and reminders."}
+          </dd>
+        </div>
+      </dl>
 
       {night && phase !== "over" ? (
         <div className="space-y-1 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm">
@@ -98,7 +114,8 @@ export function InhouseNightControls({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
             <CopyInhouseNightInvite />
             <span className="text-xs text-muted">
-              Paste it in Discord: it shows the night, and one tap says they&apos;re in.
+              Paste it in Discord: it shows the night, and one tap says
+              they&apos;re in.
             </span>
           </div>
         </div>
@@ -113,7 +130,7 @@ export function InhouseNightControls({
       >
         {/* Labels sit beside their fields, never around them: the datetime
             field's "your time" hint would join its accessible name. */}
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="inhouseNightStartsAt" className="text-xs text-muted">
             Starts
           </label>
@@ -143,9 +160,29 @@ export function InhouseNightControls({
             className={`${FIELD} w-full`}
           />
         </div>
-        <SubmitButton variant="secondary" size="sm">
-          {upcoming ? "Save inhouse night" : "Plan inhouse night"}
-        </SubmitButton>
+        <div className="flex basis-full flex-wrap items-center justify-between gap-2">
+          {!upcoming && channel && role ? (
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="mentionRole"
+                className="size-4 shrink-0 accent-accent"
+              />
+              Also mention the inhouse role when publishing
+            </label>
+          ) : (
+            <span className="text-sm text-muted">
+              {!channel
+                ? "Channel alerts off"
+                : upcoming
+                  ? "Time changes post without mentions."
+                  : "One channel post · no mentions"}
+            </span>
+          )}
+          <SubmitButton variant="accent" className="min-h-11" size="sm">
+            {upcoming ? "Save inhouse night" : "Plan inhouse night"}
+          </SubmitButton>
+        </div>
       </ActionForm>
 
       {upcoming ? (

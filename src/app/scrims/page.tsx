@@ -1,9 +1,15 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { SectionNav } from "@/components/section-nav";
 import { shareMetadata } from "@/lib/share-metadata";
 import { Suspense } from "react";
+import { ScrimLeaders, type ScrimLeader } from "./scrim-leaders";
+import { scrimHistoryHref, scrimResultHref, type ScrimHistoryQuery } from "./history-links";
 import { listPage } from "@/lib/list-page";
 import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
 import { singleSearchParam } from "@/lib/search-params";
+import { clashAt, commitmentsFor } from "@/components/scrims/schedule-preview";
+import { getSeasonMatches } from "@/lib/queries";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { singleActiveSeason } from "@/lib/season";
@@ -28,11 +34,9 @@ import {
   CardBody,
   CardHeader,
   EmptyState,
-  KDA,
   LinkArrow,
-  PageTitle,
-  PlayerLink,
   TeamCrest,
+  buttonClasses,
   textLink,
 } from "@/components/ui";
 
@@ -65,7 +69,7 @@ function TeamMark({
         logoUrl={team.logoUrl}
         size={34}
       />
-      <span className="truncate font-medium text-fg">{team.name}</span>
+      <span className="min-w-0 font-medium text-fg [overflow-wrap:anywhere]">{team.name}</span>
     </span>
   );
 }
@@ -73,7 +77,7 @@ function TeamMark({
 export default async function ScrimsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ season?: string | string[]; historyPage?: string | string[] }>;
+  searchParams: Promise<ScrimHistoryQuery & { season?: string | string[] }>;
 }) {
   const [query, viewer, seasons] = await Promise.all([
     searchParams,
@@ -103,7 +107,9 @@ export default async function ScrimsPage({
   if (!season) {
     return (
       <div className="space-y-6">
-        <PageTitle
+        <LandscapeHeader
+          scene="mill"
+          compact
           title="Scrims"
           subtitle="Casual practice games between teams, kept separate from league competition."
         />
@@ -154,6 +160,8 @@ export default async function ScrimsPage({
       : null,
   ]);
 
+  const selectedTeam = teams.find((team) => team.id === singleSearchParam(query.team));
+  const selectedOpponent = teams.find((team) => team.id === singleSearchParam(query.opponent));
   const myCaptainTeam = viewer
     ? teams.find((team) => team.captainId === viewer.id) ?? null
     : null;
@@ -170,15 +178,21 @@ export default async function ScrimsPage({
   const hasTicket = !!season.dotaLeagueId;
   const seasonOpen =
     season.isActive && season.status !== SEASON_STATUS.COMPLETE;
+  const events = seasonOpen && myCaptainTeam && !myCaptainTeam.withdrawn
+    ? commitmentsFor(myCaptainTeam.id, await getSeasonMatches(season.id), scrims)
+    : [];
   const open = scrims.filter((scrim) => scrim.status === SCRIM_STATUS.OPEN);
   const booked = scrims.filter(
     (scrim) =>
       scrim.status === SCRIM_STATUS.SCHEDULED ||
       scrim.status === SCRIM_STATUS.LIVE,
   );
+  const hasUpcoming = open.length > 0 || booked.length > 0;
   return (
-    <div className="space-y-6">
-      <PageTitle
+    <div className="space-y-5">
+      <LandscapeHeader
+        scene="mill"
+        compact
         title="Scrims"
         subtitle={`${season.name} · Practice games between league teams, kept out of standings and records.`}
       />
@@ -225,6 +239,16 @@ export default async function ScrimsPage({
         />
       ) : (
       <>
+      <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
+        <SectionNav label="Scrim sections" openNested="marked" items={[
+          ...(seasonOpen && myTeam ? [{ id: "your-team", label: "Your team" }] : []),
+          ...(open.length ? [{ id: "open", label: `Open · ${open.length}` }] : []),
+          ...(booked.length ? [{ id: "booked", label: `Booked · ${booked.length}` }] : []),
+          { id: "history", label: "History" },
+          { id: "team-stats", label: "Team records" },
+          { id: "stats", label: "Leaders" },
+        ]} />
+      </div>
       {/* Someone on a team gets their team's scrims first (on a phone the
           explainer filled the first screen); everyone else the explainer. */}
       {seasonOpen && !myTeam ? (
@@ -232,9 +256,10 @@ export default async function ScrimsPage({
       ) : null}
 
       {myTeam && seasonOpen ? (
-        <Card tone={myCaptainTeam ? "feature" : "default"} id="your-team">
+        <Card tone={myCaptainTeam ? "feature" : "default"} id="your-team" className="scroll-mt-24 lg:scroll-mt-32">
           <CardHeader
             title={`${myTeam.name} scrims`}
+            action={<Link href={scrimHistoryHref(season.id, myTeam.id)} className={textLink("inline-flex min-h-10 items-center gap-1 text-sm")}>Our results <LinkArrow /></Link>}
             subtitle={
               myCaptainTeam
                 ? "Post a time your team can play. Another captain claims it, and its page gives both teams the lobby setup."
@@ -244,7 +269,7 @@ export default async function ScrimsPage({
           />
           <CardBody className="space-y-4">
             {/* Render it only where createScrim would accept. */}
-            {myCaptainTeam && !myCaptainTeam.withdrawn ? <ScrimPostForm /> : null}
+            {myCaptainTeam && !myCaptainTeam.withdrawn ? <ScrimPostForm events={events} teamId={myCaptainTeam.id} nowMs={now.getTime()} /> : null}
             <TeamScrimList
               teamId={myTeam.id}
               scrims={scrims.filter(
@@ -253,6 +278,7 @@ export default async function ScrimsPage({
                   scrim.opponentTeamId === myTeam.id,
               )}
               canCancel={myCaptainTeam?.id === myTeam.id}
+              canClaim={open.length > 0}
             />
           </CardBody>
         </Card>
@@ -265,8 +291,14 @@ export default async function ScrimsPage({
       {/* Open and booked are the two lists of upcoming practice: side by
           side from lg, each as tall as the row (an empty one keeps its
           one-line note at the top). */}
+      {!hasUpcoming ? (
+        <div id="open" className={myTeam && seasonOpen ? "sr-only" : "scroll-mt-24 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted"}>
+          <strong id="booked" className="scroll-mt-24 text-fg">No open or booked scrims.</strong>{" "}
+          {seasonOpen ? "Captains can post the next practice time." : "This season is closed."}
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card id="open" className="min-w-0">
+        <Card id="open" className="min-w-0 scroll-mt-24 lg:scroll-mt-32">
           <CardHeader
             title="Open availability"
             subtitle="One captain click books the matchup. Posting or joining confirms that your side can field a team."
@@ -288,8 +320,7 @@ export default async function ScrimsPage({
               />
             ) : (
               open.map((scrim) => {
-                // Same verdict as the scrim's own page, minus the per-row
-                // clash lookup (the service names that clash if it applies).
+                // Check the captain's calendar once for the whole list.
                 const canJoin =
                   scrimJoinCheck({
                     status: scrim.status,
@@ -301,6 +332,7 @@ export default async function ScrimsPage({
                     scheduledAtMs: scrim.scheduledAt.getTime(),
                     nowMs: now.getTime(),
                   })?.canJoin === true;
+                const clash = canJoin ? clashAt(events, scrim.scheduledAt.getTime()) : null;
                 const canCancel =
                   seasonOpen &&
                   (viewer?.role === "ADMIN" ||
@@ -324,7 +356,11 @@ export default async function ScrimsPage({
                       >
                         Details
                       </Link>
-                      {canJoin ? <ScrimJoinButton scrimId={scrim.id} /> : null}
+                      {clash ? (
+                        <Link href={clash.href} className={textLink("text-xs")}>
+                          Within 4h of your {clash.type} →
+                        </Link>
+                      ) : canJoin ? <ScrimJoinButton scrimId={scrim.id} /> : null}
                       {canCancel ? (
                         <ScrimCancelButton scrimId={scrim.id} booked={false} />
                       ) : null}
@@ -336,7 +372,7 @@ export default async function ScrimsPage({
           </CardBody>
         </Card>
 
-        <Card id="booked" className="min-w-0">
+        <Card id="booked" className="min-w-0 scroll-mt-24 lg:scroll-mt-32">
           <CardHeader
             title="Booked scrims"
             subtitle="Upcoming and in-progress practice series."
@@ -385,11 +421,21 @@ export default async function ScrimsPage({
         </Card>
 
       </div>
+      )}
 
       {/* Each card is a two-row subgrid (header, list), so side by side
           the three lists start on one line whatever their subtitles wrap to. */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Suspense fallback={<p role="status">Loading practice history…</p>}><ScrimHistory seasonId={season.id} page={listPage(query.historyPage)} nowMs={now.getTime()} /></Suspense>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <Suspense fallback={<p role="status">Loading practice history…</p>}>
+          <ScrimHistory
+            seasonId={season.id}
+            teams={teams}
+            teamId={selectedTeam?.id}
+            opponentId={selectedOpponent?.id}
+            page={listPage(query.historyPage)}
+            nowMs={now.getTime()}
+          />
+        </Suspense>
         <Suspense fallback={<p role="status">Loading all-time practice statistics…</p>}><ScrimStatistics seasonId={season.id} teams={teams} /></Suspense>
       </div>
 
@@ -442,14 +488,12 @@ function ScrimSteps({
         },
   ];
   return (
-    <section
-      aria-labelledby="scrim-steps-title"
-      className="rounded-[var(--radius)] border border-line-soft bg-surface/50 px-4 py-3"
-    >
-      <h2 id="scrim-steps-title" className="text-sm font-semibold text-fg">
+    <details className="group rounded-[var(--radius)] border border-line-soft bg-surface/50 px-4">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
         How scrims work
-      </h2>
-      <ol className="mt-2 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+        <span aria-hidden className="text-muted group-open:rotate-180">▾</span>
+      </summary>
+      <ol className="grid grid-cols-1 gap-x-6 gap-y-3 pb-4 sm:grid-cols-2 xl:grid-cols-4">
         {steps.map((step, index) => (
           <li key={step.title} className="flex min-w-0 gap-3">
             <span
@@ -466,14 +510,14 @@ function ScrimSteps({
         ))}
       </ol>
       {signedIn ? null : (
-        <p className="mt-3 text-xs text-muted">
+        <p className="pb-4 text-sm text-muted">
           <Link href="/login?next=/scrims" className={textLink()}>
             Sign in
           </Link>{" "}
           to post, claim or manage a scrim.
         </p>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -486,6 +530,7 @@ function TeamScrimList({
   teamId,
   scrims,
   canCancel,
+  canClaim,
 }: {
   teamId: string;
   scrims: {
@@ -500,6 +545,7 @@ function TeamScrimList({
     opponentTeam: { name: string } | null;
   }[];
   canCancel: boolean;
+  canClaim: boolean;
 }) {
   if (scrims.length === 0) {
     return (
@@ -508,7 +554,7 @@ function TeamScrimList({
         title="No scrims coming up"
         description={
           canCancel
-            ? "Post a time above, or claim one under Open availability."
+            ? canClaim ? "Post a time above, or claim one under Open availability." : "Post a time above for another team to claim."
             : "Your captain can post a time or claim another team's."
         }
       />
@@ -572,20 +618,30 @@ function TeamScrimList({
   );
 }
 
-const SUBGRID_CARD = "row-span-2 grid min-w-0 grid-rows-subgrid gap-0";
+const SUBGRID_CARD = "min-w-0 scroll-mt-24 lg:scroll-mt-32 self-start xl:row-span-2 xl:grid xl:grid-cols-1 xl:grid-rows-subgrid xl:gap-0";
 
 async function ScrimHistory({
   seasonId,
+  teams,
+  teamId,
+  opponentId,
   page,
   nowMs,
 }: {
   seasonId: string;
+  teams: { id: string; name: string }[];
+  teamId?: string;
+  opponentId?: string;
   page: number;
   nowMs: number;
 }) {
   const results = await prisma.scrim.findMany({
     where: {
       seasonId,
+      // Each chosen team must play, regardless of who hosted the game.
+      AND: [...new Set([teamId, opponentId])].flatMap((id) =>
+        id ? [{ OR: [{ hostTeamId: id }, { opponentTeamId: id }] }] : [],
+      ),
       OR: [
         { status: SCRIM_STATUS.COMPLETED },
         {
@@ -598,44 +654,116 @@ async function ScrimHistory({
     skip: (page - 1) * 20,
     take: 21,
     include: {
-      hostTeam: { select: { name: true } },
-      opponentTeam: { select: { name: true } },
+      hostTeam: { select: { name: true, logoUrl: true } },
+      opponentTeam: { select: { name: true, logoUrl: true } },
     },
   });
   const completed = results.slice(0, 20);
+  const focus = teamId ?? opponentId;
+  const selected = teams.find(t => t.id === focus);
+  const played = completed.filter(row => row.status === SCRIM_STATUS.COMPLETED);
+  const margin = (row: (typeof completed)[number]) => row.hostTeamId === focus
+    ? row.hostScore - row.awayScore : row.awayScore - row.hostScore;
+  const wins = played.filter(row => margin(row) > 0).length;
+  const draws = played.filter(row => margin(row) === 0).length;
   return (
-    <Card id="history" className={SUBGRID_CARD}>
+    <Card id="history" className={`${SUBGRID_CARD} md:col-span-2`}>
       <CardHeader
         title="Scrim history"
-        subtitle="Practice results only — never league results. A booking with no games 36 hours after it started is listed as not played."
+        subtitle="Bookings without games after 36 hours are marked not played."
         headingLevel={2}
       />
-      <CardBody className="space-y-2">
-        {completed.length === 0 ? (
-          <EmptyState inline title="No completed scrims yet" />
-        ) : (
-          completed.map((scrim) => (
-            <Link
-              key={scrim.id}
-              href={`/scrims/${scrim.id}`}
-              className="flex items-center justify-between gap-3 rounded-lg border border-line/70 px-3 py-2 text-sm transition-colors hover:border-muted/60 hover:no-underline"
-            >
-              <span className="min-w-0 truncate">
-                {scrim.hostTeam.name} vs {scrim.opponentTeam?.name}
-              </span>
-              {isScrimNotPlayed(
-                scrim.status,
-                scrim.scheduledAt.getTime(),
-                nowMs,
-              ) ? (
-                <Badge className="shrink-0">Not played</Badge>
-              ) : (
-                <span className="shrink-0 font-mono tabular-nums">
-                  {scrim.hostScore}–{scrim.awayScore}
+      <CardBody className="min-w-0 space-y-2">
+        {teams.length > 1 ? (
+          <form action="/scrims#history" className="grid items-end gap-2 pb-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <input type="hidden" name="season" value={seasonId} />
+            {[
+              { name: "team", label: "Team", id: teamId, all: "All teams" },
+              { name: "opponent", label: "Opponent", id: opponentId, all: "Any opponent" },
+            ].map((field) => (
+              <label key={field.name} className="min-w-0 text-xs font-medium text-muted">
+                {field.label}
+                <select
+                  name={field.name}
+                  key={field.id ?? ""}
+                  defaultValue={field.id ?? ""}
+                  aria-label={`Scrim history ${field.name}`}
+                  className="mt-1 block h-11 w-full min-w-0 truncate rounded-lg border border-line bg-surface-2 px-2 text-base text-fg sm:text-sm"
+                >
+                  <option value="">{field.all}</option>
+                  {teams.map((team) => (
+                    <option key={team.id} value={team.id}>{team.name}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            <button className={buttonClasses("secondary", "sm", "min-h-11")}>Apply</button>
+          </form>
+        ) : null}
+        {teamId || opponentId ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-line bg-surface-2/40 px-3 py-1 text-xs text-muted">
+            {selected && played.length > 0 && (
+              <div className="min-w-0 flex-1 basis-48 py-1 [overflow-wrap:anywhere]">
+                <strong className="text-fg">{selected.name}</strong> listed first
+                <span className="mt-1 flex flex-wrap gap-x-2 tabular-nums">
+                  <span className="font-medium text-success">{wins}W</span>
+                  <span>{draws}D</span>
+                  <span className="font-medium text-danger-soft">{played.length - wins - draws}L</span>
+                  {(results.length > 20 || page > 1) && "on this page"}
                 </span>
-              )}
+              </div>
+            )}
+            <Link href={scrimHistoryHref(seasonId)} className={textLink("inline-flex min-h-10 items-center text-sm")}>
+              Clear filters
             </Link>
-          ))
+          </div>
+        ) : null}
+        {completed.length === 0 ? (
+          <EmptyState
+            inline
+            title={page > 1 ? "No more results" : teamId || opponentId ? "No scrims match these filters" : "No completed scrims yet"}
+          />
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {completed.map((scrim) => {
+              const missed = isScrimNotPlayed(scrim.status, scrim.scheduledAt.getTime(), nowMs);
+              const sides = [
+                { team: scrim.hostTeam, id: scrim.hostTeamId, score: scrim.hostScore },
+                { team: scrim.opponentTeam, id: scrim.opponentTeamId, score: scrim.awayScore },
+              ];
+              if (focus && scrim.opponentTeamId === focus) sides.reverse();
+              return (
+                <Link
+                  key={scrim.id}
+                  href={scrimResultHref(scrim.id, teamId, page, opponentId)}
+                  prefetch={false}
+                  className="block min-w-0 space-y-1.5 rounded-lg border border-line/70 px-3 py-2 text-sm transition-colors hover:border-muted/60 hover:bg-surface-2/40 hover:no-underline"
+                >
+                  <span className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
+                    <ScrimTime date={scrim.scheduledAt} />
+                    {missed ? <Badge>Not played</Badge> : (
+                      <span className="flex items-center gap-1.5">
+                        Bo{scrim.bestOf}
+                        {focus && (margin(scrim) === 0 ? <Badge>Draw</Badge> :
+                          margin(scrim) > 0 ? <Badge tone="success">Win</Badge> : <Badge tone="danger">Loss</Badge>)}
+                      </span>
+                    )}
+                  </span>
+                  {sides.map(({ team, id, score }, index) => (
+                    <span key={index} className="flex items-center gap-2">
+                      {team && id ? <TeamCrest seed={id} name={team.name} logoUrl={team.logoUrl} size={22} /> : null}
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{team?.name ?? "Opponent unknown"}</span>
+                      {missed ? null : (
+                        <span className={`font-mono tabular-nums ${score === Math.max(scrim.hostScore, scrim.awayScore) && scrim.hostScore !== scrim.awayScore ? "font-semibold text-success" : "text-muted"}`}>
+                          {score}
+                        </span>
+                      )}
+                    </span>
+                  ))}
+                </Link>
+              );
+            })}
+          </div>
         )}
         {page > 1 || results.length > 20 ? (
         <nav
@@ -644,7 +772,7 @@ async function ScrimHistory({
         >
           {page > 1 ? (
             <Link
-              href={`/scrims?${new URLSearchParams({ season: seasonId, historyPage: String(page - 1) })}#history`}
+              href={scrimHistoryHref(seasonId, teamId, page - 1, opponentId)}
               className={textLink()}
             >
               ← Newer results
@@ -652,7 +780,7 @@ async function ScrimHistory({
           ) : null}
           {results.length > 20 ? (
             <Link
-              href={`/scrims?${new URLSearchParams({ season: seasonId, historyPage: String(page + 1) })}#history`}
+              href={scrimHistoryHref(seasonId, teamId, page + 1, opponentId)}
               className={textLink()}
             >
               Older results →
@@ -704,19 +832,8 @@ async function ScrimStatistics({
       },
     }),
   ]);
-  const leaders = new Map<
-    string,
-    {
-      key: string;
-      userId: string | null;
-      name: string;
-      games: number;
-      wins: number;
-      kills: number;
-      deaths: number;
-      assists: number;
-    }
-  >();
+  // Leave guest Dota account IDs on the server, only as aggregation keys.
+  const leaders = new Map<string, ScrimLeader>();
   for (const game of scrimGames) {
     const names = new Map(
       game.scrim.participants.map((participant) => [
@@ -730,7 +847,6 @@ async function ScrimStatistics({
         ? `user:${player.userId}`
         : `account:${player.accountId}`;
       const row = leaders.get(key) ?? {
-        key,
         userId: player.userId,
         name:
           (player.accountId != null ? names.get(player.accountId) : null) ??
@@ -756,8 +872,7 @@ async function ScrimStatistics({
         b.kills + b.assists - (a.kills + a.assists) ||
         b.games - a.games ||
         a.name.localeCompare(b.name),
-    )
-    .slice(0, 8);
+    );
   const teamRecordRows = teams
     .map((team) => {
       let seriesWins = 0;
@@ -800,7 +915,7 @@ async function ScrimStatistics({
       <Card id="team-stats" className={SUBGRID_CARD}>
         <CardHeader
           title="Scrim team records"
-          subtitle="A practice-only table; league standings are unchanged."
+          subtitle="Series wins, draws and losses. Select a team to see its scrims."
           headingLevel={2}
         />
         <CardBody className="space-y-2">
@@ -808,20 +923,27 @@ async function ScrimStatistics({
             <EmptyState inline title="No scrim team records yet" />
           ) : (
             teamRecordRows.map((row) => (
-              <div
+              <Link
                 key={row.team.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-line/70 px-3 py-2 text-sm"
+                href={scrimHistoryHref(seasonId, row.team.id)}
+                prefetch={false}
+                className="flex items-center justify-between gap-3 rounded-lg border border-line/70 px-3 py-2 text-sm hover:border-muted/60 hover:bg-surface-2/40 hover:no-underline"
               >
                 <TeamMark team={row.team} />
                 <div className="shrink-0 text-right">
                   <p className="font-mono tabular-nums">
                     {row.seriesWins}-{row.seriesDraws}-{row.seriesLosses}
                   </p>
+                  <div aria-hidden className="my-1 flex h-1.5 overflow-hidden rounded-sm">
+                    <span className="bg-success" style={{ flex: row.seriesWins }} />
+                    <span className="bg-muted" style={{ flex: row.seriesDraws }} />
+                    <span className="bg-danger" style={{ flex: row.seriesLosses }} />
+                  </div>
                   <p className="text-xs text-muted">
                     games {row.gameWins}–{row.gameLosses}
                   </p>
                 </div>
-              </div>
+              </Link>
             ))
           )}
         </CardBody>
@@ -837,28 +959,7 @@ async function ScrimStatistics({
           {leaderRows.length === 0 ? (
             <EmptyState inline title="No scrim stats yet" />
           ) : (
-            leaderRows.map((row) => (
-              <div
-                key={row.key}
-                className="flex items-center justify-between gap-3 rounded-lg border border-line/70 px-3 py-2 text-sm"
-              >
-                <div className="min-w-0">
-                  {row.userId ? (
-                    <PlayerLink userId={row.userId}>{row.name}</PlayerLink>
-                  ) : (
-                    <span className="font-medium">{row.name}</span>
-                  )}
-                  <p className="text-xs text-muted">
-                    {row.games}g · {row.wins}w
-                  </p>
-                </div>
-                <KDA
-                  kills={row.kills}
-                  deaths={row.deaths}
-                  assists={row.assists}
-                />
-              </div>
-            ))
+            <ScrimLeaders key={seasonId} rows={leaderRows} />
           )}
         </CardBody>
       </Card>

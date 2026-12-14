@@ -74,11 +74,11 @@ function DuelAcceptPanel({
   const timeUp = seconds <= 0;
   return (
     <div className="space-y-3 rounded-lg border border-accent/50 bg-accent/10 p-3">
-      <p className="flex flex-wrap items-center gap-x-2 text-sm">
-        {canAccept ? (
-          <span className="font-semibold text-fg">Accept your 1v1 to start the lobby.</span>
-        ) : timeUp ? (
+      <p className="flex flex-wrap items-center justify-between gap-2 text-sm [overflow-wrap:anywhere]">
+        {timeUp ? (
           <span className="text-muted">Time&apos;s up. Closing this 1v1…</span>
+        ) : canAccept ? (
+          <span className="font-semibold text-fg">Accept your 1v1 to start the lobby.</span>
         ) : opponentAccepted ? (
           <span className="text-muted">Both accepted. Starting the lobby…</span>
         ) : (
@@ -105,7 +105,7 @@ function DuelAcceptPanel({
                   pushToast("success", "1v1 accepted");
                 }
               }}
-              className={buttonClasses("accent", "md")}
+              className={buttonClasses("accent", "md", "max-sm:w-full")}
             >
               Accept 1v1
             </button>
@@ -181,7 +181,7 @@ export function DuelResultForm({
             value={matchId}
             onChange={(e) => setMatchId(e.target.value)}
             placeholder="e.g. 7891234567"
-            className="h-11 w-full rounded-lg border border-line bg-surface-2/50 px-3 text-sm outline-none focus:border-accent/60"
+            className="h-11 w-full rounded-lg border border-line bg-surface-2/50 px-3 text-base outline-none focus:border-accent/60 sm:text-sm"
           />
         </div>
         <button

@@ -477,7 +477,7 @@ describe("admin copy names only controls that exist", () => {
         `if (ctx.gate !== "admin") return <AdminGateScreen gate={ctx.gate} path="${tab.path}" />;`,
       );
       expect(page, tab.path).toContain("export const maxDuration = 60;");
-      expect(page, tab.path).toContain(`<AdminFrame tab="${tab.id}" counts={ctx.tabCounts}>`);
+      expect(page, tab.path).toContain(`<AdminFrame tab="${tab.id}" counts={ctx.tabCounts} sections={ctx.sections}>`);
     }
     expect(tabPage("overview")).toContain("<AdminHashForwarder />");
   });
@@ -551,9 +551,9 @@ describe("admin copy names only controls that exist", () => {
     );
     const box = card.slice(card.indexOf("dueRegular.pending > 0 ? ("));
     expect(box.slice(0, 900)).toMatch(/⚠ \{dueRegular\.pending\} regular-season result/);
-    expect(page).toContain(
-      "const due = regularSeasonStatus(regularResultsDue(data.matches, nowMs));",
-    );
+    expect(page).toContain("const resultsDue = regularResultsDue(data.matches, nowMs);");
+    expect(page).toContain("const due = regularSeasonStatus(resultsDue);");
+    expect(page).toContain("adminMatchRowId(resultsDue[0].id)");
     expect(page).toContain(
       "outstandingRegularResults: regularResultsDue(data.matches, nowMs).length,",
     );

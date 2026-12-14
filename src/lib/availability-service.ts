@@ -166,10 +166,10 @@ export async function releaseOwnStandinBooking(
   match: { id: string },
   userId: string,
   teamId: string,
-): Promise<{ replacedName: string | null } | null> {
+): Promise<{ replacingUserId: string | null; replacedName: string | null } | null> {
   const booking = await tx.standinAssignment.findFirst({
     where: { matchId: match.id, standinUserId: userId, teamId },
-    select: { replaced: { select: { name: true } } },
+    select: { replacingUserId: true, replaced: { select: { name: true } } },
   });
   if (!booking) return null;
   const released = await tx.standinAssignment.deleteMany({
@@ -186,7 +186,7 @@ export async function releaseOwnStandinBooking(
   await tx.matchAvailability.deleteMany({
     where: { matchId: match.id, userId },
   });
-  return { replacedName: booking.replaced?.name ?? null };
+  return { replacingUserId: booking.replacingUserId, replacedName: booking.replaced?.name ?? null };
 }
 
 /**
@@ -521,7 +521,7 @@ export async function markAwayRange(opts: {
         const released = item.standin
           ? await releaseOwnStandinBooking(tx, item.match, userId, item.ref.teamId)
           : null;
-        if (released) item.ref.released = released;
+        if (released) item.ref.released = { replacedName: released.replacedName };
         else await recordCheckin(tx, item.match, userId, AVAILABILITY.OUT);
       }
       return {

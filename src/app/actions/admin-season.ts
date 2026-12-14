@@ -66,6 +66,7 @@ import { parseLeagueId } from "@/lib/dota";
 import { clampInt, localDate, str } from "@/lib/form";
 import {
   nextSeasonDateProblem,
+  parseNextSeasonPlan,
   serializeNextSeasonPlan,
 } from "@/lib/next-season";
 import { formatLeagueTime } from "@/lib/zoned-time";
@@ -333,26 +334,32 @@ export async function createSeason(
   }
   // Rule P (draft-room-version.ts): the draft room shows the active season.
   await publishDraftRoomChange();
+  const quiet = str(formData, "signupNotice") === "quiet";
   await logAdminAction({
     action: "createSeason",
     summary:
       (handoff.archivedSeason
         ? `Created "${name}" after closing "${handoff.archivedSeason.name}"`
         : `Created "${name}" from the offseason`) +
+      (quiet ? " · No Discord post requested" : "") +
       (unpinned.length > 0
         ? `; unpinned ${unpinned.length} news post${unpinned.length === 1 ? "" : "s"} from before last season's final`
         : ""),
     seasonId: handoff.newSeasonId,
   });
   // Post-commit and best-effort: the season exists whatever Discord says.
+  let announced = false;
   try {
-    await announceSignupsOpenOnce(handoff.newSeasonId);
+    if (!quiet) announced = await announceSignupsOpenOnce(handoff.newSeasonId);
   } catch {
     console.error("[admin] SIGNUPS_OPEN_ANNOUNCEMENT_FAILED");
   }
   refresh();
   const note = unpinnedNewsNote(unpinned);
-  return { message: note ? `Created ${name}. ${note}` : `Created ${name}` };
+  const notice = quiet ? "No Discord post requested." : formData.has("signupNotice")
+    ? announced ? "Signup announcement accepted for Discord without mentions." : "No new Discord post queued. Check Discord settings before sharing manually."
+    : "";
+  return { message: [note ? `Created ${name}. ${note}` : `Created ${name}${notice ? "." : ""}`, notice].filter(Boolean).join(" ") };
 }
 
 /** Close a valid completed season without immediately opening signups. */
@@ -761,6 +768,9 @@ export async function setSeasonPhase(
       error:
         "The active season changed while this phase control was open — reload before moving the league.",
     };
+  }
+  if (formData.has("expectedPhase") && str(formData, "expectedPhase") !== season.status) {
+    return { error: "Another admin moved the league to a different phase. Refresh to review the current step." };
   }
   if (season.status === target) {
     return { error: `The season is already in ${PHASE_LABELS[target]}` };
@@ -1658,13 +1668,9 @@ export async function setNextSeasonDate(
   }
   const problem = nextSeasonDateProblem(when.getTime(), Date.now());
   if (problem) return { error: problem };
-  await setSetting(
-    SETTING_KEYS.NEXT_SEASON_PLAN,
-    serializeNextSeasonPlan({
-      seasonId: season.id,
-      signupsAtMs: when.getTime(),
-    }),
-  );
+  if (!await saveSeasonPlan(formData, season.id, when.getTime())) {
+    return { error: "The countdown changed. Refresh to review the date on Home." };
+  }
   const label = formatLeagueTime(when);
   await logAdminAction({
     action: "setNextSeasonDate",
@@ -1677,15 +1683,47 @@ export async function setNextSeasonDate(
   };
 }
 
+// A second admin may have updated the public countdown or opened signups.
+// Compare the date shown to this admin in the same transaction as the write.
+async function saveSeasonPlan(form: FormData, seasonId: string, signupsAtMs: number | null) {
+  const key = SETTING_KEYS.NEXT_SEASON_PLAN;
+  try {
+    return await retrySerializable(() => prisma.$transaction(async tx => {
+      const active = await tx.season.findMany({
+        where: { isActive: true }, take: 2,
+        select: { id: true, status: true },
+      });
+      if (active.length !== 1 || active[0].id !== seasonId || active[0].status !== SEASON_STATUS.COMPLETE) return false;
+      const row = await tx.setting.findUnique({ where: { key } });
+      const current = parseNextSeasonPlan(row?.value ?? null, seasonId);
+      if (form.has("expectedDate") && str(form, "expectedDate") !== String(current?.signupsAtMs ?? "")) return false;
+      if (signupsAtMs === null) {
+        if (!current) return false;
+        await tx.setting.delete({ where: { key } });
+      } else {
+        const value = serializeNextSeasonPlan({ seasonId, signupsAtMs });
+        await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+      }
+      return true;
+    }, { isolationLevel: "Serializable" }));
+  } catch (error) {
+    if (isUniqueViolation(error) || isSerializationConflict(error)) return false;
+    throw error;
+  }
+}
+
 /** Take the next season's date off Home; it says "coming soon" again. */
 export async function clearNextSeasonDate(
   _prev: ActionResult,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<ActionResult> {
   const admin = await adminOrError();
   if ("error" in admin) return admin;
-  await setSetting(SETTING_KEYS.NEXT_SEASON_PLAN, "");
   const season = await getActiveSeason();
+  if (!season || (formData.has("expectedActiveSeasonId") && str(formData, "expectedActiveSeasonId") !== season.id)
+    || !await saveSeasonPlan(formData, season.id, null)) {
+    return { error: "The season or countdown changed. Refresh before clearing the date." };
+  }
   await logAdminAction({
     action: "clearNextSeasonDate",
     summary:

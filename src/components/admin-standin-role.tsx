@@ -50,14 +50,11 @@ export function AdminStandinRole({
       awayWords={["player wasn't", "players weren't"]}
       unlinkedNames={status.unlinkedNames}
     >
-      The bot keeps this role on the season&apos;s standins, and once the
-      draft is done on its free agents (signed-up players without a team), so
-      captains can find cover in Discord. It comes off when they withdraw, are
-      removed or take a roster seat (signed or drafted), and from everyone
-      when the season ends. The bot&apos;s own role must sit above Standin in{" "}
-      <b>Server Settings → Roles</b>. <b>Sync Standin role now</b> checks
-      every signup in the server against that list and puts right anything
-      changed by hand.
+      Captains use this role to find cover. It goes to registered standins
+      and, after the draft, free agents. It ends when a player joins a roster,
+      leaves the pool or the season ends. In <b>Server Settings → Roles</b>,
+      put the bot above Standin. <b>Sync Standin role now</b> checks every
+      signup and corrects manual changes.
     </AdminDiscordRole>
   );
 }

@@ -47,6 +47,24 @@ describe("Bracket presentation", () => {
     expect(html).toContain("Grand final");
   });
 
+  it("lists a team once even when its path spans several rounds", () => {
+    const html = renderToStaticMarkup(
+      createElement(Bracket, {
+        rounds: [
+          { name: "Semifinals", slots: [{ ...completedFinal, id: "semi" }, null] },
+          { name: "Grand final", slots: [liveFinal] },
+        ],
+        championTeamId: null,
+      }),
+    );
+    expect(html).toContain('aria-label="Follow a team through the playoff bracket"');
+    expect(html.match(/<option value="home"/g)).toHaveLength(1);
+    expect(html).toContain('data-bracket-match="live-final"');
+    expect(html).toContain('data-bracket-match="semi"');
+    expect(renderToStaticMarkup(createElement(Bracket, { rounds, championTeamId: null })))
+      .not.toContain("Follow a team");
+  });
+
   it("shows a live series label and both partial scores", () => {
     const html = renderToStaticMarkup(
       createElement(Bracket, { rounds, championTeamId: null }),

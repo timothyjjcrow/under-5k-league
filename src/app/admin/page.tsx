@@ -30,7 +30,7 @@ export default async function AdminPage() {
   if (ctx.gate !== "admin") return <AdminGateScreen gate={ctx.gate} path="/admin" />;
   const { season, data } = ctx;
   return (
-    <AdminFrame tab="overview" counts={ctx.tabCounts}>
+    <AdminFrame tab="overview" counts={ctx.tabCounts} sections={ctx.sections}>
       <AdminHashForwarder />
       {season && data ? (
         <>

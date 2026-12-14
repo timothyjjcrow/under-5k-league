@@ -23,7 +23,9 @@ import {
   readyCheckRosterPingKey,
   type ReadyCheckView,
 } from "@/lib/reschedule-ready-check";
-import { claimThrottle } from "@/lib/settings";
+import { claimThrottle, releaseUnsentThrottle } from "@/lib/settings";
+import { matchTimeNoticeKey, readyCheckNoticeKey } from "@/lib/captain-notices";
+import { RESCHEDULE_PAST_GRACE_MS } from "@/lib/schedule";
 import { outPingThrottleKey } from "@/lib/availability";
 import { RSVP_OUT_PING_THROTTLE_SECONDS } from "@/lib/constants";
 import {
@@ -109,7 +111,8 @@ async function announceLock(
         ...rc.awaitingUserIds,
       ].filter((id) => id !== actorId),
     ),
-  );
+    { dedupeKey: matchTimeNoticeKey(outcome.matchId, outcome.scheduleRevision) },
+  ).catch(() => false);
   // The post names who can't make it, so it is each carried OUT's
   // announcement: claim their OUT ping for the new kickoff. That is what lets
   // a later "can make it after all" reach their captain (claimThrottleAnswer
@@ -141,7 +144,8 @@ async function announceLock(
       ? " ⚠ The standin clash check couldn't run — check this match's standins before match night."
       : outcome.standinClashes.length
         ? ` ⚠ Standin clash: ${outcome.standinClashes.join("; ")} — remove one of those assignments.`
-        : "")
+        : "") +
+    (sent ? "" : " Discord unavailable. Share the new time with both teams.")
   );
 }
 
@@ -171,13 +175,28 @@ export async function proposeReschedule(
     options.push(single);
   }
 
+  // Older single-time forms have no snapshot. If supplied, both fields
+  // must be intact so a partial submission can't replace someone else's poll.
+  const revision = formData.get("scheduleRevision");
+  const requestId = formData.get("expectedRequestId");
+  let expected;
+  if (revision !== null || requestId !== null) {
+    if (
+      typeof requestId !== "string" ||
+      typeof revision !== "string" ||
+      !/^\d+$/.test(revision) ||
+      !Number.isSafeInteger(Number(revision))
+    )
+      return { error: "Reload the match before proposing a time." };
+    expected = { requestId: requestId || null, scheduleRevision: Number(revision) };
+  }
   let proposed;
   try {
     proposed = await proposeInService(
       user.id,
       str(formData, "matchId"),
       options as Date[],
-      { note: str(formData, "note") },
+      { note: str(formData, "note"), expected },
     );
   } catch (e) {
     return {
@@ -192,8 +211,8 @@ export async function proposeReschedule(
   // mentions them: the other captain first, then both rosters. Best-effort.
   // Only the first proposal of a kickoff in READY_CHECK_ROSTER_PING_SECONDS
   // rings the rosters; a re-proposal pings the other captain alone (players
-  // still see the open check on Home and the match page). A store failure
-  // pings everyone: one extra ping beats a check nobody heard about.
+  // still see the open check on Home and the match page). When the throttle
+  // can't be checked we can still ask the other captain directly.
   //
   // Both audiences are resolved BEFORE the window is claimed: a lookup that
   // threw after the claim spent the window on a post that never went out, so
@@ -214,19 +233,12 @@ export async function proposeReschedule(
   } catch {
     mentionsResolved = false;
   }
-  let rosterPing = rosterIds !== null;
-  if (mentionsResolved) {
-    try {
-      rosterPing = await claimThrottle(
-        readyCheckRosterPingKey(proposed.matchId, proposed.scheduleRevision),
-        READY_CHECK_ROSTER_PING_SECONDS,
-        Date.now(),
-      );
-    } catch {
-      rosterPing = true;
-    }
-  }
-  await sendDiscordMessage(
+  const key = readyCheckRosterPingKey(proposed.matchId, proposed.scheduleRevision);
+  const nowMs = Date.now();
+  const rosterPing = mentionsResolved && !!rosterMentions?.users?.length &&
+    await claimThrottle(key, READY_CHECK_ROSTER_PING_SECONDS, nowMs).catch(() => false);
+  const mentions = rosterPing ? rosterMentions : captainMentions;
+  const queued = await sendDiscordMessage(
     rescheduleProposedMessage({
       homeName: proposed.homeName,
       awayName: proposed.awayName,
@@ -240,13 +252,25 @@ export async function proposeReschedule(
       optionsMs: proposed.options.map((t) => t.getTime()),
       note: proposed.note,
     }),
-    rosterPing ? rosterMentions : captainMentions,
-  );
+    mentions,
+    {
+      dedupeKey: readyCheckNoticeKey(proposed.requestId),
+      expiresAt: new Date(Math.max(...proposed.options.map((t) => t.getTime())) + RESCHEDULE_PAST_GRACE_MS),
+    },
+  ).catch(() => false);
+  if (!queued && rosterPing) await releaseUnsentThrottle(key, nowMs).catch(() => {});
   refresh();
+  const count = mentions?.users?.length ?? 0;
+  const feedback = !queued
+    ? "Discord unavailable. Share this match with both teams."
+    : !captainMentions?.users?.length
+      ? "Discord post queued. Contact the other captain directly as they won't get a mention."
+      : count === 1
+        ? "Discord post queued with only the other captain mentioned."
+        : `Discord post queued with ${count} mentions, including the other captain.`;
   return {
     ok: true,
-    message:
-      "Ready check sent — both teams can answer on this page, and it moves once everyone's in.",
+    message: `Ready check open. Both teams can answer here. ${feedback}`,
   };
 }
 
@@ -397,7 +421,8 @@ export async function respondReschedule(
   // `if (accepted)` above skipped every send, so the proposer waited on an
   // answer that had already been given. Same audience as the acceptance —
   // the proposer alone; nobody else can act on it.
-  await sendDiscordMessage(
+  const mentions = await mentionsAfterCommit([outcome.notifyUserId]);
+  const queued = await sendDiscordMessage(
     rescheduleDeclinedMessage({
       homeName: outcome.homeName,
       awayName: outcome.awayName,
@@ -410,12 +435,16 @@ export async function respondReschedule(
       optionCount: outcome.optionTimes.length,
       matchId: outcome.matchId,
     }),
-    await mentionsAfterCommit([outcome.notifyUserId]),
-  );
+    mentions,
+  ).catch(() => false);
   refresh();
   return {
     ok: true,
-    message: "Declined — the current time stands, and the proposer was told.",
+    message: "Declined — the current time stands. " + (
+      queued && mentions?.users?.length
+        ? "Discord mention queued for the proposer."
+        : "Contact the proposer directly. No Discord mention was queued."
+    ),
   };
 }
 

@@ -137,7 +137,7 @@ describe("adminHomeLine", () => {
     });
     expect(
       line({ seasonStatus: "PLAYOFFS", matches: [final] }).step,
-    ).toBe("Playoffs underway — 1 bracket match(es) left.");
+    ).toBe("Playoffs underway — 1 bracket match left.");
     expect(
       line({
         seasonStatus: "COMPLETE",

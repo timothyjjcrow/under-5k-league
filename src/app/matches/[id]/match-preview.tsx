@@ -9,8 +9,7 @@ import { loadCheckinSide } from "@/lib/checkin-side-service";
 import { signInHref } from "@/lib/sign-in";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { matchNightRoster, teamAvailability } from "@/lib/availability";
-import { checkinNudgeBlockedSince } from "@/lib/checkin-nudge-service";
-import { getWebhookUrl } from "@/lib/discord";
+import { previewCheckinNudge } from "@/lib/checkin-nudge-service";
 import {
   canViewLeagueContact,
   canViewNamedMatchAvailability,
@@ -190,21 +189,11 @@ export async function MatchPreview({
       ? teamAvailability(
           nightRoster(nudgeTeamId),
           rsvps,
-        ).unansweredUserIds.filter((id) => id !== viewer!.id).length
-      : 0;
-  const nudge =
-    nudgeTeamId && nudgeWaiting > 0 && (await getWebhookUrl())
-      ? {
-          teamId: nudgeTeamId,
-          waiting: nudgeWaiting,
-          sentAt: await checkinNudgeBlockedSince(
-            match.id,
-            nudgeTeamId,
-            match.scheduleRevision,
-            previewNow,
-          ),
-        }
-      : null;
+        ).unansweredUserIds.filter((id) => id !== viewer!.id)
+      : [];
+  const nudge = nudgeTeamId && nudgeWaiting.length
+    ? await previewCheckinNudge(match, nudgeTeamId, nudgeWaiting, previewNow)
+    : null;
   // Same rule as the dashboard's This-week cards. The season gate mirrors
   // /pickem's canPlay: savePrediction only ever writes to the ACTIVE season,
   // so an archived fixture must never render live buttons.

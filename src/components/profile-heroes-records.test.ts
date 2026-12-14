@@ -44,6 +44,13 @@ const render = (
 const text = (html: string) => html.replace(/<[^>]+>/g, "");
 
 describe("the League records card's record watch", () => {
+  it("opens a record game directly, preserving the series link for older entries", () => {
+    expect(render({ heldRecords: [held] })).toContain('href="/matches/m9"');
+    expect(render({ heldRecords: [{ ...held, gameId: "g9" }] })).toContain(
+      'href="/matches/m9#game-g9"',
+    );
+  });
+
   it("shows the record within reach as stored marks", () => {
     const html = render({ recordWatch: watch });
     expect(text(html)).toContain("Within reach");

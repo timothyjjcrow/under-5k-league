@@ -17,7 +17,7 @@ import {
   scrimPostPingKey,
   scrimPostedMessage,
 } from "@/lib/scrim-discord";
-import { claimThrottle } from "@/lib/settings";
+import { claimThrottle, releaseUnsentThrottle } from "@/lib/settings";
 import { scrimBookedToast } from "@/lib/scrim-view";
 import {
   addScrimGuest as addGuestInService,
@@ -58,13 +58,17 @@ function refreshScrims(
 async function pingCaptains(
   content: string,
   userIds: string[],
-  { mention = true }: { mention?: boolean } = {},
+  { mention = true, notice }: {
+    mention?: boolean;
+    notice?: { dedupeKey: string; expiresAt: Date };
+  } = {},
 ) {
   if (userIds.length === 0) return;
   try {
-    await sendDiscordMessage(
+    return await sendDiscordMessage(
       content,
       mention ? await mentionUsers(userIds) : undefined,
+      notice,
     );
   } catch {
     // Never log the raw error: a database failure can carry a connection URL.
@@ -95,19 +99,31 @@ export async function createScrim(
   try {
     const posted = await createInService(auth.user.id, scheduledAt, bestOf);
     refreshScrims();
-    // One mention per posting team per window; a throttle-store failure
-    // mentions anyway (the post is committed, and a missed ping is worse).
-    let mention = true;
-    try {
-      mention = await claimThrottle(
-        scrimPostPingKey(posted.hostTeam.id),
-        SCRIM_POST_PING_THROTTLE_SECONDS,
-        Date.now(),
-      );
-    } catch {
-      mention = true;
+    // A listing is public on the site either way. A quiet slot never
+    // spends the team's mention window or sends an availability post.
+    const announcement = formData.get("announcement");
+    if (announcement === "site") {
+      return { ok: true, message: "Scrim listed on the site. No Discord announcement." };
     }
-    await pingCaptains(
+    if (announcement === "disconnected") {
+      return { ok: true, message: "Scrim availability posted — another captain can claim it." };
+    }
+    // If the throttle store is unavailable, keep the post quiet.
+    const key = scrimPostPingKey(posted.hostTeam.id);
+    const nowMs = Date.now();
+    let mention = false;
+    try {
+      mention = announcement !== "channel" && posted.notifyUserIds.length > 0 &&
+        await claimThrottle(key, SCRIM_POST_PING_THROTTLE_SECONDS, nowMs);
+    } catch {
+      mention = false;
+    }
+    // A second tab can still show the first slot's ping option. Keep its
+    // listing but apply the current site-only default on the server too.
+    if (announcement === "ping" && !mention && posted.notifyUserIds.length) {
+      return { ok: true, message: "Scrim listed on the site. Captain pings are paused, so no announcement was sent." };
+    }
+    const queued = await pingCaptains(
       scrimPostedMessage({
         scrimId: posted.id,
         hostTeamName: posted.hostTeam.name,
@@ -115,8 +131,19 @@ export async function createScrim(
         bestOf: posted.bestOf,
       }),
       posted.notifyUserIds,
-      { mention },
+      { mention, notice: { dedupeKey: `scrim-posted:${posted.id}`, expiresAt: posted.scheduledAt } },
     );
+    if (mention && !queued) {
+      await releaseUnsentThrottle(key, nowMs).catch(() => {
+        console.error("[scrims] SCRIM_THROTTLE_RELEASE_FAILED");
+      });
+    }
+    if (announcement === "ping" || announcement === "channel") {
+      const delivery = queued
+        ? mention ? "Discord announcement queued for available captains." : "Discord announcement queued without pings."
+        : !posted.notifyUserIds.length ? "No other captains are available to notify." : "Discord announcement unavailable.";
+      return { ok: true, message: `Scrim listed on the site. ${delivery}` };
+    }
     return {
       ok: true,
       message: "Scrim availability posted — another captain can claim it.",
@@ -159,6 +186,7 @@ export async function joinScrim(
         hasLeagueTicket: booked.hasLeagueTicket,
       }),
       booked.notifyUserIds,
+      { notice: { dedupeKey: `scrim-claimed:${booked.id}`, expiresAt: booked.scheduledAt } },
     );
     return {
       ok: true,

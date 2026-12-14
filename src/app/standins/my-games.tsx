@@ -1,7 +1,8 @@
 import Link from "@/components/app-link";
 import { CheckinBanner } from "@/components/checkin-banner";
+import { DiscordTag } from "@/components/discord-tag";
 import { LocalTime } from "@/components/local-time";
-import { LinkArrow, textLink } from "@/components/ui";
+import { LinkArrow, PlayerLink, textLink } from "@/components/ui";
 import type { SessionUser } from "@/lib/auth";
 import { loadCheckinSide } from "@/lib/checkin-side-service";
 import {
@@ -13,6 +14,14 @@ import { formatLeagueMatchTime } from "@/lib/match-time";
 import { prisma } from "@/lib/prisma";
 import { getSeasonDraftStatus, getSeasonMatches } from "@/lib/queries";
 import { matchRoundLabel, playoffTotalRounds } from "@/lib/schedule";
+import { canViewLeagueContact } from "@/lib/visibility";
+
+const SIDE = {
+  select: {
+    name: true,
+    captain: { select: { id: true, name: true, discordName: true, discordId: true } },
+  },
+} as const;
 
 const FIXTURE = {
   select: {
@@ -25,8 +34,8 @@ const FIXTURE = {
     scheduledAt: true,
     scheduleRevision: true,
     homeTeamId: true,
-    homeTeam: { select: { name: true } },
-    awayTeam: { select: { name: true } },
+    homeTeam: SIDE,
+    awayTeam: SIDE,
   },
 } as const;
 
@@ -97,6 +106,23 @@ export async function MyStandinGames({
       ? match.homeTeam.name
       : match.awayTeam.name;
 
+  // The check-in already shows this contact once open. A volunteer waiting
+  // on approval or kickoff also needs a way to tell the captain plans changed.
+  const contact = (match: (typeof bookings)[number]["match"], teamId: string) => {
+    const captain = (match.homeTeamId === teamId ? match.homeTeam : match.awayTeam).captain;
+    return (
+      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span>
+          Team captain{" "}
+          <PlayerLink userId={captain.id} className={textLink()}>{captain.name}</PlayerLink>
+        </span>
+        {canViewLeagueContact(viewer, captain.id, true) && captain.discordName ? (
+          <DiscordTag name={captain.discordName} verified={!!captain.discordId} />
+        ) : null}
+      </span>
+    );
+  };
+
   const rows = await Promise.all(
     byKickoff(bookings).map(async (b) => {
       const open = matchCheckinOpen(
@@ -134,30 +160,32 @@ export async function MyStandinGames({
         const opponent = sideName(b.match, b.teamId, false);
         const label = matchRoundLabel(b.match, rounds, { bestOf: true });
         return side ? (
-          <CheckinBanner
-            key={b.id}
-            matchId={b.match.id}
-            scheduleRevision={b.match.scheduleRevision}
-            remainingGames={b.match.status === MATCH_STATUS.LIVE}
-            heading={`${label}: ${team} vs ${opponent}`}
-            when={
-              b.match.scheduledAt
-                ? formatLeagueMatchTime(b.match.scheduledAt, "full")
-                : undefined
-            }
-            whenTs={b.match.scheduledAt?.getTime()}
-            myRsvp={
-              rsvp && rsvp.scheduleRevision === b.match.scheduleRevision
-                ? rsvp.status
-                : null
-            }
-            side={side}
-            detailsHref={`/matches/${b.match.id}`}
-          />
+          <div key={b.id} id={`my-standin-${b.match.id}`} className="scroll-mt-24">
+            <CheckinBanner
+              matchId={b.match.id}
+              scheduleRevision={b.match.scheduleRevision}
+              remainingGames={b.match.status === MATCH_STATUS.LIVE}
+              heading={`${label}: ${team} vs ${opponent}`}
+              when={
+                b.match.scheduledAt
+                  ? formatLeagueMatchTime(b.match.scheduledAt, "full")
+                  : undefined
+              }
+              whenTs={b.match.scheduledAt?.getTime()}
+              myRsvp={
+                rsvp && rsvp.scheduleRevision === b.match.scheduleRevision
+                  ? rsvp.status
+                  : null
+              }
+              side={side}
+              detailsHref={`/matches/${b.match.id}`}
+            />
+          </div>
         ) : (
           <p
             key={b.id}
-            className="rounded-[var(--radius)] border border-info/40 bg-info/10 px-4 py-3 text-sm [overflow-wrap:anywhere]"
+            id={`my-standin-${b.match.id}`}
+            className="scroll-mt-24 rounded-[var(--radius)] border border-info/40 bg-info/10 px-4 py-3 text-sm [overflow-wrap:anywhere]"
           >
             <span className="font-medium">
               {label}: you&apos;re standing in for{" "}
@@ -176,11 +204,14 @@ export async function MyStandinGames({
               ) : (
                 "no kickoff yet"
               )}
-              . Check-in opens once the kickoff is set.{" "}
+              {b.match.scheduledAt
+                ? ". Check-in is closed. "
+                : ". Check-in opens once the kickoff is set. "}
             </span>
             <Link href={`/matches/${b.match.id}`} className={textLink()}>
               Match page <LinkArrow />
             </Link>
+            {contact(b.match, b.teamId)}
           </p>
         );
       })}
@@ -190,16 +221,29 @@ export async function MyStandinGames({
         return (
           <p
             key={a.id}
-            className="rounded-[var(--radius)] border border-accent/40 bg-accent/10 px-4 py-3 text-sm [overflow-wrap:anywhere]"
+            id={`my-standin-${a.match.id}`}
+            className="scroll-mt-24 rounded-[var(--radius)] border border-accent/40 bg-accent/10 px-4 py-3 text-sm [overflow-wrap:anywhere]"
           >
             <span aria-hidden>⏳ </span>
             <span className="font-medium">
               {matchRoundLabel(a.match, rounds)}: {team} asked for you
             </span>{" "}
             <span className="text-muted">
-              vs {opponent}. You&apos;re in once the {opponent} captain agrees,
-              and you&apos;re pinged on Discord when they do.
+              vs {opponent} · {a.match.scheduledAt ? (
+                <LocalTime
+                  ts={a.match.scheduledAt.getTime()}
+                  variant="full"
+                  initial={formatLeagueMatchTime(a.match.scheduledAt, "full")}
+                />
+              ) : "no kickoff yet"}
+            </span>{" "}
+            <Link href={`/matches/${a.match.id}`} className={textLink()}>
+              Match page <LinkArrow />
+            </Link>
+            <span className="mt-1 block">
+              Waiting for the {opponent} captain to agree. If plans change, ask the {team} captain to withdraw the request.
             </span>
+            {contact(a.match, a.teamId)}
           </p>
         );
       })}

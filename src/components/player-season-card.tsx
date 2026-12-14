@@ -1,7 +1,7 @@
 import Link from "@/components/app-link";
 import { HeroIcon, RankMedal, TeamCrest } from "@/components/ui";
 import { gradeTone } from "@/lib/benchmarks";
-import { heroById } from "@/lib/heroes";
+import { heroById, heroPagePath } from "@/lib/heroes";
 import { playerCardHonors, type PlayerCardFacts } from "@/lib/player-card";
 import { teamTint } from "@/lib/team-tint";
 import { cn } from "@/lib/utils";
@@ -141,18 +141,19 @@ export function PlayerSeasonCard({
               {facts.heroes.map((h) => {
                 const hero = heroById(h.heroId);
                 return (
-                  <li
-                    key={h.heroId}
-                    className="flex min-w-0 flex-col items-center gap-1 text-center"
-                  >
-                    {hero ? <HeroIcon hero={hero} size={36} /> : null}
-                    {/* The icon's alt text already names the hero. */}
-                    <span
-                      aria-hidden
-                      className="max-w-full text-xs leading-tight [overflow-wrap:anywhere]"
-                    >
-                      {h.name}
-                    </span>
+                  <li key={h.heroId} className="min-w-0 text-center text-xs [overflow-wrap:anywhere]">
+                    {hero ? (
+                      <Link
+                        href={heroPagePath(hero)}
+                        title={`League stats for ${h.name}`}
+                        className="flex flex-col items-center gap-1 rounded-md leading-tight hover:bg-bg/40 hover:text-info hover:underline"
+                      >
+                        <span aria-hidden><HeroIcon hero={hero} size={36} /></span>
+                        <span>{h.name}</span>
+                      </Link>
+                    ) : (
+                      <span>{h.name}</span>
+                    )}
                     {h.pubs ? (
                       <span className="text-xs text-muted">pubs</span>
                     ) : null}
