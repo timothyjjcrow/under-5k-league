@@ -26,12 +26,12 @@ export function LandscapeHeader({
 }) {
   return (
     <header
-      className={styles.header}
+      className={`landscape-band ${styles.header}`}
       data-guide={guide || undefined}
       data-compact={compact || detail || undefined}
       data-detail={detail || undefined}
     >
-      <Landscape place={scene} controls="inline" />
+      <Landscape place={scene} />
       <div className={styles.copy}>
         {eyebrow}
         <h1 className="font-display font-bold tracking-tight">{title}</h1>

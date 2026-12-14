@@ -502,8 +502,8 @@ export default async function TeamPage({
             )}
           </span>
         </div>
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
-          <div className={cn(styles.arena, "relative isolate bg-surface")}>
+        <div className="rounded-b-2xl border-x border-b border-line bg-surface shadow-sm">
+          <div className={cn(styles.arena, "landscape-band relative isolate bg-surface")}>
             <Landscape place="arena" />
             <div
               aria-hidden

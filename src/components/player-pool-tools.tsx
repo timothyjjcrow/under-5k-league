@@ -19,8 +19,8 @@ export function PoolJump({ shown, sort, onTop }: {
   const byMmr = sort === "mmr" || sort === "mmr-low";
   const cue = (p: PoolPlayer) => byMmr && p.mmr > 0 ? String(p.mmr) : p.name.slice(0, 14);
   return (
-    <div className="relative flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-line bg-surface px-1.5 text-xs font-medium text-muted hover:text-fg focus-within:ring-2 focus-within:ring-accent sm:px-3 sm:text-sm">
-      <span aria-hidden>Rows<span className="hidden tabular-nums sm:inline"> ({shown.length})</span> ▾</span>
+    <div className="league-select-trigger relative flex h-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-1.5 text-xs font-medium text-muted hover:text-fg focus-within:ring-2 focus-within:ring-accent sm:px-3 sm:text-sm">
+      <span aria-hidden>Rows<span className="hidden tabular-nums sm:inline"> ({shown.length})</span></span>
       <select
         aria-label="Rows — jump to players or filters"
         title="Jump to a row or return to filters"
@@ -100,9 +100,8 @@ export function SavedComparison({ players, scout, careers, now, seasonId }: {
         <span className="flex flex-col items-center gap-2">
           <Avatar name={player.name} src={player.avatar} size={32} className="ring-1 ring-white/20" />
           {players.length > 2 ? (
-            <span className="relative flex min-h-11 w-full max-w-64 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-1.5 py-1 text-sm hover:bg-surface-3 focus-within:ring-2 focus-within:ring-accent">
+            <span className="league-select-trigger relative flex min-h-11 w-full max-w-64 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-1.5 py-1 text-sm hover:bg-surface-3 focus-within:ring-2 focus-within:ring-accent">
               <span aria-hidden>{player.name}</span>
-              <span aria-hidden className="text-muted">▾</span>
               <select
                 aria-label={`Saved player ${index + 1}`}
                 value={player.userId}

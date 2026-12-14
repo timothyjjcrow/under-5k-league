@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import {
+  expectFullWidthScene,
   expectNoHorizontalOverflow,
   trackPageErrors,
   untilHydrated,
@@ -24,14 +25,9 @@ test("draft room on a phone: pool first, working anchor, unclipped clock bar", a
   );
   await expect(page.getByText(/Available ·/)).toBeVisible();
 
-  // A spectator can stop the scenery independently of the auction.
   const hall = page.locator('[data-landscape="draft"]');
-  await expect(hall).toBeInViewport();
-  const pause = page.getByRole("button", { name: "Pause scenery" });
-  await expect(pause).toBeInViewport();
-  await pause.click();
-  await expect(hall).toHaveAttribute("data-playing", "false");
-  await expect(page.getByRole("button", { name: "Play scenery" })).toBeVisible();
+  await expectFullWidthScene(page, hall);
+  await expect(hall).toHaveAttribute("data-playing", "true");
 
   // Pool-first: on a phone the pool card must sit ABOVE the team cards. The
   // cards are located by their labelled section, not by a "max $" line: that

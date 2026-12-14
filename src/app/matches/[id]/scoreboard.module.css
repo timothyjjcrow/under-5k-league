@@ -2,9 +2,7 @@
   --veil:
     linear-gradient(0deg, #08111ef7, #08111ec9 23%, transparent 56%),
     linear-gradient(90deg, #050e1e77, transparent 37% 68%, #050e1e77);
-  --controls-top: 0.5rem;
-  --controls-right: 0.5rem;
-  padding: 0.875rem 0.75rem 1.25rem;
+  padding-block: 0.875rem 1.25rem;
   container-type: inline-size;
 }
 
@@ -12,7 +10,6 @@
   position: relative;
   display: flex;
   gap: 0.35rem;
-  padding-right: 5.5rem;
   flex-wrap: wrap;
 }
 .badges > span {
@@ -239,9 +236,7 @@
 }
 @media (min-width: 40rem) {
   .stage {
-    padding: 1.45rem 1.5rem 1.75rem;
-    --controls-right: 1rem;
-    --controls-top: 1rem;
+    padding-block: 1.45rem 1.75rem;
   }
   .duel {
     grid-template-columns: minmax(0, 1fr) minmax(13rem, 34%) minmax(0, 1fr);

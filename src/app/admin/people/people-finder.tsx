@@ -132,6 +132,7 @@ export function PeopleFinder() {
         if (!event.currentTarget.contains(event.relatedTarget)) setResults(null);
       }}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
         if (event.key === "Escape") {
           event.preventDefault();
           input.current?.focus({ preventScroll: true });
@@ -166,7 +167,7 @@ export function PeopleFinder() {
             onFocus={() => refresh(query)}
             onClick={() => refresh(query)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && query.trim() && results?.hits[0]) {
+              if (!event.nativeEvent.isComposing && event.key === "Enter" && query.trim() && results?.hits[0]) {
                 event.preventDefault();
                 jump(results.hits[0].target);
               }
@@ -190,7 +191,7 @@ export function PeopleFinder() {
             // Safari may blur the field before a button gets its click.
             // Keep focus here until the click moves it to the chosen row.
             onMouseDown={(event) => event.preventDefault()}
-            className="absolute inset-x-0 top-full mt-1 max-h-[40dvh] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl"
+            className="league-popover absolute inset-x-0 top-full mt-1 max-h-[min(40dvh,max(5.5rem,calc(100dvh-var(--mobile-dock-height)-11rem)))] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl"
           >
             <p role="status" className="px-2 py-1 text-xs text-muted">
               {query.trim()
@@ -205,7 +206,7 @@ export function PeopleFinder() {
                   data-finder-result
                   key={i}
                   type="button"
-                  className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 rounded-md px-2 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2"
+                  className="league-menu-item flex min-h-11 w-full flex-wrap items-center justify-between gap-x-2 rounded-md px-2 py-2 text-left text-sm hover:bg-surface-2 focus-visible:bg-surface-2"
                   onClick={() => jump(target)}
                 >
                   <span className="min-w-0 font-medium text-info [overflow-wrap:anywhere]">{label}</span>

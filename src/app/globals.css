@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./menus.css";
 
 @theme {
   --color-bg: #0b0f17;
@@ -114,6 +115,22 @@ body {
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
+}
+
+/* Use the available page width, excluding the scrollbar. A band breaks out of
+   its centered column, then puts the same space back inside for its text.
+   The canvas fills the padding box without moving links or form controls. */
+body:has(.landscape-band) {
+  container-type: inline-size;
+}
+.landscape-band {
+  margin-inline: calc(50% - 50cqi);
+  padding-inline: calc(50cqi - 50%);
+  border: 0;
+  border-radius: 0;
+}
+#main:has(> .landscape-band:first-child, > :first-child > .landscape-band:first-child) {
+  padding-top: 0;
 }
 
 /* Several dense forms intentionally remove the browser's default outline to

@@ -45,7 +45,7 @@ export function MerchShopLinks({
           className={cn(
             "group flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
             variant === "menu"
-              ? "text-muted hover:bg-surface-2 hover:text-fg focus-visible:ring-inset"
+              ? "league-menu-item text-muted hover:bg-surface-2 hover:text-fg focus-visible:ring-inset"
               : "w-full border border-line bg-surface/40 font-medium text-muted hover:border-accent/40 hover:bg-accent/5 hover:text-fg",
           )}
         >

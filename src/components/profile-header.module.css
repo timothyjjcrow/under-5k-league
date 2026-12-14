@@ -1,22 +1,26 @@
-.banner {
+/* Let the grove span both grid columns behind the name and season card. */
+.cover {
   position: relative;
   isolation: isolate;
+  background: #081322;
+  --color-muted: #d2dfed;
+  --color-info: #a3d5ff;
+  --color-accent: #ffcd76;
+  --veil: linear-gradient(90deg, #061223ed 7%, #081322d9 48%, #081322ad 56%, transparent 68%);
+}
+
+.cover [data-landscape] {
+  background-position: 69% 52%;
+}
+
+.banner {
   display: flex;
   flex-direction: column;
   align-items: start;
   justify-content: center;
   min-width: 0;
-  min-height: 14rem;
-  padding: 1.5rem clamp(1.5rem, 2.4vw, 2rem);
-  background: #081322;
-  --color-muted: #d2dfed;
-  --color-info: #a3d5ff;
-  --color-accent: #ffcd76;
-  --veil: linear-gradient(90deg, #061223ed 7%, #081322c9 46%, transparent 66%);
-}
-
-.banner [data-landscape] {
-  background-position: 69% 44%;
+  min-height: clamp(14rem, 22vw, 21rem);
+  padding-block: 1.5rem;
 }
 
 .identity {
@@ -33,7 +37,7 @@
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  max-width: calc(100% - 5.5rem);
+  max-width: 100%;
   padding: 0.25rem 0.75rem 0.25rem 0.25rem;
   margin-bottom: 1.5rem;
   border: 1px solid #d5e8ff40;
@@ -56,22 +60,33 @@
   margin-top: 0.25rem;
 }
 
+@media (40rem <= width < 64rem) {
+  /* The card stacks below the name, so keep the bridge near the top. */
+  .cover [data-landscape] {
+    max-height: 20rem;
+    mask-image: linear-gradient(black 64%, transparent);
+  }
+}
+
 @media (width < 40rem) {
-  .banner {
-    min-height: 12rem;
-    justify-content: end;
+  .cover {
     --waterline: clamp(9.25rem, 42vw, 11.75rem);
-    padding: calc(var(--waterline) - 0.75rem) 1rem 1rem;
     --veil:
       linear-gradient(0deg, #081322 1%, #08132288 10%, transparent 23%),
       linear-gradient(90deg, #081322b8, #08132240 40%, transparent 66%);
   }
 
-  .banner [data-landscape] {
+  .cover [data-landscape] {
     /* Keep the bridge above the name even when long handles, titles or
        the player's own signup link add rows. */
     height: var(--waterline);
     background-position: 74% 85%;
+  }
+
+  .banner {
+    min-height: 12rem;
+    justify-content: end;
+    padding-block: calc(var(--waterline) - 0.75rem) 1rem;
   }
 
   .banner:has(.signature) {

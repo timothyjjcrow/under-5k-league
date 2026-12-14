@@ -145,12 +145,12 @@ export async function MatchScoreboard({
     : null;
 
   return (
-    <Card id="series-score" className="relative scroll-mt-24 overflow-hidden">
+    <Card id="series-score" className="relative scroll-mt-24 rounded-t-none border-t-0">
       <CardBody className="p-0">
         <div
           className={cn(
             styles.stage,
-            "relative isolate overflow-hidden bg-surface",
+            "landscape-band relative isolate overflow-hidden bg-surface",
           )}
         >
           <Landscape place="match" />

@@ -51,7 +51,7 @@ function DraftHeader({
   const onClock =
     status === DRAFT_STATUS.IN_PROGRESS || status === DRAFT_STATUS.PAUSED;
   return (
-    <header className={styles.hall} data-clock={onClock || undefined}>
+    <header className={`landscape-band ${styles.hall}`} data-clock={onClock || undefined}>
       <Landscape place="draft" />
       <div className={styles.title}>
         {seasonName && <p title={seasonName}>{seasonName}</p>}

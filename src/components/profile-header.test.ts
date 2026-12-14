@@ -33,12 +33,16 @@ describe("player profile identity panel", () => {
     expect(render({})).not.toContain('href="/meta/');
   });
 
-  it("offers scenery controls without publishing extra data for unjoined accounts", () => {
+  it("spans the profile with one decorative grove and keeps unjoined accounts private", () => {
     const unjoined = renderToStaticMarkup(createElement(UnjoinedProfile, {
       user: props.user, isSelf: false, poolListed: false,
     }));
-    for (const html of [render({}), unjoined]) {
-      expect(html).toContain('aria-label="Play scenery"');
+    const withCard = render({ card: { ...props.card, mmr: 2500 } });
+    expect(withCard).toContain("player-season-card");
+    for (const html of [render({}), withCard, unjoined]) {
+      expect(html).toContain("landscape-band");
+      expect(html.match(/data-landscape="grove"/g)).toHaveLength(1);
+      expect(html).not.toMatch(/Play scenery|Pause scenery|View full artwork/);
     }
     expect(unjoined).not.toContain("private-handle");
     expect(unjoined).not.toContain("player-season-card");

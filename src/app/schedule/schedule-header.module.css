@@ -4,32 +4,25 @@
   position: relative;
   isolation: isolate;
   background: #091724;
-  border-radius: 1rem;
-  border: 1px solid var(--color-line);
   color: #fff;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: 1.125rem clamp(1.25rem, 2.1vw, 2rem);
-  min-height: clamp(10rem, 12vw, 11rem);
+  padding-block: 1.125rem;
+  min-height: clamp(11rem, 15vw, 16rem);
   --veil:
     linear-gradient(
       90deg,
-      #091724 0%,
+      #091724ad 0%,
       #091724f2 20%,
-      #091724bb 36%,
+      #091724c9 39%,
       transparent 55%
     ),
     linear-gradient(0deg, #07102399, transparent 38%);
-  --controls-right: 1rem;
   --focal-point: 66% 35%;
 }
 .header:has(button[aria-expanded="true"]) {
   z-index: 25;
-}
-.header [data-landscape] {
-  border-radius: inherit;
-  left: 14%;
 }
 .copy {
   width: min(60%, 34rem);
@@ -88,28 +81,21 @@
       linear-gradient(90deg, #091724fa 10%, #091724cc 43%, transparent 72%),
       linear-gradient(0deg, #071023ab, transparent 50%);
   }
-  .header [data-landscape] {
-    left: 0;
-  }
   .footer > p {
     max-width: 55%;
   }
 }
 @media (width < 40rem) {
   .header {
-    --controls-top: 0.5rem;
-    --controls-right: auto;
-    --controls-left: 0.875rem;
     --focal-point: 68% 51%;
-    padding: clamp(4.25rem, 17vw, 6.25rem) 0.875rem 0.75rem;
+    padding-block: clamp(5rem, 22vw, 8rem) 0.875rem;
     min-height: 8.5rem;
     --veil:
-      linear-gradient(90deg, #081524da, #0815248a 26%, transparent 57%),
+      linear-gradient(90deg, #08152455, #0815242b 26%, transparent 57%),
       linear-gradient(0deg, #091724 6%, #091724f2 37%, transparent 59%);
   }
   .header [data-landscape] {
-    height: min(100%, clamp(8.25rem, 33vw, 12rem));
-    border-radius: 1rem 1rem 0 0;
+    height: min(100%, clamp(9rem, 36vw, 13rem));
   }
   .copy {
     width: 100%;

@@ -1,14 +1,15 @@
 .arena {
   display: flex;
   align-items: center;
-  min-height: clamp(12rem, 16vw, 15rem);
-  padding: 1.25rem clamp(1.25rem, 2.3vw, 2rem);
+  min-height: clamp(13rem, 18vw, 20rem);
+  padding-block: 1.25rem;
   --color-muted: #c5d3e6;
   --color-info: #a8d6ff;
   --veil:
     linear-gradient(
       90deg,
-      #07101df5 10%,
+      #07101d99 0%,
+      #07101ded 16%,
       #081220eb 38%,
       #081120d9 47%,
       transparent 64%
@@ -112,10 +113,8 @@
 
 @media (width < 40rem) {
   .arena {
-    --controls-left: 1rem;
-    --controls-right: auto;
     align-items: end;
-    padding: clamp(5.625rem, 24vw, 7rem) 1rem 0.875rem;
+    padding-block: clamp(6.5rem, 29vw, 9rem) 0.875rem;
     --veil:
       linear-gradient(
         0deg,
@@ -126,7 +125,7 @@
       linear-gradient(90deg, #081220c4, transparent 56%);
   }
   .arena [data-landscape] {
-    height: clamp(8.25rem, 35vw, 9.875rem);
+    height: clamp(9.25rem, 40vw, 12rem);
     background-position: 65% 39%;
     mask-image: linear-gradient(black 72%, transparent);
   }

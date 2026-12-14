@@ -102,17 +102,17 @@ export function HeroSearch({
       {showList ? (
         <div
           id={listId}
-          className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-line bg-surface-3 shadow-lg shadow-black/30"
+          className="league-popover absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-line bg-surface-3 shadow-lg shadow-black/30"
         >
           {matches.length > 0 ? (
-            <ul aria-label="Matching heroes" className="max-h-[min(45dvh,20rem)] overflow-y-auto overscroll-contain py-1">
+            <ul aria-label="Matching heroes" className="max-h-[min(45dvh,20rem)] overflow-y-auto overscroll-contain p-1">
               {matches.map((hero) => (
                 <li key={hero.id}>
                   <Link
                     href={heroPagePath(hero, seasonId)}
                     prefetch={false}
                     onClick={() => setOpen(false)}
-                    className="flex min-h-11 items-center gap-2.5 px-3 text-sm text-fg hover:bg-surface-2 focus-visible:bg-accent/15 focus-visible:text-accent focus-visible:outline-offset-[-2px] sm:min-h-10"
+                    className="league-menu-item flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm text-fg hover:bg-surface-2 focus-visible:bg-accent/15 focus-visible:text-accent focus-visible:outline-offset-[-2px] sm:min-h-10"
                   >
                     <span aria-hidden="true" className="flex shrink-0">
                       <HeroIcon hero={hero} size={24} className="rounded" />
@@ -123,7 +123,7 @@ export function HeroSearch({
               ))}
             </ul>
           ) : (
-            <p className="px-3 py-2.5 text-sm text-muted">
+            <p role="status" className="max-h-[45dvh] overflow-y-auto px-3 py-2.5 text-sm text-muted [overflow-wrap:anywhere]">
               {`No hero matches “${query.trim()}”.`}
             </p>
           )}

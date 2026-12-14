@@ -92,12 +92,12 @@ export default async function LoginPage({
   const intro = joining ?? context?.purpose ?? "Use Steam to create or return to your league account.";
 
   return (
-    <div className="mx-auto max-w-md sm:pt-8">
-      <Card className="overflow-hidden shadow-xl shadow-black/20">
-        <div className="relative isolate h-36 [--controls-left:0.75rem] [--controls-right:auto] [--controls-top:calc(100%_-_3.625rem)] [--veil:linear-gradient(transparent_64%,var(--color-surface)_99%)] sm:h-44">
-          <Landscape place={scene} controls="inline" />
-        </div>
-        <CardBody className="space-y-5 pt-1 text-center">
+    <div>
+      <div className="landscape-band relative isolate h-[clamp(9.5rem,21vw,19rem)] [--veil:linear-gradient(transparent_55%,var(--color-bg)_100%)]">
+        <Landscape place={scene} />
+      </div>
+      <Card className="mx-auto -mt-8 max-w-md shadow-xl shadow-black/20">
+        <CardBody className="space-y-5 text-center">
           {/* No logo in the card: the header already shows it. */}
           <div>
             <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">

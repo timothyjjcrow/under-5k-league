@@ -14,7 +14,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { SceneryControl } from "@/components/landscape/landscape";
 import { useRouter } from "next/navigation";
 import { Badge, buttonClasses } from "@/components/ui";
 import { pushToast } from "@/components/toaster";
@@ -1364,7 +1363,6 @@ export function InhouseRoom({
           lobby={lobby ?? (soleWatched ? otherLobbies[0] : null)}
           className="flex-1 max-[26rem]:gap-0.5 max-[26rem]:font-display max-[26rem]:[&>li]:text-[11px] max-[23rem]:[&>li]:text-[10px]"
         />
-        {!lobby ? <SceneryControl /> : null}
         <button
           type="button"
           onClick={toggleSound}

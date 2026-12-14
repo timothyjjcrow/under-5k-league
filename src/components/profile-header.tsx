@@ -143,7 +143,8 @@ export function ProfileHeader({
           <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
         </span>
       </div>
-      <div className="overflow-hidden rounded-[var(--radius)] border border-line bg-surface">
+      <div className={cn("landscape-band", styles.cover)}>
+        <Landscape place="grove" />
         <div
           className={cn(
             "grid",
@@ -152,7 +153,6 @@ export function ProfileHeader({
           )}
         >
           <div className={styles.banner}>
-            <Landscape place="grove" controls="inline" />
             {signatureHero ? (
               <SignatureHero {...signatureHero} />
             ) : null}
@@ -239,10 +239,12 @@ export function ProfileHeader({
                 captain: isCaptain,
                 standin: isStandin,
               })}
-              className="rounded-none border-0 border-t lg:border-t-0 lg:border-l"
+              className="mb-4 self-center rounded-xl border-white/15 bg-surface/90 shadow-lg lg:my-5"
             />
           ) : null}
         </div>
+      </div>
+      <div className="overflow-hidden rounded-b-[var(--radius)] bg-surface empty:hidden">
         {hasLinks || showPubRecord || pubLast?.quiet ? (
           <div className="space-y-3 border-t border-line-soft bg-bg/35 px-4 py-3 sm:px-6">
             <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
@@ -463,8 +465,8 @@ export function UnjoinedProfile({
             </ContextBackLink>
           </div>
         ) : null}
-        <div className={cn(styles.banner, "overflow-hidden rounded-[var(--radius)] border border-line")}>
-          <Landscape place="grove" controls="inline" />
+        <div className={cn("landscape-band", styles.cover, styles.banner)}>
+          <Landscape place="grove" />
           <div className={styles.identity}>
             <Avatar
               name={user.name}

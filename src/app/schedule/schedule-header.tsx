@@ -16,7 +16,7 @@ export function ScheduleHeader({
   calendar?: ReactNode;
 }) {
   return (
-    <header className={styles.header}>
+    <header className={`landscape-band ${styles.header}`}>
       <Landscape place="crossing" />
       <div className={styles.copy}>
         {season && <div className={styles.season}>{season}</div>}

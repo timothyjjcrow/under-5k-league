@@ -137,8 +137,8 @@ export function ListFinder({
           {query ? <button type="button" className="absolute right-0 min-h-11 px-3 text-sm font-medium text-info" onClick={clear}>Clear</button> : null}
         </div>
         {indexLabel && results.length > 1 && (
-          <label className="relative flex min-h-11 shrink-0 items-center rounded-lg border border-line bg-surface px-2 text-sm text-info focus-within:ring-2 focus-within:ring-accent lg:hidden">
-            Topics ▾
+          <label className="league-select-trigger relative flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2 text-sm text-info focus-within:ring-2 focus-within:ring-accent lg:hidden">
+            Topics
             <select aria-label="Jump to topic" value="" onChange={event => jump(event.target.value)}
               className="absolute inset-0 size-full cursor-pointer text-base opacity-0">
               <option value="" disabled>Jump to topic</option>

@@ -352,7 +352,7 @@ export function SiteHeader({
                   setAccountOpen(false);
                 }}
                 className={cn(
-                  "inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors hover:bg-surface-2/60 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
+                  "league-menu-trigger inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors hover:bg-surface-2/60 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
                   exploreActive ? "bg-accent/15 text-fg" : "text-muted",
                 )}
               >
@@ -362,7 +362,7 @@ export function SiteHeader({
                 <nav
                   id="desktop-explore-nav"
                   aria-label="Explore"
-                  className="absolute left-0 top-full z-40 mt-3 max-h-[70vh] w-[34rem] max-w-[calc(100vw-3rem)] overflow-y-auto rounded-xl border border-line bg-surface p-4 shadow-xl shadow-black/30"
+                  className="league-popover absolute left-0 top-full z-40 mt-3 max-h-[min(70dvh,calc(100dvh-6rem))] w-[34rem] max-w-[calc(100vw-3rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-xl shadow-black/30"
                 >
                   <ExploreLinks
                     sections={exploreSections}
@@ -407,7 +407,7 @@ export function SiteHeader({
                   setAccountOpen(false);
                 }}
                 className={cn(
-                  "inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                  "league-menu-trigger inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
                   merchOpen
                     ? "border-accent/40 bg-accent/5 text-fg"
                     : "border-line bg-surface/40 text-muted",
@@ -421,7 +421,7 @@ export function SiteHeader({
                 <nav
                   id="merch-nav"
                   aria-label="Merch"
-                  className="absolute right-0 top-full z-40 mt-3 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
+                  className="league-popover absolute right-0 top-full z-40 mt-3 max-h-[calc(100dvh-6rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
                 >
                   <p className="mb-1 border-b border-line-soft px-3 pb-3 pt-2 text-xs leading-relaxed text-muted">
                     {LEAGUE_CONFIG.merch.note}
@@ -454,7 +454,7 @@ export function SiteHeader({
                     setSheetOpen(false);
                   }}
                   className={cn(
-                    "flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
+                    "league-menu-trigger flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
                     accountOpen || adminActive || pathname === "/me"
                       ? "border-accent/40 bg-accent/5"
                       : "border-line",
@@ -472,7 +472,7 @@ export function SiteHeader({
                   <nav
                     id="account-nav"
                     aria-label="Account"
-                    className="absolute right-0 top-full z-40 mt-3 max-h-[calc(100dvh-6rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
+                    className="league-popover absolute right-0 top-full z-40 mt-3 max-h-[calc(100dvh-var(--mobile-dock-height)-6rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
                   >
                     <p className="mb-1 break-words border-b border-line-soft px-3 pb-3 pt-2 text-sm font-semibold">
                       {user.name}
@@ -481,7 +481,7 @@ export function SiteHeader({
                       href="/me"
                       onClick={() => setAccountOpen(false)}
                       aria-current={pathname === "/me" ? "page" : undefined}
-                      className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                      className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                     >
                       {/* /me's own name: it is the account and signup page;
                           "profile" is the public page under /players. */}
@@ -495,7 +495,7 @@ export function SiteHeader({
                       aria-current={
                         pathname === `/players/${user.id}` ? "page" : undefined
                       }
-                      className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                      className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                     >
                       My profile
                     </Link>
@@ -504,7 +504,7 @@ export function SiteHeader({
                         href="/admin"
                         onClick={() => setAccountOpen(false)}
                         aria-current={adminActive ? "page" : undefined}
-                        className="flex min-h-11 items-center rounded-lg px-3 text-sm text-accent hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                        className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-accent hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                       >
                         Admin
                       </Link>
@@ -516,7 +516,7 @@ export function SiteHeader({
                     >
                       <button
                         type="submit"
-                        className="flex min-h-11 w-full items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                        className="league-menu-item flex min-h-11 w-full items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                       >
                         Log out
                       </button>
@@ -627,7 +627,7 @@ export function SiteHeader({
           ref={sheetRef}
           id="mobile-discovery"
           aria-label="Explore league"
-          className="mobile-discovery fixed inset-x-3 z-40 mx-auto max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-2xl shadow-black/50 lg:hidden"
+          className="mobile-discovery league-popover fixed inset-x-3 z-40 mx-auto max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-2xl shadow-black/50 lg:hidden"
         >
           <div className="sticky -top-3 z-10 -mt-2 mb-2 flex items-center justify-between border-b border-line-soft bg-surface py-1 pl-2">
             <span className="font-display text-lg font-semibold">
@@ -658,7 +658,7 @@ export function SiteHeader({
                     onClick={() => setSheetOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 text-center text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      "league-menu-item flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 text-center text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
                       active
                         ? "bg-accent/15 text-fg"
                         : "bg-surface-2/60 hover:bg-surface-3",
@@ -699,8 +699,9 @@ function ChevronIcon({ open }: { open: boolean }) {
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
+      className={cn("motion-safe:transition-transform", open && "rotate-180")}
     >
-      <path d={open ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
+      <path d="m6 9 6 6 6-6" />
     </svg>
   );
 }
@@ -817,7 +818,7 @@ function ExploreLinks({
                     aria-current={active ? "page" : undefined}
                     onClick={onNavigate}
                     className={cn(
-                      "group flex min-h-11 items-center gap-2 rounded-lg px-1.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-2 sm:text-sm",
+                      "league-menu-item group flex min-h-11 items-center gap-2 rounded-lg px-1.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-2 sm:text-sm",
                       active
                         ? "bg-accent/15 text-fg"
                         : "text-fg hover:bg-surface-2",

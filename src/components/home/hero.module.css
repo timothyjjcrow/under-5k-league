@@ -196,19 +196,6 @@
     width: min(40vw, 33rem);
   }
 }
-@media (min-width: 120rem) {
-  .banner [data-landscape] {
-    max-width: 135rem;
-    margin-inline: auto;
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      black 16% 84%,
-      transparent
-    );
-  }
-}
-
 @media (width < 40rem) {
   .actions > div {
     row-gap: 0.625rem;
@@ -219,11 +206,10 @@
   }
 }
 @media (width < 48rem) {
-  /* Leave both towers visible. The light and pause switches share
-     the badge row, which can grow if the labels need a second line. */
+  /* Leave both towers visible. Leave room beside the badges for the sky switch. */
   .eyebrow {
     min-height: 2rem;
-    padding-right: 8.625rem;
+    padding-right: 3.25rem;
     column-gap: 0.375rem;
     margin-bottom: 1.175rem;
   }

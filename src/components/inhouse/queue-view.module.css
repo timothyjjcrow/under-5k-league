@@ -142,7 +142,6 @@
    for taps and rank badges. Keep the queue count beside its heading. */
 @media (max-width: 22.499rem) {
   .empty {
-    padding-inline: 0.625rem;
     padding-bottom: 0.625rem;
   }
   .intro > div {
