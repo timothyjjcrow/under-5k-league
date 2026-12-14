@@ -110,6 +110,26 @@ select:not(:disabled):focus-visible {
     align-items: center;
     white-space: nowrap;
   }
+  /* The browser renders the selected label inside the field. A forced
+     single line can run behind the chevron even with text-overflow set. */
+  select:where(:not([multiple], [size], .opacity-0)) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    line-height: 1.2;
+  }
+  /* Keep the phone tap target and the compact heights of desktop forms,
+     allowing the field to grow if a long name needs another line. */
+  @media (max-width: 639px) {
+    select:where(:not([multiple], [size], .opacity-0)) {
+      height: auto;
+    }
+  }
+  @media (min-width: 640px) {
+    select:where(.h-8, .h-9, .h-10, .h-11, .h-\[42px\]) {
+      min-block-size: fit-content;
+    }
+  }
   /* Field utilities that explicitly set block layout otherwise pin the
      selected value to the top of the control. */
   select.block:where(:not([multiple], [size])) {

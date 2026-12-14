@@ -34,6 +34,15 @@ test("the schedule picker fits a phone and supports cancel and commit", async ({
   await expect(week).toHaveValue("2");
   await expect(page).toHaveURL(/week=2/);
   await expect(fixtures.getByRole("button", { name: "Week 2" })).toBeVisible();
+  // A long label can overlap the arrow without widening the page.
+  await team.selectOption({ index: 1 });
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  for (const control of [team, week]) {
+    const fits = await control.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+    );
+    expect(fits).toBe(true);
+  }
   await expectNoHorizontalOverflow(page, "filtered schedule");
 });
 
