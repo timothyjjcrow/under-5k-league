@@ -298,6 +298,17 @@ test("desktop leads with the standings, and the head-to-head grid fits without s
   await expect(firstMatchup).toBeVisible();
   await page.setViewportSize({ width: 320, height: 800 });
   await expectNoHorizontalOverflow(page, "focused team matchups");
+  // The last tab can spill out of the card even if it fits the viewport.
+  const views = page.getByRole("tablist", { name: "Standings views" });
+  expect(
+    await views.evaluate(
+      (list) =>
+        list.scrollWidth <= list.clientWidth + 1 &&
+        [...list.querySelectorAll("button")].every(
+          (tab) => tab.scrollWidth <= tab.clientWidth + 1 && tab.clientHeight >= 40,
+        ),
+    ),
+  ).toBe(true);
   const chosen = await matchups.inputValue();
   await expect(page).toHaveURL(/matchup=.+#head-to-head$/);
   const selectedUrl = page.url();

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { LEAGUE_CONFIG } from "../src/lib/league-config";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 // This suite writes only to the explicitly configured disposable fixture.
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
@@ -213,7 +213,6 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/meta");
-  const initialUrl = page.url();
   const table = page.getByRole("table");
   const rows = table.locator("tbody tr");
   const heroNames = () =>
@@ -229,6 +228,11 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThan(1);
 
+  await untilHydrated(page, table);
+  // Sorting updates the shareable URL without reloading or adding a Back step.
+  const navigation = () => page.evaluate(() => [performance.timeOrigin, history.length]);
+  const initialNavigation = await navigation();
+
   // Most picked first by default.
   const picksHeader = table.getByRole("columnheader", { name: "Picks" });
   await expect(picksHeader).toHaveAttribute("aria-sort", "descending");
@@ -237,12 +241,15 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
 
   await table.getByRole("button", { name: "Hero", exact: true }).click();
   await expect(table.getByRole("columnheader", { name: "Hero", exact: true })).toHaveAttribute("aria-sort", "ascending");
+  await expect(page).toHaveURL("/meta?sort=name");
   await expect(picksHeader).not.toHaveAttribute("aria-sort", /.+/);
   const names = await heroNames();
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
 
   await table.getByRole("button", { name: "Win %", exact: true }).click();
-  await expect(table.getByRole("columnheader", { name: "Win %" })).toHaveAttribute("aria-sort", "descending");
+  const winRateHeader = table.getByRole("columnheader", { name: "Win %" });
+  await expect(winRateHeader).toHaveAttribute("aria-sort", "descending");
+  await expect(page).toHaveURL("/meta?sort=winRate");
 
   // Every hero nobody has picked is listed once, behind one summary line.
   const unpicked = page.locator("details").filter({
@@ -256,8 +263,10 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
   expect(listed).toHaveLength(count);
   expect(listed.some((name) => names.includes(name))).toBe(false);
 
-  expect(page.url()).toBe(initialUrl);
+  expect(await navigation()).toEqual(initialNavigation);
   await expectNoHorizontalOverflow(page, "hero table");
+  await page.reload();
+  await expect(winRateHeader).toHaveAttribute("aria-sort", "descending");
   noErrors();
 });
 

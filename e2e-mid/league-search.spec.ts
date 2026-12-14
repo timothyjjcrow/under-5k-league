@@ -48,11 +48,17 @@ test("search on a phone finds a player without exposing contact fields", async (
 }) => {
   await page.setViewportSize({ width: 320, height: 650 });
   await page.goto("/");
-  const response = page.waitForResponse("**/api/league-search");
+  // In development a remount can abort the first fetch after its headers
+  // arrive. Inspect the request whose body actually finished downloading.
+  const directory = page.waitForEvent("requestfinished", (request) =>
+    request.url().endsWith("/api/league-search"),
+  );
   await page.getByRole("button", { name: "Search league" }).click();
   const dialog = page.getByRole("dialog");
   const search = dialog.getByRole("searchbox");
-  const { players, teams } = await (await response).json();
+  const response = await (await directory).response();
+  expect(response?.status()).toBe(200);
+  const { players, teams } = await response!.json();
   expect(teams.length).toBeGreaterThan(0);
   expect(Object.keys(teams[0]).sort()).toEqual(["id", "logoUrl", "name"]);
   expect(Object.keys(players[0]).sort()).toEqual(["avatar", "id", "name"]);

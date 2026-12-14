@@ -526,7 +526,9 @@ jobs:
       matrix:
         region: [us, eu]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # All three browser suites run serially here. With the expanded season
+    # coverage they can use 40 minutes before the playoff suite even starts.
+    timeout-minutes: 60
     env:
       DATABASE_URL: "file:./dev.db"
       ALLOW_DEV_LOGIN: "true"
