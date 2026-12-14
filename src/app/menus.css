@@ -40,6 +40,11 @@ select option:disabled {
   color: var(--color-muted);
 }
 
+/* A transparent select may paint its selected text beyond the short Rows
+   or Topics label. Clip the trigger only. The picker lives in the top layer. */
+.league-select-trigger {
+  overflow: clip;
+}
 .league-select-trigger::after {
   content: "";
   pointer-events: none;

@@ -51,3 +51,19 @@ test("directory jumps, row bookmarks and signup comparisons work together", asyn
   await expect(left).toHaveValue(third);
   clean();
 });
+
+test("the compact row picker fits a narrow phone and opens beyond its trigger", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.goto("/players");
+  const jump = page.getByRole("combobox", { name: /Rows — jump/ });
+  await untilHydrated(page, jump);
+  await expectNoHorizontalOverflow(page, "closed row picker");
+  await jump.click();
+  const top = jump.locator('option[value="top"]');
+  await expect(top).toBeInViewport({ ratio: 0.98 });
+  await expectNoHorizontalOverflow(page, "open row picker");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("select:open")).toHaveCount(0);
+  await expect(jump).toBeFocused();
+  await expectNoHorizontalOverflow(page, "dismissed row picker");
+});
