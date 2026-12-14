@@ -781,13 +781,7 @@ describe("links to the player pool", () => {
   it("the profile back link follows the Players menu entry", () => {
     const read = (p: string) =>
       readFileSync(path.join(__dirname, "..", "..", p), "utf8");
-    const header = read("src/components/profile-header.tsx");
-    const backLinks = header.match(/<ContextBackLink href="\/players"/g) ?? [];
-    expect(backLinks.length).toBe(2);
-    expect(
-      header.match(/\{poolListed \? \(\s*(<div className="mb-3">\s*)?<ContextBackLink href="\/players"/g)
-        ?.length ?? 0,
-    ).toBe(2);
+    // profile-header.test.ts checks the rendered links for both profile types.
     const page = read("src/app/players/[id]/page.tsx");
     expect(page.match(/poolListed=\{!!season\}/g)?.length ?? 0).toBe(2);
     // The same condition as the menu entry: an active season exists.

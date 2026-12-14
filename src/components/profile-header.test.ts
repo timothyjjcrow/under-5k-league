@@ -23,6 +23,16 @@ function render(changes: Partial<typeof props>) {
 }
 
 describe("player profile identity panel", () => {
+  it.each([true, false])("shows the player pool link on both profiles only when listed (poolListed=%s)", (poolListed) => {
+    const unjoined = renderToStaticMarkup(createElement(UnjoinedProfile, {
+      user: props.user, isSelf: false, poolListed,
+    }));
+    for (const html of [render({ poolListed }), unjoined]) {
+      expect(html.match(/href="\/players"/g) ?? []).toHaveLength(poolListed ? 1 : 0);
+      expect(html.includes("All players")).toBe(poolListed);
+    }
+  });
+
   it("links the signature hero to league stats and labels the source", () => {
     const hero = { id: 1, key: "antimage", name: "Anti-Mage" };
     for (const label of ["Most played", "Favorite"] as const) {
