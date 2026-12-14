@@ -10,6 +10,7 @@ import {
   announcementMarkerOwnsEvent,
   MARKER_UUID_SOURCE,
 } from "./announcement-marker";
+import { draftClockNoticeKey } from "./settings";
 import { databaseNow } from "./database-time";
 import { captainNotice, matchTimeNoticeKey } from "./captain-notices";
 import { checkinNudgeAnnouncementGroup } from "./availability";
@@ -429,7 +430,7 @@ export async function deliverLeagueAnnouncements(
       }
       const notice = captainNotice(event.dedupeKey);
       const night = /^draft-night:([^:]+):(\d+)$/.exec(event.dedupeKey ?? "");
-      const clock = /^draft-live:([^:]+):clock:(PAUSED|IN_PROGRESS):/.exec(event.dedupeKey ?? "");
+      const clock = /^draft-live:([^:]+):clock:(PAUSED|IN_PROGRESS):[^:]+:([^:]+)$/.exec(event.dedupeKey ?? "");
       let post = { content: event.content, mentions };
       if (notice || event.markerKey || night || clock) {
         let current = true;
@@ -464,6 +465,13 @@ export async function deliverLeagueAnnouncements(
               ? season.draftRevision === Number(night[2]) &&
                 draftSetupOpen(season.status, season.draft?.status)
               : season.status === "DRAFT" && season.draft?.status === clock?.[2]);
+          }
+          if (current && clock) {
+            const latest = await prisma.setting.findUnique({
+              where: { key: draftClockNoticeKey(clock[1]) },
+              select: { value: true },
+            });
+            current = latest?.value === clock[3];
           }
           if (current && notice) {
             // Load the domain readers only for these notices. Their actions

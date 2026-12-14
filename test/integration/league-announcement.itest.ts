@@ -18,7 +18,7 @@ import {
 import { INHOUSE_STATUS } from "@/lib/constants";
 import { makeSeason, raceN } from "./factories";
 import { claimAnnouncementMarker } from "@/lib/announcement-marker";
-import { signupsOpenAnnouncedKey } from "@/lib/settings";
+import { draftClockNoticeKey, signupsOpenAnnouncedKey } from "@/lib/settings";
 
 describe("league announcement outbox", () => {
   it("drops a delayed signup invitation after the league moves to the draft", async () => {
@@ -49,6 +49,7 @@ describe("league announcement outbox", () => {
     const season = await makeSeason({ status: "DRAFT" });
     await prisma.draft.create({ data: { seasonId: season.id, status: "IN_PROGRESS" } });
     await enqueueLeagueAnnouncement({ dedupeKey: `draft-night:${season.id}:${season.draftRevision}`, content: "tonight" });
+    await prisma.setting.create({ data: { key: draftClockNoticeKey(season.id), value: "2" } });
     for (const status of ["PAUSED", "IN_PROGRESS"]) {
       await enqueueLeagueAnnouncement({ dedupeKey: `draft-live:${season.id}:clock:${status}:${season.id}:2`, content: status });
     }

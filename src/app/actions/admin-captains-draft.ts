@@ -1684,13 +1684,13 @@ function noticeResult(queued: boolean) {
   return queued ? "Discord announcement queued without mentions." : "Discord announcement unavailable.";
 }
 
-async function draftClockNotice(fd: FormData, seasonId: string, seasonName: string, paused: boolean) {
+async function draftClockNotice(fd: FormData, seasonId: string, seasonName: string, paused: boolean, noticeId: string) {
   if (fd.get("notice") === "quiet") return "No Discord post.";
   const content = paused ? draftPausedMessage(seasonName) : draftResumedMessage(seasonName);
   const status = paused ? DRAFT_STATUS.PAUSED : DRAFT_STATUS.IN_PROGRESS;
   return noticeResult(await sendDiscordMessage(content, undefined, {
     expiryGroup: draftLiveAnnouncementGroup(seasonId),
-    dedupeKey: `clock:${status}:${seasonId}:${randomUUID()}`,
+    dedupeKey: `clock:${status}:${seasonId}:${noticeId}`,
   }));
 }
 
@@ -1710,7 +1710,8 @@ export async function pauseDraftAction(
         "The active season changed while this draft control was open — reload before pausing.",
     };
   }
-  const res = await pauseDraft(season.id, admin);
+  const noticeId = randomUUID();
+  const res = await pauseDraft(season.id, admin, noticeId);
   // pauseDraft may first resolve an expired auction clock even when its final
   // pause claim loses. Rebuild the deadline proof after every dispatched call.
   updateTag(AUTOMATION_GATE_TAG);
@@ -1723,7 +1724,7 @@ export async function pauseDraftAction(
       : "Paused the live auction and parked its clock",
     seasonId: season.id,
   });
-  const notice = await draftClockNotice(formData, season.id, season.name, true);
+  const notice = await draftClockNotice(formData, season.id, season.name, true, noticeId);
   refresh();
   return { message: `Auction paused until you resume. ${notice}` };
 }
@@ -1744,7 +1745,8 @@ export async function resumeDraftAction(
         "The active season changed while this draft control was open — reload before resuming.",
     };
   }
-  const res = await resumeDraft(season.id, admin);
+  const noticeId = randomUUID();
+  const res = await resumeDraft(season.id, admin, noticeId);
   if (!res.ok) return { error: res.error };
   await logAdminAction({
     action: "resumeDraft",
@@ -1754,7 +1756,7 @@ export async function resumeDraftAction(
       : "Resumed the auction with a fresh clock",
     seasonId: season.id,
   });
-  const notice = await draftClockNotice(formData, season.id, season.name, false);
+  const notice = await draftClockNotice(formData, season.id, season.name, false, noticeId);
   refresh();
   return { message: `Auction resumed with a fresh clock. ${notice}` };
 }

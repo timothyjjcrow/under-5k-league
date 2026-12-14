@@ -265,6 +265,10 @@ export function draftReminderKey(seasonId: string, revision: number): string {
   return `${draftReminderPrefix(seasonId)}${revision}`;
 }
 
+export function draftClockNoticeKey(seasonId: string): string {
+  return `draftClockNotice:${seasonId}`;
+}
+
 export function draftReminderPrefix(seasonId: string): string {
   return `draftReminder:${seasonId}:`;
 }
@@ -501,6 +505,7 @@ export function seasonSettingScopeWhere(
     { key: championAnnouncedKey(seasonId) },
     { key: signupsOpenAnnouncedKey(seasonId) },
     { key: { startsWith: weekReminderPrefix(seasonId) } },
+    { key: draftClockNoticeKey(seasonId) },
     { key: { startsWith: draftReminderPrefix(seasonId) } },
     { key: { startsWith: draftPresencePrefix(seasonId) } },
     { key: { startsWith: draftTeamsPingPrefix(seasonId) } },

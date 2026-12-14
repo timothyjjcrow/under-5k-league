@@ -225,6 +225,7 @@ export async function updateNewsPost(
   }
   const textChanged = before.title !== title || before.body !== body;
   if (textChanged) {
+    await raceHook("news.updateNewsPost.beforeTextClaim");
     const saved = await prisma.newsPost.updateMany({
       where: { id, title: before.title, body: before.body },
       data: { title, body },

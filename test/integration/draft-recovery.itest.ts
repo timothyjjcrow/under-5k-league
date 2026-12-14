@@ -15,6 +15,7 @@ vi.mock("@/lib/discord", async (importOriginal) => ({
   sendDiscordMessage: vi.fn(async () => true),
 }));
 
+import { deliverLeagueAnnouncements, enqueueLeagueAnnouncement } from "@/lib/league-announcement-outbox";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { sendDiscordMessage } from "@/lib/discord";
@@ -51,6 +52,36 @@ async function liveDraft() {
 }
 
 const admin = () => makeUser("Draft Admin", "ADMIN").then(sessionFor);
+
+describe("draft clock notices", () => {
+  it.each(["quiet", "announce"])("supersedes a delayed pause after resume and a %s pause", async (choice) => {
+    const { season } = await liveDraft();
+    vi.mocked(requireAdmin).mockResolvedValue(await admin());
+    const form = new FormData();
+    form.set("expectedActiveSeasonId", season.id);
+    const post = vi.mocked(sendDiscordMessage);
+    post.mockClear();
+    expect((await pauseDraftAction({}, form))?.error).toBeFalsy();
+    form.set("notice", "quiet");
+    expect((await resumeDraftAction({}, form))?.error).toBeFalsy();
+    form.set("notice", choice);
+    expect((await pauseDraftAction({}, form))?.error).toBeFalsy();
+    expect(post).toHaveBeenCalledTimes(choice === "quiet" ? 1 : 2);
+
+    // Deliver the earlier action to the queue last, after the clock is
+    // PAUSED again. Queue order alone would let the original pause through.
+    for (let i = post.mock.calls.length - 1; i >= 0; --i) {
+      const options = post.mock.calls[i][2]!;
+      await enqueueLeagueAnnouncement({
+        content: i === 0 ? "old" : "current",
+        dedupeKey: options.expiryGroup! + options.dedupeKey!,
+      });
+    }
+    const send = vi.fn(async (_content: string) => true);
+    await deliverLeagueAnnouncements({ send });
+    expect(send.mock.calls.map(([content]) => content)).toEqual(choice === "quiet" ? [] : ["current"]);
+  });
+});
 
 describe("voidCurrentLot — paused-auction recovery", () => {
   it("keeps a short pause quiet and refuses to void a different or newer lot", async () => {

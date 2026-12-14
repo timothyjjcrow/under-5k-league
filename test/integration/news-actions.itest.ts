@@ -702,3 +702,41 @@ it("keeps an intervening news edit on the site and in Discord", async () => {
   expect(editNewsOnDiscord).not.toHaveBeenCalled();
   expect(deleteNewsFromDiscord).not.toHaveBeenCalled();
 });
+
+it.each(["title", "body"] as const)(
+  "preserves a rival %s change committed between the news version check and the save",
+  async (field) => {
+    await createNewsPost({}, createForm());
+    const post = await prisma.newsPost.findFirstOrThrow();
+    setRaceHook(
+      onceAt("news.updateNewsPost.beforeTextClaim", async () => {
+        await prisma.newsPost.update({
+          where: { id: post.id },
+          data: { [field]: "Newer announcement" },
+        });
+      }),
+    );
+    const result = await updateNewsPost(
+      {},
+      form({
+        postId: post.id,
+        title: "Overlapping edit",
+        body: "Do not overwrite the other admin's work.",
+        version: newsVersion(post),
+      }),
+    );
+
+    expect(result?.error).toMatch(/another admin/i);
+    const current = await prisma.newsPost.findUniqueOrThrow({
+      where: { id: post.id },
+    });
+    expect(current).toMatchObject({
+      title: post.title,
+      body: post.body,
+      [field]: "Newer announcement",
+      discordMessageId: post.discordMessageId,
+    });
+    expect(editNewsOnDiscord).not.toHaveBeenCalled();
+    expect(postNewsToDiscord).toHaveBeenCalledTimes(1);
+  },
+);
