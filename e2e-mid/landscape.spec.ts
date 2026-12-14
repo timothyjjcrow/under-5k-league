@@ -25,19 +25,6 @@ async function expectScenery(
 ) {
   const scene = page.locator(`[data-landscape="${place}"]`);
   await expectFullWidthScene(page, scene);
-  if (place === "match" || place === "arena" || place === "grove") {
-    const tools = scene.locator("..").locator(".landscape-tools");
-    await expect(tools.getByRole("button", { name: "Share", exact: true })).toBeVisible();
-    const artwork = (await scene.boundingBox())!;
-    const bar = (await page.locator("body > header").boundingBox())!;
-    const row = (await tools.boundingBox())!;
-    // The first frame starts at the bottom of the site bar. Contextual
-    // controls can wrap, but must stay inside the painted area.
-    expect(Math.abs(artwork.y - bar.y - bar.height)).toBeLessThanOrEqual(1);
-    expect(row.y).toBeGreaterThanOrEqual(artwork.y);
-    expect(row.y + row.height).toBeLessThanOrEqual(artwork.y + artwork.height);
-    await tools.getByRole("button", { name: "Share", exact: true }).click({ trial: true });
-  }
   await expect(scene).toHaveAttribute("data-playing", String(playing));
   await expectNoHorizontalOverflow(page, place);
   // A moving canvas can hide a missing background in a DOM-only check.
@@ -68,6 +55,28 @@ async function expectScenery(
       )
       .toBeGreaterThan(2);
   }
+}
+
+// The duel archive shares the match painting, but it has its own navigation.
+// Check the toolbar on the actual match, team and player detail pages.
+async function expectDetailScene(
+  page: Page,
+  place: "match" | "arena" | "grove",
+  playing: boolean,
+) {
+  await expectScenery(page, place, playing);
+  const scene = page.locator(`[data-landscape="${place}"]`);
+  const tools = scene.locator("..").locator(".landscape-tools");
+  await expect(tools.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+  const artwork = (await scene.boundingBox())!;
+  const bar = (await page.locator("body > header").boundingBox())!;
+  const row = (await tools.boundingBox())!;
+  // The first frame starts at the bottom of the site bar. Contextual
+  // controls can wrap, but must stay inside the painted area.
+  expect(Math.abs(artwork.y - bar.y - bar.height)).toBeLessThanOrEqual(1);
+  expect(row.y).toBeGreaterThanOrEqual(artwork.y);
+  expect(row.y + row.height).toBeLessThanOrEqual(artwork.y + artwork.height);
+  await tools.getByRole("button", { name: "Share", exact: true }).click({ trial: true });
 }
 
 for (const viewport of [
@@ -125,16 +134,16 @@ for (const viewport of [
       .getByRole("link", { name: /^Match page ?: / })
       .first()
       .click();
-    await expectScenery(page, "match", true);
+    await expectDetailScene(page, "match", true);
     const teams = page.locator('#series-score a[href^="/teams/"]');
     await expect(teams).toHaveCount(2);
     await teams.first().click();
     await expect(page).toHaveURL(/\/teams\//);
-    await expectScenery(page, "arena", true);
+    await expectDetailScene(page, "arena", true);
     const identity = page.locator('[data-landscape="arena"]').locator("..");
     await identity.locator('a[href^="/players/"]').first().click();
     await expect(page).toHaveURL(/\/players\//);
-    await expectScenery(page, "grove", true);
+    await expectDetailScene(page, "grove", true);
     noErrors();
   });
 }
@@ -156,7 +165,7 @@ test("reduced motion starts paused on home, the series page and the queue", asyn
     .getByRole("link", { name: /Match details and check-in$/ })
     .first()
     .click();
-  await expectScenery(page, "match", false);
+  await expectDetailScene(page, "match", false);
   await page.goto("/inhouse");
   await expectScenery(page, "inhouse", false);
   noErrors();
