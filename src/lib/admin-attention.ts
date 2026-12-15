@@ -19,11 +19,8 @@ type AttentionMatch = {
 };
 
 /**
- * How long after kickoff an open series counts as overdue: the league's own
- * series estimate (seriesEstimateMinutes), doubled once a game is in, the
- * same window the site keeps "Live now" up for (matchWatchWindow). A flat two
- * hours flagged Bo2s and Bo3s still being played while Tonight showed them
- * as Live.
+ * Use the calendar's series estimate for overdue results. Double the
+ * allowance once a game is in so long series have time to finish.
  */
 function overdueAfterMs(match: { status: string; bestOf?: number }): number {
   const estimates = match.status === MATCH_STATUS.LIVE ? 2 : 1;

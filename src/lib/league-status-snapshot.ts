@@ -47,7 +47,6 @@ import { getDefendingChampion } from "./official-champion";
 import { readInhouseNight } from "./inhouse-night-service";
 import { inhouseNightPhase } from "./inhouse-night";
 import { inhouseNightInviteLink, joinLink } from "./discord";
-import { getLeagueStream } from "./queries";
 import { getSetting, SETTING_KEYS } from "./settings";
 import { parseNextSeasonPlan } from "./next-season";
 import { weekWrapPath } from "./week-wrap";
@@ -749,7 +748,6 @@ async function loadPlayoffs(
 ): Promise<StatusPlayoffs> {
   const teamName = new Map(teams.map((t) => [t.id, t.name]));
   const bracketUrl = `${siteUrl}/seasons/${encodeURIComponent(season.id)}#playoffs`;
-  const stream = await getLeagueStream();
   const bracket = matches.filter((m) => BRACKET_PHASES.includes(m.phase));
   const total = playoffTotalRounds([...matches]);
   // The earliest round with a series still to finish; once every series is
@@ -812,7 +810,6 @@ async function loadPlayoffs(
     round: total > 0 ? name(round) : "Playoffs",
     fixtures,
     next: nextRound,
-    stream: stream ? { platform: stream.platform, url: stream.url } : null,
     bracketUrl,
   };
 }

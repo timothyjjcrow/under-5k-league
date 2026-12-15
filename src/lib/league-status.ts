@@ -231,7 +231,6 @@ export type StatusPlayoffs = {
   round: string;
   fixtures: StatusFixture[];
   next: { round: string; bestOf: number; atMs: number | null; showTime?: boolean } | null;
-  stream: { platform: string; url: string } | null;
   bracketUrl: string;
 };
 
@@ -830,10 +829,10 @@ function playoffsCard(s: LeagueStatusSnapshot): Component[] {
   pushBreak(blocks, s);
   pushPoll(blocks, s);
   pushNight(blocks, s);
+  // The card can outlast a broadcast. Schedule shows current match coverage
+  // and #live carries the links to each verified stream.
   const buttons = p ? [linkButton("Bracket", p.bracketUrl)] : [];
-  if (p?.stream) {
-    buttons.push(linkButton(`Watch on ${p.stream.platform}`, p.stream.url));
-  }
+  buttons.push(linkButton("Schedule", s.urls.schedule));
   blocks.push(divider(), buttonRow(buttons));
   return blocks.filter((b): b is Component => b !== null);
 }

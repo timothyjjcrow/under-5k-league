@@ -58,8 +58,8 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   never change, so it needs no extra query.
 - **Needs attention calls a series overdue only past its expected finish**
   (`matchAttention`): the league's series estimate (`seriesEstimateMinutes`,
-  bestOf × 60 + 30 minutes), doubled once a game is in, the window that keeps
-  "Live now" up (`matchWatchWindow`). A flat two hours flagged Bo2s and Bo3s
+  bestOf × 60 + 30 minutes), doubled once a game is in. A flat two hours
+  flagged Bo2s and Bo3s
   still being played while Tonight showed them as Live. The Home admin strip
   feeds it the same `bestOf`.
 - **Once the auction is complete, Schedule & results leads the panel**
@@ -131,16 +131,14 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   an admin box without the prop. Keep the label beside the field, not around
   it, or the hint joins the box's accessible name. Captain boxes stay on the
   viewer's clock and say "your time".
-- **The Match stream card is league-wide** (`#adm-stream`, first of the
-  evergreen sections): `setLeagueStreamUrl` (`admin-season.ts`) stores one
-  Twitch, YouTube or Kick link in `LEAGUE_STREAM_URL`, checked by
-  `normalizeStreamUrl` (`broadcast.ts`: https, exact host names, no
-  credentials or port). It works with no active season and survives the
-  handoff; a blank save (Remove stream link) clears it, and the toast repeats
-  what was stored. The next season's date on the Season handoff card
-  (`setNextSeasonDate`, `clearNextSeasonDate`) is the season-bound one: refused
-  outside Season complete and from a stale page, and it lapses at the handoff
-  because it names its season (`next-season.ts`).
+- **Live streams** under **Discord & news** (`#adm-live`) shows Twitch
+  readiness, the Discord webhook and the optional ping role. Each broadcaster
+  chooses the match they are showing. No admin setting assigns one channel
+  to every game. See [Live streams](discord.md#live-streams).
+- **The next season's date** on the Season handoff card
+  (`setNextSeasonDate`, `clearNextSeasonDate`) can only change during
+  Season complete. Stale submissions are refused and the date expires at
+  handoff because it names its season (`next-season.ts`).
 - **The Inhouse night card is league-wide** (`#adm-inhouse-night`, first on
   the Inhouse tab): `setInhouseNight` plans, moves or re-notes one night
   and `cancelInhouseNight` takes it down (`admin-inhouse-night.ts`; rules in

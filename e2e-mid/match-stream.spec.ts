@@ -56,9 +56,17 @@ test("a player shares a live series, switches in one tap and stops the listing",
     await page.reload();
     const start = panel.getByRole("button", { name: "Stream this match" });
     await untilHydrated(page, start);
+    // OAuth and a verified live Dota broadcast are insufficient by themselves.
+    const twitchLinks = viewer.locator('a[href*="twitch.tv/"], iframe[src*="twitch.tv"]');
+    await viewer.goto(watchPath(first.id));
+    await expect(viewer.locator("#streams")).toContainText("no longer streaming this match");
+    await expect(twitchLinks).toHaveCount(0);
     await start.click();
     await expect(panel.getByRole("button", { name: "Stop sharing" })).toBeVisible();
     await expect(panel).toContainText(`Sharing @${login}`);
+    await viewer.goto(watchPath(second.id));
+    await expect(viewer.locator("#streams")).toContainText("switched to");
+    await expect(twitchLinks).toHaveCount(0);
     await panel.getByRole("link", { name: "OBS overlay" }).click();
     await expect(page.locator("#match-overlay")).toHaveJSProperty("open", true);
 

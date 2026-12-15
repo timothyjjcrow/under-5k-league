@@ -6,8 +6,6 @@ import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { LocalTime } from "@/components/local-time";
 import { PickemTray } from "@/components/pickem-pick-form";
 import { PlayoffOutlook, slateStakeLine } from "@/components/playoff-outlook";
-import { StreamPlayer } from "@/components/stream-player";
-import { WatchLink } from "@/components/watch-link";
 import {
   Card,
   CardBody,
@@ -21,12 +19,11 @@ import {
   matchNightRoster,
   teamAvailability,
 } from "@/lib/availability";
-import { matchWatchWindow, streamEmbed } from "@/lib/broadcast";
 import { MATCH_PHASE } from "@/lib/constants";
 import { orderSlate, sharedKickoff } from "@/lib/home-slate";
 import { pickemControlFor } from "@/lib/pickem";
 import { prisma } from "@/lib/prisma";
-import { getLeagueStream, type SeasonSnapshot } from "@/lib/queries";
+import type { SeasonSnapshot } from "@/lib/queries";
 import type { ScenarioReport } from "@/lib/scenarios";
 import {
   focusSlate,
@@ -44,8 +41,8 @@ import { fmtWhen } from "./when";
  * regular season, the open round during playoffs.
  *
  * Two shapes. A slate of ONE (a round down to its last series, the grand
- * final) is a face-off card with the big kickoff clock and the stream. A
- * slate of two or more is a list of compact rows: both sides, each side's
+ * final) is a face-off card with the big kickoff clock. A slate of two
+ * or more is a list of compact rows: both sides, each side's
  * check-in count and its stake in one line, and the pick on one line under
  * them, with the viewer's own series first. Six full cards with a stacked
  * pick tray each stood ~1,800px tall on a desktop and pushed the standings to
@@ -54,7 +51,6 @@ import { fmtWhen } from "./when";
 export async function ThisWeek({
   season,
   matches,
-  streamedMatches = new Set<string>(),
   streamAction,
   teams,
   teamName,
@@ -68,7 +64,6 @@ export async function ThisWeek({
 }: {
   season: SeasonSnapshot["season"];
   matches: Match[];
-  streamedMatches?: ReadonlySet<string>;
   streamAction?: string;
   teams: SeasonSnapshot["teams"];
   teamName: Map<string, string>;
@@ -94,15 +89,6 @@ export async function ThisWeek({
   // The last series standing is the grand final: say so, and give it the
   // gold clock, instead of dressing it like any other round.
   const finalOnly = focus.length === 1 && focus[0].phase === MATCH_PHASE.FINAL;
-
-  // Verified streams lead Home. Don't also advertise the estimated league
-  // window for those same fixtures.
-  const stream = focus.some((m) => !streamedMatches.has(m.id) && matchWatchWindow(m, season.isActive))
-    ? await getLeagueStream()
-    : null;
-  // Its player goes only on a card standing alone (the grand final, a round's
-  // last series): one stream can't play under two matches at once.
-  const embed = stream && focus.length === 1 ? streamEmbed(stream) : null;
 
   const [avail, standinRows] = await Promise.all([
     showCheckins
@@ -226,9 +212,6 @@ export async function ThisWeek({
           >
             {focus.map((m) => {
               const pick = pickFor(m);
-              const watch = stream && !streamedMatches.has(m.id)
-                ? matchWatchWindow(m, season.isActive)
-                : null;
               const live = m.status === "LIVE";
               const mine =
                 !!viewerTeamId &&
@@ -381,16 +364,6 @@ export async function ThisWeek({
                       →
                     </span>
                   </Link>
-                  {/* Outside the row's link, like the pick line: a link
-                      can't hold another. */}
-                  {stream && watch ? (
-                    <WatchLink
-                      stream={stream}
-                      watch={watch}
-                      matchLabel={`${teamName.get(m.homeTeamId) ?? "?"} vs ${teamName.get(m.awayTeamId) ?? "?"}`}
-                      wrapperClassName="border-t border-line-soft px-3 py-2"
-                    />
-                  ) : null}
                   {pick ? (
                     <PickemTray
                       control={pick}
@@ -418,7 +391,6 @@ export async function ThisWeek({
   // home left and away right, around the big kickoff clock.
   const m = focus[0];
   const pick = pickFor(m);
-  const watch = stream ? matchWatchWindow(m, season.isActive) : null;
   return (
     <Card id="this-week" className="scroll-mt-20">
       <CardHeader
@@ -594,25 +566,6 @@ export async function ThisWeek({
               <span aria-hidden>→</span>
             </p>
           </Link>
-          {/* Outside the card's link, like the pick tray: a link can't
-              hold another. */}
-          {stream && watch ? (
-            <WatchLink
-              stream={stream}
-              watch={watch}
-              matchLabel={`${teamName.get(m.homeTeamId) ?? "?"} vs ${teamName.get(m.awayTeamId) ?? "?"}`}
-              wrapperClassName="border-t border-line-soft px-4 py-3"
-            />
-          ) : null}
-          {stream && watch && embed ? (
-            <StreamPlayer
-              embed={embed}
-              platform={stream.platform}
-              watch={watch}
-              matchLabel={`${teamName.get(m.homeTeamId) ?? "?"} vs ${teamName.get(m.awayTeamId) ?? "?"}`}
-              className="border-t border-line-soft"
-            />
-          ) : null}
           {pick ? (
             <PickemTray
               control={pick}

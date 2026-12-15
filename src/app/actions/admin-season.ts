@@ -4,7 +4,7 @@
 // reactivate it, move its phase, and save the settings forms on its card
 // (name, MMR limit, draft settings, match night, series lengths, Valve league
 // id) and the roll call's open switch. Also the site-wide "sign out all users"
-// switch, the next season's signup date on Home and the league's stream link.
+// switch and the next season's signup date on Home.
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -62,7 +62,6 @@ import {
 } from "@/lib/season-handoff";
 import { draftClocksLine, normalizeDraftClocks } from "@/lib/draft";
 import { draftSetupLockedMessage, draftSetupOpen } from "@/lib/draft-setup";
-import { normalizeStreamUrl, streamEmbed } from "@/lib/broadcast";
 import { parseLeagueId } from "@/lib/dota";
 import { clampInt, localDate, str } from "@/lib/form";
 import {
@@ -78,7 +77,6 @@ import { productionDeleteBackupError } from "@/lib/backup-receipt.mjs";
 import {
   SETTING_KEYS,
   seasonSettingScopeWhere,
-  setSetting,
   stampResultChange,
 } from "@/lib/settings";
 import { publishDraftRoomChange } from "@/lib/draft-room-version";
@@ -1740,54 +1738,4 @@ export async function clearNextSeasonDate(
   });
   refresh();
   return { message: "Next season's date cleared: Home says coming soon" };
-}
-
-/**
- * Set or clear the league's stream channel (/admin's Match stream card).
- * Playoff and final matches link to it: "Streamed on Twitch" before kickoff,
- * "Live now · Watch on Twitch" through the series, with a player on the match
- * page when the link names something one can show (broadcast.ts). It belongs
- * to the league, not a season, so it needs no active season and survives the
- * handoff. Blank clears it; anything else must pass normalizeStreamUrl, and
- * the toast says what was stored.
- */
-export async function setLeagueStreamUrl(
-  _prev: ActionResult,
-  formData: FormData,
-): Promise<ActionResult> {
-  const admin = await adminOrError();
-  if ("error" in admin) return admin;
-  const result = normalizeStreamUrl(str(formData, "streamUrl"));
-  if ("error" in result) return { error: result.error };
-  const season = await getActiveSeason();
-  if (!result.stream) {
-    await setSetting(SETTING_KEYS.LEAGUE_STREAM_URL, "");
-    await logAdminAction({
-      action: "setLeagueStreamUrl",
-      summary: "Removed the league stream link; matches show no watch links",
-      seasonId: season?.id ?? null,
-    });
-    refresh();
-    return { message: "Stream link removed: matches show no watch links" };
-  }
-  await setSetting(SETTING_KEYS.LEAGUE_STREAM_URL, result.stream.url);
-  await logAdminAction({
-    action: "setLeagueStreamUrl",
-    summary: `Set the league stream link to ${result.stream.url}`,
-    seasonId: season?.id ?? null,
-  });
-  refresh();
-  const saved = `Stream link saved: playoff and final matches now link to ${result.stream.url}`;
-  // A link no player can show (a YouTube @handle, a site page) still links
-  // out; say so, and what would play.
-  if (streamEmbed(result.stream)) {
-    return { message: `${saved}, and play it on the site while live` };
-  }
-  return {
-    message: `${saved}. It can't play on the site: ${
-      result.stream.platform === "YouTube"
-        ? "use the live video's link or a youtube.com/channel/UC… link for that"
-        : "use the channel's own link for that"
-    }`,
-  };
 }

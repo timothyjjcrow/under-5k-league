@@ -666,8 +666,8 @@ image has changed. The rules are in `next.config.ts`, and
 - **A lone series on This week gets the big kickoff clock**
   (`<KickoffCountdown>`) in place of the header chip; when it is the grand
   final the card is titled "The grand final" and the clock wears gold.
-- **A playoff or final card on This week carries the league stream** as a
-  strip under the card's link (see the match page's watch link below).
+- **Live streams appear in a separate directory on Home.** Each row links
+  to the series selected by a broadcaster who is live in Dota 2.
 - **The Your team card is the playoffs' only** (`PlayoffTeamCard`: the seed
   and where the team stands in the bracket), in the auto-fit band.
 - **`WeeklyHonorsLine`** renders only official honors (the readiness rows
@@ -1410,46 +1410,14 @@ the filter rules are pure in `src/lib/player-pool.ts`
   match page lists every perspective and loads one Twitch iframe on demand.
   Below 400 pixels of available width it offers the direct Twitch link.
   A saved link to a caster who moved points to the new series. A removed
-  listing never embeds the old channel. Verified player coverage takes
-  priority over the estimated playoff stream on that match. See
-  [Live streams](discord.md#live-streams) for setup, timing and Discord.
-- **Playoff and final matches link the league stream** (`<WatchLink>` over
-  `src/lib/broadcast.ts`) once an admin sets one on /admin's Match stream
-  card: "Streamed on Twitch" before the window, "Live now · Watch on Twitch"
-  from 15 minutes before kickoff until the series estimate ends
-  (`seriesEstimateMinutes`, the calendar's event length), then nothing. Once
-  a game is in (LIVE) the window is open from then on, whatever the listed
-  kickoff (a series that started early read "Streamed on Twitch" while its
-  scoreboard said LIVE), and runs a second estimate, so a series that
-  started late keeps its link to the end. `matchWatchWindow` picks the
-  matches (playoffs and the final of the active season, kickoff set, not
-  decided, not a forfeit), and the browser picks the state
-  (`getServerSnapshot` is null), so a parked tab crosses both edges. Three
-  render sites, each reading `getLeagueStream()` only when a match
-  qualifies: the scoreboard's footer, a strip under Home's This week card
-  (outside the card's link, like the pick tray) and `/schedule` rows ("On
-  Twitch" / "Watch live": a `textLink` with `my-0` on its 44px row, `relative
-  z-10` above the stretched link). It links out in a new tab with
-  `rel="noreferrer"`. One channel serves the league, so two semifinals at
-  once both point at it; per-match links and replays need a `Match` column
-  (DECISIONS.md).
-- **While the stream is live, `<StreamPlayer>` plays it in place**, in
-  Twitch's, YouTube's or Kick's own player (`streamEmbed` and
-  `streamEmbedSrc` in `broadcast.ts`), under the scoreboard and under Home's
-  This week card when that card holds one match (one stream can't play under
-  two). The page ships only our button: the press creates the iframe, so a
-  visitor who never plays it never contacts the streaming site. Twitch plays
-  only inside the host its address names (`parent`), so the browser passes
-  `location.hostname` and previews work too. Once playing it outlives the
-  window, which is only an estimate, and the result: on the match page the
-  player is drawn with `streamPlayerWindow`, a closed window once a playoff
-  or final match is decided, so it stays mounted through the refresh the
-  result triggers and a visitor keeps the post-game (it used to vanish at
-  the trophy). A closed window starts nothing new. Home's player still
-  goes with its card when the slate moves on. A link no player can show (a YouTube
-  @handle, a site page) keeps just the link, and the save toast says so.
-  `watch-link.test.ts` keeps the player the app's only `<iframe`, created
-  only from that press; the postseason e2e stubs Twitch and presses play.
+  listing never embeds the old channel. The same rule applies to playoffs
+  and finals. A saved league URL, a scheduled kickoff, a linked account or
+  a live game result alone cannot put a watch link on a match.
+  [Live streams](discord.md#live-streams) covers setup, timing and Discord.
+- **The viewer controls playback.** `MatchStreamPlayer` creates its iframe
+  when someone selects **Watch here**. It uses the verified channel login
+  and the browser's hostname for Twitch's `parent` parameter. Removing the
+  channel from the match removes the player on refresh.
 - **A box score line is `BoxScoreLine`** (`box-score-line.tsx`, the page's
   one client piece of a box score): the server renders every part and the
   line lays them out. Each side is an `@container`; from `@lg` a player is

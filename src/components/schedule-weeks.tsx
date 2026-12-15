@@ -20,8 +20,6 @@ import { Badge, Button, LinkArrow, TeamCrest, textLink } from "@/components/ui";
 import { useTeamPins } from "@/components/team-pins";
 import { useInteractive } from "@/components/use-interactive";
 import { LocalTime, useLocalTimeText } from "@/components/local-time";
-import { WatchLink } from "@/components/watch-link";
-import type { LeagueStream, WatchWindow } from "@/lib/broadcast";
 import { cn } from "@/lib/utils";
 import { MATCH_ANCHOR, matchAnchorPath } from "@/lib/match-anchors";
 import {
@@ -91,9 +89,6 @@ export type MatchView = {
   groupLabel?: string;
   standins: string[];
   rsvp?: { home: RsvpSide; away: RsvpSide };
-  /** The league stream on a playoff or final match still to be played
-   *  (broadcast.ts); the row's link decides "soon" or "live" in the browser. */
-  watch?: { stream: LeagueStream; window: WatchWindow } | null;
   liveStream?: { href: string; name: string; more: number } | null;
   /** Pending reschedule: proposer + epoch so the tooltip renders viewer-local. */
   reschedulePending: {
@@ -1201,8 +1196,7 @@ function MatchRow({
     kickoffUnset ||
     !!m.reschedulePending ||
     !!m.reportResult ||
-    !!m.liveStream ||
-    !!m.watch;
+    !!m.liveStream;
   // The whole card opens the match page: its one link stretches an overlay
   // (::after) across the card, so every tap on the card lands there, and
   // screen readers hear one short, match-specific link per card instead of
@@ -1415,16 +1409,6 @@ function MatchRow({
               Watch live · {m.liveStream.name}{m.liveStream.more ? ` +${m.liveStream.more}` : ""}
               <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
             </Link>
-          ) : null}
-          {m.watch ? (
-            // Above the card's stretched link (relative z-10), like Report
-            // result.
-            <WatchLink
-              stream={m.watch.stream}
-              watch={m.watch.window}
-              variant="row"
-              matchLabel={`${m.homeName} vs ${m.awayName}`}
-            />
           ) : null}
         </div>
       ) : null}

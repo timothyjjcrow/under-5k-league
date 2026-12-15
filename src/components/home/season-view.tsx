@@ -550,7 +550,6 @@ export async function SeasonView({
   snapshot,
   userId,
   matches,
-  streamedMatches,
   streamAction,
   gamesOnRecord,
   championTeamId,
@@ -561,7 +560,6 @@ export async function SeasonView({
   snapshot: SeasonSnapshot;
   userId?: string;
   matches: Match[];
-  streamedMatches: ReadonlySet<string>;
   streamAction?: string;
   gamesOnRecord: number;
   championTeamId: string | null;
@@ -837,7 +835,6 @@ export async function SeasonView({
         <ThisWeek
           season={season}
           matches={matches}
-          streamedMatches={streamedMatches}
           streamAction={streamAction}
           teams={teams}
           teamName={teamName}

@@ -1,13 +1,7 @@
 import { Landscape } from "@/components/landscape/landscape";
 import styles from "./scoreboard.module.css";
 import Link from "@/components/app-link";
-import {
-  matchWatchWindow,
-  streamEmbed,
-  streamPlayerWindow,
-} from "@/lib/broadcast";
 import { prisma } from "@/lib/prisma";
-import { getLeagueStream } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { matchResultsOpen } from "@/lib/league-lifecycle";
@@ -30,8 +24,6 @@ import {
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { LocalTime } from "@/components/local-time";
 import { PickemTray } from "@/components/pickem-pick-form";
-import { StreamPlayer } from "@/components/stream-player";
-import { WatchLink } from "@/components/watch-link";
 import {
   Badge,
   Card,
@@ -63,7 +55,6 @@ export async function MatchScoreboard({
   resultPending,
   showCaptainTools,
   renderedAt,
-  hasLiveStream,
 }: {
   navigation: React.ReactNode;
   match: MatchPageMatch;
@@ -77,8 +68,6 @@ export async function MatchScoreboard({
   showCaptainTools: boolean;
   /** The page's request time, for the captain shortcuts' "match night". */
   renderedAt: number;
-  /** A confirmed channel below the scoreboard supersedes the estimated window. */
-  hasLiveStream: boolean;
 }) {
   // A finished match tells a signed-in picker how their pick'em call went,
   // so nobody has to go back to /pickem to find out.
@@ -133,14 +122,6 @@ export async function MatchScoreboard({
           match.awayTeam.name,
           match.season.name,
         );
-  // The league stream on a playoff or final match still to be played:
-  // where it will be streamed, then "Live now" and a player (broadcast.ts).
-  const watch = matchWatchWindow(match, match.season.isActive);
-  // The player outlives the link: it stays mounted once the series is
-  // decided, so someone watching keeps the post-game (streamPlayerWindow).
-  const playerWatch = streamPlayerWindow(match, match.season.isActive);
-  const stream = playerWatch && !hasLiveStream ? await getLeagueStream() : null;
-  const embed = stream ? streamEmbed(stream) : null;
   // Who makes the Dota lobby, for everyone: players, standins and admins
   // need it as much as the two captains, whose How to host line sits at the
   // bottom of the page in Captain tools.
@@ -352,7 +333,6 @@ export async function MatchScoreboard({
             </div>
             {lobbyHosts ? <LobbyHostLine {...lobbyHosts} /> : null}
           </div>
-          {watch && stream ? <WatchLink stream={stream} watch={watch} /> : null}
           {pickVerdict ? (
             <PickemTray
               control={pickVerdict}
@@ -409,15 +389,6 @@ export async function MatchScoreboard({
             </nav>
           ) : null}
         </div>
-        {playerWatch && stream && embed ? (
-          <StreamPlayer
-            embed={embed}
-            platform={stream.platform}
-            watch={playerWatch}
-            matchLabel={`${match.homeTeam.name} vs ${match.awayTeam.name}`}
-            className="border-t border-line"
-          />
-        ) : null}
         {games.length > 0 ? (
           <nav
             id="game-index"

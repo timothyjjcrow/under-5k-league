@@ -74,10 +74,11 @@ function SharingNote({ coverage }: { coverage: MatchStreams }) {
   }
   return (
     <p className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
-      {mine ? `Start your Dota 2 broadcast on Twitch as @${mine.login}. ` : "Connect your Twitch channel once, then choose a match. "}
-      {discord
-        ? "Once you’re live, we’ll feature the match on the site and in Discord’s #live."
-        : "Once you’re live, we’ll feature the match on the site."}
+      {mine
+        ? `Broadcast Dota 2 on Twitch as @${mine.login} and choose “Stream this match”. `
+        : "Connect Twitch once, then choose “Stream this match” and broadcast Dota 2 on Twitch. "}
+      Once Twitch confirms you’re live, we’ll share your link for this series
+      {discord ? " on the site and in Discord’s #live." : " on the site."}
     </p>
   );
 }

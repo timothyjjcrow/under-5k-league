@@ -99,7 +99,7 @@ export function AccountStreamingCard({
         title="Streaming"
         subtitle={
           coverage
-            ? "Choose a series on the schedule to share your Twitch stream. Match sharing opens one hour before kickoff."
+            ? "Start your Dota 2 broadcast on Twitch. From one hour before kickoff, choose “Stream this match” on the schedule. Only your selected match gets a watch link when you’re live."
             : channel
               ? "Manage your Twitch channel and Discord alerts."
               : `Connect Twitch for Discord alerts ${which}.`

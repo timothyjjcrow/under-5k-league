@@ -62,7 +62,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
     label: "Discord & news",
     path: "/admin/discord",
     subtitle:
-      "League announcements and the Discord bot, live stream alerts, league news and the match stream link.",
+      "League announcements, the Discord bot, Twitch stream alerts and league news.",
   },
   {
     id: "system",
@@ -105,8 +105,8 @@ export const ADMIN_SECTION_TAB: Readonly<Record<string, AdminTabId>> = {
   "adm-inhouse-players": "inhouse",
   "adm-inhouse-discord": "inhouse",
   "adm-discord": "discord",
+  "adm-live": "discord",
   "adm-news": "discord",
-  "adm-stream": "discord",
   "adm-automation": "system",
   "adm-database": "system",
   "adm-history": "system",
@@ -127,6 +127,7 @@ const RETIRED_ANCHORS: Readonly<Record<string, string>> = {
   playoffs: "adm-playoffs",
   "adm-captains": "adm-draft",
   "adm-season-settings": "adm-settings",
+  "adm-stream": "adm-live",
 };
 
 export function adminTab(id: AdminTabId): AdminTab {

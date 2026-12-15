@@ -37,6 +37,15 @@ describe("match stream surfaces", () => {
     expect(html).not.toMatch(/<iframe|<form|Connect Twitch/);
   });
 
+  it("never borrows a channel from another game or from the link a viewer opened", () => {
+    const otherGame = { ...coverage, streams: coverage.streams.filter((s) => s.match.id === second.id) };
+    for (const requested of [undefined, "alice", "carol"]) {
+      const html = panel(requested, false, otherGame);
+      expect(html).not.toMatch(/twitch\.tv|<iframe|Watch here|Watch on Twitch/);
+    }
+    expect(panel("carol", false, otherGame)).toContain("/matches/b?stream=carol#streams");
+  });
+
   it("promotes the requested channel without contacting Twitch or embedding arbitrary logins", () => {
     const html = panel("bob");
     expect(html.indexOf("twitch.tv/bob")).toBeGreaterThan(-1);

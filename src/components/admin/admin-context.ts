@@ -106,8 +106,8 @@ export const loadAdminContext = cache(async () => {
   sections.set("adm-inhouse-players", "Inhouse players");
   sections.set("adm-inhouse-discord", "Inhouse Discord");
   sections.set("adm-discord", "Discord");
+  sections.set("adm-live", "Live streams");
   sections.set("adm-news", "News");
-  sections.set("adm-stream", "Match stream");
   sections.set("adm-automation", "Automation");
   sections.set("adm-database", "Database performance");
   sections.set("adm-history", "Historical records");

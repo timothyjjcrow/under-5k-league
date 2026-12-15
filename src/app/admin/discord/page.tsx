@@ -2,10 +2,8 @@ import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui";
 import { loadAdminContext } from "@/components/admin/admin-context";
 import { AdminFrame, AdminGateScreen } from "@/components/admin/admin-frame";
-import { AdminAnchor } from "@/components/admin/admin-section";
 import { DiscordSection } from "@/components/admin/discord-controls";
 import { AdminNews } from "@/components/admin/news-controls";
-import { StreamControls } from "@/components/admin/stream-controls";
 import { LiveStreamSection } from "@/components/admin/live-stream-controls";
 
 export const metadata = { title: "Discord & news · Admin" };
@@ -16,8 +14,8 @@ export const maxDuration = 60;
 /**
  * Discord & news: the league's Discord setup (announcements, the #schedule
  * status card, the Standin role, and the year-round inhouse board, alerts
- * and ping role), live stream alerts, league news, and the match stream
- * link. None of it belongs to a season.
+ * and ping role), Twitch streams and league news. These settings apply
+ * across seasons.
  */
 export default async function AdminDiscordPage({
   searchParams,
@@ -39,12 +37,6 @@ export default async function AdminDiscordPage({
       <Suspense fallback={<CardSkeleton rows={4} />}>
         <AdminNews searchParams={searchParams} />
       </Suspense>
-      {/* The stream link outlives the season and needs no active one. */}
-      <AdminAnchor id="adm-stream">
-        <Suspense fallback={<CardSkeleton rows={2} />}>
-          <StreamControls />
-        </Suspense>
-      </AdminAnchor>
     </AdminFrame>
   );
 }

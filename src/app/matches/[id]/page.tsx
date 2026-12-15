@@ -194,7 +194,6 @@ export default async function MatchDetailPage({
         resultPending={resultPending}
         showCaptainTools={showCaptainTools}
         renderedAt={renderedAt}
-        hasLiveStream={!!coverage?.streams.some((s) => s.match.id === id)}
       />
       {coverage ? (
         <MatchStreamPanel coverage={coverage} matchId={id} requested={requested} signedIn={!!viewer} />

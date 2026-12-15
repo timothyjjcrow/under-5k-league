@@ -701,7 +701,7 @@ describe("group season standings", () => {
 });
 
 describe("playoffs card", () => {
-  it("lists the round with best-of and the next round, plus the stream", () => {
+  it("lists the rounds and links to the bracket and schedule", () => {
     const c = container(
       snap({
         phase: "PLAYOFFS",
@@ -720,7 +720,6 @@ describe("playoffs card", () => {
             }),
           ],
           next: { round: "Grand final", bestOf: 5, atMs: T0 + 7 * 86_400_000 },
-          stream: { platform: "Twitch", url: "https://www.twitch.tv/ggd2l" },
           bracketUrl: `${SITE}/seasons/s2#playoffs`,
         },
       }),
@@ -735,7 +734,7 @@ describe("playoffs card", () => {
     expect(text).toContain("**Up next** · Grand final, best of 5");
     expect(buttons(c.components)).toEqual([
       ["Bracket", `${SITE}/seasons/s2#playoffs`],
-      ["Watch on Twitch", "https://www.twitch.tv/ggd2l"],
+      ["Schedule", `${SITE}/schedule`],
     ]);
   });
 });

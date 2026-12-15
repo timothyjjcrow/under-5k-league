@@ -227,7 +227,6 @@ export default async function Home() {
             snapshot={snapshot}
             userId={user?.id}
             matches={matches}
-            streamedMatches={new Set(coverage?.streams.map(({ match }) => match.id))}
             streamAction={
               user && coverage?.choices.length && !coverage.streams.length
                 ? coverage.mine?.matchId ? "Manage my stream" : "Stream a match"
