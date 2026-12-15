@@ -944,4 +944,3 @@ export async function removeStreamChannel(
   refresh();
   return { message: `Removed ${user?.name ?? "the player"}'s Twitch channel.` };
 }
-

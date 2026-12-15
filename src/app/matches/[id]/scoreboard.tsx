@@ -63,6 +63,7 @@ export async function MatchScoreboard({
   resultPending,
   showCaptainTools,
   renderedAt,
+  hasLiveStream,
 }: {
   navigation: React.ReactNode;
   match: MatchPageMatch;
@@ -76,6 +77,8 @@ export async function MatchScoreboard({
   showCaptainTools: boolean;
   /** The page's request time, for the captain shortcuts' "match night". */
   renderedAt: number;
+  /** A confirmed channel below the scoreboard supersedes the estimated window. */
+  hasLiveStream: boolean;
 }) {
   // A finished match tells a signed-in picker how their pick'em call went,
   // so nobody has to go back to /pickem to find out.
@@ -136,7 +139,7 @@ export async function MatchScoreboard({
   // The player outlives the link: it stays mounted once the series is
   // decided, so someone watching keeps the post-game (streamPlayerWindow).
   const playerWatch = streamPlayerWindow(match, match.season.isActive);
-  const stream = playerWatch ? await getLeagueStream() : null;
+  const stream = playerWatch && !hasLiveStream ? await getLeagueStream() : null;
   const embed = stream ? streamEmbed(stream) : null;
   // Who makes the Dota lobby, for everyone: players, standins and admins
   // need it as much as the two captains, whose How to host line sits at the

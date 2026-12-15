@@ -1,0 +1,75 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { MatchStreams } from "@/lib/match-stream";
+import { MatchStreamPanel, StreamDirectory } from "./match-streams";
+
+vi.mock("@/app/actions/match-stream", () => ({ setMatchStream: vi.fn() }));
+
+const match = { id: "a", home: "Radiant", away: "Dire", homeScore: 1, awayScore: 0, bestOf: 3 };
+const second = { ...match, id: "b", home: "Dragons", away: "Knights" };
+const coverage: MatchStreams = {
+  choices: [match, second],
+  streams: [
+    { name: "Alice", login: "alice", match },
+    { name: "Bob", login: "bob", match },
+    { name: "Carol", login: "carol", match: second },
+  ],
+  mine: null,
+  discord: false,
+};
+
+function panel(requested?: string, signedIn = false, data = coverage) {
+  return renderToStaticMarkup(createElement(MatchStreamPanel, {
+    matchId: match.id, coverage: data, requested, signedIn,
+  }));
+}
+
+describe("match stream surfaces", () => {
+  it("keeps the public front page empty until there is a live channel", () => {
+    const home = (data: MatchStreams) => renderToStaticMarkup(
+      createElement(StreamDirectory, { coverage: data, signedIn: false }),
+    );
+    expect(home({ ...coverage, streams: [] })).toBe("");
+    const html = home(coverage);
+    expect(html).toContain("/matches/a?stream=bob#streams");
+    expect(html).toContain("1 – 0");
+    expect(html).not.toMatch(/<iframe|<form|Connect Twitch/);
+  });
+
+  it("promotes the requested channel without contacting Twitch or embedding arbitrary logins", () => {
+    const html = panel("bob");
+    expect(html.indexOf("twitch.tv/bob")).toBeGreaterThan(-1);
+    expect(html.indexOf("twitch.tv/bob")).toBeLessThan(html.indexOf("twitch.tv/alice"));
+    expect(html).not.toMatch(/<iframe|player\.twitch|twitch\.tv\/carol/);
+    expect(panel("unknown_channel")).not.toContain("unknown_channel");
+    expect(panel("carol")).toContain("/matches/b?stream=carol#streams");
+  });
+
+  it("separates connecting from sharing and describes the correct destination", () => {
+    const html = panel(undefined, true);
+    expect(html).toContain("/api/auth/twitch?match=a");
+    expect(html).not.toMatch(/<form|#live/);
+    expect(panel(undefined, true, { ...coverage, discord: true })).toContain("#live");
+  });
+
+  it("offers one guarded switch per other match and a private stop while waiting", () => {
+    const data: MatchStreams = {
+      ...coverage, streams: [], mine: { login: "alice", state: "waiting", matchId: "b" },
+    };
+    const html = renderToStaticMarkup(
+      createElement(StreamDirectory, { coverage: data, signedIn: true, schedule: true }),
+    );
+    expect(html.match(/name="previousMatchId" value="b"/g)).toHaveLength(2);
+    expect(html).toContain('name="matchId" value=""');
+    expect(html).toContain('name="matchId" value="a"');
+    expect(html).toContain("Stop sharing");
+    expect(html).toContain("Switch to this match");
+    expect(html).toContain("Waiting for Twitch");
+    expect(html).not.toContain("Watch live");
+    const wrongCategory = panel(undefined, true, {
+      ...data, mine: { login: "alice", state: "category", matchId: "a" },
+    });
+    expect(wrongCategory).toContain("category to Dota 2");
+  });
+});

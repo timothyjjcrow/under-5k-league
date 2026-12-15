@@ -23,6 +23,7 @@ import {
   loadCurrentInhouseNight,
 } from "@/components/inhouse-night";
 import { MatchNightPollCard } from "@/components/home/match-night-poll";
+import { StreamDirectory } from "@/components/match-streams";
 import { RollCallCard } from "@/components/home/roll-call";
 import { LeagueNews, PinnedNotices } from "@/components/home/news";
 import { OffseasonView } from "@/components/home/offseason-view";
@@ -45,6 +46,7 @@ import {
   pollDecidesMatchNight,
 } from "@/lib/match-night";
 import { matchNightPollOpen } from "@/lib/match-night-poll-service";
+import { getMatchStreams } from "@/lib/match-stream-service";
 import { parseNextSeasonPlan } from "@/lib/next-season";
 import { getDefendingChampion } from "@/lib/official-champion";
 import { prisma } from "@/lib/prisma";
@@ -76,10 +78,11 @@ export default async function Home() {
   const user = await getSessionUser();
   // eslint-disable-next-line react-hooks/purity -- async server component
   const nowMs = Date.now();
-  const [snapshot, night, inhouseLine] = await Promise.all([
+  const [snapshot, night, inhouseLine, coverage] = await Promise.all([
     getSeasonSnapshot(user?.id),
     loadCurrentInhouseNight(nowMs),
     loadInhouseQueueLine(),
+    getMatchStreams(user?.id),
   ]);
   // The planned inhouse night's thin bar leads Home in every phase, the
   // offseason too: inhouses don't wait for a season. Rendered inline, not
@@ -93,10 +96,11 @@ export default async function Home() {
   // counts are already read, so it paints with the hero.
   const inhouseLeads = inhouseQueueLeadsHome(inhouseLine);
   const top =
-    nightBar || inhouseLeads ? (
+    nightBar || inhouseLeads || coverage?.streams.length ? (
       <div className="space-y-3">
         {nightBar}
         {inhouseLeads ? <InhouseStrip /> : null}
+        {coverage ? <StreamDirectory coverage={coverage} signedIn={!!user} /> : null}
       </div>
     ) : null;
 
@@ -223,6 +227,12 @@ export default async function Home() {
             snapshot={snapshot}
             userId={user?.id}
             matches={matches}
+            streamedMatches={new Set(coverage?.streams.map(({ match }) => match.id))}
+            streamAction={
+              user && coverage?.choices.length && !coverage.streams.length
+                ? coverage.mine?.matchId ? "Manage my stream" : "Stream a match"
+                : undefined
+            }
             gamesOnRecord={gamesOnRecord}
             championTeamId={championPresentation.championTeamId}
             inhouseTile={!inhouseLeads}

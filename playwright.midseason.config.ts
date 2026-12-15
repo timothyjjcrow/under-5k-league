@@ -71,6 +71,13 @@ export default defineConfig({
       // stops at Discord's door instead of calling it.
       DISCORD_CLIENT_ID: "e2e-discord-client",
       DISCORD_CLIENT_SECRET: "e2e-discord-placeholder",
+      // The match stream spec stages a linked channel and fresh live status
+      // in this database. Keep even an unexpected provider request local.
+      TWITCH_CLIENT_ID: "e2e-twitch-client",
+      TWITCH_CLIENT_SECRET: "e2e-twitch-placeholder",
+      TWITCH_EVENTSUB_SECRET: "",
+      TWITCH_API_BASE: "http://127.0.0.1:1/helix",
+      TWITCH_ID_BASE: "http://127.0.0.1:1/oauth2",
       // This suite compiles most post-draft routes in one dev-server process.
       // Give Next's dev worker the same test-only heap ceiling as the primary
       // e2e suite so it does not restart between late-suite navigations.

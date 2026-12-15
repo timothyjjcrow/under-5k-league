@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import { getMatchStreams } from "@/lib/match-stream-service";
+import { singleSearchParam } from "@/lib/search-params";
 import { matchMetadata } from "@/lib/link-preview-metadata";
 import { waitingForResultNote } from "@/lib/match-hosting";
 import { matchResultsOpen } from "@/lib/league-lifecycle";
@@ -8,6 +10,7 @@ import { groupPlayoffRounds, matchRoundLabel } from "@/lib/schedule";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
 import { AdminMatchTools } from "@/components/admin-match-tools";
+import { MatchStreamPanel } from "@/components/match-streams";
 import Link from "@/components/app-link";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { ShareButton } from "@/components/share-button";
@@ -55,8 +58,10 @@ export async function generateMetadata({
  */
 export default async function MatchDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ stream?: string | string[] }>;
 }) {
   const { id } = await params;
   const match = await loadMatch(id);
@@ -74,6 +79,10 @@ export default async function MatchDetailPage({
     loadPostseason(match),
     getSessionUser(),
   ]);
+  const requested = singleSearchParam((await searchParams).stream);
+  const coverage = (match.season.isActive && match.status !== "COMPLETED") || requested
+    ? await getMatchStreams(viewer?.id)
+    : null;
   // Async server component: capture request time once for the overdue-result
   // explanation; this is not client render state.
   // eslint-disable-next-line react-hooks/purity
@@ -166,10 +175,10 @@ export default async function MatchDetailPage({
 
   return (
     <div className="space-y-5">
-      {games.length ? (
+      {games.length || coverage ? (
         <SectionHashReveal
           ids={[
-            "series-score", "game-index", "series-totals", "match-games",
+            "streams", "match-overlay", "series-score", "game-index", "series-totals", "match-games",
             ...games.flatMap(({ id }) => [`game-${id}`, `radiant-${id}`, `dire-${id}`]),
           ]}
           openNested="marked"
@@ -185,7 +194,11 @@ export default async function MatchDetailPage({
         resultPending={resultPending}
         showCaptainTools={showCaptainTools}
         renderedAt={renderedAt}
+        hasLiveStream={!!coverage?.streams.some((s) => s.match.id === id)}
       />
+      {coverage ? (
+        <MatchStreamPanel coverage={coverage} matchId={id} requested={requested} signedIn={!!viewer} />
+      ) : null}
 
       {/* Between games, being ready for the next one is the only thing a
           player has to do here, so it sits right under the scoreboard, not

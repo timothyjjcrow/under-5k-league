@@ -43,7 +43,7 @@ export async function setStreamAnnounceOptIn(
   return {
     message: on
       ? "Your streams will be posted in #live when you go live."
-      : "Your streams won't be posted in #live any more.",
+      : "Automatic announcements off. Matches you choose to share can still appear in #live.",
   };
 }
 

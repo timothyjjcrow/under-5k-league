@@ -12,8 +12,19 @@
 // owns it. Twitch and Discord calls never run inside a transaction. The pure
 // rules are live-stream.ts.
 
+import { createHash } from "node:crypto";
+import { runAfterResponse } from "./after-response";
+import { invalidateAutomationGateBestEffort } from "./automation-gate-invalidation";
 import { prisma } from "./prisma";
-import { isUniqueViolation } from "./prisma-errors";
+import { isRecordNotFound, isUniqueViolation } from "./prisma-errors";
+import { resolveSiteUrl } from "./site-url";
+import {
+  STREAM_RECONNECT_MS,
+  activeStreamMatch,
+  streamIsFresh,
+  streamMatchSelect,
+  type StreamMatch,
+} from "./match-stream";
 import { claimThrottle, getSetting, SETTING_KEYS } from "./settings";
 import {
   deleteWebhookMessage,
@@ -26,6 +37,7 @@ import {
 } from "./discord";
 import {
   EVENTSUB_TYPES,
+  TWITCH_DOTA_GAME_ID,
   eventsubCallbackUrl,
   subscriptionLive,
   twitchConfigured,
@@ -49,10 +61,12 @@ import {
   livePostVerdict,
   liveStreamEndedMessage,
   liveStreamMessage,
+  liveStreamUnlistedMessage,
   parseLiveGames,
   restartTakesOver,
   type LiveGames,
   type LivePostInput,
+  type LivePostVerdict,
 } from "./live-stream";
 import { raceHook } from "./race-hook";
 import { getActiveSeason } from "./season";
@@ -86,6 +100,7 @@ export type ConnectResult =
 export async function connectStreamChannel(
   userId: string,
   identity: TwitchIdentity,
+  announce = true,
 ): Promise<ConnectResult> {
   const prev = await prisma.streamChannel.findUnique({
     where: { userId },
@@ -109,6 +124,7 @@ export async function connectStreamChannel(
     const row = await prisma.streamChannel.create({
       data: {
         userId,
+        announce,
         twitchUserId: identity.twitchUserId,
         login: identity.login,
         displayName: identity.displayName,
@@ -152,6 +168,7 @@ export async function disconnectStreamChannel(
       id: true,
       twitchUserId: true,
       login: true,
+      announce: true,
       user: { select: { name: true } },
       streams: {
         where: { endedAt: null, messageId: { not: null } },
@@ -174,14 +191,16 @@ export async function disconnectStreamChannel(
           {
             messageId: s.messageId,
             webhookId: s.webhookId,
-            content: liveStreamEndedMessage({
-              name: channel.user.name,
-              teamName,
-              login: channel.login,
-              title: s.title,
-              gameName: s.gameName,
-              durationMs: nowMs - (s.postStartedAt ?? s.startedAt).getTime(),
-            }),
+            content: channel.announce
+              ? liveStreamEndedMessage({
+                  name: channel.user.name,
+                  teamName,
+                  login: channel.login,
+                  title: s.title,
+                  gameName: s.gameName,
+                  durationMs: nowMs - (s.postStartedAt ?? s.startedAt).getTime(),
+                })
+              : liveStreamUnlistedMessage({ name: channel.user.name, login: channel.login }),
           },
         ]
       : [],
@@ -190,6 +209,7 @@ export async function disconnectStreamChannel(
     where: { id: channel.id },
   });
   if (removed.count === 0) return null;
+  invalidateAutomationGateBestEffort();
   return { twitchUserId: channel.twitchUserId, endedPosts };
 }
 
@@ -216,6 +236,15 @@ export async function setStreamAnnounce(
     where: { userId: userId },
     data: { announce: on },
   });
+  if (res.count && !on) {
+    await runAfterResponse(async () => {
+      const posts = await prisma.liveStream.findMany({
+        where: { channel: { userId }, endedAt: null, messageId: { not: null } },
+        select: { id: true },
+      });
+      for (const { id } of posts) await refreshLivePost(id);
+    });
+  }
   return res.count === 1;
 }
 
@@ -328,6 +357,7 @@ export async function recordStreamOnline(
             channelId: channel.id,
             twitchStreamId: ev.streamId,
             startedAt,
+            verifiedAt: new Date(nowMs),
           },
           select: { id: true },
         });
@@ -337,6 +367,30 @@ export async function recordStreamOnline(
           where: { channelId: channel.id, endedAt: null, id: { not: created.id } },
           data: { endedAt: startedAt },
         });
+        // A selection survives a brief disconnect. A later broadcast must
+        // not inherit one from the last stream, even before worker cleanup
+        // or when that stream had no Discord message to take over.
+        const last = await tx.liveStream.findFirst({
+          where: { channelId: channel.id, endedAt: { not: null } },
+          orderBy: [{ endedAt: "desc" }, { id: "desc" }],
+          select: {
+            endedAt: true,
+            channel: { select: { matchId: true, matchSelectedAt: true } },
+          },
+        });
+        if (
+          last?.endedAt && last.channel.matchSelectedAt &&
+          last.endedAt >= last.channel.matchSelectedAt &&
+          ev.startedAtMs > last.endedAt.getTime() + STREAM_RECONNECT_MS
+        ) {
+          // Losing this exact selection rolls the transaction back. Retry
+          // from the new selection instead of clearing a player's switch.
+          await tx.streamChannel.update({
+            where: { id: channel.id, ...last.channel },
+            data: { matchId: null, matchSelectedAt: null },
+            select: { id: true },
+          });
+        }
         const prev = await tx.liveStream.findFirst({
           where: {
             channelId: channel.id,
@@ -381,7 +435,7 @@ export async function recordStreamOnline(
         return { liveStreamId: created.id, takeover: true };
       });
     } catch (error) {
-      if (isUniqueViolation(error) || error instanceof LivePostMoved) continue;
+      if (isUniqueViolation(error) || isRecordNotFound(error) || error instanceof LivePostMoved) continue;
       throw error;
     }
   }
@@ -418,7 +472,7 @@ export async function afterStreamOnline(
   const info = infos?.get(twitchUserId);
   if (info) await storeStreamInfo(record.liveStreamId, info);
   if (record.takeover) {
-    await refreshLivePost(record.liveStreamId);
+    await refreshLivePost(record.liveStreamId, nowMs);
   } else {
     await postLiveStream(record.liveStreamId, nowMs);
   }
@@ -482,7 +536,7 @@ export async function afterChannelUpdate(
     select: { messageId: true },
   });
   if (!row) return;
-  if (row.messageId) await refreshLivePost(liveStreamId);
+  if (row.messageId) await refreshLivePost(liveStreamId, nowMs);
   else await postLiveStream(liveStreamId, nowMs);
 }
 
@@ -505,23 +559,9 @@ async function teamNameFor(userId: string): Promise<string | null> {
   return team?.name ?? null;
 }
 
-type PostRow = {
-  id: string;
-  startedAt: Date;
-  endedAt: Date | null;
-  title: string;
-  gameId: string;
-  gameName: string;
-  postClaimedAt: Date | null;
-  messageId: string | null;
-  webhookId: string | null;
-  postStartedAt: Date | null;
-  pinged: boolean;
-  channelId: string;
-  channel: { announce: boolean; login: string; userId: string; user: { name: string } };
-};
+type PostRow = NonNullable<Awaited<ReturnType<typeof loadPostRow>>>;
 
-async function loadPostRow(liveStreamId: string): Promise<PostRow | null> {
+async function loadPostRow(liveStreamId: string) {
   return prisma.liveStream.findUnique({
     where: { id: liveStreamId },
     select: {
@@ -531,15 +571,17 @@ async function loadPostRow(liveStreamId: string): Promise<PostRow | null> {
       title: true,
       gameId: true,
       gameName: true,
-      postClaimedAt: true,
+      verifiedAt: true,
+      postDigest: true,
       messageId: true,
       webhookId: true,
       postStartedAt: true,
-      pinged: true,
       channelId: true,
       channel: {
         select: {
           announce: true,
+          matchSelectedAt: true,
+          match: { select: streamMatchSelect },
           login: true,
           userId: true,
           user: { select: { name: true } },
@@ -549,14 +591,48 @@ async function loadPostRow(liveStreamId: string): Promise<PostRow | null> {
   });
 }
 
-async function postInput(row: PostRow): Promise<LivePostInput> {
+// Selecting a match explicitly opts into sharing that series, even on a
+// channel that never posts automatic alerts. It covers only confirmed Dota.
+function listing(row: PostRow, games: LiveGames, nowMs: number): {
+  verdict: LivePostVerdict;
+  match: StreamMatch | null;
+} {
+  const match = activeStreamMatch(row.channel, nowMs);
+  if (match && row.gameId === TWITCH_DOTA_GAME_ID) {
+    return streamIsFresh(row.verifiedAt, nowMs)
+      ? { verdict: "post", match }
+      : { verdict: "skip", match: null };
+  }
+  return {
+    verdict: livePostVerdict({
+      announce: row.channel.announce,
+      webhookConfigured: true,
+      games,
+      gameId: row.gameId,
+      startedAtMs: row.startedAt.getTime(),
+      existingPost: !!row.messageId,
+      nowMs,
+    }),
+    match: null,
+  };
+}
+
+async function postInput(row: PostRow, match: StreamMatch | null): Promise<LivePostInput> {
   return {
     name: row.channel.user.name,
-    teamName: await teamNameFor(row.channel.userId),
+    teamName: match ? null : await teamNameFor(row.channel.userId),
     login: row.channel.login,
     title: row.title,
     gameName: row.gameName,
+    match: match && {
+      ...match,
+      watchUrl: `${resolveSiteUrl()}/matches/${encodeURIComponent(match.id)}?stream=${encodeURIComponent(row.channel.login)}#streams`,
+    },
   };
+}
+
+function postDigest(content: string): string {
+  return createHash("sha256").update(content).digest("hex");
 }
 
 export type PostOutcome =
@@ -584,16 +660,11 @@ export async function postLiveStream(
     getLivePingRoleId(),
     getSetting(SETTING_KEYS.LIVE_GAMES),
   ]);
-  const verdict = livePostVerdict({
-    announce: row.channel.announce,
-    webhookConfigured: !!url,
-    games: parseLiveGames(gamesRaw),
-    gameId: row.gameId,
-    startedAtMs: row.startedAt.getTime(),
-    nowMs,
-  });
+  if (!url) return "skipped";
+  const games = parseLiveGames(gamesRaw);
+  const { verdict } = listing(row, games, nowMs);
   if (verdict === "unknown") return "unknown";
-  if (verdict !== "post" || !url) return "skipped";
+  if (verdict !== "post") return "skipped";
 
   const claimedAt = new Date(nowMs);
   await raceHook("liveStream.postLiveStream.beforeClaim");
@@ -620,20 +691,27 @@ export async function postLiveStream(
         channelId: row.channelId,
         id: { not: row.id },
         pinged: true,
-        startedAt: { gte: new Date(nowMs - LIVE_PING_COOLDOWN_MS) },
+        postClaimedAt: { gte: new Date(nowMs - LIVE_PING_COOLDOWN_MS) },
       },
     })) > 0;
   const ping = livePingVerdict({ roleId, pingedRecently });
   const pingRoleId = ping ? roleId : null;
-  const content = liveStreamMessage({ ...(await postInput(row)), pingRoleId });
-  const sent = await postLiveStreamMessage(url, content, pingRoleId);
+  // A player may have switched or stopped while we waited for the claim.
+  const latest = await loadPostRow(row.id);
+  const current = latest && listing(latest, games, nowMs);
+  const input = latest && !latest.endedAt && !latest.messageId && current?.verdict === "post"
+    ? await postInput(latest, current.match)
+    : null;
+  const sent = input
+    ? await postLiveStreamMessage(url, liveStreamMessage({ ...input, pingRoleId }), pingRoleId)
+    : null;
   await raceHook("liveStream.postLiveStream.afterSend");
-  if (!sent) {
+  if (!sent || !input) {
     await prisma.liveStream.updateMany({
       where: { id: row.id, postClaimedAt: claimedAt, messageId: null },
       data: { postClaimedAt: null },
     });
-    return "failed";
+    return input ? "failed" : "skipped";
   }
   const stored = await prisma.liveStream.updateMany({
     where: { id: row.id, postClaimedAt: claimedAt, messageId: null },
@@ -641,6 +719,8 @@ export async function postLiveStream(
       messageId: sent.id,
       webhookId: webhookIdOf(url),
       postStartedAt: row.startedAt,
+      // Edits never carry a role mention. Compare just the news itself.
+      postDigest: postDigest(liveStreamMessage({ ...input, pingRoleId: null })),
       pinged: ping,
     },
   });
@@ -650,39 +730,75 @@ export async function postLiveStream(
     await deleteWebhookMessage(url, sent.id);
     return "claimed-elsewhere";
   }
-  // The stream may have ended while Discord was answering; the end saw no
-  // message to close, so close it here.
-  const after = await prisma.liveStream.findUnique({
-    where: { id: row.id },
-    select: { endedAt: true },
-  });
-  if (after?.endedAt) await refreshLivePost(row.id);
+  // A switch, stop or end during the send saw no message to edit.
+  await refreshLivePost(row.id, nowMs);
   return "posted";
 }
 
-/**
- * Rewrite a stream's post to what it is now: live (title and category kept
- * current; the edit never pings) or ended ("was live for 2h 13m"). A post a
- * different saved webhook sent can't be edited and is left alone.
- */
-export async function refreshLivePost(liveStreamId: string): Promise<void> {
-  const row = await loadPostRow(liveStreamId);
-  if (!row?.messageId) return;
-  const url = await getLiveWebhookUrl();
+async function editedPost(row: PostRow, games: LiveGames, nowMs: number): Promise<string> {
+  const { verdict, match } = listing(row, games, nowMs);
+  if (row.endedAt && row.channel.announce) {
+    return liveStreamEndedMessage({
+      ...(await postInput(row, null)),
+      durationMs: row.endedAt.getTime() - (row.postStartedAt ?? row.startedAt).getTime(),
+    });
+  }
+  if (row.endedAt || verdict !== "post") {
+    return liveStreamUnlistedMessage({ name: row.channel.user.name, login: row.channel.login });
+  }
+  return liveStreamMessage({ ...(await postInput(row, match)), pingRoleId: null });
+}
+
+// Non-digest states: a transient failure needs a retry even after the player
+// stopped sharing. A missing/deleted message gets no more Discord calls.
+const EDIT_RETRY = "retry";
+const EDIT_GONE = "gone";
+
+/** Keep one Discord message in sync with the live selection and score.
+ *  Edits never ping. Only the webhook that posted the message can edit it. */
+export async function refreshLivePost(liveStreamId: string, nowMs = Date.now()): Promise<void> {
+  const [url, games] = await Promise.all([
+    getLiveWebhookUrl(),
+    getSetting(SETTING_KEYS.LIVE_GAMES).then(parseLiveGames),
+  ]);
   if (!url) return;
-  if (row.webhookId && row.webhookId !== webhookIdOf(url)) return;
-  const input = await postInput(row);
-  const content = row.endedAt
-    ? liveStreamEndedMessage({
-        ...input,
-        durationMs:
-          row.endedAt.getTime() - (row.postStartedAt ?? row.startedAt).getTime(),
-      })
-    : liveStreamMessage({
-        ...input,
-        pingRoleId: row.pinged ? await getLivePingRoleId() : null,
+  let id = liveStreamId;
+  let force = false;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const row = await loadPostRow(id);
+    if (!row?.messageId || row.postDigest === EDIT_GONE) return;
+    if (row.webhookId && row.webhookId !== webhookIdOf(url)) return;
+    const content = await editedPost(row, games, nowMs);
+    const digest = postDigest(content);
+    if (!force && row.postDigest === digest) return;
+
+    const result = await patchWebhookMessage(url, row.messageId, { content });
+    try {
+      await prisma.liveStream.update({
+        where: { id: row.id, messageId: row.messageId },
+        data: { postDigest: result === "ok" ? digest : result === "gone" ? EDIT_GONE : EDIT_RETRY },
+        select: { id: true },
       });
-  await patchWebhookMessage(url, row.messageId, { content });
+      if (result !== "ok") return;
+      // If another action completed while this PATCH was in flight it may
+      // have been overwritten. Re-read once more, editing only on a change.
+      force = false;
+    } catch (error) {
+      if (!isRecordNotFound(error)) throw error;
+      if (result !== "ok") return;
+      // A restart took over this post, or the channel was disconnected.
+      const owner = await prisma.liveStream.findFirst({
+        where: { channelId: row.channelId, messageId: row.messageId },
+        select: { id: true },
+      });
+      if (!owner) {
+        await deleteWebhookMessage(url, row.messageId);
+        return;
+      }
+      id = owner.id;
+      force = true;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- the worker
@@ -741,7 +857,7 @@ export async function syncLiveStreamsFromWorker(
     if (!timeLeft()) return outcome;
     if (await endLiveStream(id, nowMs)) {
       outcome.closed += 1;
-      await refreshLivePost(id);
+      await refreshLivePost(id, nowMs);
     }
   }
 
@@ -772,6 +888,23 @@ export async function syncLiveStreamsFromWorker(
   for (const p of pending) {
     if (!timeLeft()) return outcome;
     if ((await postLiveStream(p.id, nowMs)) === "posted") outcome.posted += 1;
+  }
+
+  // A failed stop or end needs a retry even after the stream leaves the
+  // live list. Bound the retries for closed broadcasts to the post window.
+  const retries = await prisma.liveStream.findMany({
+    where: {
+      messageId: { not: null },
+      postDigest: EDIT_RETRY,
+      OR: [{ endedAt: null }, { endedAt: { gte: new Date(nowMs - LIVE_POST_WINDOW_MS) } }],
+    },
+    orderBy: [{ startedAt: "desc" }, { id: "asc" }],
+    take: LIVE_STREAM_WORK_MAX,
+    select: { id: true },
+  });
+  for (const { id } of retries) {
+    if (!timeLeft()) return outcome;
+    await refreshLivePost(id, nowMs);
   }
 
   if (!twitchWatchConfigured()) return outcome;

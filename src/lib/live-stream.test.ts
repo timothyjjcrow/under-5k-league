@@ -8,6 +8,7 @@ import {
   livePostVerdict,
   liveStreamEndedMessage,
   liveStreamMessage,
+  liveStreamUnlistedMessage,
   parseLiveGames,
   restartTakesOver,
 } from "./live-stream";
@@ -46,6 +47,9 @@ describe("which streams get a #live post", () => {
   it("never posts hours-late news", () => {
     expect(livePostVerdict({ ...base, nowMs: NOW + LIVE_POST_WINDOW_MS })).toBe("post");
     expect(livePostVerdict({ ...base, nowMs: NOW + LIVE_POST_WINDOW_MS + 1 })).toBe("skip");
+    expect(livePostVerdict({
+      ...base, nowMs: NOW + LIVE_POST_WINDOW_MS + 1, existingPost: true,
+    })).toBe("post");
   });
 
   it("reads only an explicit any as any game", () => {
@@ -118,6 +122,29 @@ describe("the #live post", () => {
     expect(text).toContain("\\@everyone");
     expect(text).not.toContain("](https://evil.example)");
     expect(text.length).toBeLessThan(400);
+  });
+
+  it("names both teams, the streamer and the score with a direct link to this broadcast", () => {
+    const watchUrl = "https://eu.ggd2l.com/matches/m1?stream=vge_plays#streams";
+    const content = liveStreamMessage({
+      ...post,
+      teamName: null,
+      match: {
+        id: "m1", home: "A\n@here", away: "*B*",
+        homeScore: 2, awayScore: 1, bestOf: 5, watchUrl,
+      },
+      pingRoleId: "123",
+    });
+    expect(content.split("\n")).toEqual([
+      "🔴 **VGE** is streaming **A \\@here** vs **\\*B\\***",
+      "Series score **2–1** · Best of 5",
+      `[Watch on the match page](<${watchUrl}>)`,
+      "https://twitch.tv/vge_plays",
+      "<@&123>",
+    ]);
+    expect(liveStreamUnlistedMessage(post)).toBe(
+      "⚫ **VGE** is no longer sharing a stream here.",
+    );
   });
 
   it("ends in place: no ping, a duration, and a link without its preview", () => {

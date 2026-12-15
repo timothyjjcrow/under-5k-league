@@ -1,3 +1,4 @@
+import { twitchConfigured } from "./twitch";
 import { unstable_cache } from "next/cache";
 import {
   AUTO_SYNC,
@@ -104,6 +105,7 @@ export const AUTOMATION_GATE_REASONS = [
   "TIEBREAKER_REPAIR",
   "ANNOUNCEMENT_RETRY",
   "BOARD",
+  "MATCH_STREAMS",
 ] as const;
 
 export type AutomationGateReason =
@@ -266,6 +268,7 @@ export type AutomationGateInputs = {
   globalAnnouncementMarkers: Array<{ key: string; value: string }>;
   /** Result of a fresh canonical board digest probe on cache fills. */
   boardNeedsSync: boolean;
+  matchStreams?: boolean;
   /**
    * Candidate rows of the games the last league-feed pass waited on
    * (`LEAGUE_FEED_WAIT`), read only while that pass's claim still stands.
@@ -1284,6 +1287,10 @@ export function computeAutomationGateSnapshot(
     }
   }
 
+  // A selected broadcast needs a minute check even before match detection
+  // opens and just after a result removes the match from the league wake.
+  if (inputs.matchStreams) addCandidate(candidates, nowMs, nowMs, "MATCH_STREAMS");
+
   const boardAt = boardWakeAt(inputs.settings, nowMs, inputs.boardNeedsSync);
   if (boardAt !== null) addCandidate(candidates, nowMs, boardAt, "BOARD");
 
@@ -1637,6 +1644,9 @@ export async function loadAutomationGateSnapshot(
       outboxClock,
       globalAnnouncementMarkers,
       boardNeedsSync,
+      matchStreams: twitchConfigured() && !!await prisma.streamChannel.findFirst({
+        where: { matchId: { not: null } }, select: { id: true },
+      }),
       leagueFeedWaitRows,
     },
     nowMs,

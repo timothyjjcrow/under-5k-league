@@ -1,0 +1,277 @@
+import { setMatchStream } from "@/app/actions/match-stream";
+import type { MatchStream, MatchStreams, StreamMatch } from "@/lib/match-stream";
+import { signInHref } from "@/lib/sign-in";
+import { twitchChannelUrl } from "@/lib/twitch";
+import { ActionForm, SubmitButton } from "./action-form";
+import Link from "./app-link";
+import { MatchStreamPlayer } from "./stream-player";
+import { SectionLink } from "./section-nav";
+import { Badge, Card, LinkArrow, buttonClasses, textLink } from "./ui";
+
+export function streamPath({ match, login }: MatchStream) {
+  return `/matches/${match.id}?stream=${encodeURIComponent(login)}#streams`;
+}
+
+function Score({ match }: { match: StreamMatch }) {
+  return (
+    <span className="font-semibold [overflow-wrap:anywhere]">
+      {match.home}{" "}
+      <span className="whitespace-nowrap text-accent tabular-nums">
+        {match.homeScore} – {match.awayScore}
+      </span>{" "}
+      {match.away}
+      <span className="ml-2 whitespace-nowrap text-xs font-normal text-muted">Bo{match.bestOf}</span>
+    </span>
+  );
+}
+
+// Connecting a channel and choosing to promote a match are separate decisions.
+// The OAuth round trip returns to this fixture with the second button ready.
+function StreamButton({
+  mine,
+  matchId,
+  describedBy,
+}: {
+  mine: MatchStreams["mine"];
+  matchId: string;
+  describedBy?: string;
+}) {
+  if (!mine) {
+    return (
+      <a
+        href={`/api/auth/twitch?match=${encodeURIComponent(matchId)}`}
+        aria-describedby={describedBy}
+        className={buttonClasses("primary", "sm")}
+      >
+        Connect Twitch
+      </a>
+    );
+  }
+  const stop = mine.matchId === matchId;
+  return (
+    <ActionForm
+      key={`${mine.matchId}-${matchId}`}
+      hidden={{ previousMatchId: mine.matchId ?? "", matchId: stop ? "" : matchId }}
+      action={setMatchStream}
+    >
+      <SubmitButton variant={stop ? "secondary" : "primary"} size="sm" aria-describedby={describedBy}>
+        {stop ? "Stop sharing" : mine.matchId ? "Switch to this match" : "Stream this match"}
+      </SubmitButton>
+    </ActionForm>
+  );
+}
+
+function SharingNote({ coverage }: { coverage: MatchStreams }) {
+  const { mine, discord } = coverage;
+  if (mine?.matchId) {
+    const previous = coverage.choices.find(({ id }) => id === mine.matchId);
+    return (
+      <p className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
+        {previous ? `You’ve selected ${previous.home} vs ${previous.away}. ` : null}
+        Switching updates your listing without restarting Twitch.
+      </p>
+    );
+  }
+  return (
+    <p className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
+      {mine ? `Start your Dota 2 broadcast on Twitch as @${mine.login}. ` : "Connect your Twitch channel once, then choose a match. "}
+      {discord
+        ? "Once you’re live, we’ll feature the match on the site and in Discord’s #live."
+        : "Once you’re live, we’ll feature the match on the site."}
+    </p>
+  );
+}
+
+function ShareStatus({ mine }: { mine: NonNullable<MatchStreams["mine"]> }) {
+  return (
+    <p role="status" className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
+      {mine.state === "live"
+        ? `Sharing @${mine.login} here. Stopping removes the listing and leaves Twitch running.`
+        : mine.state === "category"
+          ? `Change @${mine.login}’s Twitch category to Dota 2 to appear here.`
+          : `Waiting for Twitch to confirm @${mine.login} is live in Dota 2. Start your broadcast as usual.`}
+    </p>
+  );
+}
+
+/** The streamer can find and stop the current selection even while offline. */
+export function MyMatchStream({ coverage }: { coverage: MatchStreams }) {
+  const { mine, choices } = coverage;
+  const current = choices.find(({ id }) => id === mine?.matchId);
+  if (!mine || !current) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0 flex-1 basis-56">
+        <Link href={`/matches/${current.id}#streams`} className={textLink("text-sm [overflow-wrap:anywhere]")}>
+          {current.home} vs {current.away}
+        </Link>
+        <ShareStatus mine={mine} />
+      </div>
+      <StreamButton mine={mine} matchId={current.id} />
+    </div>
+  );
+}
+
+/** A lightweight list on Home. Schedule adds one-tap controls for the entire
+ * match night, including playoff and tiebreaker rows tucked into closed folds. */
+export function StreamDirectory({
+  coverage,
+  schedule = false,
+  signedIn,
+}: {
+  coverage: MatchStreams;
+  schedule?: boolean;
+  signedIn: boolean;
+}) {
+  const { streams, mine, choices } = coverage;
+  const canChoose = signedIn && choices.length > 0;
+  if (!streams.length && !(schedule && canChoose)) return null;
+  return (
+    <Card id="streams" className="scroll-mt-24 divide-y divide-line-soft">
+      {streams.length ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <Badge tone="danger">Live</Badge> On Twitch
+          </h2>
+          {!schedule && canChoose ? (
+            <Link href="/schedule#streams" className={textLink("text-sm")}>
+              {mine?.matchId ? "Manage my stream" : "Stream a match"} <LinkArrow />
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+      {streams.map((stream) => (
+        <Link
+          key={stream.login}
+          href={streamPath(stream)}
+          className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        >
+          <span className="min-w-0 flex-1 basis-48">
+            <Score match={stream.match} />
+            <span className="block text-xs text-muted [overflow-wrap:anywhere]">
+              {stream.name} · @{stream.login}
+            </span>
+          </span>
+          <span className="shrink-0 font-semibold text-danger-soft group-hover:underline">
+            <span aria-hidden>▶ </span> Watch live
+          </span>
+        </Link>
+      ))}
+      {schedule && canChoose ? (
+        <div className="px-4 py-3">
+          <h2 className="mb-1 text-sm font-semibold">
+            {mine?.matchId ? "Your Twitch stream" : "Stream a match"}
+          </h2>
+          {mine?.matchId ? (
+            <p className="text-xs text-muted">Switch matches here without restarting Twitch.</p>
+          ) : (
+            <SharingNote coverage={coverage} />
+          )}
+          <div className="mt-2 grid gap-2 lg:grid-cols-2">
+            {choices.map((match) => (
+              <div
+                key={match.id}
+                data-stream-choice={match.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-soft bg-surface-2/40 px-3 py-2"
+              >
+                <div className="min-w-0 flex-1 basis-48 text-sm">
+                  <Link
+                    id={`stream-choice-${match.id}`}
+                    href={`/matches/${match.id}#streams`}
+                    className={textLink("text-fg")}
+                  >
+                    <Score match={match} />
+                  </Link>
+                  {mine?.matchId === match.id ? <ShareStatus mine={mine} /> : null}
+                </div>
+                <StreamButton mine={mine} matchId={match.id} describedBy={`stream-choice-${match.id}`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+/** Only the server's verified list can supply a channel. A stale deep link
+ * may point to a caster who has switched to a different match. */
+export function MatchStreamPanel({
+  coverage,
+  matchId,
+  requested,
+  signedIn,
+}: {
+  coverage: MatchStreams;
+  matchId: string;
+  requested?: string | null;
+  signedIn: boolean;
+}) {
+  const { mine, choices, streams } = coverage;
+  const match = choices.find(({ id }) => id === matchId);
+  const preferred = streams.find(({ login }) => login === requested);
+  const channels = streams.filter((s) => s.match.id === matchId);
+  const current = mine?.matchId === matchId;
+  if (!match && !channels.length && !requested) return null;
+  return (
+    <Card id="streams" className="scroll-mt-24 divide-y divide-line-soft">
+      {requested && preferred?.match.id !== matchId ? (
+        <p role="status" className="px-4 py-3 text-sm text-muted">
+          {preferred ? (
+            <Link href={streamPath(preferred)} className={textLink()}>
+              {preferred.name} switched to {preferred.match.home} vs {preferred.match.away}. Watch live <LinkArrow />
+            </Link>
+          ) : "That channel is no longer streaming this match."}
+        </p>
+      ) : null}
+      {channels.length ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+              <Badge tone="danger">Live</Badge>
+              <Score match={channels[0].match} />
+            </h2>
+            {signedIn && coverage.discord ? (
+              <Link href="/me#profile-streaming" className={textLink("text-xs")}>
+                Stream settings <LinkArrow />
+              </Link>
+            ) : null}
+          </div>
+          <MatchStreamPlayer
+            matchLabel={`${channels[0].match.home} vs ${channels[0].match.away}`}
+            channels={channels
+              .sort((a, b) => Number(b === preferred) - Number(a === preferred))
+              .map(({ login, name }) => ({ login, name, url: twitchChannelUrl(login) }))}
+          />
+        </>
+      ) : null}
+      {match ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          {signedIn ? (
+            <>
+              <div className="min-w-0 flex-1 basis-60">
+                <p className="text-sm font-semibold">{current ? "Your Twitch stream" : "Covering this match?"}</p>
+                {current && mine ? <ShareStatus mine={mine} /> : <SharingNote coverage={coverage} />}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {current ? (
+                  <SectionLink id="match-overlay" className={textLink("text-sm")}>OBS overlay</SectionLink>
+                ) : null}
+                {mine?.matchId && choices.length > 1 ? (
+                  <Link href="/schedule#streams" className={textLink("text-sm")}>
+                    {current ? "Switch matches" : "All matches"}
+                  </Link>
+                ) : null}
+                <StreamButton mine={mine} matchId={matchId} />
+              </div>
+            </>
+          ) : (
+            <Link href={signInHref(`/matches/${matchId}#streams`)} className={textLink("text-sm")}>
+              Sign in to stream this match on Twitch <LinkArrow />
+            </Link>
+          )}
+        </div>
+      ) : null}
+    </Card>
+  );
+}

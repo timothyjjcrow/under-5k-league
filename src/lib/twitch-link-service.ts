@@ -7,7 +7,7 @@
 // has no PKCE, so the cookie's verifier slot carries an unused random value.
 
 import { deploymentCookieName } from "./cookie-policy";
-import { isDiscordOauthValue, safeEqual, unpackOauthCookie } from "./discord-oauth";
+import { isDiscordOauthValue, packOauthCookie, safeEqual, unpackOauthCookie } from "./discord-oauth";
 import { exchangeTwitchCode } from "./twitch-api";
 import { twitchConfigured } from "./twitch";
 import {
@@ -60,31 +60,37 @@ export function twitchLinkNote(
   }
 }
 
-/**
- * Whether a callback belongs to the flow this browser started for this site
- * user: the state matches the one-shot cookie's and so does the user. Only a
- * bound callback may spend the rate limit, reach Twitch or clear the cookie,
- * so a forged callback can't cancel a real sign-in open in another tab.
- */
-export function twitchFlowBound(input: {
+type TwitchFlow = {
   userId: string | null;
   state: string | null;
   cookie: string | null;
-}): boolean {
+};
+
+function boundTwitchCookie(input: TwitchFlow) {
   const packed = unpackOauthCookie(input.cookie);
-  return (
-    !!input.userId &&
-    !!input.state &&
-    isDiscordOauthValue(input.state) &&
-    !!packed &&
-    safeEqual(packed.state, input.state) &&
-    safeEqual(packed.userId, input.userId)
-  );
+  if (
+    !input.userId || !input.state || !isDiscordOauthValue(input.state) ||
+    !packed || !safeEqual(packed.state, input.state) || !safeEqual(packed.userId, input.userId)
+  ) return null;
+  // The shared unpacker drops malformed return paths. Reject those cookies
+  // here: falling back to the profile flow would enable general announcements.
+  const { state, verifier, userId, next } = packed;
+  if (input.cookie !== packOauthCookie(state, verifier, userId, next)) return null;
+  if (next && !/^\/matches\/[A-Za-z0-9_-]{1,64}#streams$/.test(next)) return null;
+  return packed;
 }
 
 /**
- * Every exit of the callback: a fixed landing path, and the work to run after
- * the response (watching the new channel, cleaning up a replaced one).
+ * Only a bound callback may spend the rate limit, reach Twitch or clear the
+ * cookie, so a forged callback can't cancel a real sign-in open in another tab.
+ */
+export function twitchFlowBound(input: TwitchFlow): boolean {
+  return boundTwitchCookie(input) !== null;
+}
+
+/**
+ * Return to the account card or, on success, the selected match's stream
+ * controls. Connecting a channel from a match never shares it automatically.
  */
 export type TwitchCallbackResult = {
   redirect: string;
@@ -105,8 +111,9 @@ export async function handleTwitchCallback(input: {
   });
   if (!twitchConfigured()) return done("unconfigured");
   // Bind before anything else: the state and the site user who started it.
-  const userId = input.userId;
-  if (!userId || !twitchFlowBound(input)) return done("state");
+  const bound = boundTwitchCookie(input);
+  if (!bound) return done("state");
+  const { userId, next } = bound;
   if (input.errorParam) return done("denied");
   if (!input.code) return done("error");
 
@@ -115,11 +122,13 @@ export async function handleTwitchCallback(input: {
     redirectUri: input.redirectUri,
   });
   if (!identity) return done("error");
-  const result = await connectStreamChannel(userId, identity);
+  // Only /me's Connect button offers automatic, general Discord announcements.
+  // A match link leaves them off and offers a separate, explicit share action.
+  const result = await connectStreamChannel(userId, identity, !next);
   if (!result.ok) return done("taken");
   const { channelId, replaced } = result;
   return {
-    redirect: twitchLandingPath("connected"),
+    redirect: next ?? twitchLandingPath("connected"),
     afterResponse: async () => {
       if (replaced) await finishDisconnect(replaced);
       await watchStreamChannel(channelId);

@@ -848,25 +848,72 @@ additions.
 
 ## Live streams
 
-Players connect Twitch on /me; when one goes live with Dota 2, the league's
-#live channel gets a post, edited in place to "was live for 2h 13m" when they
-stop. Members who want a notification take the Live Pings role, on /me or in
-Discord's onboarding (Tim's call, 2026-12-11; a Discord member asked for it).
-Rules: `live-stream.ts` (`live-stream.test.ts`) and `twitch.ts`
-(`twitch.test.ts`). Writes: `live-stream-service.ts` and the callback's
-`twitch-link-service.ts` (`live-stream.itest.ts`). Routes:
-`/api/auth/twitch` + `/callback` (Connect Twitch) and `POST
-/api/twitch/eventsub` (Twitch's deliveries). Cards: /me's Streaming card
-(`account-streaming-card.tsx`) and the admin's Live streams section on the
-Discord & news tab (`live-stream-controls.tsx`).
+### Streaming a league match
 
-- **Push, not poll.** Twitch EventSub calls the site when a watched channel
-  goes online, goes offline or changes its title or category, so the box
-  spends nothing while nobody streams. Polling Get Streams for every channel
-  each minute would cost a request per worker pass for news that is usually
-  "nothing". The route is the one place outside the worker that starts
-  work on its own clock: an HMAC-signed Twitch event, not a schedule, so the
-  rule that only the worker runs scheduled work still holds (DECISIONS).
+1. Sign in and open **Schedule → Stream a match**, or open the match itself.
+   Pick **Connect Twitch** once. Twitch returns you to that match. Linking
+   here leaves automatic posts for other streams off. Connecting from the
+   profile instead turns on the separate automatic alerts described there.
+2. Choose **Stream this match**. Start broadcasting in OBS or your usual
+   software with Twitch set to Dota 2. Either action can come first. The
+   match page links to its optional OBS overlays. The website never needs a
+   stream key, a Dota client, an encoder or a video relay.
+3. Once Twitch confirms the channel is live in Dota 2, anyone can find it on
+   Home, Schedule and the match page. Each caster gets their own listing.
+   A configured `#live` post includes both teams, the series score, streamer,
+   match page and Twitch link. Scores follow the league's recorded results.
+   A caster chooses the series manually. Twitch confirms the channel and
+   category, but cannot verify which series appears on screen.
+4. **Switch to this match** on the schedule moves your listing and updates
+   the existing post silently. Change the game you are showing in your client
+   and any match-specific OBS overlay yourself. **Stop sharing** removes the
+   match listing. It leaves your Twitch broadcast running. If you enabled
+   automatic posts in your profile, your general alert can remain.
+5. To receive notifications, link Discord under **My account** and turn on
+   **Ping me when league players go live**, or take the role in Discord.
+
+### Turning it on for a league
+
+- Register a [Twitch application](https://dev.twitch.tv/console/apps) for each
+  league and allow its exact HTTPS callback, either
+  `https://us.ggd2l.com/api/auth/twitch/callback` or
+  `https://eu.ggd2l.com/api/auth/twitch/callback`. Configure that deployment's
+  `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` and a new
+  `TWITCH_EVENTSUB_SECRET` (generate one per league with `openssl rand -hex 32`).
+  Keep credentials in the regional server environment. The public signed
+  event endpoint is `/api/twitch/eventsub`. Use the
+  [shared release procedure](../RELEASING.md) for both sites.
+- In each Discord server, create a dedicated `#live` channel with a webhook
+  and an optional **Live Pings** role. Allow the webhook to mention that role.
+  To let members opt in from the website, the league bot needs Manage Roles
+  and a role above Live Pings. Save that server's webhook and role ID under
+  **Admin → Discord & news → Live streams**. Leaving the webhook blank
+  keeps match listings on the website only. Leaving the role blank disables
+  pings. The admin test button sends a real message.
+- Check with a consenting caster on match night. Verify one post, one
+  optional role ping, the score and watch links, then a silent switch and
+  removal. Check both leagues separately. No webhooks, settings or user
+  links should cross between them.
+
+### Live checks and announcements
+
+- **Explicit selections.** A signed-in player can select one eligible
+  series from one hour before the scheduled start until eight hours after
+  it. The series must still be open in the active season and phase. A
+  completion, forfeit or move outside that window ends the listing.
+  A channel can reconnect within five minutes of going offline. Unconfirmed
+  or stale listings stay off public pages. See `match-stream.ts`,
+  `match-stream-service.ts` and `app/actions/match-stream.ts`.
+- **Twitch events and the minute worker.** Signed EventSub notifications
+  handle starts, category changes and stops. A selection without a fresh
+  confirmation gets an immediate [Get Streams](https://dev.twitch.tv/docs/api/reference/#get-streams)
+  check for an already-live broadcast. While a selection exists, the
+  automation gate wakes the worker to check up to 100 selected channels per
+  request, refresh score changes and clear expired choices. A failed API
+  call ages out after five minutes without falsely ending a broadcast.
+  `postDigest` suppresses edits when nothing changed. The browser's existing
+  `/api/sync` heartbeat checks a digest of public listings and fixtures.
+  Viewers never trigger Twitch API reads or Discord writes.
 - **Connect Twitch proves the channel.** A typed channel name could announce
   anyone's stream as a league player's. The sign-in asks for no scopes
   (identity only), shows Twitch's consent screen every time (`force_verify`),
@@ -891,8 +938,8 @@ Discord & news tab (`live-stream-controls.tsx`).
   (`liveGames`). stream.online carries no category, so the route reads the
   channel (one Helix call); a category it couldn't read is unknown, never
   "not Dota", and the worker reads it again. A stream that moves into Dota 2
-  later (channel.update) is posted then. Nothing posts more than 2 hours after
-  a stream began: hours-late "is live" news reads as noise.
+  later (channel.update) is posted then. Automatic posts stop after the first two hours of a broadcast. An
+  explicit match selection can feature an older broadcast once verified.
 - **A restart keeps the post.** A stream that starts within 30 minutes of the
   last one's end (a crash, a scene change), or before Twitch said the last
   one ended, takes over its post: the old row ends at the new start and hands
@@ -918,15 +965,15 @@ Discord & news tab (`live-stream-controls.tsx`).
   Twitch app, so it only ever touches subscriptions whose callback is its own.
   No automation-gate wake of its own, like the roles.
 - **Cost.** Webhook subscriptions cost 1 each against Twitch's 10,000, three
-  per channel. A broadcast is two deliveries, one Helix read and two Discord
-  calls; a quiet worker pass with channels connected is a throttle claim.
+  per channel. Match sharing adds only the checks above and edits when the public
+  contents change. Twitch delivers video directly to viewers.
 - **Credentials stay on the box.** `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`
   and `TWITCH_EVENTSUB_SECRET`: all three or none
   (`validate-prod-env.mjs`), refused on staging (the env contract), and the
   `TWITCH_API_BASE` / `TWITCH_ID_BASE` test seams are refused in production.
   Without them /me shows no Streaming card and the admin section says what is
   missing. Twitch only delivers to a public https address, so local
-  development can connect a channel but never hears it go live.
+  development relies on direct checks for selected channels.
 
 ## Ops alerts (outside the app)
 

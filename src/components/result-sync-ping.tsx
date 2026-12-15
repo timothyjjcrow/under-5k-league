@@ -50,6 +50,7 @@ export function ResultSyncPing({
     // newer cursor and leave its page stale; null here now deliberately means
     // "there was no result cursor when this page rendered."
     let lastCursor: string | null = initialCursor;
+    let lastStreams: string | undefined;
 
     const schedule = (ms: number) => {
       if (!alive) return;
@@ -85,11 +86,17 @@ export function ResultSyncPing({
             updated?: boolean;
             watch?: boolean;
             cursor?: string | null;
+            streamCursor?: string;
           };
           const step = syncPingStep(data, lastCursor);
           delay = step.delayMs;
           lastCursor = step.cursor;
-          if (step.refresh) router.refresh();
+          const streamsChanged = lastStreams !== undefined && lastStreams !== data.streamCursor;
+          lastStreams = data.streamCursor;
+          const path = pathRef.current;
+          const showsStreams = path === "/" || path === "/schedule" || path === "/me" ||
+            path.startsWith("/matches/");
+          if (step.refresh || (streamsChanged && showsStreams)) router.refresh();
         }
       } catch {
         // Best-effort: a failed ping (the abort's TimeoutError included) just

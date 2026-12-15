@@ -94,6 +94,7 @@ export type MatchView = {
   /** The league stream on a playoff or final match still to be played
    *  (broadcast.ts); the row's link decides "soon" or "live" in the browser. */
   watch?: { stream: LeagueStream; window: WatchWindow } | null;
+  liveStream?: { href: string; name: string; more: number } | null;
   /** Pending reschedule: proposer + epoch so the tooltip renders viewer-local. */
   reschedulePending: {
     by: string;
@@ -1200,6 +1201,7 @@ function MatchRow({
     kickoffUnset ||
     !!m.reschedulePending ||
     !!m.reportResult ||
+    !!m.liveStream ||
     !!m.watch;
   // The whole card opens the match page: its one link stretches an overlay
   // (::after) across the card, so every tap on the card lands there, and
@@ -1403,6 +1405,15 @@ function MatchRow({
                 : {m.homeName} vs {m.awayName}
               </span>
               <span aria-hidden>&nbsp;→</span>
+            </Link>
+          ) : null}
+          {m.liveStream ? (
+            <Link
+              href={m.liveStream.href}
+              className={textLink("relative z-10 my-0 inline-flex min-h-11 items-center px-1 text-xs font-semibold text-danger-soft [overflow-wrap:anywhere]")}
+            >
+              Watch live · {m.liveStream.name}{m.liveStream.more ? ` +${m.liveStream.more}` : ""}
+              <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
             </Link>
           ) : null}
           {m.watch ? (

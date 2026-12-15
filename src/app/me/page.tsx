@@ -111,6 +111,7 @@ import {
   setStreamAnnounceOptIn,
 } from "@/app/actions/streaming";
 import { loadMyStreamChannel } from "@/lib/live-stream-service";
+import { getMatchStreams } from "@/lib/match-stream-service";
 import { LIVE_GAMES, parseLiveGames } from "@/lib/live-stream";
 import { twitchConfigured } from "@/lib/twitch";
 import { getLiveWebhookUrl } from "@/lib/discord";
@@ -500,7 +501,7 @@ export default async function MePage({
 
   return (
     <div className="space-y-5">
-      <SectionHashReveal ids={["profile-away", "profile-signup", "profile-discord", "profile-dota"]} openNested="marked" />
+      <SectionHashReveal ids={["profile-away", "profile-signup", "profile-discord", "profile-streaming", "profile-dota"]} openNested="marked" />
       <PageTitle
         title="My account"
         action={
@@ -510,6 +511,9 @@ export default async function MePage({
               <AwayDatesLink away={away} />
             </Suspense>
             <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-discord">Discord</SectionLink>
+            {twitchConfigured() ? (
+              <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-streaming">Streaming</SectionLink>
+            ) : null}
             <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-dota">Steam &amp; Dota</SectionLink>
           </nav>
         }
@@ -1646,15 +1650,17 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
   twitchParam: string | null;
   memberInfo: Promise<GuildMemberInfo>;
 }) {
-  const [channel, liveWebhook, gamesRaw, liveCfg, memberInfo] = await Promise.all([
+  const [channel, liveWebhook, gamesRaw, liveCfg, memberInfo, coverage] = await Promise.all([
     loadMyStreamChannel(userId),
     getLiveWebhookUrl(),
     getSetting(SETTING_KEYS.LIVE_GAMES),
-    discordId ? getLivePingRoleConfig() : null,
+    getLivePingRoleConfig(),
     memberInfoPromise,
+    getMatchStreams(userId),
   ]);
   const livePing = {
-    available: !!liveCfg,
+    available: !!liveCfg && !!discordId,
+    needsLink: !!liveCfg && !discordId,
     on: liveCfg
       ? memberInfo && memberInfo.membership !== "not-member"
         ? memberInfo.roles.includes(liveCfg.roleId)
@@ -1665,6 +1671,7 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
     <section id="profile-streaming" className="scroll-mt-24">
       <AccountStreamingCard
         channel={channel}
+        coverage={coverage}
         param={twitchParam}
         dotaOnly={parseLiveGames(gamesRaw) === LIVE_GAMES.DOTA}
         postsOn={!!liveWebhook}

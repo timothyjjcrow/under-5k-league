@@ -835,17 +835,26 @@ test("playoff matches link the league stream an admin sets", async ({
   await expect(play).toHaveCount(0);
   await expect.poll(() => twitch.length).toBe(1);
   await page.setViewportSize({ width: 360, height: 812 });
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Live now · Watch on Twitch/ })).toBeVisible();
   await expectNoHorizontalOverflow(page, "/matches/[id] live stream link");
   await page.goto("/");
   await expect(
     page.locator("#main").getByRole("link", { name: /^Live now · Watch on Twitch/ }),
   ).toBeVisible();
-  // The open semifinal is the only match on: Home plays it too.
+  // The league link stays available on phones. Twitch requires 400px for
+  // the in-page player, which remains click-to-play at wider sizes.
+  await expect(
+    page.locator("#main").getByRole("button", { name: "Play the stream here" }),
+  ).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page, "/ live stream link");
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(
     page.locator("#main").getByRole("button", { name: "Play the stream here" }),
   ).toBeVisible();
   await expect(page.locator("iframe")).toHaveCount(0);
-  await expectNoHorizontalOverflow(page, "/ live stream link");
+  await page.setViewportSize({ width: 360, height: 812 });
   await page.goto("/schedule");
   await expect(
     page.locator("#main").getByRole("link", { name: /^Watch live\b/ }),

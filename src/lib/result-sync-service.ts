@@ -46,6 +46,7 @@ import { advanceTiebreakerWeek } from "./tiebreaker-service";
 import { syncInhouseBoard } from "./inhouse-board-service";
 import { syncLeagueStatusFromWorker } from "./league-status-service";
 import { syncLeagueRolesFromWorker } from "./discord-league-roles";
+import { syncMatchStreams } from "./match-stream-service";
 import { syncLiveStreamsFromWorker } from "./live-stream-service";
 import {
   deliverInhouseAnnouncements,
@@ -1448,6 +1449,18 @@ export async function runResultSync(
     } catch (error) {
       issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
       logStepFailure("league-roles", error);
+    }
+  }
+
+  // A player may have started broadcasting before linking Twitch. Check
+  // selected channels and edit score changes even without a new event.
+  if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    try {
+      await syncMatchStreams(Date.now(), options.deadlineMs === undefined
+        ? undefined : options.deadlineMs - MIN_DISCORD_STEP_MS);
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
+      logStepFailure("match-streams", error);
     }
   }
 

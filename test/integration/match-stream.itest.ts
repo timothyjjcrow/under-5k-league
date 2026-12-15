@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setMatchStream } from "@/app/actions/match-stream";
+import { requireUser } from "@/lib/auth";
+import { chooseMatchStream, loadMatchStreams, syncMatchStreams } from "@/lib/match-stream-service";
+import { STREAM_EARLY_MS, STREAM_NIGHT_MS, STREAM_RECONNECT_MS } from "@/lib/match-stream";
+import { fetchLiveStreams } from "@/lib/twitch-api";
+import { TWITCH_DOTA_GAME_ID, type TwitchLiveStream } from "@/lib/twitch";
+import { loadResultSyncSnapshot } from "@/lib/result-sync-status";
+import { prisma } from "@/lib/prisma";
+import { makeSeason, makeTeam, makeUser, sessionFor } from "./factories";
+
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(),
+  unstable_cache: (loader: unknown) => loader,
+}));
+vi.mock("@/lib/auth", () => ({ requireUser: vi.fn() }));
+vi.mock("@/lib/twitch-api", () => ({ fetchLiveStreams: vi.fn() }));
+
+const read = vi.mocked(fetchLiveStreams);
+const now = Date.now();
+function live(twitchUserId = "12345", gameId = TWITCH_DOTA_GAME_ID): TwitchLiveStream {
+  return {
+    twitchUserId, streamId: "900" + twitchUserId, login: "caster" + twitchUserId,
+    displayName: "Caster" + twitchUserId, gameId, gameName: "Dota 2",
+    startedAtMs: now - 60_000, title: "Tonight's matches",
+  };
+}
+
+async function player(id = "12345") {
+  const user = await makeUser("Player " + id);
+  const channel = await prisma.streamChannel.create({
+    data: { userId: user.id, twitchUserId: id, login: "caster" + id, displayName: id, announce: false },
+  });
+  return { user, channel };
+}
+
+async function fixture() {
+  const season = await makeSeason({ status: "REGULAR_SEASON" });
+  const create = async (order: number) => {
+    const a = await makeTeam(season.id, "Home" + order, order);
+    const b = await makeTeam(season.id, "Away" + order, order + 1);
+    return prisma.match.create({
+      data: {
+        homeTeamId: a.id, awayTeamId: b.id, seasonId: season.id, week: 1,
+        scheduledAt: new Date(now), bestOf: 3, homeScore: 1,
+      },
+    });
+  };
+  return { first: await create(1), second: await create(3), ...await player() };
+}
+
+function form(match: string, previous = "") {
+  const data = new FormData();
+  data.set("matchId", match);
+  data.set("previousMatchId", previous);
+  return data;
+}
+
+beforeEach(() => {
+  vi.stubEnv("TWITCH_CLIENT_ID", "local");
+  vi.stubEnv("TWITCH_CLIENT_SECRET", "local-test-secret");
+  read.mockReset().mockResolvedValue(new Map([["12345", live()]]));
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("match stream listings", () => {
+  it("binds the channel to the session, finds an existing broadcast, switches and refuses stale stops", async () => {
+    const { first, second, user } = await fixture();
+    const other = await player("23456");
+    vi.mocked(requireUser).mockRejectedValueOnce(new Error()).mockResolvedValue(sessionFor(user));
+    expect(await setMatchStream(null, form(first.id))).toHaveProperty("error");
+    expect(await setMatchStream(null, new FormData())).toHaveProperty("error");
+    const data = form(first.id);
+    data.set("userId", other.user.id);
+    expect(await setMatchStream(null, data)).toMatchObject({ ok: true });
+    expect(read).toHaveBeenCalledWith(["12345"], expect.any(AbortSignal));
+    const list = await loadMatchStreams(other.user.id);
+    expect(list?.mine?.state).toBe("idle");
+    expect(list?.streams).toEqual([{
+      name: user.name, login: "caster12345",
+      match: { id: first.id, home: "Home1", away: "Away1", homeScore: 1, awayScore: 0, bestOf: 3 },
+    }]);
+    const cursor = (await loadResultSyncSnapshot()).streamCursor;
+    expect(await setMatchStream(null, form(second.id, first.id))).toMatchObject({ ok: true });
+    expect((await loadResultSyncSnapshot()).streamCursor).not.toEqual(cursor);
+    expect(await setMatchStream(null, form("", first.id))).toHaveProperty("error");
+    expect((await loadMatchStreams())?.streams[0].match.id).toBe(second.id);
+    expect(await setMatchStream(null, form("", second.id))).toMatchObject({ ok: true });
+    expect((await loadMatchStreams())?.streams).toEqual([]);
+    expect(await prisma.liveStream.count({ where: { endedAt: null } })).toBe(1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps pending and other categories private, then batches multiple perspectives and updates scores", async () => {
+    const { first, user } = await fixture();
+    const other = await player("23456");
+    const original = await loadResultSyncSnapshot(now);
+    read.mockResolvedValue(new Map());
+    await chooseMatchStream(user.id, first.id, null, now);
+    await chooseMatchStream(other.user.id, first.id, null, now);
+    expect((await loadMatchStreams(user.id, now))?.mine?.state).toBe("waiting");
+    expect(await loadResultSyncSnapshot(now)).toEqual(original);
+    read.mockResolvedValue(new Map([["12345", live("12345", "123")]]));
+    await syncMatchStreams(now + 1000);
+    expect((await loadMatchStreams(user.id, now + 1000))?.mine?.state).toBe("category");
+    expect(await loadMatchStreams(undefined, now + 1000)).toMatchObject({ mine: null, streams: [] });
+    read.mockClear().mockResolvedValue(new Map([["12345", live()], ["23456", live("23456")]]));
+    await syncMatchStreams(now + 2000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls[0][0].sort()).toEqual(["12345", "23456"]);
+    expect((await loadMatchStreams(undefined, now + 2000))?.streams).toHaveLength(2);
+    await prisma.match.update({ where: { id: first.id }, data: { awayScore: 1 } });
+    expect((await loadMatchStreams(undefined, now + 2000))?.streams[0].match.awayScore).toBe(1);
+    await prisma.match.update({ where: { id: first.id }, data: { status: "COMPLETED" } });
+    expect((await loadMatchStreams(undefined, now + 2000))?.streams).toHaveLength(0);
+    await syncMatchStreams(now + 3000);
+    expect(await prisma.streamChannel.count({ where: { matchId: first.id } })).toBe(0);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("ages out a failed check without ending a broadcast, then clears the choice after a confirmed disconnect", async () => {
+    const { first, user } = await fixture();
+    await chooseMatchStream(user.id, first.id, null, now);
+    const later = now + STREAM_RECONNECT_MS;
+    read.mockResolvedValueOnce(null);
+    await syncMatchStreams(later);
+    expect((await loadMatchStreams(undefined, later))?.streams).toHaveLength(0);
+    expect(await prisma.liveStream.count({ where: { endedAt: null } })).toBe(1);
+    await syncMatchStreams(later + 1000);
+    expect((await loadMatchStreams(undefined, later + 1000))?.streams).toHaveLength(1);
+    read.mockResolvedValue(new Map());
+    await syncMatchStreams(later + 2000);
+    expect((await loadMatchStreams(user.id, later + 2000))?.mine?.state).toBe("waiting");
+    await syncMatchStreams(later + 2000 + STREAM_RECONNECT_MS);
+    expect(await prisma.streamChannel.count({ where: { matchId: first.id } })).toBe(0);
+  });
+
+  it("only accepts eligible matches, even from a forged or outdated form", async () => {
+    const { first, user } = await fixture();
+    const select = () => chooseMatchStream(user.id, first.id, null, now);
+    for (const data of [
+      { scheduledAt: new Date(now + STREAM_EARLY_MS + 1) },
+      { scheduledAt: new Date(now - STREAM_NIGHT_MS) },
+      { scheduledAt: null },
+      { scheduledAt: new Date(now), forfeit: true },
+      { forfeit: false, phase: "FINAL" },
+      { phase: "REGULAR", status: "COMPLETED" },
+    ]) {
+      await prisma.match.update({ where: { id: first.id }, data });
+      expect(await select()).toHaveProperty("error");
+    }
+    await prisma.match.update({ where: { id: first.id }, data: { status: "SCHEDULED" } });
+    await prisma.season.update({ where: { id: first.seasonId }, data: { isActive: false } });
+    expect(await select()).toHaveProperty("error");
+    vi.stubEnv("TWITCH_CLIENT_SECRET", "");
+    expect(await loadMatchStreams(user.id, now)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+});

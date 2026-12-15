@@ -1403,6 +1403,16 @@ the filter rules are pure in `src/lib/player-pool.ts`
   empty boxes and the browser fills them (`getServerSnapshot` is null), so
   hydration never mismatches; its spoken name gives minutes, never seconds.
   `kickoff-countdown.test.ts` pins both render sites.
+- **Players can stream a match from Schedule or its match page.** With
+  Twitch configured, `match-streams.tsx` offers a signed-in player a choice
+  of eligible matches and one-tap switching. A verified live match shows
+  near the top of Home with teams, score, streamer and a watch link. The
+  match page lists every perspective and loads one Twitch iframe on demand.
+  Below 400 pixels of available width it offers the direct Twitch link.
+  A saved link to a caster who moved points to the new series. A removed
+  listing never embeds the old channel. Verified player coverage takes
+  priority over the estimated playoff stream on that match. See
+  [Live streams](discord.md#live-streams) for setup, timing and Discord.
 - **Playoff and final matches link the league stream** (`<WatchLink>` over
   `src/lib/broadcast.ts`) once an admin sets one on /admin's Match stream
   card: "Streamed on Twitch" before the window, "Live now · Watch on Twitch"

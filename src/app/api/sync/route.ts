@@ -13,6 +13,7 @@ export async function GET() {
       updated: false,
       watch: snapshot.watch,
       cursor: snapshot.cursor,
+      streamCursor: snapshot.streamCursor,
     },
     {
       headers: {

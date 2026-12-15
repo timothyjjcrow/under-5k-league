@@ -8,14 +8,21 @@ import {
   twitchLandingPath,
 } from "@/lib/twitch-link-service";
 import { providerReturnBase, publicOrigin } from "@/lib/public-origin";
+import { OVERLAY_MATCH_ID } from "@/lib/stream-overlay-page";
 
-// Starts Connect Twitch (/me's Streaming card). A session is required, so the
+// Starts Connect Twitch from the profile or a match. A session is required, so the
 // callback knows which site account the proven channel belongs to; state and
 // that user ride a short-lived httpOnly cookie, as the Discord link does.
 export async function GET(req: NextRequest) {
+  const matches = req.nextUrl.searchParams.getAll("match");
+  if (matches.length > 1 || (matches.length && !OVERLAY_MATCH_ID.test(matches[0]))) {
+    return new NextResponse(null, { status: 400 });
+  }
+  const next = matches.length ? `/matches/${matches[0]}#streams` : null;
   const user = await getSessionUser();
   if (!user) {
-    return NextResponse.redirect(new URL("/login?next=/me", publicOrigin(req)));
+    const login = next ? `/login?next=${encodeURIComponent(next)}` : "/login?next=/me";
+    return NextResponse.redirect(new URL(login, publicOrigin(req)));
   }
   const clientId = process.env.TWITCH_CLIENT_ID;
   if (!clientId || !twitchConfigured()) {
@@ -34,7 +41,7 @@ export async function GET(req: NextRequest) {
   res.cookies.set(
     TWITCH_OAUTH_COOKIE,
     // Twitch has no PKCE: the verifier slot holds an unused random value.
-    packOauthCookie(state, randomOauthValue(), user.id),
+    packOauthCookie(state, randomOauthValue(), user.id, next),
     {
       httpOnly: true,
       sameSite: "lax", // the callback arrives as a top-level nav from twitch.tv

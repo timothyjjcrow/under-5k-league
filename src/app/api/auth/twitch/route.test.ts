@@ -1,16 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { unpackOauthCookie } from "@/lib/discord-oauth";
-import { TWITCH_OAUTH_COOKIE } from "@/lib/twitch-link-service";
+import { packOauthCookie, unpackOauthCookie } from "@/lib/discord-oauth";
+import { TWITCH_OAUTH_COOKIE, handleTwitchCallback } from "@/lib/twitch-link-service";
+import { connectStreamChannel } from "@/lib/live-stream-service";
+import { exchangeTwitchCode } from "@/lib/twitch-api";
 import { GET } from "./route";
 
 vi.mock("@/lib/auth", () => ({
   getSessionUser: vi.fn().mockResolvedValue({ id: "user-1" }),
 }));
 
+vi.mock("@/lib/live-stream-service", () => ({ connectStreamChannel: vi.fn() }));
+vi.mock("@/lib/twitch-api", () => ({ exchangeTwitchCode: vi.fn() }));
+
 // Next hands the handler the 127.0.0.1 bind address behind Caddy.
-const kickoff = () => GET(new NextRequest("https://127.0.0.1:3001/api/auth/twitch"));
+const kickoff = (query = "") =>
+  GET(new NextRequest("https://127.0.0.1:3001/api/auth/twitch" + query));
 
 beforeEach(() => {
   vi.stubEnv("TWITCH_CLIENT_ID", "twitch-client");
@@ -20,6 +26,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.clearAllMocks();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -47,6 +54,60 @@ describe("Connect Twitch kickoff", () => {
     const packed = unpackOauthCookie(cookie?.value);
     expect(packed?.state).toBe(state);
     expect(packed?.userId).toBe("user-1");
+  });
+
+  it.each([
+    ["?match=game-3_A", "/matches/game-3_A#streams", false],
+    ["", "/me?twitch=connected#profile-streaming", true],
+  ] as const)("links from %s and honors the right announcement default", async (query, landing, announce) => {
+    const res = await kickoff(query);
+    const target = new URL(res.headers.get("location")!);
+    expect(target.href).not.toContain("game-3_A");
+    const cookie = res.cookies.get(TWITCH_OAUTH_COOKIE)?.value ?? null;
+    const identity = { twitchUserId: "123", login: "caster", displayName: "Caster" };
+    vi.mocked(exchangeTwitchCode).mockResolvedValueOnce(identity);
+    vi.mocked(connectStreamChannel).mockResolvedValueOnce({
+      ok: true, channelId: "t1", replaced: null,
+    });
+    const result = await handleTwitchCallback({
+      userId: "user-1", code: "abc", state: target.searchParams.get("state"),
+      errorParam: null, cookie, redirectUri: target.searchParams.get("redirect_uri")!,
+    });
+    expect(result.redirect).toBe(landing);
+    expect(connectStreamChannel).toHaveBeenCalledWith("user-1", identity, announce);
+  });
+
+  it("only accepts one match path segment and never follows arbitrary return paths", async () => {
+    for (const query of [
+      "?match=", "?match=a&match=b", "?match=..", "?match=//other.example",
+      "?match=game%23streams", "?match=" + "a".repeat(65),
+    ]) {
+      const res = await kickoff(query);
+      expect(res.status).toBe(400);
+      expect(res.cookies.get(TWITCH_OAUTH_COOKIE)).toBeUndefined();
+    }
+    const res = await kickoff("?match=abc");
+    const packed = unpackOauthCookie(res.cookies.get(TWITCH_OAUTH_COOKIE)?.value)!;
+    const input = {
+      userId: "user-1", code: "abc", state: packed.state, errorParam: null,
+      redirectUri: "https://us.ggd2l.com/api/auth/twitch/callback",
+    };
+    for (const next of ["/admin", "/matches/../admin#streams", "/matches/test?share=1#streams"]) {
+      const cookie = packOauthCookie(packed.state, packed.verifier, input.userId, next);
+      expect((await handleTwitchCallback({ ...input, cookie })).redirect).toContain("twitch=state");
+    }
+    const cookie = packOauthCookie(packed.state, packed.verifier, input.userId)
+      + "." + Buffer.from("//other.example").toString("base64url");
+    expect((await handleTwitchCallback({ ...input, cookie })).redirect).toContain("twitch=state");
+    expect(exchangeTwitchCode).not.toHaveBeenCalled();
+  });
+
+  it("preserves the series on a sign-in detour", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce(null);
+    const res = await kickoff("?match=abc");
+    const url = new URL(res.headers.get("location")!);
+    expect(url.pathname).toBe("/login");
+    expect(url.searchParams.get("next")).toBe("/matches/abc#streams");
   });
 
   it("sends a signed-out player to the canonical login page", async () => {

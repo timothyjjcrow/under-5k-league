@@ -47,11 +47,14 @@ import {
   recordChannelUpdate,
   recordStreamOffline,
   recordStreamOnline,
+  refreshLivePost,
+  setStreamAnnounce,
   syncLiveStreamsFromWorker,
   afterChannelUpdate,
   afterStreamOnline,
 } from "@/lib/live-stream-service";
 import { LIVE_PING_COOLDOWN_MS, LIVE_STREAM_STALE_MS } from "@/lib/live-stream";
+import { STREAM_RECONNECT_MS } from "@/lib/match-stream";
 import { prisma } from "@/lib/prisma";
 import { onceAt, setRaceHook } from "@/lib/race-hook";
 import { SETTING_KEYS, setSetting } from "@/lib/settings";
@@ -85,6 +88,7 @@ const ENV_KEYS = [
   "TWITCH_CLIENT_SECRET",
   "TWITCH_EVENTSUB_SECRET",
   "APP_URL",
+  "NEXT_PUBLIC_SITE_URL",
 ] as const;
 let savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
 
@@ -95,6 +99,7 @@ beforeEach(async () => {
   process.env.TWITCH_CLIENT_SECRET = "test-client-secret";
   process.env.TWITCH_EVENTSUB_SECRET = SECRET;
   process.env.APP_URL = "https://us.ggd2l.com";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://us.ggd2l.com";
   vi.clearAllMocks();
   mockPost.mockImplementation(async () => ({ id: `m${++messageSeq}` }));
   mockInfos.mockImplementation(async (ids: string[]) => {
@@ -124,14 +129,14 @@ afterEach(() => {
 });
 
 let twitchSeq = 1000;
-async function connected(name = "Streamer") {
+async function connected(name = "Streamer", announce = true) {
   const user = await makeUser(name);
   const twitchUserId = String(++twitchSeq);
   const res = await connectStreamChannel(user.id, {
     twitchUserId,
     login: `chan${twitchUserId}`,
     displayName: `Chan${twitchUserId}`,
-  });
+  }, announce);
   if (!res.ok) throw new Error("connect failed");
   return { user, twitchUserId, channelId: res.channelId };
 }
@@ -440,6 +445,168 @@ describe("the post's words", () => {
     });
     await goLive(later.twitchUserId, "s-gone");
     expect(mockPost.mock.calls[1][1]).toContain("**Later** is live");
+  });
+});
+
+describe("sharing a series in #live", () => {
+  async function series() {
+    const season = await makeSeason({ status: "REGULAR_SEASON" });
+    const makeSeries = async (home: string, away: string, slot: number) => {
+      const a = await makeTeam(season.id, home, slot);
+      const b = await makeTeam(season.id, away, slot + 1);
+      return prisma.match.create({
+        data: {
+          seasonId: season.id, week: 1, scheduledAt: new Date(), bestOf: 3,
+          homeTeamId: a.id, awayTeamId: b.id,
+        },
+      });
+    };
+    const first = await makeSeries("Pandas", "Otters", 1);
+    const second = await makeSeries("Sharks", "Whales", 3);
+    const { channelId, twitchUserId, user } = await connected("Caster", false);
+    const select = (matchId: string | null) => prisma.streamChannel.update({
+      where: { id: channelId },
+      data: { matchId, matchSelectedAt: matchId ? new Date() : null },
+    });
+    return { first, second, select, twitchUserId, user };
+  }
+
+  it("shares a long-running broadcast, edits one post for scores and switches, then unlists it", async () => {
+    const { first, second, select, twitchUserId } = await series();
+    const now = Date.now();
+    const id = await goLive(twitchUserId, "long", now - 7 * 60 * 60_000);
+    expect(mockPost).not.toHaveBeenCalled();
+    await select(first.id);
+    await afterChannelUpdate(id, now);
+    expect(mockPost).not.toHaveBeenCalled(); // Twitch confirmation is stale.
+
+    await prisma.liveStream.update({ where: { id }, data: { verifiedAt: new Date(now) } });
+    await afterChannelUpdate(id, now);
+    const messageId = (await stream(id)).messageId;
+    const [, initial, role] = mockPost.mock.calls[0];
+    expect(initial).toContain("**Caster** is streaming **Pandas** vs **Otters**");
+    expect(initial).toContain("0–0");
+    expect(initial).toContain(`https://us.ggd2l.com/matches/${first.id}?stream=chan${twitchUserId}#streams`);
+    expect(initial).toContain(`https://twitch.tv/chan${twitchUserId}`);
+    expect(initial).not.toContain("ranked grind");
+    expect(role).toBe(ROLE);
+    await afterChannelUpdate(id, now);
+    expect(mockPatch).not.toHaveBeenCalled();
+
+    await prisma.match.update({ where: { id: first.id }, data: { homeScore: 1 } });
+    await afterChannelUpdate(id, now);
+    await afterChannelUpdate(id, now);
+    expect(mockPatch).toHaveBeenCalledTimes(1);
+    expect(mockPatch.mock.calls[0][2].content).toContain("1–0");
+    await select(second.id);
+    await afterChannelUpdate(id, now);
+    expect(mockPatch.mock.calls[1][2].content).toContain("**Sharks** vs **Whales**");
+    expect(mockPatch.mock.calls[1][2].content).toContain(`/matches/${second.id}?`);
+    await select(null);
+    await afterChannelUpdate(id, now);
+    await afterChannelUpdate(id, now);
+    expect(mockPatch).toHaveBeenCalledTimes(3);
+    expect(mockPatch.mock.calls[2][2].content).toContain("no longer sharing");
+    expect(mockPatch.mock.calls[2][2].content).not.toContain("https://");
+    expect((await stream(id)).endedAt).toBeNull();
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    for (const [, target, body] of mockPatch.mock.calls) {
+      expect(target).toBe(messageId);
+      expect(body.content).not.toContain("<@&");
+    }
+    // The ping cooldown runs from the share, hours after the broadcast began.
+    await recordStreamOffline(twitchUserId, now);
+    await select(first.id);
+    await goLive(twitchUserId, "next", now + 40 * 60_000);
+    expect(mockPost.mock.calls[1][2]).toBeNull();
+  });
+
+  it("withdraws match coverage outside Dota, when stale or finished, and reuses it on reconnect", async () => {
+    const { first, select, twitchUserId } = await series();
+    await setSetting(SETTING_KEYS.LIVE_GAMES, "any");
+    await select(first.id);
+    const now = Date.now();
+    const id = await goLive(twitchUserId, "original", now);
+    const messageId = (await stream(id)).messageId;
+    expect(mockPost.mock.calls[0][1]).toContain(first.id);
+    await afterChannelUpdate(id, now + STREAM_RECONNECT_MS);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("no longer sharing");
+    await recordStreamOffline(twitchUserId, now + STREAM_RECONNECT_MS);
+    const restarted = await goLive(twitchUserId, "back", now + STREAM_RECONNECT_MS + 1);
+    expect((await stream(restarted)).messageId).toBe(messageId);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain(first.id);
+    await recordChannelUpdate({
+      kind: "update", twitchUserId, login: `chan${twitchUserId}`, displayName: "Caster",
+      title: "private", gameId: "743", gameName: "Chess",
+    });
+    await afterChannelUpdate(restarted);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("no longer sharing");
+    await recordStreamOffline(twitchUserId);
+    await refreshLivePost(restarted);
+    expect(mockPatch).toHaveBeenCalledTimes(3);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    for (const [, , body] of mockPatch.mock.calls) {
+      expect(body.content).not.toMatch(/private|Chess|<@&/);
+    }
+  });
+
+  it("does not carry a selection into a later broadcast while the worker is asleep", async () => {
+    const { first, select, twitchUserId } = await series();
+    await select(first.id);
+    const now = Date.now();
+    const id = await goLive(twitchUserId, "first", now);
+    const messageId = (await stream(id)).messageId;
+    await recordStreamOffline(twitchUserId, now + 60_000);
+    await refreshLivePost(id);
+    const later = await goLive(twitchUserId, "later", now + 60_000 + STREAM_RECONNECT_MS + 1);
+    const channel = await prisma.streamChannel.findUniqueOrThrow({ where: { twitchUserId } });
+    expect(channel.matchSelectedAt).toBeNull();
+    expect(channel.matchId).toBeNull();
+    expect((await stream(later)).messageId).toBe(messageId);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("no longer sharing");
+  });
+
+  it("keeps automatic announcements independent of match sharing", async () => {
+    const { first, select, twitchUserId, user } = await series();
+    await setStreamAnnounce(user.id, true);
+    const id = await goLive(twitchUserId, "general");
+    await select(first.id);
+    await afterChannelUpdate(id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain(first.id);
+    await select(null);
+    await afterChannelUpdate(id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("ranked grind");
+    await setStreamAnnounce(user.id, false);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("no longer sharing");
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("repairs a late response that would undo a newer switch, and retries a failed stop", async () => {
+    const { first, second, select, twitchUserId } = await series();
+    await select(first.id);
+    mockPost.mockImplementationOnce(async () => {
+      await select(second.id);
+      return { id: "m-switched" };
+    });
+    const id = await goLive(twitchUserId, "switched");
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain(second.id);
+    await select(first.id);
+    mockPatch.mockImplementationOnce(async () => {
+      await select(second.id);
+      await afterChannelUpdate(id);
+      return "ok" as const;
+    });
+    await afterChannelUpdate(id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain(second.id);
+    await select(null);
+    mockPatch.mockResolvedValueOnce("failed");
+    await afterChannelUpdate(id);
+    mockPatch.mockClear();
+    await syncLiveStreamsFromWorker();
+    expect(mockPatch).toHaveBeenCalledTimes(1);
+    expect(mockPatch.mock.calls[0][2].content).toContain("no longer sharing");
+    expect(mockPost).toHaveBeenCalledTimes(1);
   });
 });
 

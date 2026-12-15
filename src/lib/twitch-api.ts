@@ -12,11 +12,14 @@
 import {
   channelInfosFromHelix,
   EVENTSUB_TYPES,
+  isTwitchId,
+  liveStreamsFromHelix,
   subscriptionsFromHelix,
   twitchIdentityFromUsers,
   type EventsubSubscription,
   type TwitchChannelInfo,
   type TwitchIdentity,
+  type TwitchLiveStream,
 } from "./twitch";
 
 const TIMEOUT_MS = 8_000;
@@ -40,7 +43,7 @@ function credentials(): { clientId: string; clientSecret: string } | null {
 // an instance keeps for itself).
 let appToken: { token: string; expiresAtMs: number } | null = null;
 
-async function getAppToken(): Promise<string | null> {
+async function getAppToken(signal?: AbortSignal): Promise<string | null> {
   const now = Date.now();
   if (appToken && appToken.expiresAtMs - 5 * 60_000 > now) return appToken.token;
   const creds = credentials();
@@ -54,7 +57,7 @@ async function getAppToken(): Promise<string | null> {
         client_secret: creds.clientSecret,
         grant_type: "client_credentials",
       }).toString(),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: signal ?? AbortSignal.timeout(TIMEOUT_MS),
       cache: "no-store",
     });
     if (!res.ok) return null;
@@ -80,13 +83,14 @@ async function getAppToken(): Promise<string | null> {
  */
 async function helix(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<Response | null> {
   const creds = credentials();
   if (!creds) return null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const token = await getAppToken();
-    if (!token) return null;
+    if (init.signal?.aborted) return null;
+    const token = await getAppToken(init.signal);
+    if (!token || init.signal?.aborted) return null;
     let res: Response;
     try {
       res = await fetch(`${apiBase()}${path}`, {
@@ -99,7 +103,7 @@ async function helix(
             : {}),
         },
         body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: init.signal ?? AbortSignal.timeout(TIMEOUT_MS),
         cache: "no-store",
       });
     } catch {
@@ -128,6 +132,35 @@ export async function fetchChannelInfos(
   try {
     const infos = channelInfosFromHelix(await res.json());
     return new Map(infos.map((info) => [info.twitchUserId, info]));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Check one batch of selected channels, including a stream already broadcasting
+ * before the player linked Twitch. Use one deadline for the token, lookup and
+ * any 401 retry. Never truncate the request: a missing id would look offline.
+ */
+export async function fetchLiveStreams(
+  twitchUserIds: string[],
+  signal?: AbortSignal,
+): Promise<Map<string, TwitchLiveStream> | null> {
+  const ids = new Set(twitchUserIds);
+  if (!ids.size) return new Map();
+  if (ids.size > 100) return null;
+  const query = new URLSearchParams({ first: "100" });
+  for (const id of ids) {
+    if (!isTwitchId(id)) return null;
+    query.append("user_id", id);
+  }
+  const deadline = AbortSignal.timeout(TIMEOUT_MS);
+  const requestSignal = signal ? AbortSignal.any([deadline, signal]) : deadline;
+  const res = await helix("/streams?" + query.toString(), { signal: requestSignal });
+  if (!res?.ok) return null;
+  try {
+    const page: unknown = await res.json();
+    return requestSignal.aborted ? null : liveStreamsFromHelix(page, ids);
   } catch {
     return null;
   }

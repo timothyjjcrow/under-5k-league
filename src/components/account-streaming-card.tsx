@@ -1,8 +1,12 @@
 import type { ActionResult } from "@/lib/action-result";
 import type { MyStreamChannel } from "@/lib/live-stream-service";
+import type { MatchStreams } from "@/lib/match-stream";
 import { twitchChannelUrl } from "@/lib/twitch";
 import { twitchLinkNote } from "@/lib/twitch-link-service";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import Link from "@/components/app-link";
+import { MyMatchStream } from "@/components/match-streams";
+import { SectionLink } from "@/components/section-nav";
 import { StripQueryParam } from "@/components/strip-query-param";
 import {
   Badge,
@@ -64,6 +68,7 @@ function Toggle({
 
 export function AccountStreamingCard({
   channel,
+  coverage,
   param,
   dotaOnly,
   postsOn,
@@ -73,13 +78,14 @@ export function AccountStreamingCard({
   pingAction,
 }: {
   channel: MyStreamChannel | null;
+  coverage: MatchStreams | null;
   /** The `?twitch=` code the Connect Twitch callback left. */
   param?: string | null;
   /** The league posts Dota 2 streams only. */
   dotaOnly: boolean;
   /** The league's #live webhook is set, so posts can go out. */
   postsOn: boolean;
-  livePing: { available: boolean; on: boolean | null };
+  livePing: { available: boolean; needsLink: boolean; on: boolean | null };
   announceAction: FormAction;
   disconnectAction: FormAction;
   pingAction: FormAction;
@@ -92,9 +98,11 @@ export function AccountStreamingCard({
         headingLevel={2}
         title="Streaming"
         subtitle={
-          channel
-            ? `Connected to Twitch. The league's Discord posts in #live ${which}.`
-            : `Connect your Twitch and the league's Discord posts in #live ${which}.`
+          coverage
+            ? "Choose a series on the schedule to share your Twitch stream. Match sharing opens one hour before kickoff."
+            : channel
+              ? "Manage your Twitch channel and Discord alerts."
+              : `Connect Twitch for Discord alerts ${which}.`
         }
         action={
           channel ? (
@@ -121,6 +129,15 @@ export function AccountStreamingCard({
           </p>
         ) : null}
 
+        {coverage?.choices.length ? (
+          <div className="space-y-2 rounded-lg border border-line bg-surface-2/40 px-3 py-3">
+            <MyMatchStream coverage={coverage} />
+            <Link href="/schedule#streams" className={buttonClasses("secondary", "sm")}>
+              {coverage.mine?.matchId ? "Manage match stream" : "Stream a match"}
+            </Link>
+          </div>
+        ) : null}
+
         {channel ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -136,15 +153,15 @@ export function AccountStreamingCard({
                 <SubmitButton
                   variant="ghost"
                   size="sm"
-                  confirm="Disconnect your Twitch? The league stops posting your streams in #live."
+                  confirm="Disconnect Twitch? This removes your match stream and stops Discord announcements."
                 >
                   Disconnect Twitch
                 </SubmitButton>
               </ActionForm>
             </div>
             <Toggle
-              title="Post my streams in #live"
-              detail={`A post in the league's Discord ${which}, edited when you stop. Turn it off any time.`}
+              title={coverage ? "Post my other streams in #live" : "Post my streams in #live"}
+              detail={`Post in Discord ${which}.${coverage ? " Matches you choose to share still appear in #live when this is off." : ""}`}
               on={channel.announce}
               unknownNote=""
               action={announceAction}
@@ -169,11 +186,17 @@ export function AccountStreamingCard({
             </a>
             <p className="text-xs text-muted">
               Twitch asks you to sign in once to prove the channel is yours.
-              The site keeps only your channel name.
+              Connecting here also turns on #live posts {which}. You can turn them off at any time.
             </p>
           </div>
         )}
 
+        {livePing.needsLink ? (
+          <p className="text-sm text-muted">
+            <SectionLink id="profile-discord" className={textLink()}>Connect your Discord account</SectionLink>
+            {" "}to get notified when league players go live.
+          </p>
+        ) : null}
         {livePing.available ? (
           <Toggle
             title="Ping me when league players go live"

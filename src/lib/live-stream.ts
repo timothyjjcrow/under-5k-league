@@ -4,6 +4,7 @@
 // words. The writes are live-stream-service.ts; tests in live-stream.test.ts.
 
 import { escapeDiscordText } from "./discord-escape";
+import type { StreamMatch } from "./match-stream";
 import { TWITCH_DOTA_GAME_ID, twitchChannelUrl } from "./twitch";
 
 /** A stream that comes back this soon after ending takes over its old post
@@ -13,9 +14,10 @@ export const LIVE_RESTART_MERGE_MS = 30 * 60_000;
 /** At most one ping per streamer in this window; later posts don't ping. */
 export const LIVE_PING_COOLDOWN_MS = 6 * 60 * 60_000;
 
-/** A stream that first qualifies later than this after it began (a failed
+/** An automatic announcement that first qualifies this late (a failed
  *  post the worker never got through, a late switch to Dota 2) gets no post:
- *  "is live" news hours late reads as noise. */
+ *  "is live" news hours late reads as noise. A fresh match selection is
+ *  news even if the broadcast itself has been running for hours. */
 export const LIVE_POST_WINDOW_MS = 2 * 60 * 60_000;
 
 /** A post claim older than this with no message id was lost mid-send (the
@@ -52,9 +54,10 @@ export function livePostVerdict(input: {
   gameId: string;
   startedAtMs: number;
   nowMs: number;
+  existingPost?: boolean;
 }): LivePostVerdict {
   if (!input.announce || !input.webhookConfigured) return "skip";
-  if (input.nowMs - input.startedAtMs > LIVE_POST_WINDOW_MS) return "skip";
+  if (!input.existingPost && input.nowMs - input.startedAtMs > LIVE_POST_WINDOW_MS) return "skip";
   if (input.games === LIVE_GAMES.ANY) return "post";
   if (!input.gameId) return "unknown";
   return input.gameId === TWITCH_DOTA_GAME_ID ? "post" : "skip";
@@ -100,6 +103,7 @@ export type LivePostInput = {
   login: string;
   title: string;
   gameName: string;
+  match?: (StreamMatch & { watchUrl: string }) | null;
 };
 
 // Twitch caps a title at 140 characters; the cap keeps a forged long one
@@ -107,7 +111,7 @@ export type LivePostInput = {
 const TITLE_MAX = 140;
 const NAME_MAX = 64;
 
-function who(m: LivePostInput): string {
+function who(m: Pick<LivePostInput, "name" | "login" | "teamName">): string {
   const name = escapeDiscordText(m.name, NAME_MAX) || escapeDiscordText(m.login);
   const team = m.teamName ? ` (${escapeDiscordText(m.teamName, NAME_MAX)})` : "";
   return `**${name}**${team}`;
@@ -132,12 +136,24 @@ function about(m: LivePostInput): string {
 export function liveStreamMessage(
   m: LivePostInput & { pingRoleId: string | null },
 ): string {
-  const lines = [
-    `🔴 ${who(m)} is live on Twitch${about(m)}`,
-    twitchChannelUrl(m.login),
-  ];
+  const match = m.match;
+  const lines = match
+    ? [
+        `🔴 ${who(m)} is streaming **${escapeDiscordText(match.home, NAME_MAX)}** vs **${escapeDiscordText(match.away, NAME_MAX)}**`,
+        `Series score **${match.homeScore}–${match.awayScore}** · Best of ${match.bestOf}`,
+        `[Watch on the match page](<${match.watchUrl}>)`,
+      ]
+    : [`🔴 ${who(m)} is live on Twitch${about(m)}`];
+  lines.push(twitchChannelUrl(m.login));
   if (m.pingRoleId) lines.push(`<@&${m.pingRoleId}>`);
   return lines.join("\n");
+}
+
+/** Removing a listing doesn't say anything about whether Twitch is live. */
+export function liveStreamUnlistedMessage(
+  m: Pick<LivePostInput, "name" | "login">,
+): string {
+  return `⚫ ${who({ ...m, teamName: null })} is no longer sharing a stream here.`;
 }
 
 /**

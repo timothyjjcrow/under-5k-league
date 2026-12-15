@@ -184,12 +184,17 @@ function queued(
 }
 
 describe("computeAutomationGateSnapshot", () => {
+  it("wakes for a selected match even before result detection", () => {
+    expect(computeAutomationGateSnapshot(inputs({ matchStreams: true }), NOW))
+      .toMatchObject({ nextWakeAtMs: NOW, reason: "MATCH_STREAMS" });
+  });
+
   it("uses an immutable one-hour hard horizon for quiet state", () => {
     const snapshot = computeAutomationGateSnapshot(inputs(), NOW);
 
     expect(AUTOMATION_GATE_HARD_HORIZON_MS).toBe(60 * 60_000);
     expect(snapshot).toEqual({
-      version: 19,
+      version: 20,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -283,7 +288,7 @@ describe("computeAutomationGateSnapshot", () => {
     );
 
     expect(snapshot).toEqual({
-      version: 19,
+      version: 20,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -2383,7 +2388,7 @@ describe("cached decision boundary", () => {
     await expect(getAutomationGateDecision(NOW)).resolves.toEqual({ run: true });
 
     cacheMocks.cached.mockResolvedValueOnce({
-      version: 19,
+      version: 20,
       computedAtMs: NOW,
       nextWakeAtMs: NOW + 1,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS + 1,

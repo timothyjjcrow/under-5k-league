@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidateAutomationGateBestEffort } from "@/lib/automation-gate-invalidation";
 import { runAfterResponse } from "@/lib/after-response";
 import {
   EVENTSUB_MAX_BODY_BYTES,
@@ -82,11 +83,18 @@ export async function POST(req: NextRequest) {
   if (ev.kind === "online") {
     const record = await recordStreamOnline(ev);
     if (record) {
-      await runAfterResponse(() => afterStreamOnline(record, ev.twitchUserId));
+      await runAfterResponse(async () => {
+        try {
+          await afterStreamOnline(record, ev.twitchUserId);
+        } finally {
+          invalidateAutomationGateBestEffort();
+        }
+      });
     }
   } else if (ev.kind === "offline") {
     const ended = await recordStreamOffline(ev.twitchUserId);
     if (ended.length > 0) {
+      invalidateAutomationGateBestEffort();
       await runAfterResponse(async () => {
         for (const id of ended) await refreshLivePost(id);
       });
@@ -94,6 +102,7 @@ export async function POST(req: NextRequest) {
   } else {
     const liveStreamId = await recordChannelUpdate(ev);
     if (liveStreamId) {
+      invalidateAutomationGateBestEffort();
       await runAfterResponse(() => afterChannelUpdate(liveStreamId));
     }
   }

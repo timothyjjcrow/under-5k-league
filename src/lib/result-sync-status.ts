@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { loadMatchStreams } from "./match-stream-service";
 import { unstable_cache } from "next/cache";
 import { prisma } from "./prisma";
 import {
@@ -19,6 +21,7 @@ import { singleActiveSeason } from "./season";
 export type ResultSyncSnapshot = {
   watch: boolean;
   cursor: string | null;
+  streamCursor?: string;
 };
 
 // Follow the gate generation so a future deadline/tag contract cannot leave a
@@ -63,6 +66,7 @@ export async function loadResultSyncSnapshot(
     presentQueue,
     pendingInhouseAnnouncement,
     pendingLeagueAnnouncement,
+    listings,
     cursor,
   ] = await Promise.all([
     leagueIsLive
@@ -112,11 +116,20 @@ export async function loadResultSyncSnapshot(
       },
       select: { id: true },
     }),
+    loadMatchStreams(undefined, nowMs),
     getSetting(SETTING_KEYS.RESULT_CHANGED_AT),
   ]);
 
   return {
+    // Reuse the public heartbeat. Neither pending selections nor Twitch
+    // credentials appear here. A mere re-verification changes no cursor.
+    ...(listings ? {
+      streamCursor: createHash("sha256")
+        .update(JSON.stringify([listings.streams, listings.choices]))
+        .digest("hex").slice(0, 20),
+    } : {}),
     watch:
+      !!listings?.choices.length ||
       draftIsLive ||
       !!dueMatch ||
       !!activeLobby ||

@@ -94,6 +94,8 @@ import { matchCheckinOpen, postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { adminSeasonCards } from "@/lib/admin-sections";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { matchWatchWindow } from "@/lib/broadcast";
+import { getMatchStreams } from "@/lib/match-stream-service";
+import { StreamDirectory, streamPath } from "@/components/match-streams";
 import { AUTO_SYNC } from "@/lib/constants";
 import { getLeagueStream } from "@/lib/queries";
 import { CheckinBanner } from "@/components/checkin-banner";
@@ -262,7 +264,7 @@ export default async function SchedulePage() {
       !!viewerTeamRole,
     ),
   );
-  const [teams, matches, assignments, members, rsvps, draft, pollOpen] =
+  const [teams, matches, assignments, members, rsvps, draft, pollOpen, coverage] =
     await Promise.all([
       prisma.team.findMany({ where: { seasonId: season.id } }),
       prisma.match.findMany({
@@ -291,6 +293,7 @@ export default async function SchedulePage() {
         select: { status: true },
       }),
       pollCanDecideMatchNight(season) ? matchNightPollOpen() : false,
+      getMatchStreams(viewer?.id),
     ]);
   const pendingReschedules = await prisma.rescheduleRequest.findMany({
     where: {
@@ -561,7 +564,8 @@ export default async function SchedulePage() {
             away: fixtureStake(stakesReport?.teams.get(m.awayTeamId), m.id),
           }
         : null;
-    const watchWindow = stream ? matchWatchWindow(m, season.isActive) : null;
+    const channels = coverage?.streams.filter(({ match }) => match.id === m.id) ?? [];
+    const watchWindow = stream && !channels.length ? matchWatchWindow(m, season.isActive) : null;
     return {
       id: m.id,
       homeTeamId: m.homeTeamId,
@@ -621,6 +625,9 @@ export default async function SchedulePage() {
       },
       reschedulePending: rescheduleByMatch.get(m.id) ?? null,
       watch: stream && watchWindow ? { stream, window: watchWindow } : null,
+      liveStream: channels.length
+        ? { href: streamPath(channels[0]), name: channels[0].name, more: channels.length - 1 }
+        : null,
     };
   };
   // The week's league night = its earliest kickoff (headers stay scannable
@@ -1170,6 +1177,7 @@ export default async function SchedulePage() {
     <div className={cn("space-y-5", standingsBand && jumpItems.length >= 3 && "schedule-with-tabs")}>
       <SectionHashReveal
         ids={[
+          "streams",
           "standings",
           "standings-table",
           "head-to-head",
@@ -1206,6 +1214,7 @@ export default async function SchedulePage() {
         }
       />
 
+      {coverage ? <StreamDirectory coverage={coverage} schedule signedIn={!!viewer} /> : null}
       {standingsBand ? (
         <FixtureStrip weeks={weekViews} viewerTeamId={[...myTeamIds][0]} nowMs={scheduleNow} />
       ) : null}

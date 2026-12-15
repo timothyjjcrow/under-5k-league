@@ -54,6 +54,8 @@ import { fmtWhen } from "./when";
 export async function ThisWeek({
   season,
   matches,
+  streamedMatches = new Set<string>(),
+  streamAction,
   teams,
   teamName,
   teamLogoUrl,
@@ -66,6 +68,8 @@ export async function ThisWeek({
 }: {
   season: SeasonSnapshot["season"];
   matches: Match[];
+  streamedMatches?: ReadonlySet<string>;
+  streamAction?: string;
   teams: SeasonSnapshot["teams"];
   teamName: Map<string, string>;
   teamLogoUrl: Map<string, string | null>;
@@ -91,8 +95,9 @@ export async function ThisWeek({
   // gold clock, instead of dressing it like any other round.
   const finalOnly = focus.length === 1 && focus[0].phase === MATCH_PHASE.FINAL;
 
-  // The league stream, read only when a playoff or final card could link it.
-  const stream = focus.some((m) => matchWatchWindow(m, season.isActive))
+  // Verified streams lead Home. Don't also advertise the estimated league
+  // window for those same fixtures.
+  const stream = focus.some((m) => !streamedMatches.has(m.id) && matchWatchWindow(m, season.isActive))
     ? await getLeagueStream()
     : null;
   // Its player goes only on a card standing alone (the grand final, a round's
@@ -169,9 +174,16 @@ export async function ThisWeek({
       ? "/schedule#playoff-bracket"
       : "/schedule#fixtures";
   const fullSchedule = (
-    <Link href={scheduleHref} className={textLink("text-sm")}>
-      Full schedule <LinkArrow />
-    </Link>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {streamAction ? (
+        <Link href="/schedule#streams" className={textLink("text-sm")}>
+          {streamAction} <LinkArrow />
+        </Link>
+      ) : null}
+      <Link href={scheduleHref} className={textLink("text-sm")}>
+        Full schedule <LinkArrow />
+      </Link>
+    </div>
   );
 
   if (focus.length > 1) {
@@ -214,7 +226,7 @@ export async function ThisWeek({
           >
             {focus.map((m) => {
               const pick = pickFor(m);
-              const watch = stream
+              const watch = stream && !streamedMatches.has(m.id)
                 ? matchWatchWindow(m, season.isActive)
                 : null;
               const live = m.status === "LIVE";

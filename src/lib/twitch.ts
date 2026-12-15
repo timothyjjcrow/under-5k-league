@@ -103,7 +103,7 @@ export type TwitchIdentity = {
   displayName: string;
 };
 
-function isTwitchId(value: unknown): value is string {
+export function isTwitchId(value: unknown): value is string {
   return typeof value === "string" && /^\d{1,20}$/.test(value);
 }
 
@@ -138,6 +138,56 @@ export type TwitchChannelInfo = {
   gameId: string;
   gameName: string;
 };
+
+export type TwitchLiveStream = TwitchChannelInfo & {
+  streamId: string;
+  startedAtMs: number;
+};
+
+/**
+ * One complete Get Streams response, indexed by broadcaster. Missing channels
+ * will be treated as offline, so a partial or malformed page is an unknown
+ * result for the entire batch. No game filter here: a player already live in
+ * another category needs different guidance from one who has yet to start.
+ */
+export function liveStreamsFromHelix(
+  json: unknown,
+  requested: ReadonlySet<string>,
+): Map<string, TwitchLiveStream> | null {
+  const page = json as { data?: unknown; pagination?: { cursor?: unknown } } | null;
+  if (!Array.isArray(page?.data)) return null;
+  if (
+    page.pagination !== undefined &&
+    (!page.pagination || typeof page.pagination !== "object" ||
+      Array.isArray(page.pagination) || page.pagination.cursor !== undefined)
+  ) return null;
+  const streams = new Map<string, TwitchLiveStream>();
+  const seen = new Set<string>();
+  for (const row of page.data) {
+    if (!row || typeof row !== "object") return null;
+    const s = row as Record<string, unknown>;
+    const startedAtMs = parseTwitchTime(s.started_at);
+    if (
+      s.type !== "live" ||
+      !isTwitchId(s.user_id) || !requested.has(s.user_id) || streams.has(s.user_id) ||
+      typeof s.id !== "string" || !/^\d{1,30}$/.test(s.id) || seen.has(s.id) ||
+      typeof s.user_login !== "string" || !isTwitchLogin(s.user_login) ||
+      (s.game_id !== "" && !isTwitchId(s.game_id)) || !Number.isFinite(startedAtMs)
+    ) return null;
+    seen.add(s.id);
+    streams.set(s.user_id, {
+      twitchUserId: s.user_id,
+      login: s.user_login,
+      displayName: displayNameOf(s.user_name, s.user_login),
+      streamId: s.id,
+      startedAtMs,
+      gameId: s.game_id,
+      gameName: typeof s.game_name === "string" ? s.game_name : "",
+      title: typeof s.title === "string" ? s.title : "",
+    });
+  }
+  return streams;
+}
 
 /** Each channel in a Helix `GET /channels` answer that has the fields we use. */
 export function channelInfosFromHelix(json: unknown): TwitchChannelInfo[] {

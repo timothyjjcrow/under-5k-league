@@ -42,12 +42,11 @@ export async function LiveStreamSection() {
     >
       <CardBody className="space-y-4">
         <p className="text-sm text-muted">
-          Players connect Twitch on their profile. When one goes live
-          {status.games === LIVE_GAMES.DOTA ? " with Dota 2" : ""}, the
-          league&apos;s #live channel gets a post, edited to “was live for
-          2h 13m” when they stop. Members who want a ping take the Live Pings
-          role (on their profile or in Discord); a streamer pings it at most
-          once every 6 hours.
+          Players choose a series on the schedule or match page. Once Twitch
+          confirms a live Dota 2 broadcast, #live shows the teams, series
+          score and watch links. Switches and score changes edit the same post.
+          Members can opt into Live Pings on their profile or in Discord.
+          Each streamer can ping that role once every 6 hours.
         </p>
         {!status.twitchConfigured ? (
           <p role="status" className="rounded-lg border border-line bg-surface-2/50 px-3 py-2 text-sm text-muted">
@@ -57,8 +56,8 @@ export async function LiveStreamSection() {
           </p>
         ) : !status.watchConfigured ? (
           <p role="status" className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-sm">
-            Twitch is set, but this site has no public https address for
-            Twitch to call, so it can&apos;t hear when anyone goes live.
+            Twitch event notifications need a public HTTPS callback and
+            an EventSub secret. The scheduler still checks selected matches.
           </p>
         ) : null}
 
@@ -143,7 +142,7 @@ export async function LiveStreamSection() {
         <ActionForm action={setLiveGames} className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 flex-1 basis-64">
             <label htmlFor="liveGames" className="mb-1 block text-xs text-muted">
-              Which streams get a post
+              Automatic posts outside selected matches
             </label>
             <select
               id="liveGames"
@@ -183,7 +182,7 @@ export async function LiveStreamSection() {
                     twitch.tv/{c.login}
                   </a>
                   {c.liveNow ? <Badge tone="danger">Live</Badge> : null}
-                  {!c.announce ? <Badge tone="neutral">Posts off</Badge> : null}
+                  {!c.announce ? <Badge tone="neutral">Automatic posts off</Badge> : null}
                   {!c.watched ? <Badge tone="accent">Not watched yet</Badge> : null}
                   <span className="ml-auto">
                     <ActionForm action={removeStreamChannel} hidden={{ userId: c.userId }}>

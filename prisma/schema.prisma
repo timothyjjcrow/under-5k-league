@@ -508,6 +508,7 @@ model Match {
   availability MatchAvailability[]
   predictions  Prediction[]
   reschedules  RescheduleRequest[]
+  streamChannels StreamChannel[]
 
   // seasonId is filtered on nearly every mid-season page; team pages/standings
   // filter home/away team ids.
@@ -1573,8 +1574,16 @@ model StreamChannel {
   // watched yet (or Twitch revoked them); the worker's daily look retries.
   watchedAt    DateTime?
 
+  // One explicit match-night selection per channel. A series can have
+  // several perspectives. Connection alone never places anyone on Home.
+  matchId         String?
+  matchSelectedAt DateTime?
+  match           Match? @relation(fields: [matchId], references: [id], onDelete: SetNull)
+
   user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   streams LiveStream[]
+
+  @@index([matchId])
 }
 
 // One Twitch broadcast of a StreamChannel and its #live post.
@@ -1602,6 +1611,8 @@ model LiveStream {
   // Whether the post pinged the Live Pings role (one ping per streamer per
   // LIVE_PING_COOLDOWN_MS).
   pinged         Boolean   @default(false)
+  verifiedAt     DateTime? // Last confirmation of this broadcast from Twitch.
+  postDigest     String?   // Last accepted Discord body, for silent score edits.
   createdAt      DateTime  @default(now())
 
   channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
