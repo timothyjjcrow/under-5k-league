@@ -7,7 +7,7 @@
 -- confirm must be "scrub-" plus the database you are connected to, so the file
 -- cannot run against a database nobody named; without it the run fails.
 --
--- Deletes the four webhook Setting rows and the stored queue board and status
+-- Deletes the five webhook Setting rows and the stored queue board and status
 -- card (src/lib/settings.ts: an absent row turns that feature off). Prints the
 -- KEYS it removed, never their values: webhook URLs are credentials.
 \set ON_ERROR_STOP on
@@ -28,6 +28,7 @@ WITH removed AS (
     'inhouseWebhookUrl',
     'inhouseAlertWebhookUrl',
     'leagueStatusWebhookUrl',
+    'liveWebhookUrl',
     'inhouseBoard',
     'leagueStatusCard'
   )

@@ -1,0 +1,257 @@
+// Twitch's HTTP API for live stream alerts: the app access token, channel
+// reads, EventSub subscriptions and the Connect Twitch code exchange. Pure
+// parsing lives in twitch.ts.
+//
+// Every call is best-effort and typed: null, [] or "failed" mean Twitch didn't
+// answer usefully, which callers keep apart from "nothing there"
+// (never overwrite stored data with a failed fetch). Nothing here throws.
+//
+// TWITCH_API_BASE and TWITCH_ID_BASE are test seams, like DISCORD_API_BASE;
+// unset (always, in production) they are Twitch.
+
+import {
+  channelInfosFromHelix,
+  EVENTSUB_TYPES,
+  subscriptionsFromHelix,
+  twitchIdentityFromUsers,
+  type EventsubSubscription,
+  type TwitchChannelInfo,
+  type TwitchIdentity,
+} from "./twitch";
+
+const TIMEOUT_MS = 8_000;
+
+function apiBase(): string {
+  return process.env.TWITCH_API_BASE || "https://api.twitch.tv/helix";
+}
+
+function idBase(): string {
+  return process.env.TWITCH_ID_BASE || "https://id.twitch.tv/oauth2";
+}
+
+function credentials(): { clientId: string; clientSecret: string } | null {
+  const clientId = process.env.TWITCH_CLIENT_ID;
+  const clientSecret = process.env.TWITCH_CLIENT_SECRET;
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+// The app access token (client credentials). A per-instance cache: each
+// process may keep its own, and Twitch hands out many (Rule P allows a cache
+// an instance keeps for itself).
+let appToken: { token: string; expiresAtMs: number } | null = null;
+
+async function getAppToken(): Promise<string | null> {
+  const now = Date.now();
+  if (appToken && appToken.expiresAtMs - 5 * 60_000 > now) return appToken.token;
+  const creds = credentials();
+  if (!creds) return null;
+  try {
+    const res = await fetch(`${idBase()}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: creds.clientId,
+        client_secret: creds.clientSecret,
+        grant_type: "client_credentials",
+      }).toString(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      access_token?: unknown;
+      expires_in?: unknown;
+    };
+    if (typeof data.access_token !== "string" || !data.access_token) return null;
+    const ttl =
+      typeof data.expires_in === "number" && data.expires_in > 0
+        ? data.expires_in * 1000
+        : 60 * 60_000;
+    appToken = { token: data.access_token, expiresAtMs: now + ttl };
+    return appToken.token;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One Helix call with the app token. A 401 means the cached token was revoked
+ * or expired early: forget it and try once more with a fresh one.
+ */
+async function helix(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<Response | null> {
+  const creds = credentials();
+  if (!creds) return null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const token = await getAppToken();
+    if (!token) return null;
+    let res: Response;
+    try {
+      res = await fetch(`${apiBase()}${path}`, {
+        method: init.method ?? "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Client-Id": creds.clientId,
+          ...(init.body !== undefined
+            ? { "Content-Type": "application/json" }
+            : {}),
+        },
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        cache: "no-store",
+      });
+    } catch {
+      return null;
+    }
+    if (res.status !== 401) return res;
+    appToken = null;
+  }
+  return null;
+}
+
+/**
+ * Title and category of up to 100 channels, keyed by Twitch user id. Null
+ * when Twitch didn't answer; a channel Twitch left out is simply absent.
+ */
+export async function fetchChannelInfos(
+  twitchUserIds: string[],
+): Promise<Map<string, TwitchChannelInfo> | null> {
+  const ids = [...new Set(twitchUserIds)].slice(0, 100);
+  if (ids.length === 0) return new Map();
+  const query = ids
+    .map((id) => `broadcaster_id=${encodeURIComponent(id)}`)
+    .join("&");
+  const res = await helix(`/channels?${query}`);
+  if (!res?.ok) return null;
+  try {
+    const infos = channelInfosFromHelix(await res.json());
+    return new Map(infos.map((info) => [info.twitchUserId, info]));
+  } catch {
+    return null;
+  }
+}
+
+export type SubscribeResult = "created" | "exists" | "failed";
+
+/**
+ * Subscribe one event for one channel, delivered to our callback. 409 means
+ * Twitch already has that exact subscription, which is what we wanted.
+ */
+export async function createEventSubscription(opts: {
+  type: (typeof EVENTSUB_TYPES)[number]["type"];
+  version: string;
+  twitchUserId: string;
+  callback: string;
+  secret: string;
+}): Promise<SubscribeResult> {
+  const res = await helix("/eventsub/subscriptions", {
+    method: "POST",
+    body: {
+      type: opts.type,
+      version: opts.version,
+      condition: { broadcaster_user_id: opts.twitchUserId },
+      transport: {
+        method: "webhook",
+        callback: opts.callback,
+        secret: opts.secret,
+      },
+    },
+  });
+  if (!res) return "failed";
+  if (res.status === 202 || res.ok) return "created";
+  if (res.status === 409) return "exists";
+  return "failed";
+}
+
+/**
+ * Every subscription this Twitch app holds, optionally for one channel. Both
+ * leagues may share one app, so callers keep only those with their own
+ * callback. Null when any page fails: a partial list must never read as
+ * "these are missing".
+ */
+export async function listEventSubscriptions(
+  twitchUserId?: string,
+): Promise<EventsubSubscription[] | null> {
+  const out: EventsubSubscription[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 50; page += 1) {
+    const params = new URLSearchParams();
+    if (twitchUserId) params.set("user_id", twitchUserId);
+    if (cursor) params.set("after", cursor);
+    const query = params.toString();
+    const res = await helix(
+      `/eventsub/subscriptions${query ? `?${query}` : ""}`,
+    );
+    if (!res?.ok) return null;
+    let parsed: ReturnType<typeof subscriptionsFromHelix>;
+    try {
+      parsed = subscriptionsFromHelix(await res.json());
+    } catch {
+      return null;
+    }
+    out.push(...parsed.subscriptions);
+    cursor = parsed.cursor;
+    if (!cursor) return out;
+  }
+  return null;
+}
+
+/** Delete one subscription. A 404 means it's already gone, which counts. */
+export async function deleteEventSubscription(id: string): Promise<boolean> {
+  const res = await helix(
+    `/eventsub/subscriptions?id=${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  return !!res && (res.ok || res.status === 404);
+}
+
+/**
+ * Connect Twitch: trade the sign-in's code for a user token and ask Twitch
+ * who it belongs to. The token is dropped here; the site keeps only the id,
+ * login and display name.
+ */
+export async function exchangeTwitchCode(opts: {
+  code: string;
+  redirectUri: string;
+}): Promise<TwitchIdentity | null> {
+  const creds = credentials();
+  if (!creds) return null;
+  let token: string;
+  try {
+    const res = await fetch(`${idBase()}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: creds.clientId,
+        client_secret: creds.clientSecret,
+        code: opts.code,
+        grant_type: "authorization_code",
+        redirect_uri: opts.redirectUri,
+      }).toString(),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { access_token?: unknown };
+    if (typeof data.access_token !== "string" || !data.access_token) return null;
+    token = data.access_token;
+  } catch {
+    return null;
+  }
+  try {
+    const res = await fetch(`${apiBase()}/users`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Client-Id": creds.clientId,
+      },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return twitchIdentityFromUsers(await res.json());
+  } catch {
+    return null;
+  }
+}

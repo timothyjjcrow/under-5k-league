@@ -46,6 +46,7 @@ import { advanceTiebreakerWeek } from "./tiebreaker-service";
 import { syncInhouseBoard } from "./inhouse-board-service";
 import { syncLeagueStatusFromWorker } from "./league-status-service";
 import { syncLeagueRolesFromWorker } from "./discord-league-roles";
+import { syncLiveStreamsFromWorker } from "./live-stream-service";
 import {
   deliverInhouseAnnouncements,
   reconcileMissingInhouseResultAnnouncements,
@@ -1447,6 +1448,28 @@ export async function runResultSync(
     } catch (error) {
       issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
       logStepFailure("league-roles", error);
+    }
+  }
+
+  // Live stream alerts (live-stream-service.ts): the upkeep EventSub can't
+  // do. Retries a #live post that failed, posts a stream whose category was
+  // unknown, closes a stream Twitch never said ended, and watches channels
+  // Twitch isn't watching yet. Throttles itself (a look every few minutes
+  // and only once a channel is connected), so no gate wake of its own, like
+  // the roles above. A Discord surface, so it shares the notification codes.
+  if (!canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    skipped.push(RESULT_SYNC_SKIPPED.NOTIFICATIONS);
+  } else {
+    try {
+      await syncLiveStreamsFromWorker(Date.now(), {
+        deadlineAtMs:
+          options.deadlineMs === undefined
+            ? undefined
+            : options.deadlineMs - MIN_DISCORD_STEP_MS,
+      });
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
+      logStepFailure("live-streams", error);
     }
   }
 

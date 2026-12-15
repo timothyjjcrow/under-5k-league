@@ -94,6 +94,7 @@ model User {
   inhouseDuelQueue       InhouseDuelQueueEntry?
   inhouseBans            InhouseBan[]
   medalApproval          MedalApproval?
+  streamChannel          StreamChannel?
   radiantDuels           InhouseDuel[]        @relation("InhouseDuelRadiant")
   direDuels              InhouseDuel[]        @relation("InhouseDuelDire")
   startedInhouses        InhouseLobby[]       @relation("InhouseStarter")
@@ -1551,4 +1552,60 @@ model MatchLineupSeat {
 
   @@unique([lineupId, seatKey])
   @@unique([lineupId, userId])
+}
+
+// A player's Twitch channel, proven by signing in to Twitch (Connect Twitch
+// on /me). The site watches it through Twitch EventSub and posts in the
+// league's #live channel when it goes live (live-stream-service.ts;
+// docs/features/discord.md#live-streams). One channel per site account, and
+// one site account per channel.
+model StreamChannel {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  // Twitch's user id: logins change, ids don't.
+  twitchUserId String    @unique
+  login        String
+  displayName  String
+  // The player's own "announce me in #live" switch.
+  announce     Boolean   @default(true)
+  connectedAt  DateTime  @default(now())
+  // When Twitch last accepted this channel's event subscriptions. Null = not
+  // watched yet (or Twitch revoked them); the worker's daily look retries.
+  watchedAt    DateTime?
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  streams LiveStream[]
+}
+
+// One Twitch broadcast of a StreamChannel and its #live post.
+model LiveStream {
+  id             String    @id @default(cuid())
+  channelId      String
+  // Twitch's stream id from stream.online, so a redelivered event finds the
+  // row it already made.
+  twitchStreamId String    @unique
+  startedAt      DateTime
+  endedAt        DateTime?
+  title          String    @default("")
+  // Twitch category; "" = not known yet (the channel read failed).
+  gameId         String    @default("")
+  gameName       String    @default("")
+  // The #live post. postClaimedAt is the claim taken before the send, so two
+  // deliveries of one event post once; messageId is set once Discord answers.
+  postClaimedAt  DateTime?
+  messageId      String?
+  // The webhook that sent messageId: a different saved webhook can't edit it.
+  webhookId      String?
+  // When the post's stream began: a restart within LIVE_RESTART_MERGE_MS takes
+  // over the previous stream's post and keeps its start.
+  postStartedAt  DateTime?
+  // Whether the post pinged the Live Pings role (one ping per streamer per
+  // LIVE_PING_COOLDOWN_MS).
+  pinged         Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, startedAt])
+  @@index([endedAt])
 }

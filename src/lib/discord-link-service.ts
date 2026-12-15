@@ -13,9 +13,11 @@ import {
 } from "./discord-oauth";
 import {
   getGuildConfig,
+  getLivePingRoleConfig,
   getRoleConfig,
   joinGuild,
   primeMembershipMemo,
+  setLivePingRole,
   setPingRole,
   type GuildJoin,
 } from "./discord-roles";
@@ -155,9 +157,14 @@ const DEFAULT_DEPS: CallbackDeps = {
   },
   stripPingRole: async (discordId) => {
     if (!discordMutationsAllowed()) return;
-    const cfg = await getRoleConfig();
-    if (!cfg) return; // no ping role configured — nothing to strip
-    await setPingRole(discordId, false, cfg);
+    // Both opt-in pings go with the account: the inhouse ping and Live
+    // Pings. A role that isn't configured has nothing to strip.
+    const [cfg, liveCfg] = await Promise.all([
+      getRoleConfig(),
+      getLivePingRoleConfig(),
+    ]);
+    if (cfg) await setPingRole(discordId, false, cfg);
+    if (liveCfg) await setLivePingRole(discordId, false, liveCfg);
   },
   syncLeagueRoles: (discordId) =>
     refreshLeagueRoles({ retryNow: [discordId] }),

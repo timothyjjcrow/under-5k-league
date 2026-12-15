@@ -11,8 +11,10 @@ Discord account linking. Main files:
 `discord-roles.ts` (bot), the kept roles (`league-role.ts` +
 `league-role-service.ts`, `standin-role.ts` + `standin-role-service.ts`,
 `captain-role.ts` + `captain-role-service.ts`, `discord-league-roles.ts`),
-`discord-reach.ts`, `discord-oauth.ts` + `discord-link-service.ts`. Admin
-actions: `src/app/actions/admin-discord.ts`.
+`discord-reach.ts`, `discord-oauth.ts` + `discord-link-service.ts`, and live
+stream alerts (`twitch.ts` + `twitch-api.ts`, `live-stream.ts` +
+`live-stream-service.ts`, `twitch-link-service.ts`). Admin actions:
+`src/app/actions/admin-discord.ts`.
 
 ## Rules for the whole area
 
@@ -843,6 +845,88 @@ additions.
   true.
 - **No inhouse headcount.** Discord's own event shows who is interested, and
   the site never hears those clicks, so a count on the card would go stale.
+
+## Live streams
+
+Players connect Twitch on /me; when one goes live with Dota 2, the league's
+#live channel gets a post, edited in place to "was live for 2h 13m" when they
+stop. Members who want a notification take the Live Pings role, on /me or in
+Discord's onboarding (Tim's call, 2026-12-11; a Discord member asked for it).
+Rules: `live-stream.ts` (`live-stream.test.ts`) and `twitch.ts`
+(`twitch.test.ts`). Writes: `live-stream-service.ts` and the callback's
+`twitch-link-service.ts` (`live-stream.itest.ts`). Routes:
+`/api/auth/twitch` + `/callback` (Connect Twitch) and `POST
+/api/twitch/eventsub` (Twitch's deliveries). Cards: /me's Streaming card
+(`account-streaming-card.tsx`) and the admin's Live streams section on the
+Discord & news tab (`live-stream-controls.tsx`).
+
+- **Push, not poll.** Twitch EventSub calls the site when a watched channel
+  goes online, goes offline or changes its title or category, so the box
+  spends nothing while nobody streams. Polling Get Streams for every channel
+  each minute would cost a request per worker pass for news that is usually
+  "nothing". The route is the one place outside the worker that starts
+  work on its own clock: an HMAC-signed Twitch event, not a schedule, so the
+  rule that only the worker runs scheduled work still holds (DECISIONS).
+- **Connect Twitch proves the channel.** A typed channel name could announce
+  anyone's stream as a league player's. The sign-in asks for no scopes
+  (identity only), shows Twitch's consent screen every time (`force_verify`),
+  binds the one-shot cookie to its state and the site user who started it
+  (the Discord link's cookie format), keeps only the channel id, login and
+  display name, and drops Twitch's token at once. One channel, one site
+  account: another account's channel is refused ("taken"), and an admin can
+  remove a channel that isn't theirs.
+- **Every delivery is checked before it is read.** The route needs
+  `TWITCH_EVENTSUB_SECRET` (404 without it), caps the body at 64 KB, checks
+  `Twitch-Eventsub-Message-Signature` (HMAC-SHA256 over id, timestamp and raw
+  body, constant-time) and refuses a timestamp outside Twitch's 10-minute
+  window. It answers at once (Twitch retries anything slow) and runs the
+  Twitch read and the Discord post after the response.
+- **One post per broadcast.** A stream is one `LiveStream` row, unique on
+  Twitch's stream id, so a redelivery finds its row. The post is claimed on
+  `postClaimedAt` before it is sent; only the claim's winner sends. A failed
+  send hands the claim back for the worker; a claim lost mid-send lapses
+  after 2 minutes. A sender whose claim lapsed and was taken deletes its own
+  duplicate. Each is pinned by a seam test.
+- **Dota 2 only by default.** The admin can switch to any game
+  (`liveGames`). stream.online carries no category, so the route reads the
+  channel (one Helix call); a category it couldn't read is unknown, never
+  "not Dota", and the worker reads it again. A stream that moves into Dota 2
+  later (channel.update) is posted then. Nothing posts more than 2 hours after
+  a stream began: hours-late "is live" news reads as noise.
+- **A restart keeps the post.** A stream that starts within 30 minutes of the
+  last one's end (a crash, a scene change), or before Twitch said the last
+  one ended, takes over its post: the old row ends at the new start and hands
+  its message over, the post is edited back to live, and nobody is pinged
+  again. The move claims the message the transaction read.
+- **Ping rarely, and only those who asked.** A post pings the Live Pings role
+  at most once per streamer every 6 hours, through an `allowed_mentions` roles
+  allowlist of that one role; edits never ping. The role must be
+  self-assignable and is never one of the site's other roles. /me's toggle
+  gives it on the OAuth-proven `discordId` (throttled like the inhouse ping);
+  unlinking Discord, or linking a different account, takes it off with the
+  inhouse ping.
+- **Its own webhook, never a fallback.** Like the status card: a live post in
+  the league feed would bury results. Posts from a replaced webhook can't be
+  edited, so a stream live while the webhook moves keeps its "is live" post.
+- **The worker keeps it honest** (`syncLiveStreamsFromWorker`, after the
+  Discord roles): at most every 5 minutes and only once a channel is
+  connected, it retries failed posts, re-reads unknown categories, closes a
+  stream still open past 49 hours (Twitch ends broadcasts at 48), and watches
+  channels Twitch isn't watching yet. Once a day it lists this league's
+  subscriptions: those for channels nobody connects are deleted, and a
+  channel missing a live one is subscribed again. Both leagues may share one
+  Twitch app, so it only ever touches subscriptions whose callback is its own.
+  No automation-gate wake of its own, like the roles.
+- **Cost.** Webhook subscriptions cost 1 each against Twitch's 10,000, three
+  per channel. A broadcast is two deliveries, one Helix read and two Discord
+  calls; a quiet worker pass with channels connected is a throttle claim.
+- **Credentials stay on the box.** `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`
+  and `TWITCH_EVENTSUB_SECRET`: all three or none
+  (`validate-prod-env.mjs`), refused on staging (the env contract), and the
+  `TWITCH_API_BASE` / `TWITCH_ID_BASE` test seams are refused in production.
+  Without them /me shows no Streaming card and the admin section says what is
+  missing. Twitch only delivers to a public https address, so local
+  development can connect a channel but never hears it go live.
 
 ## Ops alerts (outside the app)
 

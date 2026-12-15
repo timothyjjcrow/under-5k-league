@@ -187,6 +187,7 @@ describe("migration SQL safety gate", () => {
       "20261127120000_smurf_check",
       "20261201120000_team_logo_upload",
       "20261208120000_standin_offer_revision",
+      "20261211120000_live_streams",
     ]);
   });
 
