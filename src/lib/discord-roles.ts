@@ -127,6 +127,7 @@ async function call(
   path: string,
   method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<Response | null> {
   // Preview may carry the real bot token so membership/health GETs can be
   // acceptance-tested. Block writes here, at the shared transport boundary,
@@ -141,10 +142,11 @@ async function call(
         "content-type": "application/json",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(4000),
+      signal: signal ?? AbortSignal.timeout(4000),
+      ...(signal && { cache: "no-store", redirect: "error" }),
     });
   } catch {
-    if (process.env.NODE_ENV !== "production") {
+    if (!signal && process.env.NODE_ENV !== "production") {
       console.warn("[discord] bot call failed");
     }
     return null;
@@ -948,8 +950,12 @@ type Fetched = { ok: boolean; status: number; data: unknown };
  * nothing. Letting a 400 through as data is exactly the bug that made this
  * whole check report a false failure on every server it ran on.
  */
-async function getJson(cfg: GuildConfig, path: string): Promise<Fetched | null> {
-  const res = await call(cfg, path, "GET");
+async function getJson(
+  cfg: GuildConfig,
+  path: string,
+  signal?: AbortSignal,
+): Promise<Fetched | null> {
+  const res = await call(cfg, path, "GET", undefined, signal);
   if (!res) return null;
   let data: unknown = null;
   try {
@@ -958,6 +964,79 @@ async function getJson(cfg: GuildConfig, path: string): Promise<Fetched | null> 
     data = null;
   }
   return { ok: res.ok, status: res.status, data };
+}
+
+const VIEW_AND_READ = BigInt("1024") | BigInt("65536");
+const SNOWFLAKE = /^\d{17,20}$/;
+
+function permissionBits(value: unknown): bigint | null {
+  return typeof value === "string" && /^\d{1,20}$/.test(value) ? BigInt(value) : null;
+}
+
+type TextChannel = {
+  id: string;
+  guild_id: string;
+  name: string;
+  type: number;
+  nsfw?: boolean;
+  permission_overwrites: { id: string; type: number; allow: string; deny: string }[];
+};
+
+// A bot with elevated permissions can see private channels. Check the guild's
+// @everyone permissions after applying the channel's own role override.
+function publicHistory(channel: TextChannel, base: bigint): boolean {
+  if (channel.nsfw || !Array.isArray(channel.permission_overwrites)) return false;
+  const overrides = channel.permission_overwrites.filter((row) => row?.id === channel.guild_id);
+  if (overrides.length === 0) return (base & VIEW_AND_READ) === VIEW_AND_READ;
+  const [override] = overrides;
+  const allow = permissionBits(override.allow);
+  const deny = permissionBits(override.deny);
+  if (overrides.length !== 1 || override.type !== 0 || allow === null || deny === null) return false;
+  return (((base & ~deny) | allow) & VIEW_AND_READ) === VIEW_AND_READ;
+}
+
+/** Resolve exact names within this guild, or the explicit history allowlist
+ * when supplied. No fallback for ambiguous, private or missing channels. */
+export async function resolvePublicTextChannels(
+  cfg: GuildConfig,
+  names: readonly string[],
+  signal: AbortSignal,
+  ids?: readonly string[],
+): Promise<string[] | null> {
+  const targets = new Set(ids ?? names.map((name) => name.replace(/^#/, "")));
+  if (signal.aborted || !SNOWFLAKE.test(cfg.guildId)) return null;
+  if (!targets.size || ids?.some((id) => !SNOWFLAKE.test(id))) return [];
+  const [roles, channels] = await Promise.all([
+    getJson(cfg, `/guilds/${cfg.guildId}/roles`, signal),
+    getJson(cfg, `/guilds/${cfg.guildId}/channels`, signal),
+  ]);
+  if (
+    signal.aborted || !roles?.ok || !Array.isArray(roles.data) ||
+    !channels?.ok || !Array.isArray(channels.data)
+  ) return null;
+
+  const base = permissionBits(roles.data.find((role) => role?.id === cfg.guildId)?.permissions);
+  if (base === null) return null;
+  const textChannels: TextChannel[] = channels.data.filter((channel) =>
+    channel?.guild_id === cfg.guildId && channel.type === 0 &&
+    typeof channel.id === "string" && SNOWFLAKE.test(channel.id),
+  );
+  const found: string[] = [];
+  for (const target of targets) {
+    const matches = textChannels.filter((channel) => (ids ? channel.id : channel.name) === target);
+    if (matches.length === 1 && publicHistory(matches[0], base)) found.push(matches[0].id);
+  }
+  return found;
+}
+
+/** Read a page from a channel returned by resolvePublicTextChannels. */
+export function readDiscussionPage(
+  cfg: GuildConfig,
+  channelId: string,
+  before: string,
+  signal: AbortSignal,
+) {
+  return getJson(cfg, `/channels/${channelId}/messages?limit=100&before=${before}`, signal);
 }
 
 // tsconfig targets ES2017, so BigInt LITERALS (8n) don't compile — see the
@@ -1275,4 +1354,48 @@ export async function reachabilityNote(userId: string): Promise<string> {
   } catch {
     return "";
   }
+}
+
+// Weekly news is a link in one specific public room. Never fall back to a
+// league webhook (it may target a completely different channel).
+async function communityContent(signal: AbortSignal) {
+  const cfg = getGuildConfig();
+  if (!cfg || !discordMutationsAllowed() || signal.aborted) return null;
+  const channels = await resolvePublicTextChannels(cfg, ["community-content"], signal);
+  return channels?.length === 1 ? { cfg, channel: channels[0] } : null;
+}
+
+export async function postCommunityLink(
+  content: string,
+  nonce: string,
+  signal: AbortSignal,
+): Promise<{ messageId: string } | "retry" | "uncertain"> {
+  const target = await communityContent(signal);
+  if (!target || signal.aborted) return "retry";
+  const { cfg, channel } = target;
+  const response = await call(cfg, `/channels/${channel}/messages`, "POST", {
+    content,
+    allowed_mentions: { parse: [] },
+    flags: 1 << 12, // SUPPRESS_NOTIFICATIONS
+    nonce,
+    enforce_nonce: true,
+  }, signal);
+  // A lost response can mean the post is already visible. Don't blindly
+  // repeat it after Discord's short nonce deduplication window has elapsed.
+  if (!response || response.status >= 500) return "uncertain";
+  if (!response.ok) return "retry";
+  const sent = await response.json().catch(() => null);
+  if (sent?.channel_id !== channel || typeof sent.id !== "string" || !SNOWFLAKE.test(sent.id)) {
+    return "uncertain";
+  }
+  return { messageId: sent.id };
+}
+
+export async function deleteCommunityLink(messageId: string): Promise<"deleted" | "failed"> {
+  const signal = AbortSignal.timeout(4000);
+  const target = await communityContent(signal);
+  if (!target || !SNOWFLAKE.test(messageId)) return "failed";
+  const response = await call(target.cfg,
+    `/channels/${target.channel}/messages/${messageId}`, "DELETE", undefined, signal);
+  return response?.ok ? "deleted" : "failed";
 }

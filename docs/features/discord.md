@@ -14,6 +14,36 @@ Discord account linking. Main files:
 `discord-reach.ts`, `discord-oauth.ts` + `discord-link-service.ts`. Admin
 actions: `src/app/actions/admin-discord.ts`.
 
+## Weekly news
+
+The regional bot needs Message Content enabled, View Channel and Read
+Message History for public discussion, and Send Messages in the public
+`#community-content` channel. The recap only uses text channels where
+everyone can view and read history. It skips ambiguous names, age-restricted
+rooms, threads, bots and webhooks. Preview and declared staging builds skip
+both history and delivery.
+
+`weekly-news-discord.ts` reads up to 200 messages per channel from the
+seven days ending an hour after the last result. It takes the first six
+public matches in `league-config.ts` order. These include general, public
+captains' chat, US Dota gamers, season reviews, questions, stand-in requests
+and casting. Set `DISCORD_WEEKLY_NEWS_CHANNEL_IDS` separately for each
+league to replace that list with up to six comma-separated public channel
+IDs. An empty or malformed setting disables discussion. Leave it unset
+for defaults. This setting never changes the destination.
+
+The discussion section reports up to two topics mentioned by at least
+three different people each. Connecting two topics requires three people
+who mentioned both in the same message. The site retains aggregate text
+only. A quiet week or failed read still gets a results story.
+
+`weekly-news-link.ts` sends only a permalink to the unique public
+`#community-content` in that guild. It disables mentions and notifications
+and never uses the announcements webhook. An explicit refusal can retry
+after an hour for up to 48 hours. A lost reply leaves the send marked
+in progress. Check the channel before retrying it under Admin → Discord
+& news. Edits keep the same link. Deleting a post attempts to remove its link.
+
 ## Rules for the whole area
 
 - **Never send a Discord credential to the browser, a log or an admin page.**

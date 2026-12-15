@@ -64,6 +64,7 @@ export type AutomationRunResult =
       summary: string;
       /** League games committed by this pass; callers own cache invalidation. */
       imported: number;
+      newsChanged?: boolean;
     };
 
 type RunOptions = {
@@ -107,6 +108,7 @@ const SAFE_WORKER_CODES = new Set([
   "LEAGUE_NOTIFICATION_DELIVERY_FAILED",
   "CURSOR_READ_FAILED",
   "PLAYER_DATA_REFRESH_FAILED",
+  "WEEKLY_NEWS_FAILED",
   "LEAGUE_BUDGET_EXHAUSTED",
   "INHOUSE_BUDGET_EXHAUSTED",
   "DRAFT_BUDGET_EXHAUSTED",
@@ -169,6 +171,7 @@ function outcomeSummary(
     draft: outcome.draft === true,
     playoff: outcome.playoff === true,
     watch: outcome.watch === true,
+    newsChanged: outcome.newsChanged === true,
     cursor,
     issueCount: outcome.issues?.length ?? 0,
     issues,
@@ -428,6 +431,7 @@ export async function runAutomation(
       recoveredExpiredLease: lease.recoveredExpiredLease,
       errorCode: code,
       summary,
+      ...(outcome.newsChanged && { newsChanged: true }),
       imported:
         Number.isSafeInteger(outcome.imported) && outcome.imported >= 0
           ? outcome.imported

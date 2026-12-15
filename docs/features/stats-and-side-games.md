@@ -512,6 +512,24 @@ only `scrim-lobby-password.ts`. Keep scrims (Tim's decision).
 
 ## League news
 
+The existing leased result worker publishes one editable recap per active
+season and match week. The gate wakes an hour after the last recorded
+completion, including rescheduled games. Every series must be final and at
+least one must be played. Compact lower brackets wait for both series and a
+grand final waits for a confirmed champion. Recovery looks back seven days.
+There is no additional timer or schema migration.
+
+`weekly-news-service.ts` samples [public discussion](discord.md#weekly-news)
+outside the transaction, then rechecks the slate before committing a
+`NewsPost` and its `weeklyNews:<seasonId>:<week>` receipt together. The
+receipt survives deletion so a rerun cannot restore an unwanted article.
+Admins correct a published score in the editor. Later imports do not
+overwrite their edits. `weekly-news.ts` draws results, standings and
+playoff stories from league records. Verified games supply draft and
+player highlights when available.
+
+### Admin announcements
+
 - **News has no season**: the admin card (`src/app/actions/news.ts`) always
   renders; every change writes `logAdminAction`. Create is idempotent via a
   `newsPostRequest:<uuid>` Setting committed with the post (it survives

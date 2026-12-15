@@ -7,15 +7,19 @@ import { notFound } from "next/navigation";
 import { listPage } from "@/lib/list-page";
 import { singleSearchParam } from "@/lib/search-params";
 import { NewsHashLink } from "@/components/news-hash-link";
+import { MATCH_PHASE } from "@/lib/constants";
+import { parseWeeklyNewsId } from "@/lib/news";
 import { prisma } from "@/lib/prisma";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { shareMetadata } from "@/lib/share-metadata";
+import { weekWrapPath } from "@/lib/week-wrap";
 import { LocalTime } from "@/components/local-time";
 import {
   Badge,
   Card,
   CardBody,
   EmptyState,
+  LinkArrow,
   LinkifiedText,
   buttonClasses,
   textLink,
@@ -23,9 +27,61 @@ import {
 
 export const metadata = shareMetadata(
   "League news",
-  `Official ${LEAGUE_CONFIG.name} announcements, league updates, and administrator notices.`,
+  `Weekly match recaps and official announcements from ${LEAGUE_CONFIG.name}.`,
   "/news",
 );
+
+function WeeklyRecap({
+  edition,
+  body,
+  mediaLabel,
+}: {
+  edition: NonNullable<ReturnType<typeof parseWeeklyNewsId>>;
+  body: string;
+  mediaLabel: string;
+}) {
+  const { seasonId, phase, week } = edition;
+  const regular = phase === MATCH_PHASE.REGULAR;
+  // Keep the post editable as plain text. Only a known heading on its own
+  // line starts a section. Anything an admin adds still renders as news.
+  const [lead, ...blocks] = body.replace(/\r\n/g, "\n").split("\n\n");
+  return (
+    <div className="mt-4 space-y-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
+      <LinkifiedText
+        text={lead}
+        mediaLabel={mediaLabel}
+        className="block max-w-3xl whitespace-pre-wrap text-base leading-relaxed"
+      />
+      {blocks.map((block, index) => {
+        const section =
+          /^(Results|Inside the games|Standings|Around Discord|Up next)\n/.exec(block);
+        return (
+          <div
+            key={index}
+            className={section
+              ? "grid gap-1 border-t border-line-soft pt-3 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-4"
+              : undefined}
+          >
+            {section && <h3 className="font-semibold text-accent">{section[1]}</h3>}
+            <LinkifiedText
+              text={section ? block.slice(section[0].length) : block}
+              mediaLabel={mediaLabel}
+              className="block max-w-3xl whitespace-pre-wrap text-fg/90"
+            />
+          </div>
+        );
+      })}
+      <div>
+        <Link
+          href={regular ? weekWrapPath(seasonId, week) : `/seasons/${encodeURIComponent(seasonId)}`}
+          className={textLink("inline-flex min-h-11 items-center gap-1 font-medium")}
+        >
+          {regular ? `Week ${week} wrap` : "Season results"} <LinkArrow />
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 export default async function NewsPage({ searchParams }: { searchParams: Promise<{ page?: string | string[]; post?: string | string[]; q?: string | string[] }> }) {
   const query = await searchParams;
@@ -51,7 +107,10 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
   });
 
   if (post && !results.length) notFound();
-  const posts = results.slice(0, 20);
+  const posts = results.slice(0, 20).map((p) => ({
+    ...p,
+    edition: parseWeeklyNewsId(p.id),
+  }));
   const browsing = !post && (!!term || page > 1 || posts.length > 1);
   const titles = (
     <ul className="divide-y divide-line-soft text-sm">
@@ -78,7 +137,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
         scene="beacon"
         compact
         title="League news"
-        subtitle="Announcements from the league admins"
+        subtitle="Weekly match recaps and admin announcements"
         action={post ? <Link href="/news" className={buttonClasses("secondary")}>All announcements</Link> : undefined}
       />
       <div className={cn("grid items-start gap-4 lg:gap-6", browsing && "lg:grid-cols-[19rem_minmax(0,1fr)]")}>
@@ -111,7 +170,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
           {posts.length === 0 ? (
             <EmptyState
               title={term ? "No announcements found" : "No announcements yet"}
-              description={term ? "Try fewer words or check the spelling." : "League updates will appear here when the admins publish them."}
+              description={term ? "Try fewer words or check the spelling." : "Weekly recaps and league announcements will appear here."}
               action={<Link href="/" className={textLink("inline-flex min-h-11 items-center")}>Back to home</Link>}
             />
           ) : (
@@ -142,6 +201,9 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                         </a>
                       </div>
                       <div className="mt-0.5 text-xs text-muted">
+                        {p.edition && (
+                          <Badge tone="accent" className="mr-2">Automated weekly recap</Badge>
+                        )}
                         <LocalTime
                           ts={p.createdAt.getTime()}
                           variant="full"
@@ -149,11 +211,19 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                         />
                         {p.author ? ` · ${p.author.name}` : ""}
                       </div>
-                      <LinkifiedText
-                        text={p.body}
-                        mediaLabel={`Media attached to “${p.title}”`}
-                        className="mt-3 block [overflow-wrap:anywhere] whitespace-pre-wrap text-sm leading-relaxed text-fg/90"
-                      />
+                      {p.edition ? (
+                        <WeeklyRecap
+                          edition={p.edition}
+                          body={p.body}
+                          mediaLabel={`Media attached to “${p.title}”`}
+                        />
+                      ) : (
+                        <LinkifiedText
+                          text={p.body}
+                          mediaLabel={`Media attached to “${p.title}”`}
+                          className="mt-3 block [overflow-wrap:anywhere] whitespace-pre-wrap text-sm leading-relaxed text-fg/90"
+                        />
+                      )}
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft">
                         <CopyPostLink path={`/news?${new URLSearchParams({ post: p.id })}#${p.id}`} title={p.title} />
                         {posts.length > 2 && (

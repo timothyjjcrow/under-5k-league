@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { NEWS_LIMITS } from "@/lib/news";
+import { NEWS_LIMITS, parseWeeklyNewsId } from "@/lib/news";
 import { newsCopy } from "@/lib/news-preview";
 import { SubmitButton } from "@/components/action-form";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,25 @@ const modes = [
   ["everyone", "Ping @everyone", "Whole server"],
 ] as const;
 type Mode = (typeof modes)[number][0];
+type CopyState = "posted" | "posting" | "interrupted" | "none";
+
+// Recaps use a bot link in the community channel, independent of the
+// announcement webhook. Edits never need a new copy or a ping.
+function WeeklyLinkControls({ copy }: { copy: CopyState }) {
+  if (copy === "posted") {
+    return <p className="text-sm text-muted">The link in #community-content opens your latest edit.</p>;
+  }
+  if (copy === "posting") {
+    return <p className="text-sm text-muted">Sending the link to #community-content…</p>;
+  }
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+      <input type="checkbox" name="postToDiscord" className="size-4 shrink-0 accent-accent" />
+      {copy === "interrupted" ? "Check the channel first. " : ""}
+      Retry the link in #community-content without pings
+    </label>
+  );
+}
 
 export function NewsEditor({
   connected,
@@ -23,7 +42,7 @@ export function NewsEditor({
   connected: boolean;
   newsUrl: string;
   original?: { id: string; title: string; body: string };
-  copy?: "posted" | "posting" | "interrupted" | "none";
+  copy?: CopyState;
 }) {
   const defaultMode = connected && !original ? "quiet" : "site";
   const [mode, setMode] = useState<Mode>(defaultMode);
@@ -31,10 +50,11 @@ export function NewsEditor({
   const [body, setBody] = useState(original?.body ?? "");
   const ref = useRef<HTMLDivElement>(null);
   const suffix = original ? `-${original.id}` : "";
-  const choose = connected && (copy === "none" || copy === "interrupted");
+  const weekly = original && parseWeeklyNewsId(original.id);
+  const choose = !weekly && connected && (copy === "none" || copy === "interrupted");
   const post = choose && mode !== "site";
   const loud = post && mode === "everyone";
-  const preview = connected && (post || copy === "posted");
+  const preview = !weekly && connected && (post || copy === "posted");
   const link = original ? `${newsUrl}#${original.id}` : newsUrl;
 
   // ActionForm only resets after success. Keep text through validation errors,
@@ -91,7 +111,9 @@ export function NewsEditor({
           {body.length} / {NEWS_LIMITS.BODY_MAX}
         </span>
       </div>
-      {!connected ? (
+      {weekly ? (
+        <WeeklyLinkControls copy={copy} />
+      ) : !connected ? (
         <p className="text-sm text-muted">
           Site only · Discord posting is off. Check the league webhook and
           environment before sharing.

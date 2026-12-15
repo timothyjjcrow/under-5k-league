@@ -40,6 +40,8 @@ import {
   signupsOpenAnnouncedKey,
   tiebreakerDrawKey,
   tiebreakerDrawPrefix,
+  weeklyNewsKey,
+  weeklyNewsPrefix,
 } from "./settings";
 
 // These strings are stored in production databases (Setting keys and marker
@@ -48,6 +50,8 @@ import {
 
 describe("stored Setting key formats", () => {
   it("keeps the season-scoped key strings", () => {
+    expect(weeklyNewsKey("s1", 3)).toBe("weeklyNews:s1:3");
+    expect(weeklyNewsPrefix("s1")).toBe("weeklyNews:s1:");
     expect(importSkipKey("s1")).toBe("importSkip:s1");
     expect(draftPresenceKey("s1", "u1")).toBe("draftPresence:s1:u1");
     expect(draftPresencePrefix("s1")).toBe("draftPresence:s1:");
@@ -102,6 +106,7 @@ describe("stored Setting key formats", () => {
       playoffRoundBuiltPrefix("s1"),
       playoffRoundAnnouncedPrefix("s1"),
       tiebreakerDrawPrefix("s1"),
+      weeklyNewsPrefix("s1"),
       signupsOpenAnnouncedKey("s1"),
       outPingPrefix("m1"),
       resultNudgePrefix("m1"),

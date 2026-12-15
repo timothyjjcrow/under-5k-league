@@ -103,6 +103,16 @@ describe("GET /api/cron/automation", () => {
     expect(mocks.invalidateAutomationGateBestEffort).toHaveBeenCalledOnce();
   });
 
+  it("refreshes weekly news even on a pass without new game imports", async () => {
+    mocks.runAutomation.mockResolvedValue({
+      kind: "completed", status: "SUCCEEDED", imported: 0, newsChanged: true,
+    });
+    expect((await GET(request(`Bearer ${SECRET}`))).status).toBe(200);
+    for (const path of ["/", "/news"]) expect(revalidatePath).toHaveBeenCalledWith(path);
+    expect(revalidatePath).toHaveBeenCalledWith("/admin", "layout");
+    expect(revalidateTag).not.toHaveBeenCalled();
+  });
+
   it("skips Neon entirely while the cached idle window is still current", async () => {
     const nextWakeAtMs = Date.now() + 120_000;
     mocks.getAutomationGateDecision.mockResolvedValue({

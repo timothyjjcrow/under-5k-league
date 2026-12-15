@@ -75,7 +75,7 @@ describe("runMaintenanceNow", () => {
     });
     expect(revalidatePath).toHaveBeenCalledWith("/admin", "layout");
     expect(updateTag).toHaveBeenCalledOnce();
-    expect(updateTag).toHaveBeenCalledWith("automation-gate:v19");
+    expect(updateTag).toHaveBeenCalledWith("automation-gate:v20");
     expect(result).toEqual({
       message: "Maintenance finished successfully — no new games were found.",
     });
@@ -94,6 +94,14 @@ describe("runMaintenanceNow", () => {
     });
   });
 
+  it("refreshes a new edition even if the games were imported on an earlier pass", async () => {
+    mocks.runAutomation.mockResolvedValue(completed({ newsChanged: true }));
+    await runMaintenanceNow(null, new FormData());
+    for (const path of ["/", "/news"]) expect(revalidatePath).toHaveBeenCalledWith(path);
+    expect(revalidatePath).toHaveBeenCalledWith("/admin", "layout");
+    expect(updateTag).not.toHaveBeenCalledWith("games");
+  });
+
   it("does not bypass or invalidate game data for a held lease", async () => {
     mocks.runAutomation.mockResolvedValue({
       kind: "lease-held",
@@ -106,7 +114,7 @@ describe("runMaintenanceNow", () => {
 
     expect(result?.error).toContain("already running");
     expect(result?.error).toContain("never overrides");
-    expect(updateTag).toHaveBeenCalledWith("automation-gate:v19");
+    expect(updateTag).toHaveBeenCalledWith("automation-gate:v20");
     expect(updateTag).not.toHaveBeenCalledWith("games");
     expect(mocks.logAdminAction).toHaveBeenCalledWith(
       expect.objectContaining({
