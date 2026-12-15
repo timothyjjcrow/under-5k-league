@@ -102,6 +102,7 @@ function swells(pen: Brush, sea: Basin, t: number) {
   // Ripples follow the same gust that lifts the pennants a moment earlier.
   const gust = 0.89 + 0.14 * sin(0.087 * t) + 0.22 * breeze(t - 0.9, 1200);
   const wind = t * (0.68 + sea.chop * 0.31) + 1.7 * sin(t * 0.12);
+  const reach = Math.min(1, 0.51 + 0.48 * sea.chop);
   for (let row = 0; row < 23; row++) {
     const z = (row + 0.5) / 23;
     const depth = 0.27 * z + 0.73 * z * z;
@@ -123,7 +124,8 @@ function swells(pen: Brush, sea: Basin, t: number) {
       const tilt = 0.54 * swell + 0.3 * cross + 0.16 * ripple;
       const x = u + scale * (15 * cross - 9 * swell);
       const level = v + height * (5 * swell + 3 * cross);
-      const width = step * (0.26 + 0.62 * noise(id + 16) + 0.17 * cross);
+      const width =
+        step * reach * (0.29 + 0.46 * noise(id + 16) + 0.15 * cross);
       const h = height * (6 + 5 * noise(id - 17) + 2 * ripple);
       const lift = h * 0.5 * cross;
       const lip = level - h * (0.42 + 0.25 * swell);
@@ -161,8 +163,16 @@ function swells(pen: Brush, sea: Basin, t: number) {
         const distance =
           Math.abs(source - center) / (radius * (0.85 + 0.53 * depth));
         if (distance >= 1) continue;
-        pen.globalAlpha = 0.65 * (1 - distance * distance) * Math.abs(tilt);
+        // A narrow source can only light a small part of the slope.
+        const half = Math.min(width * 0.81, radius * (0.38 + 0.23 * depth));
+        const mid = x + (center - source) * (0.14 * width / radius);
+        const line = level - 0.16 * h;
+        pen.globalAlpha = 0.71 * (1 - distance * distance) * Math.abs(tilt);
         pen.fillStyle = tilt > 0 ? light : shade;
+        pen.beginPath();
+        pen.moveTo(mid - half, line);
+        pen.quadraticCurveTo(mid - half * 0.27, line - h, mid + half, line);
+        pen.quadraticCurveTo(mid + half * 0.46, line + h * 0.51, mid - half, line);
         pen.fill();
       }
       if (tilt > 0.41) {

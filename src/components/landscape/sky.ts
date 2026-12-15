@@ -109,17 +109,29 @@ export function sky(
   y: number,
   moon: number,
   radius: number,
+  skyline: Path2D,
 ) {
   pen.save();
   if (moon > 0) {
+    pen.save();
+    pen.clip(skyline);
     pen.fillStyle = "#cffaff";
     for (let i = 1; i <= 145; ++i) {
-      pen.globalAlpha = moon * (0.5 + 0.4 * sin(t * (0.6 + hash(i)) + i));
-      const size = 0.65 + hash(8 * i) ** 4 * 1.9;
-      pen.fillRect(x + 1140 * (hash(i) - 0.5), hash(i + 246) * 128, size, size);
+      const glint = 0.58 + 0.33 * sin(t * (0.6 + hash(i)) + i);
+      const size = 0.65 + hash(8 * i) ** 4 * 1.7;
+      const u = x + 1140 * (hash(i) - 0.5);
+      const v = hash(i + 246) * 128;
+      pen.globalAlpha = moon * glint;
+      pen.fillRect(u, v, size, size);
+      if (size > 1.9) {
+        pen.globalAlpha *= 0.38 * glint;
+        halo(pen, u + 1, v + 1, 6, "#b7dfff");
+        pen.fillStyle = "#cffaff";
+      }
     }
+    shootingStar(pen, t, x, moon);
+    pen.restore();
   }
-  shootingStar(pen, t, x, moon);
   // The two lights crest at different heights and recede into haze at dusk.
   const lift = sin(t * 0.029 + 0.71 * sin(t * 0.018));
   const sx = x + 32 * sin(t * 0.021);
@@ -210,6 +222,7 @@ export function sky(
     pen.globalAlpha = (1 - moon) * 0.43;
     halo(pen, sx, sy, radius * 1.55, "#fff7c9");
   }
+  pen.clip(skyline);
   const [warm, cool] = clouds();
   for (let i = 0; i < 8; i++) {
     // Vary the next cloud only when its predecessor has faded to zero.
@@ -242,44 +255,49 @@ export function sky(
   pen.restore();
 }
 
-// A swift viewed from below and a little ahead. Banking projects the two
-// wings in opposite directions. A wingbeat moves them together. The pointed
-// primaries trail the wrists and fold in on the recovery stroke.
+// Project the swift's two wings from a three-quarter view. The inner wing
+// leads the primaries through each stroke. Both shorten in perspective as
+// they rise, and fold slightly on the way back up.
 function swift(pen: Brush, t: number, id: number, roll: number) {
-  // Brief runs of wingbeats give way to long glides in a rising thermal.
   const lift = sin(t * 0.53 + id);
   const drift = t * (1.14 + 0.58 * hash(id + 31)) + id * 4 + 0.85 * lift;
   const burst = ease(
     Math.max(0, Math.min(1, 2.5 * sin(drift) - 0.75 - 0.52 * lift)),
   );
   const beat = t * (2.7 + 0.8 * hash(id)) * turn + id * 2 + 0.8 * sin(drift);
-  const wrist = burst * sin(beat);
-  const tips = burst * sin(beat - 0.7);
   const fold = burst * (1 - cos(beat)) * 0.5;
-  const bank = 0.55 + 0.16 * sin(t * 0.96 + id * 1.7) + 0.23 * roll;
-  const reach = Math.sqrt(1 - bank * bank);
+  const bank = 0.64 + 0.13 * sin(t * 0.96 + id * 1.7) + 0.22 * roll;
+  const yaw = 0.67 + 0.08 * lift;
+  const shoulder = 0.49 * burst * sin(beat) - 0.045;
+  const feather = 0.68 * burst * sin(beat - 0.68) + 0.06;
+  const spread = 10.6 - 1.8 * fold;
 
+  // Counter the downstroke with a small lift of the breast. The tail
+  // fans out when banking and trails the body into the turn.
+  pen.translate(0, -0.54 * shoulder);
+  const fan = 1.9 + 0.51 * roll;
   pen.beginPath();
-  // Short beak, tapered body and a shallow fork in the tail.
-  pen.moveTo(6.8, -0.3);
-  pen.lineTo(5.4, -0.7);
-  pen.quadraticCurveTo(3, -2.8, -2, -1);
-  pen.lineTo(-8.5, -1.9);
-  pen.lineTo(-5.5, 0.35);
-  pen.lineTo(-8, 2.6);
-  pen.quadraticCurveTo(-3.5, 1.6, 0, 1.6);
-  pen.quadraticCurveTo(3.7, 1.8, 6, -0.4);
+  pen.moveTo(7, -0.35);
+  pen.lineTo(5.6, -0.8);
+  pen.quadraticCurveTo(3.4, -2.9, -2.1, -1.05);
+  pen.lineTo(-8.7, -fan);
+  pen.lineTo(-5.5, 0.2);
+  pen.lineTo(-8.2, fan + 0.4);
+  pen.quadraticCurveTo(-3.2, 1.35, 0.8, 1.67);
+  pen.quadraticCurveTo(4.6, 1.65, 5.7, 0.1);
+  pen.closePath();
   pen.fill();
   for (const side of [-1, 1]) {
-    const span = side * (16 - 3.5 * fold);
-    const wristX = side * 5.8 * reach - fold;
-    const wristY = 5.8 * side * bank + 4 * wrist;
-    const tipX = span * reach - 5 - 3 * fold;
-    const tipY = span * bank + 10 * tips - 0.6;
+    const arm = bank + side * shoulder;
+    const hand = bank + side * feather;
+    const wristX = side * 6 * cos(arm) * yaw - fold;
+    const wristY = side * 6 * sin(arm);
+    const tipX = wristX + side * spread * cos(hand) * yaw - 5.5 - 2 * fold;
+    const tipY = wristY + side * spread * sin(hand);
     pen.beginPath();
-    pen.moveTo(2.6, 0);
-    pen.quadraticCurveTo(wristX + 5, wristY - 3.5, tipX, tipY);
-    pen.quadraticCurveTo(wristX, wristY - 1.5, -2.2, 0);
+    pen.moveTo(2.6, -0.3);
+    pen.quadraticCurveTo(wristX + 4.9, wristY - 1.8, tipX, tipY);
+    pen.quadraticCurveTo(wristX + 0.4, wristY - 0.35, -2.1, 0.2);
     pen.fill();
   }
 }
@@ -301,14 +319,14 @@ function flock(
     const key = center + pass * 24 + (far ? 12 : 0);
     const elapsed = clock - pass * interval - 5 * hash(key);
     const duration = (far ? 21 : 15) + 5 * hash(key + 1);
-    const count = 1 + Math.floor(4 * hash(key + 2));
+    const count = 1 + Math.floor((far ? 3 : 4) * hash(key + 2));
     const direction = hash(key + 3) < (far ? 0.8 : 0.2) ? -1 : 1;
     const altitude = (far ? 88 : 52) + 20 * hash(key + 4);
-    const spread = 1.25 + 0.54 * hash(key + 5);
+    const spread = 1.28 + 0.62 * hash(key + 5);
     const bend = 10 + 9 * hash(key + 6);
     for (let i = 0; i < count; i++) {
       const id = key + 7 + i;
-      const phase = (elapsed - i * spread - 0.36 * hash(id)) / duration;
+      const phase = (elapsed - i * spread - 0.72 * hash(id)) / duration;
       if (phase <= 0 || phase >= 1) continue;
       const angle = phase * turn + key;
       const eddy = angle * 2 + i * 0.6;
@@ -317,7 +335,7 @@ function flock(
       // same curve a little later, at slightly different distances.
       const plunge = (far ? 7 : 18) * (0.7 + 0.6 * hash(key + 18));
       const arc = phase * PI;
-      const roll = sin(angle + 0.5);
+      const roll = sin(angle + 0.5 + 0.3 * hash(id));
       const x =
         center +
         direction *
@@ -335,15 +353,15 @@ function flock(
           (bend * cos(angle) + 12 * cos(eddy) + plunge * sin(arc) * cos(arc)) +
           duration * 3.54 * cos(drift)) /
         (range + duration * 8.26 * cos(drift) - 12 * turn * cos(phase * turn));
-      const size = (far ? 0.55 : 0.9) + hash(id + 13) * (far ? 0.21 : 0.42);
+      const size = (far ? 0.52 : 0.82) + hash(id + 13) * (far ? 0.2 : 0.38);
       pen.save();
       pen.globalAlpha =
         ease(Math.min(1, phase * 8, (1 - phase) * 8)) *
-        ((far ? 0.71 : 0.95) - night * 0.28);
+        ((far ? 0.63 : 0.94) - night * 0.26);
       pen.translate(x, y);
       const depth = 1 + (far ? 0.08 : 0.22) * sin(arc + 0.61 * hash(id));
       pen.scale(size * direction * depth, size * depth);
-      pen.rotate(-0.09 + slope);
+      pen.rotate(-0.06 + Math.atan(slope));
       swift(pen, t, id, roll);
       pen.restore();
     }

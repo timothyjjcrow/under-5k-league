@@ -41,9 +41,22 @@ async function expectScenery(
   expect(artwork.endsWith("-small.webp"), artwork).toBe(
     page.viewportSize()!.width < 768,
   );
+  // Wide bands leave room for the heading. The animation backing store
+  // must match the painted content box, including after a resize.
+  const canvas = scene.locator("canvas");
+  await expect
+    .poll(
+      () =>
+        canvas.evaluate((source: HTMLCanvasElement) => {
+          const rect = source.getBoundingClientRect();
+          const width = rect.width - parseFloat(getComputedStyle(source).paddingLeft);
+          return Math.abs((rect.height * source.width) / width - source.height);
+        }),
+      { message: `${place} motion must stay aligned with the painting` },
+    )
+    .toBeLessThanOrEqual(1);
   if (playing) {
     // Three distinct samples rule out a blank canvas followed by a still.
-    const canvas = scene.locator("canvas");
     const frames = new Set<string>();
     await expect
       .poll(

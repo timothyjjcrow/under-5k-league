@@ -419,24 +419,26 @@ export default async function ComparePage({
               {/* Each name heads its own column of figures: A's at the left
                   edge, B's mirrored to the right edge, and between them how
                   many of the lines below each one leads. */}
-              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 max-[28rem]:items-start max-[28rem]:gap-1.5">
                 {[a, b].map((u, i) => (
                   <div
                     key={u.id}
                     className={cn(
-                      "flex min-w-0 items-center gap-2.5",
-                      i === 1 && "col-start-3 flex-row-reverse text-right",
+                      "flex min-w-0 items-center gap-2.5 max-[28rem]:flex-col max-[28rem]:gap-1",
+                      i === 1
+                        ? "col-start-3 flex-row-reverse text-right max-[28rem]:items-end"
+                        : "max-[28rem]:items-start",
                     )}
                   >
                     <Avatar name={u.name} src={u.avatar} size={36} />
-                    <span className="min-w-0">
-                      {/* Two lines before a cut: two-up on a phone, one
-                          line left "Roshan's …" beside "The Playe…". */}
+                    <span className="min-w-0 max-[28rem]:max-w-full">
+                      {/* Stack the portrait above the name on a phone so both
+                          players retain the width of their own stat column. */}
                       <PlayerLink
                         userId={u.id}
                         className="block font-semibold"
                       >
-                        <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                        <span className="line-clamp-2 [overflow-wrap:anywhere] max-[28rem]:line-clamp-3">
                           {u.name}
                         </span>
                       </PlayerLink>

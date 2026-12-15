@@ -28,7 +28,10 @@ function channel(x: number, y: number, bends: Bend[]) {
     const after = path[Math.min(path.length - 1, i + 1)];
     const dx = after.x - before.x;
     const dy = after.y - before.y;
-    return { x, y, along: dx / Math.hypot(dx, dy), down: dy * 0.4 };
+    // Measure the tangent in the water plane, then foreshorten the
+    // vertical component again. The normal stays smooth on tight bends.
+    const distance = Math.hypot(dx, dy * 4);
+    return { x, y, along: dx / distance, down: dy / distance };
   });
 }
 
@@ -95,14 +98,16 @@ export function streams(
         b = path[index + 1];
       const dx = b.x - a.x,
         dy = b.y - a.y;
-      const side = (j < 14 ? -1 : 1) * sin(PI * f) * size;
-      const offset =
-        drift * (18 + 51 * u) + side + 1.6 * sin(f * 6 + id + 1.42 * t);
-      const x = a.x + dx * (s - index) + offset;
-      const y =
-        a.y +
-        dy * (s - index) -
-        offset * 0.16 * (a.along + (b.along - a.along) * (s - index));
+      // Keep each thread in its own lane instead of swinging the whole
+      // lane across the river as the tangent reverses on a hairpin.
+      const lane = drift * (12 + 39 * u) + 1.6 * sin(f * 6 + id + 1.42 * t);
+      const r = s - index;
+      const along = a.along + (b.along - a.along) * r;
+      const down = a.down + (b.down - a.down) * r;
+      // A long stroke shortens at the turn. Narrow it in proportion.
+      const side = (j < 14 ? -1 : 1) * sin(PI * f) * size * (0.32 + 0.68 * along * along);
+      const x = a.x + dx * r + lane + side * down * 4;
+      const y = a.y + dy * r - side * along * 0.25;
       pen.lineTo(x, y);
     }
     pen.fill();
@@ -147,7 +152,7 @@ export function current(
     const length = depth * (3 + 10 * strength);
     // Flatten the glint on bends, where the eye sees across the current.
     const dx = length * (a.along + (b.along - a.along) * f);
-    const dy = depth * (a.down + (b.down - a.down) * f);
+    const dy = length * (a.down + (b.down - a.down) * f);
     pen.globalAlpha =
       (0.12 + strength * 0.56) * Math.min(1, 15 * u, 15 * (1 - u));
     pen.beginPath();
@@ -203,47 +208,33 @@ export function falls(
   pen.fillStyle = "#e4fff7";
   const speed = 8.5 / Math.sqrt(height);
   const plume = 0.5 + 0.5 * sin(x + t * 1.47 + 0.8 * cos(t * 0.43));
-  // Water pours in uneven sheets that accelerate and split into spray.
-  // The wider underpainting keeps the drop continuous between streaks.
-  for (let i = 0; i < 9; i++) {
-    const fall = fraction(t * speed * (0.68 + 0.2 * seed(i + x)) + i / 9);
-    const side = width * (seed(x + 54 + i) - 0.5);
-    const reach = slant + side * 0.42;
-    const px = x + side + reach * fall;
-    const py = y + height * (0.2 * fall + 0.8 * fall * fall);
-    const end = Math.min(1, fall + 0.31);
-    const dx = reach * (end - fall);
-    const dy = y + height * (0.2 * end + 0.8 * end * end) - py;
-    const radius = (0.15 + 0.06 * plume) * width;
-    pen.globalAlpha = sin(fall * PI) * 0.26;
+  // Follow both ends of a streak down the same arc. The leading edge
+  // peels away first, stretching the sheet until it dissolves in mist.
+  const strands = Math.ceil(width) + 14;
+  for (let i = 0; i < strands; i++) {
+    const sheet = i % 4 === 0;
+    const clock = t * speed * (0.7 + 0.21 * seed(i + x)) + seed(i + y);
+    const id = i + x + strands * Math.floor(clock);
+    const u = fraction(clock);
+    const span = (sheet ? 0.29 : 0.08) + 0.11 * seed(id + 2);
+    const head = Math.min(1, (1 + span) * u);
+    const tail = Math.max(0, (1 + span) * u - span);
+    const side = width * (0.8 * seed(i + x + 54) + 0.2 * seed(id) - 0.5);
+    const reach = slant + side * 0.35;
+    const x0 = x + side + reach * tail;
+    const y0 = y + height * tail * (0.2 + 0.8 * tail);
+    const x1 = x + side + reach * head;
+    const y1 = y + height * head * (0.2 + 0.8 * head);
+    // Use the velocity at the tail to curve both sides of the sheet.
+    const cx = (x0 + x1) * 0.5;
+    const cy = y0 + height * (0.1 + 0.8 * tail) * (head - tail);
+    const radius = sheet ? width * 0.26 : 0.6 + 1.4 * seed(id + 14);
+    pen.globalAlpha =
+      (sheet ? 0.19 : 0.33) * (0.74 + 0.48 * plume) * sin(PI * u);
     pen.beginPath();
-    pen.moveTo(px, py);
-    pen.quadraticCurveTo(
-      px + dx * 0.5 + radius,
-      py + dy * 0.32,
-      px + dx,
-      py + dy,
-    );
-    pen.lineTo(px + dx * 0.43 - radius, py + dy * 0.56);
-    pen.fill();
-  }
-  for (let i = 0; i < width + 10; i++) {
-    const cycle = t * speed * (0.89 + 0.22 * seed(i + x)) + seed(i + y);
-    const f = fraction(cycle);
-    const id = i + x + 43 * Math.floor(cycle);
-    const offset = width * (seed(id + 65) - 0.5);
-    const u = x + offset * (0.82 + 0.5 * f) + slant * f;
-    const v = y + height * (0.2 * f + 0.8 * f * f);
-    const stretch = (0.05 + 0.08 * seed(id)) * (1 - f ** 5);
-    const dx = (slant + offset * 0.5) * stretch;
-    const dy = height * (0.2 + 1.6 * f) * stretch;
-    const spread = 0.6 + 1.65 * seed(id + 14) + 0.8 * f;
-    pen.globalAlpha = sin(f * PI) * (0.28 + 0.23 * plume);
-    pen.beginPath();
-    pen.moveTo(u, v);
-    pen.lineTo(u + spread, v + 0.21 * dy);
-    pen.lineTo(u + dx, v + dy);
-    pen.lineTo(u + 0.6 * dx - spread, v + 0.6 * dy);
+    pen.moveTo(x0, y0);
+    pen.quadraticCurveTo(cx + radius, cy, x1, y1);
+    pen.quadraticCurveTo(cx - radius, cy, x0, y0);
     pen.fill();
   }
   pen.restore();
@@ -277,9 +268,8 @@ export function reflection(
     pen.globalAlpha = sin(PI * d) * (0.15 + 0.74 * shimmer);
     pen.beginPath();
     pen.moveTo(u - length, v);
-    pen.lineTo(u + length * 0.21, v - 0.6 * depth);
-    pen.lineTo(u + length, v);
-    pen.lineTo(u - length * 0.36, v + depth);
+    pen.quadraticCurveTo(u + length * 0.31, v - depth, u + length, v);
+    pen.quadraticCurveTo(u - length * 0.42, v + depth, u - length, v);
     pen.fill();
     // A neighbouring slope catches a fading sliver of the same light.
     if (shimmer > 0.38) {

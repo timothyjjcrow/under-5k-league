@@ -8,14 +8,14 @@ import { harbor, skyBehindRigging } from "./harbor";
 import { beacon } from "./beacon";
 import { library, moth } from "./library";
 import { summit } from "./summit";
-import { grove, trail, heartwood } from "./gardens";
+import { grove, koi, trail, heartwood } from "./gardens";
 import { mill, bells, relay } from "./wind";
 import { kites } from "./kites";
 import { narrows } from "./narrows";
 import { observatory } from "./observatory";
 import { tournament } from "./arena";
 import { standards } from "./standards";
-import { birds, halo, sky } from "./sky";
+import { birds, halo } from "./sky";
 import { current, falls, mist, reflection, ripples } from "./water";
 
 export type LandscapeName = keyof typeof paintings;
@@ -50,7 +50,6 @@ function bridgeFires(pen: Brush, t: number) {
 }
 
 function valley(pen: Brush, t: number, night: number) {
-  sky(pen, t, 1110, 99, night, 46);
   birds(pen, t, 1060, 649, night);
   standards(pen, t, night);
   mist(pen, t, 772, 290, 298);
@@ -119,7 +118,6 @@ function guardians(pen: Brush, t: number) {
 }
 
 function landing(pen: Brush, t: number) {
-  sky(pen, t, 1134, 127, 1, 39);
   falls(pen, t, 1168, 219, 159, 31, -31);
   mist(pen, t, 965, 398, 340);
   mist(pen, t, 1135, 380, 164);
@@ -358,7 +356,7 @@ export const paintings = {
     "Draft room",
     "council",
     draftHall,
-    "71% 39%",
+    "72% 15%",
     "77% 39%",
   ),
   inhouse: painting(
@@ -483,6 +481,7 @@ export function paintScene(
   sunlight(pen, place, t);
   pen.restore();
   pen.save();
+  if (place === "grove") koi(pen, t);
   tides(pen, place, t, night);
   pen.restore();
   pen.save();

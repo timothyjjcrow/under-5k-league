@@ -66,55 +66,67 @@ function drift(p: Brush, t: number, place: keyof typeof colors) {
   p.globalAlpha = 1;
 }
 
-// Follow an oval under the bridge, with a slower beat on the inside
-// of a turn. Flatten the whole path in perspective after rotating the fish.
+// Paint below the pond's moving surface. The heading is the tangent of
+// the changing oval, including the drift of the current at either end.
+export function koi(p: Brush, t: number) {
+  for (let i = 0; i < 3; i++) carp(p, t, i);
+}
+
 function carp(p: Brush, t: number, i: number) {
   const speed = 0.126 - 0.017 * i;
-  const a = t * speed + 2.1 * i + 0.17 * sin(0.43 * t + i);
-  const r = 276 - 39 * i + 26 * sin(0.23 * t + i);
-  const tail = sin(3.6 * t + i + 0.8 * sin(1.35 * t)) * 13;
+  const a = t * speed + 2.1 * i + 0.11 * sin(0.34 * t + i);
+  const da = speed + 0.0374 * cos(0.34 * t + i);
+  const r = 276 - 39 * i + 18 * sin(0.23 * t + i);
+  const dr = 4.14 * cos(0.23 * t + i);
+  const depth = 45 - 5 * i;
+  const dx = dr * cos(a) - r * da * sin(a);
+  const dy = depth * da * cos(a) + 0.87 * cos(0.29 * t + i);
+  const beat = 3.6 * t + i + 0.8 * sin(1.35 * t);
+  const bend = 5 * sin(beat);
+  const tail = 13 * sin(beat - 0.83);
   p.save();
   p.translate(
     1103 + cos(a) * r,
-    520 + sin(a) * (50 - 6 * i) + 8 * sin(0.54 * t + i),
+    514 + sin(a) * depth + 3 * sin(0.29 * t + i),
   );
-  p.scale(1, 0.47);
-  p.rotate(Math.atan2(98 * cos(a), -r * sin(a)));
   const scale = 1.07 - i * 0.13;
-  p.scale(scale, scale);
-  p.globalAlpha = 0.52 + 0.27 * cos(a * 2.2 + i);
+  p.scale(scale, scale * 0.47);
+  p.rotate(Math.atan2(dy / 0.47, dx));
+  const light = 0.55 + 0.19 * cos(a * 2.2 + i);
+  p.globalAlpha = light * 0.75;
   p.fillStyle = i === 1 ? "#194956" : "#dd5a2a";
   p.beginPath();
-  p.moveTo(-16, 0);
-  p.quadraticCurveTo(-35, tail * 0.27, -51, tail - 11);
-  p.lineTo(-47, tail);
-  p.lineTo(-53, tail + 10);
-  p.closePath();
+  p.moveTo(-28, bend - 2);
+  p.quadraticCurveTo(-39, bend, -53, tail - 11);
+  p.quadraticCurveTo(-43, tail, -53, tail + 10);
+  p.quadraticCurveTo(-40, bend, -28, bend + 2);
   p.fill();
   for (const side of [-1, 1]) {
+    const reach = side * (16 + 2 * sin(beat + side));
     p.beginPath();
     p.moveTo(16, 0);
-    p.quadraticCurveTo(12, side * (22 + tail * 0.2), -7, side * 18);
+    p.quadraticCurveTo(12, reach * 1.36, -6, reach);
     p.lineTo(-1, 0);
     p.fill();
   }
+  p.globalAlpha = light;
   p.fillStyle = i === 1 ? "#14374a" : "#ffebc1";
   p.beginPath();
-  p.moveTo(-38, tail * 0.55);
-  p.bezierCurveTo(-20, tail * 0.27 - 7, 24, -23, 33, -1);
-  p.bezierCurveTo(28, 17, -9, 11, -38, tail * 0.55);
+  p.moveTo(-38, bend);
+  p.bezierCurveTo(-20, bend - 7, 24, -23, 33, -1);
+  p.bezierCurveTo(28, 17, -9, 11, -38, bend);
   p.fill();
   p.fillStyle = i === 1 ? "#61999a" : "#ed541b";
-  p.beginPath();
-  p.ellipse(19, 0, 9, 8, 0, 0, 2 * PI);
-  p.ellipse(-4, tail * 0.19, 9, 6, -0.32, 0, 2 * PI);
-  p.fill();
+  for (const x of [19, -4]) {
+    p.beginPath();
+    p.ellipse(x, x > 0 ? 0 : bend * 0.28, 9, x > 0 ? 8 : 6, -0.32, 0, PI * 2);
+    p.fill();
+  }
   p.restore();
 }
 
 export function grove(p: Brush, t: number) {
   mist(p, t, 757, 338, 535);
-  for (let i = 0; i < 3; i++) carp(p, t, i);
   reflection(p, t, 1277, 443, 158, 142, "#fff4be");
   reflection(p, t, 779, 447, 229, 137, "#a9fff2");
   p.globalAlpha = 0.48 + 0.16 * sin(0.93 * t + 0.5 * sin(t * 0.7));
@@ -139,7 +151,8 @@ export function trail(p: Brush, t: number) {
       1242 + cos(a) * (119 + 13 * i) + 74 * sin(a * 1.76),
       309 + 94 * sin(a * 0.9) + 36 * sin(2.42 * a) + 4 * sin(wing),
     );
-    p.rotate(0.45 * cos(a) + 0.34 * sin(a * 2.7));
+    // Lean into the sweep across the trail, easing upright at each turn.
+    p.rotate(-0.54 * sin(a) + 0.41 * cos(a * 1.76));
     const s = 0.54 + 0.1 * i;
     p.scale(s, s);
     p.fillStyle = "#552844";
@@ -172,35 +185,47 @@ export function heartwood(p: Brush, t: number) {
   halo(p, 1246, 129, 100, "#fff9c1");
   p.globalAlpha = 1;
   drift(p, t, "heartwood");
-  // A hawk circles above the glacier and banks beneath the canopy.
-  const a = 0.197 * t + 0.14 * sin(0.51 * t);
-  const bank = sin(a) * 0.51 + 0.15 * sin(2.7 * a);
-  const scale = 0.76 + 0.32 * cos(a);
-  p.translate(798 + 437 * sin(a), 332 + 52 * cos(a) + 17 * sin(a * 2.7));
+  // Project the hawk's forward and span axes separately. Its wings
+  // shorten in profile and open up as it turns toward the viewer.
+  const a = 0.185 * t + 0.12 * sin(0.51 * t);
+  const scale = 0.72 + 0.24 * cos(a);
+  p.translate(800 + 384 * sin(a), 342 + 48 * cos(a) + 14 * sin(1.7 * a));
   p.scale(scale, scale);
-  p.rotate(bank);
+  const pitch = -0.34 * sin(a) + 0.1 * cos(1.7 * a);
+  const bank = 0.31 * cos(a) - 0.46 + 0.13 * sin(2.3 * a);
+  const lift = ((1 + cos(a * 3 + sin(t * 0.19))) / 2) ** 9;
+  const beat = t * 5.4 + 0.31 * sin(t * 1.81);
+  const point = (x: number, y: number, h = 0): [number, number] => [
+    x * cos(a) + y * sin(a),
+    x * pitch + y * bank - h,
+  ];
   p.fillStyle = "#392640";
   p.beginPath();
-  p.moveTo(-3, 6);
-  p.lineTo(-9, 14);
-  p.lineTo(8, 14);
-  p.lineTo(3, 5);
-  p.lineTo(0, -10);
+  p.moveTo(...point(7, 0, 3));
+  p.lineTo(...point(-20, -6, 1));
+  p.quadraticCurveTo(...point(-24, 0), ...point(-20, 6, -1));
+  p.lineTo(...point(7, 0, -3));
   p.fill();
+  p.beginPath();
+  const length = Math.hypot(cos(a), pitch);
+  p.ellipse(0, 0, 10 * length + 2, 3.8, Math.atan2(pitch, cos(a)), 0, 2 * PI);
+  p.fill();
+  p.beginPath();
+  p.arc(...point(11, 0, 1), 3, 0, 2 * PI);
+  p.fill();
+  // Brief groups of strokes separated by long glides. The outer
+  // feathers follow the wrist a fraction of a beat later.
+  const wrist = 4 + 7 * lift * sin(beat);
+  const tip = 3 + 16 * lift * sin(beat - 0.5);
   for (const side of [1, -1]) {
-    p.save();
-    p.scale(side, 1);
-    const h = -9 + 14 * Math.sin(t * 4.1) * Math.pow((1 + cos(a * 3)) / 2, 12);
     p.beginPath();
-    p.moveTo(0, -5);
-    p.lineTo(20, -9);
-    p.lineTo(49, h);
-    p.lineTo(39, h + 4);
-    p.lineTo(46, h + 5);
-    p.lineTo(34, h + 9);
-    p.lineTo(19, 3);
-    p.lineTo(0, 6);
+    p.moveTo(...point(9, 0, 2));
+    p.quadraticCurveTo(...point(12, 20 * side, wrist + 4), ...point(0, 42 * side, tip));
+    p.lineTo(...point(0, 36 * side, tip));
+    p.lineTo(...point(-4, 43 * side, tip));
+    p.lineTo(...point(-5, 36 * side, tip));
+    p.lineTo(...point(-10, 41 * side, tip));
+    p.quadraticCurveTo(...point(-10, 17 * side, wrist - 2), ...point(-5, 0, -2));
     p.fill();
-    p.restore();
   }
 }

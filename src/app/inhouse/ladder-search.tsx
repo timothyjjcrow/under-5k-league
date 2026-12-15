@@ -292,7 +292,7 @@ export function LadderTable({
           ))}
         </ol>
       ) : null}
-      <div ref={controls} tabIndex={-1} className="scroll-mt-32 outline-none">
+      <div ref={controls} tabIndex={-1} className="@container scroll-mt-32 outline-none">
         {rows.length >= 6 || savedCount > 0 || value || order !== "rank" ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-line-soft p-3 sm:px-4">
             <input
@@ -378,21 +378,22 @@ export function LadderTable({
             <caption className="sr-only">
               {label}. A dash means unranked. Recent form runs newest first.
             </caption>
+            {/* A zero-width column still takes a share of the flexible name
+                column in WebKit. Hide each track with its header and cells.
+                Add stats as the table itself gains room, so larger text can
+                use the compact layout even on a tablet. */}
             <colgroup>
-              <col className="w-8 sm:w-10 lg:w-14" />
+              <col className="w-[32px] @xl:w-10 @4xl:w-14" />
               <col />
-              <col className="w-14 sm:w-22 lg:w-28" />
-              <col className="w-11 sm:w-16 lg:w-20" />
-              <col className="w-11 sm:w-22 lg:w-24" />
-              {/* Hidden cells move Save to the last *visible* track. Unused
-                  tracks have zero width. On the monthly board the eighth
-                  track is always the last, with no form/streak/peak. */}
-              <col className="w-9 sm:w-21 lg:w-28 xl:w-32" />
-              <col className="w-0 sm:w-10 md:w-14 lg:w-20" />
-              <col className="w-0 md:w-32 lg:w-36 xl:w-40 md:last:w-10 lg:last:w-14" />
-              {!month ? <col className="w-0 md:w-10 lg:w-20 xl:w-24" /> : null}
-              {!month ? <col className="w-0 lg:w-14 xl:w-24" /> : null}
-              {!month ? <col className="w-0 xl:w-14" /> : null}
+              <col className="w-[56px] @xl:w-20 @4xl:w-28" />
+              <col className="hidden @xl:table-column @xl:w-16 @4xl:w-20" />
+              <col className="w-[44px] @xl:w-18 @4xl:w-24" />
+              <col className="hidden @xl:table-column @xl:w-18 @4xl:w-24 @6xl:w-32" />
+              <col className="hidden @2xl:table-column @2xl:w-12 @4xl:w-16" />
+              {!month ? <col className="hidden @2xl:table-column @2xl:w-30 @4xl:w-36 @6xl:w-40" /> : null}
+              {!month ? <col className="hidden @4xl:table-column @4xl:w-16 @6xl:w-24" /> : null}
+              {!month ? <col className="hidden @6xl:table-column @6xl:w-24" /> : null}
+              <col className="w-[44px] @xl:w-11 @4xl:w-14" />
             </colgroup>
             {/* The 64px site header plus the 44px phone tabs or 54px title. */}
             <thead className="sticky top-[calc(108px+var(--inhouse-clock,0px))] z-[1] border-b border-line bg-surface-2 text-xs text-muted md:top-[calc(118px+var(--inhouse-clock,0px))] [&_th]:py-2.5 [&_th]:font-medium">
@@ -412,31 +413,31 @@ export function LadderTable({
                     "Elo"
                   )}
                 </th>
-                <th scope="col">
+                <th scope="col" className="hidden @xl:table-cell">
                   <span aria-label="Wins and losses">W – L</span>
                 </th>
                 <th scope="col">
-                  <span className="sm:hidden">Info</span>
-                  <span className="hidden sm:inline">{month ? "Details" : "Elo trend"}</span>
+                  <span className="@xl:hidden">Info</span>
+                  <span className="hidden @xl:inline">{month ? "Details" : "Elo trend"}</span>
                 </th>
-                <th scope="col" className="hidden sm:table-cell">
+                <th scope="col" className="hidden @xl:table-cell">
                   Win rate
                 </th>
-                <th scope="col" className="hidden md:table-cell">
+                <th scope="col" className="hidden @2xl:table-cell">
                   Games
                 </th>
                 {!month ? (
-                  <th scope="col" className="hidden md:table-cell">
+                  <th scope="col" className="hidden @2xl:table-cell">
                     Last 5
                   </th>
                 ) : null}
                 {!month ? (
-                  <th scope="col" className="hidden lg:table-cell">
+                  <th scope="col" className="hidden @4xl:table-cell">
                     Streak
                   </th>
                 ) : null}
                 {!month ? (
-                  <th scope="col" className="hidden xl:table-cell">
+                  <th scope="col" className="hidden @6xl:table-cell">
                     Peak Elo
                   </th>
                 ) : null}
@@ -467,7 +468,7 @@ export function LadderTable({
                       ) : rank <= 3 ? (
                         <span
                           className={cn(
-                            "inline-grid size-6 place-items-center rounded-md border bg-linear-to-br",
+                            "inline-grid size-[24px] place-items-center rounded-md border bg-linear-to-br",
                             podium[rank - 1],
                           )}
                           aria-label={`Rank ${rank}`}
@@ -478,28 +479,32 @@ export function LadderTable({
                         rank
                       )}
                     </td>
-                    <th scope="row" className="py-2 text-left font-medium">
+                    <th scope="row" className="py-1.5 text-left font-medium">
                       <PlayerLink
                         userId={r.userId}
-                        className="flex min-h-9 max-w-full items-center gap-2"
+                        className="my-0 flex min-h-11 w-full items-center gap-2 py-0 pr-1"
                       >
                         <span
                           aria-hidden
-                          className="hidden shrink-0 min-[400px]:block"
+                          className="hidden shrink-0 @sm:block"
                         >
                           <Avatar name={r.name} src={r.avatar} size={30} />
                         </span>
-                        <span className="min-w-0 [overflow-wrap:anywhere]">
-                          {r.name}
+                        <span className="min-w-0 flex-1">
+                          <span className="[overflow-wrap:anywhere]">{r.name}</span>
                           {me ? (
                             <span className="ml-1 text-xs text-accent">
                               You
                             </span>
                           ) : null}
-                          <span className="block text-xs font-normal text-muted md:hidden">
-                            {r.games}<span className="max-[350px]:sr-only"> {r.games === 1 ? "game" : "games"}</span>
-                            <span aria-hidden className="min-[351px]:hidden">G</span>
-                            <span className="sm:hidden"> · {pct}%</span>
+                          <span className="flex flex-wrap gap-x-1.5 text-xs font-normal text-muted tabular-nums @2xl:hidden">
+                            <span className="whitespace-nowrap @xl:hidden">
+                              <span className="text-success">{r.wins}W</span> {r.losses}L
+                            </span>
+                            <span className="@xl:hidden">{pct}%</span>
+                            <span className="whitespace-nowrap @max-xs:sr-only">
+                              {r.games} {r.games === 1 ? "game" : "games"}
+                            </span>
                           </span>
                         </span>
                       </PlayerLink>
@@ -515,7 +520,7 @@ export function LadderTable({
                           </span>
                           {r.lastChange !== 0 ? (
                             <span
-                              className="block text-xs sm:ml-1 sm:inline"
+                              className="block text-xs @xl:ml-1 @xl:inline"
                               title="Elo change in last game"
                             >
                               <Change value={r.lastChange} />
@@ -526,7 +531,7 @@ export function LadderTable({
                         <Change value={r.eloNet} dim={rank == null} />
                       )}
                     </td>
-                    <td className="whitespace-nowrap text-muted">
+                    <td className="hidden whitespace-nowrap text-muted @xl:table-cell">
                       <span className="text-success">{r.wins}</span> –{" "}
                       {r.losses}
                     </td>
@@ -538,13 +543,13 @@ export function LadderTable({
                         ref={r.userId === returning ? returnButton : null}
                         title={`View ${r.name}’s performance and games`}
                         onClick={() => setDetail(r.userId)}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-0.5 rounded-lg px-0.5 text-xs text-info transition-colors hover:bg-surface-3 sm:gap-1 sm:px-2"
+                        className="inline-flex min-h-11 w-full items-center justify-center gap-0.5 rounded-lg px-0.5 text-xs text-info transition-colors hover:bg-surface-3 @xl:gap-1 @xl:px-2"
                       >
                         {"recentElo" in r && r.recentElo ? <EloLine points={r.recentElo} /> : <span>View</span>}
-                        <span aria-hidden className="text-base">›</span>
+                        <span aria-hidden className="text-base @max-xs:hidden">›</span>
                       </button>
                     </td>
-                    <td className="hidden px-3 sm:table-cell">
+                    <td className="hidden px-3 @xl:table-cell">
                       {pct}%
                       <div className="mt-1 h-1 overflow-hidden rounded-full bg-line">
                         <div
@@ -553,12 +558,12 @@ export function LadderTable({
                         />
                       </div>
                     </td>
-                    <td className="hidden text-muted md:table-cell">
+                    <td className="hidden text-muted @2xl:table-cell">
                       {r.games}
                     </td>
                     {"form" in r ? (
                       <>
-                        <td className="hidden align-middle md:table-cell">
+                        <td className="hidden align-middle @2xl:table-cell">
                           <FormStrip
                             form={r.form}
                             size={5}
@@ -567,7 +572,7 @@ export function LadderTable({
                         </td>
                         <td
                           className={cn(
-                            "hidden font-medium lg:table-cell",
+                            "hidden font-medium @4xl:table-cell",
                             r.streak > 0 ? "text-success" : "text-danger-soft",
                           )}
                         >
@@ -575,7 +580,7 @@ export function LadderTable({
                             ? `${r.streak > 0 ? "W" : "L"}${Math.abs(r.streak)}`
                             : "—"}
                         </td>
-                        <td className="hidden text-muted xl:table-cell">
+                        <td className="hidden text-muted @6xl:table-cell">
                           {duel ? number.format(r.peak) : r.peak}
                         </td>
                       </>

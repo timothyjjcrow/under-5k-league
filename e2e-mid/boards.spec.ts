@@ -198,6 +198,10 @@ test("hero meta is one table of picked heroes with an honest headline", async ({
   await expectNoHorizontalOverflow(page, "/meta");
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page, "/meta on a phone");
+  // A hidden column must not consume space just because the win-rate
+  // divider spans the desktop table. The hero gets the remaining width.
+  const hero = table.getByRole("columnheader", { name: "Hero", exact: true });
+  expect((await hero.boundingBox())!.width).toBeGreaterThan(180);
   assertNoErrors();
 });
 

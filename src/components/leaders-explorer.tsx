@@ -476,7 +476,7 @@ function PlayerRow({
         player.isViewer && "bg-info/[0.07]",
       )}
     >
-      <div className={cn(ROW_GRID, "px-3 py-2 text-sm sm:px-4")}>
+      <div className={cn(ROW_GRID, "px-3 py-2 text-sm max-[28rem]:gap-x-1 max-[28rem]:pl-2 max-[28rem]:pr-1 sm:px-4")}>
         <PlaceMark rank={rank} />
         <Avatar name={player.name} src={player.avatar} size={28} />
         <div className="min-w-0">
@@ -568,7 +568,8 @@ function PlayerRow({
                 {value?.label ?? "–"}
               </span>
               {active ? (
-                <span className="mt-0.5 block text-[10px] leading-tight text-muted xl:hidden">
+                // Wrap longer units like “healing / game” before they squeeze the name.
+                <span className="mt-0.5 block text-[10px] leading-tight text-muted max-[28rem]:ml-auto max-[28rem]:max-w-12 xl:hidden">
                   {option.unit}
                 </span>
               ) : null}

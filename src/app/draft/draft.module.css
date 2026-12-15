@@ -42,9 +42,6 @@
   margin-bottom: 0.75rem;
   --veil: linear-gradient(90deg, #0b1220c9, #0b1220d9 30%, transparent 58%);
 }
-.hall:is([data-clock], :has(+ [data-live-auction])) [data-landscape] {
-  --focal-point: 72% 48%;
-}
 
 @media (width < 40rem) {
   .hall {

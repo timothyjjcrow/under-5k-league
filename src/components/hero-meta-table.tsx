@@ -79,7 +79,7 @@ function SortHeader({
       aria-sort={
         active ? (ascending ? "ascending" : "descending") : undefined
       }
-      className={`py-1.5 font-medium ${align === "right" ? "px-2 text-right" : "pl-4 pr-2 text-left"}`}
+      className={`py-1.5 font-medium ${align === "right" ? "px-1 text-right @2xl:px-2" : "pl-2 pr-1 text-left @2xl:pl-4 @2xl:pr-2"}`}
     >
       <button
         type="button"
@@ -96,14 +96,14 @@ function SortHeader({
 }
 
 /**
- * A thin bar beside a figure, from sm (a phone's columns have no room).
+ * A thin bar beside a figure, from @2xl (a phone's columns have no room).
  * Decorative: the figure beside it is the value.
  */
 function CellBar({ percent, tone }: { percent: number; tone: string }) {
   return (
     <span
       aria-hidden="true"
-      className="hidden h-1.5 w-full max-w-20 shrink overflow-hidden rounded-full bg-surface-3/65 sm:block"
+      className="hidden h-1.5 w-full max-w-20 shrink overflow-hidden rounded-full bg-surface-3/65 @2xl:block"
     >
       <span
         className={`block h-full rounded-full ${tone}`}
@@ -136,7 +136,7 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
   const maxPicks = Math.max(1, ...rows.map((row) => row.picks));
 
   return (
-    <div id="hero-statistics" data-page-jump="Hero statistics" className="scroll-mt-20 rounded-[var(--radius)] border border-line bg-surface">
+    <div id="hero-statistics" data-page-jump="Hero statistics" className="@container scroll-mt-20 rounded-[var(--radius)] border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <div role="group" aria-label="Hero statistics" className="flex rounded-lg bg-surface-2 p-1 max-sm:flex-1">
           {["Results", "Performance"].map((label, index) => (
@@ -158,24 +158,25 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
         {/* Widths live on the cols (see StandingsTable): the phone keeps
             hero, picks and win %, with the record and top player folded
             into those cells. A display:none cell drops out of its row and
-            the cells after it slide one <col> left, so on phones Win % sits
-            on the THIRD col and the last two are the empty ones. */}
+            the cells after it slide one <col> left. The win-rate divider
+            still spans five tracks. Reserve one pixel per unused track:
+            WebKit treats zero as auto and steals width from hero names. */}
         <colgroup>
           <col />
-          <col className="w-16 sm:w-24 lg:w-36" />
-          <col className="w-[4.5rem] sm:w-16 lg:w-20" />
-          <col className="w-0 sm:w-24 lg:w-36" />
-          <col className="w-0 sm:w-[32%] lg:w-[30%]" />
+          <col className="w-[60px] @2xl:w-24 @5xl:w-36" />
+          <col className="w-[72px] @2xl:w-16 @5xl:w-20" />
+          <col className="w-px @2xl:w-24 @5xl:w-36" />
+          <col className="w-px @2xl:w-[32%] @5xl:w-[30%]" />
         </colgroup>
         <thead className="sticky top-16 z-10 border-y border-line bg-surface-2 text-xs text-muted">
           <tr>
             <SortHeader sortKey="name" label="Hero" align="left" {...sorting} />
             <SortHeader sortKey="picks" label="Picks" align="right" {...sorting} />
-            <th scope="col" className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">
+            <th scope="col" className="hidden px-2 py-1.5 text-right font-medium @2xl:table-cell">
               {performance ? "Pick %" : "W–L"}
             </th>
             <SortHeader sortKey={performance ? "kda" : "winRate"} label={performance ? "KDA" : "Win %"} align="right" {...sorting} />
-            <th scope="col" className="hidden px-4 py-1.5 text-left font-medium sm:table-cell">
+            <th scope="col" className="hidden px-4 py-1.5 text-left font-medium @2xl:table-cell">
               {performance ? "Kills / Deaths / Assists" : "Most played by"}
             </th>
           </tr>
@@ -184,9 +185,9 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
           {sorted.map((row, index) => (
             <Fragment key={row.hero.id}>
             <tr>
-              <th scope="row" className="py-1.5 pl-4 pr-2 text-left font-normal">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span aria-hidden="true" className="flex shrink-0">
+              <th scope="row" className="py-1.5 pl-2 pr-1 text-left font-normal @2xl:pl-4 @2xl:pr-2">
+                <div className="flex min-w-0 items-center gap-1.5 @2xl:gap-2.5">
+                  <span aria-hidden="true" className="flex shrink-0 @max-3xs:hidden">
                     <HeroIcon hero={row.hero} size={26} className="rounded" />
                   </span>
                   <div className="min-w-0">
@@ -196,9 +197,9 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
                       </Link>
                     </p>
                     {performance ? (
-                      <p className="text-xs tabular-nums text-muted sm:hidden">{row.averages.join(" / ")}</p>
+                      <p className="text-xs tabular-nums text-muted @2xl:hidden">{row.averages.join(" / ")}</p>
                     ) : row.topPlayer ? (
-                      <p className="text-xs text-muted [overflow-wrap:anywhere] sm:hidden">
+                      <p className="text-xs text-muted [overflow-wrap:anywhere] @2xl:hidden">
                         Top · {row.topPlayer.name}{" "}
                         <span className="whitespace-nowrap">· {gamesLabel(row.topPlayer.games)}</span>
                       </p>
@@ -214,32 +215,32 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
                   />
                   {/* A fixed width, so every bar starts in one column
                       whatever the number's digits. */}
-                  <span className="sm:w-7">{row.picks}</span>
+                  <span className="@2xl:w-7">{row.picks}</span>
                 </span>
               </td>
-              <td className="hidden px-2 py-1.5 text-right tabular-nums text-muted sm:table-cell">
+              <td className="hidden px-2 py-1.5 text-right tabular-nums text-muted @2xl:table-cell">
                 {performance ? `${row.pickRate}%` : `${row.wins}–${row.losses}`}
               </td>
               <td className="px-2 py-1.5 text-right tabular-nums">
                 {performance ? (
                   <span className="font-semibold text-info">
                     {row.kda.toFixed(1)}
-                    <span className="block text-xs font-normal text-muted sm:hidden">{row.pickRate}% pick</span>
+                    <span className="block text-xs font-normal text-muted @2xl:hidden">{row.pickRate}% pick</span>
                   </span>
                 ) : <span className="flex items-center justify-end gap-2.5">
                   <CellBar
                     percent={row.winRate}
                     tone={row.winRate >= 50 ? "bg-success/70" : "bg-danger/60"}
                   />
-                  <span className="sm:w-10">
+                  <span className="@2xl:w-10">
                     {row.winRate}%
-                    <span className="block text-xs text-muted sm:hidden">
+                    <span className="block text-xs text-muted @2xl:hidden">
                       {`${row.wins}–${row.losses}`}
                     </span>
                   </span>
                 </span>}
               </td>
-              <td className="hidden px-4 py-1.5 sm:table-cell">
+              <td className="hidden px-4 py-1.5 @2xl:table-cell">
                 {performance ? (
                   <span className="flex flex-wrap items-center gap-x-3 tabular-nums">
                     <span>{row.averages.join(" / ")}</span>

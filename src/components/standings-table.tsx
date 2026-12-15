@@ -134,7 +134,9 @@ export function StandingsTableView({
           <col className="w-14 @max-[21rem]:w-12 @lg:w-20" />
           <col className="w-10 @max-[21rem]:w-9 @lg:w-14" />
           <col className={hasForm ? "w-11 @max-[21rem]:w-10 @md:w-14 @lg:w-16 @xl:w-12" : "w-11 @max-[21rem]:w-10 @md:w-14 @lg:w-16"} />
-          {hasForm ? <col className="w-0 @xl:w-32" /> : null}
+          {/* The playoff divider spans this track even on phones. WebKit
+              shares flexible team-name space with a zero-width track. */}
+          {hasForm ? <col className="w-px @xl:w-32" /> : null}
         </colgroup>
         <thead>
           <tr className="border-b border-line bg-surface-2/50 text-left text-xs uppercase tracking-wide text-muted">
@@ -227,7 +229,7 @@ export function StandingsTableView({
                           seed={row.teamId}
                           logoUrl={row.logoUrl}
                           size={24}
-                          className="shrink-0 rounded-md"
+                          className="shrink-0 rounded-md @max-3xs:hidden"
                         />
                         <span className="min-w-0 [overflow-wrap:anywhere] @max-[21rem]:text-[13px]">
                           {row.name}

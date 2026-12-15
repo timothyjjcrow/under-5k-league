@@ -272,7 +272,22 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     const ember = ladder.locator("tbody tr").filter({ hasText: "Ember" });
     const originalRank = await ember.locator("td").first().textContent();
     await ladder.getByRole("combobox", { name: /Sort/ }).selectOption("name");
-    await expect(ladder.locator("tbody tr").first()).toContainText("Ancient Apparition");
+    const first = ladder.locator("tbody tr").first();
+    await expect(first).toContainText("Ancient Apparition");
+    // A table can fit the viewport while sharing the player's space with
+    // invisible columns. Check the actual room for a multi-word name.
+    for (const width of [320, 390, 430, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      const cell = first.getByRole("rowheader");
+      await expect(cell).toBeVisible();
+      expect((await cell.boundingBox())!.width).toBeGreaterThanOrEqual(100);
+      const name = cell.getByText(names.at(-1)!, { exact: true });
+      await expect(name).toBeVisible();
+      expect(await name.evaluate((el) => el.getClientRects().length)).toBeLessThanOrEqual(
+        width === 320 ? 4 : 2,
+      );
+      await expectNoHorizontalOverflow(page, `inhouse ladder at ${width}px`);
+    }
     await expect(ember.locator("td").first()).toHaveText(originalRank!);
     await findPlayer.fill("ember");
     await expect(ladder.locator("tbody tr")).toHaveCount(1);

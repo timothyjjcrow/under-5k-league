@@ -430,40 +430,42 @@ export function DraftView({
                       pickable ? "" : "cursor-default",
                     )}
                   >
-                    <Avatar name={p.name} src={p.avatar} size={26} />
-                    <span className="min-w-0 flex-1">
-                      <span className={cn("block font-medium", isSel ? "[overflow-wrap:anywhere]" : "truncate", highlighted && "text-info-soft")}>
-                        {highlighted && <span aria-hidden>◆ </span>}
-                        {p.name}
+                    <Avatar name={p.name} src={p.avatar} size={26} className="shrink-0" />
+                    {/* Reserve reading room for the name. When Draft appears or
+                        the pool is narrow, move the stats below the roles. */}
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="min-w-0 flex-1 basis-28">
+                        <span className={cn("block font-medium", isSel ? "[overflow-wrap:anywhere]" : "truncate", highlighted && "text-info-soft")}>
+                          {highlighted && <span aria-hidden>◆ </span>}
+                          {p.name}
+                        </span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <RoleBadges roles={p.roles} ranked={p.rolesRanked} />
+                          {fillsRoleNeed(onClockNeeds, p.roles) ? (
+                            <span className="text-xs font-medium text-accent">
+                              {fillsText}
+                            </span>
+                          ) : null}
+                          {rolesText ? (
+                            <span id={rolesId} className="sr-only">
+                              {rolesText}
+                            </span>
+                          ) : null}
+                        </span>
                       </span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                        <RoleBadges roles={p.roles} ranked={p.rolesRanked} />
-                        {fillsRoleNeed(onClockNeeds, p.roles) ? (
-                          <span className="text-xs font-medium text-accent">
-                            {fillsText}
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs tabular-nums text-muted empty:hidden">
+                        {p.record ? (
+                          <span
+                            title={`Inhouse record ${p.record.wins}-${p.record.losses}`}
+                            className="whitespace-nowrap"
+                          >
+                            {p.record.wins}-{p.record.losses}
                           </span>
                         ) : null}
-                        {rolesText ? (
-                          <span id={rolesId} className="sr-only">
-                            {rolesText}
-                          </span>
-                        ) : null}
+                        <RankBadge rankTier={p.rankTier} />
+                        {p.mmr > 0 ? <span>{p.mmr}</span> : null}
                       </span>
                     </span>
-                    {p.record ? (
-                      <span
-                        title={`Inhouse record ${p.record.wins}-${p.record.losses}`}
-                        className="text-xs tabular-nums text-muted"
-                      >
-                        {p.record.wins}-{p.record.losses}
-                      </span>
-                    ) : null}
-                    <RankBadge rankTier={p.rankTier} />
-                    {p.mmr > 0 ? (
-                      <span className="text-xs text-muted tabular-nums">
-                        {p.mmr}
-                      </span>
-                    ) : null}
                   </button>
                   {isSel && pickable ? (
                     // The same pick action as ever; only its place moved.

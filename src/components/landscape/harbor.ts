@@ -18,8 +18,10 @@ function gulls(pen: Brush, t: number) {
     const bank = 0.57 * depth + 0.19 * sin(1.24 * a + i);
     const scale = 0.44 + 0.14 * depth + 0.27 * seed(i + 34);
     const reach = cos(a);
-    const bend = 0.43 + 0.24 * sin(a * 1.53);
-    const flap = Math.max(0, sin(a * 3 + i)) ** 2 * sin(8.6 * t + 2 * i);
+    const pulse = Math.max(0, sin(a * 3 + i)) ** 2;
+    const beat = (9.1 + 2.7 * seed(i + 70)) * t + i + sin(a);
+    const stroke = pulse * sin(beat);
+    const tip = pulse * sin(beat - 0.73);
     pen.save();
     pen.translate(
       960 + i * 60 + (300 + i * 31) * depth + 67 * sin(t * 0.13 + i),
@@ -27,27 +29,35 @@ function gulls(pen: Brush, t: number) {
     );
     pen.rotate(bank);
     pen.scale(scale, scale);
-    pen.lineWidth = 4;
-    pen.strokeStyle = "#fff5d4";
+    // The breast rises just behind each downstroke. The wings open
+    // towards us as the body foreshortens at the ends of the turn.
+    pen.translate(0, -1.7 * stroke);
+    pen.fillStyle = "#fff7da";
     pen.beginPath();
-    pen.moveTo(-5 * reach, 0);
-    pen.lineTo(7 * reach, -1);
-    pen.stroke();
+    pen.ellipse(0, 0, 3 + 4 * reach * reach, 2.2, -0.11 * reach, 0, 2 * PI);
+    pen.fill();
+    pen.beginPath();
+    pen.moveTo(-2 * reach, 0);
+    pen.lineTo(-12 * reach, -2.1);
+    pen.lineTo(-10 * reach, 2.4);
+    pen.fill();
     for (const side of [-1, 1]) {
-      const tip = side * (10 + 16 * Math.abs(reach)) - 5 * reach;
-      const lift = 16 * flap;
-      const elbow = 10 * side;
+      const span = 18 + 7 * depth ** 2 - 3 * stroke ** 2;
+      const wristX = side * span * 0.44 - 2 * reach;
+      const wristY = -5 + 8.5 * stroke;
+      const tipX = side * span - 6 * reach;
+      const tipY = 13 * tip + 1.4 * sin(a * 1.53);
       pen.fillStyle = side < 0 ? "#fff9dc" : "#f8e1bc";
       pen.beginPath();
-      pen.moveTo(2 * reach, -1);
-      pen.quadraticCurveTo(elbow, lift * 0.31 - 15 * bend, tip, lift);
-      pen.quadraticCurveTo(elbow, lift * 0.29 - 7 * bend, -4 * reach, 2);
+      pen.moveTo(3 * reach, -0.6);
+      pen.quadraticCurveTo(wristX, wristY - 6, tipX, tipY);
+      pen.quadraticCurveTo(wristX, wristY + 2.7, -3 * reach, 1.5);
       pen.fill();
       pen.strokeStyle = "#443957";
-      pen.lineWidth = 1.5;
+      pen.lineWidth = 1.4;
       pen.beginPath();
-      pen.moveTo(tip, lift);
-      pen.lineTo(tip - 5 * side, lift * 0.85 - 3 * bend);
+      pen.moveTo(tipX, tipY);
+      pen.lineTo(tipX * 0.68 + wristX * 0.32, tipY * 0.68 + wristY * 0.32 - 0.5);
       pen.stroke();
     }
     pen.restore();

@@ -235,8 +235,9 @@ describe("one standings table", () => {
     const cols = [...html.matchAll(/<col(?: class="([^"]*)")?\/?>/g)].map((m) => m[1] ?? "");
     expect(cols).toHaveLength(6);
     // Only the last column collapses on phones, and it is the only hidden cell.
-    expect(cols.slice(0, -1).every((c) => !c.startsWith("w-0"))).toBe(true);
-    expect(cols.at(-1)).toMatch(/^w-0 /);
+    expect(cols.some((c) => c.startsWith("w-0"))).toBe(false);
+    expect(cols.slice(0, -1).some((c) => c.startsWith("w-px"))).toBe(false);
+    expect(cols.at(-1)).toBe("w-px @xl:w-32");
     const lastHeader = headers(html).at(-1)!;
     expect(lastHeader).toBe("Last 5");
     expect(html).toMatch(/<th scope="col" class="hidden [^"]*@xl:table-cell[^"]*">Last 5<\/th>/);

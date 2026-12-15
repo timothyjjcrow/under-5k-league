@@ -9,7 +9,7 @@
     var(--queue-shade);
 }
 .empty {
-  /* Keep the lanterns and moving figures on the pier above the fade. */
+  /* Keep the lanterns and their reflections above the fade. */
   --landscape-fade: 84%;
   --queue-shade:
     linear-gradient(90deg, #061322d9, #081524cb 25%, transparent 62%),

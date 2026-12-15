@@ -2,18 +2,17 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 /**
- * Fixed-layout tables size their columns from <col> widths, and a
- * display:none cell drops out of its row: every cell after it slides one
- * <col> left. So at each breakpoint the visible cells must land on cols that
- * have a width, and the cols left over at the end must be w-0, or a phone
- * squeezes a real column to nothing (the /meta Win % bug) or hands an empty
- * track part of the row. StandingsTable has its own rendered test.
+ * Hidden cells drop out of a fixed-layout table. Hide their columns too,
+ * or, when a divider still spans the full grid, size the unused trailing
+ * tracks explicitly. WebKit treats width: 0 as flexible and can reduce
+ * names to a single character. StandingsTable has its own rendered test.
  */
 const TABLE_SOURCES = [
   "src/components/hero-meta-table.tsx",
   "src/app/inhouse/ladder-search.tsx",
 ];
-const BREAKPOINTS = ["", "sm", "md", "lg", "xl"] as const;
+// Each table uses one series of breakpoints: viewport or container.
+const BREAKPOINTS = ["", "sm", "md", "lg", "xl", "@xl", "@2xl", "@4xl", "@6xl"] as const;
 
 type Table = { cols: string[]; headers: string[]; firstRow: string[] };
 
@@ -36,10 +35,10 @@ function tablesIn(source: string): Table[] {
 }
 
 /** Whether a cell with these attributes is shown at breakpoint `at`. */
-function shownAt(attrs: string, at: number): boolean {
+function shownAt(attrs: string, at: number, role: "cell" | "column" = "cell"): boolean {
   if (!/(^|[\s"(])hidden(\s|")/.test(attrs)) return true;
   return BREAKPOINTS.slice(1, at + 1).some((bp) =>
-    new RegExp(`(^|\\s)${bp}:table-cell(\\s|"|$)`).test(attrs),
+    new RegExp(`(^|\\s)${bp}:table-${role}(\\s|"|$)`).test(attrs),
   );
 }
 
@@ -47,10 +46,10 @@ function shownAt(attrs: string, at: number): boolean {
 function widthAt(classes: string, at: number): string {
   let width = "auto";
   for (const token of classes.split(/\s+/)) {
-    const m = /^(?:(sm|md|lg|xl):)?w-(.+)$/.exec(token);
+    const m = /^(?:([^:]+):)?w-(.+)$/.exec(token);
     if (!m) continue;
     const index = BREAKPOINTS.indexOf((m[1] ?? "") as (typeof BREAKPOINTS)[number]);
-    if (index <= at) width = m[2];
+    if (index >= 0 && index <= at) width = m[2];
   }
   return width;
 }
@@ -74,12 +73,14 @@ describe("fixed-layout tables put every visible cell on a sized <col>", () => {
           const rowShown = table.firstRow.filter((attrs) => shownAt(attrs, at));
           const where = `${bp || "base"}`;
           expect(rowShown.length, `${where}: body cells vs headers`).toBe(shown.length);
-          table.cols.forEach((col, i) => {
+          const tracks = table.cols.filter((col) => shownAt(col, at, "column"));
+          expect(tracks.length, `${where}: enough visible tracks`).toBeGreaterThanOrEqual(shown.length);
+          tracks.forEach((col, i) => {
             const width = widthAt(col, at);
             if (i < shown.length) {
-              expect(width, `${where}: col ${i + 1} holds a visible cell`).not.toBe("0");
+              expect(["px", "0"], `${where}: col ${i + 1} holds a visible cell`).not.toContain(width);
             } else {
-              expect(width, `${where}: col ${i + 1} is empty`).toBe("0");
+              expect(width, `${where}: col ${i + 1} is empty`).toBe("px");
             }
           });
         });

@@ -543,6 +543,8 @@ export default async function TeamsPage({
                         userId={m.userId}
                         className={cn(
                           "my-0 flex min-h-9 max-w-full min-w-6 grow items-center gap-1.5 rounded-lg border border-line-soft bg-surface-2/40 py-1 pl-1 pr-2 text-[13px] leading-tight hover:border-muted/60 hover:no-underline",
+                          // Keep room for names beside the avatar, captain badge and medal.
+                          "max-[28rem]:basis-full max-[28rem]:min-h-11 max-[28rem]:flex-wrap",
                           "group-data-[view=roles]/directory:basis-full group-data-[view=roles]/directory:min-h-11",
                           // Preserve long Steam names without a five-line chip.
                           (wideCaptain && m.isCaptain) || m.user.name.length > 20
@@ -570,7 +572,7 @@ export default async function TeamsPage({
                           </Badge>
                         ) : null}
                         <RankBadge rankTier={m.user.rankTier} className="group-data-[view=roles]/directory:hidden" />
-                        <span className="hidden w-28 shrink-0 group-data-[view=roles]/directory:block">
+                        <span className="hidden w-28 shrink-0 group-data-[view=roles]/directory:block max-[28rem]:order-last max-[28rem]:w-full">
                           {rolesByPlayer.get(m.userId) ? (
                             <RoleBadges columns labelled roles={rolesByPlayer.get(m.userId)} className="grid grid-cols-5 gap-1" pillClassName="min-w-0 px-0" />
                           ) : (

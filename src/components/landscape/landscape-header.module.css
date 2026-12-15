@@ -3,7 +3,8 @@
   isolation: isolate;
   display: flex;
   align-items: flex-end;
-  min-height: clamp(12rem, 18vw, 20rem);
+  min-height: clamp(12rem, min(20vw, 37svh), 21rem);
+  --landscape-fade: 79%;
   margin-bottom: 1.25rem;
   padding-block: 1.75rem 1rem;
   background: var(--color-bg);
@@ -60,7 +61,7 @@
   margin-top: 0.45rem;
 }
 .header[data-compact] {
-  min-height: clamp(10rem, 16vw, 18rem);
+  min-height: clamp(10rem, min(18vw, 34svh), 19rem);
   margin-bottom: 0.875rem;
   padding-block: 1.25rem 0.875rem;
 }
@@ -81,13 +82,13 @@
 /* Keep the principal subject in view as the band gets wider. */
 @media (width >= 40rem) {
   .header [data-landscape="orchard"] {
-    background-position: 71% 81%;
+    background-position: 71% 76%;
   }
   .header [data-landscape="ridge"] {
     background-position: 71% 48%;
   }
   .header [data-landscape="mill"] {
-    background-position: 70% 31%;
+    background-position: 70% 11%;
   }
   .header[data-detail] [data-landscape="inhouse"] {
     background-position: 68% 14%;
@@ -141,7 +142,7 @@
   .header,
   .header[data-compact],
   .header[data-guide] {
-    --horizon: clamp(5rem, 22vw, 8.25rem);
+    --horizon: clamp(5.8rem, 26vw, 8.25rem);
     --veil: linear-gradient(
       transparent calc(var(--horizon) - 2.5rem),
       #0d17278c var(--horizon),
@@ -149,7 +150,7 @@
       #0d1727 calc(var(--horizon) + 3rem)
     );
     padding-block: var(--horizon) 0;
-    --landscape-fade: 54%;
+    --landscape-fade: 73%;
     min-height: 9rem;
     align-items: flex-start;
     margin-bottom: 1rem;
@@ -168,12 +169,14 @@
       [data-landscape="bells"]
     )
   ) {
-    --horizon: clamp(6rem, 27vw, 9.5rem);
+    --horizon: clamp(6.75rem, 31vw, 9.5rem);
   }
   .header :is([data-landscape="orchard"], [data-landscape="library"]) {
-    background-position: 50% 100%;
-    height: calc(var(--horizon) + 1.75rem);
-    --landscape-fade: 70%;
+    background-position: 63% 100%;
+    height: calc(var(--horizon) + 1.5rem);
+    --landscape-fade: 82%;
+    --veil: linear-gradient(0deg, var(--color-bg), transparent 29%),
+      linear-gradient(38deg, #091524ea, transparent 48%);
   }
   .header [data-landscape="ridge"] {
     background-position: 58% 50%;
@@ -248,5 +251,37 @@
   }
   .actions a[aria-label="Compare teams"] {
     padding-inline: 0.5rem;
+  }
+}
+
+@media (width >= 40rem) {
+  .header [data-landscape] {
+    container: landscape-frame / size;
+  }
+  .header [data-landscape="harbor"] {
+    /* Align the water even though the sails need a high crop. */
+    --horizon-line: 63%;
+    --crop-offset: -0.58;
+    background-position: 70% 5%;
+  }
+  .header [data-landscape="orchard"] {
+    --horizon-line: 69%;
+    --crop-offset: 0.07;
+  }
+  .header [data-landscape="summit"] {
+    --horizon-line: 63%;
+  }
+  .header [data-landscape="library"] {
+    --horizon-line: 68%;
+    background-position: 71% 88%;
+  }
+  .header [data-landscape="relay"] {
+    background-position: 68% 28%;
+  }
+  .header [data-landscape="forge"] {
+    background-position: 73% 17%;
+  }
+  .header [data-landscape="bells"] {
+    background-position: 73% 31%;
   }
 }

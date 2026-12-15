@@ -102,3 +102,43 @@
     transform: translateX(100%);
   }
 }
+
+/* The active auction is intentionally very short. Even in its smallest
+   band the lantern should fit above the table and stay clear of the title. */
+.scene[data-landscape="draft"] {
+  container: landscape-frame / size;
+  --max-inset: 73cqw;
+  --horizon-line: 42%;
+  --crop-offset: -0.27;
+}
+
+/* Short, wide bands have a second crop under the heading. Meet a third
+   of the way across the source, with the two horizons aligned. */
+@container landscape-frame (aspect-ratio > 4 / 1) {
+  .scene::before,
+  .scene canvas {
+    --edge: min(100cqw - 400cqh, var(--max-inset, 42cqw));
+    --span: calc(100cqw - var(--edge));
+  }
+  .scene::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--vista) no-repeat;
+    background-size: calc(100cqw + 2 * var(--edge)) auto;
+    background-position-y: calc(
+      var(--horizon-line, 58%) + var(--crop-offset, 0) * (100cqh - var(--span) / 3)
+    );
+  }
+  .scene canvas {
+    padding-left: var(--edge);
+    background: var(--vista) no-repeat content-box;
+    background-position: inherit;
+    background-size: cover;
+    mask-image: linear-gradient(
+      90deg,
+      transparent calc(var(--edge) + 0.25 * var(--span)),
+      black calc(var(--edge) + 0.4 * var(--span))
+    );
+  }
+}

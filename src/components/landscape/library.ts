@@ -30,7 +30,8 @@ function leaf(pen: Brush, turn: number, folio: number, ink: number) {
     const paper = pen.createLinearGradient(1282, 480, ...point(1, 0));
     paper.addColorStop(0, "#c98247");
     paper.addColorStop(0.23, "#f5be72");
-    paper.addColorStop(0.6, turn < 0.5 ? "#fadc9b" : "#ffecad");
+    const light = (1 - cos(angle)) / 2;
+    paper.addColorStop(0.6, `rgb(250 ${220 + light * 16} ${155 + light * 18})`);
     paper.addColorStop(1, "#fff3bc");
     pen.globalAlpha = Math.min(1, lift * 12);
     pen.fillStyle = paper;
@@ -109,6 +110,7 @@ export function library(pen: Brush, t: number) {
     pen.globalAlpha = 0.25 * sin(turn * PI);
     halo(pen, 1282 + cos(turn * PI) * 95, 424, 137, "#8f4618");
     pen.restore();
+    // Exchange the ink while the turning page is edge-on.
     leaf(pen, turn, turn < 0.5 ? n : n + 1, 1);
   }
   lamp(pen, t);
@@ -142,21 +144,26 @@ export function moth(p: Brush, t: number, x: number, y: number) {
   const visit = Math.floor(clock / period);
   const k = visit * 19 + x;
   const age = clock - visit * period - noise(k) * 7;
-  const u = age / (15 + noise(k + 1) * 12);
+  const duration = 15 + noise(k + 1) * 12;
+  const u = age / duration;
   if (u <= 0 || u >= 1) return;
-  const phase = age * (1.7 + noise(k + 3) * 0.65) + k + 0.45 * sin(t * 1.9);
+  // Broad, slow approaches tighten into a quicker orbit near the light.
+  // Integrate sin² over the visit so neither end jumps in speed.
+  const orbit = age / 2 - duration * sin(2 * PI * u) / (4 * PI);
+  const rate = x === 1300 ? 0.74 : 1.02;
+  const phase = k + 0.37 * age + orbit * rate + 0.12 * sin(t * 1.9);
   const radius =
-    (x === 1300 ? 142 : 81) + 33 * cos(0.96 * t) + 285 * (1 - sin(PI * u));
-  const dx = radius * cos(phase) + 7 * cos(6.9 * t);
+    (x === 1300 ? 119 : 71) + 17 * cos(0.96 * t) + 230 * (1 - sin(PI * u));
+  const dx = radius * cos(phase) + 4 * cos(4.9 * t);
   const dy =
-    radius * 0.36 * sin(phase) - 36 + 32 * sin(t * 1.63) + 7 * cos(7.2 * t);
+    radius * 0.36 * sin(phase) - 36 + 26 * sin(t * 1.24) + 4 * cos(5.2 * t);
   const depth = 0.8 + 0.24 * sin(phase);
-  const flutter = 0.58 + 0.41 * sin(t * 33 + 2 * sin(t * 6.61));
+  const flutter = 0.58 + 0.41 * sin(t * 26 + 0.7 * sin(t * 4.61));
   p.save();
   p.globalCompositeOperation = "source-over";
   p.globalAlpha = Math.min(1, 9 * u, 8 * (1 - u)) * 0.95;
   p.translate(x + dx, y + dy);
-  p.rotate(0.73 * sin(phase) + 0.3 * cos(t * 4.6));
+  p.rotate(-0.91 * sin(phase) - 0.23 * cos(PI * u) * cos(phase) + 0.14 * cos(t * 4.6));
   p.scale(depth, depth);
   p.save();
   p.globalAlpha *= 0.26;
@@ -173,7 +180,8 @@ export function moth(p: Brush, t: number, x: number, y: number) {
     p.quadraticCurveTo(16, -3, 9, 1);
     p.quadraticCurveTo(13, 9, 3, 7);
     p.lineTo(0, 2);
-    p.fillStyle = side * sin(phase) > 0 ? "#fffbc3" : "#e7ae61";
+    const light = (1 + side * sin(phase)) / 2;
+    p.fillStyle = `rgb(240 ${174 + light * 77} ${97 + light * 98})`;
     p.fill();
     p.strokeStyle = "#85522f";
     p.lineWidth = 1.2;

@@ -1,5 +1,5 @@
 import type { LandscapeName } from "./scene";
-import { noise } from "./sky";
+import { noise, sky } from "./sky";
 
 type Brush = CanvasRenderingContext2D;
 const { sin, cos } = Math;
@@ -46,7 +46,7 @@ const skies: Partial<Record<LandscapeName, Sky>> = {
     102,
     1,
     0.56,
-    "M352 0H1800V112L1700 105 1473 165 1465 87 1400 104 1383 166 1100 198 815 122 666 159 644 78 598 61 572 171 471 139 490 108Z",
+    "M352 0H1800V112L1700 105 1472 165 1467 88 1400 104 1383 166 1100 198 815 122 666 159 644 73 597 60 570 169 471 139 497 109 441 72 440 54 352 33Z",
   ],
   match: [
     "sun",
@@ -62,7 +62,7 @@ const skies: Partial<Record<LandscapeName, Sky>> = {
     142,
     0.78,
     0.53,
-    "M510 0H1550L1410 127 970 215 752 157 510 184 528 109Z",
+    "M510 0H1480L1403 31 1334 87 1352 132 1215 177 970 215 752 157 510 184 528 109Z",
   ],
   arena: [
     "sun",
@@ -203,7 +203,8 @@ function bank(tone: Tone, variant: number) {
   const [shade, mid, rim] = skyTones[tone];
   const id = 19 * variant;
   const lobes = Array.from({ length: 9 }, (_, i) => {
-    const r = 0.07 + 0.93 * hash(id + i + 13) * sin((Math.PI * i) / 8);
+    const crest = Math.max(0, 1 - Math.abs(i - (2.5 + variant)) / 4);
+    const r = 0.08 + (0.18 + 0.76 * hash(id + i + 13)) * crest;
     return {
       x: 39 + i * 29 + 23 * hash(i + id),
       y: 57 + 16 * hash(i + id + 43) - 26 * r,
@@ -266,11 +267,15 @@ export function weather(
   t: number,
   night: number,
 ) {
-  const sky = skies[place];
-  if (!sky) return;
-  const [tone, center, height, speed, opacity, path] = sky;
+  const layer = skies[place];
+  if (!layer) return;
+  const [tone, center, height, speed, opacity, path] = layer;
   const outline = outlines.get(place) ?? new Path2D(path);
   outlines.set(place, outline);
+  // Share the skyline with the stars and wisps. Cloud banks pass in
+  // front of the moon without crossing the rocks or overhanging trees.
+  if (place === "home") sky(pen, t, 1110, 99, night, 46, outline);
+  if (place === "inhouse") sky(pen, t, 1134, 127, 1, 39, outline);
   pen.clip(outline);
   const moon = place === "home" ? night : 0;
   // Advect two layers at different speeds. Number clouds by distance
@@ -279,28 +284,31 @@ export function weather(
     const offset = near ? 367 : 194;
     const wind = (near ? 18.7 : 7.46) * speed;
     const s =
-      -wind * (t + 2.4 * sin(0.135 * t) + 0.56 * sin(0.43 * t)) + offset;
+      -wind * (t + 1.15 * sin(0.073 * t) + 0.46 * sin(0.221 * t)) + offset;
     const step = near ? 643 : 498;
     const head = Math.floor(s / step);
     for (let i = head - 1; i <= head + 6; i++) {
       const id = i * 17 + offset + height;
-      const x = i * step - s + 114 * hash(id);
+      // High winds stretch the leading edge while the cloud thins.
+      // Each bank has a different drift relative to its neighbours.
+      const swell = sin(t * (0.08 + 0.05 * hash(id + 2)) + id);
+      const x = i * step - s + 114 * hash(id) + 12 * swell;
       const y =
         center +
         height * (0.19 * (near ? -1 : 1) + (hash(id + 3) - 0.5) * 0.6) +
-        6 * sin(0.33 * t + id);
-      const w = (near ? 495 : 302) * (0.66 + 0.62 * hash(id + 1));
+        5 * sin(0.14 * t + id);
+      const w = (near ? 495 : 302) * (0.66 + 0.62 * hash(id + 1) + 0.04 * swell);
       if (x < -w || x > 1800 + w) continue;
       const h = Math.min(
         1.26 * height,
-        w * (0.08 + 0.34 * hash(id + 6) ** 1.6),
+        w * (0.08 + 0.34 * hash(id + 6) ** 1.6) * (1 - 0.14 * swell),
       );
       const slope =
         (place === "relay" ? (960 - x) / 5300 : -0.09) +
         0.16 * (hash(id + 7) - 0.5);
       pen.save();
       pen.translate(x, y);
-      pen.transform(1, slope, -0.57 + 0.19 * sin(0.26 * t + id), 1, 0, 0);
+      pen.transform(1, slope, -0.57 + 0.15 * sin(0.13 * t + id), 1, 0, 0);
       const light =
         opacity * (near ? 1 : 0.76) * (0.84 + 0.15 * cos(t * 0.23 + id));
       for (let layer = 0; layer < 2; layer++) {

@@ -131,7 +131,9 @@ export function SeasonGrid({
                     <Link
                       href={`/teams/${colId}`}
                       title={teamName.get(colId) ?? "?"}
-                      className="inline-flex min-h-11 min-w-9 flex-col items-center justify-center gap-0.5 rounded-md hover:bg-surface-2/60"
+                      // Anchor the absolute sr-only name to its link so it
+                      // scrolls with the grid instead of widening the page.
+                      className="relative inline-flex min-h-11 min-w-9 flex-col items-center justify-center gap-0.5 rounded-md hover:bg-surface-2/60"
                     >
                       <TeamCrest
                         name={teamName.get(colId) ?? "?"}

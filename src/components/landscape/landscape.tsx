@@ -169,9 +169,11 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
       }
     }
 
-    const resize = () => {
+    const resize = ([entry]: ResizeObserverEntry[]) => {
       if (disposed) return;
-      const { width, height } = surface.getBoundingClientRect();
+      // The painted area can be narrower than the full-width band on
+      // panoramic headers. The CSS background uses the same content box.
+      const { width, height } = entry.contentRect;
       if (!width || !height) return;
       // Bound the backing store even on 4K displays and high-DPI phones.
       const ratio = Math.min(
@@ -200,7 +202,9 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
       if (stamp < nextFrame - 0.8) return;
       // Carry sub-frame drift forward, without catching up after a stall.
       nextFrame = (stamp - nextFrame < interval ? nextFrame : stamp) + interval;
-      const dt = previous ? Math.min(0.25, (stamp - previous) / 1000) : 0;
+      // A stalled main thread should only cost a couple of frames of
+      // movement when the next paint finally arrives.
+      const dt = previous ? Math.min(2 * interval, stamp - previous) / 1000 : 0;
       previous = stamp;
       clock.time += dt;
       updateLight(dt);

@@ -66,6 +66,7 @@ function kite(
   x: number,
   y: number,
   tetherX: number,
+  ground: number,
   size: number,
   palette: string[],
   beat: number,
@@ -78,22 +79,33 @@ function kite(
   const swing =
     (23 * breeze + 12 * turn + 14 * lift) / (1 + Math.abs(tetherX - x) / 154);
   const px = x + swing;
-  const tetherY = 389 - (tetherX - 1293) * 0.067;
-  // Swing about the hand holding the line rather than bobbing on two
-  // unrelated axes. In a lull it sags and a little line falls slack.
+  // The line is tied to a peg just above the grass. The kite swings
+  // on a fixed length of line. When lift falls, the spare line bows.
+  const tetherY = ground - 17;
   const span = Math.hypot(tetherX - x, tetherY - y);
-  const slack = 12 * (1 - lift) + 4 * cos(beat * 0.91);
-  const length = span + 9 - slack;
+  const bow = 7 + 19 * (1 - lift) + 4 * cos(beat * 0.91);
+  const slack = (2 * bow ** 2) / (3 * span);
+  const length = span + 1 - slack;
   const py = tetherY - Math.sqrt(length ** 2 - (tetherX - px) ** 2);
   const bank = -0.46 - 0.23 * turn - 0.09 * wind + 0.06 * sin(beat * 1.24);
   pen.save();
-  pen.strokeStyle = "#2f425263";
+  pen.fillStyle = "#875133";
+  pen.fillRect(tetherX - 1.9, ground - 21, 3.8, 22);
+  pen.fillStyle = "#ffc565";
+  pen.fillRect(tetherX - 1.8, ground - 21, 1.5, 20);
+  pen.fillStyle = palette[0];
+  pen.fillRect(tetherX - 3, tetherY - 1.5, 6, 3);
+  pen.fillStyle = "#b7662877";
+  pen.beginPath();
+  pen.ellipse(tetherX + 8, ground, 11, 1.5, -0.06, 0, 2 * Math.PI);
+  pen.fill();
+  pen.strokeStyle = "#24385178";
   pen.lineWidth = size;
   pen.beginPath();
   pen.moveTo(tetherX, tetherY);
   pen.quadraticCurveTo(
-    (px + tetherX) / 2 + 5 + slack + 3 * breeze,
-    (py + tetherY) / 2 + 5 + slack,
+    (px + tetherX) / 2 + (bow * (tetherY - py)) / length,
+    (py + tetherY) / 2 + (bow * (px - tetherX)) / length,
     px,
     py,
   );
@@ -148,7 +160,7 @@ export function kites(pen: Brush, t: number) {
     }
   }
   pen.restore();
-  kite(pen, t, 1540, 183, 1502, 0.54, vermilion, t * 0.75 + 14.1);
-  kite(pen, t, 1098, 206, 1293, 0.76, ochre, t * 0.82 + 3.5);
-  kite(pen, t, 1315, 200, 1341, 1.11, vermilion, t);
+  kite(pen, t, 1540, 183, 1502, 391, 0.54, vermilion, t * 0.75 + 14.1);
+  kite(pen, t, 1098, 206, 1293, 410, 0.76, ochre, t * 0.82 + 3.5);
+  kite(pen, t, 1315, 200, 1341, 404, 1.11, vermilion, t);
 }

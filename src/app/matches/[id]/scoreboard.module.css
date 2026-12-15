@@ -273,16 +273,32 @@
   }
 }
 @media (max-width: 39.999rem) {
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    --guardians: clamp(13.5rem, 59cqi, 18rem);
+    padding-bottom: 0.875rem;
+  }
+  .badges {
+    grid-row: 2;
+  }
+  /* Keep the faces between the badges and crests, even if the tools
+     or the final's extra badges take more than one line. */
   .stage [data-landscape] {
-    height: clamp(16.5rem, 73cqi, 21rem);
-    --focal-point: 50% 16%;
-    --landscape-fade: 71%;
-    --veil: linear-gradient(
-      0deg,
-      var(--color-bg),
-      transparent 52%,
-      #0711253d
-    );
+    grid-row: 1 / 3;
+    bottom: calc(2rem - var(--guardians));
+    background-size: auto var(--guardians);
+    background-position: 50% 100%;
+    --landscape-fade: 74%;
+    --veil:
+      linear-gradient(var(--color-bg) calc(100% - var(--guardians)),
+        transparent calc(100% - var(--guardians) + 2.75rem)),
+      linear-gradient(0deg, var(--color-bg), transparent 46%);
+  }
+  .stage [data-landscape] canvas {
+    top: auto;
+    height: var(--guardians);
   }
   .badges > span {
     padding-inline: 0.5rem;
@@ -320,11 +336,8 @@
     margin-inline: -0.35rem;
   }
   .duel {
-    margin-top: 4rem;
+    margin-top: calc(0.44 * var(--guardians) - 1rem);
     gap: 0.875rem 0.45rem;
-  }
-  .stage {
-    padding-bottom: 0.875rem;
   }
 }
 
@@ -334,6 +347,5 @@
   }
   .duel {
     gap: 0.625rem 0.4rem;
-    margin-top: 3.5rem;
   }
 }
