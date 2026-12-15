@@ -98,13 +98,14 @@ function NewsControls({
     <AdminSection
       id="adm-news"
       title="League news"
-      subtitle="Weekly recaps and announcements on Home and /news."
+      subtitle="The weekly newsletter and announcements on Home and News."
     >
       <CardBody className="space-y-4">
         <p className="text-sm text-muted">
-          Weekly recaps publish automatically about an hour after the last result.
-          The bot shares a link in #community-content without pings. Edit a
-          recap below to correct it or retry a missing link.
+          Once the week’s results are final, the AI writer reviews the games
+          and public Discord discussion. After the newsletter passes its checks
+          and goes live, the bot shares a link in #community-content without
+          pings. Edit an issue below to correct it or retry a missing link.
         </p>
         <ActionForm action={createNewsPost} className="space-y-3">
           <input type="hidden" name="requestId" value={randomUUID()} />
@@ -129,7 +130,7 @@ function NewsControls({
                       variant="short"
                       initial={formatLeagueMatchTime(p.createdAt, "short")}
                     />
-                    {parseWeeklyNewsId(p.id) ? " · Weekly recap" : p.author ? ` · ${p.author.name}` : ""}
+                    {parseWeeklyNewsId(p.id) ? " · AI-written newsletter" : p.author ? ` · ${p.author.name}` : ""}
                     {` · ${newsDiscordLabel(p.discord)}`}
                   </span>
                 </span>

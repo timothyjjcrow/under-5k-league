@@ -7,7 +7,7 @@ import { runAutomation } from "@/lib/automation-service";
 import { AUTOMATION_GATE_TAG } from "@/lib/automation-gate-constants";
 import type { ActionResult } from "@/lib/action-result";
 
-function refreshAutomationSurfaces(imported: number, newsChanged = false) {
+function refreshAutomationSurfaces(imported: number) {
   updateTag(AUTOMATION_GATE_TAG);
   // A manual pass shares the cron worker but not the cron route, so it owns
   // the same cache contract: imported games must immediately leave cached
@@ -15,9 +15,6 @@ function refreshAutomationSurfaces(imported: number, newsChanged = false) {
   if (imported > 0) {
     updateTag("games");
     revalidatePath("/", "layout");
-  } else if (newsChanged) {
-    revalidatePath("/");
-    revalidatePath("/news");
   }
   revalidatePath("/admin", "layout");
 }
@@ -65,7 +62,7 @@ export async function runMaintenanceNow(
     };
   }
 
-  refreshAutomationSurfaces(result.imported, result.newsChanged);
+  refreshAutomationSurfaces(result.imported);
   await logAdminAction({
     action: "runMaintenanceNow",
     summary: `Manual maintenance ${result.kind}: ${result.status}; imported ${result.imported} games; duration ${result.durationMs}ms; recovered expired lease ${result.recoveredExpiredLease ? "yes" : "no"}`,

@@ -4,10 +4,12 @@ import { getSessionUser, requireAdmin } from "@/lib/auth";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { newsDiscordCopy, weeklyNewsId } from "@/lib/news";
 import { prisma } from "@/lib/prisma";
-import { runResultSync } from "@/lib/result-sync-service";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { NextRequest } from "next/server";
+import { POST } from "@/app/api/weekly-news/route";
 import { weeklyNewsKey } from "@/lib/settings";
 import { deliverWeeklyNewsLink, shareWeeklyNews } from "@/lib/weekly-news-link";
-import { publishWeeklyNews } from "@/lib/weekly-news-service";
+import { nextEdition, weeklyNewsReport, publishWeeklyNews as publish } from "@/lib/weekly-news-service";
 import { makeSeason, makeTeam, makeUser, raceN, sessionFor } from "./factories";
 
 vi.mock("next/cache", async (original) => ({
@@ -15,6 +17,32 @@ vi.mock("next/cache", async (original) => ({
   revalidatePath: vi.fn(), revalidateTag: vi.fn(), updateTag: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ requireAdmin: vi.fn(), getSessionUser: vi.fn() }));
+
+const keys = generateKeyPairSync("ed25519");
+async function request(action: string, article?: unknown, tamper = false) {
+  const payload = JSON.stringify({ region: LEAGUE_CONFIG.region, action, issuedAt: Date.now(), article });
+  const signature = sign(null, Buffer.from(payload), keys.privateKey).toString("base64url");
+  return POST(new NextRequest(origin + "/api/weekly-news", {
+    method: "POST",
+    headers: { authorization: "WeeklyNews " + signature, "content-type": "application/json" },
+    body: tamper ? payload.replace("report", "deliver") : payload,
+  }));
+}
+
+function write(report: NonNullable<Awaited<ReturnType<typeof weeklyNewsReport>>>) {
+  const { edition, revision, discord, gamesReport } = report;
+  const sources = discord.conversations.flatMap((c) => c.messages.map((m) => m.ref));
+  return {
+    edition, revision, sources,
+    title: gamesReport.round + " · The Owls took the long way home",
+    body: "The Owls won 1–0.\n\n## Inside the games\nA win in a single game was all it took." +
+      (sources.length ? "\n\n## Around Discord\nBuybacks came up during the postgame." : ""),
+  };
+}
+async function publishWeeklyNews(signal: AbortSignal, nowMs = Date.now()) {
+  const packet = await weeklyNewsReport(signal, nowMs);
+  return !!packet && (await publish(write(packet), signal, nowMs)) === "published";
+}
 
 const HOUR = 3600_000;
 const signal = new AbortController().signal;
@@ -34,6 +62,7 @@ beforeEach(async () => {
   const session = sessionFor(await makeUser("Reporter", "ADMIN"));
   vi.mocked(requireAdmin).mockResolvedValue(session);
   vi.mocked(getSessionUser).mockResolvedValue(session);
+  vi.stubEnv("WEEKLY_NEWS_PUBLIC_KEY", keys.publicKey.export({ format: "der", type: "spki" }).toString("base64"));
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", origin);
   vi.stubEnv("DISCORD_WEBHOOK_URL", "");
   vi.stubEnv("DISCORD_BOT_TOKEN", "test-only");
@@ -55,10 +84,11 @@ beforeEach(async () => {
         { ...defaults, id: target, name: "community-content" },
       ]);
     }
+    if (path === `/channels/${target}/messages` && init?.method === "GET") return Response.json([]);
     if (path === `/channels/${discussion}/messages`) {
       await beforeRead?.();
       return Response.json([1, 2, 3].map((n) => ({
-        channel_id: discussion, author: { id: `49000000000000000${n}` }, type: 0,
+        id: `51000000000000000${n}`, channel_id: discussion, author: { id: `49000000000000000${n}` }, type: 0,
         timestamp: new Date(Date.now() - 2 * HOUR).toISOString(),
         content: "Someone raged about the buybacks. Don't print this quote!",
       })));
@@ -90,7 +120,7 @@ async function fixture(age = 2 * HOUR) {
 }
 
 describe("weekly league news", () => {
-  it("publishes through the result worker, shares only a quiet permalink, then stays quiet", async () => {
+  it("takes a signed agent story, shares only a quiet permalink, then stays quiet", async () => {
     const match = await fixture();
     const id = weeklyNewsId(match.seasonId, "REGULAR", 2);
     const lines = Array.from({ length: 10 }, (_, index) => ({
@@ -102,22 +132,50 @@ describe("weekly league news", () => {
       radiantTeamId: match.homeTeamId, direTeamId: match.awayTeamId,
       winnerTeamId: match.homeTeamId, players: JSON.stringify(lines),
     } });
-    expect(await runResultSync({ signal })).toMatchObject({ newsChanged: true, imported: 0 });
+    expect((await request("report", undefined, true)).status).toBe(401);
+    expect(await (await request("check")).json()).toMatchObject({ ready: true, deliveryDue: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    const response = await request("report");
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    const { report } = await response.json();
+    expect(report.gamesReport.results[0]).toMatchObject({ home: "Owls", score: "1–0", away: "Falcons" });
+    expect(report.discord.conversations[0].messages[0].text).toContain("buybacks");
+    expect(await prisma.newsPost.count()).toBe(0);
+    const story = write(report);
+    expect(await (await request("publish", story)).json()).toMatchObject({ ok: true, delivery: "sent" });
     const post = await latest();
     expect(post).toMatchObject({ id, pinned: false, authorId: null, discordMessageId: message });
-    expect(post.body).toContain("Owls 1–0 Falcons");
+    expect(post.body).toBe(story.body);
     expect(post.body).toContain("Inside the games");
     expect(post.body).toMatch(/Around Discord\nBuybacks/);
     expect(post.body).not.toMatch(/Don't print|raged|4900000/);
     expect(await prisma.setting.findUnique({ where: { key: weeklyNewsKey(match.seasonId, 2) } }))
       .toMatchObject({ value: id });
-    await runResultSync({ signal });
+    expect(await (await request("publish", story)).json()).toMatchObject({ ok: false, error: "stale" });
+    expect(await (await request("check")).json()).toMatchObject({ ready: false, deliveryDue: false });
     expect(posts()).toHaveLength(1);
     const payload = JSON.parse(String(posts()[0][1]?.body));
     expect(payload).toMatchObject({ allowed_mentions: { parse: [] }, flags: 4096, enforce_nonce: true });
     expect(payload.content).toContain(`${origin}/news?post=${id}#${id}`);
     expect(payload.content).not.toMatch(/Owls|@/);
     expect(await prisma.newsPost.count()).toBe(1);
+  });
+
+  it("rejects a changed score, unsupported source, external URL, mention or different week", async () => {
+    const match = await fixture();
+    const packet = (await weeklyNewsReport(signal))!;
+    const article = write(packet);
+    expect(await publish({ ...article, body: "Ping @everyone" }, signal)).toBe("invalid");
+    expect(await publish({ ...article, body: "https://other.invalid/ad" }, signal)).toBe("links");
+    expect(await publish({ ...article, sources: ["b".repeat(20)] }, signal)).toBe("sources");
+    expect(await publish({ ...article, edition: "weekly-REGULAR-1-other" }, signal)).toBe("stale");
+    await prisma.match.update({ where: { id: match.id }, data: {
+      homeScore: 0, awayScore: 1, winnerTeamId: match.awayTeamId,
+    } });
+    expect(await publish(article, signal)).toBe("stale");
+    expect(await nextEdition()).not.toBeNull();
+    expect(await prisma.newsPost.count()).toBe(0);
+    expect(posts()).toHaveLength(0);
   });
 
   it("waits for a moved match and restarts the hour on a later completion", async () => {
@@ -230,7 +288,7 @@ describe("weekly league news", () => {
     } });
     vi.stubEnv("DISCORD_BOT_TOKEN", "");
     expect(await publishWeeklyNews(signal)).toBe(true);
-    expect((await latest()).title).toContain("Grand final");
+    expect((await latest()).id).toContain("weekly-FINAL-2-");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

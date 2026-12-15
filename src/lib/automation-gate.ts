@@ -50,9 +50,7 @@ import {
   resultNudgeKey,
   SETTING_KEYS,
   weekReminderKey,
-  weeklyNewsKey,
 } from "./settings";
-import { weeklyNewsWindows } from "./weekly-news-schedule";
 import { matchResultsOpen } from "./league-lifecycle";
 import { resultNudgeDueAt, type NudgeFixture } from "./result-nudge";
 import {
@@ -105,7 +103,6 @@ export const AUTOMATION_GATE_REASONS = [
   "PLAYOFF_REPAIR",
   "TIEBREAKER_REPAIR",
   "ANNOUNCEMENT_RETRY",
-  "WEEKLY_NEWS",
   "BOARD",
 ] as const;
 
@@ -140,7 +137,6 @@ export type AutomationGateMatch = {
   autoSyncedAt: Date | null;
   autoSyncAttempts: number;
   completedAt: Date | null;
-  forfeit: boolean;
   winnerTeamId: string | null;
   homeTeamId: string;
   awayTeamId: string;
@@ -155,7 +151,6 @@ export type AutomationGateSeason = {
   status: string;
   dotaLeagueId: string | null;
   championTeamId: string | null;
-  formatConfig: string | null;
   draftAt: Date | null;
   draftRevision: number;
   draft: {
@@ -1267,13 +1262,6 @@ export function computeAutomationGateSnapshot(
         );
       }
     }
-
-    // Site publication doesn't depend on the league webhook or weekly honors.
-    for (const { week, publishAt } of weeklyNewsWindows(season, nowMs)) {
-      if (inputs.settings[weeklyNewsKey(season.id, week)] === undefined) {
-        addCandidate(candidates, nowMs, publishAt, "WEEKLY_NEWS");
-      }
-    }
   }
 
   // The inhouse night's start post (announceInhouseNightStart): wake at the
@@ -1339,7 +1327,6 @@ export async function loadAutomationGateSnapshot(
         status: true,
         dotaLeagueId: true,
         championTeamId: true,
-        formatConfig: true,
         draftAt: true,
         draftRevision: true,
         draft: {
@@ -1360,7 +1347,6 @@ export async function loadAutomationGateSnapshot(
             autoSyncedAt: true,
             autoSyncAttempts: true,
             completedAt: true,
-            forfeit: true,
             winnerTeamId: true,
             homeTeamId: true,
             awayTeamId: true,
@@ -1406,9 +1392,6 @@ export async function loadAutomationGateSnapshot(
   }
   if (season) {
     markerKeys.add(championAnnouncedKey(season.id));
-    for (const { week } of weeklyNewsWindows(season, nowMs)) {
-      markerKeys.add(weeklyNewsKey(season.id, week));
-    }
     if (season.draftAt && draftSetupOpen(season.status, season.draft?.status)) {
       markerKeys.add(draftReminderKey(season.id, season.draftRevision));
     }

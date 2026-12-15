@@ -512,21 +512,24 @@ only `scrim-lobby-password.ts`. Keep scrims (Tim's decision).
 
 ## League news
 
-The existing leased result worker publishes one editable recap per active
-season and match week. The gate wakes an hour after the last recorded
-completion, including rescheduled games. Every series must be final and at
-least one must be played. Compact lower brackets wait for both series and a
-grand final waits for a confirmed champion. Recovery looks back seven days.
-There is no additional timer or schema migration.
+The Codex task on the operator's Mac checks each site for a finished week.
+It can publish once per active season and match week, at least an hour
+after the last result, including rescheduled games. Every series must be
+final and at least one must be played. Compact lower brackets wait for both
+series and a grand final waits for a confirmed champion. Recovery looks back
+seven days. The app's scheduled result worker does not write articles.
 
-`weekly-news-service.ts` samples [public discussion](discord.md#weekly-news)
-outside the transaction, then rechecks the slate before committing a
-`NewsPost` and its `weeklyNews:<seasonId>:<week>` receipt together. The
-receipt survives deletion so a rerun cannot restore an unwanted article.
-Admins correct a published score in the editor. Later imports do not
-overwrite their edits. `weekly-news.ts` draws results, standings and
-playoff stories from league records. Verified games supply draft and
-player highlights when available.
+`weekly-news-service.ts` supplies the writer with verified game data, recent
+announcements and [public discussion](discord.md#weekly-news). The reporter
+writes the story and a separate editor checks it against those sources. On
+submission, the site rechecks the cited excerpts and links. It recalculates
+the official report revision in the same transaction that records the
+article and its `weeklyNews:<seasonId>:<week>` receipt. If the results have
+changed, the writer needs a fresh report. The receipt survives deletion so
+a replay cannot restore an unwanted article. Admins can make corrections in
+the editor. Later imports do not overwrite their edits.
+
+See the [newsletter workflow](weekly-news.md) for the local runner.
 
 ### Admin announcements
 

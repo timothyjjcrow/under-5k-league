@@ -66,10 +66,9 @@ export async function shareWeeklyNews(
 /** Follow up on a committed post even after a crash or a lost connection.
  * A mark left mid-POST needs a human check in the channel before resending.
  * A confirmed refusal before delivery can safely retry for up to two days. */
-export async function deliverWeeklyNewsLink(signal: AbortSignal) {
-  if (signal.aborted || !getGuildConfig() || !discordMutationsAllowed()) return;
+export async function pendingWeeklyNewsLink() {
   const now = new Date(Date.now());
-  const post = await prisma.newsPost.findFirst({
+  return prisma.newsPost.findFirst({
     where: {
       id: { startsWith: WEEKLY_NEWS_PREFIX },
       createdAt: { gt: new Date(now.getTime() - 48 * HOUR) },
@@ -81,5 +80,10 @@ export async function deliverWeeklyNewsLink(signal: AbortSignal) {
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { id: true, discordMessageId: true },
   });
+}
+
+export async function deliverWeeklyNewsLink(signal: AbortSignal) {
+  if (signal.aborted) return;
+  const post = await pendingWeeklyNewsLink();
   if (post) return shareWeeklyNews(post, signal);
 }

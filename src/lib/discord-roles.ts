@@ -1002,6 +1002,7 @@ export async function resolvePublicTextChannels(
   names: readonly string[],
   signal: AbortSignal,
   ids?: readonly string[],
+  resolvedNames?: Map<string, string>,
 ): Promise<string[] | null> {
   const targets = new Set(ids ?? names.map((name) => name.replace(/^#/, "")));
   if (signal.aborted || !SNOWFLAKE.test(cfg.guildId)) return null;
@@ -1024,7 +1025,10 @@ export async function resolvePublicTextChannels(
   const found: string[] = [];
   for (const target of targets) {
     const matches = textChannels.filter((channel) => (ids ? channel.id : channel.name) === target);
-    if (matches.length === 1 && publicHistory(matches[0], base)) found.push(matches[0].id);
+    if (matches.length === 1 && publicHistory(matches[0], base)) {
+      found.push(matches[0].id);
+      resolvedNames?.set(matches[0].id, matches[0].name);
+    }
   }
   return found;
 }

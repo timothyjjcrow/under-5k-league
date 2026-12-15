@@ -25,8 +25,9 @@ type Fixture = UpsetMatch & Pick<Match, "bracketSlot" | "bestOf" | "forfeit"> & 
   reschedules?: readonly { id: string }[];
 };
 type Box = Pick<Game, "id" | "matchId" | "radiantWin" | "radiantTeamId" |
-  "direTeamId" | "winnerTeamId" | "players" | "startTime" | "durationSecs">;
-type Issue = Pick<Season, "status" | "championTeamId" | "formatConfig"> & {
+  "direTeamId" | "winnerTeamId" | "players" | "startTime" | "durationSecs"> &
+  Partial<Pick<Game, "radiantScore" | "direScore">>;
+export type Issue = Pick<Season, "status" | "championTeamId" | "formatConfig"> & {
   seasonName: string;
   teams: readonly Pick<Team, "id" | "name" | "withdrawn" | "groupKey">[];
   matches: readonly Fixture[];
@@ -34,7 +35,6 @@ type Issue = Pick<Season, "status" | "championTeamId" | "formatConfig"> & {
   week: number;
   phase: string;
   now: Date;
-  discussion?: string | null;
   playerNames?: ReadonlyMap<string, string>;
 };
 type Series = Fixture & { games: Box[] };
@@ -42,7 +42,7 @@ type TeamName = (id: string) => string;
 
 // The very same prose can be linkified on the site and copied as Discord
 // markdown. Keep user-supplied names on one line and out of both syntaxes.
-function plainName(raw: string, fallback: string): string {
+export function plainName(raw: string, fallback: string): string {
   const name = raw.normalize("NFKC")
     .replace(/(?:https?:\/\/|www\.)\S+/gi, " ")
     .replace(/[^\p{L}\p{M}\p{N}\p{So} &,'’!+-]+/gu, " ")
@@ -54,7 +54,7 @@ const knownHeroes = new Set(HEROES.map((hero) => hero.id));
 
 // Count actual maps only. A manual score can be perfectly valid without
 // proving who won the opener, and a ruling can award maps nobody played.
-function playedMaps(match: Series): Box[] {
+export function playedMaps(match: Series): Box[] {
   const { games, homeTeamId, awayTeamId } = match;
   if (match.forfeit || games.length !== match.homeScore + match.awayScore ||
       games.filter((g) => g.winnerTeamId === homeTeamId).length !== match.homeScore ||
@@ -68,8 +68,15 @@ function playedMaps(match: Series): Box[] {
   return games;
 }
 
-function hasPlayOrder(maps: readonly Box[]): boolean {
+export function hasPlayOrder(maps: readonly Box[]): boolean {
   return maps.every((g, i) => g.startTime > 0 && (!i || g.startTime > maps[i - 1].startTime));
+}
+
+/** A complete 5v5 with known heroes and no contradictory team assignments. */
+export function weeklyNewsPlayers(game: Box) {
+  const lines = metaLines(decodeGamePlayers(game.players), knownHeroes);
+  return lines.every((p) => !p.teamId || p.teamId === (p.isRadiant ? game.radiantTeamId : game.direTeamId))
+    ? lines : [];
 }
 
 function lead(issue: Issue, slate: Series[], name: TeamName) {
@@ -233,7 +240,7 @@ function gameNotes(issue: Issue, slate: Series[], name: TeamName): string {
     const maps = playedMaps(match);
     const ordered = hasPlayOrder(maps);
     return maps.flatMap((game, index) => {
-      const lines = metaLines(decodeGamePlayers(game.players), knownHeroes);
+      const lines = weeklyNewsPlayers(game);
       const label = maps.length === 1 ? "the game" : ordered ? `Game ${index + 1}` : "a game";
       return lines.length ? [{ ...toMetaGame(game.radiantWin, lines), game, label }] : [];
     });
@@ -297,8 +304,7 @@ function standings({ phase, week, teams, matches, formatConfig }: Issue, name: T
   }).join(" ");
 }
 
-export function weeklyNews(issue: Issue): { title: string; body: string } {
-  const { seasonName, matches, teams, games, week, phase, now, discussion } = issue;
+export function weeklyNewsSlate({ matches, teams, games, week, phase }: Issue) {
   const names = new Map(teams.map((t) => [t.id, plainName(t.name, "Unnamed team")]));
   const name = (id: string) => names.get(id) ?? "Unnamed team";
   const slate = matches.filter((m) => m.week === week && m.phase === phase)
@@ -312,6 +318,12 @@ export function weeklyNews(issue: Issue): { title: string; body: string } {
   }
   const rounds = playoffTotalRounds(matches);
   const round = roundGroupLabel(slate, rounds);
+  return { slate, name, rounds, round };
+}
+
+export function weeklyNews(issue: Issue, sources = weeklyNewsSlate(issue)): { title: string; body: string } {
+  const { seasonName, matches, week, now } = issue;
+  const { slate, name, rounds, round } = sources;
   const { headline, text } = lead(issue, slate, name);
   const shortTitle = `${round} · ${headline}`;
   const title = [
@@ -324,7 +336,6 @@ export function weeklyNews(issue: Issue): { title: string; body: string } {
   const sections = [
     ["Inside the games", gameNotes(issue, slate, name)],
     ["Standings", standings(issue, name)],
-    ["Around Discord", discussion?.trim()],
     ["Up next", next?.scheduledAt && `${matchRoundLabel(next, rounds)} · ${name(next.homeTeamId)} vs ${name(next.awayTeamId)} · ${formatLeagueMatchTime(next.scheduledAt, "full")}`],
   ];
   // Reserve room for scores. Drop an outsize section whole instead of

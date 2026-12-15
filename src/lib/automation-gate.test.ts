@@ -66,7 +66,6 @@ import {
 } from "./automation-gate";
 import { doubleEliminationOpeners, doubleEliminationRound } from "./double-elimination";
 import { invalidateAutomationGateBestEffort } from "./automation-gate-invalidation";
-import { weeklyNewsWindows } from "./weekly-news-schedule";
 import { announcementClaimValue } from "./announcement-marker";
 import { honorsClaimValue } from "./honors-service";
 import {
@@ -89,7 +88,6 @@ import {
   resultNudgeKey,
   SETTING_KEYS,
   weekReminderKey,
-  weeklyNewsKey,
 } from "./settings";
 import {
   INHOUSE_NIGHT_START_POST_WINDOW_MS,
@@ -115,7 +113,6 @@ function match(
     autoSyncedAt: null,
     autoSyncAttempts: 0,
     completedAt: null,
-    forfeit: false,
     winnerTeamId: null,
     homeTeamId: "home",
     awayTeamId: "away",
@@ -133,7 +130,6 @@ function season(
     status: "SIGNUPS",
     dotaLeagueId: null,
     championTeamId: null,
-    formatConfig: null,
     draftAt: null,
     draftRevision: 0,
     draft: null,
@@ -193,7 +189,7 @@ describe("computeAutomationGateSnapshot", () => {
 
     expect(AUTOMATION_GATE_HARD_HORIZON_MS).toBe(60 * 60_000);
     expect(snapshot).toEqual({
-      version: 20,
+      version: 19,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -287,7 +283,7 @@ describe("computeAutomationGateSnapshot", () => {
     );
 
     expect(snapshot).toEqual({
-      version: 20,
+      version: 19,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -1794,31 +1790,6 @@ describe("computeAutomationGateSnapshot", () => {
     expect(snapshot([{ ...fixtures[0], status: "SCHEDULED", winnerTeamId: null }]).reason).toBeNull();
   });
 
-  it("wakes for the final report of the week without requiring a webhook", () => {
-    const done = match({
-      scheduledAt: null,
-      status: "COMPLETED",
-      completedAt: new Date(NOW - 30 * 60_000),
-    });
-    const next = (last: AutomationGateMatch, posted: boolean) =>
-      computeAutomationGateSnapshot(inputs({
-        seasons: [season({ status: "REGULAR_SEASON", matches: [
-          { ...done, id: "earlier", completedAt: new Date(NOW - 24 * 3_600_000) },
-          last,
-        ] })],
-        settings: {
-          [honorsAnnouncedKey("season-1", 1)]: "sent",
-          ...(posted ? { [weeklyNewsKey("season-1", 1)]: "edition" } : {}),
-        },
-      }), NOW);
-    expect(next(done, false)).toMatchObject({
-      nextWakeAtMs: NOW + 30 * 60_000,
-      reason: "WEEKLY_NEWS",
-    });
-    expect(next({ ...done, completedAt: null, status: "LIVE" }, false).reason).toBeNull();
-    expect(next(done, true).reason).toBeNull();
-  });
-
   it("stops missing-honors recovery after one hour without parking real retries", () => {
     const completed = match({
       status: "COMPLETED",
@@ -1840,7 +1811,6 @@ describe("computeAutomationGateSnapshot", () => {
           leagueWebhookConfigured: true,
           settings: {
             ...sentResult,
-            [weeklyNewsKey("season-1", 1)]: "edition",
             ...(honorsMarker === undefined
               ? {}
               : { [honorsAnnouncedKey("season-1", 1)]: honorsMarker }),
@@ -1975,7 +1945,6 @@ describe("computeAutomationGateSnapshot", () => {
           settings: {
             [resultAnnouncedKey(completed.id)]: resultMarker,
             [honorsAnnouncedKey("season-1", 1)]: honorsMarker,
-            [weeklyNewsKey("season-1", 1)]: "edition",
           },
         }),
         NOW,
@@ -2414,7 +2383,7 @@ describe("cached decision boundary", () => {
     await expect(getAutomationGateDecision(NOW)).resolves.toEqual({ run: true });
 
     cacheMocks.cached.mockResolvedValueOnce({
-      version: 20,
+      version: 19,
       computedAtMs: NOW,
       nextWakeAtMs: NOW + 1,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS + 1,
@@ -2571,25 +2540,5 @@ describe("loadAutomationGateSnapshot", () => {
         }),
       );
     });
-  });
-});
-
-describe("compact playoff news", () => {
-  it("waits for both lower series on a compact night, even before the second fixture exists", () => {
-    const lower = match({
-      phase: "PLAYOFF", bracketSlot: "R3M0:LR5!", scheduledAt: null,
-      status: "COMPLETED", winnerTeamId: "home", completedAt: new Date(NOW - 3_600_000),
-    });
-    const formatConfig = (compact: boolean) => JSON.stringify({
-      v: 2, groups: 2, meet: 1, playoffs: 8,
-      doubleElimination: { compact, reset: true, earlyTime: "13:00", tiebreakWeek: false },
-    });
-    const windows = (compact: boolean, matches: AutomationGateMatch[]) => weeklyNewsWindows(
-      season({ status: "PLAYOFFS", formatConfig: formatConfig(compact), matches }), NOW,
-    );
-    expect(windows(true, [lower])).toEqual([]);
-    expect(windows(false, [lower])).toHaveLength(1);
-    expect(windows(true, [lower, { ...lower, id: "final", bracketSlot: "R4M0:LBF!" }]))
-      .toEqual([{ phase: "PLAYOFF", week: 1, publishAt: NOW }]);
   });
 });

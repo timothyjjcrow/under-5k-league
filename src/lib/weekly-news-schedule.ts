@@ -10,7 +10,7 @@ const HOUR = 3_600_000;
 export const NEWS_WEEK_MS = 7 * 24 * HOUR;
 
 /**
- * The scheduler and the publisher use the same clock. Give the final series
+ * The reporter and the publisher use the same clock. Give the final series
  * an hour for imports, corrections and post-game discussion. Late fixtures
  * move that clock with them, and an old season isn't replayed on rollout.
  */

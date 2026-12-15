@@ -131,6 +131,8 @@ export function createLeagueConfig(env: LeagueEnvironment) {
     discordInviteUrl,
     // History is still gated on an exact, public text channel in this guild.
     weeklyNewsChannels: [
+      "community-content",
+      "announcements",
       "general",
       "captains-general",
       "captains",

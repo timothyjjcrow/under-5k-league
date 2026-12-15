@@ -82,10 +82,6 @@ export async function GET(request: Request) {
     if (result.imported > 0) {
       revalidateTag("games", { expire: 0 });
       revalidatePath("/", "layout");
-    } else if (result.newsChanged) {
-      revalidatePath("/");
-      revalidatePath("/news");
-      revalidatePath("/admin", "layout");
     }
 
     if (result.kind === "fenced") {

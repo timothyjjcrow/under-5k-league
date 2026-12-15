@@ -80,8 +80,6 @@ import {
   scrimFeedDueWhere,
 } from "./scrim-result-service";
 import { recoverableAnnouncementMarker } from "./announcement-marker";
-import { publishWeeklyNews } from "./weekly-news-service";
-import { deliverWeeklyNewsLink } from "./weekly-news-link";
 
 // Automatic result sync — the league updates itself instead of waiting on a
 // captain or admin to press a button. A leased scheduler invokes this service;
@@ -94,8 +92,6 @@ import { deliverWeeklyNewsLink } from "./weekly-news-link";
 // with public match data off, unscheduled fixtures).
 
 export type ResultSyncOutcome = {
-  /** A weekly edition or the state of its Discord link changed. */
-  newsChanged?: boolean;
   /** League games imported this run (caller busts the "games" cache tag). */
   imported: number;
   /** An inhouse result was recorded this run. */
@@ -143,7 +139,6 @@ const RESULT_SYNC_ISSUE = {
   OUTBOX: "LEAGUE_NOTIFICATION_DELIVERY_FAILED",
   CURSOR: "CURSOR_READ_FAILED",
   PLAYER_DATA: "PLAYER_DATA_REFRESH_FAILED",
-  WEEKLY_NEWS: "WEEKLY_NEWS_FAILED",
 } as const;
 
 const RESULT_SYNC_SKIPPED = {
@@ -1470,27 +1465,6 @@ export async function runResultSync(
     }
   }
 
-  // A completed BO1 can create another fixture in the same week. Never
-  // publish while that reconciliation failed. Site and Discord delivery
-  // are separate steps so an interrupted pass can pick up the link later.
-  let newsChanged = false;
-  if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
-    const signal = options.signal ?? new AbortController().signal;
-    try {
-      if (!issues.includes(RESULT_SYNC_ISSUE.TIEBREAKER) &&
-          !issues.includes(RESULT_SYNC_ISSUE.PLAYOFF)) {
-        newsChanged = await publishWeeklyNews(signal);
-      }
-      if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
-        const link = await deliverWeeklyNewsLink(signal);
-        if (link && link !== "skipped") newsChanged = true;
-      }
-    } catch (error) {
-      issues.push(RESULT_SYNC_ISSUE.WEEKLY_NEWS);
-      logStepFailure("weekly-news", error);
-    }
-  }
-
   // Lowest priority, last: the hourly player data refresh (medals, scouting
   // stats, Steam names, report-card backfill). It shares OpenDota's budget
   // with result sync, so it waits while result sync is watching a match or
@@ -1523,7 +1497,6 @@ export async function runResultSync(
     }
   }
   return {
-    ...(newsChanged && { newsChanged }),
     imported: league.imported,
     inhouse: inhouse.recorded,
     draft: draft.advanced,

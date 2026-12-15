@@ -23,23 +23,26 @@ everyone can view and read history. It skips ambiguous names, age-restricted
 rooms, threads, bots and webhooks. Preview and declared staging builds skip
 both history and delivery.
 
-`weekly-news-discord.ts` reads up to 200 messages per channel from the
-seven days ending an hour after the last result. It takes the first six
-public matches in `league-config.ts` order. These include general, public
-captains' chat, US Dota gamers, season reviews, questions, stand-in requests
-and casting. Set `DISCORD_WEEKLY_NEWS_CHANNEL_IDS` separately for each
-league to replace that list with up to six comma-separated public channel
-IDs. An empty or malformed setting disables discussion. Leave it unset
-for defaults. This setting never changes the destination.
+`weekly-news-reporting.ts` samples the seven days ending one hour after
+the last result. It reads up to three pages of 100 posts from each of the
+first eight available public channels in regional order. These include
+community content, announcements, general, public captains' chat, US Dota gamers, season
+reviews, questions, stand-in requests and casting. Set
+`DISCORD_WEEKLY_NEWS_CHANNEL_IDS` separately in each league to replace the
+default selection with up to eight comma-separated public channel IDs. An
+empty value disables discussion. Leave it unset for defaults. This setting
+never changes the destination.
 
-The discussion section reports up to two topics mentioned by at least
-three different people each. Connecting two topics requires three people
-who mentioned both in the same message. The site retains aggregate text
-only. A quiet week or failed read still gets a results story.
+The signed reporter request returns short exchanges with reply context,
+reactions, aliases, approved links and opaque evidence references. It
+excludes private rooms, bots and webhooks and strips common contact details
+and Discord mentions. Free-text redaction is best effort. The agent must
+review the material for privacy and accuracy before publication. The site
+keeps no chat archive. The article is the only public output.
 
 `weekly-news-link.ts` sends only a permalink to the unique public
 `#community-content` in that guild. It disables mentions and notifications
-and never uses the announcements webhook. An explicit refusal can retry
+and never uses the announcements webhook. The next local check can retry a refused link
 after an hour for up to 48 hours. A lost reply leaves the send marked
 in progress. Check the channel before retrying it under Admin → Discord
 & news. Edits keep the same link. Deleting a post attempts to remove its link.

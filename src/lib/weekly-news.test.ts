@@ -40,9 +40,8 @@ describe("weeklyNews", () => {
   it("uses game time for the story, official highlights, verified hero picks and a regional next kickoff", () => {
     const kickoff = new Date("2026-11-09T01:00:00Z");
     const next = { ...opener, status: "SCHEDULED", week: 2, id: "m2", scheduledAt: kickoff };
-    const discussion = "Three people discussed Roshan.";
     const { title, body } = weeklyNews({
-      ...issue, discussion,
+      ...issue,
       matches: [opener, { ...next, id: "m3", week: 3, scheduledAt: issue.now }, next],
     });
     expect(title).toBe("Week 1 · Owls hit back for a split · Season 3");
@@ -52,7 +51,6 @@ describe("weeklyNews", () => {
     expect(body).toContain("Moon went 15/2/7 on Axe in a win.");
     expect(body).toContain("Anti-Mage featured in both verified drafts and went 1–1.");
     expect(body).toContain("level on 1 point");
-    expect(body).toContain(`Around Discord\n${discussion}`);
     expect(body).toContain(`Up next\nWeek 2 · Foxes vs Owls · ${formatLeagueMatchTime(kickoff, "full")}`);
     expect(body).not.toContain("Unknown from OpenDota");
   });
@@ -240,11 +238,9 @@ describe("weeklyNews", () => {
       ...issue, seasonName: unsafe,
       teams: teams.map((team) => ({ ...team, name: unsafe + "💛".repeat(70) })),
       matches: Array.from({ length: 100 }, (_, i) => ({ ...opener, id: `match${i}` })),
-      discussion: "Three people discussed Roshan.",
     });
     expect(`${title}\n${body}`).not.toMatch(/@|https|evil.test|\[|\]|<|>/);
     expect(body).toContain("more series.");
-    expect(body).toContain("Around Discord");
     expect(newsPostError(title, body)).toBeNull();
   });
 });

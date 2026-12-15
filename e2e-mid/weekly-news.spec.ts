@@ -5,7 +5,7 @@ import { weekWrapPath } from "@/lib/week-wrap";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 
-test("a weekly recap opens from Home and links to the right week's results", async ({ page }) => {
+test("the weekly newsletter opens from Home with its byline, stories and results", async ({ page }) => {
   const noErrors = trackPageErrors(page);
   const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
   const { seasonId, week } = await db.match.findFirstOrThrow({
@@ -14,38 +14,47 @@ test("a weekly recap opens from Home and links to the right week's results", asy
     select: { seasonId: true, week: true },
   });
   const id = weeklyNewsId(seasonId, "REGULAR", week);
-  const title = `Week ${week} · Ancient Order rally for a split`;
-  const lead = "Ancient Order won the second game after losing the opener.";
+  const title = "How one split handed Dire Wolves the lead";
+  const lead = "The Raiders needed one more win. Ancient Order made them wait.";
   const body = [
     lead,
+    "## A long way back\nGame 1 took just 23 minutes. Game 2 lasted almost an hour.",
+    "When Ancient Order finally broke through, they’d taken a point off the leaders.",
+    "## Who benefits?",
+    "Dire Wolves swept Roshan Pit and took first place.",
     "Results\nAncient Order 1–1 Radiant Raiders\nDire Wolves 2–0 Roshan Pit",
-    "Inside the games\nAxe won both games he played.",
-    "Standings\nDire Wolves took the lead.",
-    "Around Discord\nDrafts featured in 15 messages.",
-    "Up next\nAncient Order face Dire Wolves.",
+    "## On Discord\nAxe’s last blink got a second look in the match thread.",
     "Highlights from the admins\nhttps://example.com/highlights",
-  ].join("\n\n");
+  ].join("\r\n\r\n");
   await db.newsPost.create({ data: { id, title, body } });
   try {
     await page.goto("/");
     const main = page.locator("#main");
-    await expect(main.getByText("Weekly recap", { exact: true })).toBeVisible();
+    await expect(main.getByText("Weekly newsletter", { exact: true })).toBeVisible();
+    await expect(main.getByText("Written by AI", { exact: true })).toBeVisible();
     await expect(main.getByText(lead, { exact: true })).toBeVisible();
     await main.getByRole("link", { name: title, exact: true }).click();
     await expect(page).toHaveURL(`/news?post=${id}#${id}`);
     const issue = main.getByRole("article");
     await expect(issue.getByRole("heading", { level: 2, name: title })).toBeVisible();
-    await expect(issue.getByText("Automated weekly recap")).toBeVisible();
+    await expect(issue.getByText("Written by AI", { exact: true })).toBeVisible();
+    await expect(issue.getByText(`Week ${week}`, { exact: true })).toBeVisible();
     await expect(issue.getByRole("heading", { level: 3 })).toHaveText([
-      "Results", "Inside the games", "Standings", "Around Discord", "Up next",
+      "A long way back", "Who benefits?", "Results", "On Discord",
     ]);
-    await expect(issue).toContainText("Drafts featured in 15 messages.");
+    const firstStory = issue.locator("section").filter({ hasText: "A long way back" });
+    await expect(firstStory.locator("p")).toHaveText([
+      "Game 1 took just 23 minutes. Game 2 lasted almost an hour.",
+      "When Ancient Order finally broke through, they’d taken a point off the leaders.",
+    ]);
+    await expect(issue).not.toContainText("##");
+    await expect(issue).toContainText("Axe’s last blink");
     await expect(issue).toContainText("Highlights from the admins");
     await expect(issue.getByRole("link", { name: "https://example.com/highlights" }))
       .toHaveAttribute("href", "https://example.com/highlights");
-    await expectNoHorizontalOverflow(page, "weekly recap");
+    await expectNoHorizontalOverflow(page, "weekly newsletter");
     await page.setViewportSize({ width: 360, height: 812 });
-    await expectNoHorizontalOverflow(page, "weekly recap on a phone");
+    await expectNoHorizontalOverflow(page, "weekly newsletter on a phone");
     const wrap = `Week ${week} wrap`;
     await issue.getByRole("link", { name: wrap }).click();
     await expect(page).toHaveURL(weekWrapPath(seasonId, week));
@@ -60,7 +69,7 @@ test("a weekly recap opens from Home and links to the right week's results", asy
       .not.toBeChecked();
     await expect(row.locator('[name="audience"], [name="pingEveryone"]')).toHaveCount(0);
     await expect(row.getByText(/Discord preview/)).toHaveCount(0);
-    await expectNoHorizontalOverflow(page, "weekly recap editor");
+    await expectNoHorizontalOverflow(page, "weekly newsletter editor");
     noErrors();
   } finally {
     await db.newsPost.delete({ where: { id } });

@@ -3,7 +3,6 @@ import { cache } from "react";
 import { LocalTime } from "@/components/local-time";
 import { NewsMedia } from "@/components/news-media";
 import {
-  Badge,
   Card,
   CardBody,
   CardHeader,
@@ -77,7 +76,7 @@ export async function LeagueNews({ className }: { className?: string }) {
         headingLevel={2}
         prominent
         title="League news"
-        subtitle="Weekly recaps and announcements"
+        subtitle="The weekly newsletter and admin announcements"
         action={
           <Link href="/news" className={textLink("text-sm")}>
             All news <LinkArrow />
@@ -94,11 +93,18 @@ export async function LeagueNews({ className }: { className?: string }) {
           return (
             <div key={p.id} className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                {weekly && <Badge tone="accent">Weekly recap</Badge>}
+                {weekly && (
+                  <>
+                    <span className="text-xs font-bold tracking-wider text-accent uppercase">Weekly newsletter</span>
+                    <span className="text-xs text-muted">Written by AI</span>
+                  </>
+                )}
                 <h3
                   className={cn(
-                    "min-w-0 text-sm font-semibold",
-                    weekly ? "order-last w-full [overflow-wrap:anywhere]" : "truncate",
+                    "min-w-0 font-semibold",
+                    weekly
+                      ? "order-last w-full font-display text-xl leading-snug text-balance [overflow-wrap:anywhere]"
+                      : "truncate text-sm",
                   )}
                 >
                   <Link
@@ -116,9 +122,12 @@ export async function LeagueNews({ className }: { className?: string }) {
                   />
                 </span>
               </div>
-              <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm text-muted">
+              <p className={cn(
+                "mt-1 whitespace-pre-wrap text-sm text-muted",
+                weekly ? "line-clamp-3 leading-relaxed" : "line-clamp-2",
+              )}>
                 <LinkifiedText
-                  text={weekly ? p.body.split(/\r?\n\r?\n/, 1)[0] : p.body}
+                  text={weekly ? p.body.replace(/^##[^\n]*\n\s*/, "").split(/\r?\n\r?\n/, 1)[0] : p.body}
                   images="hide"
                 />
               </p>
