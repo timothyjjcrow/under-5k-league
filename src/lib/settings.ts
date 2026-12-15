@@ -331,6 +331,15 @@ export function honorsAnnouncedPrefix(seasonId: string): string {
   return `${HONORS_ANNOUNCED_PREFIX}${seasonId}:`;
 }
 
+// A weekly edition is a snapshot. Keep its receipt on edits and deletion.
+export function weeklyNewsPrefix(seasonId: string): string {
+  return `weeklyNews:${seasonId}:`;
+}
+
+export function weeklyNewsKey(seasonId: string, week: number): string {
+  return `${weeklyNewsPrefix(seasonId)}${week}`;
+}
+
 /** Merge-only archive of deleted playoff games' dotaMatchIds (JSON array). */
 /**
  * Once-only marker for an inhouse night's start post. Keyed by the start as
@@ -525,6 +534,7 @@ export function seasonSettingScopeWhere(
     { key: { startsWith: draftPresencePrefix(seasonId) } },
     { key: { startsWith: draftTeamsPingPrefix(seasonId) } },
     { key: { startsWith: honorsAnnouncedPrefix(seasonId) } },
+    { key: { startsWith: weeklyNewsPrefix(seasonId) } },
     { key: playoffGamesArchiveKey(seasonId) },
     { key: tiebreakerGamesArchiveKey(seasonId) },
     { key: { startsWith: tiebreakerDrawPrefix(seasonId) } },

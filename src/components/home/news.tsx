@@ -12,10 +12,11 @@ import {
 } from "@/components/ui";
 import { firstMedia } from "@/lib/linkify";
 import { formatLeagueMatchTime } from "@/lib/match-time";
+import { parseWeeklyNewsId } from "@/lib/news";
 import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 
-// Admin announcements, in two parts: the pinned posts ride the strip under
+// League news, in two parts: the pinned posts ride the strip under
 // the hero, and the League news card lists the latest of the rest, so a pinned
 // post is never shown twice. Each part is capped at three; /news has them all.
 // News has no season, so the offseason view renders both too.
@@ -75,7 +76,7 @@ export async function LeagueNews({ className }: { className?: string }) {
         headingLevel={2}
         prominent
         title="League news"
-        subtitle="The latest from the admins"
+        subtitle="The weekly newsletter and admin announcements"
         action={
           <Link href="/news" className={textLink("text-sm")}>
             All news <LinkArrow />
@@ -88,10 +89,24 @@ export async function LeagueNews({ className }: { className?: string }) {
           // inside a -webkit-line-clamp box breaks the clamp. Capped shorter than
           // /news so three previews stay tidy.
           const media = firstMedia(p.body);
+          const weekly = parseWeeklyNewsId(p.id);
           return (
             <div key={p.id} className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <h3 className="min-w-0 truncate text-sm font-semibold">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                {weekly && (
+                  <>
+                    <span className="text-xs font-bold tracking-wider text-accent uppercase">Weekly newsletter</span>
+                    <span className="text-xs text-muted">Written by AI</span>
+                  </>
+                )}
+                <h3
+                  className={cn(
+                    "min-w-0 font-semibold",
+                    weekly
+                      ? "order-last w-full font-display text-xl leading-snug text-balance [overflow-wrap:anywhere]"
+                      : "truncate text-sm",
+                  )}
+                >
                   <Link
                     href={`/news?${new URLSearchParams({ post: p.id })}#${p.id}`}
                     className="hover:text-info"
@@ -107,8 +122,14 @@ export async function LeagueNews({ className }: { className?: string }) {
                   />
                 </span>
               </div>
-              <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-sm text-muted">
-                <LinkifiedText text={p.body} images="hide" />
+              <p className={cn(
+                "mt-1 whitespace-pre-wrap text-sm text-muted",
+                weekly ? "line-clamp-3 leading-relaxed" : "line-clamp-2",
+              )}>
+                <LinkifiedText
+                  text={weekly ? p.body.replace(/^##[^\n]*\n\s*/, "").split(/\r?\n\r?\n/, 1)[0] : p.body}
+                  images="hide"
+                />
               </p>
               {media && (
                 <NewsMedia

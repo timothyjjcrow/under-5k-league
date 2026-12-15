@@ -512,6 +512,27 @@ only `scrim-lobby-password.ts`. Keep scrims (Tim's decision).
 
 ## League news
 
+The Codex task on the operator's Mac checks each site for a finished week.
+It can publish once per active season and match week, at least an hour
+after the last result, including rescheduled games. Every series must be
+final and at least one must be played. Compact lower brackets wait for both
+series and a grand final waits for a confirmed champion. Recovery looks back
+seven days. The app's scheduled result worker does not write articles.
+
+`weekly-news-service.ts` supplies the writer with verified game data, recent
+announcements and [public discussion](discord.md#weekly-news). The reporter
+writes the story and a separate editor checks it against those sources. On
+submission, the site rechecks the cited excerpts and links. It recalculates
+the official report revision in the same transaction that records the
+article and its `weeklyNews:<seasonId>:<week>` receipt. If the results have
+changed, the writer needs a fresh report. The receipt survives deletion so
+a replay cannot restore an unwanted article. Admins can make corrections in
+the editor. Later imports do not overwrite their edits.
+
+See the [newsletter workflow](weekly-news.md) for the local runner.
+
+### Admin announcements
+
 - **News has no season**: the admin card (`src/app/actions/news.ts`) always
   renders; every change writes `logAdminAction`. Create is idempotent via a
   `newsPostRequest:<uuid>` Setting committed with the post (it survives

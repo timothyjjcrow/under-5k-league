@@ -9,7 +9,7 @@ import {
   toggleNewsPin,
   updateNewsPost,
 } from "@/app/actions/news";
-import { newsDiscordCopy, type NewsDiscordCopy } from "@/lib/news";
+import { newsDiscordCopy, parseWeeklyNewsId, type NewsDiscordCopy } from "@/lib/news";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { LocalTime } from "@/components/local-time";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -98,9 +98,15 @@ function NewsControls({
     <AdminSection
       id="adm-news"
       title="League news"
-      subtitle="Publish to Home and News. Choose whether to share a copy in Discord."
+      subtitle="The weekly newsletter and announcements on Home and News."
     >
       <CardBody className="space-y-4">
+        <p className="text-sm text-muted">
+          Once the week’s results are final, the AI writer reviews the games
+          and public Discord discussion. After the newsletter passes its checks
+          and goes live, the bot shares a link in #community-content without
+          pings. Edit an issue below to correct it or retry a missing link.
+        </p>
         <ActionForm action={createNewsPost} className="space-y-3">
           <input type="hidden" name="requestId" value={randomUUID()} />
           <NewsEditor connected={connected} newsUrl={newsUrl} />
@@ -124,7 +130,7 @@ function NewsControls({
                       variant="short"
                       initial={formatLeagueMatchTime(p.createdAt, "short")}
                     />
-                    {p.author ? ` · ${p.author.name}` : ""}
+                    {parseWeeklyNewsId(p.id) ? " · AI-written newsletter" : p.author ? ` · ${p.author.name}` : ""}
                     {` · ${newsDiscordLabel(p.discord)}`}
                   </span>
                 </span>

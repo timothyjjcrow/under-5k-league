@@ -16,6 +16,39 @@ stream alerts (`twitch.ts` + `twitch-api.ts`, `live-stream.ts` +
 `live-stream-service.ts`, `twitch-link-service.ts`). Admin actions:
 `src/app/actions/admin-discord.ts`.
 
+## Weekly news
+
+The regional bot needs Message Content enabled, View Channel and Read
+Message History for public discussion, and Send Messages in the public
+`#community-content` channel. The recap only uses text channels where
+everyone can view and read history. It skips ambiguous names, age-restricted
+rooms, threads, bots and webhooks. Preview and declared staging builds skip
+both history and delivery.
+
+`weekly-news-reporting.ts` samples the seven days ending one hour after
+the last result. It reads up to three pages of 100 posts from each of the
+first eight available public channels in regional order. These include
+community content, announcements, general, public captains' chat, US Dota gamers, season
+reviews, questions, stand-in requests and casting. Set
+`DISCORD_WEEKLY_NEWS_CHANNEL_IDS` separately in each league to replace the
+default selection with up to eight comma-separated public channel IDs. An
+empty value disables discussion. Leave it unset for defaults. This setting
+never changes the destination.
+
+The signed reporter request returns short exchanges with reply context,
+reactions, aliases, approved links and opaque evidence references. It
+excludes private rooms, bots and webhooks and strips common contact details
+and Discord mentions. Free-text redaction is best effort. The agent must
+review the material for privacy and accuracy before publication. The site
+keeps no chat archive. The article is the only public output.
+
+`weekly-news-link.ts` sends only a permalink to the unique public
+`#community-content` in that guild. It disables mentions and notifications
+and never uses the announcements webhook. The next local check can retry a refused link
+after an hour for up to 48 hours. A lost reply leaves the send marked
+in progress. Check the channel before retrying it under Admin → Discord
+& news. Edits keep the same link. Deleting a post attempts to remove its link.
+
 ## Rules for the whole area
 
 - **Never send a Discord credential to the browser, a log or an admin page.**

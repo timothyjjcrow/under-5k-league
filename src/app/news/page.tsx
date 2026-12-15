@@ -7,15 +7,19 @@ import { notFound } from "next/navigation";
 import { listPage } from "@/lib/list-page";
 import { singleSearchParam } from "@/lib/search-params";
 import { NewsHashLink } from "@/components/news-hash-link";
+import { MATCH_PHASE } from "@/lib/constants";
+import { parseWeeklyNewsId } from "@/lib/news";
 import { prisma } from "@/lib/prisma";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { shareMetadata } from "@/lib/share-metadata";
+import { weekWrapPath } from "@/lib/week-wrap";
 import { LocalTime } from "@/components/local-time";
 import {
   Badge,
   Card,
   CardBody,
   EmptyState,
+  LinkArrow,
   LinkifiedText,
   buttonClasses,
   textLink,
@@ -23,9 +27,53 @@ import {
 
 export const metadata = shareMetadata(
   "League news",
-  `Official ${LEAGUE_CONFIG.name} announcements, league updates, and administrator notices.`,
+  `The weekly newsletter and official announcements from ${LEAGUE_CONFIG.name}.`,
   "/news",
 );
+
+// The editor stores plain text. Recognize only a subhead at the beginning
+// of a paragraph, plus the original labels in older weekly posts.
+function newsletterSections(body: string) {
+  const sections: { heading?: string; paragraphs: string[] }[] = [];
+  for (const block of body.trim().replace(/\r\n?/g, "\n").split(/\n(?:[ \t]*\n)+/)) {
+    const label = /^(?:##[ \t]+([^\n]+)|(Results|Inside the games|Standings|Around Discord|Up next))(?:\n|$)/.exec(block);
+    const heading = (label?.[1] ?? label?.[2])?.trim();
+    if (heading || !sections.length) sections.push({ heading, paragraphs: [] });
+    const paragraph = heading && label ? block.slice(label[0].length) : block;
+    if (paragraph) sections[sections.length - 1].paragraphs.push(paragraph);
+  }
+  return sections;
+}
+
+function WeeklyNewsletter({ body, mediaLabel }: { body: string; mediaLabel: string }) {
+  return (
+    <div className="mt-5 space-y-7 text-base leading-7 text-fg/95 [overflow-wrap:anywhere]">
+      {newsletterSections(body).map(({ heading, paragraphs }, index) => {
+        const Group = heading ? "section" : "div";
+        return (
+          <Group key={index} className="space-y-4">
+            {heading && (
+              <h3 className="font-display text-xl leading-snug font-semibold text-balance text-fg sm:text-2xl">
+                {heading}
+              </h3>
+            )}
+            {paragraphs.map((text, i) => (
+              <p
+                key={i}
+                className={cn(
+                  "whitespace-pre-wrap",
+                  index === 0 && i === 0 && "text-lg leading-relaxed text-fg sm:text-xl",
+                )}
+              >
+                <LinkifiedText text={text} mediaLabel={mediaLabel} />
+              </p>
+            ))}
+          </Group>
+        );
+      })}
+    </div>
+  );
+}
 
 export default async function NewsPage({ searchParams }: { searchParams: Promise<{ page?: string | string[]; post?: string | string[]; q?: string | string[] }> }) {
   const query = await searchParams;
@@ -51,7 +99,10 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
   });
 
   if (post && !results.length) notFound();
-  const posts = results.slice(0, 20);
+  const posts = results.slice(0, 20).map((p) => ({
+    ...p,
+    edition: parseWeeklyNewsId(p.id),
+  }));
   const browsing = !post && (!!term || page > 1 || posts.length > 1);
   const titles = (
     <ul className="divide-y divide-line-soft text-sm">
@@ -78,7 +129,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
         scene="beacon"
         compact
         title="League news"
-        subtitle="Announcements from the league admins"
+        subtitle="The weekly newsletter and admin announcements"
         action={post ? <Link href="/news" className={buttonClasses("secondary")}>All announcements</Link> : undefined}
       />
       <div className={cn("grid items-start gap-4 lg:gap-6", browsing && "lg:grid-cols-[19rem_minmax(0,1fr)]")}>
@@ -111,17 +162,31 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
           {posts.length === 0 ? (
             <EmptyState
               title={term ? "No announcements found" : "No announcements yet"}
-              description={term ? "Try fewer words or check the spelling." : "League updates will appear here when the admins publish them."}
+              description={term ? "Try fewer words or check the spelling." : "The weekly newsletter and league announcements will appear here."}
               action={<Link href="/" className={textLink("inline-flex min-h-11 items-center")}>Back to home</Link>}
             />
           ) : (
             <div className="space-y-4">
               {posts.map((p) => (
                 <article key={p.id} id={p.id} className="scroll-mt-24 rounded-xl target:ring-2 target:ring-info/60">
-                  <Card className={p.pinned ? "border-accent/40 bg-linear-to-br from-accent/10 via-surface to-surface" : undefined}>
-                    <CardBody>
+                  <Card className={cn(
+                    p.pinned && "border-accent/40 bg-linear-to-br from-accent/10 via-surface to-surface",
+                    p.edition && "border-t-2 border-t-accent",
+                  )}>
+                    <CardBody className={p.edition ? "mx-auto max-w-[46rem] sm:px-8 sm:py-6" : undefined}>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="min-w-0 flex-1 font-display text-lg font-semibold [overflow-wrap:anywhere]">
+                        {p.edition && (
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold tracking-widest uppercase">
+                            <span className="text-accent [overflow-wrap:anywhere]">{LEAGUE_CONFIG.name} Weekly</span>
+                            <span className="text-muted">Week {p.edition.week}</span>
+                          </div>
+                        )}
+                        <h2 className={cn(
+                          "min-w-0 font-display font-semibold [overflow-wrap:anywhere]",
+                          p.edition
+                            ? "order-last basis-full text-3xl leading-tight text-balance sm:text-4xl"
+                            : "flex-1 text-lg",
+                        )}>
                           {p.title}
                         </h2>
                         {p.pinned && <Badge tone="accent">
@@ -141,7 +206,11 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                           </svg>
                         </a>
                       </div>
-                      <div className="mt-0.5 text-xs text-muted">
+                      <div className={cn(
+                        "text-muted",
+                        p.edition ? "mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm" : "mt-0.5 text-xs",
+                      )}>
+                        {p.edition && <span className="font-medium text-fg">Written by AI</span>}
                         <LocalTime
                           ts={p.createdAt.getTime()}
                           variant="full"
@@ -149,12 +218,29 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                         />
                         {p.author ? ` · ${p.author.name}` : ""}
                       </div>
-                      <LinkifiedText
-                        text={p.body}
-                        mediaLabel={`Media attached to “${p.title}”`}
-                        className="mt-3 block [overflow-wrap:anywhere] whitespace-pre-wrap text-sm leading-relaxed text-fg/90"
-                      />
+                      {p.edition ? (
+                        <WeeklyNewsletter
+                          body={p.body}
+                          mediaLabel={`Media attached to “${p.title}”`}
+                        />
+                      ) : (
+                        <LinkifiedText
+                          text={p.body}
+                          mediaLabel={`Media attached to “${p.title}”`}
+                          className="mt-3 block [overflow-wrap:anywhere] whitespace-pre-wrap text-sm leading-relaxed text-fg/90"
+                        />
+                      )}
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft">
+                        {p.edition && (
+                          <Link
+                            href={p.edition.phase === MATCH_PHASE.REGULAR
+                              ? weekWrapPath(p.edition.seasonId, p.edition.week)
+                              : `/seasons/${encodeURIComponent(p.edition.seasonId)}`}
+                            className={textLink("inline-flex min-h-11 items-center gap-1 text-sm font-medium")}
+                          >
+                            {p.edition.phase === MATCH_PHASE.REGULAR ? `Week ${p.edition.week} wrap` : "Season results"} <LinkArrow />
+                          </Link>
+                        )}
                         <CopyPostLink path={`/news?${new URLSearchParams({ post: p.id })}#${p.id}`} title={p.title} />
                         {posts.length > 2 && (
                           <a href="#news-search" className={textLink("inline-flex min-h-11 items-center text-sm lg:hidden")}>

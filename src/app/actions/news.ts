@@ -8,7 +8,10 @@ import {
   newsDiscordPostingMark,
   newsMediaHint,
   newsPostError,
+  parseWeeklyNewsId,
 } from "@/lib/news";
+import { shareWeeklyNews } from "@/lib/weekly-news-link";
+import { deleteCommunityLink } from "@/lib/discord-roles";
 import {
   deleteNewsFromDiscord,
   editNewsOnDiscord,
@@ -212,7 +215,7 @@ export async function updateNewsPost(
   const error = newsPostError(title, body);
   if (error) return { error };
   const postToDiscord = bool(formData, "postToDiscord");
-  const pingEveryone = postToDiscord && bool(formData, "pingEveryone");
+  const pingEveryone = !parseWeeklyNewsId(id) && postToDiscord && bool(formData, "pingEveryone");
   if (pingEveryone && !bool(formData, "confirmEveryone")) return { error: VERIFY_PING };
 
   const before = await prisma.newsPost.findUnique({ where: { id } });
@@ -248,7 +251,22 @@ export async function updateNewsPost(
   const copy = newsDiscordCopy(post.discordMessageId, Date.now());
   let discordSentence = "";
   let postedNow = false;
-  if (copy.state === "posted") {
+  if (parseWeeklyNewsId(id)) {
+    // A weekly link always targets #community-content and never contains
+    // the editable article. Even a forged form cannot send it with a ping.
+    if (copy.state === "posted") {
+      discordSentence = "The link in #community-content opens the current article.";
+    } else if (postToDiscord) {
+      const status = await shareWeeklyNews(post, AbortSignal.timeout(5000));
+      postedNow = status === "sent";
+      discordSentence = {
+        sent: "Link posted in #community-content without a ping.",
+        skipped: "No new link was sent. Refresh to check delivery.",
+        retry: "Link not sent. Check the Discord bot and #community-content permissions.",
+        uncertain: "Check #community-content before trying again. Discord did not confirm delivery.",
+      }[status];
+    }
+  } else if (copy.state === "posted") {
     // Rewritten on every save, changed text or not, so saving again is also
     // how an admin retries an edit Discord refused.
     const edited = await editNewsOnDiscord(
@@ -416,8 +434,9 @@ export async function deleteNewsPost(
   // Best-effort: the post is gone from the site either way. A post still
   // being posted removes its own Discord copy when it lands (postCopyToDiscord).
   const copy = newsDiscordCopy(post.discordMessageId, Date.now());
-  const removed =
-    copy.state === "posted" ? await deleteNewsFromDiscord(copy.messageId) : null;
+  const removed = copy.state !== "posted" ? null
+    : parseWeeklyNewsId(id) ? await deleteCommunityLink(copy.messageId)
+    : await deleteNewsFromDiscord(copy.messageId);
   await logAdminAction({
     action: "deleteNewsPost",
     summary: `Deleted news post "${post.title}"${
