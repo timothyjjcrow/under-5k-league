@@ -3,6 +3,12 @@
 // and server-formatted dates (so hydration never disagrees on locale).
 
 import { MATCH_STATUS } from "./constants";
+import {
+  doubleEliminationOpeners,
+  doubleRoundName,
+  doubleSlotReset,
+  isDoubleSlot,
+} from "./double-elimination";
 import { formatLeagueMatchTime } from "./match-time";
 import {
   bracketSkeleton,
@@ -46,6 +52,8 @@ export type BracketMatchView = {
 
 export type BracketRound = {
   name: string;
+  /** Present only on a double-elimination draw, whether or not it can reset. */
+  doubleReset?: boolean;
   /** null = TBD placeholder — the feeder matches haven't resolved yet. */
   slots: (BracketMatchView | null)[];
 };
@@ -77,6 +85,7 @@ export function buildBracketRounds(
   seedLabelByTeam: ReadonlyMap<string, string> = new Map(),
 ): BracketRound[] {
   const { totalRounds, rounds } = bracketSkeleton(matches);
+  const double = matches.find((m) => isDoubleSlot(m.bracketSlot));
   const side = (teamId: string): BracketSide => {
     const seed = seedByTeam.get(teamId) ?? null;
     const label = seedLabelByTeam.get(teamId);
@@ -91,8 +100,10 @@ export function buildBracketRounds(
     };
   };
   return rounds.map(({ round, slots }) => ({
-    name:
-      round === totalRounds - 1
+    ...(double ? { doubleReset: doubleSlotReset(double.bracketSlot) } : {}),
+    name: double
+      ? doubleRoundName(round)
+      : round === totalRounds - 1
         ? GRAND_FINAL_NAME
         : roundName(round, totalRounds),
     slots: slots.map((m) =>
@@ -162,6 +173,7 @@ export function mirrorLayout(rounds: BracketRound[]): MirrorLayout | null {
  * semifinal (three columns, wider than a phone).
  */
 export function bracketColumnCount(rounds: BracketRound[]): number {
+  if (rounds[0]?.doubleReset != null) return 4;
   return rounds.length === 0 ? 0 : rounds.length * 2 - 1;
 }
 
@@ -185,6 +197,22 @@ export function seedsFromFirstRound(
       (a, b) =>
         (slotIndex(a.bracketSlot) ?? 0) - (slotIndex(b.bracketSlot) ?? 0),
     );
+  // The double draw deliberately keeps A on the home side of every
+  // quarterfinal. Feed seed numbers through the same draw that wrote it.
+  if (isDoubleSlot(first[0].bracketSlot)) {
+    const draw = doubleEliminationOpeners(
+      Array.from({ length: 8 }, (_, i) => String(i + 1)),
+      doubleSlotReset(first[0].bracketSlot),
+    );
+    const frozen = new Map<string, number>();
+    for (const match of first) {
+      const pair = draw.find((p) => p.slot === match.bracketSlot);
+      if (!pair) continue;
+      frozen.set(match.homeTeamId, Number(pair.home));
+      frozen.set(match.awayTeamId, Number(pair.away));
+    }
+    return frozen;
+  }
   const order = seedOrder(first.length * 2);
   const map = new Map<string, number>();
   first.forEach((m, i) => {

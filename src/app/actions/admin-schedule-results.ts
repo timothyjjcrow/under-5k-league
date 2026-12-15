@@ -73,6 +73,7 @@ import { bool, clampInt, localDate, str } from "@/lib/form";
 import { formatLeagueTime } from "@/lib/zoned-time";
 import {
   FORMAT_UNREADABLE_MESSAGE,
+  compactNightProblem,
   SEASON_FORMAT_SELECT,
   SEASON_GROUP_KEYS,
   drawGroups,
@@ -229,6 +230,7 @@ export async function generateSchedule(
       groups: str(formData, "groups"),
       meet: str(formData, "meet"),
       playoffs: str(formData, "playoffs"),
+      doubleElimination: str(formData, "doubleElimination"),
     });
     const expected = str(formData, "expectedFormat");
     if (!choice || !expected) {
@@ -460,6 +462,11 @@ async function replaceRegularSchedule(input: {
         const breaks = parseBreakDates(currentSeason.breakDates);
         if (!firstNight || firstNight.getTime() < Date.now()) {
           throw new FirstNightPassedError(firstNight);
+        }
+
+        if (format.doubleElimination) {
+          const timing = compactNightProblem(format.doubleElimination, firstNight);
+          if (timing) throw new FormatDoesNotFitError(timing);
         }
 
         // One group for a table; for groups, the MMR draw or the current
@@ -832,7 +839,7 @@ async function replaceRegularSchedule(input: {
     }${
       tiebreakerNight && playoffNight
         ? ` · tiebreaker week ${formatLeagueTime(tiebreakerNight)} (only if a tie needs it), playoffs from ${formatLeagueTime(playoffNight)}`
-        : ""
+        : playoffNight ? ` · playoffs from ${formatLeagueTime(playoffNight)} unless a tie needs an extra week` : ""
     }${
       collateral.length
         ? ` · the old fixtures were replaced, clearing ${collateral.join(", ")}`
@@ -2344,6 +2351,7 @@ export async function setWeekNight(
               isActive: true,
               status: true,
               firstMatchNight: true,
+              ...SEASON_FORMAT_SELECT,
             },
           }),
           tx.draft.findUnique({
@@ -2462,6 +2470,15 @@ export async function setWeekNight(
           firstMatchNight?.getTime() !==
           currentSeason.firstMatchNight?.getTime()
         ) {
+          // A cascade changes the normal match time, while the lower
+          // semifinal keeps its configured early kickoff. Until those
+          // rounds have been built, preserve room for both series.
+          const format = parseFormatConfig(currentSeason.formatConfig);
+          if (format.kind === "CUSTOM" && format.knobs.doubleElimination?.compact &&
+              currentMatches.every((m) => slotRound(m.bracketSlot) < 4)) {
+            const timing = compactNightProblem(format.knobs.doubleElimination, firstMatchNight);
+            if (timing) throw new UserFacingError(timing);
+          }
           const anchored = await tx.season.updateMany({
             where: { id: expectedActiveSeasonId, isActive: true },
             data: { firstMatchNight },

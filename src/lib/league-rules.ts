@@ -23,6 +23,8 @@ import {
 } from "./constants";
 import { BUDGET_FULL_EFFECT_GAP, draftClocks } from "./draft";
 import { eligibilityText, resultsCopy } from "./how-it-works";
+import { DOUBLE_BRACKET } from "./double-elimination";
+import { zoneLabel } from "./zone-label";
 import { LEAGUE_CONFIG } from "./league-config";
 import { matchResultsOpen } from "./league-lifecycle";
 import {
@@ -122,7 +124,7 @@ export type LeagueRulesInput = {
    */
   formatFinal?: boolean;
   /** The deployment's identity. Tests pass `createLeagueConfig({...})`. */
-  config?: Pick<typeof LEAGUE_CONFIG, "name" | "gameServerRegion">;
+  config?: Pick<typeof LEAGUE_CONFIG, "name" | "gameServerRegion"> & { timeZone?: string };
 };
 
 export type RuleSection = {
@@ -275,6 +277,16 @@ export function regularScheduleMade(fixtures: readonly { phase: string }[]): boo
  * (`final`) it is a plan.
  */
 function formatSection(format: SeasonFormat | null, final: boolean): RuleSection {
+  if (format?.doubleElimination) {
+    return { id: "format", title: "Season format", rules: [
+      describeSeasonFormat(format),
+      "Each group has its own standings. Only matches within that group count toward its seeds.",
+      format.doubleElimination.tiebreakWeek
+        ? "The week after groups is reserved for tiebreakers. If no tie needs it, teams have that week off."
+        : "Playoffs follow the group stage. If a seed is still tied, teams play tiebreakers first and the playoffs move back.",
+      seasonLengthPhrase(format) + ".",
+    ] };
+  }
   const rules = [
     `The admins choose each season's format before its schedule is made. Unless they choose otherwise, the number of teams sets it: ${formatSteps()}.`,
     "Groups are drawn when the schedule is made: teams are ranked by their roster's average signup MMR and dealt A, B, B, A, A, B… so both groups get the same spread. An admin can swap one team from each group before the first result.",
@@ -344,7 +356,23 @@ function standingsSection(s: CarriedSeasonSettings): RuleSection {
 function playoffsSection(
   teamCount: number | null,
   format: SeasonFormat | null,
+  timeZone: string = LEAGUE_CONFIG.timeZone,
 ): RuleSection {
+  const double = format?.doubleElimination;
+  if (double) {
+    const openers = DOUBLE_BRACKET.filter(s => s.round === 0).map(s => s.from.join(" vs "));
+    return { id: "playoffs", title: "Playoffs", rules: [
+      "Eight teams start in the upper bracket. A loss there sends your team to the lower bracket. A loss in the lower bracket ends your run.",
+      `The number after each group letter is the finishing place. The upper quarterfinals are ${openers.join(", ")}.`,
+      "The upper final winner advances straight to the grand final. The team that loses the upper final plays the lower semifinal winner for the other spot.",
+      double.compact
+        ? `The lower semifinal starts at ${double.earlyTime} ${zoneLabel(timeZone)}. The lower final follows that day at the usual match time.`
+        : "The lower semifinal and lower final are on separate match nights.",
+      double.reset
+        ? "The upper bracket winner needs one series win to take the title. If the lower bracket winner wins the first grand final series, both teams have one loss and play a deciding series on the next match night."
+        : "The winner of the grand final takes the title in one series.",
+    ] };
+  }
   const groups = format?.kind === "GROUPS";
   const size =
     teamCount !== null && teamCount >= 2 && format
@@ -425,6 +453,7 @@ function rostersSection(s: CarriedSeasonSettings): RuleSection {
 function matchNightSection(
   matchNight: string | null,
   poll: boolean,
+  reserveTiebreaker: boolean,
 ): RuleSection {
   const fixtures = span(FIXTURE_CONFLICT_WINDOW_MS);
   const scrims = span(SCRIM_COLLISION_WINDOW_MS);
@@ -449,7 +478,9 @@ function matchNightSection(
       // RESCHEDULE_MAX_AHEAD_MS) catch a mistyped date, not a league rule,
       // so they stay in the refusal toast and off the page.
       `A proposed time can't be ${clash}.`,
-      "A regular-season match has to be played before the tiebreaker week, the week ahead of the playoffs.",
+      reserveTiebreaker
+        ? "A regular-season match has to be played before the tiebreaker week, the week ahead of the playoffs."
+        : "Group matches must finish before the first postseason night.",
       "A series that has started can't be moved.",
       "Admins can also move a match or a whole week. That clears its check-ins, so everyone answers again.",
     ],
@@ -624,10 +655,10 @@ export function leagueRules({
       ),
       seriesSection(settings),
       standingsSection(settings),
-      playoffsSection(activeTeams, activeFormat),
+      playoffsSection(activeTeams, activeFormat, config.timeZone),
       forfeitsSection(settings),
       rostersSection(settings),
-      matchNightSection(matchNight, matchNightPoll),
+      matchNightSection(matchNight, matchNightPoll, activeFormat?.doubleElimination?.tiebreakWeek ?? true),
       hostingSection(ticket, config),
       matchDaySection(),
       pausesSection(),

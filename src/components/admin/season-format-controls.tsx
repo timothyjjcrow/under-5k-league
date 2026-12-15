@@ -30,6 +30,7 @@ export function SeasonFormatControls({
   teams,
   firstMatchNight,
   lastRegularWeek,
+  lastTiebreakerWeek = 0,
   scheduleRevision,
   regenerateOpen,
   regenerateConsequences,
@@ -40,6 +41,7 @@ export function SeasonFormatControls({
   firstMatchNight: Date | null;
   /** The schedule's last regular week, 0 before one is generated. */
   lastRegularWeek: number;
+  lastTiebreakerWeek?: number;
   /** The fixtures shown (`regularScheduleRevision`), for the swap's claim. */
   scheduleRevision: string;
   /** Whether the schedule can be regenerated now (no result yet). */
@@ -65,6 +67,7 @@ export function SeasonFormatControls({
     lastRegularWeek || format.regularWeeks,
     undefined,
     parseBreakDates(season.breakDates),
+    lastTiebreakerWeek,
   );
   const groups =
     format.kind === "GROUPS"
@@ -91,7 +94,9 @@ export function SeasonFormatControls({
           : parseFormatConfig(season.formatConfig).kind === "CUSTOM"
             ? "An admin chose this layout in the season builder;"
             : "Recommended for this many teams;"}{" "}
-        one week after the regular season is kept for tiebreakers.
+        {format.doubleElimination && !format.doubleElimination.tiebreakWeek
+          ? "a tiebreaker week is added only if needed."
+          : "one week after the regular season is kept for tiebreakers."}
       </p>
       {rebuildsAs && regenerateOpen ? (
         <p className="mt-1 text-xs text-accent">

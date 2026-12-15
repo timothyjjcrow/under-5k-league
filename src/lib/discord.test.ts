@@ -580,6 +580,21 @@ describe("discord message formatters", () => {
     expect(msg).toMatch(/\nBracket: <[^>]+\/seasons\/s1#playoffs>$/);
   });
 
+  it("identifies upper and lower matches on a shared night", () => {
+    const msg = playoffRoundSetMessage({
+      seasonName: "Season 7",
+      seasonId: "s1",
+      roundName: "Upper semifinals and lower round 1",
+      fixtures: [
+        { home: "A", away: "D", series: "Upper semifinal 1", whenMs: null },
+        { home: "B", away: "C", series: "Lower round 1 · Series 2", whenMs: null },
+      ],
+    });
+    expect(msg).toContain("upper semifinals and lower round 1 are set!");
+    expect(msg).toContain("• Upper semifinal 1 · **A** vs **D**");
+    expect(msg).toContain("• Lower round 1 · Series 2 · **B** vs **C**");
+  });
+
   it("agrees the verb with a plural round and says when a kickoff is unset", () => {
     const msg = playoffRoundSetMessage({
       seasonName: "Season 7",
@@ -3921,5 +3936,21 @@ describe("seasonBreakMessage", () => {
     expect(msg).toContain("• Week 4: **H7** vs **A7**");
     expect(msg).not.toContain("**H8**");
     expect(msg).toContain("• …and 3 more");
+  });
+});
+
+describe("double-elimination result posts", () => {
+  it("announces the drop and the reset without declaring an elimination", () => {
+    const result = { matchId: "x", homeName: "Alpha", awayName: "Bravo", homeScore: 1, awayScore: 2 };
+    const drop = matchResultMessage({
+      ...result, label: "Upper final", knockout: { nextRound: "Grand final", lowerRound: "Lower final" },
+    });
+    expect(drop).toContain("Bravo** advance to the grand final. Alpha move to the lower final.");
+    expect(drop).not.toContain("eliminated");
+    const reset = matchResultMessage({
+      ...result, label: "Grand final", knockout: { nextRound: null }, resetRequired: true,
+    });
+    expect(reset).toContain("force a grand final reset");
+    expect(reset).not.toMatch(/eliminated|champion/);
   });
 });

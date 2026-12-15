@@ -85,6 +85,8 @@ export type MatchView = {
   /** Epoch ms — lets the client re-render times in the viewer's timezone. */
   whenTs: number | null;
   isFinalPhase: boolean;
+  /** Distinguishes the upper and lower series on a shared playday. */
+  playoffLabel?: string;
   /** "Group A" on a group-stage fixture; unset in a one-table season. */
   groupLabel?: string;
   standins: string[];
@@ -105,6 +107,8 @@ export type MatchView = {
 
 export type WeekView = {
   week: number;
+  /** Independent disclosure key when playoff rounds share a league week. */
+  roundKey?: number;
   /** Rendered in place of "Week N" (playoff rounds: "Semifinals", "Grand final"). */
   label?: string;
   completed: number;
@@ -524,7 +528,7 @@ export function ScheduleWeeks({
   for (const value of (params.get(weekParam) ?? "").split(",")) {
     if (!/^-?[1-9]\d*$/.test(value)) continue;
     const week = Math.abs(Number(value));
-    if (weeks.some((entry) => entry.week === week))
+    if (weeks.some((entry) => (entry.roundKey ?? entry.week) === week))
       collapsedOverride[week] = Number(value) < 0;
   }
   const setWeekCollapsed = (week: number, collapsed: boolean) => {
@@ -608,8 +612,9 @@ export function ScheduleWeeks({
           // The same collapse rules apply under a team filter: a finished
           // past week is one line of results, not a full card, so a player's
           // own season never buries the standings below it.
+          const key = w.roundKey ?? w.week;
           const collapsed =
-            collapsedOverride[w.week] ??
+            collapsedOverride[key] ??
             (period !== String(w.week) && weekStartsCollapsed(
               { week: w.week, completed, total },
               currentWeek,
@@ -635,7 +640,7 @@ export function ScheduleWeeks({
               </div>
             ) : null;
           return (
-            <Fragment key={w.week}>
+            <Fragment key={key}>
               {earlierHeading ? (
                 <h3 className="pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted">
                   Earlier weeks
@@ -672,7 +677,7 @@ export function ScheduleWeeks({
                         type="button"
                         aria-label={w.label ?? `Week ${w.week}`}
                         aria-expanded={!collapsed}
-                        onClick={() => setWeekCollapsed(w.week, !collapsed)}
+                        onClick={() => setWeekCollapsed(key, !collapsed)}
                         className="flex min-h-11 items-center gap-2 rounded text-left text-base font-semibold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
                       >
                         <span>{w.label ?? `Week ${w.week}`}</span>
@@ -1039,6 +1044,7 @@ function ResultLine({
       <span
         className={cn("text-right [overflow-wrap:anywhere]", name(m.homeWin))}
       >
+        {m.playoffLabel ? <span className="block text-xs font-normal text-muted">{m.playoffLabel}</span> : null}
         {mine ? <span className="sr-only">Your match: </span> : null}
         {m.homeName}
       </span>{" "}
@@ -1184,7 +1190,7 @@ function MatchRow({
   // no time yet) and always stays in the card's accessible name.
   const showStatus = status !== "Upcoming";
   const showTop =
-    showStatus || mine || m.isFinalPhase || !!m.groupLabel || m.forfeit;
+    showStatus || mine || m.isFinalPhase || !!m.playoffLabel || !!m.groupLabel || m.forfeit;
   // The kickoff is the card's own only when the week's header can't state
   // one for everybody (a moved series, a single filtered fixture).
   const ownWhen = showWhen && m.whenFull != null && m.whenTs != null;
@@ -1253,8 +1259,10 @@ function MatchRow({
           ) : null}
           {m.isFinalPhase ? (
             <Badge tone="accent" className="ml-auto">
-              Grand final
+              {m.playoffLabel ?? "Grand final"}
             </Badge>
+          ) : m.playoffLabel ? (
+            <span className="ml-auto text-xs font-medium text-muted">{m.playoffLabel}</span>
           ) : null}
           {m.groupLabel ? (
             <span className="ml-auto rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">{m.groupLabel}</span>

@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { doubleRoundName, doubleSlotLabel, isDoubleSlot } from "@/lib/double-elimination";
 import { FixtureStrip } from "./fixture-strip";
 import { adminHref } from "@/lib/admin-tabs";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
@@ -492,6 +493,7 @@ export default async function SchedulePage() {
             Math.max(...regular.map((m) => m.week)),
             undefined,
             parseBreakDates(season.breakDates),
+            Math.max(0, ...tiebreakers.map((m) => m.week)),
           ),
         }
       : null;
@@ -596,6 +598,7 @@ export default async function SchedulePage() {
       whenShort: m.scheduledAt ? fmtWhenShort(m.scheduledAt) : null,
       whenTs: m.scheduledAt?.getTime() ?? null,
       isFinalPhase: m.phase === "FINAL",
+      playoffLabel: doubleSlotLabel(m.bracketSlot) ?? undefined,
       ...(m.phase === "REGULAR" && m.status !== "COMPLETED" ? {
         homeRank: rankByTeam.get(m.homeTeamId),
         awayRank: rankByTeam.get(m.awayTeamId),
@@ -692,12 +695,16 @@ export default async function SchedulePage() {
     };
   });
   const tiebreakerBrackets = buildTiebreakerBrackets({ projection: playoffField, teams, matches });
+  const doubleDraw = playoff.some((m) => isDoubleSlot(m.bracketSlot));
   const playoffRoundViews: WeekView[] = playoffGrouping.rounds.map((r) => {
     const night = earliestScheduled(r.matches);
     const seriesLengths = [...new Set(r.matches.map((m) => m.bestOf))];
+    const name = doubleDraw ? doubleRoundName(r.round) : roundName(r.round, playoffGrouping.totalRounds);
     return {
       week: r.matches[0]?.week ?? r.round + 1,
-      label: `${roundName(r.round, playoffGrouping.totalRounds)}${seriesLengths.length === 1 ? ` · Best of ${seriesLengths[0]}` : ""}`,
+      // Compact playdays have two independent disclosures on one date.
+      roundKey: doubleDraw ? Math.min(...playoff.map((m) => m.week)) + r.round : undefined,
+      label: `${name}${seriesLengths.length === 1 ? ` · Best of ${seriesLengths[0]}` : ""}`,
       completed: r.matches.filter((m) => m.status === "COMPLETED").length,
       total: r.matches.length,
       isCurrent: false,
@@ -1135,6 +1142,7 @@ export default async function SchedulePage() {
   const tiebreakerJump = showTiebreakers
     ? { id: "tiebreakers", label: "Tiebreakers" }
     : null;
+  const preview = seasonPlanView?.format.doubleElimination;
   const jumpItems = [
     postseasonSection ? { id: "playoff-bracket", label: "Bracket" } : null,
     tiebreakersSettled ? null : tiebreakerJump,
@@ -1155,6 +1163,7 @@ export default async function SchedulePage() {
     showHeadToHead ? { id: "head-to-head", label: "Head-to-head" } : null,
     showPlayoffRace ? { id: "playoff-analysis", label: "Playoff race" } : null,
     tiebreakersSettled ? tiebreakerJump : null,
+    preview ? { id: "playoff-bracket", label: "Bracket" } : null,
   ].filter((item): item is { id: string; label: string } => item !== null);
 
   return (
@@ -1374,6 +1383,16 @@ export default async function SchedulePage() {
           formatLine={formatName(seasonPlanView.format)}
           description={describeSeasonFormat(seasonPlanView.format)}
         />
+      ) : null}
+
+      {preview ? (
+        <AnalysisDisclosure
+          id="playoff-bracket"
+          title="Double-elimination bracket"
+          description="See where each group finish leads and how teams reach the grand final."
+        >
+          <Bracket rounds={[]} championTeamId={null} preview={{ reset: preview.reset }} />
+        </AnalysisDisclosure>
       ) : null}
 
       {showTiebreakers && tiebreakersSettled ? (

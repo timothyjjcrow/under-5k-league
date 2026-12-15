@@ -1,3 +1,5 @@
+import { isDoubleSlot, doubleRoundName } from "@/lib/double-elimination";
+import { loserNextRound } from "@/lib/playoff-match-context";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
 import { Suspense, type ReactNode } from "react";
@@ -265,7 +267,7 @@ export function seasonHero(
     );
     const losers = new Set(
       playoff
-        .filter((m) => m.status === "COMPLETED" && m.winnerTeamId)
+        .filter((m) => m.status === "COMPLETED" && m.winnerTeamId && !loserNextRound(m))
         .map((m) =>
           m.winnerTeamId === m.homeTeamId ? m.awayTeamId : m.homeTeamId,
         ),
@@ -352,6 +354,7 @@ function regularSeasonPlan(
           lastRegularWeek,
           undefined,
           parseBreakDates(season.breakDates),
+          Math.max(0, ...matches.filter((m) => m.phase === "TIEBREAKER").map((m) => m.week)),
         ),
       }
     : null;
@@ -539,7 +542,7 @@ function currentRoundLabel(playoff: Match[]): string | null {
   const live = open.some(
     (m) => slotRound(m.bracketSlot) === round && m.status === "LIVE",
   );
-  const name = roundName(round, total);
+  const name = isDoubleSlot(first[0].bracketSlot) ? doubleRoundName(round) : roundName(round, total);
   return live ? `${name} underway` : name;
 }
 
@@ -638,10 +641,11 @@ export async function SeasonView({
   // break can still delay something; in the playoffs, the bracket's.
   const seasonBreaks = parseBreakDates(season.breakDates);
   const playoffWeeks = playoffMatches.map((m) => m.week);
+  const compact = resolveSeasonFormat(season, teams, true)?.doubleElimination?.compact;
   const lastPlannedRound = seasonPlanView
     ? Math.max(...seasonPlanView.plan.map((step) => step.toWeek))
     : playoffWeeks.length > 0
-      ? Math.min(...playoffWeeks) + playoffRounds - 1
+      ? Math.min(...playoffWeeks) + playoffRounds - 1 - Number(!!compact)
       : 0;
 
   const recentResults = matches
@@ -818,11 +822,7 @@ export async function SeasonView({
             m.status === "SCHEDULED" && m.scheduledAt ? [m.scheduledAt] : [],
           )}
           lastRound={lastPlannedRound}
-          tiebreakerRound={
-            matches
-              .filter((m) => m.phase === "REGULAR")
-              .reduce((max, m) => Math.max(max, m.week), 0) + 1
-          }
+          tiebreakerRound={seasonPlanView?.plan.find((step) => step.kind === "TIEBREAKER")?.fromWeek}
           nowMs={seasonViewNow}
         />
       ) : null}

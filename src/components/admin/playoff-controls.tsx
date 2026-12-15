@@ -21,7 +21,8 @@ import {
   upcomingRoundNight,
 } from "@/lib/schedule";
 import { bracketShapeProblem, projectPlayoffField } from "@/lib/playoff-field";
-import { firstPlayoffWeek, FORMAT_UNREADABLE_MESSAGE, parseFormatConfig } from "@/lib/season-format";
+import { doubleRoundName, doubleSlotLabel, isDoubleSlot } from "@/lib/double-elimination";
+import { compactNightProblem, firstPlayoffWeek, FORMAT_UNREADABLE_MESSAGE, parseFormatConfig } from "@/lib/season-format";
 import { parseBreakDates } from "@/lib/season-breaks";
 import { formatLeagueTime } from "@/lib/zoned-time";
 import { playoffSetupRevision } from "@/lib/playoff-command";
@@ -66,6 +67,7 @@ function PlayoffSeries({
 }) {
   const { totalRounds } = groupPlayoffRounds(playoff);
   const { rounds } = bracketSkeleton(playoff);
+  const double = playoff.some(m => isDoubleSlot(m.bracketSlot));
   const names = new Map(data.teams.map(t => [t.id, t.name]));
   const toPlay = playoff.filter((m) => m.status !== MATCH_STATUS.COMPLETED);
   const decided = playoff.filter((m) => m.status === MATCH_STATUS.COMPLETED);
@@ -88,7 +90,7 @@ function PlayoffSeries({
       importHelpId="adm-import-help-playoffs"
       label={
         <Link href={`/matches/${m.id}`} className={textLink("shrink-0 text-xs")}>
-          {roundName(slotRound(m.bracketSlot), totalRounds)}
+          {doubleSlotLabel(m.bracketSlot) ?? roundName(slotRound(m.bracketSlot), totalRounds)}
         </Link>
       }
     />
@@ -105,7 +107,8 @@ function PlayoffSeries({
             return (
               <section key={round} className="min-w-0 rounded-lg border border-line bg-surface-2/30 p-2">
                 <h3 className="flex items-center justify-between gap-2 px-1 pb-1 text-xs font-semibold">
-                  {roundName(round, totalRounds)}
+                  {double ? doubleRoundName(round) : roundName(round, totalRounds)}
+                  {double && round === 6 && !slots[0] ? " (if needed)" : ""}
                   <span className={recorded === slots.length ? "text-success" : "text-accent"}>
                     {recorded}/{slots.length} final
                   </span>
@@ -135,7 +138,7 @@ function PlayoffSeries({
                       </a>
                     </li>
                   ) : (
-                    <li key={index} className="px-1 py-2 text-xs text-muted">Awaiting winners</li>
+                    <li key={index} className="px-1 py-2 text-xs text-muted">{double ? "Awaiting results" : "Awaiting winners"}</li>
                   ))}
                 </ul>
               </section>
@@ -220,16 +223,23 @@ export function PlayoffControls({
     0,
   );
   const latestTie = Math.max(0, ...tiebreakerMatches.map(m => m.scheduledAt?.getTime() ?? 0));
+  const stored = parseFormatConfig(season.formatConfig);
+  const double = stored.kind === "CUSTOM" ? stored.knobs.doubleElimination : undefined;
   const openingWeek = firstPlayoffWeek(
     Math.max(0, ...status.weeks.map(w => w.week)),
     Math.max(0, ...tiebreakerMatches.map(m => m.week)),
+    double?.tiebreakWeek ?? true,
   );
   const openingNight = season.firstMatchNight
     ? upcomingRoundNight(season.firstMatchNight, openingWeek, parseBreakDates(season.breakDates), Math.max(nowMs, latestTie + 1))
     : null;
   const openingTime = openingNight ? formatLeagueTime(openingNight) : "Set kickoff times after seeding";
-  const fieldError = parseFormatConfig(season.formatConfig).kind === "UNREADABLE"
-    ? FORMAT_UNREADABLE_MESSAGE : bracketShapeProblem(playoffField);
+  const timing = double && compactNightProblem(double, season.firstMatchNight);
+  const fieldError = stored.kind === "UNREADABLE"
+    ? FORMAT_UNREADABLE_MESSAGE
+    : double && (bracketSize !== 8 || playoffField.groups?.length !== 2)
+      ? "Double elimination needs eight eligible teams in two groups."
+      : timing ?? bracketShapeProblem(playoffField);
   const losses: [number, string][] = [
     [playoffMatches.filter(m => m.status === MATCH_STATUS.COMPLETED).length, "final result"],
     [playoffMatches.reduce((n, m) => n + m.availability.length, 0), "check-in"],
@@ -318,7 +328,9 @@ export function PlayoffControls({
       <CardHeader
         headingLevel={2}
         title="Playoffs"
-        subtitle="Seed the top teams into a single-elimination bracket, then enter each series here."
+        subtitle={double
+          ? `Double elimination · Eight teams · ${double.reset ? "Grand final reset if the lower bracket winner wins" : "One grand final"}`
+          : "Seed the top teams into a single-elimination bracket, then enter each series here."}
         action={
           /* START and RESET are the same action, and used to be the same
              button in the same pixel of the card header — so muscle memory
@@ -717,7 +729,9 @@ export function PlayoffControls({
                         .map((pairing) => `${playoffField.seedLabelByTeam.get(pairing.home) ?? "?"}–${playoffField.seedLabelByTeam.get(pairing.away) ?? "?"}`)
                         .join(", ")}), from ${playoffField.eligibleTeamIds.length} eligible team(s)`
                     : `Will seed the top ${bracketSize} of ${playoffField.eligibleTeamIds.length} eligible team(s) by standings`
-                }${data.teams.length !== playoffField.eligibleTeamIds.length ? `; ${data.teams.length - playoffField.eligibleTeamIds.length} withdrawn team(s) keep their results but cannot take a seed` : ""}. Start this after the regular season is finished; round one plays the week after the tiebreaker week.`}
+                }${data.teams.length !== playoffField.eligibleTeamIds.length ? `; ${data.teams.length - playoffField.eligibleTeamIds.length} withdrawn team(s) keep their results but cannot take a seed` : ""}. ${double && !double.tiebreakWeek
+                  ? "Round one follows the group stage unless a tied seed needs a tiebreaker."
+                  : "Start this after the regular season is finished; round one plays the week after the tiebreaker week."}`}
           </p>
         )}
         {data.tiebreakerArchive.length > 0 ? (

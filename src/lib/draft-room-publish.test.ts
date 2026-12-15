@@ -46,6 +46,8 @@ const ENGINE = new Set(["src/lib/draft-service.ts", "src/lib/draft-history.ts"])
 const NOT_SHOWN: Record<string, string> = {
   "src/app/actions/admin-schedule-results.ts":
     "writes Team.groupKey at schedule generation; the room shows no groups",
+  "src/lib/group-conversion-service.ts":
+    "changes only Team.groupKey for published fixtures, which the draft room does not display",
   "src/lib/side-game-claims.ts":
     "a lifecycle lock that writes a Draft row's status to itself (SQLite only); nothing the room shows moves",
   "src/lib/season.ts":

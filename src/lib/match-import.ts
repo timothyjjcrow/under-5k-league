@@ -21,6 +21,7 @@ import {
   type PlayerItems,
 } from "./player-items";
 import { advancePlayoffBracket } from "./playoff-service";
+import { loserNextRound, requiresPlayoffReset } from "./playoff-match-context";
 import { advanceTiebreakerWeek } from "./tiebreaker-service";
 import {
   matchRoundLabel,
@@ -201,6 +202,7 @@ export async function announceSeriesResultOnce(match: {
       forfeit: true,
       seasonId: true,
       bracketSlot: true,
+      winnerTeamId: true,
       _count: { select: { games: true } },
     },
   });
@@ -253,9 +255,13 @@ export async function announceSeriesResultOnce(match: {
       label: matchRoundLabel(current, playoffRounds),
       forfeit: current.forfeit,
       hasGames: current._count.games > 0,
+      resetRequired: requiresPlayoffReset(current),
       knockout:
         current.phase === MATCH_PHASE.PLAYOFF
-          ? { nextRound: nextPlayoffRoundName(current, playoffRounds) }
+          ? {
+              nextRound: nextPlayoffRoundName(current, playoffRounds),
+              lowerRound: loserNextRound(current),
+            }
           : undefined,
       record,
     }),

@@ -8,12 +8,13 @@ import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { SeasonPlanStep } from "@/lib/season-format";
 import { cn } from "@/lib/utils";
 
-function PlanDate({ date }: { date: Date }) {
+function PlanDate({ date, timed = false }: { date: Date; timed?: boolean }) {
+  const variant = timed ? "full" : "date";
   return (
     <LocalTime
       ts={date.getTime()}
-      variant="date"
-      initial={formatLeagueMatchTime(date, "date")}
+      variant={variant}
+      initial={formatLeagueMatchTime(date, variant)}
     />
   );
 }
@@ -56,7 +57,7 @@ export function SeasonPlanList({
           </li>
         ) : (
         <li
-          key={`${step.kind}-${step.fromWeek}`}
+          key={`${step.kind}-${step.fromWeek}-${step.label}`}
           className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
         >
           <span className="font-medium text-fg">{step.label}</span>
@@ -71,7 +72,11 @@ export function SeasonPlanList({
                   <PlanDate date={step.to} />
                 </>
               ) : (
-                <PlanDate date={step.from} />
+                <PlanDate
+                  date={step.from}
+                  timed={step.kind === "PLAYOFF" && plan.some((other) =>
+                    other !== step && other.kind === "PLAYOFF" && other.fromWeek === step.fromWeek)}
+                />
               )}
             </span>
           ) : null}

@@ -12,14 +12,14 @@ import { expectNoHorizontalOverflow, openScheduleTools, trackPageErrors, untilHy
 const db = new PrismaClient({ datasources: { db: { url: POSTSEASON_DB_URL } } });
 const ADMIN_LOGIN = "/api/auth/dev?name=Builder%20Admin&admin=1";
 
-async function seedDrafted(page: Page) {
+async function seedDrafted(page: Page, teamCount = 13) {
   execFileSync(process.execPath, ["--import", "tsx", "e2e-postseason/seed.ts"], {
     cwd: process.cwd(),
     env: {
       ...process.env,
       DATABASE_URL: POSTSEASON_DB_URL,
       FIXTURE_MODE: "drafted",
-      FIXTURE_TEAMS: "13",
+      FIXTURE_TEAMS: String(teamCount),
     },
     stdio: "pipe",
   });
@@ -147,4 +147,59 @@ test("an admin lays out a thirteen-team season, generates it and moves only the 
   await expect(page.locator("#format")).not.toContainText("the plan until the schedule is made");
   assertNoErrors();
   assertNoHydrationErrors();
+});
+
+test("the season builder saves a fresh eight-team double-elimination draw and its calendar", async ({ page }) => {
+  test.setTimeout(180_000);
+  await seedDrafted(page, 8);
+  const noErrors = trackPageErrors(page);
+  const noHydrationErrors = trackHydrationErrors(page);
+  page.on("dialog", dialog => dialog.accept());
+  await page.goto(`${ADMIN_LOGIN}&redirect=${encodeURIComponent("/admin/matches#adm-schedule")}`);
+  const builder = page.getByRole("region", { name: "Season builder" });
+  await untilHydrated(page, builder);
+  await builder.getByLabel("First match night").fill(firstNightValue().replace("T18:", "T21:"));
+  const preview = builder.getByRole("region", { name: "Season preview" });
+  await builder.getByRole("radio", { name: "Double elimination" }).check();
+  await expect(builder.getByRole("radio", { name: "Two groups" })).toBeChecked();
+  await expect(builder.getByRole("radio", { name: "Top 4 of each" })).toBeChecked();
+  await expect(preview).toContainText("Two groups of 4");
+  await expect(preview).toContainText("8 weeks scheduled");
+  const plan = preview.getByRole("list", { name: "Previewed season plan" });
+  await expect(plan.getByRole("listitem").filter({ hasText: "Lower semifinal" })).toContainText("Week 7");
+  await expect(plan.getByRole("listitem").filter({ hasText: "Lower final" })).toContainText("Week 7");
+  await expect(plan.getByRole("listitem").filter({ hasText: "reset" })).toContainText("Week 9");
+  await builder.getByLabel(/Play a deciding series/).uncheck();
+  await expect(plan).not.toContainText("reset");
+  await builder.getByLabel(/Play a deciding series/).check();
+  await builder.getByLabel(/Play the lower semifinal/).uncheck();
+  await expect(plan.getByRole("listitem").filter({ hasText: "Lower final" })).toContainText("Week 8");
+  await builder.getByLabel(/Play the lower semifinal/).check();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectNoHorizontalOverflow(page, "double elimination season builder");
+  await builder.getByRole("button", { name: "Generate schedule" }).click();
+  await expect(page.getByText(/Two groups of 4, drawn by roster MMR/)).toBeVisible();
+  const season = await db.season.findFirstOrThrow({ where: { isActive: true }, include: { teams: true, matches: true } });
+  expect(season.matches).toHaveLength(12);
+  for (const key of ["A", "B"]) {
+    const group = season.teams.filter(t => t.groupKey === key).map(t => t.id);
+    expect(group).toHaveLength(4);
+    const matches = season.matches.filter(m => group.includes(m.homeTeamId));
+    expect(matches).toHaveLength(6);
+    expect(matches.every(m => group.includes(m.awayTeamId))).toBe(true);
+  }
+  await openScheduleTools(page);
+  await expect(builder.getByRole("radio", { name: "Double elimination" })).toBeChecked();
+  await builder.getByLabel(/Play a deciding series/).uncheck();
+  await builder.getByRole("button", { name: "Save format (the fixtures stay)" }).click();
+  await expect.poll(async () => JSON.parse((await db.season.findUniqueOrThrow({
+    where: { id: season.id },
+  })).formatConfig!).doubleElimination.reset).toEqual(false);
+  const after = await db.match.findMany({ where: { seasonId: season.id } });
+  expect(after.map(m => m.id).sort()).toEqual(season.matches.map(m => m.id).sort());
+  await page.goto("/rules");
+  await expect(page.locator("#playoffs")).toContainText("A1 vs B4, A3 vs B2, A2 vs B3, A4 vs B1");
+  await expect(page.locator("#playoffs")).toContainText("takes the title in one series");
+  noErrors();
+  noHydrationErrors();
 });

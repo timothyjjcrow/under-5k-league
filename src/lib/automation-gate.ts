@@ -30,6 +30,7 @@ import { getGuildConfig } from "./discord-roles";
 import { prisma } from "./prisma";
 import { parseSingleTiebreakerSlot, parseTiebreakerStage } from "./tiebreaker-format";
 import { singleEliminationPlan } from "./single-elimination";
+import { doubleEliminationRound, isDoubleSlot } from "./double-elimination";
 import {
   autoSyncClosesAt,
   autoSyncOpensAt,
@@ -387,19 +388,34 @@ function outboxWakeAt(
   return appDeadline(claimedAt + claimLeaseMs + 1);
 }
 
-function latestPlayoffRound(matches: AutomationGateMatch[]) {
+function playoffNeedsAdvancement(matches: AutomationGateMatch[]): boolean {
   const playoff = matches.filter(
     (match) =>
       match.phase === MATCH_PHASE.PLAYOFF || match.phase === MATCH_PHASE.FINAL,
   );
-  if (playoff.length === 0) return [];
+  if (playoff.length === 0) return false;
+  // A completed lower-bracket match may be alone in its round. The same
+  // plan that builds it distinguishes an actionable step from a partial one.
+  if (playoff.some((m) => isDoubleSlot(m.bracketSlot))) {
+    return doubleEliminationRound(playoff) !== null;
+  }
   const roundOf = (slot: string | null) => {
     if (!slot) return 0;
     const match = PLAYOFF_SLOT_PATTERN.exec(slot);
     return match ? Number(match[1]) : 0;
   };
   const maxRound = Math.max(...playoff.map((match) => roundOf(match.bracketSlot)));
-  return playoff.filter((match) => roundOf(match.bracketSlot) === maxRound);
+  const latest = playoff.filter((match) => roundOf(match.bracketSlot) === maxRound);
+  return (
+    (latest.length > 1 || latest[0]?.phase === MATCH_PHASE.FINAL) &&
+    latest.every(
+      (match) =>
+        match.status === MATCH_STATUS.COMPLETED &&
+        !!match.winnerTeamId &&
+        (match.winnerTeamId === match.homeTeamId ||
+          match.winnerTeamId === match.awayTeamId),
+    )
+  );
 }
 
 /** A decided BO1 stage needs its next fixture, never another league week. */
@@ -1115,21 +1131,8 @@ export function computeAutomationGateSnapshot(
     addCandidate(candidates, nowMs, nowMs, "TIEBREAKER_REPAIR");
   }
 
-  if (season?.status === SEASON_STATUS.PLAYOFFS) {
-    const latest = latestPlayoffRound(season.matches);
-    if (
-      latest.length > 0 &&
-      latest.every(
-        (match) =>
-          match.status === MATCH_STATUS.COMPLETED &&
-          !!match.winnerTeamId &&
-          (match.winnerTeamId === match.homeTeamId ||
-            match.winnerTeamId === match.awayTeamId),
-      ) &&
-      (latest.length > 1 || latest[0]?.phase === MATCH_PHASE.FINAL)
-    ) {
-      addCandidate(candidates, nowMs, nowMs, "PLAYOFF_REPAIR");
-    }
+  if (season?.status === SEASON_STATUS.PLAYOFFS && playoffNeedsAdvancement(season.matches)) {
+    addCandidate(candidates, nowMs, nowMs, "PLAYOFF_REPAIR");
   }
 
   const retryThrottle = nextThrottleAt(

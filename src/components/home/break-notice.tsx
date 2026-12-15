@@ -23,7 +23,7 @@ export function BreakNotice({
   /** The season plan's last round, for rounds not built yet. */
   lastRound: number;
   /** The reserved tiebreaker week, never where the league is "back". */
-  tiebreakerRound: number;
+  tiebreakerRound?: number;
   nowMs: number;
 }) {
   const next = upcomingBreak({

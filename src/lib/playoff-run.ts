@@ -4,6 +4,8 @@
 // the quarterfinal can share it. Pure and DB-free, over the same match rows
 // the dashboard's bracket reads.
 
+import { DOUBLE_BRACKET } from "./double-elimination";
+import { loserNextRound, requiresPlayoffReset } from "./playoff-match-context";
 import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import { matchRoundLabel, playoffTotalRounds, slotRound } from "./schedule";
 
@@ -26,8 +28,8 @@ export type PlayoffRun =
   | { kind: "out"; round: string }
   /** Still alive with a series to play; `round` is that series. */
   | { kind: "alive"; round: string; live: boolean }
-  /** Won everything so far, next round not drawn yet. */
-  | { kind: "through"; round: string }
+  /** Still in the tournament and waiting for the next round. */
+  | { kind: "through"; round: string; nextRound?: string }
   /**
    * The grand final has a result but the title isn't confirmed yet (season
    * not complete, or the final is under review). Neither finalist is crowned
@@ -75,7 +77,8 @@ export function teamPlayoffRun(
     (m) =>
       m.status === MATCH_STATUS.COMPLETED &&
       m.winnerTeamId != null &&
-      m.winnerTeamId !== teamId,
+      m.winnerTeamId !== teamId &&
+      !loserNextRound(m),
   );
   if (lost) {
     if (!isFinal(lost)) return { kind: "out", round: label(lost) };
@@ -96,6 +99,10 @@ export function teamPlayoffRun(
     };
   }
   const last = mine[mine.length - 1];
+  if (last.winnerTeamId !== teamId || requiresPlayoffReset(last)) {
+    const nextRound = loserNextRound(last);
+    if (nextRound) return { kind: "through", round: label(last), nextRound };
+  }
   // Won the final, but the champion (checked first) isn't this team yet.
   if (isFinal(last)) return { kind: "finalPending" };
   return { kind: "through", round: label(last) };
@@ -123,6 +130,7 @@ export function playoffRunTile(run: PlayoffRun): {
     case "alive":
       return { value: run.round, hint: run.live ? "Playing now" : "Up next" };
     case "through":
+      if (run.nextRound) return { value: run.nextRound, hint: "Waiting for the draw" };
       return {
         value: "Through",
         hint: `Won ${inRound(run.round).replace(/^in /, "")}`,
@@ -196,7 +204,7 @@ export function playoffRoad(
  * can't place ("Playoffs") gives "Road here".
  */
 export function playoffRoadTitle(roundLabel: string): string {
-  if (/^(Grand final|Semifinal|Quarterfinal)$/.test(roundLabel)) {
+  if (/^(Grand final|Semifinal|Quarterfinal)$/.test(roundLabel) || DOUBLE_BRACKET.some((s) => s.label === roundLabel)) {
     return `Road to the ${roundLabel.toLowerCase()}`;
   }
   if (/^Round \d+$/.test(roundLabel)) return `Road to ${roundLabel.toLowerCase()}`;

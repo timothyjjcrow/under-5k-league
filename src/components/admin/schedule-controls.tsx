@@ -12,7 +12,10 @@ import { SeasonFormatBuilder } from "@/components/admin/season-format-builder";
 import { SeasonFormatControls } from "@/components/admin/season-format-controls";
 import { parseBreakDates } from "@/lib/season-breaks";
 import { bracketShapeProblem, projectPlayoffField } from "@/lib/playoff-field";
-import { parseFormatConfig } from "@/lib/season-format";
+import { parseFormatConfig, rosterAverageMmr } from "@/lib/season-format";
+import { formatToken } from "@/lib/season-builder";
+import { groupConversionPlans } from "@/lib/group-conversion";
+import { GroupConversion } from "@/components/admin/group-conversion";
 import { regularScheduleRevision } from "@/lib/schedule-revision";
 import {
   matchCorrectionContext,
@@ -119,6 +122,10 @@ export function ScheduleControls({
   // Regenerate while no result exists), its groups, and the breaks.
   const tools = (
     <>
+        {season.status === SEASON_STATUS.REGULAR_SEASON &&
+          regularCount === data.matches.length && regularCount > 0 && (
+          <GroupOptions season={season} data={data} nowMs={nowMs} resultsLanded={resultsLanded} />
+        )}
         {formatState.mode !== "LOCKED" ? (
           <div className="mb-3">
             <SeasonFormatBuilder
@@ -149,6 +156,7 @@ export function ScheduleControls({
           teams={data.teams}
           firstMatchNight={season.firstMatchNight}
           lastRegularWeek={lastRegularWeek}
+          lastTiebreakerWeek={Math.max(0, ...data.matches.filter(m => m.phase === MATCH_PHASE.TIEBREAKER).map(m => m.week))}
           scheduleRevision={scheduleRevision}
           regenerateOpen={!scheduleGenerationLockedReason && regularCount > 0}
           regenerateConsequences={regenerateConsequences}
@@ -367,6 +375,47 @@ export function ScheduleControls({
       </CardBody>
     </Card>
   );
+}
+
+// Only load full dependency counts when an eight-team table can be converted.
+// A generated season uses the main builder until results lock its format.
+async function GroupOptions({ season, data, nowMs, resultsLanded }: {
+  season: Season;
+  data: AdminData;
+  nowMs: number;
+  resultsLanded: boolean;
+}) {
+  const stored = parseFormatConfig(season.formatConfig);
+  const props = {
+    id: season.id, name: season.name, firstNight: season.firstMatchNight,
+    expectedFormat: formatToken(season.formatConfig), updatedAt: season.updatedAt.toISOString(),
+  };
+  if (stored.kind === "CUSTOM" && stored.knobs.doubleElimination && resultsLanded) {
+    return <GroupConversion key={props.updatedAt} season={props} initial={stored.knobs.doubleElimination} />;
+  }
+  if (resultsLanded || data.teams.length !== 8 || data.matches.length !== 28 || data.teams.some(t => t.groupKey || t.withdrawn)) return null;
+  const matches = await prisma.match.findMany({ where: { seasonId: season.id }, include: { _count: true } });
+  const plans = groupConversionPlans(season, data.teams, matches, nowMs);
+  if (!plans.length) return null;
+  const mmr = new Map(data.players.map(p => [p.userId, p.mmr]));
+  const names = new Map(data.teams.map(t => [t.id, t.name]));
+  const averages = new Map(data.teams.map(t => [t.id,
+    rosterAverageMmr(t.members.map(member => mmr.get(member.userId) ?? 0)),
+  ]));
+  const average = (ids: string[]) => ids.every(id => averages.get(id) != null)
+    ? rosterAverageMmr(ids.map(id => averages.get(id)!)) : null;
+  const describe = (ids: string[]) =>
+    `${names.get(ids[0])} vs ${names.get(ids[1])} · ${names.get(ids[2])} vs ${names.get(ids[3])}`;
+  const draws = plans.map(({ groupA, groupB, blocked, claim, moves, picks, checkins }) => {
+    const averageA = average(groupA);
+    const averageB = average(groupB);
+    return {
+      claim, picks, checkins, a: describe(groupA), b: describe(groupB), blocked, moves, averageA, averageB,
+      gap: averageA != null && averageB != null ? Math.abs(averageA - averageB) : 0,
+    };
+  }).sort((x, y) => x.blocked.length - y.blocked.length || x.checkins - y.checkins || x.picks - y.picks || x.gap - y.gap ||
+      (y.averageA ?? 0) - (x.averageA ?? 0));
+  return <GroupConversion key={props.updatedAt} season={props} draws={draws} />;
 }
 
 // Open captain reschedule proposals — admins see the whole queue and can

@@ -28,6 +28,7 @@ import {
   type SeasonStatus,
 } from "@/lib/constants";
 import {
+  compactNightProblem,
   SEASON_FORMAT_SELECT,
   formatName,
   parseFormatConfig,
@@ -1279,6 +1280,7 @@ export async function saveSeasonFormat(
     groups: str(formData, "groups"),
     meet: str(formData, "meet"),
     playoffs: str(formData, "playoffs"),
+    doubleElimination: str(formData, "doubleElimination"),
   });
   if (!choice) {
     return {
@@ -1309,7 +1311,7 @@ export async function saveSeasonFormat(
             await Promise.all([
               tx.season.findUnique({
                 where: { id: seasonId },
-                select: { isActive: true, status: true, ...SEASON_FORMAT_SELECT },
+                select: { isActive: true, status: true, firstMatchNight: true, ...SEASON_FORMAT_SELECT },
               }),
               tx.draft.findUnique({ where: { seasonId }, select: { status: true } }),
               tx.team.findMany({ where: { seasonId }, select: { groupKey: true } }),
@@ -1367,6 +1369,10 @@ export async function saveSeasonFormat(
               );
             }
           }
+          if (after?.doubleElimination) {
+            const timing = compactNightProblem(after.doubleElimination, season.firstMatchNight);
+            if (timing) throw new FormatSaveRefusal(timing);
+          }
           // The first write: a stale form still refuses without a half-save.
           if (!(await updateRenderedSeason(claim, { formatConfig: nextConfig }, tx))) {
             return null;
@@ -1376,7 +1382,9 @@ export async function saveSeasonFormat(
           // cut (a custom layout equal to Recommended) moves nothing.
           const cutMoved =
             state.mode === "BUILT" && before?.playoffSpots !== after?.playoffSpots;
-          if (cutMoved) await stampResultChange(tx);
+          if (cutMoved || (state.mode === "BUILT" && (before?.doubleElimination || after?.doubleElimination))) {
+            await stampResultChange(tx);
+          }
           return {
             teamCount: teams.length,
             built: state.mode === "BUILT",

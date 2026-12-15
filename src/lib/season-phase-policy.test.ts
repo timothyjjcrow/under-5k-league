@@ -254,6 +254,18 @@ describe("seasonPhasePolicy — explicit recovery states", () => {
 
     expect(
       recoverablePostseasonBracket([
+        { phase: MATCH_PHASE.PLAYOFF, bracketSlot: "R0M0:UQF1" },
+        { phase: MATCH_PHASE.PLAYOFF, bracketSlot: "R0M1:UQF2" },
+      ]),
+    ).toBe(true);
+    expect(
+      recoverablePostseasonBracket([
+        { phase: MATCH_PHASE.PLAYOFF, bracketSlot: "R0M0:UQF1" },
+        { phase: MATCH_PHASE.PLAYOFF, bracketSlot: "R0M1" },
+      ]),
+    ).toBe(false);
+    expect(
+      recoverablePostseasonBracket([
         { phase: MATCH_PHASE.PLAYOFF, bracketSlot: "R0M0" },
         { phase: MATCH_PHASE.FINAL, bracketSlot: "R1M0" },
       ]),

@@ -2,6 +2,7 @@ import { MATCH_FINDER_ID, matchCoverId } from "@/lib/admin-fixture-review";
 import { coverProblemMatchIds } from "@/lib/admin-sections";
 import { standinClashes } from "@/lib/admin-attention";
 import Link from "@/components/app-link";
+import { doubleSlotLabel } from "@/lib/double-elimination";
 import { roundName, slotRound, groupPlayoffRounds } from "@/lib/schedule";
 import { StandinMatchBlock } from "@/components/admin-match-tools";
 import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
@@ -120,7 +121,7 @@ export function StandinControls({
   const matchLabel = (m: (typeof upcoming)[number]) => (
     <Link href={`/matches/${m.id}`} className={textLink("underline underline-offset-4")}>
       {m.phase === "PLAYOFF" || m.phase === "FINAL"
-        ? roundName(slotRound(m.bracketSlot), totalRounds)
+        ? doubleSlotLabel(m.bracketSlot) ?? roundName(slotRound(m.bracketSlot), totalRounds)
         : `${m.phase === "TIEBREAKER" ? "Tiebreaker week" : "Week"} ${m.week}`}
     </Link>
   );

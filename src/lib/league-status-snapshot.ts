@@ -28,7 +28,10 @@ import {
   slotRound,
 } from "./schedule";
 import { parseBreakDates, upcomingBreak } from "./season-breaks";
-import { resolveSeasonFormat } from "./season-format";
+import { resolveSeasonFormat, seasonPlan } from "./season-format";
+import { upcomingDoubleRoundNight } from "./double-round-night";
+import { doubleRoundName, doubleSlotLabel, isDoubleSlot } from "./double-elimination";
+import { requiresPlayoffReset } from "./playoff-match-context";
 import { leagueProgress } from "./league-progress";
 import { projectPlayoffField } from "./playoff-field";
 import { standingsSections } from "./season-groups";
@@ -257,11 +260,11 @@ function seasonBreakOf(
     .filter((m) => m.phase === MATCH_PHASE.REGULAR)
     .reduce((max, m) => Math.max(max, m.week), 0);
   const format = resolveSeasonFormat(season, teams, lastRegular > 0);
-  const lastRound = Math.max(
-    0,
-    ...matches.map((m) => m.week),
-    format && lastRegular > 0 ? lastRegular + 1 + format.playoffRounds : 0,
-  );
+  const lastTie = Math.max(0, ...matches.filter((m) => m.phase === MATCH_PHASE.TIEBREAKER).map((m) => m.week));
+  const plan = format && lastRegular > 0
+    ? seasonPlan(format, season.firstMatchNight, lastRegular, undefined, breaks, lastTie)
+    : [];
+  const lastRound = Math.max(0, ...matches.map((m) => m.week), ...plan.map((s) => s.toWeek));
   const next = upcomingBreak({
     firstMatchNight: season.firstMatchNight,
     breaks,
@@ -269,7 +272,7 @@ function seasonBreakOf(
       m.status === MATCH_STATUS.SCHEDULED && m.scheduledAt ? [m.scheduledAt] : [],
     ),
     lastRound,
-    tiebreakerRound: lastRegular + 1,
+    tiebreakerRound: plan.find((step) => step.kind === "TIEBREAKER")?.fromWeek,
     nowMs,
   });
   return next ? { nightMs: next.night.getTime(), resumesAtMs: next.resumesAt.getTime() } : null;
@@ -775,28 +778,38 @@ async function loadPlayoffs(
       m.status === MATCH_STATUS.COMPLETED && winner && next
         ? `${winner} advance to ${roundPhrase(next)}`
         : null;
-    return fixtureOf(m, teamName, notes, { outcome });
+    const fixture = fixtureOf(m, teamName, notes, { outcome });
+    const series = doubleSlotLabel(m.bracketSlot);
+    return series ? { ...fixture, series } : fixture;
   });
   const lastWeek = Math.max(0, ...inRound.map((m) => m.week));
-  const nextRound =
-    total > 0 && round + 1 < total
-      ? {
-          round: roundName(round + 1, total),
-          bestOf: round + 1 === total - 1 ? season.finalBestOf : season.playoffBestOf,
-          // Playoff rounds keep counting league weeks (firstMatchNight),
-          // past the season's breaks.
-          atMs:
-            season.firstMatchNight && lastWeek > 0
-              ? roundNight(
-                  season.firstMatchNight,
-                  lastWeek + 1,
-                  parseBreakDates(season.breakDates),
-                ).getTime()
-              : null,
-        }
-      : null;
+  const double = bracket.some((m) => isDoubleSlot(m.bracketSlot));
+  const name = (r: number) => double ? doubleRoundName(r) : roundName(r, total);
+  // A deciding series is only on the calendar after the lower side wins.
+  const hasNext = total > round + 1 && (!double || round < 5 || inRound.some(requiresPlayoffReset));
+  let atMs: number | null = null;
+  if (hasNext && season.firstMatchNight && lastWeek > 0) {
+    const breaks = parseBreakDates(season.breakDates);
+    const settings = double ? resolveSeasonFormat(season, teams, true)?.doubleElimination : null;
+    if (settings) {
+      atMs = upcomingDoubleRoundNight(
+        season.firstMatchNight, bracket, round + 1, settings, breaks, nowMs,
+      ).scheduledAt.getTime();
+    } else if (!double) {
+      atMs = roundNight(season.firstMatchNight, lastWeek + 1, breaks).getTime();
+    }
+  }
+  const isFinal = double ? round + 1 >= 5 : round + 1 === total - 1;
+  const nextRound = hasNext
+    ? {
+        round: name(round + 1),
+        bestOf: isFinal ? season.finalBestOf : season.playoffBestOf,
+        atMs,
+        ...(double ? { showTime: true } : {}),
+      }
+    : null;
   return {
-    round: total > 0 ? roundName(round, total) : "Playoffs",
+    round: total > 0 ? name(round) : "Playoffs",
     fixtures,
     next: nextRound,
     stream: stream ? { platform: stream.platform, url: stream.url } : null,

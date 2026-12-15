@@ -174,6 +174,8 @@ export type StatusFixture = {
   reschedule: StatusReschedule | null;
   /** Playoffs: what the decided series means ("go to the grand final"). */
   outcome: string | null;
+  /** Label for a fixture on a mixed upper/lower playday. */
+  series?: string;
 };
 
 export type StatusWeek = {
@@ -228,7 +230,7 @@ export type StatusHighlights = {
 export type StatusPlayoffs = {
   round: string;
   fixtures: StatusFixture[];
-  next: { round: string; bestOf: number; atMs: number | null } | null;
+  next: { round: string; bestOf: number; atMs: number | null; showTime?: boolean } | null;
   stream: { platform: string; url: string } | null;
   bracketUrl: string;
 };
@@ -445,6 +447,7 @@ export function fixtureLines(
   const home = n(f.home, 40);
   const away = n(f.away, 40);
   const lines: string[] = [];
+  if (f.series) lines.push(`-# ${f.series}`);
   if (f.state === "FINAL") {
     const score = `\`${f.homeScore}–${f.awayScore}\``;
     const h = f.winner === "HOME" ? `**${home}**` : home;
@@ -815,7 +818,7 @@ function playoffsCard(s: LeagueStatusSnapshot): Component[] {
       blocks.push(divider(), fixturesBlock("", p.fixtures, { showBestOf: true }));
     }
     if (p.next) {
-      const at = p.next.atMs === null ? "" : ` · ${ts(p.next.atMs, "D")}`;
+      const at = p.next.atMs === null ? "" : ` · ${ts(p.next.atMs, p.next.showTime ? "f" : "D")}`;
       blocks.push(
         divider(),
         textDisplay(

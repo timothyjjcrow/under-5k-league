@@ -1,3 +1,4 @@
+import { requiresPlayoffReset } from "./playoff-match-context";
 import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "./constants";
 import { slotRound } from "./schedule";
 
@@ -91,6 +92,7 @@ export function resolveChampionPresentation(
       : null;
   if (
     !final ||
+    requiresPlayoffReset(final) ||
     final.status !== MATCH_STATUS.COMPLETED ||
     final.winnerTeamId !== season.championTeamId ||
     (season.championTeamId !== final.homeTeamId &&

@@ -1,3 +1,4 @@
+import { loserNextRound } from "@/lib/playoff-match-context";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
 import { editTeamIdentity, uploadTeamLogo } from "@/app/actions/teams";
@@ -254,7 +255,8 @@ function Playoffs({ matches, teamId }: { matches: Match[]; teamId: string }) {
     (m) =>
       m.status === MATCH_STATUS.COMPLETED &&
       m.winnerTeamId !== null &&
-      m.winnerTeamId !== teamId,
+      m.winnerTeamId !== teamId &&
+      !loserNextRound(m),
   );
   return (
     <div className="space-y-1 text-sm">

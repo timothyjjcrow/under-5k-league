@@ -72,8 +72,9 @@ admin actions in `src/app/actions/admin-season.ts`, `admin-schedule-results.ts`,
 - **A season may store its format** (`Season.formatConfig`, the season
   builder): versioned JSON, `{"v":1,"groups":2,"meet":1,"playoffs":4}`, with
   groups 1 or 2, meet once or twice and playoffs 2, 4 or 8. Null is the
-  Recommended format. `parseFormatConfig` reads this version's exact shape
-  only; anything else (a newer version's value, junk written by hand) is
+  Recommended format. Double elimination uses version 2 with an additional
+  `doubleElimination` object. `parseFormatConfig` accepts only the exact shapes
+  of versions 1 and 2. A newer version or a malformed value is
   UNREADABLE, never Recommended, because read as Recommended a season whose
   group winners play the final would seed a top 8. Pages show an UNREADABLE
   season as Recommended and /admin's attention card says why, while every
@@ -659,6 +660,39 @@ A break is a league night with no games, for a holiday (Tim's call,
   preview's one request time, and "What's at stake" before match day
   (`stakesCardTitle`, `stakes.ts`).
 
+## Double elimination
+
+- In **Admin → Matches → Season builder**, choose **Double elimination**.
+  The builder selects two groups and eight playoff places. In a season of
+  eight, one meeting per pair gives each team three matches in three weeks.
+  The seed order alternates A and B. The upper quarterfinals are A1–B4,
+  A3–B2, A2–B3 and A4–B1. The draw requires eight eligible teams.
+- For a published eight-team round robin before kickoff, use **Schedule tools
+  → Two groups of four · keep Week 1**. Review both groups and the changed
+  dates, then confirm with the season name. Each opening pair stays together.
+  All 12 surviving matches keep their IDs and sides. The conversion preserves
+  every opening check-in, booking, proposal and pick. A later booking,
+  lineup, reschedule or revised kickoff blocks a draw that would affect it.
+  Picks stay with surviving pairings. Clearing picks on cancelled pairings
+  or check-ins on changed dates requires separate confirmation of the counts.
+  The conversion checks the draw and
+  the affected records again inside a serializable transaction. It sends no
+  Discord messages. A full regeneration replaces the opening fixtures too.
+- **Playoff settings** stay editable through group play until the first
+  tiebreaker or playoff fixture. Reserve a week with `tiebreakWeek`, or
+  insert time only for actual tiebreakers. The `compact` option puts the lower
+  semifinal and lower final on the same day. Set `earlyTime` on the league
+  clock at least four hours before normal kickoff. A late result can push
+  the lower final to the next available match night.
+- `src/lib/double-elimination.ts` defines both paths and replays completed
+  rounds before advancement. Each bracket slot keeps its round and index,
+  adds a series code, and ends in `!` when `reset` is enabled. An upper loss
+  sends a team to the lower bracket. A lower loss eliminates it. With a
+  reset, a lower champion's first grand final win triggers a deciding series.
+  Advancing moves the first final to PLAYOFF and creates the deciding FINAL
+  atomically. Only the deciding winner can then receive the title. With a
+  single grand final, its winner takes the title immediately.
+
 ## Playoff bracket
 
 - **`createPlayoffBracket` builds or resets in one Serializable transaction**
@@ -666,7 +700,7 @@ A break is a league night with no games, for a holiday (Tim's call,
   separate controls, each carrying a claim (expected phase +
   `playoffSetupRevision`) re-checked inside. It needs every regular result and
   resolved ties, writes round 0 as `R0M{i}` (FINAL when one pair) in
-  `firstPlayoffWeek`, after the reserved tiebreaker week, yields
+  `firstPlayoffWeek`, after any reserved or played tiebreakers, yields
   clashing scrims, tears the old bracket down and flips to PLAYOFFS with a
   guarded `updateMany`. Slots are `R{round}M{match}`; `pickBracketSize`,
   `playoffFirstRound`, `nextRoundPairings`, `roundName` are pure in `schedule.ts`.

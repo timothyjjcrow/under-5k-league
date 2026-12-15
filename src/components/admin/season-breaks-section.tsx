@@ -31,6 +31,7 @@ function breaksPlan(season: Season, data: AdminData) {
     lastRegularWeek || format.regularWeeks,
     undefined,
     parseBreakDates(season.breakDates),
+    Math.max(0, ...data.matches.filter(m => m.phase === MATCH_PHASE.TIEBREAKER).map(m => m.week)),
   );
 }
 

@@ -561,11 +561,10 @@ export function matchResultMessage(m: {
    *  data, a ticketless lobby, a forfeit) has none, so its page shows no box
    *  score and the link must not promise one. */
   hasGames?: boolean;
-  /** Set for a knockout playoff series before the grand final: the winner
-   *  moves on to `nextRound` (null when the bracket can't name it) and the
-   *  loser is out. The grand final gets no such line — crowning the champion
-   *  is the champion post's job. */
-  knockout?: { nextRound: string | null };
+  /** A loss ends the run only if there is no lower bracket destination. */
+  knockout?: { nextRound: string | null; lowerRound?: string | null };
+  /** A lower bracket win forces a deciding series in a reset draw. */
+  resetRequired?: boolean;
   /** An all-time player record set in this series (brokenPlayerRecord),
    *  added as one line. Riding the result post means no extra send and no
    *  second once-only marker. */
@@ -586,13 +585,22 @@ export function matchResultMessage(m: {
   const loser = homeWon ? away : home;
   const line = `⚔️ **${m.label}:** ${home} ${m.homeScore}–${m.awayScore} ${away}`;
   const byForfeit = m.forfeit ? " by forfeit" : "";
-  const tail = !winner
-    ? `${line} — a draw!`
-    : m.knockout
-      ? `${line} — **${winner}** advance${m.knockout.nextRound ? ` to ${roundPhrase(m.knockout.nextRound)}` : ""}${byForfeit}; ${loser} are eliminated.`
-      : m.forfeit
-        ? `${line} — **${winner}** take the series by forfeit.`
-        : `${line} — **${winner}** take the series!`;
+  let tail: string;
+  if (!winner) {
+    tail = `${line} — a draw!`;
+  } else if (m.resetRequired) {
+    tail = `${line} — **${winner}** force a grand final reset${byForfeit}. Both teams play a deciding series.`;
+  } else if (m.knockout) {
+    const next = m.knockout.nextRound ? ` to ${roundPhrase(m.knockout.nextRound)}` : "";
+    const loss = m.knockout.lowerRound
+      ? `. ${loser} move to ${roundPhrase(m.knockout.lowerRound)}.`
+      : `; ${loser} are eliminated.`;
+    tail = `${line} — **${winner}** advance${next}${byForfeit}${loss}`;
+  } else {
+    tail = m.forfeit
+      ? `${line} — **${winner}** take the series by forfeit.`
+      : `${line} — **${winner}** take the series!`;
+  }
   // Only promise a box score when a game was actually imported: a manual
   // score (forfeit or not) opens on "no games recorded".
   const link = `${m.hasGames ? "Box score" : "Match page"}: <${resolveSiteUrl()}/matches/${m.matchId}>`;
@@ -672,17 +680,18 @@ export function playoffRoundSetMessage(m: {
   seasonId: string;
   /** roundName(): "Grand final", "Semifinals", "Quarterfinals", "Round N". */
   roundName: string;
-  fixtures: { home: string; away: string; whenMs: number | null }[];
+  fixtures: { home: string; away: string; whenMs: number | null; series?: string | null }[];
 }): string {
   const lines = m.fixtures.map((f) => {
     const when =
       f.whenMs != null && Number.isFinite(f.whenMs)
         ? ` — <t:${Math.floor(f.whenMs / 1000)}:F> (<t:${Math.floor(f.whenMs / 1000)}:R>)`
         : " — kickoff time still to be set";
-    return `• **${name(f.home)}** vs **${name(f.away)}**${when}`;
+    const series = f.series ? `${name(f.series)} · ` : "";
+    return `• ${series}**${name(f.home)}** vs **${name(f.away)}**${when}`;
   });
   // "Semifinals are set", "Grand final is set", "Round 3 is set".
-  const verb = /s$/.test(m.roundName) ? "are" : "is";
+  const verb = /s$| and /.test(m.roundName) ? "are" : "is";
   return `🏁 **${name(m.seasonName)} ${m.roundName.toLowerCase()} ${verb} set!**\n${lines.join("\n")}\nBracket: <${seasonBracketUrl(m.seasonId)}>`;
 }
 

@@ -4,6 +4,7 @@
 // of a few plain states they are in. Pure so every state is tested; the page
 // only draws what this returns.
 
+import { loserNextRound, requiresPlayoffReset } from "./playoff-match-context";
 import { AUTO_SYNC, MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "./constants";
 import { byKickoff, seriesStalled } from "./schedule";
 
@@ -11,6 +12,7 @@ export type PanelMatch = {
   id: string;
   status: string;
   phase: string;
+  bracketSlot?: string | null;
   week: number;
   homeTeamId: string;
   awayTeamId: string;
@@ -173,12 +175,12 @@ function idleState(
     // A finished final crowns no one by itself: the title shows only once
     // the league confirms it, the same rule as every other surface. Until
     // then both finalists hear that it is under review.
-    if (decided.some((m) => m.phase === MATCH_PHASE.FINAL)) {
+    if (decided.some((m) => m.phase === MATCH_PHASE.FINAL && !requiresPlayoffReset(m))) {
       if (input.championTeamId === teamId) return "champion";
       if (input.championTeamId == null) return "final-review";
       return "season-over";
     }
-    if (!bracket.some(plays) || decided.some((m) => m.winnerTeamId !== teamId))
+    if (!bracket.some(plays) || decided.some((m) => m.winnerTeamId !== teamId && !loserNextRound(m)))
       return "season-over";
     return bracket.some((m) => plays(m) && m.status !== MATCH_STATUS.COMPLETED)
       ? "no-upcoming"

@@ -4,6 +4,7 @@
 // champion comes from the season, through resolveChampionPresentation, so a
 // title under review is never announced here either.
 
+import { loserNextRound, requiresPlayoffReset } from "./playoff-match-context";
 import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import { profileMatchState } from "./profile-match";
 import {
@@ -130,12 +131,17 @@ function statusFor(
               : "tbd",
     };
   }
+  if (requiresPlayoffReset(last)) {
+    return { kind: "through", nextRound: "Grand final reset", roundIndex };
+  }
   if (last.winnerTeamId === team.id) {
     if (isFinal) return championTeamId === team.id ? { kind: "champion" } : null;
     const nextRound = nextPlayoffRoundName(last, totalRounds);
     return nextRound ? { kind: "through", nextRound, roundIndex } : null;
   }
   if (last.winnerTeamId === result.opponentId) {
+    const nextRound = loserNextRound(last);
+    if (nextRound) return { kind: "through", nextRound, roundIndex };
     if (isFinal) {
       return championTeamId === result.opponentId
         ? { kind: "runner-up", ...result }

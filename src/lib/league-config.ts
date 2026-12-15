@@ -65,6 +65,7 @@ export function createLeagueConfig(env: LeagueEnvironment) {
 
   return {
     region,
+    lowerSemifinalTime: europe ? "16:00" : "13:00",
     name,
     footerNote,
     // The host in every calendar event's UID (`<id>@<host>`): the league's
