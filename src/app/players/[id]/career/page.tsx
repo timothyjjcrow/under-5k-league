@@ -11,6 +11,7 @@ import { getRecordWatchBook } from "@/lib/cached-queries";
 import { heroById, heroPagePath } from "@/lib/heroes";
 import { getHighlights } from "@/lib/highlights";
 import { prisma } from "@/lib/prisma";
+import { wrappedPath } from "@/lib/wrapped";
 import { rivalPath } from "@/lib/rivalries";
 import { formatRecordMark } from "@/lib/records";
 import { singleSearchParam } from "@/lib/search-params";
@@ -47,6 +48,8 @@ export default async function CareerPage(props: Props) {
   const { data, view, id, season } = await readCareer(props);
   const { stats, player, seasonId } = view;
   const seasons = careerSeasons(data);
+  const played = new Set(view.games.map(row => row.game.match.seasonId));
+  const story = seasons.find(s => played.has(s.id));
   const profile = "/players/" + encodeURIComponent(id);
   const [clips, book] = await Promise.all([
     getHighlights({ playerId: id, seasonId: season, limit: 3 }),
@@ -72,6 +75,16 @@ export default async function CareerPage(props: Props) {
           Teammates and rivals <LinkArrow />
         </Link>}
       </nav>
+      {story && (
+        <Link href={wrappedPath(id, story.id)} data-wrapped-entry
+          className="group flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-accent/30 bg-linear-to-r from-accent/10 to-info/10 px-4 py-3 hover:border-accent">
+          <span className="min-w-0">
+            <span className="block font-display text-lg font-semibold">Season Wrapped</span>
+            <span className="text-sm text-muted">{player.name} · {story.name}</span>
+          </span>
+          <span className="flex items-center gap-2 text-sm font-semibold text-accent">Play story <LinkArrow /></span>
+        </Link>
+      )}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
         <CareerCard view={view} />
         <Overview view={view} profile={profile} />

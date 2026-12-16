@@ -11,12 +11,14 @@ import type { ProfileSeasonRow } from "@/lib/profile-seasons";
  */
 export function ProfileCareer({
   playerId,
+  played,
   badges,
   seasonRows,
   teamLogos,
   inhouseUserId,
 }: {
   playerId: string;
+  played: boolean;
   badges: Achievement[];
   seasonRows: ProfileSeasonRow[];
   teamLogos: ReadonlyMap<string, string | null>;
@@ -31,9 +33,14 @@ export function ProfileCareer({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle>Career</SectionTitle>
-        <Link href={`/players/${playerId}/career`} className={buttonClasses("secondary", "sm", "min-h-11")}>
-          Career stats &amp; player card →
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {played && <Link href={`/players/${playerId}/wrapped`} className={buttonClasses("accent", "sm", "min-h-11")}>
+            Season Wrapped
+          </Link>}
+          <Link href={`/players/${playerId}/career`} className={buttonClasses("secondary", "sm", "min-h-11")}>
+            Career stats &amp; player card →
+          </Link>
+        </div>
       </div>
       <div
         data-profile-cards=""

@@ -607,3 +607,24 @@ when that player has a recorded appearance during the season.
   can establish that two players faced each other after teaming up.
 - Enemy hero counts include opponents without a linked league account.
   These are results against a lineup containing the hero, across all lanes.
+
+## Season Wrapped
+
+Each player’s **Season Wrapped** is a public, shareable recap of one season
+with imported games. Open it from the Career section of a player profile,
+the player card, a recent match-night summary or your personal link on the
+season page. A season still underway says **Season so far**.
+
+- `/players/[id]/wrapped` opens the newest season the player actually played
+  in. Select another season to see its own games. The story has four to
+  eight slides, depending on what the league recorded. A single match with
+  someone never establishes a recurring partnership or rivalry.
+- Use the arrows, swipe or focus the story and press Left, Right, Home or
+  End. Pause and resume at any time. Background tabs and off-screen slides
+  pause. Reduced motion starts paused. The transcript and slide links work
+  without JavaScript.
+- **Copy for Discord** prepares a link to the selected season and slide.
+  **Download slide** saves the same 1200 × 630 PNG used in link previews.
+  The career card and Wrapped posters share bounded rendering and caching.
+  Removing the result behind a shared chapter falls back to that season’s
+  current story if the player still has games in it.

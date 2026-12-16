@@ -663,6 +663,7 @@ export default async function PlayerProfilePage({
         {sections.career ? (
           <ProfileCareer
             playerId={id}
+            played={hasLeagueGames}
             badges={badges}
             seasonRows={seasonRows}
             teamLogos={teamLogos}

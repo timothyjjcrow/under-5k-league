@@ -1,0 +1,28 @@
+/* A single keyed fill tracks one slide. Pausing CSS and the timer together
+   keeps the indicator in sync without re-rendering the art on each frame. */
+.fill {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fill {
+    animation: progress var(--wrapped-duration) linear both;
+    animation-play-state: paused;
+  }
+
+  .running {
+    animation-play-state: running;
+  }
+}
+
+@keyframes progress {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+.gesture {
+  touch-action: pan-y pinch-zoom;
+}

@@ -8,6 +8,7 @@ import { matchNightWindowOpen, myMatchNight } from "@/lib/my-match-night";
 import { getPlayerGameFacts } from "@/lib/player-game-history";
 import { prisma } from "@/lib/prisma";
 import { matchRoundLabel, playoffTotalRounds } from "@/lib/schedule";
+import { wrappedPath } from "@/lib/wrapped";
 import { cn } from "@/lib/utils";
 
 /**
@@ -145,6 +146,9 @@ export async function MyMatchNightCard({
           </Link>
           <Link href={`/players/${userId}`} className={textLink("text-sm")}>
             Your profile <LinkArrow />
+          </Link>
+          <Link href={wrappedPath(userId, match.seasonId)} className={textLink("text-sm")}>
+            Your season so far <LinkArrow />
           </Link>
         </div>
       </CardBody>

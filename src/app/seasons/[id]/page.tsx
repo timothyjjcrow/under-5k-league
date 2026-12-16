@@ -18,6 +18,8 @@ import {
   seasonPhaseLabel,
 } from "@/lib/season-copy";
 import { notFound } from "next/navigation";
+import { wrappedPath } from "@/lib/wrapped";
+import { getPlayerGameFacts } from "@/lib/player-game-history";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { getSeasonDraftStatus, getViewerFantasyEntered } from "@/lib/queries";
@@ -201,6 +203,19 @@ function ResultRow({
   );
 }
 
+async function YourSeasonStory({ userId, seasonId, fixtures }: {
+  userId: string; seasonId: string; fixtures: string[];
+}) {
+  const ids = new Set(fixtures);
+  const games = await getPlayerGameFacts(userId);
+  if (!games.some(g => ids.has(g.matchId))) return null;
+  return (
+    <Link data-your-wrapped href={wrappedPath(userId, seasonId)} className={buttonClasses("accent", "sm")}>
+      Your Season Wrapped
+    </Link>
+  );
+}
+
 export default async function SeasonArchivePage({
   params,
 }: {
@@ -336,6 +351,11 @@ export default async function SeasonArchivePage({
         <div className="flex flex-wrap gap-2">
           {gameCount > 0 ? (
             <>
+              {viewer && (
+                <Suspense fallback={null}>
+                  <YourSeasonStory userId={viewer.id} seasonId={season.id} fixtures={season.matches.map(m => m.id)} />
+                </Suspense>
+              )}
               <Link
                 href={`/leaders?season=${season.id}`}
                 className={buttonClasses("secondary", "sm")}
