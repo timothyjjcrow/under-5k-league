@@ -115,6 +115,7 @@ model User {
   matchNightBallots      MatchNightBallot[]
   rollCallAnswers        RollCallAnswer[]
   teamStaffRoles         TeamStaff[]
+  teamRoomEdits          TeamRoomSection[]
   createdScrims          Scrim[]              @relation("ScrimCreator")
   scrimParticipations    ScrimParticipant[]   @relation("ScrimParticipantUser")
   addedScrimParticipants ScrimParticipant[]   @relation("ScrimParticipantAdder")
@@ -358,6 +359,7 @@ model Team {
   awayMatches       Match[]            @relation("AwayTeam")
   predictions       Prediction[]
   staff             TeamStaff[]
+  strategy          TeamRoomSection[]
   hostedScrims      Scrim[]            @relation("ScrimHostTeam")
   opponentScrims    Scrim[]            @relation("ScrimOpponentTeam")
   wonScrims         Scrim[]            @relation("ScrimWinnerTeam")
@@ -403,6 +405,25 @@ model TeamStaff {
 
   @@unique([teamId, userId])
   @@index([userId])
+}
+
+// Private team strategies. A new revision is required for every section
+// change, including clearing the contents. The saved body never goes to
+// league exports, Discord, notifications, or a public action response.
+model TeamRoomSection {
+  teamId    String
+  scope     String
+  section   String
+  revision  String
+  content   String
+  editorId  String?
+  updatedAt DateTime @updatedAt
+
+  team   Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  editor User? @relation(fields: [editorId], references: [id], onDelete: SetNull)
+
+  @@id([teamId, scope, section])
+  @@index([editorId])
 }
 
 model TeamMember {

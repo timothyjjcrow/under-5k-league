@@ -193,6 +193,7 @@ describe("migration SQL safety gate", () => {
       "20261215190000_permanent_overlay",
       "20261215200000_community_highlights",
       "20261215210000_cast_planning",
+      "20261215220000_team_room",
     ]);
   });
 

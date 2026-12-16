@@ -1,6 +1,7 @@
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import Link from "@/components/app-link";
 import { SectionNav } from "@/components/section-nav";
+import { TeamRoomLinks } from "@/components/team-room-links";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
@@ -399,6 +400,14 @@ export default async function ScrimDetailPage({
             >
               ← {query.historyPage ? "Scrim history" : "All scrims"}
             </Link>
+            {scrim.season.isActive && (
+              <TeamRoomLinks
+                userId={viewer?.id}
+                seasonId={scrim.seasonId}
+                teamIds={sideTeamIds}
+                scope={`scrim-${scrim.id}`}
+              />
+            )}
             <ShareButton path={`/scrims/${scrim.id}`} title={title} className="min-h-10" />
           </div>
         }

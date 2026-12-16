@@ -15,6 +15,7 @@ import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
 import { AdminMatchTools } from "@/components/admin-match-tools";
 import { MatchStreamPanel } from "@/components/match-streams";
+import { TeamRoomLinks } from "@/components/team-room-links";
 import Link from "@/components/app-link";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { ShareButton } from "@/components/share-button";
@@ -172,6 +173,14 @@ export default async function MatchDetailPage({
             Standings
           </Link>
         ) : null}
+        {match.season.isActive && (
+          <TeamRoomLinks
+            userId={viewer?.id}
+            seasonId={match.seasonId}
+            teamIds={[match.homeTeamId, match.awayTeamId]}
+            scope={`match-${match.id}`}
+          />
+        )}
         {plans[id] && (
           <SectionLink id="cast-plans" className={textLink("inline-flex min-h-10 items-center text-sm")}>
             Cast or follow

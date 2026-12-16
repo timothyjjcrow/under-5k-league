@@ -8,6 +8,7 @@ import {
 import Link from "@/components/app-link";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { TeamScrims } from "./team-scrims";
+import { TeamRoomLinks } from "@/components/team-room-links";
 import { ShareButton } from "@/components/share-button";
 import { TeamFixtures } from "./team-fixtures";
 import { SectionNav } from "@/components/section-nav";
@@ -484,6 +485,9 @@ export default async function TeamPage({
                   <Link href={comparisonPath(team.id)} aria-label="Compare teams" className={textLink("inline-flex min-h-11 items-center text-sm")}>
                     <span>Compare<span className="hidden sm:inline"> teams</span></span>
                   </Link>
+                )}
+                {team.season.isActive && !team.withdrawn && (
+                  <TeamRoomLinks userId={viewer?.id} seasonId={team.seasonId} teamIds={[team.id]} />
                 )}
                 {managesTeam ? (
                   <Link href={captainHref} className={textLink("text-sm")}>

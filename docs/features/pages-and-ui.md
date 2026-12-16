@@ -898,6 +898,24 @@ the league is already draftable and many visitors have joined. Write for both.
   in a panel only when open: a once-a-season job was a full-width bar above
   everything the captain came for.
 
+### Private team room (`/teams/[id]/room`)
+
+Players, captains and coaches can open their active team's workspace from
+the team, account, series or scrim page. A copied link selects a plan
+and tool. It contains no notes and grants no access. The server checks
+the current roster, season, withdrawal and fixture on reads and writes.
+The page shell does not include the strategy documents. The client loads
+them after sign-in and holds unsaved edits only in memory.
+
+Hero and position preferences follow the team. Each match and scrim has
+a separate draft, tactical map, notebook, task list and game reviews.
+A general plan is available without a fixture. Choosing another plan
+waits for saves. The editor saves after a short typing pause, supports
+Ctrl/Cmd+S and checks for updates while visible. Each section has its own
+revision. Concurrent edits pause that section and offer a preview of the
+team version before discarding or replacing it. Confirmed replacement
+still requires the reviewed revision. No team strategy is posted to Discord.
+
 ## The player pool (`/players`)
 
 Rebuilt on 2026-11-12 (Tim: more compact, more players on a screen, more
