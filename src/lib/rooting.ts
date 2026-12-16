@@ -83,7 +83,7 @@ function compare(series: RootingSeries, stride: number, leaves: Counts[]) {
 
 /** Normal played-out regular series only. Pass projected simulator matches to
  * condition the very same comparison on a fan's selected results. */
-export function rootingGuide(input: SimInput, focus: string): RootingGuide {
+function computeGuide(input: SimInput, focus: string): RootingGuide {
   const { teams, matches, season } = input;
   const team = teams.find((t) => t.id === focus);
   const unavailable = (reason: string): RootingGuide => ({
@@ -176,4 +176,23 @@ export function rootingGuide(input: SimInput, focus: string): RootingGuide {
       " possible finishes remain. Pick scores in the simulator to narrow the field.",
     focus, cut, groupKey: group?.key ?? null, total: exact ? total : null, series,
   };
+}
+
+// The simulator preview and full guide compare the same finishes. Cache
+// only their public inputs and results, never a season row or viewer. Bind
+// entries to the actual scores and fixture order so corrections apply at
+// once. Keep the cache small even when every visitor picks a different draw.
+const recent = new Map<string, RootingGuide>();
+export function rootingGuide({ season, teams, matches }: SimInput, focus: string): RootingGuide {
+  const { id, name, status, formatConfig, playoffBestOf, finalBestOf } = season;
+  const input = { season: { id, name, status, formatConfig, playoffBestOf, finalBestOf }, teams, matches };
+  const key = JSON.stringify([focus, input]);
+  const hit = recent.get(key);
+  if (hit) return structuredClone(hit);
+  const guide = computeGuide(input, focus);
+  if (guide.mode === "exact" && key.length <= 64_000) {
+    if (recent.size >= 8) recent.delete(recent.keys().next().value!);
+    recent.set(key, structuredClone(guide));
+  }
+  return guide;
 }

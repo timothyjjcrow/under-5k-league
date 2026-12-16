@@ -15,7 +15,7 @@ import {
 import { WrappedSlideArt } from "./wrapped-slide";
 import styles from "./wrapped-player.module.css";
 
-type Props = { story: WrappedStory; playerId: string; seasonId: string; initial: number };
+type Props = { story: WrappedStory; playerId: string; seasonId: string; initial: number; pinned?: boolean };
 
 const reduceMotion = "(prefers-reduced-motion: reduce)";
 function watchMotion(refresh: () => void) {
@@ -57,7 +57,9 @@ function SlideLink({ slide }: { slide: WrappedSlide }) {
   );
 }
 
-function Transcript({ story, pause }: { story: WrappedStory; pause: () => void }) {
+function Transcript({ story, playerId, seasonId, pause, open }: Pick<Props, "story" | "playerId" | "seasonId"> & {
+  pause: () => void; open: (i: number) => void;
+}) {
   return (
     <details data-wrap-transcript className="rounded-xl border border-line-soft bg-surface/60"
       onToggle={e => { if (e.currentTarget.open) pause(); }}>
@@ -81,7 +83,18 @@ function Transcript({ story, pause }: { story: WrappedStory; pause: () => void }
                 ))}
               </dl>
             )}
-            <SlideLink slide={slide} />
+            <div className="flex flex-wrap items-center gap-x-6">
+              <Link href={wrappedPath(playerId, seasonId, slide.slug) + "#wrapped-player"} data-wrap-open={slide.slug}
+                className={textLink("inline-flex min-h-11 items-center font-medium")}
+                onClick={e => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  open(i);
+                }}>
+                View slide {i + 1}
+              </Link>
+              <SlideLink slide={slide} />
+            </div>
           </li>
         ))}
       </ol>
@@ -137,16 +150,17 @@ function Chevron({ back = false }: { back?: boolean }) {
   );
 }
 
-export function WrappedPlayer({ story, playerId, seasonId, initial }: Props) {
+export function WrappedPlayer({ story, playerId, seasonId, initial, pinned }: Props) {
   const count = story.slides.length;
   const [state, dispatch] = useReducer(
     (s: ReturnType<typeof startPlayback>, action: Parameters<typeof controlPlayback>[1]) => controlPlayback(s, action, count),
-    initial, i => startPlayback(i, count),
+    initial, i => startPlayback(i, count, pinned),
   );
   const [inView, setInView] = useState(true);
   const interactive = useInteractive();
   const reduced = useSyncExternalStore(watchMotion, () => window.matchMedia(reduceMotion).matches, () => true);
   const visible = useSyncExternalStore(watchVisibility, () => !document.hidden, () => false);
+  const player = useRef<HTMLElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const finger = useRef<{ x: number; y: number } | null>(null);
   const instructions = useId();
@@ -159,6 +173,19 @@ export function WrappedPlayer({ story, playerId, seasonId, initial }: Props) {
 
   const index = Math.min(state.index, count - 1);
   const slide = story.slides[index];
+  // Keep the address bar shareable without a route load or a Back entry for
+  // every slide. Leave the initial story link unpinned until playback moves.
+  const slug = index || pinned || state.mode !== "auto" ? slide?.slug : null;
+  useEffect(() => {
+    if (!slug) return;
+    const url = new URL(window.location.href);
+    const season = url.searchParams.get("season");
+    if (url.pathname !== "/players/" + encodeURIComponent(playerId) + "/wrapped" || (season && season !== seasonId)) return;
+    if (season === seasonId && url.searchParams.get("slide") === slug) return;
+    url.searchParams.set("season", seasonId);
+    url.searchParams.set("slide", slug);
+    window.history.replaceState(null, "", url);
+  }, [playerId, seasonId, slug]);
   if (!slide) return null;
   const last = index === count - 1;
   const active = wantsPlayback(state, count, reduced);
@@ -184,11 +211,12 @@ export function WrappedPlayer({ story, playerId, seasonId, initial }: Props) {
   }
   return (
     <div className="mx-auto w-full min-w-0 max-w-[60rem] space-y-3 [overflow-wrap:anywhere]">
-      <section data-wrap-player data-wrap-playing={playing} aria-label={story.player + " · " + story.season + " Wrapped"}
+      <section id="wrapped-player" ref={player} data-wrap-player data-wrap-playing={playing}
+        aria-label={story.player + " · " + story.season + " Wrapped"}
         aria-roledescription="carousel" aria-describedby={interactive ? instructions : undefined}
         tabIndex={interactive ? 0 : undefined} onKeyDown={keyDown}
         onFocusCapture={e => { if (e.target.matches(":focus-visible")) pause(); }}
-        className="overflow-hidden rounded-2xl border border-line bg-surface shadow-lg focus-visible:outline-2 focus-visible:outline-accent">
+        className="scroll-mt-24 overflow-hidden rounded-2xl border border-line bg-surface shadow-lg focus-visible:outline-2 focus-visible:outline-accent">
         {interactive && <p id={instructions} className="sr-only">
           Use left and right arrows to move between slides. Home and End go to the first and last slide. Space toggles playback.
         </p>}
@@ -255,7 +283,11 @@ export function WrappedPlayer({ story, playerId, seasonId, initial }: Props) {
         </div>
         <ShareSlide key={slide.slug} story={story} playerId={playerId} seasonId={seasonId} index={index} pause={pause} />
       </section>
-      <Transcript story={story} pause={pause} />
+      <Transcript story={story} playerId={playerId} seasonId={seasonId} pause={pause} open={i => {
+        go(i);
+        player.current?.focus({ preventScroll: true });
+        player.current?.scrollIntoView({ block: "start" });
+      }} />
     </div>
   );
 }

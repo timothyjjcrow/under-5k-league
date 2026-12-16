@@ -3,7 +3,7 @@ import { emptyNotes } from "./room-notes";
 import { emptyMap } from "./room-map";
 import { emptyDraft, emptyPool } from "./room-draft";
 import type { RoomSnapshot } from "./team-room";
-import { conflicts, roomValue, workspace, type RoomState } from "./team-room-sync";
+import { combinedEdit, conflicts, roomValue, workspace, type RoomState } from "./team-room-sync";
 
 const notes = (scouting: string) => ({ ...emptyNotes(), scouting });
 const edit = (revision: string) => ({ revision, editor: null, at: null });
@@ -36,14 +36,14 @@ describe("team room editing", () => {
     const state = change(update(mine, "r1", "theirs"), "still mine");
     expect(conflicts(state, section)).toBe(true);
     expect(roomValue(state, section).scouting).toBe("still mine");
-    const next = workspace(state, { type: "discard", section });
+    const next = workspace(state, { type: "discard", section, revision: "r1" });
     expect(conflicts(next, section)).toBe(false);
     expect(roomValue(next, section).scouting).toBe("theirs");
   });
 
   it("only authorizes replacement of the revision that has been reviewed", () => {
     const state = update(change(start, "mine"), "r1", "theirs");
-    const next = workspace(state, { type: "retry", section });
+    const next = workspace(state, { type: "retry", section, revision: "r1" });
     expect(next.local.notes?.base).toBe("r1");
     expect(conflicts(next, section)).toBe(false);
     expect(conflicts(update(next, "r2", "third edit"), section)).toBe(true);
@@ -57,5 +57,31 @@ describe("team room editing", () => {
     expect(next.local.notes).toBeUndefined();
     expect(roomValue(next, "draft").side).toBe("dire");
     expect(conflicts(next, "draft")).toBe(false);
+  });
+});
+
+describe("combining private room changes", () => {
+  it("preserves typing during a save and combines from the last acknowledged version", () => {
+    const typed = workspace(change(start, "sent"), {
+      type: "change", section, body: { ...notes("sent"), bans: "mine" },
+    });
+    const sent = workspace(typed, { type: "saved", section, edit: edit("r1"), body: notes("sent") });
+    const conflict = update(sent, "r2", "captain");
+    expect(combinedEdit(conflict, section)).toEqual({ ...notes("captain"), bans: "mine" });
+    expect(roomValue(conflict, section).scouting).toBe("sent");
+    const next = workspace(conflict, { type: "combine", section, revision: "r2" });
+    expect(roomValue(next, section)).toEqual({ ...notes("captain"), bans: "mine" });
+    expect(next.local.notes?.base).toBe("r2");
+    expect(conflicts(next, section)).toBe(false);
+    expect(combinedEdit(update(next, "r3", "newer"), section)).toEqual({ ...notes("newer"), bans: "mine" });
+  });
+
+  it("blocks stale review actions and refuses to combine two edits to the same note", () => {
+    const conflict = update(change(start, "mine"), "r2", "theirs");
+    for (const type of ["combine", "retry", "discard"] as const) {
+      expect(workspace(conflict, { type, section, revision: "r1" })).toBe(conflict);
+    }
+    expect(combinedEdit(conflict, section)).toBeNull();
+    expect(workspace(conflict, { type: "combine", section, revision: "r2" })).toBe(conflict);
   });
 });

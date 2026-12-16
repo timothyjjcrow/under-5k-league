@@ -17,6 +17,7 @@ import { SiteAnalytics } from "@/components/site-analytics";
 import { siteAnalyticsEnabled } from "@/lib/site-analytics";
 import { SessionRefresh } from "@/components/session-refresh";
 import { getSessionRefreshDue, getSessionUser } from "@/lib/auth";
+import { twitchConfigured } from "@/lib/twitch";
 import { getActiveSeason } from "@/lib/season";
 import { draftNightSoon } from "@/lib/draft-setup";
 import { prisma } from "@/lib/prisma";
@@ -201,6 +202,8 @@ export default async function RootLayout({
           phase={season?.status ?? null}
           seasonName={season?.name ?? null}
           myTeamId={myTeam?.teamId ?? null}
+          rostered={!!myTeam && !myTeam.team.withdrawn}
+          streaming={twitchConfigured()}
           captaining={
             !!user &&
             !!season &&

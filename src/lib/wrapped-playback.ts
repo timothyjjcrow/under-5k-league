@@ -11,9 +11,9 @@ export type PlaybackAction =
   | { type: "pause" };
 
 /** An unfurled moment stays put until the viewer chooses to move on. */
-export function startPlayback(index: number, count: number): Playback {
+export function startPlayback(index: number, count: number, pinned = false): Playback {
   const at = Number.isInteger(index) && index >= 0 && index < count ? index : 0;
-  return { index: at, mode: at ? "pause" : "auto" };
+  return { index: at, mode: at || pinned ? "pause" : "auto" };
 }
 
 export function wantsPlayback(state: Playback, count: number, reduced: boolean) {

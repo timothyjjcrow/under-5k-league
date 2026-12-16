@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableFor, emptyPlayTimes, hasPlayTimes, parsePlayTimes, rankPlayTimes } from "./play-times";
+import { availableFor, emptyPlayTimes, hasCurrentPlayTimes, hasPlayTimes, parsePlayTimes, previewPlayTimes, rankPlayTimes } from "./play-times";
 import { MAX_TIME_EXCEPTIONS, type PlayTimes } from "./play-time-types";
 
 const MINUTE = 60_000;
@@ -128,6 +128,30 @@ describe("combined scheduling suggestions", () => {
     expect(rankPlayTimes({ ...base, seats: 3 })).toEqual([]);
   });
 
+  it("excludes expired date-only schedules from the privacy floor in each player’s own zone", () => {
+    const nowMs = at("2026-12-16T02:00");
+    const oneOff = (zone: string) => ({
+      ...emptyPlayTimes(zone),
+      exceptions: [{ date: "2026-12-15", ranges: [block(1080, 1440)] }, { date: "2027-01-01", ranges: [] }],
+    });
+    const us = oneOff("America/Los_Angeles"), eu = oneOff("Europe/Berlin");
+    expect(hasCurrentPlayTimes(us, nowMs)).toBe(true);
+    expect(hasCurrentPlayTimes(eu, nowMs)).toBe(false);
+    expect(rankPlayTimes({ ...base, nowMs, home: [everyDay(), eu] })).toEqual([]);
+    expect(rankPlayTimes({ ...base, nowMs, home: [everyDay(), us, eu] })[0])
+      .toMatchObject({ available: 4, shared: 4 });
+  });
+
+  it("keeps the second copy of a repeated hour until the last playable minute ends", () => {
+    const hours = emptyPlayTimes("Europe/Berlin");
+    hours.exceptions.push({ date: "2026-10-25", ranges: [block(120, 150)] });
+    expect(hasCurrentPlayTimes(hours, at("2026-10-25T00:45"))).toBe(true);
+    expect(hasCurrentPlayTimes(hours, at("2026-10-25T01:29:59"))).toBe(true);
+    expect(hasCurrentPlayTimes(hours, at("2026-10-25T01:30"))).toBe(false);
+    hours.week[0] = [block(120, 150)];
+    expect(hasCurrentPlayTimes(hours, at("2026-10-25T01:30"))).toBe(true);
+  });
+
   it("honors lead time, half-hour grid, kickoff exclusion, calendar and horizon", () => {
     const first = base.nowMs + 120 * MINUTE;
     const kickoffMs = first + 30 * MINUTE;
@@ -172,5 +196,41 @@ describe("combined scheduling suggestions", () => {
     const broad = rankPlayTimes(base);
     expect(broad).toHaveLength(6);
     expect(new Set(broad.map(p => Math.floor(p.ts / DAY))).size).toBe(6);
+  });
+});
+
+describe("private series preview", () => {
+  it("finds the first complete fit on each date, respects lead time and skips days off", () => {
+    const schedule = everyDay(1080, 1320);
+    schedule.exceptions.push({ date: "2026-12-16", ranges: [] });
+    const now = at("2026-12-15T16:01");
+    expect(previewPlayTimes(schedule, now, 210, "UTC")).toEqual([
+      at("2026-12-15T18:30"), at("2026-12-17T18:00"), at("2026-12-18T18:00"),
+    ]);
+    expect(previewPlayTimes(schedule, now, 330, "UTC")).toEqual([]);
+    expect(previewPlayTimes(schedule, now, 0, "UTC")).toEqual([]);
+  });
+
+  it("aligns quarter-offset players with league half hours and checks the next date for overnight play", () => {
+    const schedule = emptyPlayTimes("Asia/Kathmandu");
+    schedule.exceptions = [
+      { date: "2026-12-13", ranges: [block(1380, 1440)] },
+      { date: "2026-12-14", ranges: [block(0, 60)] },
+    ];
+    const now = at("2026-12-13T00:00");
+    expect(previewPlayTimes(schedule, now, 90, "Europe/Berlin")).toEqual([at("2026-12-13T17:30")]);
+    schedule.exceptions[1].ranges = [];
+    expect(previewPlayTimes(schedule, now, 90, "Europe/Berlin")).toEqual([]);
+  });
+
+  it("respects a spring clock change and the fourteen-day horizon", () => {
+    const schedule = emptyPlayTimes("America/New_York");
+    schedule.exceptions = [
+      { date: "2026-03-08", ranges: [block(60, 240)] },
+      { date: "2026-03-25", ranges: [block(0, 1440)] },
+    ];
+    const now = at("2026-03-07T00:00");
+    expect(previewPlayTimes(schedule, now, 120, "America/Los_Angeles")).toEqual([at("2026-03-08T06:00")]);
+    expect(previewPlayTimes(schedule, now, 150, "America/Los_Angeles")).toEqual([]);
   });
 });

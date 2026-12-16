@@ -1,6 +1,9 @@
+"use client";
+
+import { useState } from "react";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
-import { Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
+import { Button, Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { CastListing } from "@/lib/cast-planning";
 import { streamKindLabel } from "@/lib/match-stream";
@@ -52,15 +55,38 @@ export function Standings({ groups, rootingHref }: Pick<TvGuide, "groups" | "roo
   );
 }
 
+const PAGE_SIZE = 6;
+
 export function Fixtures({ fixtures, plans }: { fixtures: TvFixture[]; plans: Record<string, CastListing> }) {
+  const [filter, setFilter] = useState("All");
+  const [limit, setLimit] = useState(PAGE_SIZE);
   if (!fixtures.length) return null;
+  // Filter the whole loaded schedule before paging. A saved match may be
+  // weeks away, and switching filters must not reload a playing stream.
+  const tabs = [
+    { label: "All", rows: fixtures },
+    { label: "My plans", rows: fixtures.filter(({ id }) => plans[id]?.watching || plans[id]?.ownKind) },
+    { label: "Planned casts", rows: fixtures.filter(({ id }) => plans[id]?.casters.length) },
+    { label: "Open for casting", rows: fixtures.filter(({ id }) => plans[id]?.casters.length === 0) },
+  ].filter((tab) => tab.rows.length);
+  const current = tabs.find((tab) => tab.label === filter) ?? tabs[0];
   return (
-    <section className="min-w-0 space-y-3">
+    <section id="tv-schedule" className="min-w-0 scroll-mt-24 space-y-3">
       <SectionTitle aside={<Link className={textLink()} href="/schedule">Full schedule <LinkArrow /></Link>}>
         On the schedule
       </SectionTitle>
+      {tabs.length > 1 && (
+        <div role="group" aria-label="Filter broadcasts" className="flex flex-wrap gap-2">
+          {tabs.map((tab) => (
+            <Button key={tab.label} size="sm" variant={current === tab ? "primary" : "secondary"}
+              aria-pressed={current === tab} onClick={() => { setFilter(tab.label); setLimit(PAGE_SIZE); }}>
+              {tab.label} ({tab.rows.length})
+            </Button>
+          ))}
+        </div>
+      )}
       <Card className="divide-y divide-line-soft overflow-hidden">
-        {fixtures.slice(0, 6).map(({ home, away, scheduledAt, round, id, bestOf }) => {
+        {current.rows.slice(0, limit).map(({ home, away, scheduledAt, round, id, bestOf }) => {
           const plan = plans[id];
           return (
             <div key={id} className="px-3 py-2 hover:bg-surface-2 sm:px-4">
@@ -98,6 +124,11 @@ export function Fixtures({ fixtures, plans }: { fixtures: TvFixture[]; plans: Re
           );
         })}
       </Card>
+      {current.rows.length > limit && (
+        <Button variant="secondary" size="sm" onClick={() => setLimit(limit + PAGE_SIZE)}>
+          Show {Math.min(PAGE_SIZE, current.rows.length - limit)} more
+        </Button>
+      )}
     </section>
   );
 }

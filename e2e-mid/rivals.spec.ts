@@ -45,12 +45,15 @@ test("rivals browse teammates, opponents and hero picks from either perspective"
   const hero = detail.locator("[data-rival-hero]").first();
   await hero.click();
   await expect(hero).toHaveAttribute("aria-pressed", "true");
+  await expect(detail.getByRole("region", { name: "Game history" })).toBeFocused();
   await detail.locator("[data-rival-reset]").click();
   await expect(detail.locator("[data-rival-game]").first()).toBeVisible();
   await page.setViewportSize({ width: 320, height: 740 });
   await expectNoHorizontalOverflow(page, "shared games on a phone");
   await main.getByRole("navigation", { name: "Rivalry seasons" }).locator('a[href*="season=' + season + '"]').click();
   await expect(main.locator('[data-rival-scope="' + season + '"]')).toBeVisible();
+  await expect(main.locator("[data-rival-wrapped]")).toHaveAttribute("href", "/players/" + me + "/wrapped?season=" + season);
+  await expect(detail.locator('a[href="/players/' + peer + '?season=' + season + '"]')).toBeVisible();
   await expect(detail).toHaveAttribute("data-rival-detail", peer);
   await detail.locator("[data-rival-swap]").click();
   await expect(detail).toHaveAttribute("data-rival-detail", me);

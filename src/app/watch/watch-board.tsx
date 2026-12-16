@@ -8,7 +8,7 @@ import { Badge, Button, buttonClasses, Card, LinkArrow, SectionTitle, TeamCrest,
 import type { CastListing } from "@/lib/cast-planning";
 import type { StreamMatch } from "@/lib/match-stream";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
-import { channelGroups, MAX_SCREENS, playingScreens, screenId, tune, type Screen, type TvStream } from "@/lib/tv-selection";
+import { channelGroups, MAX_SCREENS, multiviewPath, playingScreens, screenId, sharedView, tune, type Screen, type TvStream } from "@/lib/tv-selection";
 import { Fixtures, Standings } from "./guide";
 
 const HIDE = "league.tv.hideScores";
@@ -81,8 +81,9 @@ function Spotlight({ stream, fixture, hidden, fits, watch }: {
   );
 }
 
-export function WatchBoard({ streams, guide, requested, enabled, shareHref, plans, follows }: {
+export function WatchBoard({ streams, guide, requested, view, enabled, shareHref, plans, follows }: {
   follows?: Record<string, React.ReactNode>;
+  view?: string | string[];
   plans: Record<string, CastListing>;
   streams: TvStream[]; guide: TvGuide; requested?: string; enabled: boolean; shareHref?: string;
 }) {
@@ -95,15 +96,19 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
   if (active.length !== screens.length) {
     setScreens(active.map(({ id, src }) => ({ id, src })));
   }
-  const groups = channelGroups(streams, requested);
+  const shared = sharedView(view, streams);
+  const groups = channelGroups(streams, shared[0]?.login ?? requested);
   const first = groups[0]?.[0];
   const liveIds = new Set(streams.map((s) => s.match.id));
   const multi = active.length > 1;
+  const shareView = multi ? multiviewPath(active) : null;
   const showStandings = !hidden && !!guide.groups.length;
-  function watch(stream: TvStream, add = false) {
+  function watch(stream: TvStream | TvStream[], add = false) {
     if (!fits) return;
     const host = window.location.hostname;
-    setScreens((previous) => tune(previous, stream, host, add));
+    setScreens((previous) => Array.isArray(stream)
+      ? stream.reduce<Screen[]>((screens, s) => tune(screens, s, host, true), [])
+      : tune(previous, stream, host, add));
     if (stage.current && stage.current.getBoundingClientRect().top < 0) {
       stage.current.scrollIntoView({ block: "start" });
     }
@@ -127,6 +132,29 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
         <p role="status" className="text-sm text-muted">That channel isn’t covering a match right now.</p>
       )}
       <div ref={stage} className="scroll-mt-24">
+        {view && (!fits || !active.length) && (
+          <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <h3 className="font-semibold">Shared multiview</h3>
+              {!shared.length ? <p role="status">None of the shared streams are still covering those matches.</p> : (
+                <>
+                  {fits ? <p className="text-muted">{shared.map((s) => "@" + s.login).join(" · ")}</p> : (
+                    <div className="flex flex-wrap gap-x-4">
+                      {shared.map((s) => <a key={s.login} href={s.url} target="_blank" rel="noreferrer"
+                        className={textLink("inline-flex min-h-11 items-center gap-1")}>@{s.login} on Twitch <LinkArrow out /></a>)}
+                    </div>
+                  )}
+                  {Array.isArray(view) && shared.length < view.length && <p role="status">Some streams are no longer available.</p>}
+                </>
+              )}
+            </div>
+            {fits && shared.length > 0 && (
+              <Button size="sm" onClick={() => watch(shared)}>
+                {shared.length === 1 ? "Watch remaining stream" : `Watch ${shared.length} streams together`}
+              </Button>
+            )}
+          </Card>
+        )}
         <div ref={ref} className="min-w-0">
           {first ? (
             <div className={multi ? "space-y-5" : "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
@@ -157,10 +185,18 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
                     fits={fits} hidden={hidden} watch={() => watch(first)} />
                 )}
                 {fits && active.length > 0 && streams.length > 1 && (
-                  <p className="text-sm text-muted">
-                    {multi ? `Multiview · ${active.length} of ${MAX_SCREENS} screens. Extra streams start muted. Use each player’s volume control.` :
-                      "Choose Add to watch up to four streams together."}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
+                    <p className="text-muted">
+                      {multi ? `Multiview · ${active.length} of ${MAX_SCREENS} screens. Extra streams start muted. Use each player’s volume control.` :
+                        "Choose Add to watch up to four streams together."}
+                    </p>
+                    {shareView && (
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 font-semibold">Share multiview</span>
+                        <CopyPostLink key={shareView} path={shareView} title="Multiview" />
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
               <section className="min-w-0 space-y-3" aria-label="Live channels">

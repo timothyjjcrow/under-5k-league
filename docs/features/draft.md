@@ -651,6 +651,9 @@ nomination and bid uses the league's minimum, reserve and rotation rules.
 Players can bid manually, pass on one lot, simulate the rest, undo, redo or
 rewind to any nomination. A shortlist and auction are kept in session storage
 for the tab. On reload, validation replays the auction against the eligible
-pool and opening funds. Comparison assigns at most one position per player.
+pool and opening funds. A normal reload preserves one step each of undo and
+redo. The tab drops those extra snapshots first if the save would exceed
+500,000 characters. **Retry with my shortlist** reuses the same settings,
+seed and targets. Comparison assigns at most one position per player.
 Discord copy is a labeled mock roster with a link to start a practice run.
 There are no bot posts and no writes to league tables.

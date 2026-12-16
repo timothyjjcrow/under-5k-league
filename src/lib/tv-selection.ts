@@ -11,6 +11,23 @@ export function screenId({ login, match }: MatchStream) {
   return match.id + "/" + login;
 }
 
+export function multiviewPath(screens: Screen[]) {
+  const query = new URLSearchParams();
+  for (const { id } of screens.slice(0, MAX_SCREENS)) query.append("view", id);
+  return "/watch?" + query;
+}
+
+// Shared screens carry a match and login, never a player URL. Resolve against
+// this league's live listings again on each refresh, in the sender's order.
+export function sharedView(view: string | string[] | undefined, live: TvStream[]) {
+  const ids = typeof view === "string" ? [view] : view;
+  if (!ids?.length || ids.length > MAX_SCREENS) return [];
+  return Array.from(new Set(ids)).flatMap((id) => {
+    const stream = live.find((s) => screenId(s) === id);
+    return stream ? [stream] : [];
+  });
+}
+
 export function playingScreens(screens: Screen[], live: TvStream[]) {
   return screens.flatMap((screen) => {
     const stream = live.find((s) => screenId(s) === screen.id);

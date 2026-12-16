@@ -54,15 +54,33 @@ export function configure(data: PracticeData, plan: Plan): PracticeConfig | null
   return { teams, pool, teamSize: data.teamSize, seed: plan.seed, humanId: teams[plan.seat].id };
 }
 
-export function readSession(data: PracticeData, raw: string | null): PracticeSession | null {
-  if (!raw || raw.length > 500_000) return null;
+const maxSessionSize = 500_000;
+export type PracticeHistory = PracticeSession & { past: Auction[]; future: Auction[] };
+
+// Save just the adjacent actions. Serializing the full history on every
+// keystroke or bid would duplicate most of a large draft up to 80 times.
+export function saveSession({ plan, current, targets, past, future }: PracticeHistory): string | null {
+  const snapshot = { plan, current, targets };
+  const encoded = JSON.stringify({ ...snapshot, undo: past.at(-1), redo: future[0] });
+  if (encoded.length <= maxSessionSize) return encoded;
+  const compact = JSON.stringify(snapshot);
+  return compact.length <= maxSessionSize ? compact : null;
+}
+
+export function readSession(data: PracticeData, raw: string | null):
+  (PracticeSession & { undo?: Auction; redo?: Auction }) | null {
+  if (!raw || raw.length > maxSessionSize) return null;
   try {
     const session = JSON.parse(raw);
     const config = configure(data, session.plan);
     if (!config || !validAuction(config, session.current) || !Array.isArray(session.targets) ||
       session.targets.length > config.pool.length || new Set(session.targets).size !== session.targets.length ||
       !session.targets.every((id: string) => config.pool.some(p => p.id === id))) return null;
-    return { plan: session.plan, current: session.current, targets: session.targets };
+    return {
+      plan: session.plan, current: session.current, targets: session.targets,
+      ...(validAuction(config, session.undo) ? { undo: session.undo } : {}),
+      ...(validAuction(config, session.redo) ? { redo: session.redo } : {}),
+    };
   } catch { return null; }
 }
 

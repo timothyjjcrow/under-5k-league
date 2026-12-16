@@ -54,6 +54,9 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await plan.getByRole("button", { name: "Update plan" }).click();
     await expect(plan).toContainText(caster.name + " · Commentary");
     await expect(plan.getByRole("button", { name: "Cancel plan" })).toBeVisible();
+    await expect(plan.getByRole("link", { name: "Set up OBS" })).toHaveAttribute("href", "/me#profile-obs");
+    const scheduled = await plan.locator("time").first().getAttribute("datetime");
+    await expect(plan.locator("time").last()).toHaveAttribute("datetime", new Date(Date.parse(scheduled!) - 3_600_000).toISOString());
 
     await guest.goto(planPath);
     await expect(guestPlan).toContainText(caster.name + " · Commentary");
@@ -83,7 +86,20 @@ test("an upcoming cast accepts interest without promoting any channel before it 
       expect((await db.castInterest.findUniqueOrThrow({ where })).reminderDiscordId).toBeNull();
     }
     await expectNoHorizontalOverflow(viewer, "cast interest");
+    await viewer.goto("/watch#tv-schedule");
+    const myPlans = viewer.getByRole("button", { name: /^My plans/ });
+    await untilHydrated(viewer, myPlans);
+    await myPlans.click();
+    await expect(myPlans).toHaveAttribute("aria-pressed", "true");
+    await expect(viewer.locator(`[data-tv-plan="${match.id}"]`)).toContainText("Following");
+    await expectNoHorizontalOverflow(viewer, "TV broadcast filters");
+    await viewer.goto(planPath);
     await guest.goto("/watch");
+    await expect(guest.getByRole("button", { name: /^My plans/ })).toHaveCount(0);
+    const planned = guest.getByRole("button", { name: /^Planned casts/ });
+    await untilHydrated(guest, planned);
+    await planned.click();
+    await expect(planned).toHaveAttribute("aria-pressed", "true");
     const tv = guest.locator(`[data-tv-plan="${match.id}"]`);
     await expect(tv).toContainText(caster.name + " (Commentary)");
     await expect(tv).toContainText("1 interested");
@@ -101,6 +117,7 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     const sharing = page.locator("#main #streams");
     await expect(sharing.getByRole("combobox", { name: "Stream type", exact: true })).toHaveValue("commentary");
     await expect(sharing.getByRole("button", { name: "Stream this match" })).toBeVisible();
+    await expect(plan.getByRole("link", { name: "Go to stream controls" })).toHaveAttribute("href", "#streams");
     expect((await db.streamChannel.findUniqueOrThrow({ where: { id: channel.id } })).matchId).toBeNull();
     await plan.getByRole("button", { name: "Cancel plan" }).click();
     await expect(plan.getByRole("button", { name: "Plan to stream" })).toBeVisible();

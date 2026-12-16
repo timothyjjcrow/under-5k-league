@@ -7,13 +7,11 @@ import { LEAGUE_CONFIG } from "@/lib/league-config";
 import type { PracticeData } from "@/lib/practice-data";
 import { practiceFit } from "@/lib/practice-fit";
 import { newAuction, practiceStep, practiceTeams } from "@/lib/practice-engine";
-import { configure, beforeSale, defaultPlan, practicePost, readSession, type Plan, type PracticeSession } from "@/lib/practice-session";
+import { configure, beforeSale, defaultPlan, practicePost, readSession, saveSession, type Plan, type PracticeHistory } from "@/lib/practice-session";
 import type { Auction, PracticeAction, PracticeRoster } from "@/lib/practice-types";
 import { Floor, Sales } from "./floor";
 import { Setup } from "./setup";
 import { Pool } from "./pool";
-
-type History = PracticeSession & { past: Auction[]; future: Auction[] };
 
 function Share({ mine, season }: { mine: PracticeRoster; season: PracticeData["selected"] }) {
   const [copied, setCopied] = useState(false);
@@ -38,7 +36,7 @@ function Share({ mine, season }: { mine: PracticeRoster; season: PracticeData["s
 
 export function Practice({ data }: { data: PracticeData }) {
   const key = "practice:v1:" + LEAGUE_CONFIG.region + ":" + data.selected.id;
-  const [history, setHistory] = useState<History | null>(null);
+  const [history, setHistory] = useState<PracticeHistory | null>(null);
   const [settingUp, setup] = useState(false);
   const [storage, setStorage] = useState<"checking" | "ready" | "stale" | "off">("checking");
 
@@ -47,18 +45,26 @@ export function Practice({ data }: { data: PracticeData }) {
       try {
         const raw = window.sessionStorage.getItem(key);
         const saved = readSession(data, raw);
-        if (saved) setHistory({ ...saved, past: [], future: [] });
+        if (saved) {
+          const { undo, redo, ...snapshot } = saved;
+          setHistory({ ...snapshot, past: undo ? [undo] : [], future: redo ? [redo] : [] });
+        }
         setStorage(!saved && raw ? "stale" : "ready");
       } catch { setStorage("off"); }
     }, 0);
     return () => clearTimeout(restore);
   }, [data, key]);
 
-  function commit(next: History) {
+  function commit(next: PracticeHistory) {
     setHistory(next);
     try {
-      const { plan, current, targets } = next;
-      window.sessionStorage.setItem(key, JSON.stringify({ plan, current, targets }));
+      const raw = saveSession(next);
+      if (!raw) {
+        window.sessionStorage.removeItem(key);
+        setStorage("off");
+        return;
+      }
+      window.sessionStorage.setItem(key, raw);
       setStorage("ready");
     } catch { setStorage("off"); }
   }
@@ -123,8 +129,8 @@ export function Practice({ data }: { data: PracticeData }) {
             Simulate the rest
           </Button>}
         </div>
-        <p className="text-xs text-muted">{storage === "off" ? "Browser storage is unavailable. Reloading will lose this run." :
-          "Saved in this tab. Reloading keeps the auction and shortlist. Undo history resets on reload."}</p>
+        <p className="text-xs text-muted">{storage === "off" ? "Couldn’t save this draft in your browser. Reloading may lose changes." :
+          "Saved in this tab. Reloading keeps your draft, shortlist and up to one step of undo and redo."}</p>
       </Card>
       <div id="practice-floor" className="scroll-mt-28 space-y-4">
         {current.done ? (
@@ -132,7 +138,13 @@ export function Practice({ data }: { data: PracticeData }) {
             <h2 className="text-xl font-semibold">Practice complete</h2>
             <p className="text-sm text-muted">{need ? "No more eligible bids. Open seats across the league · " + need : "Every roster is full."}
               {" "}Your lineup covers {fit.covered} of {fit.target} positions. Compare teams below or rewind a sale to try again.</p>
-            <Share mine={mine} season={data.selected} />
+            <div className="flex flex-wrap items-start gap-2">
+              <Share mine={mine} season={data.selected} />
+              <Button type="button" variant="secondary" data-practice-retry
+                onClick={() => { advance(newAuction(config)); toFloor(); }}>
+                Retry with my shortlist
+              </Button>
+            </div>
           </Card>
         ) : (
           <>

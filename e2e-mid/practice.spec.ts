@@ -90,6 +90,11 @@ test("practice auction can resume, rewind, compare and share without touching th
     await expect(lot).toContainText(target.name);
     await page.reload();
     await expect(lot).toContainText(target.name);
+    await main.locator("[data-practice-undo]").click();
+    await expect(lot).toHaveCount(0);
+    await page.reload();
+    await main.locator("[data-practice-redo]").click();
+    await expect(lot).toContainText(target.name);
     await page.setViewportSize({ width: 375, height: 812 });
     await expectNoHorizontalOverflow(page, "open practice lot on a phone");
     await lot.locator("[data-practice-step]").click();
@@ -114,6 +119,11 @@ test("practice auction can resume, rewind, compare and share without touching th
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await main.locator("[data-practice-copy]").click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("Practice draft");
+    await main.locator("[data-practice-retry]").click();
+    await expect(first).toHaveCount(0);
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+    await main.locator("[data-practice-undo]").click();
+    await expect(main.locator("[data-practice-complete]")).toBeVisible();
     await sales.locator('[data-practice-rewind="0"]').click();
     await expect(first).toHaveCount(0);
     await expect(candidate).toBeEnabled();

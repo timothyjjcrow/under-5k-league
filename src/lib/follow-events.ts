@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { loadSidePlayerIds } from "./availability-service";
 import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "./constants";
-import type { FollowCategory, FollowEvent, FollowTarget } from "./follow-types";
+import type { FollowCategory, FollowEvent, FollowRow, FollowTarget } from "./follow-types";
 import { matchResultsOpen } from "./league-lifecycle";
 import { selectedStreamFixture, streamIsFresh, streamWindowSelect } from "./match-stream";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
@@ -55,7 +55,7 @@ async function playing(m: Fixture) {
     loadSidePlayerIds(prisma, m, m.homeTeamId),
     loadSidePlayerIds(prisma, m, m.awayTeamId),
   ]);
-  return [...sides(m), ...players([...home, ...away])];
+  return players([...home, ...away]);
 }
 
 type Mark = { userId: string; teamId: string | null; gameId: string | null; values: string[] };
@@ -114,13 +114,32 @@ async function currentMarks() {
   }
 }
 
-async function discover(w: Window, requested: Set<FollowCategory>): Promise<FollowEvent[]> {
+type Audience = Pick<FollowRow, "kind" | "subjectId" | "categories">[];
+
+// A personal inbox only needs the players involved when it can match a
+// player rule. Unscoped discovery (dispatch and its pre-send recheck) must
+// still produce the complete target set, including stand-ins.
+function audienceFor(rules: Audience | undefined, ...categories: FollowCategory[]) {
+  const interested = rules?.filter(r => categories.some(c => r.categories.split(",").includes(c)));
+  const players = !interested || interested.some(r => r.kind === "player");
+  const teams = interested?.filter(r => r.kind === "team").map(r => r.subjectId);
+  const filter: Prisma.MatchWhereInput = !players && teams
+    ? { OR: [{ homeTeamId: { in: teams } }, { awayTeamId: { in: teams } }] } : {};
+  const includes = (m: Fixture) => players || teams?.includes(m.homeTeamId) || teams?.includes(m.awayTeamId);
+  return { players, filter, includes };
+}
+
+async function discover(w: Window, requested: Set<FollowCategory>, audience?: Audience): Promise<FollowEvent[]> {
   if (!requested.size || !(w.since <= w.now) || !Number.isSafeInteger(w.now) || !Number.isSafeInteger(w.since)) return [];
   const range = { gte: new Date(w.since), lte: new Date(w.now) };
   const active = { id: w.matchId, season: { isActive: true }, phase: { in: Object.values(MATCH_PHASE) } };
+  const start = audienceFor(audience, "start");
+  const live = audienceFor(audience, "live");
+  const finished = audienceFor(audience, "result", "record");
+  const needLines = requested.has("result") && audienceFor(audience, "result").players;
   const [starts, channels, finals, clips] = await Promise.all([
     requested.has("start") ? prisma.match.findMany({
-      where: { ...active, status: { in: [MATCH_STATUS.SCHEDULED, MATCH_STATUS.LIVE] }, scheduledAt: range, forfeit: false },
+      where: { ...active, ...start.filter, status: { in: [MATCH_STATUS.SCHEDULED, MATCH_STATUS.LIVE] }, scheduledAt: range, forfeit: false },
       select: fixture,
     }) : [],
     requested.has("live") && twitchConfigured() ? prisma.streamChannel.findMany({
@@ -134,28 +153,39 @@ async function discover(w: Window, requested: Set<FollowCategory>): Promise<Foll
       },
     }) : [],
     requested.has("result") || requested.has("record") ? prisma.match.findMany({
-      where: { ...active, status: MATCH_STATUS.COMPLETED, completedAt: range },
+      where: { ...active, ...finished.filter, status: MATCH_STATUS.COMPLETED, completedAt: range },
       select: {
         ...fixture, completedAt: true, homeScore: true, awayScore: true,
-        games: { select: { players: true } },
+        // One small identifier suffices to know whether a record is possible.
+        games: needLines || requested.has("record") ? {
+          select: { id: true, players: needLines }, take: needLines ? undefined : 1,
+        } : false,
       },
     }) : [],
     requested.has("highlight") ? prisma.highlight.findMany({
-      where: { match: active, status: "APPROVED", updatedAt: range },
+      where: { match: { ...active, ...audienceFor(audience, "highlight").filter }, status: "APPROVED", updatedAt: range },
       select: { id: true, title: true, playerId: true, updatedAt: true, match: { select: fixture } },
     }) : [],
   ]);
   const events: FollowEvent[] = [];
-  const activeFixtures = new Map<string, Fixture>();
+  const activeFixtures = new Map<string, { match: Fixture; recipients: FollowTarget[][] }>();
+  function activeTargets(m: Fixture, includePlayers: boolean): FollowTarget[] {
+    const targets = sides(m);
+    if (includePlayers) {
+      const entry = activeFixtures.get(m.id) ?? { match: m, recipients: [] };
+      entry.recipients.push(targets);
+      activeFixtures.set(m.id, entry);
+    }
+    return targets;
+  }
   for (const m of starts) {
     const at = m.scheduledAt?.getTime();
     if (at == null || !inRange(at, w) || m.forfeit || !eligible(m) || m.status === MATCH_STATUS.COMPLETED) continue;
     const title = "Scheduled kickoff · " + pairing(m);
     events.push({
       category: "start", key: eventKey("start", m.id, at), at, matchId: m.id, href: matchPath(m),
-      title, safeTitle: title, targets: [],
+      title, safeTitle: title, targets: activeTargets(m, start.players),
     });
-    activeFixtures.set(m.id, m);
   }
   for (const row of channels) {
     const m = selectedStreamFixture(row, w.now);
@@ -167,12 +197,13 @@ async function discover(w: Window, requested: Set<FollowCategory>): Promise<Foll
     const at = Math.max(stream.startedAt.getTime(), row.matchSelectedAt.getTime());
     if (!inRange(at, w)) continue;
     const title = row.login + " is live · " + pairing(m);
+    const targets = activeTargets(m, live.players);
+    targets.unshift({ kind: "streamer", subjectId: row.twitchUserId });
     events.push({
       category: "live", key: eventKey("live", m.id, row.twitchUserId), at, matchId: m.id,
       href: "/watch?channel=" + encodeURIComponent(row.login), title, safeTitle: title,
-      targets: [{ kind: "streamer", subjectId: row.twitchUserId }],
+      targets,
     });
-    activeFixtures.set(m.id, m);
   }
   for (const clip of clips) {
     const m = clip.match;
@@ -189,15 +220,19 @@ async function discover(w: Window, requested: Set<FollowCategory>): Promise<Foll
   }
 
   const decided = finals.filter(m => completed(m) && m.completedAt && inRange(m.completedAt.getTime(), w));
-  const marks = requested.has("record") && decided.some(m => m.games.length) ? await currentMarks() : null;
-  const holders = marks ? decided.flatMap(m => marks.get(m.id)?.map(mark => mark.userId) ?? []) : [];
+  // A player-result follow can widen the shared finals query to all games.
+  // Only open the record book for a relevant series with imported games.
+  const records = audienceFor(audience, "record");
+  const relevant = requested.has("record") ? decided.filter(m => records.includes(m) && m.games.length) : [];
+  const marks = relevant.length ? await currentMarks() : null;
+  const holders = marks ? relevant.flatMap(m => marks.get(m.id)?.map(mark => mark.userId) ?? []) : [];
   const names = holders.length ? new Map((await prisma.user.findMany({
     where: { id: { in: holders } }, select: { id: true, name: true },
   })).map(row => [row.id, text(row.name)])) : new Map<string, string>();
   for (const m of decided) {
     const at = m.completedAt!.getTime();
     if (requested.has("result")) {
-      const ids = m.games.flatMap(g => trustedGamePlayers(decodeGamePlayers(g.players)).flatMap(p => p.userId ? [p.userId] : []));
+      const ids = needLines ? m.games.flatMap(g => trustedGamePlayers(decodeGamePlayers(g.players)).flatMap(p => p.userId ? [p.userId] : [])) : [];
       events.push({
         category: "result", key: eventKey("result", m.id, at), at, matchId: m.id, href: matchPath(m),
         title: (m.forfeit ? "Ruled result" : "Final") + " · " + text(m.homeTeam.name) + " " +
@@ -205,7 +240,8 @@ async function discover(w: Window, requested: Set<FollowCategory>): Promise<Foll
         safeTitle: "Final score available · " + pairing(m), targets: [...sides(m), ...players(ids)],
       });
     }
-    for (const mark of marks?.get(m.id) ?? []) {
+    if (!marks || !records.includes(m)) continue;
+    for (const mark of marks.get(m.id) ?? []) {
       const name = names.get(mark.userId);
       if (!name) continue;
       const action = mark.values.length === 1 ? " set a league record" : " set league records";
@@ -217,17 +253,15 @@ async function discover(w: Window, requested: Set<FollowCategory>): Promise<Foll
       });
     }
   }
-  for (const m of activeFixtures.values()) {
-    const targets = await playing(m);
-    for (const event of events) {
-      if (event.matchId === m.id && (event.category === "live" || event.category === "start")) event.targets.push(...targets);
-    }
+  for (const { match, recipients } of activeFixtures.values()) {
+    const lineup = await playing(match);
+    for (const targets of recipients) targets.push(...lineup);
   }
   return events.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key));
 }
 
-export function loadFollowEvents(nowMs: number, sinceMs: number, categories: FollowCategory[]) {
-  return discover({ now: nowMs, since: sinceMs }, new Set(categories));
+export function loadFollowEvents(nowMs: number, sinceMs: number, categories: FollowCategory[], audience?: Audience) {
+  return discover({ now: nowMs, since: sinceMs }, new Set(categories), audience);
 }
 
 /** Recheck eligibility immediately before a DM. A stale result, changed

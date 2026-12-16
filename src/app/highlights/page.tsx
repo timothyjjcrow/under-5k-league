@@ -83,7 +83,10 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
   ]);
   const eligible = candidates.filter((m) => matchAcceptsHighlights(m, now.getTime()));
   const clips = results.slice(0, pageSize);
-  const base = seasonId ? "/highlights?" + new URLSearchParams({ season: seasonId }) : "/highlights";
+  const gallery = new URLSearchParams();
+  if (seasonId) gallery.set("season", seasonId);
+  if (sort === "recent") gallery.set("sort", sort);
+  const base = gallery.size ? "/highlights?" + gallery : "/highlights";
   function link(nextSort: string, nextPage = 1) {
     const params = new URLSearchParams();
     const filters = { season: seasonId, player: playerId, moment: momentId, match: matchId,
@@ -118,7 +121,8 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
       )}
       {rounds.length > 0 && (
         <nav aria-label="Filter highlights by week" className="flex gap-2 overflow-x-auto pb-2">
-          <Link className={buttonClasses(!phase ? "primary" : "secondary", "sm", "shrink-0")} href={base}>All weeks</Link>
+          <Link className={buttonClasses(!phase ? "primary" : "secondary", "sm", "shrink-0")}
+            aria-current={!phase ? "page" : undefined} href={base}>All weeks</Link>
           {rounds.map((r) => {
             const current = r.phase === phase && r.week === week;
             const params = new URLSearchParams({ season: seasonId!, phase: r.phase, week: String(r.week), sort });

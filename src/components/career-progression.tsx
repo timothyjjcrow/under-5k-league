@@ -84,6 +84,15 @@ export function CareerProgression({ rows, selected }: { rows: ProgressRow[]; sel
   const active = choices.find(([key]) => key === requested) ?? choices[0];
   const maximum = !active ? 0 : active[0] === "winRate" ? 100
     : rows.reduce((max, row) => Math.max(max, row[active[0]] ?? 0), 0);
+  // Find the previous recorded value, even across roster-only seasons.
+  const previous: (ProgressRow | undefined)[] = [];
+  if (active) {
+    let earlier: ProgressRow | undefined;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      previous[i] = earlier;
+      if (rows[i][active[0]] !== null) earlier = rows[i];
+    }
+  }
   return (
     <>
       {choices.length > 1 && (
@@ -112,7 +121,7 @@ export function CareerProgression({ rows, selected }: { rows: ProgressRow[]; sel
               <div className="min-w-0 space-y-1.5">
                 <h3>
                   <Link data-career-season={row.id} href={row.href} aria-current={current ? "page" : undefined}
-                    className={textLink("inline-block max-w-full font-display text-lg font-semibold aria-[current=page]:text-accent")}>
+                    className={textLink("inline-flex min-h-11 max-w-full items-center gap-1 font-display text-lg font-semibold aria-[current=page]:text-accent")}>
                     {row.name} <LinkArrow />
                   </Link>
                 </h3>
@@ -121,7 +130,7 @@ export function CareerProgression({ rows, selected }: { rows: ProgressRow[]; sel
                 </p>
                 {row.favorite}
               </div>
-              {active && <SeasonMark row={row} earlier={rows[i + 1]} metric={active[0]} label={active[1]} maximum={maximum} />}
+              {active && <SeasonMark row={row} earlier={previous[i]} metric={active[0]} label={active[1]} maximum={maximum} />}
               {row.teams}
             </li>
           );

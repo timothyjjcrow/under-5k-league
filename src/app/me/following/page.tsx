@@ -1,14 +1,13 @@
 import { redirect } from "next/navigation";
 import Link from "@/components/app-link";
-import { Badge, Card, textLink } from "@/components/ui";
+import { Card, textLink } from "@/components/ui";
 import { FollowControl } from "@/components/follow-control";
 import { getSessionUser } from "@/lib/auth";
 import { followSettings, followInbox } from "@/lib/follow-service";
 import { followLabels, type FollowView } from "@/lib/follow-types";
 import { signInHref } from "@/lib/sign-in";
 import { formatLeagueMatchTime } from "@/lib/match-time";
-import { LocalTime } from "@/components/local-time";
-import { InboxAction, RefreshInbox } from "./controls";
+import { InboxAction, Inbox } from "./controls";
 
 export const metadata = { title: "Following", robots: { index: false, follow: false, nocache: true } };
 const link = textLink("inline-flex min-h-11 items-center text-sm");
@@ -27,7 +26,10 @@ export default async function Following() {
           <h1 className="font-display text-3xl font-semibold">Following</h1>
           <p className="mt-1 text-sm text-muted">Your private league updates · {unread.length} unread</p>
         </div>
-        <Link href="/me" className={link}>My account →</Link>
+        <div className="flex flex-wrap gap-x-4">
+          <a href="#settings" className={link}>Manage follows ↓</a>
+          <Link href="/me" className={link}>My account →</Link>
+        </div>
       </header>
       <Card className="space-y-2 p-4">
         <h2 className="text-lg font-semibold">Find someone to follow</h2>
@@ -39,35 +41,9 @@ export default async function Following() {
           <Link className={link} href="/watch">Live channels →</Link>
         </nav>
       </Card>
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2 p-4">
-          <div>
-            <h2 className="text-lg font-semibold">Recent updates</h2>
-            <p className="text-xs text-muted">Latest 60 · Last seven days · Current season</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {!!unread.length && <InboxAction keys={unread} all />}
-            <RefreshInbox />
-          </div>
-        </div>
-        {events.length ? <ul className="divide-y divide-line-soft">
-          {events.map(item => (
-            <li key={item.key} data-follow-event={item.category} data-read={item.read}
-              className="flex flex-wrap items-center gap-2 border-t border-line-soft px-4 py-3">
-              <div className="min-w-0 flex-1 basis-52">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                  {!item.read && <Badge tone="accent">New</Badge>}{followLabels[item.category]} ·{" "}
-                  <LocalTime ts={item.at} variant="full" initial={formatLeagueMatchTime(new Date(item.at), "full")} />
-                </div>
-                <Link href={item.href} className={link}>{item.title} →</Link>
-                {item.outcome === "closed" && <p className="text-xs text-accent">Discord couldn’t deliver this DM. Check server privacy settings.</p>}
-                {item.outcome === "failed" && <p className="text-xs text-accent">Discord delivery unconfirmed.</p>}
-              </div>
-              {!item.read && <InboxAction keys={[item.key]} />}
-            </li>
-          ))}
-        </ul> : <p className="px-4 pb-5 text-sm text-muted">No updates yet. Alerts start when you save a follow or change its settings.</p>}
-      </Card>
+      <Inbox events={events.map(item => ({
+        ...item, initial: formatLeagueMatchTime(new Date(item.at), "full"),
+      }))} />
       <Card id="settings" className="scroll-mt-28">
         <div className="flex flex-wrap items-center justify-between gap-3 p-4">
           <h2 className="text-lg font-semibold">My follows · {rules.length}/50</h2>

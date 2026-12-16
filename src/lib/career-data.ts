@@ -5,7 +5,7 @@ import { MATCH_STATUS } from "./constants";
 import { getPlayerGameFacts } from "./player-game-history";
 import { getRosterHistory } from "./player-roster-history";
 import { prisma } from "./prisma";
-import { profileGameFolds, profileGameRows, type ProfileGameRow } from "./profile-games";
+import { profileAchievements, profileGameRows, type ProfileGameRow } from "./profile-games";
 import { loadProfileSeasonRows } from "./profile-season-history";
 import { isVoidTenure, type ProfileSeasonRow } from "./profile-seasons";
 import type { PlayerRecord } from "./records";
@@ -77,10 +77,17 @@ export function careerSeasons(data: CareerData): Season[] {
   return Array.from(names, ([id, name]) => ({ id, name }));
 }
 
+/** Roster history can predate imported scores or include a season yet to start. */
+export function playedSeasons(games: readonly CareerRow[]): Season[] {
+  const seasons = new Map(games.map(({ game }) => [game.match.seasonId, game.match.season]));
+  return [...seasons].sort(([a, x], [b, y]) => y.createdAt.getTime() - x.createdAt.getTime() || a.localeCompare(b))
+    .map(([id, { name }]) => ({ id, name }));
+}
+
 /** Public, read-only history. Reuse the participant reader's trusted payloads.
  * Only join the associated fixture headers, never send raw games to the browser.
  * The profile's season rows decide which tenures and titles are public. */
-export const loadCareer = cache(async (id: string): Promise<CareerData | null> => {
+const readHistory = cache(async (id: string) => {
   if (!id || id.length > 128) return null;
   const player = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, avatar: true } });
   if (!player) return null;
@@ -101,18 +108,29 @@ export const loadCareer = cache(async (id: string): Promise<CareerData | null> =
     const match = byId.get(game.matchId);
     return match ? [{ ...game, match }] : [];
   });
-  const { rows, teamLogos } = await loadProfileSeasonRows(id, { games, rosterHistory, covers });
   const played = profileGameRows(id, games);
+  return { id, player, games, rosterHistory, covers, played };
+});
+
+type History = NonNullable<Awaited<ReturnType<typeof readHistory>>>;
+
+async function buildCareer({ id, player, games, rosterHistory, covers, played }: History): Promise<CareerData | null> {
+  const { rows, teamLogos } = await loadProfileSeasonRows(id, { games, rosterHistory, covers });
   if (!rows.length && !played.length) return null;
   const data: CareerData = {
     player: { id, name: player.name, avatarUrl: player.avatar },
     seasonRows: rows, teamLogos, games: played, draftSales: careerSales(rosterHistory, rows),
   };
   const dates = new Map(rosterHistory.map(t => [t.seasonId, t.seasonCreatedAt.getTime()]));
-  for (const m of [...matches, ...covers.map(c => c.match)]) dates.set(m.seasonId, m.season.createdAt.getTime());
+  for (const { match } of [...games, ...covers]) dates.set(match.seasonId, match.season.createdAt.getTime());
   data.seasons = careerSeasons(data).sort((a, b) =>
     (dates.get(b.id) ?? 0) - (dates.get(a.id) ?? 0) || a.id.localeCompare(b.id));
   return data;
+}
+
+export const loadCareer = cache(async (id: string) => {
+  const source = await readHistory(id);
+  return source && buildCareer(source);
 });
 
 export const careerView = cache((data: CareerData, seasonId?: string): CareerView | null => {
@@ -120,10 +138,33 @@ export const careerView = cache((data: CareerData, seasonId?: string): CareerVie
   if (seasonId && !season) return null;
   const games = seasonId ? data.games.filter(r => r.game.match.seasonId === seasonId) : data.games;
   const teams = seasonId ? data.seasonRows.filter(t => t.seasonId === seasonId) : data.seasonRows;
+  // Only the career page needs a personal record book. Rivals, story and
+  // image requests can read their own fields without ranking every metric.
+  let badges: Achievement[] | undefined;
+  let bests: PlayerRecord[] | undefined;
   return {
     player: data.player, seasonId: seasonId ?? null, label: season?.name ?? "Career",
-    teams, games, stats: careerStats(games), badges: profileGameFolds(data.player.id, games).badges,
-    bests: careerBests(data.player.id, games),
+    teams, games, stats: careerStats(games),
+    get badges() { return badges ??= profileAchievements(games); },
+    get bests() { return bests ??= careerBests(data.player.id, games); },
     titles: new Set(teams.filter(t => t.champion).map(t => t.seasonId)).size,
   };
+});
+
+/** Keep every played season in the switcher. Resolve appearances, standings
+ * and champions only for the story being requested, including PNG requests. */
+export const wrappedCareer = cache(async (id: string, chosen?: string) => {
+  const source = await readHistory(id);
+  if (!source) return null;
+  const seasons = playedSeasons(source.played);
+  const seasonId = chosen ?? seasons[0]?.id;
+  const data = await buildCareer(seasonId ? {
+    ...source,
+    games: source.games.filter(row => row.match.seasonId === seasonId),
+    played: source.played.filter(row => row.game.match.seasonId === seasonId),
+    rosterHistory: source.rosterHistory.filter(row => row.seasonId === seasonId),
+    covers: source.covers.filter(row => row.match.seasonId === seasonId),
+  } : source);
+  const view = data && careerView(data, seasonId);
+  return view && { view, seasons };
 });

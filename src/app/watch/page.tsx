@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 export default async function WatchPage({
   searchParams,
 }: {
-  searchParams: Promise<{ channel?: string | string[] }>;
+  searchParams: Promise<{ channel?: string | string[]; view?: string | string[] }>;
 }) {
   const [{ coverage, creators }, guide, params, viewer] = await Promise.all([loadTvCoverage(), getTvGuide(), searchParams, getSessionUser()]);
   const plans = await getCastPlans(guide.fixtures.map((fixture) => fixture.id), viewer?.id);
@@ -45,6 +45,7 @@ export default async function WatchPage({
         plans={plans}
         guide={guide}
         requested={requested}
+        view={params.view}
         enabled={!!coverage}
         shareHref={coverage?.choices.length
           ? viewer ? "/schedule#streams" : signInHref("/schedule#streams")

@@ -25,6 +25,7 @@ function render(games: CoachGame[], refresh: (game: CoachGame) => ReactNode = ()
 describe("private game review", () => {
   it("shows results, links to the exact box score and keeps private fields out of client markup", () => {
     const html = render([{ ...game, id: "a/b" }]);
+    expect(html).toContain('id="coach-game-a/b"');
     expect(html).toContain("Axe");
     expect(html).toContain("Win");
     expect(html).toContain("36:35");

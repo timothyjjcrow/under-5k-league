@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getSeasonMatches } from "@/lib/queries";
+import { headers } from "next/headers";
+import { MATCH_LIST_ORDER } from "@/lib/schedule";
 import { singleSearchParam } from "@/lib/search-params";
 import { parseFormatConfig } from "@/lib/season-format";
 import { resolveSeasonScope } from "@/lib/season-scope";
@@ -18,7 +19,14 @@ export async function loadSimulationView(params: Record<string, string | string[
   const requested = read("team");
   const p = read("p", 4096);
   const b = read("b", 650);
-  const [season, viewer] = await Promise.all([resolveSeasonScope(read("season")), getSessionUser()]);
+  const seasonId = read("season");
+  // This crawler followed thousands of picks on the EU site in a few
+  // hours. Skip the projection even for URLs queued before robots.txt
+  // changed. The canonical pages and social previews remain available.
+  if ((p || b) && /\bmeta-externalagent\b/i.test((await headers()).get("user-agent") ?? "")) {
+    return { description: "Open the league simulator to try your own picks.", seasonName: undefined } as const;
+  }
+  const [season, viewer] = await Promise.all([resolveSeasonScope(seasonId), requested ? null : getSessionUser()]);
   const empty = (description: string) => ({ description, seasonName: season?.name } as const);
   if (!season || !["REGULAR_SEASON", "PLAYOFFS", "COMPLETE"].includes(season.status)) {
     return empty("The simulator opens when the regular season starts.");
@@ -30,7 +38,14 @@ export async function loadSimulationView(params: Record<string, string | string[
     prisma.team.findMany({ where: { seasonId: season.id },
       orderBy: [{ name: "asc" }, { id: "asc" }],
       select: { id: true, name: true, logoUrl: true, withdrawn: true, groupKey: true } }),
-    getSeasonMatches(season.id),
+    prisma.match.findMany({
+      where: { seasonId: season.id }, orderBy: MATCH_LIST_ORDER,
+      select: {
+        id: true, week: true, scheduledAt: true, phase: true, status: true, bracketSlot: true,
+        bestOf: true, homeTeamId: true, awayTeamId: true, homeScore: true, awayScore: true,
+        winnerTeamId: true, forfeit: true,
+      },
+    }),
     viewer && !requested ? prisma.teamMember.findFirst({
       where: { userId: viewer.id, seasonId: season.id }, select: { teamId: true },
     }) : null,

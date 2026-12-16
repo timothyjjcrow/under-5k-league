@@ -26,8 +26,9 @@ describe("RivalMeetings", () => {
     const html = render(one, "s 1");
     expect(html).toContain('id="meetings"');
     expect(html).toContain('data-rival-detail="b"');
-    expect(html).toContain('href="/players/a"');
-    expect(html).toContain('href="/players/b"');
+    expect(html).toContain('href="/players/a?season=s+1"');
+    expect(html).toContain('href="/players/b?season=s+1"');
+    expect(render()).toContain('href="/players/b"');
     expect(html).toContain('href="/players/b/rivals?season=s+1&amp;peer=a#meetings"');
     expect(html).toContain('href="/players/compare?a=a&amp;b=b"');
     expect(render()).toContain('href="/players/b/rivals?peer=a#meetings"');

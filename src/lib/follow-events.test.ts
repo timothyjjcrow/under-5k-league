@@ -63,6 +63,25 @@ describe("league follow discovery", () => {
     }
   });
 
+  it("skips player and game reads in a team and streamer inbox", async () => {
+    db.match.findMany.mockResolvedValueOnce([kickoff]).mockResolvedValueOnce([{ ...final, games: undefined }]);
+    db.streamChannel.findMany.mockResolvedValue([channel]);
+    const events = await loadFollowEvents(now, since, ["live", "start", "result"], [
+      { kind: "team", subjectId: "left", categories: "start,result" },
+      { kind: "streamer", subjectId: channel.twitchUserId, categories: "live" },
+      { kind: "player", subjectId: "player-6", categories: "highlight" },
+    ]);
+    expect(events.map(e => e.category)).toEqual(["result", "live", "start"]);
+    expect(events[0].targets.map(t => t.subjectId)).toEqual(["left", "right"]);
+    expect(events[1].targets[0].subjectId).toBe(channel.twitchUserId);
+    expect(db.match.findMany.mock.calls[1][0]).toMatchObject({
+      where: { OR: [{ homeTeamId: { in: ["left"] } }, { awayTeamId: { in: ["left"] } }] },
+      select: { games: false },
+    });
+    expect(db.loadSidePlayerIds).not.toHaveBeenCalled();
+    expect(db.game.findMany).not.toHaveBeenCalled();
+  });
+
   it("includes only eligible kickoffs, dedupes roster reads, and changes identity on a new time", async () => {
     db.match.findMany.mockResolvedValue([
       kickoff, final, { ...kickoff, scheduledAt: null }, { ...kickoff, scheduledAt: new Date(since - 1) },
@@ -127,6 +146,18 @@ describe("league follow discovery", () => {
     expect(item.targets.map(t => t.subjectId)).toEqual(["left", "right", "player-6"]);
     db.highlight.findMany.mockResolvedValue([]);
     expect(await stillValidFollowEvent(item, now)).toBe(false);
+  });
+
+  it("does not scan the record book for another team's result in a mixed inbox", async () => {
+    db.match.findMany.mockResolvedValue([final]);
+    const events = await loadFollowEvents(now, since, ["result", "record"], [
+      { kind: "player", subjectId: "player-0", categories: "result" },
+      { kind: "team", subjectId: "other", categories: "record" },
+    ]);
+    expect(events.map(e => e.category)).toEqual(["result"]);
+    expect(events[0].targets).toContainEqual({ kind: "player", subjectId: "player-0" });
+    expect(db.setting.findUnique).not.toHaveBeenCalled();
+    expect(db.game.findMany).not.toHaveBeenCalled();
   });
 
   it("does not scan history when a pass has no new completions", async () => {

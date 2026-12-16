@@ -6,7 +6,8 @@ import { HighlightPreview } from "@/components/highlight-preview";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { CareerAchievements } from "@/components/profile-career";
 import { Avatar, Card, CardBody, CardHeader, HeroIcon, LinkArrow, buttonClasses, textLink } from "@/components/ui";
-import { careerPath, careerSeasons, careerView, loadCareer, type CareerView } from "@/lib/career-data";
+import { careerPath, careerSeasons, careerView, loadCareer, playedSeasons, type CareerView } from "@/lib/career-data";
+import { careerProfilePath } from "@/lib/career-links";
 import { getRecordWatchBook } from "@/lib/cached-queries";
 import { heroById, heroPagePath } from "@/lib/heroes";
 import { getHighlights } from "@/lib/highlights";
@@ -48,9 +49,8 @@ export default async function CareerPage(props: Props) {
   const { data, view, id, season } = await readCareer(props);
   const { stats, player, seasonId } = view;
   const seasons = careerSeasons(data);
-  const played = new Set(view.games.map(row => row.game.match.seasonId));
-  const story = seasons.find(s => played.has(s.id));
-  const profile = "/players/" + encodeURIComponent(id);
+  const story = playedSeasons(view.games)[0];
+  const profile = careerProfilePath(id, seasonId);
   const [clips, book] = await Promise.all([
     getHighlights({ playerId: id, seasonId: season, limit: 3 }),
     view.bests.length ? getRecordWatchBook() : null,
@@ -62,19 +62,21 @@ export default async function CareerPage(props: Props) {
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]" data-career-view={season ?? "all"}>
       <LandscapeHeader scene="grove" compact title={player.name} subtitle={season ? view.label : "League career"}
         action={<Link href={profile} className={buttonClasses("secondary", "sm")}>← Player profile</Link>} />
-      <nav aria-label="Career scope" className="flex max-h-36 flex-wrap items-center gap-2 overflow-y-auto py-1">
-        {[{ id: null, name: "All seasons" }, ...seasons].map(s => (
-          <Link key={s.id ?? ""} href={careerPath(id, s.id)} aria-current={s.id === seasonId ? "page" : undefined}
-            className={buttonClasses(s.id === seasonId ? "primary" : "secondary", "sm",
-              "min-h-10 max-w-full whitespace-normal")}>
-            {s.name}
-          </Link>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-4">
+        <nav aria-label="Career scope" className="flex max-h-36 min-w-0 flex-1 basis-80 flex-wrap items-center gap-2 overflow-y-auto py-1">
+          {[{ id: null, name: "All seasons" }, ...seasons].map(s => (
+            <Link key={s.id ?? ""} href={careerPath(id, s.id)} aria-current={s.id === seasonId ? "page" : undefined}
+              className={buttonClasses(s.id === seasonId ? "primary" : "secondary", "sm",
+                "min-h-11 max-w-full whitespace-normal")}>
+              {s.name}
+            </Link>
+          ))}
+        </nav>
         {!!stats.games && <Link href={rivalPath(id, season)} data-rival-entry
           className={textLink("inline-flex min-h-11 items-center gap-1 text-sm sm:ml-auto")}>
           Teammates and rivals <LinkArrow />
         </Link>}
-      </nav>
+      </div>
       {story && (
         <Link href={wrappedPath(id, story.id)} data-wrapped-entry
           className="group flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-accent/30 bg-linear-to-r from-accent/10 to-info/10 px-4 py-3 hover:border-accent">
@@ -126,13 +128,13 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
   const { stats, titles, seasonId } = view;
   const { signature } = stats;
   const hero = signature && heroById(signature.heroId);
-  const rows = [
+  const rows: [string, string | number | null | undefined, number?][] = [
     ["Game record", stats.wins + "W " + stats.losses + "L"],
     ["Win rate", stats.winRate + "%"], ["KDA", stats.kda?.toFixed(1)],
-    ["Gold / min", stats.gpm], ["XP / min", stats.xpm], ["Heroes", stats.heroes],
-    ["Match MVPs", stats.mvps], ["Win streak", stats.longestWinStreak], ["Titles", titles],
+    ["Gold / min", stats.gpm, stats.gpmGames], ["XP / min", stats.xpm, stats.xpmGames], ["Heroes", stats.heroes],
+    ["Match MVPs", stats.mvps], ["Longest win streak", stats.longestWinStreak], ["Titles", titles],
   ];
-  const history = profile + (seasonId ? "?" + new URLSearchParams({ season: seasonId }) : "") + "#player-matches";
+  const history = profile + "#player-matches";
   return (
     <Card className="min-w-0">
       <CardHeader title={seasonId ? "Season totals" : "Career totals"}
@@ -141,10 +143,13 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
       <CardBody className="space-y-3">
         {stats.games ? <>
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {rows.map(([label, mark]) => (
+            {rows.map(([label, mark, samples]) => (
               <div key={label} className="rounded-lg bg-surface-2/70 px-3 py-2">
-                <dt className="text-xs text-muted">{label === "Win streak" ? "Longest win streak" : label}</dt>
+                <dt className="text-xs text-muted">{label}</dt>
                 <dd className="font-display text-lg font-semibold tabular-nums">{mark ?? "—"}</dd>
+                {samples != null && samples < stats.games &&
+                  <dd className="text-xs text-muted">Recorded in {samples} of {stats.games} games</dd>}
+                {label === "Longest win streak" && mark == null && <dd className="text-xs text-muted">Missing game dates</dd>}
               </div>
             ))}
           </dl>
@@ -158,7 +163,12 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
               <LinkArrow />
             </Link>
           )}
-        </> : <p className="text-sm text-muted">No imported games in this period. Roster and stand-in history appears below.</p>}
+        </> : <>
+          <p className="text-sm text-muted">No imported games in this period. Roster and stand-in history appears below.</p>
+          {seasonId && <Link href={careerPath(view.player.id)} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+            See all seasons →
+          </Link>}
+        </>}
       </CardBody>
     </Card>
   );

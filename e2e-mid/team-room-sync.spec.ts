@@ -37,7 +37,9 @@ test("a teammate's newer version can be inspected, accepted or replaced only aft
     await field.fill("Private draft");
     await saveFromCaptain("Captain edit");
     await expect(status).toHaveAttribute("data-room-status", "conflict", { timeout: 15_000 });
+    await expect(page.locator("[data-room-replace]")).toBeDisabled();
     await preview.click();
+    await expect(page.locator("[data-room-combined]")).toHaveCount(0);
     await expect(page.locator('[data-room-preview="notes"]')).toContainText("Captain edit");
     await expect(field).toHaveValue("Private draft");
     await expectNoHorizontalOverflow(page, "compare team versions on mobile");
@@ -60,6 +62,21 @@ test("a teammate's newer version can be inspected, accepted or replaced only aft
     await saveFromCaptain("Final plan");
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(field).toHaveValue("Final plan");
+
+    const bans = page.locator('[data-room-note="bans"]');
+    await bans.fill("Our bans");
+    await saveFromCaptain("New scouting");
+    await expect(status).toHaveAttribute("data-room-status", "conflict", { timeout: 15_000 });
+    await preview.click();
+    const combined = page.locator("[data-room-combined]");
+    await expect(combined).toContainText("New scouting");
+    await expect(combined).toContainText("Our bans");
+    await expectNoHorizontalOverflow(page, "combine edits on mobile");
+    await combined.getByRole("button", { name: "Keep both and save" }).click();
+    await expect(status).toHaveAttribute("data-room-status", "saved", { timeout: 15_000 });
+    await page.reload();
+    await expect(field).toHaveValue("New scouting");
+    await expect(bans).toHaveValue("Our bans");
     check();
   } finally {
     await db.teamRoomSection.deleteMany({ where: key });

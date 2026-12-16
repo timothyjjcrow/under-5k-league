@@ -20,6 +20,10 @@ test("search opens only on demand, works with a keyboard and navigates to public
   const dialog = page.getByRole("dialog", { name: "Search league" });
   const search = dialog.getByRole("searchbox");
   await expect(search).toBeFocused();
+  await search.fill("mock draft");
+  await expect(dialog.locator('a[href="/draft/practice"]')).toBeVisible();
+  await search.fill("notifications");
+  await expect(dialog.locator('a[href="/me/following"]')).toHaveCount(0);
   await search.fill("dire straits");
   const team = dialog.getByRole("link", { name: "Dire Straits Team" });
   await expect(team).toBeVisible();

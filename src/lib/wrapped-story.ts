@@ -1,4 +1,5 @@
 import { careerPath, type CareerRow, type CareerView } from "./career-data";
+import { careerProfilePath } from "./career-links";
 import { MATCH_PHASE } from "./constants";
 import { fantasyPoints } from "./fantasy";
 import { heroById, heroPagePath } from "./heroes";
@@ -92,8 +93,7 @@ export function wrappedStory(
   const player = name(view.player.name, "League player");
   const season = name(view.label, "League season");
   const slides: WrappedSlide[] = [intro(view, finished)];
-  // An undated import cannot establish when a win streak started or ended.
-  const run = games.every(row => row.game.startTime > 0) ? s.longestWinStreak : 0;
+  const run = s.longestWinStreak ?? 0;
   const radiant = games.filter(r => r.stat.isRadiant);
   const dire = games.filter(r => !r.stat.isRadiant);
   const sideRecord = (side: CareerRow[]) => record(side.filter(r => r.won).length, side.length);
@@ -108,7 +108,7 @@ export function wrappedStory(
       : "Of " + count(s.games, "game") + ", " + radiant.length + " started in the Radiant fountain and " + dire.length + " on Dire.",
     facts: [...(radiant.length ? [fact("Radiant", sideRecord(radiant))] : []),
       ...(dire.length ? [fact("Dire", sideRecord(dire))] : []), fact("Win rate", s.winRate + "%")],
-    link: { href: "/players/" + encodeURIComponent(id) + "?" + new URLSearchParams({ season: seasonId }) + "#player-matches", label: "Game history" },
+    link: { href: careerProfilePath(id, seasonId) + "#player-matches", label: "Game history" },
   });
 
   const top = s.signature;

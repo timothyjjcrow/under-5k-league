@@ -47,6 +47,21 @@ export function profileGameRows<G extends { players: string; radiantWin: boolean
   });
 }
 
+/** Cards and stories can read achievements without building a scouting report. */
+export function profileAchievements(rows: readonly ProfileGameRow<unknown>[]) {
+  return achievementsFor(
+    rows.map(({ stat, won, mvp }) => ({
+      kills: stat.kills,
+      deaths: stat.deaths,
+      assists: stat.assists,
+      gpm: stat.gpm,
+      lastHits: stat.lastHits,
+      won,
+      mvp,
+    })),
+  );
+}
+
 /**
  * The career folds over those rows: their achievements (the trophy case, and
  * the card's Match MVP count), the career report card (worldwide percentile
@@ -62,17 +77,7 @@ export function profileGameFolds(
   }>[],
 ) {
   return {
-    badges: achievementsFor(
-      rows.map(({ stat, won, mvp }) => ({
-        kills: stat.kills,
-        deaths: stat.deaths,
-        assists: stat.assists,
-        gpm: stat.gpm,
-        lastHits: stat.lastHits,
-        won,
-        mvp,
-      })),
-    ),
+    badges: profileAchievements(rows),
     reportCard: careerReportCard(rows.map((row) => row.stat)),
     // ScoutGame is the exact shape the match-preview dossier consumes.
     // playerHeroPool tiebreaks games → winRate → heroId.

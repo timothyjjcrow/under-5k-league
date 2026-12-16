@@ -77,7 +77,10 @@ test("following a player and team delivers one private spoiler-safe result", asy
       { subjectId: member.teamId, discordId: null, hideScores: false, categories: "result" },
     ]);
 
-    await page.goto("/me/following");
+    await page.keyboard.press("Meta+k");
+    const search = page.getByRole("dialog", { name: "Search league" });
+    await search.getByRole("searchbox").fill("notifications");
+    await search.locator('a[href="/me/following"]').click();
     await expect(inbox).toBeVisible();
     await expect(result).toHaveCount(0);
     await db.match.update({ where: { id: fixture.id }, data: { completedAt: new Date() } });
@@ -94,8 +97,18 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await expectNoHorizontalOverflow(page, "private feed and follow settings");
     const readAll = inbox.locator('[data-inbox-action="all"]');
     await untilHydrated(page, readAll);
+    const category = inbox.getByRole("combobox", { name: "Update type" });
+    await category.selectOption("live");
+    await expect(result).toHaveCount(0);
+    await category.selectOption("result");
+    await expect(result).toBeVisible();
+    await expect(readAll).toHaveText("Mark shown read");
+    await category.selectOption("");
     await readAll.click();
     await expect(result).toHaveAttribute("data-read", "true");
+    await inbox.getByLabel("Unread only").check();
+    await expect(result).toHaveCount(0);
+    await inbox.getByLabel("Unread only").uncheck();
     await page.reload();
     await expect(result).toHaveAttribute("data-read", "true");
     expect(await db.followReceipt.count({ where: { ...where, readAt: { not: null }, attemptedAt: null } })).toBe(1);

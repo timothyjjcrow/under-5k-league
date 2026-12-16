@@ -60,6 +60,8 @@ export function SiteHeader({
   phase,
   seasonName,
   myTeamId,
+  rostered = false,
+  streaming = false,
   captaining = false,
   draftStatus = null,
   content,
@@ -72,6 +74,8 @@ export function SiteHeader({
   phase: string | null;
   seasonName: string | null;
   myTeamId: string | null;
+  rostered?: boolean;
+  streaming?: boolean;
   /** The viewer captains a team in the active season (`captainsPageOpen`). */
   captaining?: boolean;
   /** The active season's auction status; only read during DRAFT. */
@@ -558,7 +562,10 @@ export function SiteHeader({
           key={`${seasonId}:${phase}`}
           pages={searchPages(
             items, exploreSections, user?.id ?? null, join,
-            { phase, admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null },
+            {
+              phase, streaming, activeTeam: rostered ? myTeamId : null,
+              admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null,
+            },
           )}
           onDismiss={() => setSearchLogin(null)}
         />

@@ -83,7 +83,11 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
       await friend.goto(text.split("\n").at(-1)!);
       await expect(friend.locator('[data-rooting-focus="' + own.homeTeamId + '"]')).toBeVisible();
       await expect(friend.locator('[data-rooting-match="' + active.id + '"]')).toHaveCount(0);
-      await friend.locator("#main").getByRole("link", { name: "Reset picks" }).click();
+      await friend.getByText("Review picks · 1").click();
+      const picks = friend.locator("[data-rooting-picks]");
+      await expect(picks).toContainText("1–1");
+      await picks.getByRole("link", { name: /Remove pick/ }).click();
+      await expect(picks).toHaveCount(0);
       await expect(friend.locator('[data-rooting-match="' + active.id + '"]')).toHaveCount(1);
       const summary = friend.locator("details[data-rooting-neutral] summary");
       if (await summary.count()) await summary.click();

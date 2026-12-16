@@ -32,7 +32,7 @@ export default async function RootingPage({ searchParams }: { searchParams: Prom
           description={empty ? projection.description : "See the bracket for the latest playoff results."}
           action={empty
             ? <Link href="/schedule" className={buttonClasses("secondary")}>League schedule</Link>
-            : <Link href={projection.href(projection.view.state) + "#sim-bracket"} className={buttonClasses("secondary")}>Playoff bracket</Link>} />
+            : <Link rel="nofollow" href={projection.href(projection.view.state) + "#sim-bracket"} className={buttonClasses("secondary")}>Playoff bracket</Link>} />
       </div>
     );
   }
@@ -66,15 +66,38 @@ export default async function RootingPage({ searchParams }: { searchParams: Prom
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {count ? <>
               <Badge tone="accent">{count} {count === 1 ? "pick" : "picks"}</Badge>
-              <Link href={clear} className={action}>Reset picks</Link>
+              <Link rel="nofollow" href={clear} className={action}>Reset picks</Link>
             </> : <Link href="/schedule#standings" className={action}>Official standings</Link>}
-            <Link href={href(state)} className={buttonClasses("secondary", "sm")}>Playoff simulator →</Link>
+            <Link rel="nofollow" href={href(state)} className={buttonClasses("secondary", "sm")}>Playoff simulator →</Link>
           </div>
         </div>
+        {count > 0 && (
+          <details className="rounded-lg border border-line-soft px-3 text-sm">
+            <summary className="cursor-pointer py-3 font-medium">Review picks · {count}</summary>
+            <ul className="divide-y divide-line-soft" data-rooting-picks>
+              {view.options.map(({ match }) => {
+                const score = state.results.get(match.id);
+                if (!score) return null;
+                const home = byId.get(match.homeTeamId)!.name;
+                const away = byId.get(match.awayTeamId)!.name;
+                const results = withScore(state.results, match.id, null);
+                return (
+                  <li key={match.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                    <span className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
+                      Week {match.week} · {home} <strong>{score.homeScore}–{score.awayScore}</strong> {away}
+                    </span>
+                    <Link rel="nofollow" href={href({ ...state, results }, "/rooting")} scroll={false}
+                      className={action} aria-label={"Remove pick for " + home + " vs " + away}>Remove</Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        )}
         {stale && <p role="status" className="text-sm text-accent">Some shared picks no longer fit the fixtures or results.</p>}
         <nav aria-label="Choose your team" className="flex max-h-36 flex-wrap gap-2 overflow-y-auto border-t border-line-soft pt-3 sm:max-h-44">
           {input.teams.filter(t => !t.withdrawn).map(t => (
-            <Link key={t.id} href={href({ ...state, focus: t.id }, "/rooting")} scroll={false}
+            <Link rel="nofollow" key={t.id} href={href({ ...state, focus: t.id }, "/rooting")} scroll={false}
               aria-current={focus === t.id ? "true" : undefined}
               className={buttonClasses(focus === t.id ? "primary" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
               <TeamCrest name={t.name} seed={t.id} logoUrl={t.logoUrl} size={22} />
@@ -105,7 +128,7 @@ export default async function RootingPage({ searchParams }: { searchParams: Prom
             scoreHref={(id, score) => href({ ...state, results: withScore(state.results, id, score) })} />
         </section>
       ) : <EmptyState title="No other series to compare" description={guide.reason ?? undefined}
-        action={<Link href={href(state) + "#sim-outlook"} className={buttonClasses("secondary")}>See playoff paths</Link>} />}
+        action={<Link rel="nofollow" href={href(state) + "#sim-outlook"} className={buttonClasses("secondary")}>See playoff paths</Link>} />}
     </div>
   );
 }

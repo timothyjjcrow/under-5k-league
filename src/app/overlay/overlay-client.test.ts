@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { OVERLAY_REVISION } from "@/lib/stream-overlay-page";
+import { OVERLAY_REVISION, overlayPath } from "@/lib/stream-overlay-page";
 import type { OverlayPlayer, StreamOverlayPayload } from "@/lib/stream-overlay";
 import {
   CARD_SECONDS,
@@ -55,6 +55,21 @@ const player = (over: Partial<OverlayPlayer>): OverlayPlayer => ({
 });
 
 describe("overlayOptions", () => {
+  it("reads the selected controls from source and preview links, ignoring unrelated layout options", () => {
+    const options = { side: "away", seconds: 15, notes: false } as const;
+    for (const id of ["channel", "series"]) {
+      const source = overlayPath(id, "both", options);
+      expect(overlayOptions(new URL(source, "https://league.test").search))
+        .toEqual({ widget: "both", preview: false, ...options });
+      const preview = overlayPath(id, "both", { ...options, preview: true });
+      expect(overlayOptions(new URL(preview, "https://league.test").search))
+        .toEqual({ widget: "both", preview: true, ...options });
+      expect(overlayPath(id, "players", options)).toBe(`/overlay/${id}?widget=players&side=away&seconds=15`);
+      expect(overlayPath(id, "matchup", options)).toBe(`/overlay/${id}?widget=matchup&notes=0`);
+      expect(overlayPath(id, "both", { side: "both", seconds: 9, notes: true })).toBe(`/overlay/${id}`);
+    }
+  });
+
   it("defaults to both layouts, both sides and the usual card time", () => {
     expect(overlayOptions("")).toEqual({
       widget: "both",

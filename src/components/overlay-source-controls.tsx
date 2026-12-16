@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { OverlayAppearanceControls } from "@/components/overlay-appearance-controls";
 import { Button, textLink } from "@/components/ui";
 import type { ActionResult } from "@/lib/action-result";
 import type { OverlaySource } from "@/lib/overlay-source";
-import { OVERLAY_WIDGETS, overlayPath } from "@/lib/stream-overlay-page";
+import { OVERLAY_WIDGETS, overlayPath, type OverlayAppearance } from "@/lib/stream-overlay-page";
 
 type FormAction = (prev: ActionResult, data: FormData) => Promise<ActionResult>;
 
@@ -23,10 +24,11 @@ export function OverlaySourceControls({
   rotate: FormAction;
 }) {
   const [layout, setLayout] = useState("both");
+  const [appearance, setAppearance] = useState<OverlayAppearance>({});
   const [result, setResult] = useState<{ path: string; fallback?: string } | null>(null);
   const { widget, width, height } = OVERLAY_WIDGETS.find((w) => w.widget === layout)!;
-  const path = overlayPath("channel", widget) + "#" + source.token;
-  const preview = overlayPath("channel", widget, { preview: true }) + "#" + source.token;
+  const path = overlayPath("channel", widget, appearance) + "#" + source.token;
+  const preview = overlayPath("channel", widget, { ...appearance, preview: true }) + "#" + source.token;
   // Don't keep showing a copied state or a manual link after a rotation.
   const current = result?.path === path ? result : null;
 
@@ -68,6 +70,10 @@ export function OverlaySourceControls({
         <p className="text-xs tabular-nums text-muted" aria-live="polite">
           Width {width} × Height {height} px
         </p>
+        <OverlayAppearanceControls widget={widget} value={appearance} onChange={(next) => {
+          setAppearance(next);
+          setResult(null);
+        }} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button type="button" size="sm" onClick={copy}>Copy OBS link</Button>
           <a href={preview} target="_blank" rel="noreferrer" className={textLink("inline-flex min-h-11 items-center")}>
@@ -75,16 +81,19 @@ export function OverlaySourceControls({
           </a>
         </div>
         {current?.fallback ? (
-          <label className="block space-y-1 text-xs text-muted">
-            Select and copy your private link
-            <input
-              readOnly
-              value={current.fallback}
-              onFocus={(event) => event.currentTarget.select()}
-              onClick={(event) => event.currentTarget.select()}
-              className="block h-11 w-full min-w-0 rounded-lg border border-line bg-bg px-2 text-base text-fg"
-            />
-          </label>
+          <details>
+            <summary className="cursor-pointer py-2 text-sm text-info">Clipboard blocked. Reveal private link</summary>
+            <label className="block space-y-1 text-xs text-muted">
+              Select and copy your private link
+              <input
+                readOnly
+                value={current.fallback}
+                onFocus={(event) => event.currentTarget.select()}
+                onClick={(event) => event.currentTarget.select()}
+                className="block h-11 w-full min-w-0 rounded-lg border border-line bg-bg px-2 text-base text-fg"
+              />
+            </label>
+          </details>
         ) : (
           <p role="status" className="text-xs text-success empty:hidden">{current ? "OBS link copied." : ""}</p>
         )}

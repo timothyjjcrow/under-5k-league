@@ -477,7 +477,10 @@ export function searchPages(
   sections: NavSection[],
   userId: string | null,
   join: JoinCta | null,
-  { admin, loginHref, phase }: { admin?: boolean; loginHref?: string | null; phase?: string | null } = {},
+  { admin, loginHref, phase, streaming, activeTeam }: {
+    admin?: boolean; loginHref?: string | null; phase?: string | null;
+    streaming?: boolean; activeTeam?: string | null;
+  } = {},
 ): NavLink[] {
   const pages = [...items];
   if (items.some((item) => item.href === "/schedule")) {
@@ -503,9 +506,31 @@ export function searchPages(
       { href: "/inhouse/history/duels?mine=1", label: "My 1v1 duels" },
     );
   }
+  if (items.some(item => item.href === "/teams" || item.href === "/draft")) {
+    pages.push({ href: "/draft/practice", label: "Practice auction" });
+  }
   if (userId) {
     pages.push({ href: "/me", label: join?.href === "/me" ? join.label : "My account" });
-    pages.push({ href: `/players/${userId}`, label: "My profile" });
+    pages.push(
+      { href: `/players/${userId}`, label: "My profile" },
+      { href: "/me/following", label: "Following" },
+      { href: "/me/availability", label: "My availability" },
+      { href: "/me/coach", label: "My coach" },
+    );
+    if (streaming) pages.push(
+      { href: "/me#profile-streaming", label: "Connect Twitch" },
+      { href: "/me#profile-obs", label: "OBS overlay" },
+    );
+    if (activeTeam) {
+      pages.push(
+        { href: `/players/${userId}/career`, label: "My career" },
+        { href: `/players/${userId}/rivals`, label: "My rivals" },
+        { href: `/players/${userId}/wrapped`, label: "My season Wrapped" },
+      );
+      if (phase && phase !== SEASON_STATUS.COMPLETE) {
+        pages.push({ href: `/teams/${activeTeam}/room`, label: "My team room" });
+      }
+    }
   }
   if (join && !pages.some((page) => page.href === join.href)) pages.push({ href: join.href, label: join.label });
   pages.push(...sections.flatMap((section) => section.links));

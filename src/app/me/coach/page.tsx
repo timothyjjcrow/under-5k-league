@@ -8,6 +8,7 @@ import { singleSearchParam } from "@/lib/search-params";
 import { DOTA_ROLES } from "@/lib/roles";
 import { heroById } from "@/lib/heroes";
 import { analyzeCoach, type CoachMetric } from "@/lib/coach-analysis";
+import type { CoachGame } from "@/lib/coach-types";
 import { loadCoach } from "@/lib/coach-data";
 import { ReplayCheck } from "./check";
 
@@ -65,7 +66,23 @@ function FiltersForm({ value, seasons, heroes }: {
   );
 }
 
-function Metric({ metric: m }: { metric: CoachMetric }) {
+function Examples({ metric, games }: { metric: CoachMetric; games: CoachGame[] }) {
+  return (
+    <div className="grid">
+      {metric.examples.map(({ index, value }, i) => {
+        const game = games[index];
+        return (
+          <a key={index} data-coach-example={i} className={link}
+            href={"#coach-game-" + encodeURIComponent(game.id)}>
+            {i ? "Compare" : "Latest"} · {heroById(game.heroId)?.name ?? "Hero " + game.heroId} · {format(metric, value)} ↓
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+function Metric({ metric: m, games }: { metric: CoachMetric; games: CoachGame[] }) {
   const trend = m.recent !== null && m.previous !== null;
   return (
     <Card id={"measure-" + m.key} data-coach-metric={m.key} className="min-w-0 scroll-mt-28 space-y-3 p-4">
@@ -96,9 +113,9 @@ function Metric({ metric: m }: { metric: CoachMetric }) {
       )}
       <p className="text-xs leading-relaxed text-muted">{m.definition}</p>
       <details className="border-t border-line-soft text-sm">
-        <summary className="cursor-pointer pt-3 pb-1 font-medium text-info">What to review</summary>
+        <summary className="min-h-11 cursor-pointer py-3 font-medium text-info">What to review</summary>
         <p className="py-2 leading-relaxed">{m.drill}</p>
-        <a href="#coach-games" className={link}>Review a game ↓</a>
+        <Examples metric={m} games={games} />
       </details>
     </Card>
   );
@@ -159,8 +176,9 @@ export default async function CoachPage({ searchParams }: {
   const heroes = [...new Set(data.mine.map(g => g.heroId))].map(id => ({
     id, name: heroById(id)?.name ?? "Hero " + id,
   })).sort((a, b) => a.name.localeCompare(b.name));
+  const missingHero = hero && hero !== "all" && !heroes.some(h => String(h.id) === hero);
   const filters: Filters = { season: data.selected.id, role: role ?? "all", games: Number(games ?? 20),
-    hero: heroes.some(h => String(h.id) === hero) ? hero! : "all" };
+    hero: missingHero ? "all" : hero || "all" };
   const selected = data.mine.filter(g =>
     (filters.role === "all" || filters.role === String(g.position ?? "unknown")) &&
     (filters.hero === "all" || Number(filters.hero) === g.heroId)).slice(0, filters.games);
@@ -171,7 +189,8 @@ export default async function CoachPage({ searchParams }: {
   return (
     <div className="space-y-5 [overflow-wrap:anywhere]" data-coach-report>
       {masthead}
-      <FiltersForm value={filters} seasons={data.seasons} heroes={heroes} />
+      <FiltersForm key={JSON.stringify(filters)} value={filters} seasons={data.seasons} heroes={heroes} />
+      {missingHero && <p role="status" className="text-sm text-muted">That hero has no games this season. Showing all heroes for the selected position.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">{data.selected.name} · {wins}W {selected.length - wins}L</h2>
         <div className="flex flex-wrap gap-4">
@@ -194,17 +213,30 @@ export default async function CoachPage({ searchParams }: {
                 "There aren’t enough rated games in this position yet for a peer comparison."}
               {" "}Open any stat for a practice idea.
             </p>}
+            {roleCount > 1 && <nav aria-label="Review a single position" className="flex flex-wrap gap-x-4">
+              {DOTA_ROLES.map(r => {
+                const count = data.mine.filter(g => String(g.position) === r.key &&
+                  (filters.hero === "all" || Number(filters.hero) === g.heroId)).length;
+                if (!count) return null;
+                const params = new URLSearchParams({ season: data.selected.id, role: r.key, hero: filters.hero,
+                  games: String(filters.games) });
+                return <Link className={link} key={r.key} href={"/me/coach?" + params}>
+                  {r.short} · {Math.min(count, filters.games)} {count === 1 ? "game" : "games"}
+                </Link>;
+              })}
+            </nav>}
             <details className="text-sm text-muted">
               <summary className="cursor-pointer font-medium text-info">How comparisons work</summary>
               <div className="mt-2 max-w-prose space-y-2 leading-relaxed">
                 <p>We use your recorded position, then the confirmed lineup at game time, then a single signup role. Ratings come from the game, lineup or that season’s registration.</p>
                 <p>Each average needs three of your readings plus 20 games from at least five other players in that position this season. We look within 400 MMR of your median, then 800 if needed. Hero and game filters apply to your games only.</p>
+                <p>Open a stat to review your latest game with that reading. Compare jumps to the game where it differed most, when available.</p>
                 <p>Trends compare equal halves with at least three readings each. An odd middle game drops out of the trend. Missing stats never count as zero. Use the prompts to review decisions in context.</p>
               </div>
             </details>
           </Card>
           <section aria-label="Performance metrics" className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {report.metrics.map(metric => <Metric key={metric.key} metric={metric} />)}
+            {report.metrics.map(metric => <Metric key={metric.key} metric={metric} games={selected} />)}
           </section>
         </>
       )}

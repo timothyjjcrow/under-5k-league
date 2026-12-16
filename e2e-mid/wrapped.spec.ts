@@ -43,6 +43,7 @@ test("a player can share a specific Wrapped moment, download it and replay the s
   await expect(copy).toContainText("Copied for Discord");
   const link = (await page.evaluate(() => navigator.clipboard.readText())).split("\n").at(-1)!;
   expect(new URL(link).searchParams.get("slide")).toBe("moment");
+  await expect(page).toHaveURL(link);
   const download = page.waitForEvent("download");
   const pngLink = player.locator("[data-wrap-download]");
   const poster = (await pngLink.getAttribute("href"))!;
@@ -65,6 +66,12 @@ test("a player can share a specific Wrapped moment, download it and replay the s
     const original = screen.locator("[data-wrap-link] a");
     await expect(original).toHaveAttribute("href", /\/matches\/[^/]+#game-/);
     await expectNoHorizontalOverflow(friend, "shared moment");
+    await untilHydrated(friend, screen.locator("[data-wrap-toggle]"));
+    const storyPath = new URL(link).pathname;
+    const reloads: string[] = [];
+    friend.on("request", request => {
+      if (new URL(request.url()).pathname === storyPath) reloads.push(request.url());
+    });
     await screen.press("Home");
     const steps = await screen.locator("[data-wrap-jump]").count();
     expect(steps).toBeGreaterThanOrEqual(4);
@@ -75,6 +82,24 @@ test("a player can share a specific Wrapped moment, download it and replay the s
     await expect(screen.locator('[data-wrapped-art="final"]')).toBeVisible();
     await friend.locator("[data-wrap-transcript] summary").click();
     await expect(friend.locator("[data-wrap-transcript] li")).toHaveCount(steps);
+    await friend.locator('[data-wrap-open="moment"]').click();
+    await expect(screen).toBeFocused();
+    await expect(screen.locator('[data-wrapped-art="moment"]')).toBeVisible();
+    await expect(friend).toHaveURL(link);
+    await screen.press("Home");
+    await expect(friend).toHaveURL(link.replace("slide=moment", "slide=intro"));
+    expect(reloads, "Slide navigation stays in the browser").toEqual([]);
+    await friend.reload();
+    await untilHydrated(friend, screen.locator("[data-wrap-toggle]"));
+    await expect(screen.locator('[data-wrapped-art="intro"]')).toBeVisible();
+    await expect(screen).toHaveAttribute("data-wrap-playing", "false");
+    const scope = "?" + new URLSearchParams({ season: new URL(link).searchParams.get("season")! });
+    const profilePath = storyPath.replace(/\/wrapped$/, "");
+    const more = friend.getByRole("navigation", { name: "More from this season" });
+    await expect(more.getByText("Player profile")).toHaveAttribute("href", profilePath + scope);
+    await more.getByText("Teammates and rivals").click();
+    await expect(friend.locator("[data-rival-wrapped]")).toHaveAttribute("href", profilePath + "/wrapped" + scope);
+    await expectNoHorizontalOverflow(friend, "rivalries entered from Wrapped");
     friendCheck();
   } finally { await friend.close(); }
   expect((await request.get(poster + "&slide=intro")).status()).toBe(404);

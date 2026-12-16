@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import Link from "@/components/app-link";
 import { offerLinkCopy } from "@/components/manual-link";
+import { OverlayAppearanceControls } from "@/components/overlay-appearance-controls";
 import { pushToast } from "@/components/toaster";
 import { buttonClasses, textLink } from "@/components/ui";
-import { OVERLAY_WIDGETS, overlayPath } from "@/lib/stream-overlay-page";
+import { OVERLAY_WIDGETS, overlayPath, type OverlayAppearance } from "@/lib/stream-overlay-page";
 
 /**
  * For casters: this match's OBS overlay links, folded shut at the foot of the
@@ -14,6 +16,7 @@ import { OVERLAY_WIDGETS, overlayPath } from "@/lib/stream-overlay-page";
  * address shown is the path, the same on the server and in the browser.
  */
 export function StreamOverlayLinks({ matchId, setupHref }: { matchId: string; setupHref: string | null }) {
+  const [appearance, setAppearance] = useState<OverlayAppearance>({});
   const copy = async (path: string, label: string) => {
     const url = `${window.location.origin}${path}`;
     try {
@@ -63,6 +66,7 @@ export function StreamOverlayLinks({ matchId, setupHref }: { matchId: string; se
           see-through, and the score and records update by themselves when a
           game is recorded.
         </p>
+        <OverlayAppearanceControls widget="both" value={appearance} onChange={setAppearance} />
         <ul className="space-y-2">
           {OVERLAY_WIDGETS.map(({ widget, label, width, height }) => (
             <li
@@ -79,12 +83,12 @@ export function StreamOverlayLinks({ matchId, setupHref }: { matchId: string; se
                 type="button"
                 aria-label={`Copy link: ${label}`}
                 className={buttonClasses("secondary", "sm")}
-                onClick={() => void copy(overlayPath(matchId, widget), label)}
+                onClick={() => void copy(overlayPath(matchId, widget, appearance), label)}
               >
                 Copy link
               </button>
               <a
-                href={overlayPath(matchId, widget, { preview: true })}
+                href={overlayPath(matchId, widget, { ...appearance, preview: true })}
                 target="_blank"
                 rel="noreferrer"
                 className={textLink("text-sm")}

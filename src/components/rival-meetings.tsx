@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "@/components/app-link";
 import { Avatar, Card, CardHeader, FormStrip, HeroIcon, LinkArrow, buttonClasses, textLink } from "@/components/ui";
+import { careerProfilePath } from "@/lib/career-links";
 import { heroById } from "@/lib/heroes";
 import {
   comparePath, rivalPath,
@@ -30,9 +31,9 @@ function Hero({ id }: { id: number }) {
   );
 }
 
-function Profile({ user }: { user: RivalIdentity }) {
+function Profile({ user, seasonId }: { user: RivalIdentity; seasonId: string | null }) {
   return (
-    <Link href={"/players/" + encodeURIComponent(user.id)}
+    <Link href={careerProfilePath(user.id, seasonId)}
       className="flex min-h-11 min-w-0 flex-col items-center gap-1 rounded-lg px-1 text-center font-display text-lg font-semibold leading-tight hover:text-info sm:flex-row sm:justify-center sm:gap-3">
       <span aria-hidden><Avatar name={user.name} src={user.avatar} size={40} /></span>
       <span className="min-w-0">{user.name}</span>
@@ -137,9 +138,21 @@ function Comparison({ player, detail, seasonId }: Props) {
   const { peer, meetings, alliedHeroes, enemyHeroes } = detail;
   const [filter, setFilter] = useState<Filter>({});
   const [limit, setLimit] = useState(preview);
+  const history = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
   function choose(next: Filter) {
     setFilter(next);
     setLimit(preview);
+  }
+  function choosePick(next: Filter) {
+    choose(next);
+    // On phones, the results can sit several screens below the hero picks.
+    if (next.hero != null && window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() => {
+        history.current?.focus({ preventScroll: true });
+        history.current?.scrollIntoView({ block: "start" });
+      });
+    }
   }
   const visible = meetings.filter(g =>
     (!filter.side || (g.together ? "with" : "against") === filter.side) &&
@@ -162,19 +175,19 @@ function Comparison({ player, detail, seasonId }: Props) {
               className={textLink("inline-flex min-h-11 items-center gap-1")}>Compare careers <LinkArrow /></Link>
           </div>} />
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 bg-linear-to-br from-accent/10 to-info/5 px-2 py-4 sm:px-4">
-          <Profile user={player} />
+          <Profile user={player} seasonId={seasonId} />
           <div className="text-center text-xs text-muted">
             <strong className="block font-display text-2xl text-fg">{meetings.length}</strong>
             {meetings.length === 1 ? "game" : "games"}
           </div>
-          <Profile user={peer} />
+          <Profile user={peer} seasonId={seasonId} />
         </div>
         <div className="grid min-w-0 items-start gap-4 p-3 sm:p-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.6fr)]">
           <div className={cn("grid min-w-0 gap-3", both && "sm:grid-cols-2 lg:grid-cols-1")}>
-            <SideSummary side="against" summary={peer.against} heroes={enemyHeroes} filter={filter} choose={choose} peerName={peer.name} />
-            <SideSummary side="with" summary={peer.with} heroes={alliedHeroes} filter={filter} choose={choose} peerName={peer.name} />
+            <SideSummary side="against" summary={peer.against} heroes={enemyHeroes} filter={filter} choose={choosePick} peerName={peer.name} />
+            <SideSummary side="with" summary={peer.with} heroes={alliedHeroes} filter={filter} choose={choosePick} peerName={peer.name} />
           </div>
-          <div className="min-w-0 space-y-2">
+          <div ref={history} tabIndex={-1} role="region" aria-label="Game history" className="min-w-0 scroll-mt-28 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold">Game history</h3>
               <FormStrip form={form} size={5} />
@@ -201,12 +214,15 @@ function Comparison({ player, detail, seasonId }: Props) {
                 <p>{games(visible.length)} · {record(wins, visible.length)} · Newest first</p>
               ) : <p>No games match this combination. Clear filters to see all shared games.</p>}
             </div>
-            <ol className="divide-y divide-line-soft">
+            <ol ref={list} className="divide-y divide-line-soft">
               {visible.slice(0, limit).map(game => <Game key={game.gameId} game={game} player={player.name} peer={peer.name} />)}
             </ol>
             {visible.length > limit && (
-              <button type="button" className={buttonClasses("secondary", "md", "w-full")}
-                onClick={() => setLimit(limit + preview)}>
+              <button type="button" className={buttonClasses("secondary", "md", "min-h-11 w-full")}
+                onClick={event => {
+                  setLimit(limit + preview);
+                  if (!event.detail) requestAnimationFrame(() => list.current?.children[limit]?.querySelector("a")?.focus());
+                }}>
                 Show {Math.min(preview, visible.length - limit)} more {visible.length - limit === 1 ? "game" : "games"}
               </button>
             )}

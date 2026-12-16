@@ -185,7 +185,7 @@ export function RootingCards({ guide, teams, matches, streams, focus, scoreHref,
                       const { score, recommended } = option;
                       const code = score.homeScore + "-" + score.awayScore;
                       return (
-                        <Link key={code} data-rooting-score={code} href={scoreHref(match.id, score)} scroll={!compact}
+                        <Link rel="nofollow" key={code} data-rooting-score={code} href={scoreHref(match.id, score)} scroll={!compact}
                           className={cn("grid min-h-11 grid-cols-[3rem_1fr_auto] items-center gap-2 rounded-lg border px-2 py-2 text-xs tabular-nums text-muted transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                             recommended ? "border-accent/60 bg-accent/5" : "border-line-soft bg-surface-2/50")}>
                           <span className="text-center">

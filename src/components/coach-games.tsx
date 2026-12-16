@@ -124,7 +124,9 @@ function Game({ game, refresh }: { game: CoachGame; refresh: Props["refresh"] })
             <path d="M3 6l5 5 5-5" stroke="currentColor" strokeWidth="1.5" fill="none" />
           </svg>
         </summary>
-        <div className="space-y-3 px-3 pb-4 sm:px-4">
+        {/* Native fragment navigation to a descendant opens its details element. */}
+        <div id={"coach-game-" + game.id} tabIndex={-1}
+          className="scroll-mt-64 space-y-3 px-3 pb-4 sm:px-4 sm:scroll-mt-52">
           <div className="flex flex-wrap items-center gap-x-4 border-y border-line-soft">
             {matchId && <span className="text-xs tabular-nums text-muted">Match {matchId}</span>}
             <Link data-coach-box="" className={link}

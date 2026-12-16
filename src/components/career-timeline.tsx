@@ -48,13 +48,11 @@ export function CareerTimeline({ data, selected }: { data: CareerData; selected:
     const games = gamesBySeason.get(id) ?? [];
     const teams = teamsBySeason.get(id) ?? [];
     const sales = salesBySeason.get(id) ?? [];
-    const { signature, wins, losses, mvps, winRate, kda, gpm, xpm, heroes } = careerStats(games);
+    const { signature, wins, losses, mvps, winRate, kda, gpm, xpm, heroes, gpmGames, xpmGames } = careerStats(games);
     const hero = signature && heroById(signature.heroId);
     return {
       id, name, href: careerPath(data.player.id, id),
-      wins, losses, winRate, kda, gpm, xpm,
-      gpmGames: games.filter(r => r.stat.gpm != null).length,
-      xpmGames: games.filter(r => r.stat.xpm != null).length,
+      wins, losses, winRate, kda, gpm, xpm, gpmGames, xpmGames,
       mvps: games.length ? mvps : null,
       heroes: games.length ? heroes : null,
       price: sales.length ? Math.max(...sales.map(s => s.price)) : null,

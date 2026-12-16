@@ -6,13 +6,14 @@ import { RivalDirectory } from "@/components/rival-directory";
 import { RivalMeetings } from "@/components/rival-meetings";
 import { SeasonCaptains } from "@/components/season-captains";
 import { Card, CardBody, CardHeader, EmptyState, HeroIcon, buttonClasses, textLink } from "@/components/ui";
-import { careerPath, careerSeasons, careerView, loadCareer } from "@/lib/career-data";
+import { careerPath, careerSeasons, careerView, loadCareer, playedSeasons } from "@/lib/career-data";
 import { escapeDiscordText } from "@/lib/discord-escape";
 import { heroById, heroPagePath } from "@/lib/heroes";
 import { prisma } from "@/lib/prisma";
-import { rivalDetail, rivalHeroes, rivalPath, rivalPeers, type RivalHero } from "@/lib/rivalries";
+import { rivalDetail, rivalHeroes, rivalPath, rivalPeers, sharedGameCounts, type RivalHero } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
 import { shareMetadata } from "@/lib/share-metadata";
+import { wrappedPath } from "@/lib/wrapped";
 import { ShareScenario } from "@/app/simulator/share";
 
 type Props = {
@@ -25,21 +26,26 @@ const read = cache(async (id: string, season?: string, peerId?: string) => {
   if (!data) notFound();
   const view = careerView(data, season);
   if (!view) notFound();
-  const ids = [...new Set([...view.stats.teammates, ...view.stats.opponents].map(p => p.userId))];
-  const users = ids.length ? await prisma.user.findMany({
-    where: { id: { in: ids } }, select: { id: true, name: true, avatar: true },
+  const counts = peerId ? sharedGameCounts(data.games, peerId) : null;
+  if (counts?.size === 0) notFound();
+  const ids = new Set([...view.stats.teammates, ...view.stats.opponents].map(p => p.userId));
+  if (peerId) ids.add(peerId);
+  const users = ids.size ? await prisma.user.findMany({
+    where: { id: { in: [...ids] } }, select: { id: true, name: true, avatar: true },
   }) : [];
-  const peers = rivalPeers(view.games, new Map(users.map(p => [p.id, p])));
-  const chosen = peerId && peers.find(p => p.id === peerId);
-  if (peerId && !chosen) notFound();
+  const people = new Map(users.map(p => [p.id, p]));
+  const peers = rivalPeers(view.games, people);
+  const selected = peerId ? people.get(peerId) : null;
+  if (peerId && !selected) notFound();
+  const chosen = selected && peers.find(p => p.id === selected.id);
   const player = { id, name: data.player.name, avatar: data.player.avatarUrl };
-  const title = chosen ? player.name + " & " + chosen.name : player.name + " · Teammates and rivals";
+  const title = selected ? player.name + " & " + selected.name : player.name + " · Teammates and rivals";
   const record = chosen ? [
     chosen.with.games && "Together " + chosen.with.wins + "W " + (chosen.with.games - chosen.with.wins) + "L",
     chosen.against.games && "Against " + chosen.against.wins + "W " + (chosen.against.games - chosen.against.wins) + "L",
-  ].filter(Boolean).join(" · ") : null;
+  ].filter(Boolean).join(" · ") : selected ? "No shared games this season" : null;
   return {
-    player, data, view, peers, chosen: chosen || null, title, record,
+    player, data, view, peers, selected, chosen, counts, title, record,
     path: rivalPath(id, season, peerId),
   };
 });
@@ -62,16 +68,15 @@ export async function generateMetadata(props: Props) {
 const jump = textLink("inline-flex min-h-11 items-center text-sm");
 
 export default async function RivalsPage(props: Props) {
-  const { player, data, view, peers, chosen, path, record } = await resolve(props);
+  const { player, data, view, peers, selected, chosen, counts, path, record } = await resolve(props);
   const { id, name } = player;
   const { seasonId, games } = view;
   const seasons = careerSeasons(data);
   const heroes = rivalHeroes(games);
   const caption = "**" + escapeDiscordText(name, 80) + "** · " + escapeDiscordText(view.label, 80) +
-    (chosen ? "\nGames with **" + escapeDiscordText(chosen.name, 80) + "** · " + record : " · Teammates and rivals");
+    (selected ? "\nGames with **" + escapeDiscordText(selected.name, 80) + "** · " + record : " · Teammates and rivals");
   const profile = careerPath(id, seasonId);
-  const peerSeasons = new Set(chosen ? data.games.flatMap(({ parsed, game }) =>
-    parsed.some(p => p.userId === chosen.id) ? [game.match.seasonId] : []) : []);
+  const story = playedSeasons(view.games)[0];
   return (
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]" data-rival-scope={seasonId ?? "all"}>
       <LandscapeHeader scene="grove" compact title="Teammates and rivals"
@@ -82,12 +87,12 @@ export default async function RivalsPage(props: Props) {
         </>} />
       <nav aria-label="Rivalry seasons" className="flex max-h-36 flex-wrap items-center gap-2 overflow-y-auto py-1">
         {[{ id: null, name: "All seasons" }, ...seasons].map(s => {
-          const retain = !s.id || peerSeasons.has(s.id);
+          const shared = s.id && counts ? counts.get(s.id) ?? 0 : null;
           return (
-            <Link key={s.id ?? ""} href={rivalPath(id, s.id, retain ? chosen?.id : null)}
+            <Link key={s.id ?? ""} href={rivalPath(id, s.id, selected?.id)}
               aria-current={s.id === seasonId ? "page" : undefined}
-              className={buttonClasses(s.id === seasonId ? "primary" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
-              {s.name}
+              className={buttonClasses(s.id === seasonId ? "primary" : "secondary", "sm", "min-h-11 max-w-full whitespace-normal")}>
+              {s.name}{shared !== null && " · " + shared + (shared === 1 ? " game" : " games")}
             </Link>
           );
         })}
@@ -97,13 +102,26 @@ export default async function RivalsPage(props: Props) {
           <span className="py-2">{view.stats.teammates.length} teammates · {view.stats.opponents.length} opponents</span>
           {!!peers.length && <a href="#directory" className={jump}>Find a player</a>}
           {!!heroes.length && <a href="#enemy-heroes" className={jump}>Heroes faced</a>}
+          {story && <Link href={wrappedPath(id, story.id)} data-rival-wrapped className={jump}>
+            Season Wrapped{!seasonId && " · " + story.name}
+          </Link>}
           {chosen && <Link href={rivalPath(id, seasonId)} className={jump}>Clear selection</Link>}
+        </div>
+      )}
+      {selected && !chosen && (
+        <div id="meetings" className="scroll-mt-28" data-rival-gap={selected.id}>
+          <EmptyState compact title={"No games with " + selected.name + " in " + view.label}
+            description="The pair is still selected. Switch seasons or choose another player."
+            action={<div className="flex flex-wrap justify-center gap-x-5">
+              <Link href={rivalPath(id, null, selected.id) + "#meetings"} className={jump}>All shared games</Link>
+              <Link href={rivalPath(id, seasonId)} className={jump}>Clear selection</Link>
+            </div>} />
         </div>
       )}
       {chosen && <RivalMeetings key={path} player={player} detail={rivalDetail(games, chosen)} seasonId={seasonId} />}
       {peers.length ? <RivalDirectory key={seasonId ?? ""} peers={peers} player={player}
         selected={chosen?.id ?? null} seasonId={seasonId} /> :
-        <EmptyState title="No shared games recorded"
+        !selected && <EmptyState title="No shared games recorded"
           description="Shared games appear when a complete box score links two league players."
           action={seasonId && <Link href={rivalPath(id)} className={jump}>Check all seasons</Link>} />}
       <SeasonCaptains view={view} peers={peers} />

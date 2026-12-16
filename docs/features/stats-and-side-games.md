@@ -621,7 +621,9 @@ season page. A season still underway says **Season so far**.
   someone never establishes a recurring partnership or rivalry.
 - Use the arrows, swipe or focus the story and press Left, Right, Home or
   End. Pause and resume at any time. Background tabs and off-screen slides
-  pause. Reduced motion starts paused. The transcript and slide links work
+  pause. Opening a shared slide or using reduced motion starts paused.
+  Changing slides updates the link in the browser without fetching the story
+  again. The transcript and slide links work
   without JavaScript.
 - **Copy for Discord** prepares a link to the selected season and slide.
   **Download slide** saves the same 1200 × 630 PNG used in link previews.

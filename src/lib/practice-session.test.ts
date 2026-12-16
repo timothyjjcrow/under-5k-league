@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PracticeData } from "./practice-data";
 import { newAuction, practiceStep, practiceTeams, validAuction } from "./practice-engine";
 import {
-  beforeSale, candidates, configure, defaultPlan, practicePost, readSession, type Plan,
+  beforeSale, candidates, configure, defaultPlan, practicePost, readSession, saveSession, type Plan,
 } from "./practice-session";
 import type { PracticePlayer, PracticeRoster } from "./practice-types";
 
@@ -33,6 +33,19 @@ function live() {
 }
 
 describe("practice setup", () => {
+  it("restores only adjacent valid actions without sacrificing an older saved run", () => {
+    const { data, config, session } = live();
+    const opening = newAuction(config);
+    const finish = practiceStep(config, session.current, { type: "finish" });
+    const history = { ...session, past: [finish, opening], future: [finish, opening] };
+    const saved = saveSession(history)!;
+    expect(readSession(data, saved)).toEqual({ ...session, undo: opening, redo: finish });
+    expect(readSession(data, JSON.stringify({ ...session, undo: { sales: [] }, redo: false }))).toEqual(session);
+    const large = { ...opening, extra: "x".repeat(500_000) };
+    expect(readSession(data, saveSession({ ...history, past: [large] }))).toEqual(session);
+    expect(saveSession({ ...history, current: large })).toBeNull();
+  });
+
   it("keeps the official order, names and opening balances when switching seats and tactics", () => {
     const data = fixture();
     const original = structuredClone(data);

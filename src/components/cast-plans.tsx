@@ -5,7 +5,7 @@ import { LocalTime } from "@/components/local-time";
 import { Badge, Card, CardBody, CardHeader, buttonClasses, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
 import { discordLinkingConfigured } from "@/lib/discord-oauth";
-import { STREAM_KINDS, streamKindLabel } from "@/lib/match-stream";
+import { STREAM_EARLY_MS, STREAM_KINDS, streamKindLabel } from "@/lib/match-stream";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { signInHref } from "@/lib/sign-in";
 
@@ -19,6 +19,7 @@ export function CastPlans({
 }) {
   const { matchId, scheduledAt, ownKind, casters, watching, reminder } = listing;
   const fields = { matchId, scheduledAt };
+  const opens = new Date(Date.parse(scheduledAt) - STREAM_EARLY_MS);
   const back = "/matches/" + encodeURIComponent(matchId) + "#cast-plans";
   return (
     <Card id="cast-plans" className="scroll-mt-24">
@@ -93,9 +94,18 @@ export function CastPlans({
               <p className="text-xs leading-relaxed text-muted">
                 Plans show your league name and perspective.{" "}
                 {sharing ? "Your live sharing controls are separate. Canceling a plan leaves sharing on."
-                  : shareOpen ? <Link className={textLink()} href="#streams">Use the stream controls above when you’re ready.</Link>
-                  : "Come back from one hour before kickoff to select this match and broadcast Dota 2 on Twitch."}
+                  : shareOpen ? "You can share this match now and start your Dota 2 broadcast on Twitch."
+                  : <>Sharing opens one hour before kickoff, at{" "}
+                    <LocalTime ts={opens.getTime()} variant="full" initial={formatLeagueMatchTime(opens, "full")} />.</>}
               </p>
+              {listing.twitchLinked && (ownKind || shareOpen) && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {shareOpen && <Link className={buttonClasses("secondary", "sm")} href="#streams">
+                    {sharing ? "Manage live sharing" : "Go to stream controls"}
+                  </Link>}
+                  {ownKind && <Link className={textLink("inline-flex min-h-11 items-center")} href="/me#profile-obs">Set up OBS</Link>}
+                </div>
+              )}
             </section>
           </div>
         )}

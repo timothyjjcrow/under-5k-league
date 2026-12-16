@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sourceFile, stripLineComments } from "../../test/support/source-files";
-import { profileGameFolds, profileGameRows } from "./profile-games";
+import { profileAchievements, profileGameFolds, profileGameRows } from "./profile-games";
 
 /** Ten lines: u1 on Radiant (hero 1 unless `mine` says), nine others on
  *  heroes 50 to 58, the first Dire one shaped by `rival`. */
@@ -84,6 +84,7 @@ describe("profileGameFolds", () => {
       ),
     ]);
     const { badges, reportCard, leagueHeroes } = profileGameFolds("u1", rows);
+    expect(profileAchievements(rows)).toEqual(badges);
     expect(badges.find((b) => b.key === "mvp")?.count).toBe(2);
     expect(reportCard.graded).toBe(2);
     expect(leagueHeroes.map((h) => [h.heroId, h.games, h.wins])).toEqual([

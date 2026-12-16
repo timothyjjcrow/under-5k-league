@@ -13,7 +13,7 @@ export function ClipPlayer({ clipId, title }: { clipId: string; title: string })
     <div ref={ref} className="min-w-0">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {fits && (
-          <Button variant={open ? "secondary" : "primary"} size="sm"
+          <Button type="button" variant={open ? "secondary" : "primary"} size="sm"
             onClick={() => setSelection(open ? null : { clipId, src: clipEmbed(clipId, window.location.hostname) })}>
             {open ? "Close clip" : "▶ Play clip"}
           </Button>

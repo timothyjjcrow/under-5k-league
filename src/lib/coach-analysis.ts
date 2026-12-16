@@ -22,6 +22,8 @@ export type CoachMetric = {
   position: number | null;
   value: number;
   count: number;
+  /** Indices into the player's selection only. Never expose any peer record. */
+  examples: { index: number; value: number }[];
   recent: number | null;
   recentCount: number;
   previous: number | null;
@@ -248,6 +250,19 @@ function trends(values: (number | null)[]) {
   };
 }
 
+// Start with the newest valid observation. Offer one contrast with a
+// visibly different reading, without judging whether higher is better.
+function examples(values: (number | null)[], precision: number, games: CoachGame[], selection: CoachGame[]) {
+  const readings = values.flatMap((value, i) =>
+    value === null ? [] : [{ index: selection.indexOf(games[i]), value }]);
+  const [latest, ...older] = readings;
+  const distance = (value: number) => Math.abs(latest.value - value);
+  const contrast = older
+    .filter(row => row.value.toFixed(precision) !== latest.value.toFixed(precision))
+    .sort((a, b) => distance(b.value) - distance(a.value))[0];
+  return contrast ? [latest, contrast] : [latest];
+}
+
 type Comparison = Pick<CoachMetric, "baseline" | "sample" | "players" | "spread">;
 const unavailable: Comparison = { baseline: null, sample: 0, players: 0, spread: null };
 
@@ -276,7 +291,7 @@ function compare(measure: Measure, peers: CoachGame[], rating: number | null): C
 
 /**
  * mine is a single player's selected appearances, newest first. Peers are
- * league appearances from the comparison period. Return aggregates only.
+ * league appearances from the comparison period. Only peer aggregates leave this function.
  */
 export function analyzeCoach(mine: CoachGame[], peers: CoachGame[]): CoachReport {
   const metrics: CoachMetric[] = [];
@@ -301,7 +316,7 @@ export function analyzeCoach(mine: CoachGame[], peers: CoachGame[]): CoachReport
     const { key, label, definition, precision, unit = "", lower = false, drill, prompt } = measure;
     const metric: CoachMetric = {
       key, label, definition, precision, unit, lower, drill, position,
-      value: mean(observed), count: observed.length,
+      value: mean(observed), count: observed.length, examples: examples(values, precision, games, mine),
       ...trends(values),
       ...(observed.length >= MIN_OWN ? compare(measure, candidates, rating) : unavailable),
     };

@@ -902,6 +902,8 @@ open it on that team. The selected team, simulated scorelines and playoff picks
 are part of the URL. **Copy for Discord** prepares a short message with a link
 that another viewer can open without signing in. It never posts to Discord.
 
+- Filter the board to the focus team's games or unpicked series. The filters
+  run in your browser and leave every pick intact.
 - Pick a score for any unfinished regular series or scheduled tiebreaker.
   Scores preserve live wins and use played-to-completion results. No one can
   enter an administrative ruling in the simulator. **Win out** and **Lose out**
@@ -926,12 +928,18 @@ During regular play open **Who should I root for?** from standings or pick
 **Rooting guide** on a team page. The guide first uses the team in the link,
 then your roster, then the first eligible team. Change teams at the top.
 Choose a score to try it in the simulator. Its preview links back to the full
-guide with the same picks. Reset picks to return to official results.
+guide with the same picks. Use **Review picks** to remove one result.
+Reset picks to return to official results.
 **Copy for Discord** shares the selected team and scenario without posting.
 
 - A series can affect qualification, seeding, both or neither. The guide only
   compares other series in the same table. It keeps live wins and freezes
   existing picks. It links to TV when the series has verified live coverage.
+- The server reuses at most eight exact guides per process. The inputs
+  include team, fixture, time, format and score, so corrections take effect
+  immediately. The site marks score links as nofollow and excludes pick
+  combinations from crawling. Previously queued Meta-ExternalAgent requests
+  skip the calculations. Shared Discord links still open the full board.
 - With up to 4,096 possible finishes, compare each score against every other
   legal finish of that series, keeping the other series identical. Qualifying
   outright beats tying for entry, which beats elimination. Once qualified,

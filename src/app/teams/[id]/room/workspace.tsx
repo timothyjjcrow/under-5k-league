@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getTeamRoom, saveTeamSection } from "@/app/actions/team-room";
 import Link from "@/components/app-link";
+import { useUnsavedChanges } from "@/components/use-unsaved-changes";
 import { CopyPostLink } from "@/components/copy-post-link";
 import { RoomDraftEditor, RoomPoolEditor } from "@/components/room-draft";
 import { RoomMapEditor } from "@/components/room-map";
@@ -14,7 +15,8 @@ import {
   roomCursor, roomPath, roomSections, sectionName, type RoomContent, type RoomContext,
   type RoomPerson, type RoomSection, type RoomSnapshot,
 } from "@/lib/team-room";
-import { conflicts, roomValue, workspace } from "@/lib/team-room-sync";
+import { watchRoom } from "@/lib/team-room-poll";
+import { combinedEdit, conflicts, roomValue, workspace } from "@/lib/team-room-sync";
 
 type Props = { teamId: string; plans: RoomContext[]; people: RoomPerson[]; scope: string; initial: RoomSection };
 const lost = "Couldn’t reach the team room. Check your connection and retry.";
@@ -81,6 +83,7 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
       }
       if (result.data) dispatch({ type: "sync", remote: result.data });
       setError("");
+      return result.data !== null;
     } catch { setError(lost); }
     finally {
       lock.current = false;
@@ -110,18 +113,8 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
     if (reload) await refresh(true);
   }
 
-  const sync = useEffectEvent(() => { if (!document.hidden) void refresh(); });
-  useEffect(() => {
-    const tick = () => sync();
-    const timer = window.setInterval(tick, 25_000);
-    document.addEventListener("visibilitychange", tick);
-    window.addEventListener("pageshow", tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-      window.removeEventListener("pageshow", tick);
-    };
-  }, []);
+  const sync = useEffectEvent(async () => !!(await refresh()) || unsaved);
+  useEffect(() => watchRoom(() => sync()), []);
 
   const savePending = useEffectEvent(() => {
     if (pending) void save(pending);
@@ -141,33 +134,16 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
         saveNow();
       }
     };
-    const protect = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
-    const preventLoss = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
-        !(e.target instanceof Element)) return;
-      const link = e.target.closest<HTMLAnchorElement>("a[href]");
-      if (!link || link.target === "_blank" || link.hasAttribute("download") ||
-        link.getAttribute("href")?.startsWith("#")) return;
-      if (!window.confirm("Leave the room and discard unsaved changes?")) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
     window.addEventListener("keydown", onSave);
-    if (unsaved) {
-      window.addEventListener("beforeunload", protect);
-      document.addEventListener("click", preventLoss, true);
-    }
-    return () => {
-      window.removeEventListener("keydown", onSave);
-      window.removeEventListener("beforeunload", protect);
-      document.removeEventListener("click", preventLoss, true);
-    };
-  }, [unsaved]);
+    return () => window.removeEventListener("keydown", onSave);
+  }, []);
+  useUnsavedChanges(unsaved, "Leave the room and discard unsaved changes?");
 
   const proposed = local[tab];
   const conflict = conflicts(state, tab);
   const edit = edits[tab];
+  const reviewing = conflict && review === edit.revision;
+  const combined = reviewing ? combinedEdit(state, tab) : null;
   const pool = roomValue(state, "pool");
   const selected = roomPath(teamId, scope, tab);
   const update = <K extends RoomSection>(section: K) => (body: RoomContent[K]) =>
@@ -228,19 +204,22 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
         {conflict && (
           <div className="space-y-3 rounded-lg border border-accent/40 p-3 text-sm" data-room-conflict>
             <p>{edit.editor ?? "A teammate"} saved this section while you were editing. Your changes are paused.</p>
+            <p className="text-muted">{!reviewing ? "Preview the team version to choose which edits to keep."
+              : combined ? "These edits can be combined. Review the result below before saving."
+                : "These edits need a manual review. Copy anything you want to keep into your edits before replacing the team version."}</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={secondary}
-                onClick={() => setReview(review === edit.revision ? null : edit.revision)}>
+                aria-expanded={reviewing} onClick={() => setReview(reviewing ? null : edit.revision)}>
                 {review === edit.revision ? "Hide team version" : "Preview team version"}
               </button>
-              <button type="button" className={secondary} data-room-accept onClick={() => {
+              <button type="button" className={secondary} disabled={!reviewing || !!active} data-room-accept onClick={() => {
                 if (window.confirm("Discard your edits and load the team version?")) {
-                  dispatch({ type: "discard", section: tab }); setReview(null);
+                  dispatch({ type: "discard", section: tab, revision: edit.revision }); setReview(null);
                 }
               }}>Use team version</button>
-              <button type="button" className={secondary} data-room-replace onClick={() => {
+              <button type="button" className={secondary} disabled={!reviewing || !!active} data-room-replace onClick={() => {
                 if (window.confirm("Replace this section of the team’s plan with your edits?")) {
-                  dispatch({ type: "retry", section: tab }); setReview(null);
+                  dispatch({ type: "retry", section: tab, revision: edit.revision }); setReview(null);
                 }
               }}>Replace with my edits</button>
             </div>
@@ -248,17 +227,28 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
         )}
         {!!proposed?.error && !conflict && (
           <button type="button" className={secondary} onClick={() => {
-            if (window.confirm("Discard your unsaved changes to this section?")) dispatch({ type: "discard", section: tab });
+            if (window.confirm("Discard your unsaved changes to this section?")) dispatch({ type: "discard", section: tab, revision: edit.revision });
           }}>Discard unsaved changes</button>
         )}
       </Card>
-      {conflict && review === edit.revision && (
+      {combined && (
+        <section className="space-y-3 rounded-xl border border-line p-3" data-room-combined>
+          <h2 className="font-semibold">Combined edits · Preview</h2>
+          <RoomPreview tab={tab} remote={{ ...remote, content: { ...remote.content, [tab]: combined } }} people={people} />
+          <button type="button" disabled={!!active} className={buttonClasses("primary", "sm", "min-h-11")}
+            onClick={() => {
+              dispatch({ type: "combine", section: tab, revision: edit.revision });
+              setReview(null);
+            }}>Keep both and save</button>
+        </section>
+      )}
+      {reviewing && (
         <section className="space-y-3 rounded-xl border border-accent p-3">
           <h2 className="font-semibold">Team version · Read only</h2>
           <RoomPreview tab={tab} remote={remote} people={people} />
         </section>
       )}
-      {conflict && review === edit.revision && <h2 className="font-semibold">Your edits</h2>}
+      {reviewing && <h2 className="font-semibold">Your edits</h2>}
       <div hidden={tab !== "pool"}>
         <RoomPoolEditor people={people} value={pool} onChange={update("pool")} />
       </div>

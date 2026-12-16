@@ -11,6 +11,7 @@ describe("Wrapped playback", () => {
     const playing = controlPlayback(first, { type: "toggle", reduced: true }, 3);
     expect(wantsPlayback(playing, 3, true)).toBe(true);
     expect(wantsPlayback(startPlayback(1, 3), 3, false)).toBe(false);
+    expect(wantsPlayback(startPlayback(0, 3, true), 3, false)).toBe(false);
     expect(startPlayback(-1, 3)).toEqual(first);
     expect(startPlayback(3, 3)).toEqual(first);
   });

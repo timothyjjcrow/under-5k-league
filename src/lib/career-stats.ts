@@ -19,7 +19,9 @@ export type CareerStats = {
   signature: HeroTally | null;
   gpm: number | null;
   xpm: number | null;
-  longestWinStreak: number;
+  gpmGames: number;
+  xpmGames: number;
+  longestWinStreak: number | null;
   teammates: CareerPeer[];
   opponents: CareerPeer[];
 };
@@ -77,7 +79,10 @@ export function careerStats(rows: readonly CareerRow[]): CareerStats {
     signature: summary.topHeroes[0] ?? null,
     gpm: summary.avgGpm,
     xpm: recordedAverage(rows.map(({ stat }) => stat.xpm)),
-    longestWinStreak,
+    gpmGames: summary.gpmGames,
+    xpmGames: rows.filter(({ stat }) => stat.xpm != null).length,
+    // Undated imports count toward totals but cannot establish streaks.
+    longestWinStreak: rows.every(({ game }) => game.startTime > 0) ? longestWinStreak : null,
     teammates: mostFrequent(teammates),
     opponents: mostFrequent(opponents),
   };

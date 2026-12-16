@@ -71,6 +71,15 @@ describe("CareerTimeline", () => {
     for (const id of ["a", "b", "c"]) expect(html).toContain('href="/teams/' + id + '"');
   });
 
+  it("compares the next available earlier score when the middle season is roster-only", () => {
+    const html = render([
+      team("recent", "a"), team("roster", "b"), team("prior", "c"),
+    ], [game("2", "recent", true), game("1", "prior", false)]);
+    expect(html).toContain("Win rate unavailable");
+    expect(html).toContain("+100 points vs Season prior");
+    expect(html).not.toContain("vs Season roster");
+  });
+
   it("keeps a drafted captain's real sale and its season, excluding undone bids", () => {
     const rows = [
       team("old", "a", { role: { kind: "captain" } }),

@@ -913,9 +913,10 @@ Hero and position preferences follow the team. Each match and scrim has
 a separate draft, tactical map, notebook, task list and game reviews.
 A general plan is available without a fixture. Choosing another plan
 waits for saves. The editor saves after a short typing pause, supports
-Ctrl/Cmd+S and checks for updates while visible. Each section has its own
-revision. Concurrent edits pause that section and offer a preview of the
-team version before discarding or replacing it. Confirmed replacement
+Ctrl/Cmd+S and checks for updates every 25 seconds. Two quiet reads slow
+checks to once per minute. Hidden and offline tabs pause until they resume.
+Each section has its own revision. Concurrent edits pause that section.
+Review the team version and combine independent edits where possible. Confirmed replacement
 still requires the reviewed revision. No team strategy is posted to Discord.
 
 ## The player pool (`/players`)
@@ -1067,7 +1068,8 @@ the filter rules are pure in `src/lib/player-pool.ts`
 The account page and your own profile open a private review of your league
 games. Choose a season, position, hero and the most recent 5, 10, 20 or 50
 appearances. The report pairs practice prompts and trends with expandable
-game details. Each links to the box score and OpenDota. There are no
+game details. A drill links straight to its game evidence and, when available,
+a contrasting example. Each game links to the box score and OpenDota. There are no
 automatic Discord messages or public player grades.
 
 Only full, unambiguous 5v5 scorecards qualify. Ratings use game snapshots,
@@ -1532,7 +1534,9 @@ saved on this device. A broadcast can still show results.
 - `getTvGuide` supplies the current league tables, crests, and schedule.
   `getMatchStreams` alone supplies live channels. Casters choose Player POV,
   Spectator or Commentary when they share and can update that choice.
-- A shared `?channel=` link can bring a verified channel to the front. Playback
+- Share a multiview grid with up to four `view` parameters. Opening a link
+  checks each match and broadcaster against the current verified listings.
+  A shared `?channel=` link can bring a verified channel to the front. Playback
   always requires a click. A switched or expired channel drops out of the
   viewer's selection on the next refresh. A score change leaves players
   running. TV compares the public stream digest rendered on the page with
@@ -1542,6 +1546,8 @@ saved on this device. A broadcast can still show results.
 
 ### Planning a broadcast
 
+On TV, filter upcoming matches by **My plans**, **Planned casts** or
+**Open for casting**. These filters include fixtures beyond the first six.
 Open an upcoming match through **Cast or follow** on TV or the schedule.
 Link Twitch and choose **Plan to stream**. Each caster can reserve one
 perspective per series and edit or cancel it. A plan publishes only the
@@ -1567,7 +1573,7 @@ credentials and a loopback endpoint. Delivery tests use a stub.
 
 On a live or played series, sign in and go to **Match highlights**. Paste a
 Twitch clip URL, choose the game and optionally give the in-game clock and
-featured player. **Add angle** on an existing play reuses its game and clock.
+featured player. Preview the clip before submitting. **Add angle** on an existing play reuses its game and clock.
 A linked Twitch channel is only needed to advertise a live broadcast. Anyone
 signed into the league can submit an existing clip or upvote it.
 
@@ -1594,8 +1600,9 @@ update until the season ends. Withdrawals and moderation can still remove clips.
 ### Permanent source for casters
 
 With Twitch connected, open **My account → Streaming → Permanent OBS overlay**.
-Choose a layout, copy the private link, and add a Browser source with the
-listed dimensions. **Stream this match** selects the fixture even during
+Choose a layout and adjust its display options. Copy the private link and
+add a Browser source with the listed dimensions. Copy the link again after
+changing its appearance. **Stream this match** selects the fixture even during
 setup before the broadcaster goes live. **Switch to this match** changes the
 graphics. The caster still changes games in Dota. Stopping, disconnecting,
 an expired selection or replacing the link clears the source. No channel goes
@@ -1914,7 +1921,10 @@ An exception replaces that date's hours. An empty exception is a day off.
 Times follow the selected IANA zone. Adjacent blocks can cover an overnight
 series, including across clock changes. Only the owner can see the
 schedule. It persists across seasons until the player deletes it. A
-revision check protects saves and deletes across tabs.
+revision check protects saves and deletes across tabs. Preview up to three
+full series windows in personal and league time before saving. The preview
+runs locally. An expired one-off schedule no longer counts toward the
+minimum number of schedules needed for a suggestion.
 
 The existing reschedule picker on the match and Captains pages gets up to
 six ranked suggestions for the next 14 days. It allows two hours' notice
@@ -1937,6 +1947,8 @@ stay local and never opt a user into alerts.
 
 The homepage shows an unread count and the latest unread update. The private
 feed shows up to 60 updates over the last seven days in the active season.
+Filter by type or unread status in the browser. **Mark shown read** applies
+only to visible unread entries. **Manage follows** jumps to settings.
 Live and kickoff listings disappear when they no longer apply. Scores and
 clip titles are hidden by default. If two follows match the same event the
 stricter spoiler preference wins. Follow up to 50 people, teams or channels

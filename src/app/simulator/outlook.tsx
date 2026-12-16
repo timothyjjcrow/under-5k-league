@@ -177,7 +177,7 @@ export function SimOutlook({ field, baseline, report, teams, focus, teamHref, ma
                             team.id === markCut && "border-b-2 border-b-accent/60")}>
                           <td className="text-center text-muted">{row.played ? (place.tied ? "=" : "") + place.place : "–"}</td>
                           <th scope="row" className="text-left font-medium">
-                            <Link href={teamHref(team.id)} scroll={false} aria-current={active ? "true" : undefined}
+                            <Link rel="nofollow" href={teamHref(team.id)} scroll={false} aria-current={active ? "true" : undefined}
                               className={textLink("flex min-h-11 items-center gap-2 py-1.5 [overflow-wrap:anywhere]")}>
                               <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={24} className="hidden rounded-md @xs:grid" />
                               <span className="min-w-0">

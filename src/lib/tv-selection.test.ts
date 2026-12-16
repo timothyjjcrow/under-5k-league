@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { channelGroups, playingScreens, tune, type TvStream } from "./tv-selection";
+import { channelGroups, multiviewPath, playingScreens, sharedView, tune, type TvStream } from "./tv-selection";
 
 function feed(login: string, id = "final"): TvStream {
   return { login, url: `https://twitch.tv/${login}`, label: "Spectator", name: login,
@@ -9,6 +9,18 @@ const cast = feed("caster");
 const pov = feed("player");
 const other = feed("other", "second");
 const host = "eu.ggd2l.com";
+
+it("shares the screen order, dropping switched, duplicate and unverified channels before playback", () => {
+  const pair = tune(tune([], pov, host, false), other, host, true);
+  const path = multiviewPath(pair);
+  expect(path).not.toContain(host);
+  const ids = new URL(path, "https://" + host).searchParams.getAll("view");
+  expect(sharedView(ids, [other, pov])).toEqual([pov, other]);
+  expect(sharedView([ids[0], "unlisted", ...ids], [other, pov])).toEqual([pov, other]);
+  expect(sharedView(ids, [feed("player", "elsewhere"), other])).toEqual([other]);
+  expect(sharedView("https://example.org", [other, pov])).toEqual([]);
+  expect(sharedView([...ids, ...ids, ids[0]], [other, pov])).toEqual([]);
+});
 
 it("can promote a verified channel but cannot turn a query parameter into a listing", () => {
   const live = [cast, other, pov];

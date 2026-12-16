@@ -116,7 +116,7 @@ export async function followInbox(userId: string, now = Date.now()): Promise<Inb
   if (!rows.length) return [];
   const since = Math.max(now - 7 * 86_400_000, Math.min(...rows.map(r => r.updatedAt.getTime())));
   const categories = categoryKeys.filter(k => rows.some(r => r.categories.split(",").includes(k)));
-  const events = await loadFollowEvents(now, since, categories);
+  const events = await loadFollowEvents(now, since, categories, rows);
   const items = events.flatMap(event => {
     const matches = matchingFollowRules(rows, event);
     if (!matches.length) return [];

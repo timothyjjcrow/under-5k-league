@@ -21,6 +21,22 @@ function setup(ids: string, matches: SimMatch[]): SimInput {
 }
 
 describe("rooting guide", () => {
+  it("isolates repeated previews, team choices, reschedules and corrected scores", () => {
+    const input = setup("ABC", [game("AB", 0), game("AC", 2), game("BC")]);
+    const guide = rootingGuide(input, "A");
+    const expected = structuredClone(guide);
+    guide.series[0].options.pop();
+    const repeat = rootingGuide(input, "A");
+    expect(repeat).toEqual(expected);
+    repeat.series[0].options[0].recommended = true;
+    expect(rootingGuide(input, "A")).toEqual(expected);
+    expect(rootingGuide(input, "B").series).toHaveLength(0);
+    input.matches[2].scheduledAt = new Date("2026-12-01T21:00:00Z");
+    expect(rootingGuide(input, "A").series[0].match.scheduledAt).toEqual(input.matches[2].scheduledAt);
+    input.matches[2] = game("BC", 2);
+    expect(rootingGuide(input, "A").series).toHaveLength(0);
+  });
+
   it("counts a three-way dead heat as a tiebreaker, even when ID order would put A first", () => {
     const input = setup("ABC", [game("AB", 0), game("AC", 2), game("BC")]);
     const guide = rootingGuide(input, "A");

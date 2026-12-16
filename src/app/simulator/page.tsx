@@ -15,6 +15,7 @@ import { streamListingCursor } from "@/lib/result-sync-status";
 import { rootingGuide } from "@/lib/rooting";
 import { RootingCards } from "@/components/rooting-cards";
 import { cn } from "@/lib/utils";
+import { SeriesFilter } from "./series-filter";
 import { SimDraw } from "./draw";
 import { SimOutlook } from "./outlook";
 import { ScenarioNavigation } from "./scenario-navigation";
@@ -79,7 +80,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <Badge tone="accent">What if?</Badge>
           <span role="status" data-sim-count={count} className="text-sm font-semibold">{count} {count === 1 ? "pick" : "picks"}</span>
-          <Link href={reset} scroll={false} className={sectionLink}>Reset picks</Link>
+          <Link rel="nofollow" href={reset} scroll={false} className={sectionLink}>Reset picks</Link>
           <Link href="/schedule#standings" className={sectionLink}>Official standings →</Link>
         </div>
         <p className="text-sm leading-relaxed text-muted">
@@ -90,7 +91,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
           Some picks no longer fit the fixtures or results. Only valid scores are shown.
         </p>}
         <nav aria-label="Focus team" className="flex max-h-36 flex-wrap gap-2 overflow-y-auto border-t border-line-soft py-2 sm:max-h-44">
-          {teams.map((team) => <Link key={team.id} href={teamHref(team.id)} scroll={false}
+          {teams.map((team) => <Link rel="nofollow" key={team.id} href={teamHref(team.id)} scroll={false}
             aria-current={focus === team.id ? "true" : undefined}
             className={buttonClasses(focus === team.id ? "primary" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
             <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={22} />
@@ -100,7 +101,8 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         <nav className="flex flex-wrap items-center gap-x-5" aria-label="Simulator sections">
           {!!options.length && <a href="#sim-games" className={sectionLink}>Remaining series</a>}
           <a href="#sim-outlook" className={sectionLink}>Standings and paths</a>
-          {preview && <a href="#sim-rooting" className={sectionLink}>Other games that matter</a>}
+          {preview ? <a href="#sim-rooting" className={sectionLink}>Other games that matter</a>
+            : guide && <Link rel="nofollow" href={href(state, "/rooting")} className={sectionLink}>Rooting guide →</Link>}
           <a href="#sim-bracket" className={sectionLink}>Bracket</a>
         </nav>
       </Card>
@@ -114,14 +116,14 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
             {focusSeries.length > 0 && focused && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{focused.name}</span>
-                {canSweep(true) && <Link href={presetWin} scroll={false} className={buttonClasses("secondary", "sm")}>Win out</Link>}
-                {canSweep(false) && <Link href={presetLoss} scroll={false} className={buttonClasses("secondary", "sm")}>Lose out</Link>}
+                {canSweep(true) && <Link rel="nofollow" href={presetWin} scroll={false} className={buttonClasses("secondary", "sm")}>Win out</Link>}
+                {canSweep(false) && <Link rel="nofollow" href={presetLoss} scroll={false} className={buttonClasses("secondary", "sm")}>Lose out</Link>}
                 {(canSweep(true) || canSweep(false)) && (
                   <span className="w-full text-xs text-muted">Uses the widest possible margin in each remaining series for this team.</span>
                 )}
               </div>
             )}
-            <div className="space-y-4 lg:max-h-[max(38rem,80vh)] lg:overflow-y-auto lg:pr-2">
+            <SeriesFilter all={options.length} own={focusSeries.length} open={options.length - state.results.size}>
               {[...games].map(([label, rows]) => (
                 <section key={label} className="space-y-2">
                   <h3 className="font-semibold text-muted">{label}</h3>
@@ -129,7 +131,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
                     home={teamById(row.match.homeTeamId)} away={teamById(row.match.awayTeamId)} />)}
                 </section>
               ))}
-            </div>
+            </SeriesFilter>
             <a href="#sim-outlook" className={sectionLink}>See updated standings →</a>
           </section>
         )}
@@ -141,7 +143,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
           data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
           <div className="flex flex-wrap items-center justify-between gap-x-4">
             <h2 className="font-display text-xl font-semibold">Other games that matter</h2>
-            <Link href={href(state, "/rooting")} className={sectionLink}>Full rooting guide →</Link>
+            <Link rel="nofollow" href={href(state, "/rooting")} className={sectionLink}>Full rooting guide →</Link>
           </div>
           <p className="text-sm text-muted">
             {preview.mode === "exact" ? "These comparisons assume the remaining series finish normally. Counts show how many combinations lead to each outcome."
@@ -164,7 +166,8 @@ function ResultChoice({ item, state, href, home, away }: {
   const pick = state.results.get(match.id);
   const next = (score: SimScore | null) => href({ ...state, results: withScore(state.results, match.id, score) });
   return (
-    <Card className={cn("min-w-0 space-y-2 p-3", pick && "border-accent/60")}>
+    <Card data-own={home.id === state.focus || away.id === state.focus} data-picked={!!pick}
+      className={cn("min-w-0 space-y-2 p-3", pick && "border-accent/60")}>
       <div data-sim-match={match.id} className="space-y-2">
         <Link className={textLink("flex flex-wrap justify-between gap-x-3 text-xs")} href={"/matches/" + match.id}>
           {match.scheduledAt ? <LocalTime ts={match.scheduledAt.getTime()} variant="full"
@@ -181,14 +184,14 @@ function ResultChoice({ item, state, href, home, away }: {
             const value = score.homeScore + "-" + score.awayScore;
             const selected = sameScore(pick, score);
             return (
-              <Link key={value} data-sim-result={value} aria-current={selected ? "true" : undefined}
+              <Link rel="nofollow" key={value} data-sim-result={value} aria-current={selected ? "true" : undefined}
                 href={next(score)} scroll={false}
                 className={buttonClasses(selected ? "accent" : "secondary", "sm", "min-h-11 min-w-14 tabular-nums")}>
                 {score.homeScore}–{score.awayScore}
               </Link>
             );
           })}
-          {pick && <Link data-sim-clear-match href={next(null)} scroll={false} className={sectionLink}>Clear</Link>}
+          {pick && <Link rel="nofollow" data-sim-clear-match href={next(null)} scroll={false} className={sectionLink}>Clear</Link>}
         </nav>
       </div>
     </Card>

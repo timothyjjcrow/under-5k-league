@@ -57,7 +57,7 @@ describe("careerStats", () => {
     expect(careerStats([])).toEqual({
       games: 0, wins: 0, losses: 0, winRate: null, mvps: 0,
       kills: 0, deaths: 0, assists: 0, kda: null, heroes: 0,
-      signature: null, gpm: null, xpm: null, longestWinStreak: 0,
+      signature: null, gpm: null, xpm: null, gpmGames: 0, xpmGames: 0, longestWinStreak: 0,
       teammates: [], opponents: [],
     });
     expect(careerBests("me", [])).toEqual([]);
@@ -73,8 +73,13 @@ describe("careerStats", () => {
       games: 3, wins: 2, losses: 1, winRate: 67, mvps: 3,
       kills: 30, deaths: 9, assists: 18, kda: 5.3, heroes: 2,
       signature: { heroId: 3, games: 2, wins: 2 },
-      gpm: 481, xpm: 376, longestWinStreak: 2,
+      gpm: 481, xpm: 376, gpmGames: 2, xpmGames: 2, longestWinStreak: 2,
     });
+  });
+
+  it("retains undated games in the record without guessing a streak from import order", () => {
+    const rows = profileGameRows("me", [game("recent"), game("unknown", { startTime: 0 }), game("old")]);
+    expect(careerStats(rows)).toMatchObject({ games: 3, wins: 3, longestWinStreak: null });
   });
 
   it("keeps a real zero win rate, handles no deaths and ignores unavailable economy", () => {

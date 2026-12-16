@@ -135,13 +135,53 @@ export function availableFor(schedule: PlayTimes, ts: number, minutes: number): 
   return coverage(parsed, wallGrid(parsed.zone, start, count))[0] === count;
 }
 
+/** A player's own draft, evaluated entirely on-device. Show the earliest
+ * full series on up to three local dates. Use the same lead time, league
+ * half-hour boundaries and elapsed-time checks as the captain suggestions. */
+export function previewPlayTimes(schedule: PlayTimes, nowMs: number, minutes: number, leagueZone: string) {
+  const starts: number[] = [];
+  const parsed = parsePlayTimes(schedule);
+  if (!parsed || !hasPlayTimes(parsed) || !validSpan(nowMs, minutes) || !formatter(leagueZone)) return starts;
+  const start = Math.ceil((nowMs + SUGGESTION_MIN_LEAD_MS) / MINUTE);
+  const local = wallGrid(parsed.zone, start, HORIZON + minutes);
+  const league = parsed.zone === leagueZone ? local : wallGrid(leagueZone, start, HORIZON);
+  const lengths = coverage(parsed, local);
+  const dates = new Set<number>();
+  for (let i = 0; i < HORIZON && starts.length < 3; i++) {
+    if (league[i] % 30 || lengths[i] < minutes) continue;
+    const day = Math.floor(local[i] / DAY);
+    if (dates.has(day)) continue;
+    dates.add(day);
+    starts.push((start + i) * MINUTE);
+  }
+  return starts;
+}
+
 type Request = {
   home: PlayTimes[]; away: PlayTimes[]; seats: number; minutes: number;
   nowMs: number; kickoffMs: number | null; zone: string; allowed: (ts: number) => boolean;
 };
 
-function sharedSchedules(rows: PlayTimes[]) {
-  return rows.map(parsePlayTimes).filter((s): s is PlayTimes => !!s && hasPlayTimes(s));
+/** A one-off schedule stops counting toward the privacy minimum when its
+ * final playable minute has passed in that player's zone. A future day off
+ * alone cannot extend it. Keep the underlying schedule for the player. */
+export function hasCurrentPlayTimes(schedule: PlayTimes, nowMs: number) {
+  if (!validSpan(nowMs, 1)) return false;
+  if (schedule.week.some(day => day.length > 0)) return true;
+  const format = formatter(schedule.zone);
+  if (!format) return false;
+  const today = new Date(wallTime(new Date(nowMs), format)).toISOString().slice(0, 10);
+  const dates = schedule.exceptions.filter(row => row.ranges.length);
+  if (dates.some(row => row.date > today)) return true;
+  if (!dates.some(row => row.date === today)) return false;
+  // A repeated hour may still be ahead, even if the wall clock is past
+  // the last window. Check the remaining local date in elapsed minutes.
+  const grid = wallGrid(schedule.zone, Math.floor(nowMs / MINUTE), 2 * DAY);
+  return coverage(schedule, grid).some(length => length > 0);
+}
+
+function sharedSchedules(rows: PlayTimes[], nowMs: number) {
+  return rows.map(parsePlayTimes).filter((s): s is PlayTimes => !!s && hasCurrentPlayTimes(s, nowMs));
 }
 
 /** Captains receive only combined counts. No individual answers or saved
@@ -149,7 +189,7 @@ function sharedSchedules(rows: PlayTimes[]) {
 export function rankPlayTimes(request: Request): TimeSuggestion[] {
   const { seats, minutes, nowMs, kickoffMs, zone, allowed } = request;
   if (!validSpan(nowMs, minutes) || !formatter(zone) || !Number.isInteger(seats) || seats < 4) return [];
-  const home = sharedSchedules(request.home), away = sharedSchedules(request.away);
+  const home = sharedSchedules(request.home, nowMs), away = sharedSchedules(request.away, nowMs);
   const shared = home.length + away.length;
   if (shared < 4 || shared > seats || !home.length || !away.length) return [];
   const start = Math.ceil((nowMs + SUGGESTION_MIN_LEAD_MS) / MINUTE);

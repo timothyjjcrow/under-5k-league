@@ -25,6 +25,18 @@ export function comparePath(id: string, peerId: string) {
   return "/players/compare?" + new URLSearchParams({ a: id, b: peerId });
 }
 
+/** Validate a selected pair across the career, while keeping the displayed
+ * results strictly scoped to the selected season. */
+export function sharedGameCounts(rows: readonly CareerRow[], peerId: string) {
+  const counts = new Map<string, number>();
+  for (const { parsed, stat, game } of rows) {
+    if (stat.userId === peerId || !parsed.some(p => p.userId === peerId)) continue;
+    const { seasonId } = game.match;
+    counts.set(seasonId, (counts.get(seasonId) ?? 0) + 1);
+  }
+  return counts;
+}
+
 function isPlayoff(phase: string) {
   return phase === MATCH_PHASE.PLAYOFF || phase === MATCH_PHASE.FINAL;
 }

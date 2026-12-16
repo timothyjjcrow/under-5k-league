@@ -134,6 +134,29 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await button("Remove @tv_mid").click();
     await expect(player("tv_mid")).toHaveCount(0);
     await expect(add("tv_support")).toBeEnabled();
+    // A shared multiview is an invitation. Only a click can start the players.
+    await page.evaluate(() => {
+      let link = "";
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        writeText: async (text: string) => { link = text; }, readText: async () => link,
+      } });
+    });
+    await button("Copy link to “Multiview”").click();
+    const invite = new URL(await page.evaluate(() => navigator.clipboard.readText()));
+    expect(invite.searchParams.getAll("view")).toEqual([
+      `${first.id}/tv_carry`, `${first.id}/tv_cast`, `${second.id}/tv_obs`,
+    ]);
+    invite.searchParams.append("view", `${second.id}/tv_stale`);
+    await page.goto(invite.href);
+    const together = button("Watch 3 streams together");
+    await untilHydrated(page, together);
+    await expect(tv).toContainText("Some streams are no longer available");
+    await expect(frames).toHaveCount(0);
+    await together.click();
+    await expect(frames).toHaveCount(3);
+    await expect(frames.first()).toHaveAttribute("src", /[?&]channel=tv_carry(?:&|$)/);
+    await expect(player("tv_stale")).toHaveCount(0);
+    await expect(player("tv_obs")).toHaveAttribute("src", /[?&]muted=true(?:&|$)/);
 
     // A real Stop sharing changes the stream digest without changing any
     // result. Tabbing back should close only that feed on the guest's page.

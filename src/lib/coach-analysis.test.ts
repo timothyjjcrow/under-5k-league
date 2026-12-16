@@ -87,6 +87,20 @@ describe("personal coach measurements", () => {
     }
   });
 
+  it("uses the latest measured game and a distinct contrasting example, never a peer or duplicate", () => {
+    const selected = [
+      game({ id: "missing" }),
+      game({ id: "latest", replay: replay({ lastHits10: 20, firstWard: -17 }) }),
+      game({ id: "latest", replay: replay({ lastHits10: 99 }) }),
+      game({ id: "older", replay: replay({ lastHits10: 0, firstWard: -17 }) }),
+      game({ id: "oldest", replay: replay({ lastHits10: 29 }) }),
+    ];
+    const report = analyzeCoach(selected, peers(20, { replay: replay({ lastHits10: 88 }) }));
+    expect(metric(report, "lastHits10").examples).toEqual([{ index: 1, value: 20 }, { index: 3, value: 0 }]);
+    expect(metric(report, "firstWard").examples).toEqual([{ index: 1, value: -17 }]);
+    expect(metric(report, "gpm").examples).toEqual([{ index: 0, value: 500 }]);
+  });
+
   it("reports newest versus oldest halves and ignores the odd middle game", () => {
     const games = mine(7).map((g, i) => ({ ...g, gpm: i < 3 ? 450 : i === 3 ? 900 : 600 }));
     const item = metric(analyzeCoach(games, []), "gpm");

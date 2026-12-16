@@ -86,6 +86,28 @@ describe("search destinations", () => {
     }
     expect(searchPages([], [], null, null, { phase: "REGULAR_SEASON" })).toEqual([]);
   });
+  it("offers league tools in the right account, team and streaming context", async () => {
+    const { searchPages } = await import("./site-nav");
+    const context = { activeTeam: "t", streaming: true, phase: "REGULAR_SEASON" };
+    const signedIn = searchPages(pages, [], "p", null, context);
+    const guest = searchPages(pages, [], null, null, context);
+    const noTeam = searchPages(pages, [], "p", null);
+    for (const [query, href] of [
+      ["notifications", "/me/following"], ["weekly hours", "/me/availability"], ["drills", "/me/coach"],
+      ["browser source", "/me#profile-obs"], ["link twitch", "/me#profile-streaming"],
+      ["career", "/players/p/career"], ["rivals", "/players/p/rivals"], ["wrapped", "/players/p/wrapped"],
+      ["team room", "/teams/t/room"],
+    ]) {
+      expect(leagueSearch(signedIn, null, query)[0]?.href).toBe(href);
+      expect(leagueSearch(guest, null, query)).toEqual([]);
+    }
+    expect(leagueSearch(guest, null, "mock draft")[0].href).toBe("/draft/practice");
+    for (const query of ["team room", "wrapped", "obs", "link twitch"]) {
+      expect(leagueSearch(noTeam, null, query)).toEqual([]);
+    }
+    const closed = searchPages(pages, [], "p", null, { ...context, phase: "COMPLETE" });
+    expect(leagueSearch(closed, null, "team room")).toEqual([]);
+  });
   it("keeps login context and restricts the admin shortcuts", async () => {
     const { searchPages } = await import("./site-nav");
     const loginHref = "/login?next=%2Fpickem";

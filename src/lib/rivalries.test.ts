@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CareerGame } from "./career-data";
 import { profileGameRows } from "./profile-games";
-import { comparePath, rivalDetail, rivalHeroes, rivalPath, rivalPeers } from "./rivalries";
+import { comparePath, rivalDetail, rivalHeroes, rivalPath, rivalPeers, sharedGameCounts } from "./rivalries";
 
 function fixture(id: string, matchId: string, phase: string, together: boolean, won: boolean, seasonId = "s1") {
   const players = Array.from({ length: 10 }, (_, i) => ({
@@ -47,6 +47,14 @@ describe("player relationships", () => {
     expect(rivalHeroes(games)).toEqual([6, 7, 8, 9, 10].map(heroId => ({ heroId, games: 5, wins: 3 })));
     expect(rivalPeers(games, new Map())).toEqual([]);
     expect(rivalPeers([], people)).toEqual([]);
+  });
+
+  it("retains a known pair across a season gap but never treats self or a stranger as a peer", () => {
+    const counts = sharedGameCounts(games, "b");
+    expect(counts).toEqual(new Map([["s2", 1], ["s1", 4]]));
+    expect(counts.has("another")).toBe(false);
+    expect(sharedGameCounts(games, "a").size).toBe(0);
+    expect(sharedGameCounts(games, "unknown").size).toBe(0);
   });
 
   it("scopes the shared link and leaves the existing comparison all-time", () => {

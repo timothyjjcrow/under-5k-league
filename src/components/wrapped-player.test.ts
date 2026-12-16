@@ -41,6 +41,8 @@ describe("Wrapped player before hydration", () => {
     expect(transcript).toContain("20 assists");
     expect(transcript).toContain("The winning fight.");
     expect(transcript).toContain('href="/matches/m#game-g"');
+    expect(transcript).toContain('href="/players/p/wrapped?season=s&amp;slide=moment#wrapped-player"');
+    expect(transcript).toContain("View slide 2");
     expect(transcript).toContain("Thanks &lt;player&gt;");
     expect(render(42)).toContain('data-wrap-slide="intro"');
   });

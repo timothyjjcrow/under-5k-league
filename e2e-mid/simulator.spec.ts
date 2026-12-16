@@ -6,13 +6,13 @@ import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./he
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(async () => { await db.$disconnect(); });
 
-test("hypothetical scores and bracket survive a Discord link and never change the league", async ({ page, browser, baseURL }) => {
+test("hypothetical scores and bracket survive a Discord link and never change the league", async ({ page, browser, baseURL, request }) => {
   test.setTimeout(90_000);
   page.setDefaultTimeout(12_000);
   const check = trackPageErrors(page);
   const season = await db.season.findFirstOrThrow({ where: { isActive: true } });
   const snapshot = () => db.match.findMany({ where: { seasonId: season.id }, orderBy: { id: "asc" },
-    select: { id: true, homeTeamId: true, status: true, homeScore: true, awayScore: true, winnerTeamId: true } });
+    select: { id: true, homeTeamId: true, awayTeamId: true, status: true, homeScore: true, awayScore: true, winnerTeamId: true } });
   const before = await snapshot();
   const live = before.find((m) => m.status === "LIVE")!;
   await page.goto("/schedule");
@@ -27,6 +27,12 @@ test("hypothetical scores and bracket survive a Discord link and never change th
   const active = row(live.id);
   await expect(active.locator('[data-sim-result="0-2"]')).toHaveCount(0);
   await expect(row(before.find((m) => m.status === "COMPLETED")!.id)).toHaveCount(0);
+  const filters = main.getByRole("group", { name: "Filter remaining series" });
+  await expect(active.locator("[data-sim-result]").first()).toHaveAttribute("rel", "nofollow");
+  await filters.getByText("Focus team").click();
+  await expect(main.locator("[data-sim-match]:visible")).toHaveCount(
+    before.filter(m => m.status !== "COMPLETED" && [m.homeTeamId, m.awayTeamId].includes(live.homeTeamId)).length);
+  await filters.getByText("All").click();
   const points = main.locator(`[data-sim-team="${live.homeTeamId}"] [data-sim-points]`);
   const original = Number(await points.getAttribute("data-sim-points"));
   // Delay one response. A second click must never submit the stale link
@@ -43,6 +49,10 @@ test("hypothetical scores and bracket survive a Discord link and never change th
     await expect(main.locator('[data-sim-result="2-0"]').first()).toHaveCSS("pointer-events", "none");
   } finally { release(); }
   await expect(points).toHaveAttribute("data-sim-points", String(original + 1));
+  await filters.getByText("Unpicked").click();
+  await expect(active).toBeHidden();
+  await filters.getByText("All").click();
+  await expect(active).toBeVisible();
   await main.getByRole("link", { name: "Win out", exact: true }).click();
   await expect(points).toHaveAttribute("data-sim-points", String(original + 3));
   for (const match of before.filter((m) => m.status === "SCHEDULED")) {
@@ -67,6 +77,14 @@ test("hypothetical scores and bracket survive a Discord link and never change th
   const link = copied.split("\n").at(-1)!;
   expect(link).toBe(page.url());
   expect(copied.length).toBeLessThan(2000);
+  const crawler = await request.get(link, { headers: { "user-agent": "meta-externalagent/1.1" } });
+  expect(await crawler.text()).not.toContain("data-sim-result");
+  const preview = await request.get(link, { headers: { "user-agent": "Discordbot/2.0" } });
+  const html = await preview.text();
+  expect(html).toContain("data-sim-result");
+  expect(html).toContain('property="og:title"');
+  const robots = await request.get("/robots.txt");
+  expect(await robots.text()).toContain("Disallow: /simulator?*p=");
   const friend = await browser.newPage({ baseURL, viewport: { width: 375, height: 812 } });
   const friendCheck = trackPageErrors(friend);
   try {

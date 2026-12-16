@@ -85,7 +85,7 @@ function Series({ row, context }: { row: SimBracketRow; context: DrawContext }) 
         {pick && key && !official ? (
           <>
             <Badge tone="accent">Your pick</Badge>
-            <Link data-sim-clear href={scoreHref(key, null)} scroll={false} className={textLink("ml-auto inline-flex min-h-10 items-center")}>
+            <Link rel="nofollow" data-sim-clear href={scoreHref(key, null)} scroll={false} className={textLink("ml-auto inline-flex min-h-10 items-center")}>
               Clear<span className="sr-only"> pick for {row.label}</span>
             </Link>
           </>
@@ -99,7 +99,7 @@ function Series({ row, context }: { row: SimBracketRow; context: DrawContext }) 
             const active = sameScore(pick, score);
             const code = score.homeScore + "-" + score.awayScore;
             return (
-              <Link key={code} data-sim-score={code} href={scoreHref(key, score)} scroll={false}
+              <Link rel="nofollow" key={code} data-sim-score={code} href={scoreHref(key, score)} scroll={false}
                 aria-current={active ? "true" : undefined}
                 aria-label={scoreText(score) + " · " + home + " vs " + away}
                 className={buttonClasses(active ? "accent" : "secondary", "sm", "min-h-11 min-w-11 flex-1 basis-11 px-1 tabular-nums")}>

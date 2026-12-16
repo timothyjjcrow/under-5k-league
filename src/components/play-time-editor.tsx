@@ -137,6 +137,11 @@ function ExceptionList({ value, onChange, today }: Props) {
   const errorId = useId();
   function add(available: boolean) {
     const date = dateInput.current?.value ?? "";
+    if (date && date < today) {
+      setError("Choose today or a future date in " + zoneLabel(value.zone) + ".");
+      dateInput.current?.focus();
+      return;
+    }
     const result = addTimeException(value, date, available);
     if (!result.exceptions) {
       setError(result.error);
@@ -147,17 +152,22 @@ function ExceptionList({ value, onChange, today }: Props) {
     onChange({ ...value, exceptions: result.exceptions });
   }
   const full = value.exceptions.length >= MAX_TIME_EXCEPTIONS;
+  const past = value.exceptions.filter(entry => entry.date < today).length;
   return (
     <Card className="space-y-3 p-4">
       <div>
         <h2 className="text-lg font-semibold">One-off dates · {value.exceptions.length}/{MAX_TIME_EXCEPTIONS}</h2>
         <p className="mt-1 text-sm text-muted">Take a day off or set different hours for a single date. These override your usual week in {zoneLabel(value.zone)}.</p>
       </div>
+      {past > 0 && <Button {...secondary} data-time-clear-past="" onClick={() => {
+        setError("");
+        onChange({ ...value, exceptions: value.exceptions.filter(row => row.date >= today) });
+      }}>Remove past dates ({past})</Button>}
       {full ? <p role="status" className="text-sm text-accent">Remove a date before adding another one.</p> :
         <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-0 flex-1 basis-44 text-sm text-muted">
             Date
-            <input data-time-date="" ref={dateInput} type="date" defaultValue={today} min="2000-01-01" max="2100-12-31"
+            <input data-time-date="" ref={dateInput} type="date" defaultValue={today} min={today} max="2100-12-31"
               aria-invalid={!!error} aria-describedby={error ? errorId : undefined} className={field + " mt-1 block"}
               onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} onChange={() => setError("")} />
           </label>
@@ -171,6 +181,7 @@ function ExceptionList({ value, onChange, today }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <time className="font-semibold" dateTime={row.date}>{row.date}</time>
+                {row.date < today && <Badge>Past</Badge>}
                 {!row.ranges.length && <Badge>Day off</Badge>}
               </div>
               <Button {...secondary} data-time-restore="" aria-label={"Restore usual hours for " + row.date}

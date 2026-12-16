@@ -28,6 +28,11 @@ test("career scopes link to real games and post the selected season's downloadab
   await seasonLink.click();
   const scope = "?season=" + id;
   await expect(main.locator('[data-career-view="' + id + '"]')).toBeVisible();
+  const player = path.replace(/\/career$/, "");
+  await expect(main.getByRole("link", { name: /Player profile/ })).toHaveAttribute("href", player + scope);
+  await expect(main.getByRole("link", { name: /Game history/ })).toHaveAttribute("href", player + scope + "#player-matches");
+  await expect(main.locator("[data-rival-entry]")).toHaveAttribute("href", player + "/rivals" + scope);
+  await expect(main.locator("[data-wrapped-entry]")).toHaveAttribute("href", player + "/wrapped" + scope);
   await expect(preview).toHaveAttribute("src", path + "/card" + scope);
   await expect.poll(() => preview.evaluate(el => (el as HTMLImageElement).naturalWidth), { timeout: 20_000 }).toBe(1200);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);

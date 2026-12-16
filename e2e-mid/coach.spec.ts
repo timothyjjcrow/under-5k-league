@@ -65,7 +65,13 @@ test("the private coach filters my games and links a parsed replay to its box sc
     await expectNoHorizontalOverflow(page, "coach on a phone");
 
     const row = main.locator('[data-coach-game="' + game.id + '"]');
-    await row.locator("summary").click();
+    const drill = main.locator('[data-coach-metric="firstWard"]');
+    await drill.locator("summary").click();
+    const latest = drill.locator('[data-coach-example="0"]');
+    await expect(latest).toContainText("−0:26");
+    await expect(latest).toHaveAttribute("href", "#coach-game-" + game.id);
+    await latest.click();
+    await expect(row).toHaveAttribute("open", "");
     const facts = row.locator("[data-coach-replay]");
     await expect(facts).toBeVisible();
     await expect(facts).toContainText("Glimmer Cape");

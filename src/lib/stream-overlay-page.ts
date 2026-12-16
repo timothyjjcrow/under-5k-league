@@ -38,14 +38,25 @@ export const OVERLAY_WIDGETS = [
 
 export type OverlayWidget = (typeof OVERLAY_WIDGETS)[number]["widget"];
 
+export type OverlayAppearance = {
+  side?: "both" | "home" | "away";
+  seconds?: number;
+  notes?: boolean;
+};
+
 /** A layout's path: `?preview=1` adds the checkerboard for a normal browser. */
 export function overlayPath(
   matchId: string,
   widget: OverlayWidget,
-  options: { preview?: boolean } = {},
+  options: OverlayAppearance & { preview?: boolean } = {},
 ): string {
   const params = new URLSearchParams();
   if (widget !== "both") params.set("widget", widget);
+  if (widget !== "matchup") {
+    if (options.side === "home" || options.side === "away") params.set("side", options.side);
+    if (options.seconds && options.seconds !== 9) params.set("seconds", String(options.seconds));
+  }
+  if (widget !== "players" && options.notes === false) params.set("notes", "0");
   if (options.preview) params.set("preview", "1");
   const query = params.toString();
   return `/overlay/${encodeURIComponent(matchId)}${query ? `?${query}` : ""}`;

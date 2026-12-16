@@ -10,6 +10,14 @@ describe("robots policy", () => {
     });
   });
 
+  it("excludes branching picks while leaving the public guides open", () => {
+    const rules = robots().rules;
+    for (const path of ["/rooting", "/simulator"]) {
+      expect(rules).toMatchObject({ disallow: expect.arrayContaining([path + "?*p=", path + "?*b="]) });
+      expect(rules).not.toMatchObject({ disallow: expect.arrayContaining([path]) });
+    }
+  });
+
   it("keeps crawlers off the stream overlay, a tool for OBS", () => {
     expect(robots().rules).toMatchObject({
       disallow: expect.arrayContaining(["/overlay"]),

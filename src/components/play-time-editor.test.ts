@@ -78,6 +78,14 @@ describe("specific date edits", () => {
     expect(addTimeException(value, "2028-02-27", false).exceptions?.[0].ranges).toEqual([]);
   });
 
+  it("allows cleanup of elapsed dates without counting today as past", () => {
+    const value = blank();
+    value.exceptions = ["2028-02-28", "2028-02-29", "2028-03-01"].map(date => ({ date, ranges: [] }));
+    const html = render(value);
+    expect(html).toContain('min="2028-02-29"');
+    expect(html).toContain("Remove past dates (1)");
+  });
+
   it("rejects impossible, duplicate and excess entries, keeps a day off visible and reversible", () => {
     const value = blank();
     value.exceptions = [{ date: "2028-02-29", ranges: [] }];
