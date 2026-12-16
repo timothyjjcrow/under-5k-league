@@ -55,13 +55,20 @@ test("career scopes link to real games and post the selected season's downloadab
   expect(images).toHaveLength(1);
   const image = new URL(images[0]);
   expect(image.pathname + image.search).toBe(path + "/card" + scope);
-  // Next streams browser metadata independently of the season view. Wait for
-  // the actual image tag to settle, including removal of any previous image.
-  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", images[0]);
+  // During a client transition Next can retain the layout's branding tag.
+  // Require exactly one player card and reject any stale season's card.
+  const cards = page.locator('meta[property="og:image"][content*="/career/card"]');
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toHaveAttribute("content", images[0]);
   const friend = await browser.newPage({ baseURL, viewport: { width: 320, height: 780 } });
   try {
     const friendCheck = trackPageErrors(friend);
-    await friend.goto(page.url());
+    // A recipient starts with a new document. Require just the same image
+    // that the Discord crawler received, including its full season query.
+    await friend.goto(shared);
+    const previewTags = friend.locator('meta[property="og:image"]');
+    await expect(previewTags).toHaveCount(1);
+    await expect(previewTags).toHaveAttribute("content", images[0]);
     await expect(friend.locator('[data-career-view="' + id + '"]')).toBeVisible();
     await expectNoHorizontalOverflow(friend, "season player card");
     await friend.locator("[data-career-all]").click();
