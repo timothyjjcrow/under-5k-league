@@ -41,9 +41,19 @@ async function expectScenery(
   expect(artwork.endsWith("-small.webp"), artwork).toBe(
     page.viewportSize()!.width < 768,
   );
-  // Wide bands leave room for the heading. The animation backing store
-  // must match the painted content box, including after a resize.
+  // The canvas border box can span the page while padding and a mask
+  // confine its moving pixels to one side of a second, static crop.
   const canvas = scene.locator("canvas");
+  if (page.viewportSize()!.width >= 1024) {
+    await expect(canvas).toHaveCSS("padding-left", "0px");
+    await expect(canvas).toHaveCSS("mask-image", "none");
+    await expect(canvas).toHaveCSS("background-image", "none");
+    const [backdrop, shade] = await scene.evaluate((layer) =>
+      ["::before", "::after"].map((pseudo) => getComputedStyle(layer, pseudo).backgroundImage),
+    );
+    expect(backdrop, `${place} must not repeat the artwork`).not.toContain(artwork);
+    expect(shade, `${place} needs contrast behind its controls`).toContain("gradient");
+  }
   await expect
     .poll(
       () =>
@@ -290,9 +300,25 @@ test("the Players panorama follows a resize and keeps Compare reachable", async 
   const noErrors = trackPageErrors(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/players");
-  for (const width of [320, 768, 1920]) {
+  for (const width of [320, 768, 1024, 1920, 3440, 1440]) {
     await page.setViewportSize({ width, height: 780 });
     await expectScenery(page, "ridge", true);
+    if (width === 3440) {
+      // Check what reaches the screen. Sampling the canvas alone misses
+      // CSS that covers the left half while the right keeps moving.
+      const ridge = page.locator('[data-landscape="ridge"]');
+      const { y, height } = (await ridge.boundingBox())!;
+      for (const x of [0, width / 2]) {
+        const capture = () =>
+          page.screenshot({ clip: { x, y, width: width / 2, height } });
+        const before = await capture();
+        await expect
+          .poll(async () => before.equals(await capture()), {
+            message: `The ${x === 0 ? "left" : "right"} half should move`,
+          })
+          .toBe(false);
+      }
+    }
     await page
       .locator('main header a[href="/players/compare"]')
       .click({ trial: true });

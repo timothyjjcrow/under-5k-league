@@ -3,7 +3,10 @@
   isolation: isolate;
   display: flex;
   align-items: flex-end;
-  min-height: clamp(12rem, min(20vw, 37svh), 21rem);
+  /* Give an ultrawide crop enough height for its subject without
+     pushing league controls below the fold on short displays. */
+  --panorama-height: min(12.5vw, 30svh);
+  min-height: clamp(12rem, min(20vw, 37svh), max(21rem, var(--panorama-height)));
   --landscape-fade: 79%;
   margin-bottom: 1.25rem;
   padding-block: 1.75rem 1rem;
@@ -61,7 +64,7 @@
   margin-top: 0.45rem;
 }
 .header[data-compact] {
-  min-height: clamp(10rem, min(18vw, 34svh), 19rem);
+  min-height: clamp(10rem, min(18vw, 34svh), max(19rem, var(--panorama-height)));
   margin-bottom: 0.875rem;
   padding-block: 1.25rem 0.875rem;
 }
@@ -283,5 +286,42 @@
   }
   .header [data-landscape="bells"] {
     background-position: 73% 31%;
+  }
+}
+
+/* A single full-width crop shows less of the sky on wide monitors.
+   Use percentage anchors so the canvas can follow the same crop. */
+@media (width >= 100rem) {
+  /* Keep the shade behind the centered text column, letting motion show
+     through the extra space to its left. */
+  .header,
+  .header[data-guide] {
+    --veil:
+      radial-gradient(
+        ellipse 62rem 130% at calc(50% - 19rem) 86%,
+        #081120eb,
+        #081120c9 38%,
+        #08112059 70%,
+        transparent
+      ),
+      linear-gradient(0deg, #060f2066, transparent 48%);
+  }
+  .header [data-landscape="ridge"] {
+    background-position: 71% 31%;
+  }
+  .header [data-landscape="harbor"] {
+    background-position: 70% 27%;
+  }
+  .header [data-landscape="mill"] {
+    background-position: 70% 35%;
+  }
+  .header [data-landscape="orchard"] {
+    background-position: 71% 72%;
+  }
+  .header [data-landscape="library"] {
+    background-position: 71% 68%;
+  }
+  .header [data-landscape="forge"] {
+    background-position: 73% 43%;
   }
 }

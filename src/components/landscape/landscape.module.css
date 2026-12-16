@@ -113,9 +113,10 @@
   --crop-offset: -0.27;
 }
 
-/* Short, wide bands have a second crop under the heading. Meet a third
-   of the way across the source, with the two horizons aligned. */
-@container landscape-frame (aspect-ratio > 4 / 1) {
+/* Only compact screens need the extra room for the subject beside the
+   title. On desktop let one painting and one unmasked canvas fill the
+   whole band, even on ultrawide displays. */
+@container landscape-frame (width < 64rem) and (aspect-ratio > 4 / 1) {
   .scene::before,
   .scene canvas {
     --edge: min(100cqw - 400cqh, var(--max-inset, 42cqw));
@@ -141,5 +142,12 @@
       transparent calc(var(--edge) + 0.25 * var(--span)),
       black calc(var(--edge) + 0.4 * var(--span))
     );
+  }
+}
+
+/* Center the lamp in the shallow strip above the live auction. */
+@media (width >= 64rem) {
+  .scene[data-landscape="draft"] {
+    background-position: 72% 36%;
   }
 }
