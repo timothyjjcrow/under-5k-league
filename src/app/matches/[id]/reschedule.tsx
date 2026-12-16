@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { sharedTimes } from "@/lib/play-time-service";
+import { timeProblem, coverClashes } from "@/components/reschedule/calendar";
 import { getWebhookUrl } from "@/lib/discord";
 import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
 import { getSetting } from "@/lib/settings";
@@ -102,7 +104,7 @@ export async function RescheduleSection({
         ? loadRecentLock(match, nowMs)
         : Promise.resolve(null),
       isCaptain && canRetime && match.status !== MATCH_STATUS.COMPLETED
-        ? composerProps(match, nowMs)
+        ? composerProps(match, nowMs, viewer.id)
         : Promise.resolve(null),
     ]);
     if (part === "all") return lock ? <LockedInCard lock={lock} /> : null;
@@ -189,7 +191,7 @@ export async function RescheduleSection({
       kickoffLabel={
         match.scheduledAt ? formatLeagueMatchTime(match.scheduledAt, "full") : null
       }
-      composer={isCaptain ? await composerProps(match, nowMs) : null}
+      composer={isCaptain ? await composerProps(match, nowMs, viewer.id) : null}
     />
   );
 }
@@ -251,6 +253,7 @@ function ProposeCard({ composer }: { composer: ProposeTimesProps }) {
 async function composerProps(
   match: MatchPageMatch,
   nowMs: number,
+  viewerId: string,
 ): Promise<ProposeTimesProps> {
   const teamIds = [match.homeTeamId, match.awayTeamId];
   // The same lightweight reads back the custom picker beyond the quick picks.
@@ -314,20 +317,30 @@ async function composerProps(
     count: 6,
     horizonDays: SUGGESTION_DAYS,
   });
+  const calendar = {
+    week: match.week, fixturesMs, scrimsMs,
+    cover: cover.map(c => ({
+      name: c.standin.name, week: c.match.week, kickoffMs: c.match.scheduledAt?.getTime() ?? null,
+    })),
+  };
+  const limits = {
+    calendar, minTs: nowMs, maxTs: deadline ? deadline.getTime() - 60_000 : null,
+    kickoffMs: match.scheduledAt?.getTime() ?? null,
+  };
+  // Overlap is an optional hint. A busy availability read must not take the
+  // ordinary calendar or rescheduling controls away from the captain.
+  const overlap = await sharedTimes(match, viewerId, nowMs, ts =>
+    !timeProblem(ts, limits) && !coverClashes(ts, calendar).length,
+  ).catch(() => null);
   return {
     matchId: match.id,
     scheduleRevision: match.scheduleRevision,
     discord,
-    calendar: {
-      week: match.week,
-      fixturesMs,
-      scrimsMs,
-      cover: cover.map((c) => ({
-        name: c.standin.name,
-        week: c.match.week,
-        kickoffMs: c.match.scheduledAt?.getTime() ?? null,
-      })),
-    },
+    calendar,
+    ...(overlap && { overlaps: {
+      minutes: overlap.minutes,
+      options: overlap.options.map(o => ({ ...o, parts: leagueMatchTimeParts(new Date(o.ts)) })),
+    } }),
     standins: match.standins.map((s) => s.standin.name),
     suggestions: suggestions.map((ts) => ({
       ts,

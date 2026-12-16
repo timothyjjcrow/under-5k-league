@@ -55,6 +55,7 @@ const PERMANENT_OVERLAY_MIGRATION = "20261215190000_permanent_overlay";
 const COMMUNITY_HIGHLIGHTS_MIGRATION = "20261215200000_community_highlights";
 const CAST_PLANNING_MIGRATION = "20261215210000_cast_planning";
 const TEAM_ROOM_MIGRATION = "20261215220000_team_room";
+const PLAYER_PLAY_TIMES_MIGRATION = "20261215230000_player_play_times";
 const ROOT_PATH = fileURLToPath(ROOT);
 const SCHEMA_PATH = fileURLToPath(SCHEMA);
 const BASELINE_SQL_PATH = fileURLToPath(BASELINE_SQL);
@@ -213,6 +214,7 @@ async function rehearseFreshDatabase(url) {
           COMMUNITY_HIGHLIGHTS_MIGRATION,
           CAST_PLANNING_MIGRATION,
           TEAM_ROOM_MIGRATION,
+          PLAYER_PLAY_TIMES_MIGRATION,
         ]),
       "fresh deploy must finish every reviewed migration in order",
     );
@@ -496,6 +498,7 @@ async function rehearseExistingLegacyDatabase(url) {
           COMMUNITY_HIGHLIGHTS_MIGRATION,
           CAST_PLANNING_MIGRATION,
           TEAM_ROOM_MIGRATION,
+          PLAYER_PLAY_TIMES_MIGRATION,
         ]),
       "legacy path must resolve baseline and finish every release migration",
     );

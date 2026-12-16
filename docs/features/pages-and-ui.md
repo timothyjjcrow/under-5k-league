@@ -1905,6 +1905,27 @@ check (`src/lib/captains.test.ts` pins every one of them):
 - **The fantasy scoring guide is one divided box** (rows on phones, three
   columns from `md`), not three padded cards.
 
+### Availability (`/me/availability`)
+
+Players opt in by saving local weekly blocks and optional date overrides.
+An exception replaces that date's hours. An empty exception is a day off.
+Times follow the selected IANA zone. Adjacent blocks can cover an overnight
+series, including across clock changes. Only the owner can see the
+schedule. It persists across seasons until the player deletes it. A
+revision check protects saves and deletes across tabs.
+
+The existing reschedule picker on the match and Captains pages gets up to
+six ranked suggestions for the next 14 days. It allows two hours' notice
+and estimates one hour per game plus 30 minutes. It uses the actual ready
+check seats, including booked cover. At least four schedules and both sides
+must contribute. Captains see combined counts only. Each suggestion needs
+at least half of participants sharing hours and someone from each team.
+These choices respect fixtures, scrims, deadlines and stand-in clashes.
+
+A captain can select the top three in one click and then choose whether
+to send the normal ready check. No calendar data goes into Discord. Saved
+hours do not move matches, send votes or change match-night check-ins.
+
 ## Checking UI against a fixture
 
 - **One command per league state,** each with its own port, database and

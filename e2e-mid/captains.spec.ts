@@ -441,3 +441,68 @@ test("a signed-out visitor is sent to sign in first", async ({ page }) => {
   await page.goto("/captains");
   await expect(page).toHaveURL(/\/login\?next=(%2F|\/)captains/);
 });
+
+test("private availability powers a captain's existing ready check without auto voting", async ({ page, request }) => {
+  test.setTimeout(100_000);
+  expect(MID_DB_URL.startsWith("file:") && MID_DB_URL.endsWith("/e2e-fixture.db")).toBe(true);
+  await withFixture(request, async f => {
+    const check = trackPageErrors(page);
+    const main = page.locator("#main");
+    const editor = main.locator("[data-time-editor]");
+    const day = main.locator('[data-time-day="1"]');
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto("/me/availability");
+    await expect(page).toHaveURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/me/availability");
+    await login(page, f.teammate, "/me");
+    await main.locator("[data-hours-entry]").click();
+    await untilHydrated(page, editor);
+    await main.locator("[data-time-zone]").selectOption("America/New_York");
+    await day.locator("[data-time-add]").click();
+    await day.locator('[data-time-start="0"]').selectOption("990");
+    await day.locator("[data-time-copy]").click();
+    await day.locator('[data-time-target="2"]').click();
+    await day.locator("[data-time-apply]").click();
+    await main.locator("[data-time-date]").fill("2030-08-19");
+    await main.locator("[data-time-out]").click();
+    await expectNoHorizontalOverflow(page, "availability on a phone");
+    await main.locator("[data-hours-save]").click();
+    await expect(main.locator('[data-hours-state="enabled"]')).toBeVisible();
+    await page.reload();
+    await expect(main.locator('[data-time-day="2"] [data-time-start="0"]')).toHaveValue("990");
+    await expect(main.locator('[data-time-exception="2030-08-19"]')).toBeVisible();
+    await expect(main.locator("[data-time-zone]")).toHaveValue("America/New_York");
+    page.once("dialog", d => d.accept());
+    await main.locator("[data-hours-clear]").click();
+    await expect(main.locator('[data-hours-state="off"]')).toBeVisible();
+    expect(await db.playerPlayTimes.count({ where: { userId: f.teammate.id } })).toBe(0);
+
+    const shared = JSON.stringify({ zone: "Pacific/Chatham", exceptions: [],
+      week: Array.from({ length: 7 }, () => [{ start: 0, end: 1440 }]) });
+    await db.playerPlayTimes.createMany({ data: [f.captain, f.out, f.teammate, f.awayCaptain].map(u => ({
+      userId: u.id, revision: randomUUID(), content: shared,
+    })) });
+    await page.goto("/matches/" + f.matchId);
+    await expect(main.locator("[data-overlap-picks]")).toHaveCount(0);
+    expect(await page.content()).not.toContain("Pacific/Chatham");
+    await login(page, f.captain, "/captains?match=" + f.matchId);
+    const toggle = main.locator("summary").filter({ hasText: "Propose new times" });
+    await untilHydrated(page, toggle);
+    await toggle.click();
+    const overlaps = main.locator("[data-overlap-picks]");
+    await expect(overlaps).toBeVisible();
+    expect(await page.content()).not.toContain("Pacific/Chatham");
+    await overlaps.locator("[data-overlap-top]").click();
+    const offered = await overlaps.locator('[data-overlap-slot][aria-pressed="true"]').evaluateAll(nodes =>
+      nodes.map(n => Number(n.getAttribute("data-overlap-slot"))).sort((a, b) => a - b));
+    expect(offered).toHaveLength(3);
+    await expectNoHorizontalOverflow(page, "ready-check overlap picks");
+    expect(await db.rescheduleRequest.count({ where: { matchId: f.matchId } })).toBe(0);
+    await main.getByRole("button", { name: /^Send ready check/ }).click();
+    await expect(page.getByText("Ready check sent — waiting on everyone else")).toBeVisible();
+    const sent = await db.rescheduleRequest.findFirstOrThrow({ where: { matchId: f.matchId, status: "PENDING" },
+      include: { votes: true } });
+    expect(JSON.parse(sent.options!)).toEqual(offered);
+    expect(sent.votes.filter(v => v.userId !== f.captain.id)).toHaveLength(0);
+    check();
+  });
+});

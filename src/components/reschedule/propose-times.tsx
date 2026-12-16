@@ -19,6 +19,7 @@ import { formatLeagueMatchTime } from "@/lib/match-time";
 import { cn } from "@/lib/utils";
 import { coverClashes, discordTimeDraft, timeProblem, type ProposalCalendar } from "./calendar";
 import { LeagueClock, TimeStack, type TimeParts } from "./time-chip";
+import { OverlapPicks, type OverlapSuggestions } from "./overlap-picks";
 
 export type ProposeTimesProps = {
   matchId: string;
@@ -26,6 +27,8 @@ export type ProposeTimesProps = {
   calendar: ProposalCalendar;
   standins: string[];
   discord: "off" | "unknown" | { mutedUntil: number | null };
+  /** Ranked aggregate estimates only. The individual schedules stay on the server. */
+  overlaps?: OverlapSuggestions;
   /** Quick picks that fit the calendar (suggestRescheduleTimes), each with
    *  the server's parts as its hydration snapshot. */
   suggestions: {
@@ -54,6 +57,7 @@ export function ProposeTimes({
   calendar,
   standins,
   discord,
+  overlaps,
   suggestions,
   minTs,
   maxTs,
@@ -90,6 +94,7 @@ export function ProposeTimes({
     ts, issue: timeProblem(ts, limits), conflicts: coverClashes(ts, calendar),
   }));
   const invalid = selected.some((s) => s.issue);
+  const quickPicks = suggestions.filter(s => !overlaps?.options.some(o => o.ts === s.ts));
 
   const toggle = (ts: number) =>
     setPicked((current) =>
@@ -114,13 +119,15 @@ export function ProposeTimes({
         <input key={ts} type="hidden" name="optionTs" value={String(ts)} />
       ))}
 
-      {suggestions.length > 0 ? (
+      <OverlapPicks overlaps={overlaps} picked={picked} toggle={toggle} select={setPicked} />
+
+      {quickPicks.length > 0 ? (
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-xs font-semibold uppercase tracking-wide text-muted">
             Quick picks <span className="font-normal normal-case">· your time</span>
           </legend>
           <div className="grid grid-cols-2 gap-2 @md:grid-cols-3">
-            {suggestions.map(({ ts, parts, offset }) => {
+            {quickPicks.map(({ ts, parts, offset }) => {
               const on = picked.includes(ts);
               return (
                 <button
@@ -165,7 +172,7 @@ export function ProposeTimes({
           htmlFor={customId}
           className="block text-xs font-semibold uppercase tracking-wide text-muted"
         >
-          {suggestions.length ? "Or any time" : "Pick a time"}{" "}
+          {suggestions.length || overlaps?.options.length ? "Or any time" : "Pick a time"}{" "}
           <span className="font-normal normal-case">· your time</span>
         </label>
         <div className="flex max-w-full flex-wrap items-center gap-2"

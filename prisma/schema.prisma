@@ -116,6 +116,7 @@ model User {
   rollCallAnswers        RollCallAnswer[]
   teamStaffRoles         TeamStaff[]
   teamRoomEdits          TeamRoomSection[]
+  playTimes              PlayerPlayTimes?
   createdScrims          Scrim[]              @relation("ScrimCreator")
   scrimParticipations    ScrimParticipant[]   @relation("ScrimParticipantUser")
   addedScrimParticipants ScrimParticipant[]   @relation("ScrimParticipantAdder")
@@ -424,6 +425,17 @@ model TeamRoomSection {
 
   @@id([teamId, scope, section])
   @@index([editorId])
+}
+
+// The owner alone can edit this recurring local schedule. Match captains
+// receive aggregate suggestions for the two playing sides.
+model PlayerPlayTimes {
+  userId    String   @id
+  revision  String
+  content   String
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model TeamMember {
