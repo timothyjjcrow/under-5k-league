@@ -15,6 +15,7 @@ import {
 } from "./dota";
 import { effectiveDotaAccountId } from "./dota-account";
 import { sanitizeBenchmarks } from "./benchmarks";
+import { coachReplay } from "./coach-replay";
 import {
   NO_PLAYER_ITEMS,
   playerItemsFromOpenDota,
@@ -597,8 +598,10 @@ export async function gatherTeamAccounts(
 export function buildPlayers(
   match: OpenDotaMatch,
   accountMap: Map<number, ImportIdentity>,
+  source: "league" | "scrim" = "league",
 ) {
   return match.players.map((p) => {
+    const replay = source === "league" ? coachReplay(match, p) : null;
     const isRadiant = p.isRadiant ?? p.player_slot < 128;
     const mapped =
       p.account_id != null ? accountMap.get(p.account_id) : undefined;
@@ -622,6 +625,7 @@ export function buildPlayers(
     return {
       ...metadata,
       ...items,
+      ...(replay && { coachReplay: replay }),
       accountId: p.account_id,
       heroId: p.hero_id,
       isRadiant,
@@ -1775,7 +1779,7 @@ export async function enrichStoredGames(
     where: unenriched,
     orderBy: [{ fetchedAt: "asc" }, { id: "asc" }],
     take: limit,
-    select: { id: true, dotaMatchId: true, players: true },
+    select: { id: true, dotaMatchId: true, players: true, durationSecs: true, startTime: true, radiantWin: true },
   });
 
   let enriched = 0;
@@ -1849,6 +1853,11 @@ export async function enrichStoredGames(
     // Match OpenDota players to stored lines: by account id when we have one,
     // else by (side, hero) — unique within a game since heroes can't repeat.
     const bySlot = (p: OpenDotaPlayer) => p.isRadiant ?? p.player_slot < 128;
+    // Use a replay already returned for this backfill. No extra provider
+    // calls. Require the same result, time window and unique box-score slot.
+    const sameGame = String(od.match_id) === game.dotaMatchId && od.players.length === 10 &&
+      od.radiant_win === game.radiantWin && (!game.startTime || od.start_time === game.startTime) &&
+      (!game.durationSecs || od.duration === game.durationSecs);
     const merged = lines.map((line) => {
       const odPlayer =
         line.accountId != null
@@ -1856,8 +1865,15 @@ export async function enrichStoredGames(
           : od.players.find(
               (p) => bySlot(p) === line.isRadiant && p.hero_id === line.heroId,
             );
+      const replay = sameGame && !line.coachReplay && odPlayer &&
+        od.players.filter(p => p.hero_id === line.heroId).length === 1 &&
+        odPlayer.hero_id === line.heroId && bySlot(odPlayer) === line.isRadiant &&
+        (line.providerPlayerSlot == null || odPlayer.player_slot === line.providerPlayerSlot) &&
+        odPlayer.kills === line.kills && odPlayer.deaths === line.deaths && odPlayer.assists === line.assists
+        ? coachReplay(od, odPlayer) : null;
       return itemsCheckedLine({
         ...line,
+        ...(replay && { coachReplay: replay }),
         xpm: line.xpm ?? odPlayer?.xp_per_min ?? null,
         denies: line.denies ?? odPlayer?.denies ?? null,
         level: line.level ?? odPlayer?.level ?? null,

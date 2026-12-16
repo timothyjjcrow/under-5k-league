@@ -245,7 +245,7 @@ function buildScrimPlayers(
   match: OpenDotaMatch,
   identities: ScrimIdentitySnapshot,
 ) {
-  return buildPlayers(match, identities.registeredAccountMap).map((line) => {
+  return buildPlayers(match, identities.registeredAccountMap, "scrim").map((line) => {
     const participant =
       line.accountId == null
         ? undefined

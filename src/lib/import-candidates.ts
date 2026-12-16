@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { OpenDotaMatch, OpenDotaPlayer } from "./dota";
 import { openDotaItemFields } from "./player-items";
+import { coachReplay, restoreReplayEvidence } from "./coach-replay";
 import { prisma } from "./prisma";
 import { isSerializationConflict, isUniqueViolation } from "./prisma-errors";
 import { waitBeforeSerializableRetry } from "./serializable-retry";
@@ -28,7 +29,7 @@ export function hasFinalImportDetails(
 }
 
 /**
- * Retain only evidence already used by classification and the public boxscore.
+ * Retain classification, box-score fields and compact replay measurements.
  * A later pass imports from this copy instead of refetching, so every field
  * `buildPlayers` stores must survive here: a dropped field is stored as null
  * and the backfill treats that as OpenDota's own answer.
@@ -60,6 +61,8 @@ export function serializeImportEvidence(match: OpenDotaMatch): string {
         ]))
       : null,
     ...openDotaItemFields(p),
+    // Never spread provider fields or take a provider-supplied coachReplay.
+    coachReplay: coachReplay(match, p) ?? undefined,
   }));
   const payload = JSON.stringify({
     match_id: match.match_id,
@@ -69,6 +72,7 @@ export function serializeImportEvidence(match: OpenDotaMatch): string {
     radiant_score: match.radiant_score,
     dire_score: match.dire_score,
     leagueid: match.leagueid,
+    version: Number.isSafeInteger(match.version) ? match.version : undefined,
     players,
   } satisfies OpenDotaMatch);
   if (Buffer.byteLength(payload, "utf8") > MAX_PAYLOAD_BYTES) {
@@ -81,7 +85,9 @@ export function readImportEvidence(payload: string | null, id: string): OpenDota
   if (!payload || Buffer.byteLength(payload, "utf8") > MAX_PAYLOAD_BYTES) return null;
   try {
     const parsed = JSON.parse(payload) as OpenDotaMatch;
-    return hasFinalImportDetails(parsed, Number(id)) ? parsed : null;
+    if (!hasFinalImportDetails(parsed, Number(id))) return null;
+    parsed.players = parsed.players.map(p => restoreReplayEvidence(p, parsed.duration));
+    return parsed;
   } catch {
     return null;
   }

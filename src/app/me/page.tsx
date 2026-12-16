@@ -511,6 +511,7 @@ export default async function MePage({
         action={
           <nav aria-label="Account sections" className="flex flex-wrap gap-x-2.5 text-xs min-[360px]:gap-x-3 min-[360px]:text-sm sm:gap-x-4">
             <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-signup">{isRostered ? "My team" : "Signup"}</SectionLink>
+            <Link data-coach-entry href="/me/coach" className={textLink("inline-flex min-h-11 items-center")}>My coach</Link>
             {season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
             <Suspense fallback={null}>
               <AwayDatesLink away={away} />

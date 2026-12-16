@@ -19,6 +19,8 @@ export type OpenDotaFetchOptions = {
   /** Absolute wall-clock deadline. Omitted manual calls retain normal limits. */
   deadlineMs?: number;
   signal?: AbortSignal;
+  /** Player-initiated replay checks must never spend an API key quota. */
+  anonymousMatchLookup?: true;
 };
 
 /** True only while an automated loop has enough time to start another call. */
@@ -157,7 +159,15 @@ export type OpenDotaPlayer = {
   camps_stacked?: number | null;
   towers_killed?: number | null;
   roshans_killed?: number | null;
-  /** Share of the lane's available gold earned in the first 10 minutes, 0..100. */
+  // Replay timeline arrays are transient. The league importer stores only
+  // bounded measurements after checking the timestamps and attribution.
+  times?: number[] | null;
+  lh_t?: number[] | null;
+  gold_t?: number[] | null;
+  kills_log?: { time: number; key: string }[] | null;
+  obs_log?: { time: number; key?: string }[] | null;
+  purchase_log?: { time: number; key: string }[] | null;
+  /** Gold at ten minutes as a percentage of a fixed lane income baseline. */
   lane_efficiency_pct?: number | null;
   /** Seconds spent dead. */
   life_state_dead?: number | null;
@@ -213,7 +223,8 @@ export async function fetchOpenDotaMatch(
   const started = performance.now();
   let success = false;
   try {
-    const res = await fetch(withKey(`${BASE}/matches/${dotaMatchId}`), {
+    const url = `${BASE}/matches/${dotaMatchId}`;
+    const res = await fetch(options.anonymousMatchLookup ? url : withKey(url), {
       cache: "no-store",
       // A hung OpenDota call would otherwise block the server action (or the
       // inhouse poll) indefinitely — the sibling fetchers all time out too.

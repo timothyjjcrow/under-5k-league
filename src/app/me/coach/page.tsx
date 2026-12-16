@@ -1,0 +1,214 @@
+import { notFound, redirect } from "next/navigation";
+import Link from "@/components/app-link";
+import { Badge, Button, Card, textLink } from "@/components/ui";
+import { CoachGames } from "@/components/coach-games";
+import { getSessionUser } from "@/lib/auth";
+import { signInHref } from "@/lib/sign-in";
+import { singleSearchParam } from "@/lib/search-params";
+import { DOTA_ROLES } from "@/lib/roles";
+import { heroById } from "@/lib/heroes";
+import { analyzeCoach, type CoachMetric } from "@/lib/coach-analysis";
+import { loadCoach } from "@/lib/coach-data";
+import { ReplayCheck } from "./check";
+
+export const metadata = {
+  title: "My performance coach",
+  robots: { index: false, follow: false, nocache: true },
+  referrer: "no-referrer",
+};
+
+type Filters = { season?: string; role: string; hero: string; games: number };
+const limits = [5, 10, 20, 50];
+const select = "mt-1 h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-2 text-base text-fg";
+const link = textLink("inline-flex min-h-11 items-center text-sm");
+
+function format(metric: CoachMetric, value: number) {
+  if (metric.unit === "time") {
+    const s = Math.round(Math.abs(value));
+    return (value < 0 ? "−" : "") + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  return value.toFixed(metric.precision) + metric.unit;
+}
+function FiltersForm({ value, seasons, heroes }: {
+  value: Filters; seasons: { id: string; name: string }[]; heroes: { id: number; name: string }[];
+}) {
+  return (
+    <Card className="p-4">
+      <form method="get" action="/me/coach" data-coach-filters
+        className="grid grid-cols-2 items-end gap-3 text-sm text-muted md:grid-cols-4 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
+        <label className="col-span-2 min-w-0 sm:col-span-1">Season
+          <select name="season" defaultValue={value.season} className={select}>
+            {seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>
+        <label className="col-span-2 min-w-0 sm:col-span-1">Position
+          <select name="role" defaultValue={value.role} className={select}>
+            <option value="all">All positions</option>
+            {DOTA_ROLES.map(r => <option key={r.key} value={r.key}>{r.key} · {r.label}</option>)}
+            <option value="unknown">Unassigned</option>
+          </select>
+        </label>
+        <label className="min-w-0">Hero
+          <select name="hero" defaultValue={value.hero} className={select}>
+            <option value="all">All heroes</option>
+            {heroes.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+          </select>
+        </label>
+        <label className="min-w-0">Games
+          <select name="games" defaultValue={value.games} className={select}>
+            {limits.map(n => <option value={n} key={n}>Last {n}</option>)}
+          </select>
+        </label>
+        <Button type="submit" className="col-span-2 min-h-11 md:col-span-4 lg:col-span-1">Apply filters</Button>
+      </form>
+    </Card>
+  );
+}
+
+function Metric({ metric: m }: { metric: CoachMetric }) {
+  const trend = m.recent !== null && m.previous !== null;
+  return (
+    <Card id={"measure-" + m.key} data-coach-metric={m.key} className="min-w-0 scroll-mt-28 space-y-3 p-4">
+      <h3 className="font-semibold">{m.label}</h3>
+      <dl className="grid grid-cols-2 gap-2 tabular-nums">
+        <div>
+          <dt className="text-xs text-muted">You · {m.count} {m.count === 1 ? "game" : "games"}</dt>
+          <dd className="text-2xl font-semibold">{format(m, m.value)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted">Peer average</dt>
+          <dd className="text-2xl font-semibold text-muted">
+            {m.baseline !== null ? format(m, m.baseline) : <span className="text-sm font-normal">Unavailable</span>}
+          </dd>
+        </div>
+      </dl>
+      {m.baseline !== null && (
+        <p className="text-xs text-muted" data-coach-baseline>
+          Position {m.position} · ±{m.spread} MMR · {m.sample} games from {m.players} other players
+        </p>
+      )}
+      {trend && (
+        <div className="flex flex-wrap items-center gap-x-2 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted tabular-nums">
+          <span>Earlier {m.previousCount} · {format(m, m.previous!)}</span>
+          <span aria-hidden>→</span>
+          <span className="text-fg">Latest {m.recentCount} · {format(m, m.recent!)}</span>
+        </div>
+      )}
+      <p className="text-xs leading-relaxed text-muted">{m.definition}</p>
+      <details className="border-t border-line-soft text-sm">
+        <summary className="cursor-pointer pt-3 pb-1 font-medium text-info">What to review</summary>
+        <p className="py-2 leading-relaxed">{m.drill}</p>
+        <a href="#coach-games" className={link}>Review a game ↓</a>
+      </details>
+    </Card>
+  );
+}
+
+function Focus({ metric, strength }: { metric: CoachMetric; strength?: boolean }) {
+  return (
+    <div className="min-w-0 space-y-1">
+      <p className="text-xs font-medium text-muted">{strength ? "Keep doing" : "Practice next"}</p>
+      <h3 className="text-xl font-semibold">{metric.label}</h3>
+      <p className="text-sm tabular-nums">
+        You {format(metric, metric.value)} · Peers {format(metric, metric.baseline!)}
+      </p>
+      <p className="text-sm leading-relaxed text-muted">{metric.drill}</p>
+      <a href={"#measure-" + metric.key} className={link}>See comparison ↓</a>
+    </div>
+  );
+}
+
+export default async function CoachPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [user, query] = await Promise.all([getSessionUser(), searchParams]);
+  const season = singleSearchParam(query.season);
+  const role = singleSearchParam(query.role);
+  const hero = singleSearchParam(query.hero);
+  const games = singleSearchParam(query.games);
+  if (season === null || (season && !/^[A-Za-z0-9_-]{1,128}$/.test(season)) ||
+    role === null || (role && !/^(all|unknown|[1-5])$/.test(role)) ||
+    hero === null || (hero && !/^(all|[1-9]\d{0,4})$/.test(hero)) ||
+    games === null || (games && !limits.map(String).includes(games))) notFound();
+  if (!user) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries({ season, role, hero, games })) if (value) params.set(key, value);
+    redirect(signInHref("/me/coach" + (params.size ? "?" + params : "")));
+  }
+  const data = await loadCoach(user.id, season);
+  if (!data && season) notFound();
+  const masthead = (
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <Badge tone="accent">Only you</Badge>
+        <h1 className="mt-2 font-display text-3xl font-semibold">My performance coach</h1>
+        <p className="mt-1 text-sm text-muted">Review your league games and find something to practice.</p>
+      </div>
+      <Link href="/me" className={link}>My account →</Link>
+    </header>
+  );
+  if (!data) return (
+    <div className="space-y-5">{masthead}
+      <Card className="space-y-2 p-5">
+        <h2 className="font-semibold">Waiting for your first league game</h2>
+        <p className="text-sm text-muted">Your review starts when a complete scorecard includes your player account.</p>
+        <Link href="/me#profile-dota" className={link}>Check my Dota account →</Link>
+      </Card>
+    </div>
+  );
+  const heroes = [...new Set(data.mine.map(g => g.heroId))].map(id => ({
+    id, name: heroById(id)?.name ?? "Hero " + id,
+  })).sort((a, b) => a.name.localeCompare(b.name));
+  const filters: Filters = { season: data.selected.id, role: role ?? "all", games: Number(games ?? 20),
+    hero: heroes.some(h => String(h.id) === hero) ? hero! : "all" };
+  const selected = data.mine.filter(g =>
+    (filters.role === "all" || filters.role === String(g.position ?? "unknown")) &&
+    (filters.hero === "all" || Number(filters.hero) === g.heroId)).slice(0, filters.games);
+  const report = analyzeCoach(selected, data.peers);
+  const comparison = report.metrics.some(m => m.baseline !== null);
+  const roleCount = new Set(selected.map(g => g.position)).size;
+  const wins = selected.filter(g => g.won).length;
+  return (
+    <div className="space-y-5 [overflow-wrap:anywhere]" data-coach-report>
+      {masthead}
+      <FiltersForm value={filters} seasons={data.seasons} heroes={heroes} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{data.selected.name} · {wins}W {selected.length - wins}L</h2>
+        <div className="flex flex-wrap gap-4">
+          <Link href={"/me/coach?season=" + encodeURIComponent(data.selected.id)} className={link}>Clear filters</Link>
+          {!!selected.length && <a href="#coach-games" className={link}>Game review ↓</a>}
+        </div>
+      </div>
+      {selected.length > 0 && (
+        <>
+          <Card className="space-y-4 p-4 sm:p-5">
+            {!!(report.focus.length || report.strengths.length) && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {report.focus[0] && <Focus metric={report.focus[0]} />}
+                {report.strengths[0] && <Focus metric={report.strengths[0]} strength />}
+              </div>
+            )}
+            {!comparison && <p data-coach-thin className="text-sm leading-relaxed">
+              {roleCount > 1 ? "Choose a single position to compare with other players." :
+                selected[0].position == null ? "These games have no single recorded position. Your own stats are still available." :
+                "There aren’t enough rated games in this position yet for a peer comparison."}
+              {" "}Open any stat for a practice idea.
+            </p>}
+            <details className="text-sm text-muted">
+              <summary className="cursor-pointer font-medium text-info">How comparisons work</summary>
+              <div className="mt-2 max-w-prose space-y-2 leading-relaxed">
+                <p>We use your recorded position, then the confirmed lineup at game time, then a single signup role. Ratings come from the game, lineup or that season’s registration.</p>
+                <p>Each average needs three of your readings plus 20 games from at least five other players in that position this season. We look within 400 MMR of your median, then 800 if needed. Hero and game filters apply to your games only.</p>
+                <p>Trends compare equal halves with at least three readings each. An odd middle game drops out of the trend. Missing stats never count as zero. Use the prompts to review decisions in context.</p>
+              </div>
+            </details>
+          </Card>
+          <section aria-label="Performance metrics" className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {report.metrics.map(metric => <Metric key={metric.key} metric={metric} />)}
+          </section>
+        </>
+      )}
+      <CoachGames games={selected} refresh={g => <ReplayCheck gameId={g.id} />} />
+    </div>
+  );
+}

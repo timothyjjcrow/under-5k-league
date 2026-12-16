@@ -211,6 +211,7 @@ export function ProfileHeader({
                 ) : null}
               </div>
               <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+                {isSelf && <Link href="/me/coach" className={textLink("inline-flex min-h-11 items-center text-sm")}>My coach <LinkArrow /></Link>}
                 {user.role === "ADMIN" ? (
                   <Badge tone="accent">Admin</Badge>
                 ) : null}

@@ -1060,6 +1060,30 @@ the filter rules are pure in `src/lib/player-pool.ts`
   form, and the Compare button stays for a page whose scripts haven't
   loaded. A hero both have played is tagged "Both" in each pool.
 
+### My performance coach (`/me/coach`)
+
+The account page and your own profile open a private review of your league
+games. Choose a season, position, hero and the most recent 5, 10, 20 or 50
+appearances. The report pairs practice prompts and trends with expandable
+game details. Each links to the box score and OpenDota. There are no
+automatic Discord messages or public player grades.
+
+Only full, unambiguous 5v5 scorecards qualify. Ratings use game snapshots,
+then the lineup at the start time, then that season's signup. A signup
+supplies a position only if it lists exactly one. A comparison requires a
+single position and at least three observations. Look for 20 same-position
+appearances by at least five other people in the selected season, within
+400 MMR of the player's median, widening to 800 if necessary. The selected
+hero applies to the player. Comparisons cover all heroes in that role.
+Trends use equal halves with at least three readings in each.
+
+League imports retain small measured fields when a parsed replay is already
+available. The private view can check a missing replay at the player's
+request. This reads a known match without an API key, verifies the scorecard
+and uses a conditional update to protect corrections. Checks are throttled
+across all ten participants. No parse jobs, background replay scans or
+raw event logs are required. Missing data stays out of averages.
+
 ## The inhouse page (`/inhouse`)
 
 - **Order is the product:** the title row (`PageTitle compact`: "Inhouse",

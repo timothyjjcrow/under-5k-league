@@ -31,13 +31,14 @@ export function buildParticipantProjection(players: string) {
   return {
     complete: decoded.completeRoster,
     rows: (decoded.indexed.length > 10 ? [] : decoded.indexed).map(({ sourceLineIndex, player }) => {
-      // End-of-game items live only in the box-score JSON (Game.players);
+      // End-of-game items and replay facts live only in Game.players.
       // GameParticipant has no columns for them, so they stay out of the row.
       const {
         items: _items,
         backpack: _backpack,
         neutral: _neutral,
         neutralEnchantment: _neutralEnchantment,
+        coachReplay: _coachReplay,
         ...row
       } = player;
       return {
