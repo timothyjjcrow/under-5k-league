@@ -99,6 +99,17 @@ describe("team room authorization and edits", () => {
     await prisma.season.update({ where: { id: f.seasonId }, data: { isActive: false } });
     expect(await readRoom(f.teamId, f.captain.id, f.scope)).toMatchObject({ ok: false, reason: "denied" });
   });
+  it("closes links, open rooms and edits when coach management ends at season completion", async () => {
+    const { captain, coach, player, teamId, seasonId, scope } = await setup();
+    expect(await saveRoom(teamId, captain.id, scope, "notes", "", notes("plan"))).toMatchObject({ ok: true });
+    await prisma.season.update({ where: { id: seasonId }, data: { status: "COMPLETE" } });
+    for (const person of [coach, player, captain]) {
+      expect(await roomLinks(person.id, seasonId)).toHaveLength(0);
+      expect(await roomShell(teamId, person.id)).toBeNull();
+      expect(await readRoom(teamId, person.id, scope)).toMatchObject({ ok: false, reason: "denied" });
+      expect(await saveRoom(teamId, person.id, scope, "notes", "", notes("other"))).toMatchObject({ ok: false, reason: "denied" });
+    }
+  });
   it("rejects stale writes, including racing first saves, without discarding independent changes", async () => {
     const { captain, player, scope, teamId } = await setup();
     const compete = (revision: string) => raceAll([captain, player].map(u =>

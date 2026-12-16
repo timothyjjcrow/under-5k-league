@@ -134,8 +134,24 @@ test("a player shares a live series, switches in one tap and stops the listing",
     await expect(viewer).toHaveURL(watchPath(second.id));
     await expect(listing.getByRole("link", { name: /^Watch on Twitch/ })).toBeVisible();
 
-    await choice(second.id).getByRole("button", { name: "Stop sharing" }).click();
-    await expect(choice(second.id).getByRole("button", { name: "Stream this match" })).toBeVisible();
+    // Cold tab with no successful heartbeat until after Stop. Its very
+    // first response must retire the link that came from the server render.
+    const cold = await browser.newPage({ baseURL });
+    try {
+      await cold.route("**/api/sync", route => route.abort());
+      await cold.goto("/");
+      const shown = cold.locator("#main #streams").getByRole("link", { name: /Watch live/ });
+      await expect(shown).toHaveAttribute("href", watchPath(second.id));
+      await expect(cold.locator("[data-tv-cursor]")).toHaveCount(1);
+      await choice(second.id).getByRole("button", { name: "Stop sharing" }).click();
+      await expect(choice(second.id).getByRole("button", { name: "Stream this match" })).toBeVisible();
+      await cold.unroute("**/api/sync");
+      await cold.bringToFront();
+      await cold.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(shown).toHaveCount(0, { timeout: 20_000 });
+    } finally {
+      await cold.close();
+    }
     await page.goto("/");
     await expect(page.locator("#this-week").getByRole("link", { name: /Stream a match/ }))
       .toHaveAttribute("href", "/schedule#streams");

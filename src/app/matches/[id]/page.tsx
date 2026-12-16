@@ -5,6 +5,7 @@ import { signInHref } from "@/lib/sign-in";
 import { canPlanCast, getCastPlans } from "@/lib/cast-planning";
 import { CastPlans } from "@/components/cast-plans";
 import { getMatchStreams } from "@/lib/match-stream-service";
+import { streamListingCursor } from "@/lib/result-sync-status";
 import { rivalPath } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
 import { matchMetadata } from "@/lib/link-preview-metadata";
@@ -209,7 +210,8 @@ export default async function MatchDetailPage({
   );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5"
+      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       {games.length || coverage || highlights ? (
         <SectionHashReveal
           ids={[

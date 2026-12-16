@@ -96,6 +96,7 @@ import { adminSeasonCards } from "@/lib/admin-sections";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { getCastPlans } from "@/lib/cast-planning";
 import { getMatchStreams } from "@/lib/match-stream-service";
+import { streamListingCursor } from "@/lib/result-sync-status";
 import { StreamDirectory, streamPath } from "@/components/match-streams";
 import { AUTO_SYNC } from "@/lib/constants";
 import { CheckinBanner } from "@/components/checkin-banner";
@@ -1189,7 +1190,8 @@ export default async function SchedulePage() {
   ].filter((item): item is { id: string; label: string } => item !== null);
 
   return (
-    <div className={cn("space-y-5", standingsBand && jumpItems.length >= 3 && "schedule-with-tabs")}>
+    <div className={cn("space-y-5", standingsBand && jumpItems.length >= 3 && "schedule-with-tabs")}
+      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       <SectionHashReveal
         ids={[
           "streams",

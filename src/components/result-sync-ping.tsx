@@ -93,12 +93,10 @@ export function ResultSyncPing({
           delay = step.delayMs;
           lastCursor = step.cursor;
           const path = pathRef.current;
-          // A stream can end between the TV render and the very first ping.
+          // A stream can end between rendering any listing and the first ping.
           // Compare with what the viewer actually sees, even on a cold tab.
           const onGuide = path === "/watch" || path === "/rooting" || path === "/simulator";
-          const shown = onGuide
-            ? document.querySelector<HTMLElement>("[data-tv-cursor]")?.dataset.tvCursor
-            : undefined;
+          const shown = document.querySelector<HTMLElement>("[data-tv-cursor]")?.dataset.tvCursor;
           const baseline = shown ?? lastStreams;
           const streamsChanged = baseline !== undefined && baseline !== data.streamCursor;
           lastStreams = data.streamCursor;

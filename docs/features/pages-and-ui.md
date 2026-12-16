@@ -901,7 +901,9 @@ the league is already draftable and many visitors have joined. Write for both.
 ### Private team room (`/teams/[id]/room`)
 
 Players, captains and coaches can open their active team's workspace from
-the team, account, series or scrim page. A copied link selects a plan
+the team, account, series or scrim page. Coaches can read and edit every
+section. Captains can review and remove coaches on the scrims page.
+The room closes when the season ends. A copied link selects a plan
 and tool. It contains no notes and grants no access. The server checks
 the current roster, season, withdrawal and fixture on reads and writes.
 The page shell does not include the strategy documents. The client loads

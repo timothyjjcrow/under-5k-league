@@ -61,6 +61,7 @@ test("team room shares picks across plans, keeps strategies separate and blocks 
 
     await page.setViewportSize({ width: 375, height: 812 });
     await login(captain, room);
+    await expect(main.getByRole("link", { name: /Review coach access/ })).toHaveAttribute("href", "/scrims#coaches");
     await untilHydrated(page, playerCard);
     await playerCard.click();
     await main.locator('[data-pool-position="3"]').click();
@@ -152,6 +153,7 @@ test("team room shares picks across plans, keeps strategies separate and blocks 
 
     // A regular teammate can follow a private deep link and complete work.
     await login(player, link);
+    await expect(main.getByRole("link", { name: /Review coach access/ })).toHaveCount(0);
     await expect(scouting).toHaveValue(matchNote);
     await plan.selectOption("general");
     await expect(main.locator("[data-room-open]")).toHaveAttribute("data-room-open", "general");

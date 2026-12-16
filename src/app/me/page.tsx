@@ -116,6 +116,7 @@ import {
 } from "@/app/actions/streaming";
 import { loadMyStreamChannel } from "@/lib/live-stream-service";
 import { getMatchStreams } from "@/lib/match-stream-service";
+import { streamListingCursor } from "@/lib/result-sync-status";
 import { LIVE_GAMES, parseLiveGames } from "@/lib/live-stream";
 import { twitchConfigured } from "@/lib/twitch";
 import { getLiveWebhookUrl } from "@/lib/discord";
@@ -1677,7 +1678,8 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
       : false,
   };
   return (
-    <section id="profile-streaming" className="scroll-mt-24">
+    <section id="profile-streaming" className="scroll-mt-24"
+      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       <AccountStreamingCard
         channel={channel}
         coverage={coverage}

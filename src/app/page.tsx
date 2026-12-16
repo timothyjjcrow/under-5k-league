@@ -48,6 +48,7 @@ import {
 } from "@/lib/match-night";
 import { matchNightPollOpen } from "@/lib/match-night-poll-service";
 import { getMatchStreams } from "@/lib/match-stream-service";
+import { streamListingCursor } from "@/lib/result-sync-status";
 import { parseNextSeasonPlan } from "@/lib/next-season";
 import { getDefendingChampion } from "@/lib/official-champion";
 import { prisma } from "@/lib/prisma";
@@ -351,7 +352,8 @@ export default async function Home() {
     season.status === "COMPLETE";
 
   return (
-    <div className="space-y-5" data-home-top={top ? "notices" : "season"}>
+    <div className="space-y-5" data-home-top={top ? "notices" : "season"}
+      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       {top}
       {user && <Suspense fallback={null}><FollowingStrip userId={user.id} /></Suspense>}
       {season.status === "REGULAR_SEASON" && matches.length > 0 && (

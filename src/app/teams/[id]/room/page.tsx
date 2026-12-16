@@ -34,7 +34,12 @@ export default async function TeamRoomPage({ params, searchParams }: {
             <h1 className="font-display text-3xl font-semibold">Team room</h1>
             <Badge tone="accent">Private</Badge>
           </div>
-          <p className="mt-1 text-sm text-muted">{shell.team.name} · Roster and coaches only</p>
+          <p className="mt-1 text-sm text-muted">{shell.team.name} · Roster and coaches can read and edit until season end.</p>
+          {shell.people.some(person => person.captain && person.id === viewer.id) && (
+            <Link href="/scrims#coaches" className="inline-flex min-h-11 items-center text-sm text-accent hover:underline">
+              Review coach access →
+            </Link>
+          )}
         </div>
         <Link href={"/teams/" + id} className={buttonClasses("secondary", "sm")}>← Team page</Link>
       </header>

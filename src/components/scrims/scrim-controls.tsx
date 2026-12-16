@@ -130,7 +130,7 @@ export function TeamCoachesCard({
     <Card id={id} tone="quiet">
       <CardHeader
         title={`${team.name} coaches`}
-        subtitle="Coaches must have signed into the site once. They can manage your side’s casual guest IDs and fetch scrim results, but cannot post, claim, or cancel scrims."
+        subtitle="Coaches can read and edit everything in your private team room, including drafts, tactics and notes. They can manage guest IDs and fetch results. The coach role does not allow posting, claiming or cancelling scrims. Coaches must have signed in once."
         headingLevel={headingLevel}
       />
       <CardBody className="space-y-4">

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { TEAM_STAFF_ROLE } from "./constants";
+import { SEASON_STATUS, TEAM_STAFF_ROLE } from "./constants";
 import { fetchGamesForPlayers } from "./game-participants";
 import { formatLeagueMatchTime } from "./match-time";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
@@ -34,9 +34,11 @@ const access = (userId: string, seasonId: string): Prisma.TeamWhereInput => ({
 async function authorized(tx: Db, teamId: string, userId: string) {
   if (!userId || !roomId.test(teamId)) return null;
   const active = singleActiveSeason(await tx.season.findMany({
-    where: { isActive: true }, select: { id: true }, take: 2,
+    where: { isActive: true }, select: { id: true, status: true }, take: 2,
   }));
-  if (!active) return null;
+  // Coach management closes at season end. Close all private room access
+  // at the same point, including saved links and already open editors.
+  if (!active || active.status === SEASON_STATUS.COMPLETE) return null;
   return tx.team.findFirst({
     where: {
       id: teamId, seasonId: active.id, withdrawn: false,
@@ -49,7 +51,7 @@ async function authorized(tx: Db, teamId: string, userId: string) {
 export async function roomLinks(userId: string, seasonId: string) {
   if (!userId || !seasonId) return [];
   return prisma.team.findMany({
-    where: { seasonId, withdrawn: false, season: { isActive: true }, ...access(userId, seasonId) },
+    where: { seasonId, withdrawn: false, season: { isActive: true, status: { not: SEASON_STATUS.COMPLETE } }, ...access(userId, seasonId) },
     select: { id: true, name: true }, orderBy: { name: "asc" },
   });
 }
