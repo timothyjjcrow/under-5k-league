@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
-// Follows are a browser preference, scoped to one league origin and season.
+// Pins are a browser preference, scoped to one league origin and season.
 // A storage error must never block the directory, or drop a just-made change.
 const temporary = new Map<string, string>();
 const listeners = new Set<() => void>();

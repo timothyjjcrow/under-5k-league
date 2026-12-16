@@ -364,9 +364,9 @@ function ScheduleFilters({
         ) : null}
       </div>
       {followed.length > 0 && (
-        <div role="group" aria-label="Followed teams" className="flex w-full min-w-0 items-center gap-2 overflow-x-auto py-1">
+        <div role="group" aria-label="Pinned teams" className="flex w-full min-w-0 items-center gap-2 overflow-x-auto py-1">
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
-            <span aria-hidden className="text-accent">★</span> Following
+            <span aria-hidden className="text-accent">★</span> Pinned
           </span>
           {followed.map(t => (
             <button key={t.id} type="button" aria-pressed={team === t.id}

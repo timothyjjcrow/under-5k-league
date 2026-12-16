@@ -81,7 +81,8 @@ function Spotlight({ stream, fixture, hidden, fits, watch }: {
   );
 }
 
-export function WatchBoard({ streams, guide, requested, enabled, shareHref, plans }: {
+export function WatchBoard({ streams, guide, requested, enabled, shareHref, plans, follows }: {
+  follows?: Record<string, React.ReactNode>;
   plans: Record<string, CastListing>;
   streams: TvStream[]; guide: TvGuide; requested?: string; enabled: boolean; shareHref?: string;
 }) {
@@ -188,6 +189,7 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
                                 <span className="text-xs text-muted [overflow-wrap:anywhere]">@{stream.login}</span>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <TwitchLink stream={stream} compact={fits} />
+                                  {follows && Object.hasOwn(follows, stream.login) && follows[stream.login]}
                                   {fits && playing && !multi && <span className="text-xs font-semibold text-accent">Watching</span>}
                                   {fits && (!playing || multi) && (
                                     <Button size="sm" variant="secondary" aria-label={`Watch @${stream.login}`} onClick={() => watch(stream)}>

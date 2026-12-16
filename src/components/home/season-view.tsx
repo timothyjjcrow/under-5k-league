@@ -921,6 +921,7 @@ export async function SeasonView({
       <Card id="standings" className="scroll-mt-20">
         <CardHeader
           headingLevel={2}
+          focusableHeading
           prominent
           title="Standings"
           action={
@@ -1025,7 +1026,7 @@ export async function SeasonView({
         id="results"
         className="@container min-w-0 scroll-mt-20 overflow-hidden"
       >
-        <CardHeader headingLevel={2} prominent title="Recent results" />
+        <CardHeader headingLevel={2} focusableHeading prominent title="Recent results" />
         <ul className={LIST_GRID}>
           {recentResults.map((m) => (
             <li key={m.id} className={LIST_CELL}>

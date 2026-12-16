@@ -38,7 +38,7 @@ export function SlateBrowser({
   const dialog = useRef<HTMLDialogElement>(null);
   const groups = Array.from(new Set(series.flatMap(m => m.group ? [m.group] : []))).sort();
   const follows = (m: Series) => m.teams.some(id => pinned.includes(id));
-  // Always lead with the viewer's own fixture and live series. A followed
+  // Always lead with the viewer's own fixture and live series. A pinned
   // fixture sorts first among the remaining games, preserving the forms.
   const priority = (m: Series) => m.mine ? 0 : m.live ? 1 : follows(m) ? 2 : 3;
   const ordered = series.map((m, i) => ({ m, i })).sort((a, b) => priority(a.m) - priority(b.m));
@@ -50,7 +50,7 @@ export function SlateBrowser({
       id: "group-" + group, label: "Group " + group,
       count: series.filter(m => m.group === group).length,
     })) : []),
-    { id: "following", label: "★ Following", count: series.filter(follows).length },
+    { id: "following", label: "★ Pinned", count: series.filter(follows).length },
   ].filter(item => item.count > 0 && !(item.id === "race" && item.count === series.length));
   const selected = filters.find(item => item.id === filter) ?? filters[0];
   function visible(m: Series) {
@@ -102,18 +102,18 @@ export function SlateBrowser({
           className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-info hover:underline sm:min-h-9"
         >
           <span aria-hidden className="text-lg text-accent">{pinned.length ? "★" : "☆"}</span>
-          {pinned.length ? "Edit teams" : "Follow teams"}
+          {pinned.length ? "Edit pins" : "Pin teams"}
         </button>
       </div>
-      <dialog ref={dialog} aria-label="Follow teams"
+      <dialog ref={dialog} aria-label="Pin teams"
         className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl border border-line bg-surface p-0 text-fg shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-sm"
         onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}
       >
         <div className="flex max-h-[80dvh] flex-col">
           <div className="flex items-center justify-between gap-3 border-b border-line-soft p-4">
             <div>
-              <p className="font-display text-xl font-semibold">Follow teams</p>
-              <p className="mt-1 text-xs text-muted">Saved on this device for this season. Your choices also appear on Teams.</p>
+              <p className="font-display text-xl font-semibold">Pin teams</p>
+              <p className="mt-1 text-xs text-muted">Pins stay in this browser for the season. Pinning a team won’t turn on alerts.</p>
             </div>
             <button type="button" onClick={() => dialog.current?.close()} className="min-h-11 rounded-lg bg-accent px-4 font-semibold text-bg hover:bg-amber-300">Done</button>
           </div>
@@ -143,7 +143,7 @@ export function SlateBrowser({
           >
             {children[i]}
             {follows(m) && <span className="pointer-events-none absolute right-2.5 top-1 text-base text-accent">
-              <span aria-hidden>★</span><span className="sr-only">Following</span>
+              <span aria-hidden>★</span><span className="sr-only">Pinned in this browser</span>
             </span>}
           </li>
         ))}

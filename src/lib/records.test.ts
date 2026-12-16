@@ -4,6 +4,7 @@ import {
   RECORD_WATCH_PER_MATCH,
   RECORD_WATCH_WITHIN_PERCENT,
   brokenPlayerRecord,
+  brokenPlayerRecords,
   formatGameDuration,
   formatRecordMark,
   analyzeRecordGames,
@@ -218,6 +219,21 @@ describe("brokenPlayerRecord", () => {
       lines: [line({ userId: "star", kills: 20, assists: 40 })],
     });
     expect(brokenPlayerRecord([...base(20), series], "series")?.record.key).toBe("kills");
+  });
+
+  it("finds all holders for follow alerts, keeping the one-line public post in book order", () => {
+    const games = [...base(20),
+      game({ matchId: "series", lines: [line({ userId: "a", kills: 21, assists: 5, heroHealing: 900 })] }),
+      game({ matchId: "series", lines: [line({ userId: "b", kills: 19, assists: 35 })] }),
+      game({ matchId: "other", lines: [line({ userId: "c", gpm: 814 })] }),
+    ];
+    const all = brokenPlayerRecords(games);
+    expect(all.map(({ record, previous }) => [record.key, record.userId, previous.value])).toEqual([
+      ["kills", "a", 14], ["assists", "b", 10], ["gpm", "c", 400],
+    ]);
+    expect(brokenPlayerRecords(games, "series")).toEqual(all.slice(0, 2));
+    expect(brokenPlayerRecord(games, "series")).toEqual(all[0]);
+    expect(brokenPlayerRecords(games.slice(2), "series")).toEqual([]);
   });
 
   it("counts a later series game as the series, not the old mark", () => {

@@ -46,6 +46,7 @@ import { advanceTiebreakerWeek } from "./tiebreaker-service";
 import { syncInhouseBoard } from "./inhouse-board-service";
 import { syncLeagueStatusFromWorker } from "./league-status-service";
 import { syncLeagueRolesFromWorker } from "./discord-league-roles";
+import { sendDueFollowAlerts } from "./follow-delivery";
 import { sendDueCastReminders } from "./cast-reminders";
 import { syncMatchStreams } from "./match-stream-service";
 import { syncLiveStreamsFromWorker } from "./live-stream-service";
@@ -1498,6 +1499,18 @@ export async function runResultSync(
     } catch (error) {
       issues.push(RESULT_SYNC_ISSUE.REMINDER);
       logStepFailure("cast-reminders", error);
+    }
+  }
+
+  if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    try {
+      await sendDueFollowAlerts({
+        deadlineMs: options.deadlineMs === undefined ? undefined : options.deadlineMs - MIN_DB_STEP_MS,
+        signal: options.signal,
+      });
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.REMINDER);
+      logStepFailure("follow-alerts", error);
     }
   }
 

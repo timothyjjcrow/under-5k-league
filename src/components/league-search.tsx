@@ -293,7 +293,7 @@ export function LeagueSearch({
                   {item.label}
                 </span>
                 {item.kind === "Team" && pinned.includes(item.id) && (
-                  <span className="text-accent" aria-label="Following" role="img">★</span>
+                  <span className="text-accent" aria-label="Pinned in this browser" role="img">★</span>
                 )}
                 {item.kind === "Player" && savedPlayers.some(id => item.href === "/players/" + id) && (
                   <span className="text-accent" aria-label="Saved player" role="img">★</span>

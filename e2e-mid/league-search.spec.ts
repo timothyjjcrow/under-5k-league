@@ -200,7 +200,7 @@ test("a late queue keeps the ladder in view unless the reader moved on", async (
   }
 });
 
-test("a followed team stays available in this week's matches after a reload", async ({ page }) => {
+test("a pinned team stays available in this week's matches after a reload", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const slate = page.locator("#this-week");
@@ -208,8 +208,8 @@ test("a followed team stays available in this week's matches after a reload", as
   await expect(games.first()).toBeVisible();
   const total = await games.count();
   const name = await games.first().locator("a").first().textContent();
-  await slate.getByRole("button", { name: "Follow teams" }).click();
-  const dialog = page.getByRole("dialog", { name: "Follow teams" });
+  await slate.getByRole("button", { name: "Pin teams" }).click();
+  const dialog = page.getByRole("dialog", { name: "Pin teams" });
   const names = dialog.locator("button[aria-pressed]");
   const options = await names.locator("span:not([aria-hidden])").allTextContents();
   const selected = options.findIndex(label => name?.includes(label.trim()));
@@ -218,29 +218,30 @@ test("a followed team stays available in this week's matches after a reload", as
   await expect(names.nth(selected)).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: "Done" }).click();
   await page.reload();
-  await expect(slate.getByRole("button", { name: "Edit teams" })).toBeVisible();
+  await expect(slate.getByRole("button", { name: "Edit pins" })).toBeVisible();
   const select = slate.getByRole("combobox", { name: "Show matches" });
+  await expect(select.locator('option[value="following"]')).toContainText("Pinned");
   await select.selectOption("following");
   await expect(games).toHaveCount(1);
   await expect(games.first()).toContainText(options[selected].trim());
   await select.selectOption("all");
   await expect(games).toHaveCount(total);
-  await expectNoHorizontalOverflow(page, "followed matches");
-  const followedName = options[selected].trim();
+  await expectNoHorizontalOverflow(page, "pinned matches");
+  const pinnedName = options[selected].trim();
   await page.getByRole("button", { name: "Search league" }).click();
   const search = page.getByRole("dialog", { name: "Search league" });
-  await expect(search.getByRole("link").first()).toContainText(followedName);
+  await expect(search.getByRole("link").first()).toContainText(pinnedName);
   await search.getByRole("searchbox").fill("phantom lancer");
   await search.getByRole("button", { name: "Heroes", exact: true }).click();
   await search.getByRole("link", { name: /Phantom Lancer/ }).click();
   await expect(page).toHaveURL(/\/meta\/phantom-lancer$/);
   await page.goto("/schedule#fixtures");
-  const shortcut = page.getByRole("group", { name: "Followed teams" }).getByRole("button", { name: followedName });
+  const shortcut = page.getByRole("group", { name: "Pinned teams" }).getByRole("button", { name: pinnedName });
   const team = page.getByRole("combobox", { name: "Show matches for" });
   await shortcut.click();
   await expect(shortcut).toHaveAttribute("aria-pressed", "true");
-  await expect(team.locator("option:checked")).toContainText(followedName);
+  await expect(team.locator("option:checked")).toContainText(pinnedName);
   await shortcut.click();
   await expect(team).toHaveValue("all");
-  await expectNoHorizontalOverflow(page, "followed team shortcuts");
+  await expectNoHorizontalOverflow(page, "pinned team shortcuts");
 });

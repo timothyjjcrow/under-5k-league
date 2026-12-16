@@ -1,5 +1,6 @@
 "use server";
 
+import { invalidateAutomationGateBestEffort } from "@/lib/automation-gate-invalidation";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/lib/action-result";
 import { logAdminAction } from "@/lib/admin-log";
@@ -29,6 +30,7 @@ async function run(
   }
   try {
     const { clip, message } = await write(user);
+    if (kind === "review") invalidateAutomationGateBestEffort();
     revalidatePath(`/matches/${clip.matchId}`);
     if (kind !== "vote") revalidatePath("/admin", "layout");
     if (kind !== "submit") {

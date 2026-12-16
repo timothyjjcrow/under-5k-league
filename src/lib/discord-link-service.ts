@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 // Discord-link persistence + the callback decision core (reschedule-service
 // pattern: all guards live here, deps injected, integration-tested in
 // test/integration/discord-link.itest.ts; the route handlers stay thin).
@@ -71,6 +72,12 @@ export async function linkDiscordAccount(
         discordName: profile.discordName,
         // Consent belongs to the linked identity. Rotate it in the same
         // write so changing back later cannot revive old reminders.
+        followRules: {
+          updateMany: {
+            where: { discordId: { not: profile.discordId } },
+            data: { discordId: null, revision: randomUUID() },
+          },
+        },
         castInterests: {
           updateMany: {
             where: { reminderDiscordId: { not: profile.discordId } },
@@ -110,6 +117,9 @@ export async function unlinkDiscordAccount(
     data: {
       discordId: null,
       discordName: "",
+      followRules: {
+        updateMany: { where: { discordId: { not: null } }, data: { discordId: null, revision: randomUUID() } },
+      },
       castInterests: {
         updateMany: { where: { reminderDiscordId: { not: null } }, data: { reminderDiscordId: null } },
       },

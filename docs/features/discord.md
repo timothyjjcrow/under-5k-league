@@ -1062,3 +1062,23 @@ originals and the two rule sets to each other. The area's rules hold there too:
   code spans).
 - **Unknown is never bad.** A measurement the heartbeat couldn't take, or a
   league the box can't reach (the Worker's to report), changes no alert.
+
+## Personal follow alerts
+
+Following starts on the website. Each follow has a separate opt-in for
+Discord DMs when the member has linked Discord and the league bot is enabled.
+Team and player follows cover scheduled starts, verified live coverage,
+final scores, player records and approved highlights. Channel follows cover
+verified live league games on that Twitch account. An existing one-game
+reminder takes precedence for the same start.
+
+The worker rechecks the event, member, linked account and consent before
+sending. Messages suppress mentions and link previews. Overlapping follows
+share one delivery attempt per event. After an interruption the bot can
+catch up on starts and live streams for 20 minutes, and other updates for
+an hour. An ambiguous delivery failure is final to avoid sending twice.
+
+Use **Following** to turn off all follow DMs or edit individual alerts.
+Unlinking or replacing Discord clears prior DM consent. Neither disconnecting
+nor muting all DMs clears the private website feed. Editing an individual
+follow starts that follow's updates from the time of the edit.

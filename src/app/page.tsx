@@ -1,3 +1,4 @@
+import { FollowingStrip } from "@/components/follow-links";
 import type { Match } from "@prisma/client";
 import { Suspense, type ReactNode } from "react";
 import { DiscordSetupPrompt } from "@/components/discord-setup";
@@ -352,6 +353,7 @@ export default async function Home() {
   return (
     <div className="space-y-5" data-home-top={top ? "notices" : "season"}>
       {top}
+      {user && <Suspense fallback={null}><FollowingStrip userId={user.id} /></Suspense>}
       {season.status === "REGULAR_SEASON" && matches.length > 0 && (
         <DashboardNav matches={matches} />
       )}

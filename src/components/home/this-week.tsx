@@ -177,6 +177,7 @@ export async function ThisWeek({
       <Card id="this-week" className="scroll-mt-20">
         <CardHeader
           headingLevel={2}
+          focusableHeading
           prominent
           title={title}
           subtitle={
@@ -395,6 +396,7 @@ export async function ThisWeek({
     <Card id="this-week" className="scroll-mt-20">
       <CardHeader
         headingLevel={2}
+        focusableHeading
         prominent
         title={finalOnly ? "The grand final" : title}
         action={fullSchedule}

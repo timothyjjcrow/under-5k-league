@@ -1,3 +1,4 @@
+import { FollowLink } from "@/components/follow-links";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { notFound } from "next/navigation";
 import { SectionNav } from "@/components/section-nav";
@@ -572,6 +573,8 @@ export default async function PlayerProfilePage({
         card={card}
         signupAbout={signupAbout}
       />
+
+      <FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />
 
       {/* Tabs only earn their space with three or more sections to jump
           between; a new signup's page is short enough to scroll. */}

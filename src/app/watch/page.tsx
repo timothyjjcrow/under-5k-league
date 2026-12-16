@@ -1,3 +1,4 @@
+import { FollowLink } from "@/components/follow-links";
 import Link from "@/components/app-link";
 import { buttonClasses } from "@/components/ui";
 import type { Metadata } from "next";
@@ -7,7 +8,7 @@ import { getSessionUser } from "@/lib/auth";
 import { signInHref } from "@/lib/sign-in";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { streamKindLabel } from "@/lib/match-stream";
-import { getMatchStreams } from "@/lib/match-stream-service";
+import { loadTvCoverage } from "@/lib/match-stream-service";
 import { streamListingCursor } from "@/lib/result-sync-status";
 import { singleSearchParam } from "@/lib/search-params";
 import { getTvGuide } from "@/lib/tv-guide";
@@ -26,7 +27,7 @@ export default async function WatchPage({
 }: {
   searchParams: Promise<{ channel?: string | string[] }>;
 }) {
-  const [coverage, guide, params, viewer] = await Promise.all([getMatchStreams(), getTvGuide(), searchParams, getSessionUser()]);
+  const [{ coverage, creators }, guide, params, viewer] = await Promise.all([loadTvCoverage(), getTvGuide(), searchParams, getSessionUser()]);
   const plans = await getCastPlans(guide.fixtures.map((fixture) => fixture.id), viewer?.id);
   const requested = singleSearchParam(params.channel)?.toLowerCase();
   const streams = (coverage?.streams ?? []).map((s) => ({
@@ -38,6 +39,9 @@ export default async function WatchPage({
         action={<Link href="/highlights" className={buttonClasses("secondary")}>Highlights</Link>} />
       <WatchBoard
         streams={streams}
+        follows={Object.fromEntries(creators.map(c => [c.label,
+          <FollowLink key={c.subjectId} userId={viewer?.id} {...c} />,
+        ]))}
         plans={plans}
         guide={guide}
         requested={requested}

@@ -11,7 +11,7 @@ import {
   STREAM_EARLY_MS, STREAM_NIGHT_MS,
   readStreamKind, streamKindLabel, type MatchStreams, type StreamKind,
 } from "./match-stream";
-import { TWITCH_DOTA_GAME_ID, twitchConfigured, type TwitchLiveStream } from "./twitch";
+import { isTwitchId, isTwitchLogin, TWITCH_DOTA_GAME_ID, twitchConfigured, type TwitchLiveStream } from "./twitch";
 import { fetchLiveStreams } from "./twitch-api";
 import type { ActionResult } from "./action-result";
 
@@ -33,7 +33,14 @@ type Channel = Prisma.StreamChannelGetPayload<{ select: typeof channelSelect }>;
 export async function loadMatchStreams(
   userId?: string, nowMs = Date.now(),
 ): Promise<MatchStreams | null> {
-  if (!twitchConfigured()) return null;
+  return (await loadTvCoverage(userId, nowMs)).coverage;
+}
+
+// Resolve follow targets from precisely the verified channel shown on TV.
+// Logins can be reassigned. Never look up a Twitch identity by login alone.
+export async function loadTvCoverage(userId?: string, nowMs = Date.now()) {
+  const creators: { kind: "streamer"; subjectId: string; label: string }[] = [];
+  if (!twitchConfigured()) return { coverage: null, creators };
   const [channels, fixtures, webhook] = await Promise.all([
     prisma.streamChannel.findMany({
       where: { OR: [{ matchId: { not: null } }, ...(userId ? [{ userId }] : [])] },
@@ -69,13 +76,16 @@ export async function loadMatchStreams(
       : latest.gameId === TWITCH_DOTA_GAME_ID ? "live" : "category";
     const kind = match ? readStreamKind(channel.matchKind) : undefined;
     if (match && state === "live") {
+      if (isTwitchId(channel.twitchUserId) && isTwitchLogin(login)) {
+        creators.push({ kind: "streamer", subjectId: channel.twitchUserId, label: login });
+      }
       result.streams.push({ login, name: channel.user.name || login, match, kind });
     }
     if (userId && userId === channel.userId) {
       result.mine = { login, matchId: match?.id ?? null, state, kind };
     }
   }
-  return result;
+  return { coverage: result, creators };
 }
 
 export const getMatchStreams = cache(async (userId?: string) => loadMatchStreams(userId));

@@ -48,6 +48,8 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     orderBy: { id: "asc" }, take: 5, select: { id: true },
   });
   const owners = [caster, ...others];
+  const ruleKey = { userId: caster.id, kind: "streamer", subjectId: "765423101" };
+  expect(await db.followRule.count({ where: ruleKey })).toBe(0);
   const feeds = [
     { login: "tv_cast", matchKind: "commentary", matchId: first.id },
     { login: "tv_carry", matchKind: "pov", matchId: first.id },
@@ -137,10 +139,32 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     // result. Tabbing back should close only that feed on the guest's page.
     const broadcaster = await browser.newPage({ baseURL });
     try {
-      const redirect = `/matches/${first.id}#streams`;
+      const redirect = "/watch";
+      await expect(row("tv_carry").getByText("Sign in to follow")).toBeVisible();
       await broadcaster.goto("/api/auth/dev?" + new URLSearchParams({
         name: caster.name, steamId: caster.steamId, redirect,
       }));
+      const follow = broadcaster.locator('[data-tv-channel="tv_carry"] [data-follow-control="streamer"]');
+      await expect(broadcaster.locator('[data-follow-control="streamer"]')).toHaveCount(5);
+      const toggle = follow.locator("[data-follow-toggle]");
+      await untilHydrated(broadcaster, toggle);
+      await toggle.click();
+      await expect(follow.locator("[data-follow-category]")).toHaveCount(1);
+      await expect(follow.locator('[data-follow-category="live"]')).toBeChecked();
+      await follow.locator("[data-follow-submit]").click();
+      await expect(toggle).toContainText("Following");
+      expect(await db.followRule.findFirst({ where: ruleKey })).toMatchObject({
+        label: "tv_carry", discordId: null, categories: "live",
+      });
+      await broadcaster.goto("/me/following");
+      const rule = broadcaster.locator('[data-follow-control="streamer"]');
+      const options = rule.locator("[data-follow-toggle]");
+      await untilHydrated(broadcaster, options);
+      await options.click();
+      await rule.locator("[data-follow-remove]").click();
+      await expect(rule).toHaveCount(0);
+      expect(await db.followRule.count({ where: ruleKey })).toBe(0);
+      await broadcaster.goto(`/matches/${first.id}#streams`);
       const stop = broadcaster.locator("#streams").getByRole("button", { name: "Stop sharing" });
       await untilHydrated(broadcaster, stop);
       await stop.click();
@@ -164,6 +188,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     checkViewer();
   } finally {
     await db.$transaction([
+      db.followRule.deleteMany({ where: ruleKey }),
       db.streamChannel.deleteMany({ where: { userId: { in: owners.map(owner => owner.id) } } }),
       db.match.update({ where: { id: second.id }, data: { scheduledAt: second.scheduledAt } }),
     ]);

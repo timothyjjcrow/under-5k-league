@@ -1926,6 +1926,20 @@ A captain can select the top three in one click and then choose whether
 to send the normal ready check. No calendar data goes into Discord. Saved
 hours do not move matches, send votes or change match-night check-ins.
 
+### Following (`/me/following`)
+
+Sign in to follow a player from their profile, an active team from its page,
+or a verified live Twitch channel from `/watch`. Choose the updates you want
+for each follow. Stars pin teams on the current browser only. Existing pins
+stay local and never opt a user into alerts.
+
+The homepage shows an unread count and the latest unread update. The private
+feed shows up to 60 updates over the last seven days in the active season.
+Live and kickoff listings disappear when they no longer apply. Scores and
+clip titles are hidden by default. If two follows match the same event the
+stricter spoiler preference wins. Follow up to 50 people, teams or channels
+and edit or remove them here, even after a broadcaster goes offline.
+
 ## Checking UI against a fixture
 
 - **One command per league state,** each with its own port, database and

@@ -117,6 +117,8 @@ model User {
   teamStaffRoles         TeamStaff[]
   teamRoomEdits          TeamRoomSection[]
   playTimes              PlayerPlayTimes?
+  followRules            FollowRule[]
+  followReceipts         FollowReceipt[]
   createdScrims          Scrim[]              @relation("ScrimCreator")
   scrimParticipations    ScrimParticipant[]   @relation("ScrimParticipantUser")
   addedScrimParticipants ScrimParticipant[]   @relation("ScrimParticipantAdder")
@@ -1740,4 +1742,40 @@ model CastInterest {
   @@id([matchId, userId])
   @@index([userId])
   @@index([attemptedAt, matchId])
+}
+
+// Subject is a team id, player id or stable Twitch user id. Only the
+// subscriber can read or change a rule. Discord consent is bound to a link.
+model FollowRule {
+  id         String   @id @default(cuid())
+  userId     String
+  kind       String
+  subjectId  String
+  label      String
+  categories String
+  discordId  String?
+  hideScores Boolean  @default(true)
+  revision   String
+  // Feed cutoff is stamped explicitly on save. Mute and unlink preserve it.
+  updatedAt  DateTime
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, subjectId])
+  @@index([kind, subjectId])
+  @@index([discordId])
+}
+
+// Dedupe even when the same user follows several players in a match.
+// No message content or Discord identity in the read and delivery ledger.
+model FollowReceipt {
+  userId      String
+  eventKey    String
+  readAt      DateTime?
+  attemptedAt DateTime?
+  outcome     String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventKey])
+  @@index([createdAt])
 }

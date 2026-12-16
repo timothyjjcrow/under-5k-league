@@ -92,7 +92,7 @@ test("season shortcuts lead to searchable rosters and individual weeks", async (
   assertNoErrors();
 });
 
-test("following a team works across list, profile, reload and filtered return", async ({ page }) => {
+test("pinning a team works across list, profile, reload and filtered return", async ({ page }) => {
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 320, height: 812 });
   await page.goto("/teams");
@@ -104,7 +104,7 @@ test("following a team works across list, profile, reload and filtered return", 
   expect(count).toBeGreaterThan(1);
   const first = await all.first().getAttribute("href");
   const name = await all.first().getByRole("heading").innerText();
-  const star = directory.getByRole("button", { name: `Follow ${name}`, exact: true });
+  const star = directory.getByRole("button", { name: `Pin ${name} in this browser`, exact: true });
   const search = directory.getByRole("searchbox");
   const sort = directory.getByRole("combobox", { name: "Sort teams by" });
   await compact.click();
@@ -113,15 +113,16 @@ test("following a team works across list, profile, reload and filtered return", 
   await expect(directory.locator('a[href^="/matches/"]').first()).toBeVisible();
   await star.press("Space");
   await expect(star).toHaveAttribute("aria-pressed", "true");
-  await directory.getByRole("button", { name: "Following (1)" }).click();
+  await directory.getByRole("button", { name: "Pinned (1)" }).click();
   await expect(all).toHaveCount(1);
   await sort.selectOption("name");
   // Follow the link before the debounced search update fires.
   await search.fill(name);
   await all.first().click();
   await expect(page).toHaveURL(new RegExp(`${first}$`));
-  const detailStar = page.getByRole("button", { name: `Follow ${name}`, exact: true });
+  const detailStar = page.getByRole("button", { name: `Pin ${name} in this browser`, exact: true });
   await expect(detailStar).toHaveAttribute("aria-pressed", "true");
+  await expect(detailStar).toHaveText("Pinned");
   await page.reload();
   await expect(detailStar).toHaveAttribute("aria-pressed", "true");
   await page.locator("#main [data-context-back]").click();
@@ -130,13 +131,13 @@ test("following a team works across list, profile, reload and filtered return", 
   await expect(compact).toHaveAttribute("aria-pressed", "true");
   await expect(all).toHaveCount(1);
   await expect(all.first()).toBeFocused();
-  await expectNoHorizontalOverflow(page, "followed team at 320px");
+  await expectNoHorizontalOverflow(page, "pinned team at 320px");
   await directory.getByRole("button", { name: "Clear filters" }).click();
   await expect(all).toHaveCount(count);
   await star.click();
   await expect(star).toHaveAttribute("aria-pressed", "false");
   await page.reload();
   await expect(star).toHaveAttribute("aria-pressed", "false");
-  await expect(directory.getByRole("button", { name: "Following (1)" })).toHaveCount(0);
+  await expect(directory.getByRole("button", { name: "Pinned (1)" })).toHaveCount(0);
   noErrors();
 });

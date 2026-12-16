@@ -401,6 +401,7 @@ const FILES = [
   "src/lib/inhouse-regrade-service.ts",
   "src/lib/live-stream-service.ts",
   "src/lib/match-stream-service.ts",
+  "src/lib/follow-delivery.ts",
 ];
 
 /** Every guarded claim in one source file, plus its source text. */

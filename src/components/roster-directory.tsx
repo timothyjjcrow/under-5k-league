@@ -250,14 +250,14 @@ export function RosterDirectory({
               following ? "border-accent/50 bg-accent/10 text-accent" : "border-line bg-surface hover:border-accent/50",
             )}
           >
-            <span aria-hidden className="text-accent">★</span> Following ({followed.length})
+            <span aria-hidden className="text-accent">★</span> Pinned ({followed.length})
           </button>
         ) : null}
         <p role="status" className="text-sm text-muted">
           {filtered && (visible.length
             ? `Showing ${visible.length} of ${rosters.length} teams`
             : following && !followed.length
-              ? "No teams followed in this browser. Use the star beside a team."
+              ? "No teams pinned in this browser. Use the star beside a team."
               : groupFilter
                 ? `No teams found in Group ${groupFilter}. Try all groups or another name.`
                 : "No teams found. Try another team or player name.")}

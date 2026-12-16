@@ -1,3 +1,4 @@
+import { FollowLink } from "@/components/follow-links";
 import { AddToCalendar } from "@/components/add-to-calendar";
 import { resolveSiteUrl } from "@/lib/site-url";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
@@ -497,6 +498,8 @@ export default async function TeamPage({
                 {team.season.isActive ? (
                   <FollowTeam seasonId={team.season.id} teamId={team.id} name={team.name} />
                 ) : null}
+                {team.season.isActive && !team.withdrawn &&
+                  <FollowLink userId={viewer?.id} kind="team" subjectId={team.id} label={team.name} />}
                 <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
                 {team.season.isActive ? (
                   team.season.status === SEASON_STATUS.SIGNUPS ? (
