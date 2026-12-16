@@ -3183,7 +3183,9 @@ describe("inhouse — Elo deltas + result announcement", () => {
       started();
       return inFlight;
     });
-    const now = new Date();
+    // The database default can round into the next millisecond. Start
+    // both contenders after this row becomes eligible, even in that case.
+    const now = new Date(event.availableAt.getTime() + 1);
 
     const first = deliverInhouseAnnouncements({
       lobbyId: lobby.id,
