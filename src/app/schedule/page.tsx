@@ -93,6 +93,7 @@ import {
 import { matchCheckinOpen, postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { adminSeasonCards } from "@/lib/admin-sections";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
+import { getCastPlans } from "@/lib/cast-planning";
 import { getMatchStreams } from "@/lib/match-stream-service";
 import { StreamDirectory, streamPath } from "@/components/match-streams";
 import { AUTO_SYNC } from "@/lib/constants";
@@ -293,14 +294,18 @@ export default async function SchedulePage() {
       pollCanDecideMatchNight(season) ? matchNightPollOpen() : false,
       getMatchStreams(viewer?.id),
     ]);
-  const pendingReschedules = await prisma.rescheduleRequest.findMany({
-    where: {
-      // A proposal on a finished match can't be answered — no chip for it.
-      match: { seasonId: season.id, status: { not: "COMPLETED" } },
-      status: "PENDING",
-    },
-    include: { proposedBy: { select: { name: true } } },
-  });
+  const [pendingReschedules, castPlans] = await Promise.all([
+    prisma.rescheduleRequest.findMany({
+      where: {
+        // A proposal on a finished match can't be answered — no chip for it.
+        match: { seasonId: season.id, status: { not: "COMPLETED" } },
+        status: "PENDING",
+      },
+      include: { proposedBy: { select: { name: true } } },
+    }),
+    // Public plans only. Each match's own page handles personal choices.
+    getCastPlans(matches.filter((m) => m.status === "SCHEDULED" && m.scheduledAt).map((m) => m.id)),
+  ]);
   // Structured, not preformatted: the chip's tooltip must render the proposed
   // time in the viewer's timezone (the client formats from the epoch).
   const rescheduleByMatch = new Map(
@@ -557,6 +562,7 @@ export default async function SchedulePage() {
             away: fixtureStake(stakesReport?.teams.get(m.awayTeamId), m.id),
           }
         : null;
+    const plan = castPlans[m.id];
     const channels = coverage?.streams.filter(({ match }) => match.id === m.id) ?? [];
     return {
       id: m.id,
@@ -616,6 +622,10 @@ export default async function SchedulePage() {
         away: pickRsvp(rsvp.away.summary, rsvp.away.expected),
       },
       reschedulePending: rescheduleByMatch.get(m.id) ?? null,
+      // A reschedule can land between the fixture and planning reads.
+      castPlan: plan && plan.scheduledAt === m.scheduledAt?.toISOString()
+        ? { caster: plan.casters[0]?.name, count: plan.casters.length, interested: plan.interested }
+        : undefined,
       liveStream: channels.length
         ? { href: streamPath(channels[0]), name: channels[0].name, more: channels.length - 1 }
         : null,

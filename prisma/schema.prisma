@@ -95,6 +95,7 @@ model User {
   inhouseBans            InhouseBan[]
   medalApproval          MedalApproval?
   streamChannel          StreamChannel?
+  castInterests          CastInterest[]
   submittedHighlights    Highlight[]           @relation("HighlightSubmitter")
   featuredHighlights     Highlight[]           @relation("HighlightPlayer")
   highlightVotes         HighlightVote[]
@@ -512,6 +513,8 @@ model Match {
   predictions  Prediction[]
   reschedules  RescheduleRequest[]
   streamChannels StreamChannel[]
+  castPlans      CastPlan[]
+  castInterests  CastInterest[]
   highlights     Highlight[]
 
   // seasonId is filtered on nearly every mid-season page; team pages/standings
@@ -1591,6 +1594,7 @@ model StreamChannel {
 
   user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   streams LiveStream[]
+  castPlans CastPlan[]
 
   @@index([matchId])
 }
@@ -1671,4 +1675,36 @@ model HighlightVote {
 
   @@id([highlightId, userId])
   @@index([userId])
+}
+
+// An advance commitment is independent of the streamer's live match selection.
+// Disconnecting the linked Twitch channel removes its planned coverage.
+model CastPlan {
+  matchId   String
+  channelId String
+  kind      String   // spectator | pov | commentary
+  createdAt DateTime @default(now())
+
+  match   Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, channelId])
+  @@index([channelId])
+}
+
+// Interest is public only as a count. A reminder is a separate opt-in bound
+// to the Discord account linked at that moment. The worker claims it once.
+model CastInterest {
+  matchId           String
+  userId            String
+  reminderDiscordId String?
+  attemptedAt       DateTime?
+  createdAt         DateTime  @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, userId])
+  @@index([userId])
+  @@index([attemptedAt, matchId])
 }

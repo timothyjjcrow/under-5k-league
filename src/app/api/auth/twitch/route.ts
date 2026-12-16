@@ -18,7 +18,11 @@ export async function GET(req: NextRequest) {
   if (matches.length > 1 || (matches.length && !OVERLAY_MATCH_ID.test(matches[0]))) {
     return new NextResponse(null, { status: 400 });
   }
-  const next = matches.length ? `/matches/${matches[0]}#streams` : null;
+  const plan = req.nextUrl.searchParams.getAll("plan");
+  if (plan.length && (plan.length !== 1 || plan[0] !== "1" || !matches.length)) {
+    return new NextResponse(null, { status: 400 });
+  }
+  const next = matches.length ? `/matches/${matches[0]}#${plan.length ? "cast-plans" : "streams"}` : null;
   const user = await getSessionUser();
   if (!user) {
     const login = next ? `/login?next=${encodeURIComponent(next)}` : "/login?next=/me";

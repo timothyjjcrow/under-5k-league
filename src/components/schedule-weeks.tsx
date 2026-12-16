@@ -89,6 +89,8 @@ export type MatchView = {
   groupLabel?: string;
   standins: string[];
   rsvp?: { home: RsvpSide; away: RsvpSide };
+  /** Public advance signup summary. Even an empty plan means a series is open. */
+  castPlan?: { caster?: string; count: number; interested: number };
   liveStream?: { href: string; name: string; more: number } | null;
   /** Pending reschedule: proposer + epoch so the tooltip renders viewer-local. */
   reschedulePending: {
@@ -772,13 +774,14 @@ export function ScheduleWeeks({
                           )}
                         >
                           {w.matches.map((m) => (
-                            <li key={m.id} className="min-w-0 bg-surface">
+                            <li key={m.id} className="flex min-w-0 flex-wrap items-center bg-surface">
                               <ResultLine
                                 match={m}
                                 mine={isViewerSeries(m, viewerTeamId)}
                                 teamSelected={!!filterTeam}
                                 showWhen={sharedTs == null}
                               />
+                              {m.castPlan && <CastPlanLink match={m} compact />}
                             </li>
                           ))}
                           <GridFillers count={w.matches.length} as="li" />
@@ -1033,7 +1036,7 @@ function ResultLine({
       href={`/matches/${m.id}`}
       prefetch={false}
       className={cn(
-        "grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 px-4 py-2 text-sm transition-colors hover:bg-surface-2/60 sm:px-5",
+        "grid min-h-11 min-w-0 flex-1 basis-56 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 px-4 py-2 text-sm transition-colors hover:bg-surface-2/60 sm:px-5",
         mine && "bg-accent/[0.05] shadow-[inset_2px_0_0_var(--color-accent)]",
       )}
     >
@@ -1119,6 +1122,32 @@ function RsvpBadge({ side }: { side: RsvpSide }) {
   );
 }
 
+/** Keep the cast action separate from the whole-card link and from any
+ * verified stream. Upcoming weeks still offer it when collapsed. */
+function CastPlanLink({ match: m, compact = false }: { match: MatchView; compact?: boolean }) {
+  const plan = m.castPlan;
+  if (!plan) return null;
+  return (
+    <Link
+      href={`/matches/${encodeURIComponent(m.id)}#cast-plans`}
+      className={textLink(cn(
+        "relative z-10 my-0 inline-flex min-h-11 min-w-0 max-w-full items-center gap-x-1.5 text-xs font-semibold",
+        compact ? "ml-auto flex-col justify-center px-3" : "flex-wrap px-1",
+      ))}
+    >
+      {plan.count ? (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+          <span className="shrink-0">Planned cast · </span>
+          <span className={cn("truncate", compact ? "max-w-20" : "max-w-32")}>{plan.caster}</span>
+          {plan.count > 1 && <span className="shrink-0">+{plan.count - 1}</span>}
+        </span>
+      ) : <span>Cast or follow</span>}
+      {plan.interested > 0 && <span className="font-normal text-muted"> {plan.interested} interested</span>}
+      <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
+    </Link>
+  );
+}
+
 function MatchRow({
   match: m,
   mine,
@@ -1196,6 +1225,7 @@ function MatchRow({
     kickoffUnset ||
     !!m.reschedulePending ||
     !!m.reportResult ||
+    !!m.castPlan ||
     !!m.liveStream;
   // The whole card opens the match page: its one link stretches an overlay
   // (::after) across the card, so every tap on the card lands there, and
@@ -1401,6 +1431,7 @@ function MatchRow({
               <span aria-hidden>&nbsp;→</span>
             </Link>
           ) : null}
+          {m.castPlan && <CastPlanLink match={m} />}
           {m.liveStream ? (
             <Link
               href={m.liveStream.href}

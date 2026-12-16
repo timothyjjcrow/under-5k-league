@@ -1,0 +1,120 @@
+import path from "node:path";
+import { PrismaClient } from "@prisma/client";
+import { test, expect } from "@playwright/test";
+import { MID_DB_URL } from "../playwright.midseason.config";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+
+const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
+test.afterAll(async () => { await db.$disconnect(); });
+
+test("an upcoming cast accepts interest without promoting any channel before it goes live", async ({
+  page, browser, baseURL, request,
+}) => {
+  test.setTimeout(120_000);
+  expect(MID_DB_URL).toBe(`file:${path.resolve(__dirname, "../prisma/e2e-fixture.db")}`);
+  const caster = await db.user.findUniqueOrThrow({ where: { steamId: "76561190000991003" } });
+  const fan = await db.user.findUniqueOrThrow({ where: { steamId: "76561190000991002" } });
+  const match = await db.match.findFirstOrThrow({
+    where: { season: { isActive: true }, status: "SCHEDULED", phase: "REGULAR", forfeit: false },
+    orderBy: { id: "asc" },
+  });
+  const matchPath = "/matches/" + match.id;
+  const planPath = matchPath + "#cast-plans";
+  const guest = await browser.newPage({ baseURL });
+  const viewer = await browser.newPage({ baseURL, viewport: { width: 375, height: 812 } });
+  const errors = [page, guest, viewer].map(trackPageErrors);
+  const noTwitch = async () => expect(guest.locator('a[href*="twitch.tv/"],iframe[src*="twitch.tv/"]')).toHaveCount(0);
+  const plan = page.locator("#main #cast-plans");
+  const watch = viewer.locator("#main #cast-plans");
+  const guestPlan = guest.locator("#main #cast-plans");
+  const login = (user: typeof caster) => "/api/auth/dev?" + new URLSearchParams({
+    steamId: user.steamId, name: user.name, redirect: planPath,
+  });
+  let channelId: string | undefined;
+  try {
+    await db.match.update({ where: { id: match.id }, data: { scheduledAt: new Date(Date.now() + 2 * 60 * 60_000) } });
+    expect((await request.post("/api/test/cache")).ok()).toBe(true);
+    await page.goto(login(caster));
+    await expect(plan.getByRole("link", { name: "Connect Twitch to plan a cast" })).toHaveAttribute(
+      "href", "/api/auth/twitch?match=" + match.id + "&plan=1",
+    );
+    await expect(page.locator("#main #streams")).toHaveCount(0);
+    const channel = await db.streamChannel.create({ data: {
+      userId: caster.id, login: "fixture_unadvertised", displayName: "Fixture Unadvertised",
+      twitchUserId: "765455200", announce: false,
+    } });
+    channelId = channel.id;
+    await page.reload();
+    const type = plan.getByRole("combobox", { name: "Planned stream type" });
+    await untilHydrated(page, type);
+    await type.selectOption("pov");
+    await plan.getByRole("button", { name: "Plan to stream" }).click();
+    await expect(plan).toContainText(caster.name + " · Player POV");
+    await type.selectOption("commentary");
+    await plan.getByRole("button", { name: "Update plan" }).click();
+    await expect(plan).toContainText(caster.name + " · Commentary");
+    await expect(plan.getByRole("button", { name: "Cancel plan" })).toBeVisible();
+
+    await guest.goto(planPath);
+    await expect(guestPlan).toContainText(caster.name + " · Commentary");
+    await expect(guestPlan.getByRole("link", { name: "Sign in to cast or follow" })).toBeVisible();
+    await noTwitch();
+    await viewer.goto(login(fan));
+    const interest = watch.getByRole("button", { name: "I’m interested" });
+    await untilHydrated(viewer, interest);
+    await interest.click();
+    await expect(watch).toContainText("1 interested");
+    const where = { matchId_userId: { userId: fan.id, matchId: match.id } };
+    expect((await db.castInterest.findUniqueOrThrow({ where })).reminderDiscordId).toBeNull();
+    if (process.env.MID_CAST_REMINDERS === "1") {
+      if (!fan.discordId) {
+        await expect(watch.getByRole("link", { name: "Link Discord for reminders" })).toBeVisible();
+        await db.user.update({ where: { id: fan.id }, data: { discordId: "951640330180070400" } });
+        await viewer.reload();
+      }
+      const remind = watch.getByRole("button", { name: "Remind me on Discord" });
+      await untilHydrated(viewer, remind);
+      await remind.click();
+      const cancel = watch.getByRole("button", { name: "Cancel reminder" });
+      await expect(cancel).toBeVisible();
+      expect((await db.castInterest.findUniqueOrThrow({ where })).reminderDiscordId).toBe(fan.discordId ?? "951640330180070400");
+      await cancel.click();
+      await expect(remind).toBeVisible();
+      expect((await db.castInterest.findUniqueOrThrow({ where })).reminderDiscordId).toBeNull();
+    }
+    await expectNoHorizontalOverflow(viewer, "cast interest");
+    await guest.goto("/watch");
+    const tv = guest.locator(`[data-tv-plan="${match.id}"]`);
+    await expect(tv).toContainText(caster.name + " (Commentary)");
+    await expect(tv).toContainText("1 interested");
+    await noTwitch();
+    await guest.goto("/schedule?week=" + match.week + "&team=all#fixtures");
+    const row = guest.locator(`#main a[href="${planPath}"]`).first();
+    await expect(row).toContainText(caster.name);
+    await expect(row).toContainText("1 interested");
+    await noTwitch();
+    await watch.getByRole("button", { name: "Remove interest" }).click();
+    await expect(watch).toContainText("0 interested");
+    await db.match.update({ where: { id: match.id }, data: { scheduledAt: new Date(Date.now() + 30 * 60_000) } });
+    expect((await request.post("/api/test/cache")).ok()).toBe(true);
+    await page.reload();
+    const sharing = page.locator("#main #streams");
+    await expect(sharing.getByRole("combobox", { name: "Stream type", exact: true })).toHaveValue("commentary");
+    await expect(sharing.getByRole("button", { name: "Stream this match" })).toBeVisible();
+    expect((await db.streamChannel.findUniqueOrThrow({ where: { id: channel.id } })).matchId).toBeNull();
+    await plan.getByRole("button", { name: "Cancel plan" }).click();
+    await expect(plan.getByRole("button", { name: "Plan to stream" })).toBeVisible();
+    await guest.goto(planPath);
+    await expect(guestPlan).not.toContainText(caster.name);
+    await noTwitch();
+    errors.forEach((check) => check());
+  } finally {
+    await guest.close();
+    await viewer.close();
+    await db.castInterest.deleteMany({ where: { matchId: match.id, userId: fan.id } });
+    if (channelId) await db.streamChannel.delete({ where: { id: channelId } });
+    await db.user.update({ where: { id: fan.id }, data: { discordId: fan.discordId } });
+    await db.match.update({ where: { id: match.id }, data: { scheduledAt: match.scheduledAt } });
+    await request.post("/api/test/cache");
+  }
+});

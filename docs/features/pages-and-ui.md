@@ -1496,6 +1496,29 @@ saved on this device. A broadcast can still show results.
 - `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts` and
   `e2e-mid/match-stream.spec.ts` cover listing, playback and sharing.
 
+### Planning a broadcast
+
+Open an upcoming match through **Cast or follow** on TV or the schedule.
+Link Twitch and choose **Plan to stream**. Each caster can reserve one
+perspective per series and edit or cancel it. A plan publishes only the
+league name and perspective. Multiple casters may cover the same series.
+
+Starting one hour before the match, **Stream this match** defaults to the
+planned perspective. It still takes an explicit selection and a verified live
+Dota 2 stream to show a channel. Changing or canceling a plan has no effect
+on the current live selection or the OBS source.
+
+**I’m interested** adds to the public count. Only the viewer can see their
+own selection and reminder status. **Remind me on Discord** also marks
+interest and requests one private message at the scheduled start, even if
+nobody streams. Cancel the reminder to keep your interest, or remove interest
+to cancel both. A reschedule before kickoff moves the reminder. Changing or
+unlinking Discord cancels it.
+
+The midseason cast test runs with a local database. Run it with
+`MID_CAST_REMINDERS=1` to exercise the Discord controls against placeholder
+credentials and a loopback endpoint. Delivery tests use a stub.
+
 ## Community highlights (`/highlights`)
 
 On a live or played series, sign in and go to **Match highlights**. Paste a

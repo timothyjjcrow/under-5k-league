@@ -66,7 +66,18 @@ export async function linkDiscordAccount(
   try {
     await db.user.update({
       where: { id: userId },
-      data: { discordId: profile.discordId, discordName: profile.discordName },
+      data: {
+        discordId: profile.discordId,
+        discordName: profile.discordName,
+        // Consent belongs to the linked identity. Rotate it in the same
+        // write so changing back later cannot revive old reminders.
+        castInterests: {
+          updateMany: {
+            where: { reminderDiscordId: { not: profile.discordId } },
+            data: { reminderDiscordId: null },
+          },
+        },
+      },
     });
     // KNOWN LIMIT: `prior` is a pre-update read, so two of the SAME user's
     // callbacks racing with different new accounts can each miss the other's
@@ -96,7 +107,13 @@ export async function unlinkDiscordAccount(
 ): Promise<void> {
   await db.user.update({
     where: { id: userId },
-    data: { discordId: null, discordName: "" },
+    data: {
+      discordId: null,
+      discordName: "",
+      castInterests: {
+        updateMany: { where: { reminderDiscordId: { not: null } }, data: { reminderDiscordId: null } },
+      },
+    },
   });
 }
 

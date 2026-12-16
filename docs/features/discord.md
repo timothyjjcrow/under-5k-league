@@ -345,13 +345,10 @@ in progress. Check the channel before retrying it under Admin → Discord
   fails). The ids only feed the site's headcount; they are never shown. Discord has no
   endpoint for a bot to mark someone Interested, so the site's "I'm in" is
   its own list ([inhouse](inhouse.md#inhouse-night)). `getPingHealth` reports `canCreateEvents` (Create Events or
-  Manage Events) as its own line in the checklist. It sends one kind of
-  direct message (`sendDirectMessage`: open the DM channel, then post with
-  `allowed_mentions: { parse: [] }`; `closed` when Discord won't deliver):
-  a medal approval's request to each admin and the answer to the player
-  ([players-and-registration](players-and-registration.md#medal-approvals)),
-  from the actions after the commit, best-effort. A DM is for the one
-  person who must act, never a broadcast. Discord has no self-assign
+  Manage Events) as its own line in the checklist. `sendDirectMessage` opens
+  a DM channel, posts with mentions disabled, and returns `closed` when
+  Discord won't deliver. It handles [medal approvals](players-and-registration.md#medal-approvals)
+  and [private kickoff reminders](#private-kickoff-reminders). Discord has no self-assign
   toggle, so /me's `setInhousePingOptIn` calls `setPingRole` (PUT/DELETE
   `/guilds/{g}/members/{u}/roles/{r}`) on an OAuth-proven `discordId`. Missing
   token, guild or role hides the opt-in (`pingOptInAvailable`), never
@@ -880,6 +877,26 @@ additions.
   the site never hears those clicks, so a count on the card would go stale.
 
 ## Live streams
+
+### Private kickoff reminders
+
+An interested viewer can opt in to one Discord DM for a scheduled series.
+The DM shows the teams, kickoff in the viewer’s local time, and a link to
+the match on their league’s site. It goes out even when nobody has signed up
+to cast. Twitch verification still controls which channels appear there.
+Interest alone never opts anyone in. Muting the reminder keeps the interest
+count. Removing interest, disconnecting Discord or switching accounts revokes
+the old reminder.
+
+The regional bot and a canonical HTTPS site URL must be configured. The minute
+worker wakes at the current scheduled time, including any pre-match
+reschedule. It skips inactive seasons, wrong phases, completed games,
+forfeits and reminders older than 20 minutes. It attempts up to 16 deliveries
+per pass within a five-second budget. A database claim precedes contact with
+Discord, and the worker checks the linked account, consent and kickoff again
+before posting. Delivery is best effort. Closed DMs and uncertain delivery
+after a timeout never trigger a second attempt. No public ping or extra
+webhook is involved.
 
 ### Streaming a league match
 

@@ -57,6 +57,7 @@ describe("Connect Twitch kickoff", () => {
   });
 
   it.each([
+    ["?match=game-3_A&plan=1", "/matches/game-3_A#cast-plans", false],
     ["?match=game-3_A", "/matches/game-3_A#streams", false],
     ["", "/me?twitch=connected#profile-streaming", true],
   ] as const)("links from %s and honors the right announcement default", async (query, landing, announce) => {
@@ -79,6 +80,7 @@ describe("Connect Twitch kickoff", () => {
 
   it("only accepts one match path segment and never follows arbitrary return paths", async () => {
     for (const query of [
+      "?plan=1", "?match=abc&plan=2", "?match=abc&plan=1&plan=1",
       "?match=", "?match=a&match=b", "?match=..", "?match=//other.example",
       "?match=game%23streams", "?match=" + "a".repeat(65),
     ]) {

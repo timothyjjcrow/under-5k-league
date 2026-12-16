@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { signInHref } from "@/lib/sign-in";
+import { canPlanCast, getCastPlans } from "@/lib/cast-planning";
+import { CastPlans } from "@/components/cast-plans";
 import { getMatchStreams } from "@/lib/match-stream-service";
 import { singleSearchParam } from "@/lib/search-params";
 import { matchMetadata } from "@/lib/link-preview-metadata";
@@ -87,11 +89,12 @@ export default async function MatchDetailPage({
   // explanation; this is not client render state.
   // eslint-disable-next-line react-hooks/purity
   const renderedAt = Date.now();
-  const [coverage, highlights] = await Promise.all([
+  const [coverage, highlights, plans] = await Promise.all([
     (match.season.isActive && match.status !== "COMPLETED") || requested
       ? getMatchStreams(viewer?.id)
       : null,
     loadMatchHighlights(match, viewer, renderedAt, singleSearchParam(query.angle)),
+    getCastPlans(canPlanCast(match, renderedAt) ? [id] : [], viewer?.id, renderedAt),
   ]);
   const championPresentation = resolveChampionPresentation(
     match.season,
@@ -162,6 +165,11 @@ export default async function MatchDetailPage({
             Standings
           </Link>
         ) : null}
+        {plans[id] && (
+          <SectionLink id="cast-plans" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            Cast or follow
+          </SectionLink>
+        )}
         {highlights && (
           <SectionLink id="highlights" className={textLink("inline-flex min-h-10 items-center text-sm")}>
             {highlights.clips.length || !highlights.canSubmit ? "Highlights" : "Submit clip"}
@@ -189,7 +197,7 @@ export default async function MatchDetailPage({
       {games.length || coverage || highlights ? (
         <SectionHashReveal
           ids={[
-            "streams", "highlights", "match-overlay", "series-score", "game-index", "series-totals", "match-games",
+            "streams", "cast-plans", "highlights", "match-overlay", "series-score", "game-index", "series-totals", "match-games",
             ...games.flatMap(({ id }) => [`game-${id}`, `radiant-${id}`, `dire-${id}`]),
           ]}
           openNested="marked"
@@ -209,6 +217,12 @@ export default async function MatchDetailPage({
       {coverage ? (
         <MatchStreamPanel coverage={coverage} matchId={id} requested={requested} signedIn={!!viewer} />
       ) : null}
+
+      {plans[id] && (
+        <CastPlans listing={plans[id]} signedIn={!!viewer}
+          shareOpen={!!coverage?.choices.some((choice) => choice.id === id)}
+          sharing={coverage?.mine?.matchId === id} />
+      )}
 
       {/* Between games, being ready for the next one is the only thing a
           player has to do here, so it sits right under the scoreboard, not

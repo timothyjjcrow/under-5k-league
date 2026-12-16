@@ -76,7 +76,7 @@ function boundTwitchCookie(input: TwitchFlow) {
   // here: falling back to the profile flow would enable general announcements.
   const { state, verifier, userId, next } = packed;
   if (input.cookie !== packOauthCookie(state, verifier, userId, next)) return null;
-  if (next && !/^\/matches\/[A-Za-z0-9_-]{1,64}#streams$/.test(next)) return null;
+  if (next && !/^\/matches\/[A-Za-z0-9_-]{1,64}#(?:streams|cast-plans)$/.test(next)) return null;
   return packed;
 }
 

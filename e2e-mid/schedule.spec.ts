@@ -26,6 +26,14 @@ async function login(
   );
 }
 
+// Count distinct series. Each match card can have separate links to a
+// planned cast and a verified stream, both on the same match page.
+function fixtureCount(fixtures: import("@playwright/test").Locator) {
+  return fixtures.locator('a[href^="/matches/"]').evaluateAll(
+    (links) => new Set(links.map((link) => (link as HTMLAnchorElement).pathname)).size,
+  );
+}
+
 // /schedule mid-season: week list with collapse/filter behavior, the LIVE
 // score chip, the playoff-race cards, the season grid, and the calendar menu.
 
@@ -419,14 +427,7 @@ test("the team filter narrows the week rows and the All teams option restores th
   await expect(
     fixtures.getByRole("link", { name: /^Match page ?: / }).first(),
   ).toBeVisible();
-  // Each series shows once, as a card in an open week or as a result line in
-  // a closed one, so count distinct match links.
-  const seriesShown = () =>
-    fixtures
-      .locator('a[href^="/matches/"]')
-      .evaluateAll(
-        (links) => new Set(links.map((link) => link.getAttribute("href"))).size,
-      );
+  const seriesShown = () => fixtureCount(fixtures);
   const allSeries = await seriesShown();
   expect(allSeries).toBeGreaterThan(5);
 
@@ -473,12 +474,7 @@ test("a rostered player lands on the whole league with their series first, and M
   await expect(team.locator("option").nth(1)).toHaveText(
     `My team · ${match.homeTeam.name}`,
   );
-  const seriesShown = () =>
-    fixtures
-      .locator('a[href^="/matches/"]')
-      .evaluateAll(
-        (links) => new Set(links.map((link) => link.getAttribute("href"))).size,
-      );
+  const seriesShown = () => fixtureCount(fixtures);
   const allSeries = await seriesShown();
   expect(allSeries).toBeGreaterThan(5);
 

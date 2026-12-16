@@ -33,10 +33,12 @@ function Score({ match }: { match: StreamMatch }) {
 function StreamButton({
   mine,
   matchId,
+  plannedKind,
   describedBy,
 }: {
   mine: MatchStreams["mine"];
   matchId: string;
+  plannedKind?: MatchStream["kind"];
   describedBy?: string;
 }) {
   if (!mine) {
@@ -51,7 +53,7 @@ function StreamButton({
     );
   }
   const current = mine.matchId === matchId;
-  const kind = mine.kind ?? "spectator";
+  const kind = (!current && plannedKind) || mine.kind || "spectator";
   return (
     <ActionForm
       key={`${mine.matchId}-${matchId}-${kind}`}
@@ -212,7 +214,7 @@ export function StreamDirectory({
                   </Link>
                   {mine?.matchId === match.id ? <ShareStatus mine={mine} /> : null}
                 </div>
-                <StreamButton mine={mine} matchId={match.id} describedBy={`stream-choice-${match.id}`} />
+                <StreamButton mine={mine} matchId={match.id} plannedKind={match.plannedKind} describedBy={`stream-choice-${match.id}`} />
               </div>
             ))}
           </div>
@@ -293,7 +295,7 @@ export function MatchStreamPanel({
                     {current ? "Switch matches" : "All matches"}
                   </Link>
                 ) : null}
-                <StreamButton mine={mine} matchId={matchId} />
+                <StreamButton mine={mine} matchId={matchId} plannedKind={match.plannedKind} />
               </div>
             </>
           ) : (

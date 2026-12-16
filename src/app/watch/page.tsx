@@ -2,6 +2,7 @@ import Link from "@/components/app-link";
 import { buttonClasses } from "@/components/ui";
 import type { Metadata } from "next";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { getCastPlans } from "@/lib/cast-planning";
 import { getSessionUser } from "@/lib/auth";
 import { signInHref } from "@/lib/sign-in";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
@@ -26,6 +27,7 @@ export default async function WatchPage({
   searchParams: Promise<{ channel?: string | string[] }>;
 }) {
   const [coverage, guide, params, viewer] = await Promise.all([getMatchStreams(), getTvGuide(), searchParams, getSessionUser()]);
+  const plans = await getCastPlans(guide.fixtures.map((fixture) => fixture.id), viewer?.id);
   const requested = singleSearchParam(params.channel)?.toLowerCase();
   const streams = (coverage?.streams ?? []).map((s) => ({
     ...s, url: twitchChannelUrl(s.login), label: streamKindLabel(s.kind),
@@ -36,6 +38,7 @@ export default async function WatchPage({
         action={<Link href="/highlights" className={buttonClasses("secondary")}>Highlights</Link>} />
       <WatchBoard
         streams={streams}
+        plans={plans}
         guide={guide}
         requested={requested}
         enabled={!!coverage}

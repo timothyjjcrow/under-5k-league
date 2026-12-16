@@ -72,6 +72,12 @@ export default defineConfig({
       // real client), the way both leagues run it: the inhouse night's "I'm
       // in" needs a linked account wherever one can be linked, and the spec
       // stops at Discord's door instead of calling it.
+      // The opt-in reminder variant exercises bot-aware controls. Point
+      // Discord at loopback and use a reserved origin for all shared links.
+      DISCORD_API_BASE: "http://127.0.0.1:1/discord",
+      DISCORD_GUILD_ID: process.env.MID_CAST_REMINDERS === "1" ? "123456789012345678" : "",
+      DISCORD_BOT_TOKEN: process.env.MID_CAST_REMINDERS === "1" ? "mock-local-only" : "",
+      ...(process.env.MID_CAST_REMINDERS === "1" && { NEXT_PUBLIC_SITE_URL: "https://league.test" }),
       DISCORD_CLIENT_ID: "e2e-discord-client",
       DISCORD_CLIENT_SECRET: "e2e-discord-placeholder",
       // The match stream spec stages a linked channel and fresh live status

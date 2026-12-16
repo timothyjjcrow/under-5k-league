@@ -5,6 +5,7 @@ import Link from "@/components/app-link";
 import { CopyPostLink } from "@/components/copy-post-link";
 import { TwitchFrame, usePlayerWidth } from "@/components/stream-player";
 import { Badge, Button, buttonClasses, Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
+import type { CastListing } from "@/lib/cast-planning";
 import type { StreamMatch } from "@/lib/match-stream";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
 import { channelGroups, MAX_SCREENS, playingScreens, screenId, tune, type Screen, type TvStream } from "@/lib/tv-selection";
@@ -80,7 +81,8 @@ function Spotlight({ stream, fixture, hidden, fits, watch }: {
   );
 }
 
-export function WatchBoard({ streams, guide, requested, enabled, shareHref }: {
+export function WatchBoard({ streams, guide, requested, enabled, shareHref, plans }: {
+  plans: Record<string, CastListing>;
   streams: TvStream[]; guide: TvGuide; requested?: string; enabled: boolean; shareHref?: string;
 }) {
   const { hidden, toggle } = useSpoilers();
@@ -220,7 +222,7 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref }: {
         </div>
       </div>
       <div className={showStandings ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""}>
-        <Fixtures fixtures={guide.fixtures.filter((f) => !liveIds.has(f.id))} />
+        <Fixtures plans={plans} fixtures={guide.fixtures.filter((f) => !liveIds.has(f.id))} />
         {showStandings && <Standings groups={guide.groups} />}
       </div>
     </div>

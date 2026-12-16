@@ -98,6 +98,43 @@ describe("ScheduleWeeks match cards", () => {
     expect(html).toMatch(/aria-label="Time change proposed[^"]*"[^>]*relative z-10/);
   });
 
+  it("offers one planning link above the card overlay without suggesting a stream is live", () => {
+    const html = render({ castPlan: { count: 0, interested: 3 } });
+    expect(hrefs(html)).toEqual(["/matches/m1", "/matches/m1#cast-plans"]);
+    expect(html).toMatch(/<a [^>]*relative z-10[^>]*href="\/matches\/m1#cast-plans"/);
+    expect(html).toContain("Cast or follow");
+    expect(html).toContain("3 interested");
+    expect(html).not.toMatch(/Watch live|twitch|#streams/i);
+  });
+
+  it("shows the signup and additional casters on a collapsed week or a playoff card", () => {
+    const match = { castPlan: { count: 3, caster: "Dire Fan", interested: 0 } };
+    for (const week of [
+      weekOf([match], { isCurrent: false }),
+      weekOf([match], { label: "Grand final" }),
+    ]) {
+      const html = renderToStaticMarkup(createElement(ScheduleWeeks, {
+        weeks: [week], teams: [], openThrough: week.label ? undefined : 1,
+      }));
+      expect(html).toContain(week.label ? "<article" : 'aria-label="Week 3 results"');
+      expect(hrefs(html)).toEqual(["/matches/m1", "/matches/m1#cast-plans"]);
+      expect(html).toContain("Planned cast ·");
+      expect(html).toContain("Dire Fan");
+      expect(html).toContain("+2");
+      expect(html).not.toMatch(/0 interested|Watch live|twitch|#streams/i);
+    }
+  });
+
+  it("keeps a verified stream separate when it starts ahead of kickoff", () => {
+    const html = render({
+      castPlan: { count: 1, caster: "Ann", interested: 1 },
+      liveStream: { href: "/matches/m1?stream=bob#streams", name: "Bob", more: 0 },
+    });
+    expect(hrefs(html)).toEqual(["/matches/m1", "/matches/m1#cast-plans", "/matches/m1?stream=bob#streams"]);
+    expect(html).toContain("Watch live · Bob");
+    expect(html).not.toContain("Watch live · Ann");
+  });
+
   it("asks the captain of an overdue fixture to report it", () => {
     const html = render({ awaitingResult: true, reportResult: true });
     expect(html).toContain('aria-label="Radiant Raiders vs Dire Wolves · Result needed"');

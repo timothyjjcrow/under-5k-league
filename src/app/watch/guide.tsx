@@ -2,6 +2,8 @@ import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
 import { Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
 import { formatLeagueMatchTime } from "@/lib/match-time";
+import type { CastListing } from "@/lib/cast-planning";
+import { streamKindLabel } from "@/lib/match-stream";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
 
 export function Standings({ groups }: Pick<TvGuide, "groups">) {
@@ -43,7 +45,7 @@ export function Standings({ groups }: Pick<TvGuide, "groups">) {
   );
 }
 
-export function Fixtures({ fixtures }: { fixtures: TvFixture[] }) {
+export function Fixtures({ fixtures, plans }: { fixtures: TvFixture[]; plans: Record<string, CastListing> }) {
   if (!fixtures.length) return null;
   return (
     <section className="min-w-0 space-y-3">
@@ -51,23 +53,43 @@ export function Fixtures({ fixtures }: { fixtures: TvFixture[] }) {
         On the schedule
       </SectionTitle>
       <Card className="divide-y divide-line-soft overflow-hidden">
-        {fixtures.slice(0, 6).map(({ home, away, scheduledAt, round, id, bestOf }) => (
-          <Link key={id} href={`/matches/${id}`} className="block space-y-2 p-3 hover:bg-surface-2 sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
-              <LocalTime ts={Date.parse(scheduledAt)} variant="full" initial={formatLeagueMatchTime(new Date(scheduledAt), "full")} />
-              <span>{round} · Bo{bestOf}</span>
+        {fixtures.slice(0, 6).map(({ home, away, scheduledAt, round, id, bestOf }) => {
+          const plan = plans[id];
+          return (
+            <div key={id} className="px-3 py-2 hover:bg-surface-2 sm:px-4">
+              <Link href={`/matches/${id}`} className="block space-y-2 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
+                  <LocalTime ts={Date.parse(scheduledAt)} variant="full" initial={formatLeagueMatchTime(new Date(scheduledAt), "full")} />
+                  <span>{round} · Bo{bestOf}</span>
+                </div>
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <TeamCrest name={home.name} seed={home.id} logoUrl={home.logoUrl} size={32} />{home.name}
+                  </span>
+                  <span className="text-xs uppercase text-muted">vs</span>
+                  <span className="flex min-w-0 items-center justify-end gap-2 text-right">
+                    {away.name}<TeamCrest name={away.name} seed={away.id} logoUrl={away.logoUrl} size={32} />
+                  </span>
+                </div>
+              </Link>
+              {plan && (
+                <Link href={`/matches/${id}#cast-plans`} data-tv-plan={id}
+                  className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 text-xs text-muted [overflow-wrap:anywhere]">
+                  <span className="min-w-0">
+                    {plan.casters.length
+                      ? "Planned · " + plan.casters.map((caster) => caster.name + " (" + streamKindLabel(caster.kind) + ")").join(", ")
+                      : "Open for casting"}
+                    {plan.interested > 0 && " · " + plan.interested + " interested"}
+                  </span>
+                  <span className={textLink("inline-flex items-center gap-1")}>
+                    {plan.ownKind ? "My cast" : plan.reminder ? "Reminder on" : plan.watching ? "Following" : "Cast or follow"}
+                    <LinkArrow />
+                  </span>
+                </Link>
+              )}
             </div>
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">
-              <span className="flex min-w-0 items-center gap-2">
-                <TeamCrest name={home.name} seed={home.id} logoUrl={home.logoUrl} size={32} />{home.name}
-              </span>
-              <span className="text-xs uppercase text-muted">vs</span>
-              <span className="flex min-w-0 items-center justify-end gap-2 text-right">
-                {away.name}<TeamCrest name={away.name} seed={away.id} logoUrl={away.logoUrl} size={32} />
-              </span>
-            </div>
-          </Link>
-        ))}
+          );
+        })}
       </Card>
     </section>
   );

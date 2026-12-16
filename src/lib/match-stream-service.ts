@@ -46,13 +46,20 @@ export async function loadMatchStreams(
         scheduledAt: { gt: new Date(nowMs - STREAM_NIGHT_MS), lte: new Date(nowMs + STREAM_EARLY_MS) },
       },
       orderBy: [{ scheduledAt: "asc" }, { id: "asc" }],
-      select: streamMatchSelect,
+      select: {
+        ...streamMatchSelect,
+        castPlans: userId ? { where: { channel: { userId } }, select: { kind: true } } : false,
+      },
     }),
     userId ? getLiveWebhookUrl() : null,
   ]);
   const result: MatchStreams = {
     streams: [], mine: null, discord: !!webhook,
-    choices: fixtures.flatMap((fixture) => streamMatch(fixture, nowMs) ?? []),
+    choices: fixtures.flatMap((fixture) => {
+      const match = streamMatch(fixture, nowMs);
+      const plannedKind = readStreamKind(fixture.castPlans?.[0]?.kind);
+      return match ? [{ ...match, ...(plannedKind && { plannedKind }) }] : [];
+    }),
   };
   for (const channel of channels) {
     const { login, streams: [latest] } = channel;

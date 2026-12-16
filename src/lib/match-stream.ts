@@ -32,7 +32,7 @@ export type MatchStreams = {
     kind?: StreamKind;
     state: "idle" | "waiting" | "category" | "live";
   } | null;
-  choices: StreamMatch[];
+  choices: (StreamMatch & { plannedKind?: StreamKind })[];
   discord: boolean;
 };
 

@@ -1,4 +1,5 @@
 import { twitchConfigured } from "./twitch";
+import { nextCastReminderAt } from "./cast-reminders";
 import { unstable_cache } from "next/cache";
 import {
   AUTO_SYNC,
@@ -269,6 +270,7 @@ export type AutomationGateInputs = {
   /** Result of a fresh canonical board digest probe on cache fills. */
   boardNeedsSync: boolean;
   matchStreams?: boolean;
+  castReminderAt?: number | null;
   /**
    * Candidate rows of the games the last league-feed pass waited on
    * (`LEAGUE_FEED_WAIT`), read only while that pass's claim still stands.
@@ -1287,6 +1289,12 @@ export function computeAutomationGateSnapshot(
     }
   }
 
+  // Private kickoff reminders are independent of live streams and the
+  // public league webhook. An overdue, unclaimed reminder wakes now.
+  if (inputs.castReminderAt != null) {
+    addCandidate(candidates, nowMs, inputs.castReminderAt, "REMINDER");
+  }
+
   // A selected broadcast needs a minute check even before match detection
   // opens and just after a result removes the match from the league wake.
   if (inputs.matchStreams) addCandidate(candidates, nowMs, nowMs, "MATCH_STREAMS");
@@ -1431,6 +1439,7 @@ export async function loadAutomationGateSnapshot(
     inhouseOutboxes,
     inhouseBans,
     inhouseRegrades,
+    castReminderAt,
   ] = await Promise.all([
     prisma.setting.findMany({
       where: {
@@ -1576,6 +1585,7 @@ export async function loadAutomationGateSnapshot(
       take: 100,
       select: { key: true, value: true },
     }),
+    season ? nextCastReminderAt(nowMs) : null,
   ]);
 
   const settings = Object.fromEntries(
@@ -1644,6 +1654,7 @@ export async function loadAutomationGateSnapshot(
       outboxClock,
       globalAnnouncementMarkers,
       boardNeedsSync,
+      castReminderAt,
       matchStreams: twitchConfigured() && !!await prisma.streamChannel.findFirst({
         where: { matchId: { not: null } }, select: { id: true },
       }),

@@ -184,6 +184,15 @@ function queued(
 }
 
 describe("computeAutomationGateSnapshot", () => {
+  it("wakes for unclaimed kickoff DMs with no live channel or league webhook", () => {
+    const wake = (at: number | null) => computeAutomationGateSnapshot(inputs({
+      castReminderAt: at, matchStreams: false, leagueWebhookConfigured: false,
+    }), NOW);
+    expect(wake(NOW + 90_000)).toMatchObject({ nextWakeAtMs: NOW + 90_000, reason: "REMINDER" });
+    expect(wake(NOW - 1)).toMatchObject({ nextWakeAtMs: NOW, reason: "REMINDER" });
+    expect(wake(null)).toMatchObject({ nextWakeAtMs: Number.MAX_SAFE_INTEGER, reason: null });
+  });
+
   it("wakes for a selected match even before result detection", () => {
     expect(computeAutomationGateSnapshot(inputs({ matchStreams: true }), NOW))
       .toMatchObject({ nextWakeAtMs: NOW, reason: "MATCH_STREAMS" });
@@ -194,7 +203,7 @@ describe("computeAutomationGateSnapshot", () => {
 
     expect(AUTOMATION_GATE_HARD_HORIZON_MS).toBe(60 * 60_000);
     expect(snapshot).toEqual({
-      version: 20,
+      version: 21,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -288,7 +297,7 @@ describe("computeAutomationGateSnapshot", () => {
     );
 
     expect(snapshot).toEqual({
-      version: 20,
+      version: 21,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -2388,7 +2397,7 @@ describe("cached decision boundary", () => {
     await expect(getAutomationGateDecision(NOW)).resolves.toEqual({ run: true });
 
     cacheMocks.cached.mockResolvedValueOnce({
-      version: 20,
+      version: 21,
       computedAtMs: NOW,
       nextWakeAtMs: NOW + 1,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS + 1,

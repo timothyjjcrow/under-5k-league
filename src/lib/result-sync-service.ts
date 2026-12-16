@@ -46,6 +46,7 @@ import { advanceTiebreakerWeek } from "./tiebreaker-service";
 import { syncInhouseBoard } from "./inhouse-board-service";
 import { syncLeagueStatusFromWorker } from "./league-status-service";
 import { syncLeagueRolesFromWorker } from "./discord-league-roles";
+import { sendDueCastReminders } from "./cast-reminders";
 import { syncMatchStreams } from "./match-stream-service";
 import { syncLiveStreamsFromWorker } from "./live-stream-service";
 import {
@@ -1483,6 +1484,20 @@ export async function runResultSync(
     } catch (error) {
       issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
       logStepFailure("live-streams", error);
+    }
+  }
+
+  // Private kickoff DMs are opt-in per fixture. Leave room for the
+  // cursor read and let the gate wake again for any unattempted rows.
+  if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    try {
+      await sendDueCastReminders({
+        deadlineMs: options.deadlineMs === undefined ? undefined : options.deadlineMs - MIN_DB_STEP_MS,
+        signal: options.signal,
+      });
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.REMINDER);
+      logStepFailure("cast-reminders", error);
     }
   }
 

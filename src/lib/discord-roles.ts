@@ -26,8 +26,8 @@ import {
 // This is the ONE place the app uses a bot token, and it stays deliberately
 // tiny: role add and remove (the inhouse ping, Live Pings, inhouse ban,
 // Standin and Captain roles), the inhouse night's server event (create, edit,
-// delete, interested count), a direct message to one person who must act
-// (sendDirectMessage: a medal approval's request and answer) and reads; no
+// delete, interested count), a direct message to one account
+// (sendDirectMessage: medal approvals and opt-in kickoff reminders) and reads; no
 // gateway connection, no background process, no slash commands. The token is a bearer credential
 // under the same rule as the webhook URL — server-only, never rendered, never
 // logged, never returned to the browser.
@@ -676,24 +676,26 @@ async function setMemberRole(
  * `closed`: Discord won't deliver it (the person blocks DMs from server
  * members, or shares no server with the bot), which retrying never fixes.
  */
-export type DirectMessageResult = "ok" | "unconfigured" | "closed" | "failed";
+export type DirectMessageResult = "ok" | "unconfigured" | "closed" | "failed" | "canceled";
 
 /**
  * Send one direct message from the bot to one Discord account: open (or
- * reuse) the DM channel, then post. For the one person who must act, never
- * a broadcast. Mentions are parsed nowhere, so nothing in `content` pings.
- * Best-effort: never throws.
+ * reuse) the DM channel, then post. Mentions are disabled. Callers with a
+ * delivery deadline may share one signal across both calls and re-check
+ * consent before the POST. Transport failures return a result. An error in
+ * that caller-owned consent check propagates without sending.
  */
 export async function sendDirectMessage(
   discordId: string,
   content: string,
+  options?: { signal: AbortSignal; stillWanted: () => Promise<boolean> },
 ): Promise<DirectMessageResult> {
   const cfg = getGuildConfig();
   if (!cfg || !discordMutationsAllowed()) return "unconfigured";
   if (!/^\d{5,25}$/.test(discordId)) return "failed";
   const opened = await call(cfg, "/users/@me/channels", "POST", {
     recipient_id: discordId,
-  });
+  }, options?.signal);
   if (!opened) return "failed";
   if (opened.status === 403) return "closed";
   if (!opened.ok) return "failed";
@@ -706,10 +708,11 @@ export async function sendDirectMessage(
   if (typeof channelId !== "string" || !/^\d{5,25}$/.test(channelId)) {
     return "failed";
   }
+  if (options && (options.signal.aborted || !await options.stillWanted())) return "canceled";
   const sent = await call(cfg, `/channels/${channelId}/messages`, "POST", {
     content: content.slice(0, 2000),
     allowed_mentions: { parse: [] },
-  });
+  }, options?.signal);
   if (!sent) return "failed";
   if (sent.ok) return "ok";
   // 50007: "Cannot send messages to this user" (DMs closed).
