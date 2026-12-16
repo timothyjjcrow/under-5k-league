@@ -203,6 +203,9 @@ export default async function DraftPage() {
   return (
     <div>
       <DraftHeader seasonName={season.name} status={renderedDraftStatus} />
+      <div className="my-2 flex justify-end">
+        <Link href="/draft/practice" data-practice-entry className={buttonClasses("secondary", "sm", "min-h-11")}>Practice auction</Link>
+      </div>
       {/* The room handles every draft status itself (waiting → live →
           complete) via its poll. A server-rendered gate here went stale the
           moment the admin clicked start, stranding the whole league on a

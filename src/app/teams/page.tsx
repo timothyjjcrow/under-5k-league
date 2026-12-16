@@ -306,6 +306,7 @@ export default async function TeamsPage({
         action={
           <div className="flex flex-wrap items-center gap-3">
             {canCompare && !compare && <CompareToggle active={false} />}
+            <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
             {viewerTeamId ? (
               <Link
                 href={`/teams/${viewerTeamId}#team-roster`}

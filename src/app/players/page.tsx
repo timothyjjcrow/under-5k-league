@@ -240,34 +240,33 @@ export default async function PlayersPage() {
           averageMmr: averageMmr(players),
         })}
         action={
-          signupRemoved || canSignUp || hasGames ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {signupRemoved ? (
-                <Link href="/me" className={buttonClasses("secondary", "sm", "h-auto min-h-10 text-center")}>
-                  Signup removed — see details
-                </Link>
-              ) : showSteamJoin ? (
-                <SteamSignInButton next="/me" size="sm" className="max-sm:text-[13px]">
-                  Sign in with Steam to join
-                </SteamSignInButton>
-              ) : canSignUp ? (
-                <Link href="/me" className={buttonClasses("primary", "sm")}>
-                  Join the season <LinkArrow />
-                </Link>
-              ) : null}
-              {hasGames ? (
-                <Link href="/players/compare" className={buttonClasses("secondary", "sm", "min-h-10 gap-2")}>
-                  <svg aria-hidden viewBox="0 0 20 20" className="size-4 text-accent" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M3 6h14l-4-4M17 14H3l4 4" />
-                  </svg>
-                  Compare players
-                </Link>
-              ) : null}
-              {showSteamJoin ? (
-                <SteamSignInNote className="basis-full leading-snug" />
-              ) : null}
-            </div>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
+            {signupRemoved ? (
+              <Link href="/me" className={buttonClasses("secondary", "sm", "h-auto min-h-10 text-center")}>
+                Signup removed — see details
+              </Link>
+            ) : showSteamJoin ? (
+              <SteamSignInButton next="/me" size="sm" className="max-sm:text-[13px]">
+                Sign in with Steam to join
+              </SteamSignInButton>
+            ) : canSignUp ? (
+              <Link href="/me" className={buttonClasses("primary", "sm")}>
+                Join the season <LinkArrow />
+              </Link>
+            ) : null}
+            {hasGames ? (
+              <Link href="/players/compare" className={buttonClasses("secondary", "sm", "min-h-10 gap-2")}>
+                <svg aria-hidden viewBox="0 0 20 20" className="size-4 text-accent" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h14l-4-4M17 14H3l4 4" />
+                </svg>
+                Compare players
+              </Link>
+            ) : null}
+            {showSteamJoin ? (
+              <SteamSignInNote className="basis-full leading-snug" />
+            ) : null}
+          </div>
         }
       />
 
