@@ -1496,6 +1496,32 @@ saved on this device. A broadcast can still show results.
 - `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts` and
   `e2e-mid/match-stream.spec.ts` cover listing, playback and sharing.
 
+## Community highlights (`/highlights`)
+
+On a live or played series, sign in and go to **Match highlights**. Paste a
+Twitch clip URL, choose the game and optionally give the in-game clock and
+featured player. **Add angle** on an existing play reuses its game and clock.
+A linked Twitch channel is only needed to advertise a live broadcast. Anyone
+signed into the league can submit an existing clip or upvote it.
+
+Twitch verifies the clip and its Dota 2 category. The site stores its ID and
+metadata. The embed opens on demand wherever it fits. Submitting a clip never
+adds a live channel to a match. A voter can undo their vote. The most votes
+win, with earlier submissions ahead on ties. Weekly and seasonal rankings
+update until the season ends. Withdrawals and moderation can still remove clips.
+
+- **Admin → Discord & news → Match highlights** lists pending submissions.
+  Verify the actual game, player, audio and title before approving. The owner
+  can withdraw a clip and admins can remove it. Five clips per submitter per
+  match may be pending at once. Imported participants take priority over
+  roster and standin lists when checking a player tag.
+- Only approved clips appear in public galleries, player profiles, match
+  pages, weekly top fives, league news and season awards. If any are approved
+  when the weekly Discord recap goes out, it includes that week's gallery
+  link. No clip title, user input or new mention goes to Discord.
+- `e2e-mid/highlights.spec.ts` uses a loopback Twitch fixture. The integration
+  tests exercise ranking, permissions, submission rules and the news link.
+
 ## Stream overlay (`/overlay/[id]`)
 
 ### Permanent source for casters

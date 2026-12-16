@@ -104,3 +104,31 @@ describe("fetchLiveStreams", () => {
     for (let i = 0; i < 3; ++i) expect(await fetchLiveStreams(["123"])).toBeNull();
   });
 });
+
+describe("fetchVerifiedClip", () => {
+  const clip = {
+    id: "ClutchPlay-_2", title: "Map steal", game_id: "29595", duration: 28.5,
+    creator_name: "Angel", broadcaster_name: "LeagueCaster",
+  };
+  const url = "https://clips.twitch.tv/ClutchPlay-_2?tracking=test";
+  it("submits only the slug and reads the clip's creators and metadata from Twitch", async () => {
+    const { fetchVerifiedClip } = await import("./twitch-api");
+    http.mockResolvedValueOnce(Response.json({ data: [clip] }));
+    expect(await fetchVerifiedClip(url)).toEqual({
+      clipId: clip.id, broadcaster: "LeagueCaster", creator: "Angel", title: "Map steal", duration: 28.5,
+    });
+    expect(http.mock.calls[1][0]).toBe("https://api.example.test/helix/clips?id=ClutchPlay-_2");
+  });
+
+  it("rejects other hosts before authorizing, and missing, malformed or unrelated clips", async () => {
+    const { fetchVerifiedClip } = await import("./twitch-api");
+    expect(await fetchVerifiedClip("https://invalid.example/clip/abc")).toBeNull();
+    expect(http).not.toHaveBeenCalled();
+    for (const data of [[], [{ ...clip, game_id: "0" }], [{ ...clip, id: "other" }], [{...clip, duration: -1}], null]) {
+      http.mockResolvedValueOnce(Response.json({ data }));
+      expect(await fetchVerifiedClip(url)).toBeNull();
+    }
+    http.mockRejectedValueOnce(new Error("timeout"));
+    expect(await fetchVerifiedClip(url)).toBeNull();
+  });
+});

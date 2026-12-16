@@ -45,6 +45,7 @@ export function adminAttentionList({
   data,
   delivery,
   automation,
+  pendingHighlights,
 }: {
   season: Season;
   data: AdminData;
@@ -52,6 +53,7 @@ export function adminAttentionList({
    *  here (leagueDeliveryAttention), linking to the Discord card. */
   delivery: LeagueDeliveryHealth | null;
   automation: string[];
+  pendingHighlights: number;
 }) {
   const names = new Map(data.teams.map((team) => [team.id, team.name]));
   const fixture = (match: AdminData["matches"][number]) =>
@@ -103,6 +105,11 @@ export function adminAttentionList({
   const items = [
     ...deliveryItems,
     ...formatItems,
+    ...(pendingHighlights ? [{
+      key: "pending-highlights",
+      href: "#adm-highlights",
+      text: `${pendingHighlights} Twitch ${pendingHighlights === 1 ? "clip needs" : "clips need"} review.`,
+    }] : []),
     ...adminAttention({
       seasonStatus: season.status,
       draftComplete: draftRostersReady(season, data),

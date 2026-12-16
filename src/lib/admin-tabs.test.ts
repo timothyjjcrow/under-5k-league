@@ -38,6 +38,7 @@ describe("adminHref", () => {
     expect(adminHref("adm-signups")).toBe("/admin/people#adm-signups");
     expect(adminHref("adm-attention")).toBe("/admin#adm-attention");
     expect(adminHref("adm-live")).toBe("/admin/discord#adm-live");
+    expect(adminHref("adm-highlights")).toBe("/admin/discord#adm-highlights");
     expect(adminHref(MEDAL_APPROVALS_ANCHOR)).toBe("/admin/people#adm-medal-approvals");
   });
 

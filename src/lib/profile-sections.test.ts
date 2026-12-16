@@ -3,6 +3,7 @@ import { profileSections, type ProfileData } from "./profile-sections";
 
 const none: ProfileData = {
   leagueGames: false,
+  highlights: false,
   economy: false,
   gradedGames: false,
   heroes: false,
@@ -37,6 +38,7 @@ describe("profileSections", () => {
     expect(
       profileSections({
         leagueGames: true,
+        highlights: true,
         economy: true,
         gradedGames: true,
         heroes: true,
@@ -50,6 +52,7 @@ describe("profileSections", () => {
     ).toEqual([
       { id: "player-overview", label: "Overview" },
       { id: "player-matches", label: "Matches" },
+      { id: "player-highlights", label: "Highlights" },
       { id: "player-performance", label: "Performance" },
       { id: "player-scouting", label: "Scouting" },
       { id: "player-heroes", label: "Heroes" },

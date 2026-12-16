@@ -6,6 +6,8 @@
 export type ProfileData = {
   /** At least one trusted imported league game. */
   leagueGames: boolean;
+  /** An approved clip featuring this player, from any season. */
+  highlights: boolean;
   /** An economy average (net worth or GPM) from those games. */
   economy: boolean;
   /** At least one game graded against OpenDota's benchmarks. */
@@ -69,6 +71,7 @@ export function profileSections(data: ProfileData): ProfileSections {
     nav: [
       { id: "player-overview", label: "Overview" },
       ...(data.leagueGames ? [{ id: "player-matches", label: "Matches" }] : []),
+      ...(data.highlights ? [{ id: "player-highlights", label: "Highlights" }] : []),
       ...(performance
         ? [{ id: "player-performance", label: "Performance" }]
         : []),

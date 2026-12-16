@@ -5,6 +5,7 @@ import { AdminFrame, AdminGateScreen } from "@/components/admin/admin-frame";
 import { DiscordSection } from "@/components/admin/discord-controls";
 import { AdminNews } from "@/components/admin/news-controls";
 import { LiveStreamSection } from "@/components/admin/live-stream-controls";
+import { AdminHighlights, type HighlightQuery } from "@/components/admin/highlight-controls";
 
 export const metadata = { title: "Discord & news · Admin" };
 
@@ -14,13 +15,13 @@ export const maxDuration = 60;
 /**
  * Discord & news: the league's Discord setup (announcements, the #schedule
  * status card, the Standin role, and the year-round inhouse board, alerts
- * and ping role), Twitch streams and league news. These settings apply
+ * and ping role), Twitch streams, clip moderation and league news. These settings apply
  * across seasons.
  */
 export default async function AdminDiscordPage({
   searchParams,
 }: {
-  searchParams: Promise<{ newsPage?: string | string[] }>;
+  searchParams: Promise<HighlightQuery & { newsPage?: string | string[] }>;
 }) {
   const ctx = await loadAdminContext();
   if (ctx.gate !== "admin") return <AdminGateScreen gate={ctx.gate} path="/admin/discord" />;
@@ -33,6 +34,9 @@ export default async function AdminDiscordPage({
       </Suspense>
       <Suspense fallback={<CardSkeleton rows={3} />}>
         <LiveStreamSection />
+      </Suspense>
+      <Suspense fallback={<CardSkeleton rows={3} />}>
+        <AdminHighlights searchParams={searchParams} />
       </Suspense>
       <Suspense fallback={<CardSkeleton rows={4} />}>
         <AdminNews searchParams={searchParams} />

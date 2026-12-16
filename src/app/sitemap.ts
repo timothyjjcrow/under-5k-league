@@ -33,6 +33,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/meta", changeFrequency: "daily", priority: 0.7, when: hasGames },
     { path: "/fantasy", changeFrequency: "daily", priority: 0.7 },
     { path: "/pickem", changeFrequency: "daily", priority: 0.7 },
+    { path: "/highlights", changeFrequency: "daily", priority: 0.7, when: hasGames },
     { path: "/news", changeFrequency: "weekly", priority: 0.8 },
     { path: "/records", changeFrequency: "weekly", priority: 0.7, when: hasGames },
     {

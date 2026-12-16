@@ -51,6 +51,7 @@ describe("security and league configuration audit trail", () => {
     "setLivePingRoleId",
     "setLiveGames",
     "removeStreamChannel",
+    "reviewHighlight",
     "setDiscordWebhook",
     "clearDiscordWebhook",
     "discardWaitingDiscordPosts",

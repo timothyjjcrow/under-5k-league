@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { escapeDiscordText } from "./discord-escape";
 import { discordMutationsAllowed } from "./discord-mutation-policy";
 import { deleteCommunityLink, getGuildConfig, postCommunityLink } from "./discord-roles";
+import { weeklyHighlightsPath } from "./highlights";
 import { LEAGUE_CONFIG } from "./league-config";
 import {
   newsDiscordCopy, newsDiscordPostingMark, parseWeeklyNewsId, WEEKLY_NEWS_PREFIX,
@@ -43,10 +44,17 @@ export async function shareWeeklyNews(
   }
   const origin = resolveSiteUrl();
   if (!getGuildConfig() || !origin.startsWith("https://")) return "retry";
+  // Resolve the optional link before claiming delivery. A failed read must
+  // never leave a "posting" marker for a message we haven't attempted.
+  const hasClip = await prisma.highlight.findFirst({
+    where: { status: "APPROVED", match: edition }, select: { id: true },
+  });
+  if (signal.aborted) return "skipped";
   const mark = newsDiscordPostingMark(now);
   if (!await changeLinkState(id, discordMessageId, mark)) return "skipped";
   const nonce = createHash("sha256").update(`${origin}/${id}`).digest("hex").slice(0, 24);
-  const content = `📰 **${escapeDiscordText(LEAGUE_CONFIG.name, 80)} · Week ${edition.week} recap**\n<${origin}/news?post=${id}#${id}>`;
+  const content = `📰 **${escapeDiscordText(LEAGUE_CONFIG.name, 80)} · Week ${edition.week} recap**\n<${origin}/news?post=${id}#${id}>` +
+    (hasClip ? `\n🎬 **Clip of the week** · <${origin}${weeklyHighlightsPath(edition)}>` : "");
   const result = await postCommunityLink(content, nonce, AbortSignal.any([
     signal, AbortSignal.timeout(4000),
   ]));

@@ -34,6 +34,7 @@ describe("public sitemap", () => {
       "/seasons",
       "/inhouse/history",
       "/watch",
+      "/highlights",
       "/scrims",
     ]) {
       expect(listed).toContain(`https://league.example${path}`);

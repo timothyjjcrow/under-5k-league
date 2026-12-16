@@ -10,6 +10,7 @@
 // unset (always, in production) they are Twitch.
 
 import {
+  TWITCH_DOTA_GAME_ID,
   channelInfosFromHelix,
   EVENTSUB_TYPES,
   isTwitchId,
@@ -21,6 +22,7 @@ import {
   type TwitchIdentity,
   type TwitchLiveStream,
 } from "./twitch";
+import { twitchClipId } from "./twitch-clip";
 
 const TIMEOUT_MS = 8_000;
 
@@ -287,4 +289,30 @@ export async function exchangeTwitchCode(opts: {
   } catch {
     return null;
   }
+}
+
+/** Check Twitch itself before accepting a submission. Admin review still
+ * determines whether this was the chosen series and is suitable to publish. */
+export async function fetchVerifiedClip(url: string) {
+  const id = twitchClipId(url);
+  if (!id) return null;
+  const res = await helix(`/clips?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!res?.ok) return null;
+  try {
+    const { data } = await res.json();
+    if (!Array.isArray(data) || data.length !== 1) return null;
+    const clip = data[0];
+    if (clip?.id !== id || clip.game_id !== TWITCH_DOTA_GAME_ID ||
+      typeof clip.duration !== "number" || !Number.isFinite(clip.duration) ||
+      clip.duration <= 0 || clip.duration > 120 ||
+      typeof clip.broadcaster_name !== "string" || !clip.broadcaster_name.trim() ||
+      typeof clip.creator_name !== "string" || !clip.creator_name.trim() ||
+      typeof clip.title !== "string" || !clip.title.trim()) return null;
+    return {
+      clipId: id, title: clip.title.trim().slice(0, 180) as string,
+      broadcaster: clip.broadcaster_name.trim().slice(0, 80) as string,
+      creator: clip.creator_name.trim().slice(0, 80) as string,
+      duration: clip.duration as number,
+    };
+  } catch { return null; }
 }

@@ -95,6 +95,9 @@ model User {
   inhouseBans            InhouseBan[]
   medalApproval          MedalApproval?
   streamChannel          StreamChannel?
+  submittedHighlights    Highlight[]           @relation("HighlightSubmitter")
+  featuredHighlights     Highlight[]           @relation("HighlightPlayer")
+  highlightVotes         HighlightVote[]
   radiantDuels           InhouseDuel[]        @relation("InhouseDuelRadiant")
   direDuels              InhouseDuel[]        @relation("InhouseDuelDire")
   startedInhouses        InhouseLobby[]       @relation("InhouseStarter")
@@ -509,6 +512,7 @@ model Match {
   predictions  Prediction[]
   reschedules  RescheduleRequest[]
   streamChannels StreamChannel[]
+  highlights     Highlight[]
 
   // seasonId is filtered on nearly every mid-season page; team pages/standings
   // filter home/away team ids.
@@ -1624,4 +1628,47 @@ model LiveStream {
 
   @@index([channelId, startedAt])
   @@index([endedAt])
+}
+
+// One verified Twitch clip per angle. The first clip's stable id groups
+// angles, so removing any one clip doesn't remove the others or their votes.
+model Highlight {
+  id            String   @id @default(cuid())
+  matchId       String
+  clipId        String   @unique
+  title         String
+  broadcaster   String
+  creator       String
+  duration      Float
+  submittedById String
+  playerId      String?
+  gameNumber    Int
+  clockSeconds  Int?
+  momentId      String
+  status        String   @default("PENDING") // PENDING | APPROVED | REJECTED | WITHDRAWN
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  match       Match           @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  submittedBy User            @relation("HighlightSubmitter", fields: [submittedById], references: [id], onDelete: Cascade)
+  player      User?           @relation("HighlightPlayer", fields: [playerId], references: [id], onDelete: SetNull)
+  votes       HighlightVote[]
+
+  @@index([matchId, status])
+  @@index([playerId, status])
+  @@index([status, createdAt])
+  @@index([submittedById, status])
+  @@index([momentId])
+}
+
+model HighlightVote {
+  highlightId String
+  userId      String
+  createdAt   DateTime @default(now())
+
+  highlight Highlight @relation(fields: [highlightId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([highlightId, userId])
+  @@index([userId])
 }

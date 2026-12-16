@@ -1,6 +1,8 @@
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { notFound } from "next/navigation";
 import { SectionNav } from "@/components/section-nav";
+import { HighlightPreview } from "@/components/highlight-preview";
+import { getHighlights } from "@/lib/highlights";
 import { ProfileCareer } from "@/components/profile-career";
 import {
   ProfileHeader,
@@ -139,6 +141,7 @@ export default async function PlayerProfilePage({
     viewerRegistration,
     coversServed,
     draft,
+    clips,
   ] = await Promise.all([
     season
       ? prisma.registration.findUnique({
@@ -203,6 +206,7 @@ export default async function PlayerProfilePage({
           select: { status: true },
         })
       : null,
+    getHighlights({ playerId: id, limit: 3 }),
   ]);
   // Pass 2: only THIS player's games carry the heavy match/team/season joins
   // that feed the match history, stat tiles, achievements, and report card.
@@ -516,6 +520,7 @@ export default async function PlayerProfilePage({
   // Which bands render (and the tabs that jump to them), decided once.
   const sections = profileSections({
     leagueGames: hasLeagueGames,
+    highlights: clips.length > 0,
     economy: avgNet != null || avgGpm != null,
     gradedGames: reportCard.graded > 0,
     heroes:
@@ -605,6 +610,14 @@ export default async function PlayerProfilePage({
             form={historyGameForm(gameRows, history.selected?.seasonId)}
           />
         ) : null}
+
+        <HighlightPreview
+          id="player-highlights"
+          title="Player highlights"
+          clips={clips}
+          href={`/highlights?${new URLSearchParams({ player: id })}`}
+          action="All player clips"
+        />
 
         {sections.performance ? (
           <ProfilePerformance

@@ -1,3 +1,5 @@
+import Link from "@/components/app-link";
+import { buttonClasses } from "@/components/ui";
 import type { Metadata } from "next";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { getSessionUser } from "@/lib/auth";
@@ -30,7 +32,8 @@ export default async function WatchPage({
   }));
   return (
     <div className="space-y-5" data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
-      <LandscapeHeader scene="match" compact title={title} subtitle={guide.seasonName ?? undefined} />
+      <LandscapeHeader scene="match" compact title={title} subtitle={guide.seasonName ?? undefined}
+        action={<Link href="/highlights" className={buttonClasses("secondary")}>Highlights</Link>} />
       <WatchBoard
         streams={streams}
         guide={guide}

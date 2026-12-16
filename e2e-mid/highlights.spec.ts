@@ -1,0 +1,135 @@
+import path from "node:path";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { PrismaClient } from "@prisma/client";
+import { test, expect } from "@playwright/test";
+import { MID_DB_URL, MID_CLIP_PORT } from "../playwright.midseason.config";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+
+const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
+test.afterAll(async () => { await db.$disconnect(); });
+
+test("approved Twitch clips can be voted on, grouped by play and withdrawn", async ({ page, browser, baseURL }) => {
+  test.setTimeout(150_000);
+  expect(MID_DB_URL).toBe(`file:${path.resolve(__dirname, "../prisma/e2e-fixture.db")}`);
+  const titles = new Map([["ClipE2eOne", "Roshan steal"], ["ClipE2eTwo", "Roshan from mid"]]);
+  const match = await db.match.findFirstOrThrow({ where: { season: { isActive: true }, status: "LIVE" } });
+  const player = await db.user.findUniqueOrThrow({ where: { steamId: "76561190000991003" } });
+  const twitch = createServer((req, res) => {
+    const url = new URL(req.url!, "http://127.0.0.1");
+    res.setHeader("content-type", "application/json");
+    if (url.pathname === "/oauth2/token") {
+      res.end(JSON.stringify({ access_token: "fixture", expires_in: 3600 }));
+      return;
+    }
+    const id = url.searchParams.get("id") ?? "";
+    if (url.pathname === "/helix/clips" && titles.has(id) && req.headers.authorization === "Bearer fixture") {
+      res.end(JSON.stringify({ data: [{ id, game_id: "29595", title: titles.get(id),
+        duration: 26.3, broadcaster_name: "FixtureCaster", creator_name: "FixtureFan" }] }));
+      return;
+    }
+    res.writeHead(404);
+    res.end("{}");
+  });
+  const guest = await browser.newPage({ baseURL });
+  const admin = await browser.newPage({ baseURL });
+  const checks = [page, guest, admin].map(trackPageErrors);
+  const form = page.locator("#main #highlights");
+  const panel = admin.locator("#main #adm-highlights");
+  const gallery = guest.locator("#main");
+  const game = "/matches/" + match.id + "#highlights";
+  const review = "/admin/discord?clips=pending#adm-highlights";
+  const ids = { clipId: { in: [...titles.keys()] } };
+  try {
+    twitch.listen(MID_CLIP_PORT, "127.0.0.1");
+    await once(twitch, "listening");
+    await guest.route("https://clips.twitch.tv/**", (route) => route.fulfill({ contentType: "text/html", body: "Clip" }));
+    await page.goto("/api/auth/dev?" + new URLSearchParams({ steamId: player.steamId, name: player.name, redirect: game }));
+    const input = form.locator('input[name="url"]');
+    await untilHydrated(page, input);
+    await input.fill("https://example.com/video");
+    await form.getByRole("button", { name: "Submit clip" }).click();
+    await expect(form).toContainText("Paste a Twitch clip link");
+    await input.fill("https://clips.twitch.tv/ClipE2eOne?tracking=off");
+    await form.locator('[name="clock"]').fill("23:04");
+    await form.locator('[name="playerId"]').selectOption({ index: 1 });
+    const tagged = await form.locator('[name="playerId"]').inputValue();
+    await form.getByRole("button", { name: "Submit clip" }).click();
+    await expect(form).toContainText("Your clips awaiting review");
+    await expect(form).toContainText("Roshan steal");
+    await guest.goto(game);
+    await expect(guest.locator("#highlights")).not.toContainText("Roshan steal");
+    await guest.goto("/highlights");
+    await expect(gallery).toContainText("No clips yet");
+
+    await admin.goto("/api/auth/dev?" + new URLSearchParams({ name: "Clip reviewer",
+      steamId: "76561190000996401", admin: "1", redirect: review }));
+    async function approve(title: string) {
+      const row = panel.getByRole("listitem").filter({ hasText: title });
+      const approve = row.getByRole("button", { name: "Approve", exact: true });
+      await untilHydrated(admin, approve);
+      await approve.click();
+      await expect(row).toHaveCount(0);
+    }
+    await approve("Roshan steal");
+    await guest.reload();
+    await expect(gallery).toContainText("Roshan steal");
+    await expect(gallery).toContainText("23:04");
+    await expect(gallery.getByRole("link", { name: "Sign in to vote" })).toBeVisible();
+    const frame = gallery.locator('iframe[src*="clips.twitch.tv"]');
+    await expect(frame).toHaveCount(0);
+    await gallery.getByRole("button", { name: /Play clip/ }).click();
+    await expect(frame).toHaveAttribute("src", /embed\?clip=ClipE2eOne&parent=localhost&autoplay=true/);
+    await guest.setViewportSize({ width: 375, height: 740 });
+    await expect(frame).toHaveCount(0);
+    await expect(gallery.getByRole("link", { name: /Watch on Twitch/ })).toHaveAttribute("href", "https://clips.twitch.tv/ClipE2eOne");
+    await expectNoHorizontalOverflow(guest, "highlights");
+    await page.goto("/highlights?player=" + tagged);
+    const vote = page.getByRole("button", { name: "Upvote" });
+    await untilHydrated(page, vote);
+    await vote.click();
+    await expect(page.locator("#main")).toContainText("1 vote");
+    await page.getByRole("button", { name: "Undo vote" }).click();
+    await expect(page.locator("#main")).toContainText("0 votes");
+    await vote.click();
+    await expect(page.locator("#main")).toContainText("1 vote");
+    await page.getByRole("link", { name: "Add angle" }).click();
+    await expect(form).toContainText("Another angle of");
+    await input.fill("https://www.twitch.tv/fixture/clip/ClipE2eTwo");
+    await form.getByRole("button", { name: "Submit angle" }).click();
+    await expect(form).toContainText("Roshan from mid");
+    await admin.reload();
+    await approve("Roshan from mid");
+    await guest.goto("/highlights?season=" + match.seasonId + "&week=" + match.week + "&phase=" + match.phase);
+    await gallery.getByRole("link", { name: "View 2 angles" }).first().click();
+    await expect(gallery).toContainText("One play, every angle");
+    await expect(gallery).toContainText("Roshan from mid");
+    await expect(gallery).toContainText("Roshan steal");
+    await expect(gallery.getByText(/23:04/)).toHaveCount(2);
+    await guest.goto("/players/" + tagged);
+    await expect(gallery.locator("#player-highlights")).toContainText("Roshan steal");
+    if (match.phase === "REGULAR") {
+      await guest.goto("/seasons/" + match.seasonId + "/weeks/" + match.week);
+      await expect(gallery.locator("#week-clips")).toContainText("Roshan steal");
+    }
+    await page.goto("/highlights?match=" + match.id);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.locator("#main li").filter({ hasText: "Roshan from mid" }).getByRole("button", { name: "Withdraw" }).click();
+    await expect(page.locator("#main")).not.toContainText("Roshan from mid");
+    await admin.goto("/admin/discord?clips=approved#adm-highlights");
+    admin.once("dialog", (dialog) => dialog.accept());
+    const remove = panel.getByRole("button", { name: "Remove clip" });
+    await untilHydrated(admin, remove);
+    await remove.click();
+    await expect(panel).not.toContainText("Roshan steal");
+    await guest.goto("/highlights");
+    await expect(gallery).toContainText("No clips yet");
+    checks.forEach((check) => check());
+  } finally {
+    twitch.close();
+    twitch.closeAllConnections();
+    await guest.close();
+    await admin.close();
+    await db.highlight.deleteMany({ where: ids });
+  }
+});

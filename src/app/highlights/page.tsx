@@ -1,0 +1,162 @@
+import { notFound } from "next/navigation";
+import Link from "@/components/app-link";
+import { HighlightList } from "@/components/highlight-list";
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { SeasonSwitcher } from "@/components/season-scope";
+import { EmptyState, buttonClasses, textLink } from "@/components/ui";
+import { getSessionUser } from "@/lib/auth";
+import { MATCH_PHASE } from "@/lib/constants";
+import { getHighlights } from "@/lib/highlights";
+import { highlightWindow, matchAcceptsHighlights } from "@/lib/highlight-eligibility";
+import { listPage } from "@/lib/list-page";
+import { prisma } from "@/lib/prisma";
+import { singleSearchParam } from "@/lib/search-params";
+import { resolveSeasonScope } from "@/lib/season-scope";
+import { shareMetadata } from "@/lib/share-metadata";
+
+export const metadata = shareMetadata("Community highlights",
+  "Watch the league’s best plays, compare angles and vote for your favorite Twitch clips.", "/highlights");
+
+const pageSize = 12;
+const phases: Record<string, string> = {
+  REGULAR: "Week", PLAYOFF: "Playoffs", FINAL: "Grand final", TIEBREAKER: "Tiebreaker",
+};
+function label(phase: string, week: number) {
+  return (phases[phase] ?? "Week") + " " + week;
+}
+
+type Params = Record<string, string | string[] | undefined>;
+export default async function HighlightsPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const query = await searchParams;
+  function read(key: string) {
+    const value = singleSearchParam(query[key]);
+    if (value === null || (value && (value.length > 160 || /[\u0000-\u001f]/u.test(value)))) notFound();
+    return value;
+  }
+  const seasonParam = read("season");
+  const playerId = read("player");
+  const momentId = read("moment");
+  const matchId = read("match");
+  const highlightId = read("clip");
+  const sort = read("sort") ?? "top";
+  const rawWeek = read("week");
+  const phase = read("phase") ?? (rawWeek ? MATCH_PHASE.REGULAR : undefined);
+  const rawPage = read("page");
+  const page = listPage(rawPage);
+  if ((rawPage && String(page) !== rawPage) || (sort !== "recent" && sort !== "top") ||
+    (rawWeek && !/^\d{1,4}$/.test(rawWeek)) || (phase && !Object.values<string>(MATCH_PHASE).includes(phase))) notFound();
+  const week = rawWeek ? Number(rawWeek) : undefined;
+  const focused = Boolean(playerId || momentId || matchId || highlightId);
+  const [season, seasons, viewer] = await Promise.all([
+    focused && !seasonParam ? null : resolveSeasonScope(seasonParam),
+    prisma.season.findMany({
+      where: { OR: [
+        { isActive: true }, ...(seasonParam ? [{ id: seasonParam }] : []),
+        { matches: { some: { highlights: { some: { status: "APPROVED" } } } } },
+      ] },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true, name: true, isActive: true },
+    }),
+    getSessionUser(),
+  ]);
+  const seasonId = season?.id;
+  const offset = (page - 1) * pageSize;
+  const now = new Date();
+  const [results, rounds, candidates] = await Promise.all([
+    getHighlights({ playerId, momentId, matchId, highlightId, week, phase, seasonId, sort,
+      viewerId: viewer?.id, limit: pageSize + 1, offset }),
+    !focused && seasonId ? prisma.match.groupBy({
+      by: ["phase", "week"], where: { seasonId, highlights: { some: { status: "APPROVED" } } },
+      orderBy: [{ week: "asc" }, { phase: "asc" }],
+    }) : [],
+    !focused && season?.isActive ? prisma.match.findMany({
+      where: { seasonId, forfeit: false, OR: [
+        { status: { in: ["LIVE", "COMPLETED"] } },
+        { status: "SCHEDULED", scheduledAt: { lte: now } },
+      ] },
+      orderBy: [{ scheduledAt: "desc" }, { id: "asc" }], take: 6,
+      select: {
+        ...highlightWindow, id: true, phase: true, week: true,
+        homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } },
+      },
+    }) : [],
+  ]);
+  const eligible = candidates.filter((m) => matchAcceptsHighlights(m, now.getTime()));
+  const clips = results.slice(0, pageSize);
+  const base = seasonId ? "/highlights?" + new URLSearchParams({ season: seasonId }) : "/highlights";
+  function link(nextSort: string, nextPage = 1) {
+    const params = new URLSearchParams();
+    const filters = { season: seasonId, player: playerId, moment: momentId, match: matchId,
+      clip: highlightId, phase, week: rawWeek, sort: nextSort, page: String(nextPage) };
+    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+    return "/highlights?" + params;
+  }
+  const heading = momentId ? "One play, every angle" : highlightId ? "Featured clip"
+    : playerId && clips[0]?.player ? clips[0].player.name + " · Highlights"
+    : matchId && clips.length ? clips[0].matchLabel : phase && week !== undefined ? label(phase, week)
+    : sort === "top" ? "Top plays" : "Latest plays";
+  return (
+    <div className="space-y-5">
+      <LandscapeHeader scene="match" compact title="Community highlights"
+        subtitle={season?.name ?? "Plays from across the league"}
+        action={<Link href="/watch" className={buttonClasses("secondary")}>Watch live</Link>} />
+      {focused ? <Link className={textLink("inline-flex min-h-11 items-center")} href={base}>← All highlights</Link> :
+        <SeasonSwitcher label="highlights" basePath="/highlights" seasons={seasons} selectedId={seasonId ?? null} />}
+      {eligible.length > 0 && (
+        <details className="rounded-xl border border-line bg-surface px-4 py-2">
+          <summary className="cursor-pointer py-2 font-semibold text-info">Submit a clip</summary>
+          <p className="mb-3 text-sm text-muted">Choose a series, paste your Twitch clip link and tag the play. A league admin reviews it before it appears here.</p>
+          <ul className="divide-y divide-line-soft text-sm">
+            {eligible.map((m) => <li key={m.id}>
+              <Link href={"/matches/" + encodeURIComponent(m.id) + "#highlights"} className={textLink("inline-flex min-h-11 items-center")}>
+                {label(m.phase, m.week)} · {m.homeTeam.name} vs {m.awayTeam.name}
+              </Link>
+            </li>)}
+          </ul>
+          <Link href="/schedule" className={textLink("inline-flex min-h-11 items-center text-sm")}>Find another series →</Link>
+        </details>
+      )}
+      {rounds.length > 0 && (
+        <nav aria-label="Filter highlights by week" className="flex gap-2 overflow-x-auto pb-2">
+          <Link className={buttonClasses(!phase ? "primary" : "secondary", "sm", "shrink-0")} href={base}>All weeks</Link>
+          {rounds.map((r) => {
+            const current = r.phase === phase && r.week === week;
+            const params = new URLSearchParams({ season: seasonId!, phase: r.phase, week: String(r.week), sort });
+            return <Link key={r.phase + r.week} aria-current={current ? "page" : undefined}
+              href={"/highlights?" + params} className={buttonClasses(current ? "primary" : "secondary", "sm", "shrink-0")}>
+              {label(r.phase, r.week)}
+            </Link>;
+          })}
+        </nav>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-2xl font-semibold">{heading}</h2>
+        {!highlightId && (
+          <nav aria-label="Sort highlights" className="flex gap-2">
+            {(["top", "recent"] as const).map((key) => (
+              <Link key={key} href={link(key)} className={buttonClasses(sort === key ? "primary" : "secondary", "sm")}
+                aria-current={sort === key ? "page" : undefined}>
+                {key === "top" ? "Most votes" : "Newest"}
+              </Link>
+            ))}
+          </nav>
+        )}
+      </div>
+      {clips.length ? (
+        <>
+          {!focused && <p className="text-sm text-muted">Vote once per clip until the season ends. Earlier submissions win ties.</p>}
+          <HighlightList clips={clips} signedIn={!!viewer} rankOffset={sort === "top" && !focused ? offset : undefined} />
+        </>
+      ) : <EmptyState title={focused || page > 1 ? "No clips available" : "No clips yet"}
+        description={eligible.length ? "Choose a series above to submit a play." : "Approved clips from league matches appear here."}
+        action={<Link href={focused || phase || page > 1 ? base : "/schedule"} className={buttonClasses("secondary")}>
+          {focused || phase || page > 1 ? "All highlights" : "Browse series"}
+        </Link>} />}
+      {(page > 1 || results.length > pageSize) && <nav aria-label="Highlights pages" className="flex items-center justify-center gap-4 text-sm">
+        {page > 1 && <Link className={textLink()} href={link(sort, page - 1)}>← Previous</Link>}
+        Page {page}
+        {results.length > pageSize && page < 9999 && <Link className={textLink()} href={link(sort, page + 1)}>Next →</Link>}
+      </nav>}
+    </div>
+  );
+}

@@ -8,6 +8,7 @@ import { listPage } from "@/lib/list-page";
 import { singleSearchParam } from "@/lib/search-params";
 import { NewsHashLink } from "@/components/news-hash-link";
 import { MATCH_PHASE } from "@/lib/constants";
+import { getWeeklyHighlights } from "@/lib/highlights";
 import { parseWeeklyNewsId } from "@/lib/news";
 import { prisma } from "@/lib/prisma";
 import { formatLeagueMatchTime } from "@/lib/match-time";
@@ -99,10 +100,12 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
   });
 
   if (post && !results.length) notFound();
-  const posts = results.slice(0, 20).map((p) => ({
+  const entries = results.slice(0, 20).map((p) => ({
     ...p,
     edition: parseWeeklyNewsId(p.id),
   }));
+  const clips = await getWeeklyHighlights(entries.flatMap((p) => p.edition ? [p.edition] : []));
+  const posts = entries.map((p) => ({ ...p, clip: clips.get(p.id) }));
   const browsing = !post && (!!term || page > 1 || posts.length > 1);
   const titles = (
     <ul className="divide-y divide-line-soft text-sm">
@@ -229,6 +232,21 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                           mediaLabel={`Media attached to “${p.title}”`}
                           className="mt-3 block [overflow-wrap:anywhere] whitespace-pre-wrap text-sm leading-relaxed text-fg/90"
                         />
+                      )}
+                      {p.edition && p.clip && (
+                        <Link
+                          href={`/highlights?${new URLSearchParams({ season: p.edition.seasonId, clip: p.clip.id })}`}
+                          className="mt-5 flex items-center gap-3 rounded-lg border border-line bg-surface-2 px-4 py-3 hover:border-accent"
+                        >
+                          <span className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+                            <span className="block text-xs font-semibold uppercase tracking-wider text-accent">Clip of the week</span>
+                            <span className="block font-semibold">{p.clip.title}</span>
+                            <span className="block text-sm text-muted">
+                              {p.clip.broadcaster} · {p.clip.votes} {p.clip.votes === 1 ? "vote" : "votes"}
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-sm font-semibold text-info">Watch <LinkArrow /></span>
+                        </Link>
                       )}
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft">
                         {p.edition && (

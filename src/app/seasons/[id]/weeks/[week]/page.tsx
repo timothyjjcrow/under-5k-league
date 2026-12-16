@@ -5,6 +5,8 @@ import { WeekLinks, seasonWeeks } from "../../../week-links";
 import Link from "@/components/app-link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { HighlightPreview } from "@/components/highlight-preview";
+import { getHighlights, weeklyHighlightsPath } from "@/lib/highlights";
 import { HeroIcon } from "@/components/hero-icon";
 import { ShareButton } from "@/components/share-button";
 import { StandingsTableView } from "@/components/standings-table";
@@ -132,7 +134,8 @@ export default async function WeekWrapPage({
   const nextWeek = weeks.find((w) => w > week) ?? null;
   const upsets = upsetContext(teamIds, season.matches, season.teams);
 
-  const [readinessRows, predictions, viewer] = await Promise.all([
+  const edition = { seasonId: season.id, phase: MATCH_PHASE.REGULAR, week };
+  const [readinessRows, predictions, viewer, clips] = await Promise.all([
     getPublicSeasonHonorReadiness(season.id),
     progress.done
       ? prisma.prediction.findMany({
@@ -141,6 +144,7 @@ export default async function WeekWrapPage({
         })
       : Promise.resolve([]),
     getSessionUser(),
+    getHighlights({ ...edition, limit: 5 }),
   ]);
   const viewerTeamId = viewer ? teamOf.get(viewer.id) : undefined;
   const readiness = readinessRows.find((row) => row.week === week) ?? null;
@@ -227,6 +231,7 @@ export default async function WeekWrapPage({
         <SectionNav label="Week sections" items={[
           { id: "scores", label: "Results" },
           { id: "honors", label: "Honors" },
+          ...(clips.length ? [{ id: "week-clips", label: "Clips" }] : []),
           { id: "standings", label: "Standings" },
           { id: "up-next", label: nextWeek ? `Week ${nextWeek}` : "Final week" },
         ]} />
@@ -331,6 +336,14 @@ export default async function WeekWrapPage({
           </CardBody>
         </Card>
       </div>
+
+      <HighlightPreview
+        id="week-clips"
+        title={clips.length === 5 ? "Top 5 clips of the week" : "Clips of the week"}
+        clips={clips}
+        href={weeklyHighlightsPath(edition)}
+        action={`All week ${week} clips`}
+      />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
         <Card id="standings" className="min-w-0 scroll-mt-32 overflow-hidden">

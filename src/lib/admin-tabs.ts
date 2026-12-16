@@ -62,7 +62,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
     label: "Discord & news",
     path: "/admin/discord",
     subtitle:
-      "League announcements, the Discord bot, Twitch stream alerts and league news.",
+      "League announcements, the Discord bot, Twitch streams, match highlights and news.",
   },
   {
     id: "system",
@@ -106,6 +106,7 @@ export const ADMIN_SECTION_TAB: Readonly<Record<string, AdminTabId>> = {
   "adm-inhouse-discord": "inhouse",
   "adm-discord": "discord",
   "adm-live": "discord",
+  "adm-highlights": "discord",
   "adm-news": "discord",
   "adm-automation": "system",
   "adm-database": "system",

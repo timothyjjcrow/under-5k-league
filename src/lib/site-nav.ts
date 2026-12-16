@@ -243,6 +243,12 @@ const NAV_PAGES: readonly NavPage[] = [
       phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
   },
   {
+    href: "/highlights",
+    label: "Highlights",
+    group: "league",
+    visible: (state) => resultsPhase(state) || gamesOnRecord(state) || state.hasHistory,
+  },
+  {
     href: "/news",
     label: "League news",
     group: "league",

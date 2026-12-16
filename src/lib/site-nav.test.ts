@@ -126,6 +126,7 @@ describe("site navigation", () => {
       ["Leaders", "Hero meta", "Record book", "Compare players"],
       [
         `${LEAGUE_CONFIG.name} TV`,
+        "Highlights",
         "League news",
         "How it works",
         "Rules",

@@ -82,8 +82,8 @@ export function MatchStreamPlayer({
   );
 }
 
-// Only called for a member of the current, server-verified listing. Both
-// callers measure available width and reserve at least 300px vertically.
+// Sources are built from verified Twitch stream or clip IDs. Callers
+// measure available width and reserve at least 300px vertically.
 export function TwitchFrame({ src, title }: { src: string; title: string }) {
   return (
     <iframe

@@ -157,8 +157,53 @@ describe("weekly league news", () => {
     const payload = JSON.parse(String(posts()[0][1]?.body));
     expect(payload).toMatchObject({ allowed_mentions: { parse: [] }, flags: 4096, enforce_nonce: true });
     expect(payload.content).toContain(`${origin}/news?post=${id}#${id}`);
-    expect(payload.content).not.toMatch(/Owls|@/);
+    expect(payload.content).not.toMatch(/Owls|@|highlights/);
     expect(await prisma.newsPost.count()).toBe(1);
+  });
+
+  it("links the ranked weekly gallery without copying clip details or changing the published story", async () => {
+    const match = await fixture();
+    await publishWeeklyNews(signal);
+    const post = await latest();
+    const author = await makeUser("Streamer");
+    const clip = await prisma.highlight.create({
+      data: {
+        matchId: match.id, clipId: "SecretSlug", title: "@everyone", broadcaster: "SecretStreamer",
+        creator: "SecretFan", duration: 23, submittedById: author.id, gameNumber: 1,
+        momentId: "SecretMoment", status: "APPROVED",
+      },
+    });
+    expect(await deliverWeeklyNewsLink(signal)).toBe("sent");
+    const payload = JSON.parse(String(posts()[0][1]?.body));
+    expect(payload).toMatchObject({ allowed_mentions: { parse: [] }, flags: 4096, enforce_nonce: true });
+    expect(payload.content).toContain(`${origin}/news?post=${post.id}#${post.id}`);
+    expect(payload.content).toContain(`<${origin}/highlights?season=${match.seasonId}&phase=REGULAR&week=2>`);
+    expect(payload.content).not.toMatch(/Secret|@|clip=|moment=/);
+    await prisma.highlight.update({ where: { id: clip.id }, data: { status: "WITHDRAWN" } });
+    await deliverWeeklyNewsLink(signal);
+    expect(posts()).toHaveLength(1);
+    expect(await latest()).toMatchObject({ title: post.title, body: post.body, discordMessageId: message });
+  });
+
+  it("omits a gallery link for pending clips and approved clips outside the edition", async () => {
+    const match = await fixture();
+    await publishWeeklyNews(signal);
+    const author = await makeUser("Streamer");
+    const playoff = await prisma.match.create({
+      data: { seasonId: match.seasonId, homeTeamId: match.homeTeamId, awayTeamId: match.awayTeamId,
+        week: match.week, phase: "PLAYOFF" },
+    });
+    for (const series of [match, playoff]) {
+      await prisma.highlight.create({
+        data: {
+          matchId: series.id, clipId: series.id, title: "Play", broadcaster: "Streamer", creator: "Fan",
+          duration: 23, submittedById: author.id, gameNumber: 1, momentId: series.id,
+          status: series.id === match.id ? "PENDING" : "APPROVED",
+        },
+      });
+    }
+    expect(await deliverWeeklyNewsLink(signal)).toBe("sent");
+    expect(JSON.parse(String(posts()[0][1]?.body)).content).not.toContain("highlights");
   });
 
   it("rejects a changed score, unsupported source, external URL, mention or different week", async () => {

@@ -16,10 +16,11 @@ import Link from "@/components/app-link";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { ShareButton } from "@/components/share-button";
 import { comparisonPath } from "@/app/teams/compare-data";
-import { SectionHashReveal, SectionNav } from "@/components/section-nav";
+import { SectionHashReveal, SectionLink, SectionNav } from "@/components/section-nav";
 import { CardSkeleton, EmptyState, textLink } from "@/components/ui";
 import { CaptainTodos } from "./captain-todos";
 import { CaptainTools } from "./captain-tools";
+import { loadMatchHighlights, MatchHighlights } from "./highlights";
 import { LiveSeriesCheckin } from "./live-series-checkin";
 import {
   loadMatch,
@@ -62,7 +63,7 @@ export default async function MatchDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ stream?: string | string[] }>;
+  searchParams: Promise<{ stream?: string | string[]; angle?: string | string[] }>;
 }) {
   const { id } = await params;
   const match = await loadMatch(id);
@@ -80,14 +81,18 @@ export default async function MatchDetailPage({
     loadPostseason(match),
     getSessionUser(),
   ]);
-  const requested = singleSearchParam((await searchParams).stream);
-  const coverage = (match.season.isActive && match.status !== "COMPLETED") || requested
-    ? await getMatchStreams(viewer?.id)
-    : null;
+  const query = await searchParams;
+  const requested = singleSearchParam(query.stream);
   // Async server component: capture request time once for the overdue-result
   // explanation; this is not client render state.
   // eslint-disable-next-line react-hooks/purity
   const renderedAt = Date.now();
+  const [coverage, highlights] = await Promise.all([
+    (match.season.isActive && match.status !== "COMPLETED") || requested
+      ? getMatchStreams(viewer?.id)
+      : null,
+    loadMatchHighlights(match, viewer, renderedAt, singleSearchParam(query.angle)),
+  ]);
   const championPresentation = resolveChampionPresentation(
     match.season,
     postseason,
@@ -157,6 +162,11 @@ export default async function MatchDetailPage({
             Standings
           </Link>
         ) : null}
+        {highlights && (
+          <SectionLink id="highlights" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            {highlights.clips.length || !highlights.canSubmit ? "Highlights" : "Submit clip"}
+          </SectionLink>
+        )}
       </div>
       <span>
         {match.season.isActive && (
@@ -176,10 +186,10 @@ export default async function MatchDetailPage({
 
   return (
     <div className="space-y-5">
-      {games.length || coverage ? (
+      {games.length || coverage || highlights ? (
         <SectionHashReveal
           ids={[
-            "streams", "match-overlay", "series-score", "game-index", "series-totals", "match-games",
+            "streams", "highlights", "match-overlay", "series-score", "game-index", "series-totals", "match-games",
             ...games.flatMap(({ id }) => [`game-${id}`, `radiant-${id}`, `dire-${id}`]),
           ]}
           openNested="marked"
@@ -338,6 +348,10 @@ export default async function MatchDetailPage({
           renderedAt={renderedAt}
         />
       ) : null}
+
+      {highlights && (
+        <MatchHighlights match={match} data={highlights} signedIn={!!viewer} />
+      )}
 
       {match.season.isActive && match.phase === "REGULAR" ? (
         <nav aria-label="More from this week" className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line-soft pt-2">
