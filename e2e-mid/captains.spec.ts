@@ -288,20 +288,52 @@ test("a captain runs their team from the Captains page", async ({ page, request 
 
     // Scrims: post a time, see it, cancel it.
     const scrims = page.locator("#scrims");
-    await scrims.locator('input[name="scheduledAt"]').fill(await localInput(page, 2));
+    const start = scrims.locator('input[name="scheduledAt"]');
+    const epoch = scrims.locator('input[name="scheduledAtTs"]');
+    await start.fill(await localInput(page, 2));
     const warning = scrims.getByRole("alert").filter({ hasText: "Too close" });
     await expect(warning.getByRole("link")).toHaveAttribute("href", `/matches/${f.matchId}`);
     await warning.getByRole("button", { name: /^Use / }).click();
     await expect(warning).toHaveCount(0);
-    await expect(scrims.locator('input[name="scheduledAtTs"]')).toHaveValue(/^\d+$/);
+    await expect(epoch).toHaveValue(/^\d+$/);
     await expect(scrims.getByText(/League time ·/)).toBeVisible();
-    await scrims.locator('input[name="scheduledAt"]').fill(await localInput(page, 4));
+
+    // Keep an exact typed minute on dismissal. On a phone all four quarter
+    // hours should be available together, without scrolling a minute wheel.
+    const date = (await localInput(page, 4)).slice(0, 10);
+    const open = scrims.getByRole("button", { name: "Choose date and time" });
+    const picker = page.getByRole("dialog");
+    const minutes = picker.getByRole("group", { name: "Minute" });
+    await start.fill(`${date}T18:56`);
+    await open.click();
+    await minutes.getByRole("button", { name: "15", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await expect(start).toHaveValue(`${date}T18:56`);
+    await expect(epoch).toHaveValue(await page.evaluate(d => String(Date.parse(d + "T18:56")), date));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open.click();
+    await expect(picker).toBeInViewport({ ratio: 0.99 });
+    expect(await picker.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(minutes.getByRole("button")).toHaveText(["00", "15", "30", "45"]);
+    await expect(minutes).toBeInViewport({ ratio: 0.99 });
+    await picker.getByRole("group", { name: "Hour" })
+      .getByRole("button", { name: "19", exact: true }).click();
+    await minutes.getByRole("button", { name: "45", exact: true }).click();
+    await picker.getByRole("button", { name: "Apply" }).click();
+    const picked = await page.evaluate(d => Date.parse(d + "T19:45"), date);
+    await expect(start).toHaveValue(`${date}T19:45`);
+    await expect(epoch).toHaveValue(String(picked));
+    expect(await db.scrim.count({ where: { hostTeamId: f.homeId } })).toBe(0);
+    await page.setViewportSize({ width: 1280, height: 900 });
     await scrims.getByRole("button", { name: "Post availability", exact: true }).click();
     await expect(
       page.getByText("Scrim availability posted — another captain can claim it."),
     ).toBeVisible();
     const mine = scrims.getByRole("list", { name: "Your scrims" });
     await expect(mine).toContainText("Your open time");
+    expect(await db.scrim.count({ where: { hostTeamId: f.homeId, scheduledAt: new Date(picked) } })).toBe(1);
     await expect(mine).toContainText("Waiting for a team");
     page.once("dialog", (dialog) => dialog.accept());
     await mine.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -402,6 +434,7 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     ).toHaveAttribute("aria-current", "page");
     await expectNoHorizontalOverflow(page, "/captains at 390px");
     const sections = main.getByRole("navigation", { name: "Captains sections" });
+    await untilHydrated(page, sections);
     for (const label of ["Scrims", "Team", "Matches"]) {
       const tab = sections.getByRole("link", { name: label, exact: true });
       await tab.click();
@@ -462,7 +495,16 @@ test("private availability powers a captain's existing ready check without auto 
     await day.locator("[data-time-copy]").click();
     await day.locator('[data-time-target="2"]').click();
     await day.locator("[data-time-apply]").click();
-    await main.locator("[data-time-date]").fill("2030-08-19");
+    const exception = main.locator("[data-time-date]");
+    await exception.fill("2030-08-18");
+    await editor.getByRole("button", { name: "Choose date" }).click();
+    const calendar = page.getByRole("dialog");
+    await expect(calendar).toBeInViewport({ ratio: 0.99 });
+    await expect(calendar.getByRole("group", { name: "Minute" })).toHaveCount(0);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await calendar.getByRole("button", { name: "Apply" }).click();
+    await expect(exception).toHaveValue("2030-08-19");
     await main.locator("[data-time-out]").click();
     await expectNoHorizontalOverflow(page, "availability on a phone");
     await main.locator("[data-hours-save]").click();

@@ -1,6 +1,7 @@
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import type { Commitment } from "./schedule-preview";
 import { ScrimTimePicker } from "./scrim-time-picker";
+import { SCRIM_MAX_AHEAD_MS, SCRIM_PAST_GRACE_MS } from "@/lib/scrim-window";
 import { getWebhookUrl } from "@/lib/discord";
 import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
 import { getSetting } from "@/lib/settings";
@@ -34,7 +35,7 @@ export async function ScrimPostForm({ events, teamId, nowMs }: {
       action={createScrim}
       className="flex flex-wrap items-end gap-3"
     >
-      <ScrimTimePicker events={events} />
+      <ScrimTimePicker events={events} minTs={nowMs - SCRIM_PAST_GRACE_MS} maxTs={nowMs + SCRIM_MAX_AHEAD_MS} />
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="block text-xs font-medium text-muted">Format</span>
         <select name="bestOf" defaultValue="1" className={`${SCRIM_INPUT_CLASS} min-h-11`}>

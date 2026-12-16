@@ -5,8 +5,10 @@
 
 import { addSeasonBreak, removeSeasonBreak } from "@/app/actions/admin-schedule-results";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { DateTimeInput } from "@/components/date-time-input";
+import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { formatLeagueMatchTime } from "@/lib/match-time";
-import { leagueDateKey } from "@/lib/schedule";
+import { leagueDayNumber } from "@/lib/schedule";
 import {
   breakNightOptions,
   breakShift,
@@ -86,7 +88,8 @@ export function SeasonBreaksControls({
     expectedActiveSeasonId: season.id,
     expectedBreaks: seasonBreaksToken(season.breakDates),
   };
-  const tomorrow = leagueDateKey(new Date(nowMs + 24 * 60 * 60 * 1000));
+  // Advance the league's calendar day, including when today lasts 23 or 25 hours.
+  const tomorrow = new Date((leagueDayNumber(new Date(nowMs)) + 1) * 86_400_000).toISOString().slice(0, 10);
   return (
     <section
       aria-label="Breaks"
@@ -183,13 +186,14 @@ export function SeasonBreaksControls({
             hidden={hidden}
             className="mt-2 flex flex-wrap items-center gap-2 text-xs"
           >
-            <input
+            <DateTimeInput
               type="date"
+              timeZone={LEAGUE_CONFIG.timeZone}
               name="date"
               aria-label="Date to skip"
               min={tomorrow}
               required
-              className={FIELD}
+              className="h-11 min-w-0 max-w-full rounded-md border border-line bg-surface-2/50 px-2 text-base text-fg sm:text-sm"
             />
             <SubmitButton variant="secondary" size="sm">
               Add break

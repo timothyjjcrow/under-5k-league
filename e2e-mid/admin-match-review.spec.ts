@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
+import { LEAGUE_CONFIG } from "../src/lib/league-config";
+import { zonedDatetimeLocalToEpoch } from "../src/lib/zoned-time";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
@@ -71,7 +73,18 @@ test("an admin finds a match, previews a score, reviews cover and checks the nig
   const controls = await jump(finder.getByRole("link", { name: /Move a night/ }));
   const move = controls.getByRole("button", { name: "Move night", exact: true });
   await expect(move).toBeDisabled();
-  await controls.getByLabel("New match night", { exact: true }).fill("2030-09-10T18:00");
+  const night = controls.getByLabel("New match night", { exact: true });
+  await night.fill("2030-09-10T18:00");
+  await night.press("Alt+ArrowDown");
+  const dialog = page.getByRole("dialog", { name: "Choose date and time" });
+  await dialog.getByRole("button", { name: "Type minute" }).click();
+  await dialog.getByLabel("Exact minute").fill("8");
+  await dialog.getByRole("group", { name: "Hour" }).getByRole("button", { name: "19", exact: true }).click();
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(night).toHaveValue("2030-09-10T19:08");
+  await expect(controls.locator('input[name="nightTs"]')).toHaveValue(
+    String(zonedDatetimeLocalToEpoch("2030-09-10T19:08", LEAGUE_CONFIG.timeZone)),
+  );
   await expect(move).toBeEnabled();
   const moves = controls.getByRole("list", { name: "Kickoff changes" });
   // The staged LIVE match is untouched. Only the remaining scheduled

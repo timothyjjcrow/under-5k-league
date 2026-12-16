@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "@/components/app-link";
 import { AdminTabs } from "@/components/admin/admin-frame";
+import { DateTimeInput } from "@/components/date-time-input";
 import { LocalTime } from "@/components/local-time";
 import { Card, CardBody, PageTitle, buttonClasses, textLink } from "@/components/ui";
 import { adminHref } from "@/lib/admin-tabs";
@@ -105,14 +106,16 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
                   <span>Actor name contains</span>
                   <input name="actor" defaultValue={filters.actor} maxLength={100} className={input} />
                 </label>
-                <label className="col-span-2 min-w-0 space-y-1 min-[420px]:col-span-1">
-                  <span>From (UTC)</span>
-                  <input name="from" type="date" defaultValue={filters.from} className={input} />
-                </label>
-                <label className="col-span-2 min-w-0 space-y-1 min-[420px]:col-span-1">
-                  <span>Through (UTC)</span>
-                  <input name="to" type="date" defaultValue={filters.to} className={input} />
-                </label>
+                <div className="col-span-2 min-w-0 space-y-1 min-[420px]:col-span-1">
+                  <label id="activity-from-label" htmlFor="activity-from" className="block">From (UTC)</label>
+                  <DateTimeInput id="activity-from" aria-describedby="activity-from-label"
+                    name="from" type="date" timeZone="UTC" defaultValue={filters.from} className={input} />
+                </div>
+                <div className="col-span-2 min-w-0 space-y-1 min-[420px]:col-span-1">
+                  <label id="activity-to-label" htmlFor="activity-to" className="block">Through (UTC)</label>
+                  <DateTimeInput id="activity-to" aria-describedby="activity-to-label"
+                    name="to" type="date" timeZone="UTC" defaultValue={filters.to} className={input} />
+                </div>
                 <div className="col-span-2 flex items-end sm:col-span-1">
                   <button className={buttonClasses("secondary", "sm", "min-h-11")} type="submit">Filter activity</button>
                 </div>
