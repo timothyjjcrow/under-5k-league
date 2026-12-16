@@ -1,6 +1,7 @@
+import Link from "@/components/app-link";
 import { InhouseCareerCard } from "@/components/inhouse-career-card";
 import { PlayerSeasons } from "@/components/player-seasons";
-import { Card, CardBody, CardHeader, SectionTitle } from "@/components/ui";
+import { Card, CardBody, CardHeader, SectionTitle, buttonClasses } from "@/components/ui";
 import type { Achievement } from "@/lib/achievements";
 import type { ProfileSeasonRow } from "@/lib/profile-seasons";
 
@@ -9,11 +10,13 @@ import type { ProfileSeasonRow } from "@/lib/profile-seasons";
  * the inhouse card when it isn't already leading the page.
  */
 export function ProfileCareer({
+  playerId,
   badges,
   seasonRows,
   teamLogos,
   inhouseUserId,
 }: {
+  playerId: string;
   badges: Achievement[];
   seasonRows: ProfileSeasonRow[];
   teamLogos: ReadonlyMap<string, string | null>;
@@ -26,49 +29,19 @@ export function ProfileCareer({
       aria-label="Player career"
       className="scroll-mt-40 space-y-3"
     >
-      <SectionTitle>Career</SectionTitle>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTitle>Career</SectionTitle>
+        <Link href={`/players/${playerId}/career`} className={buttonClasses("secondary", "sm", "min-h-11")}>
+          Career stats &amp; player card →
+        </Link>
+      </div>
       <div
         data-profile-cards=""
         data-wide-first={
           badges.length > 0 && seasonRows.length > 0 && inhouseUserId ? true : undefined
         }
       >
-        {badges.length > 0 ? (
-          <Card>
-            <CardHeader
-              title="Achievements"
-              subtitle="Earned across every season's imported games"
-            />
-            {/* Each badge says what it is for in visible text: the
-                description used to live only in a hover tooltip, which a
-                phone never shows. */}
-            <CardBody>
-              <ul className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
-                {badges.map((b) => (
-                  <li
-                    key={b.key}
-                    className="flex min-w-0 items-start gap-2.5 rounded-lg border border-line bg-surface-2/50 px-3 py-2"
-                  >
-                    <span aria-hidden className="text-lg leading-6">
-                      {b.emoji}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">
-                        {b.label}
-                        {b.count > 1 ? (
-                          <span className="ml-1.5 font-mono text-xs tabular-nums text-muted">
-                            ×{b.count}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="block text-xs text-muted">{b.desc}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </CardBody>
-          </Card>
-        ) : null}
+        <CareerAchievements badges={badges} />
 
         <PlayerSeasons rows={seasonRows} teamLogos={teamLogos} />
 
@@ -77,5 +50,33 @@ export function ProfileCareer({
         {inhouseUserId ? <InhouseCareerCard userId={inhouseUserId} /> : null}
       </div>
     </section>
+  );
+}
+
+export function CareerAchievements({ badges, season = false }: { badges: Achievement[]; season?: boolean }) {
+  if (!badges.length) return null;
+  return (
+    <Card>
+      <CardHeader title="Achievements"
+        subtitle={season ? "Earned in this season’s imported games" : "Earned across every season's imported games"} />
+      <CardBody>
+        <ul className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
+          {badges.map(b => (
+            <li key={b.key} className="flex min-w-0 items-start gap-2.5 rounded-lg border border-line bg-surface-2/50 px-3 py-2">
+              <span aria-hidden className="text-lg leading-6">{b.emoji}</span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">
+                  {b.label}
+                  {b.count > 1 && <span className="ml-1.5 font-mono text-xs tabular-nums text-muted">×{b.count}</span>}
+                </span>
+                <span className="block text-xs text-muted">
+                  {season && b.key === "centurion" ? "100+ kills this season" : b.desc}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
   );
 }

@@ -19,7 +19,7 @@ const VOID_TENURE_ENDS = new Set([
   "PRE_DRAFT_CAPTAIN_CHANGED",
 ]);
 
-function isVoidTenure(t: { teamId: string | null; endReason: string | null }) {
+export function isVoidTenure(t: { teamId: string | null; endReason: string | null }) {
   return (
     (t.endReason !== null && VOID_TENURE_ENDS.has(t.endReason)) ||
     t.teamId === null

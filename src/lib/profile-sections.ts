@@ -55,7 +55,7 @@ export function profileSections(data: ProfileData): ProfileSections {
   const profile = data.pubScouting || data.heroes || records;
   const inhouseInOverview = !data.leagueGames && data.inhouse;
   const inhouseInCareer = data.inhouse && !inhouseInOverview;
-  const career = data.achievements || data.seasons || inhouseInCareer;
+  const career = data.leagueGames || data.achievements || data.seasons || inhouseInCareer;
   return {
     matches: data.leagueGames,
     performance,

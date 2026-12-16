@@ -1,0 +1,68 @@
+import { readFile } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+
+test("career scopes link to real games and post the selected season's downloadable PNG", async ({
+  page, request, browser, baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const check = trackPageErrors(page);
+  await page.goto("/leaders");
+  await page.locator('#main a[href^="/players/"]:not([href*="compare"])').first().click();
+  const entry = page.locator('#player-career a[href$="/career"]');
+  await untilHydrated(page, entry);
+  const path = (await entry.getAttribute("href"))!;
+  await entry.click();
+  const main = page.locator("#main");
+  const preview = main.locator("[data-career-preview]");
+  await expect(main.locator('[data-career-view="all"]')).toBeVisible();
+  await expect(preview).toHaveAttribute("src", path + "/card");
+  await expect(main.locator("[data-career-peers]")).toBeVisible();
+  await expect(main.locator("[data-career-best]").first()).toBeVisible();
+  const kda = main.locator('[data-career-metric="kda"]');
+  await untilHydrated(page, kda);
+  await kda.click();
+  await expect(kda).toHaveAttribute("aria-pressed", "true");
+  const seasonLink = main.locator("[data-career-season]").first();
+  const id = (await seasonLink.getAttribute("data-career-season"))!;
+  await seasonLink.click();
+  const scope = "?season=" + id;
+  await expect(main.locator('[data-career-view="' + id + '"]')).toBeVisible();
+  await expect(preview).toHaveAttribute("src", path + "/card" + scope);
+  await expect.poll(() => preview.evaluate(el => (el as HTMLImageElement).naturalWidth), { timeout: 20_000 }).toBe(1200);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  const image = await page.locator('meta[property="og:image"]').first().getAttribute("content");
+  expect(image).toContain(path + "/card" + scope);
+  const file = page.waitForEvent("download");
+  await main.locator("[data-career-download]").click();
+  const download = await file;
+  expect(download.suggestedFilename()).toMatch(/season\.png$/);
+  const png = await readFile(await download.path());
+  expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await main.locator("[data-career-copy]").click();
+  await expect(main.locator("[data-career-copy]")).toContainText("Copied for Discord");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied.split("\n").at(-1)).toBe(page.url());
+  const friend = await browser.newPage({ baseURL, viewport: { width: 320, height: 780 } });
+  try {
+    const friendCheck = trackPageErrors(friend);
+    await friend.goto(page.url());
+    await expect(friend.locator('[data-career-view="' + id + '"]')).toBeVisible();
+    await expectNoHorizontalOverflow(friend, "season player card");
+    await friend.locator("[data-career-all]").click();
+    await expect(friend.locator('[data-career-view="all"]')).toBeVisible();
+    await expectNoHorizontalOverflow(friend, "career and timeline");
+    friendCheck();
+  } finally { await friend.close(); }
+  const best = main.locator('[data-career-best="kills"]');
+  const original = (await best.getAttribute("href"))!;
+  expect(original).toMatch(/^\/matches\/[^/]+#game-.+/);
+  await best.click();
+  await expect(page.locator("#" + original.split("#")[1])).toBeVisible();
+  for (const suffix of ["?season=missing", scope + "&season=" + id]) {
+    expect((await request.get(path + "/card" + suffix)).status()).toBe(404);
+  }
+  check();
+});

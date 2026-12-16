@@ -142,6 +142,11 @@ export function ProfileHeader({
                 Compare <LinkArrow />
               </Link>
             ) : null}
+            {comparable && (
+              <Link href={`/players/${user.id}/career`} className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}>
+                Player card <LinkArrow />
+              </Link>
+            )}
             <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
           </span>
         </div>

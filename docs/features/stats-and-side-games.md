@@ -564,3 +564,24 @@ See the [newsletter workflow](weekly-news.md) for the local runner.
   post frees the mark; Edit's "Also post to Discord" is the only retry, and
   every save of a tracked post re-PATCHes it. A mark past
   `NEWS_DISCORD_POST_STALE_MS` means "check the channel first".
+
+## Player careers
+
+Use **Player card** in a profile header or **Career stats & player card** in
+its Career section. The all-time view and each season have their own URL at
+`/players/[id]/career`. **Download PNG** saves the same regional 1200 × 630
+card that a shared Discord link previews. **Copy for Discord** prepares the
+caption and link on the device. The site never posts them automatically.
+
+- Choose a season to scope game totals, achievements, top clips, teammates,
+  opponents and personal bests. Select a best to open that game’s box score.
+  The timeline keeps the rest of the career in view for comparison. Missing
+  data stays blank and a missing season returns 404.
+- `career-data.ts` uses trusted appearances and the same team history and
+  title rule as the profile. A roster spot or booked stand-in shift alone
+  never adds a game. A promoted captain keeps their original auction sale.
+  Voided sales and captain budget deductions are excluded.
+- The page and card share the same calculation. Only the player’s public
+  name, avatar, league results, heroes and team history belong on the card.
+  These pages follow the player profile’s noindex rule. Accounts without
+  a public season row or trusted game have no career page or card.
