@@ -1,0 +1,90 @@
+import { PrismaClient } from "@prisma/client";
+import { test, expect } from "@playwright/test";
+import { MID_DB_URL } from "../playwright.midseason.config";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+
+const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
+test.afterAll(async () => { await db.$disconnect(); });
+
+test("hypothetical scores and bracket survive a Discord link and never change the league", async ({ page, browser, baseURL }) => {
+  test.setTimeout(90_000);
+  page.setDefaultTimeout(12_000);
+  const check = trackPageErrors(page);
+  const season = await db.season.findFirstOrThrow({ where: { isActive: true } });
+  const snapshot = () => db.match.findMany({ where: { seasonId: season.id }, orderBy: { id: "asc" },
+    select: { id: true, homeTeamId: true, status: true, homeScore: true, awayScore: true, winnerTeamId: true } });
+  const before = await snapshot();
+  const live = before.find((m) => m.status === "LIVE")!;
+  await page.goto("/schedule");
+  const entry = page.locator('#main a[href="/simulator"]').first();
+  await untilHydrated(page, entry);
+  await entry.click();
+  const main = page.locator("#main");
+  await expect(main.getByRole("heading", { level: 1, name: "Playoff simulator" })).toBeVisible();
+  await main.locator(`[data-sim-team="${live.homeTeamId}"] a`).click();
+  await expect(main.locator(`[data-sim-focus="${live.homeTeamId}"]`)).toBeVisible();
+  const row = (id: string) => main.locator(`[data-sim-match="${id}"]`);
+  const active = row(live.id);
+  await expect(active.locator('[data-sim-result="0-2"]')).toHaveCount(0);
+  await expect(row(before.find((m) => m.status === "COMPLETED")!.id)).toHaveCount(0);
+  const points = main.locator(`[data-sim-team="${live.homeTeamId}"] [data-sim-points]`);
+  const original = Number(await points.getAttribute("data-sim-points"));
+  // Delay one response. A second click must never submit the stale link
+  // from the previous board while the first score is being calculated.
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/\/simulator\?.*?[?&]p=/, async (route) => {
+    await pending;
+    await route.continue();
+  }, { times: 1 });
+  await active.locator('[data-sim-result="1-1"]').click();
+  try {
+    await expect(main.locator("[data-sim-navigation]")).toHaveAttribute("aria-busy", "true");
+    await expect(main.locator('[data-sim-result="2-0"]').first()).toHaveCSS("pointer-events", "none");
+  } finally { release(); }
+  await expect(points).toHaveAttribute("data-sim-points", String(original + 1));
+  await main.getByRole("link", { name: "Win out", exact: true }).click();
+  await expect(points).toHaveAttribute("data-sim-points", String(original + 3));
+  for (const match of before.filter((m) => m.status === "SCHEDULED")) {
+    const score = row(match.id).locator('[data-sim-result="2-0"]');
+    await score.click();
+    await expect(score).toHaveAttribute("aria-current", "true");
+  }
+  const slots = main.locator("[data-sim-slot]");
+  await expect(slots).toHaveCount(3);
+  for (const i of [0, 1, 2]) {
+    const score = slots.nth(i).locator("[data-sim-score]").first();
+    await score.click();
+    await expect(score).toHaveAttribute("aria-current", "true");
+  }
+  const champion = main.locator("[data-sim-champion]");
+  await expect(champion).toBeVisible();
+  await expect(main.locator('[data-sim-count="6"]')).toBeVisible();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await main.getByRole("button", { name: "Copy for Discord" }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("**Playoff scenario**");
+  const link = copied.split("\n").at(-1)!;
+  expect(link).toBe(page.url());
+  expect(copied.length).toBeLessThan(2000);
+  const friend = await browser.newPage({ baseURL, viewport: { width: 375, height: 812 } });
+  const friendCheck = trackPageErrors(friend);
+  try {
+    await friend.goto(link);
+    await expect(friend.locator("[data-sim-champion]")).toHaveAttribute("data-sim-champion",
+      (await champion.getAttribute("data-sim-champion"))!);
+    await expectNoHorizontalOverflow(friend, "mobile projected playoff bracket");
+    await friend.setViewportSize({ width: 320, height: 720 });
+    await expectNoHorizontalOverflow(friend, "narrow projected playoff bracket");
+    await slots.first().locator("[data-sim-score]").last().click();
+    await expect(champion).toHaveCount(0);
+    await main.getByRole("link", { name: "Reset picks" }).click();
+    await expect(main.locator('[data-sim-count="0"]')).toBeVisible();
+    await expect(points).toHaveAttribute("data-sim-points", String(original));
+    await friend.goto("/simulator?p=stale.000");
+    await expect(friend.locator("#main")).toContainText("Some picks no longer fit");
+    expect(await snapshot()).toEqual(before);
+    check();
+    friendCheck();
+  } finally { await friend.close(); }
+});

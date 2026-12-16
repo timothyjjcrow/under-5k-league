@@ -122,7 +122,7 @@ describe("site navigation", () => {
       "League",
     ]);
     expect(full.map((section) => section.links.map((l) => l.label))).toEqual([
-      ["Scrims", "Standins", "Fantasy", "Pick'em"],
+      ["Scrims", "Standins", "Fantasy", "Pick'em", "Playoff simulator"],
       ["Leaders", "Hero meta", "Record book", "Compare players"],
       [
         `${LEAGUE_CONFIG.name} TV`,

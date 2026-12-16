@@ -1268,6 +1268,8 @@ function WhatWeNeed({
       <CardHeader
         title="Playoff outlook"
         headingLevel={2}
+        action={<Link href={"/simulator?" + new URLSearchParams({ team: scenario.teamId })}
+          className={textLink("inline-flex min-h-11 items-center text-sm")}>Try scores →</Link>}
       />
       <CardBody>
         <PlayoffOutlook scenario={scenario} teamNames={teamNames} />

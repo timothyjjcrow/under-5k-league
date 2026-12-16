@@ -1123,6 +1123,11 @@ export default async function SchedulePage() {
                 <a href="#standings" className={textLink("inline-flex min-h-11 items-center")}>
                   ↑ Standings views
                 </a>
+                {season.status !== "COMPLETE" && playoffField.bracketSize > 0 && (
+                  <Link href="/simulator" className={textLink("inline-flex min-h-11 items-center")}>
+                    Playoff simulator <LinkArrow />
+                  </Link>
+                )}
                 {standings.length > 1 && (
                   <Link href="/teams?compare=auto#compare-teams" className={textLink("inline-flex min-h-11 items-center")}>
                     Compare teams

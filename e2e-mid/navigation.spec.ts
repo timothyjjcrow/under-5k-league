@@ -11,7 +11,7 @@ test.afterAll(async () => {
 
 // Fantasy is not here: the fixture's rosters are locked (games are in), and
 // after the lock only managers who entered see it (tested below).
-const EXPLORE_LINKS = ["Leaders", "Hero meta", "Pick'em", "Scrims", "Highlights", `${LEAGUE_CONFIG.name} TV`] as const;
+const EXPLORE_LINKS = ["Leaders", "Hero meta", "Pick'em", "Scrims", "Playoff simulator", "Highlights", `${LEAGUE_CONFIG.name} TV`] as const;
 
 test("league tools live under Explore on desktop and mobile", async ({
   page,

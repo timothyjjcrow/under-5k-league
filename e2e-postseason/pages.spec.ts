@@ -1199,3 +1199,32 @@ for (const archived of [false, true]) {
     assertNoErrors();
   });
 }
+
+test("playoff simulator keeps official quarterfinals and plays out the remaining draw", async ({ page }) => {
+  test.slow();
+  const check = trackPageErrors(page);
+  await reseed(page, "playoffs");
+  await page.goto("/simulator");
+  const bracket = page.locator("#sim-bracket");
+  const rows = bracket.locator("[data-sim-slot]");
+  await expect(rows).toHaveCount(7);
+  const decided = rows.filter({ hasText: "Official result" });
+  await expect(decided).toHaveCount(5);
+  await expect(decided.locator("[data-sim-score]")).toHaveCount(0);
+  const open = rows.filter({ has: page.locator("[data-sim-score]") });
+  await expect(open).toHaveCount(1);
+  await open.first().locator("[data-sim-score]").first().click();
+  await expect(open).toHaveCount(2);
+  await open.last().locator("[data-sim-score]").first().click();
+  await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expectNoHorizontalOverflow(page, "projected title after official results");
+  await reseed(page, "complete");
+  await page.goto("/simulator");
+  await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
+  await expect(bracket.locator("[data-sim-score]")).toHaveCount(0);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy for Discord" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("League champion");
+  check();
+});

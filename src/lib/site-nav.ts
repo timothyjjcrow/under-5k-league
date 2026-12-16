@@ -225,6 +225,8 @@ const NAV_PAGES: readonly NavPage[] = [
   { href: "/standins", label: "Standins", group: "play", visible: standinsOpen },
   { href: "/fantasy", label: "Fantasy", group: "play", visible: fantasyListed },
   { href: "/pickem", label: "Pick'em", group: "play", visible: afterAuction },
+  { href: "/simulator", label: "Playoff simulator", group: "play",
+    visible: ({ phase }) => phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS },
   { href: "/leaders", label: "Leaders", group: "stats", visible: seasonStatsListed },
   { href: "/meta", label: "Hero meta", group: "stats", visible: seasonStatsListed },
   // Same order as the statistics pages' own tab bar (stats-nav.tsx).

@@ -894,3 +894,28 @@ A break is a league night with no games, for a holiday (Tim's call,
 - **Leader boards** (`leader-board.tsx`): the server computes values and ranks;
   the client only expands the top-5 preview, and pins the viewer's row with its
   real rank when outside it.
+
+## Playoff simulator
+
+Open **Playoff simulator** in Explore or on the standings card. Team outlooks
+open it on that team. The selected team, simulated scorelines and playoff picks
+are part of the URL. **Copy for Discord** prepares a short message with a link
+that another viewer can open without signing in. It never posts to Discord.
+
+- Pick a score for any unfinished regular series or scheduled tiebreaker.
+  Scores preserve live wins and use played-to-completion results. No one can
+  enter an administrative ruling in the simulator. **Win out** and **Lose out**
+  use the widest available margins and appear when that outcome is possible
+  for every remaining series for the selected team.
+- The simulator uses the schedule's field projection and scenario report.
+  Each group's quota, withdrawals and official tiebreaker results apply.
+  Counts describe combinations of scores. They do not measure likelihood.
+  When the remaining outcome tree is too large, the outlook shows bounds.
+- Try scores in the projected bracket, including lower bracket games and a
+  grand final reset if the format allows it. Unresolved seeds wait for the
+  tie to be decided. A published draw and completed games take priority over
+  guesses. Changing the teams feeding a later match clears its old pick.
+- `src/lib/simulator.ts` uses stable fixture ordering and a fingerprint of
+  the draw. A moved kickoff keeps existing picks. Replacing fixtures, new
+  live scores and official results can invalidate a pick. The page warns
+  when it drops picks. No scenario is stored in the league database.
