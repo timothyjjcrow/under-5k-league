@@ -20,8 +20,15 @@ const discord = { discordId: "900000000000065432", discordName: "linked_viewer" 
 const fetchMock = vi.fn<typeof fetch>();
 type Series = { matchId: string; scheduledAt: string };
 
+let viewerId: string;
+function signIn(user: Parameters<typeof sessionFor>[0]) {
+  viewerId = user.id;
+  session.mockResolvedValue(sessionFor(user));
+}
+
 function form(data: Record<string, string>) {
   const f = new FormData();
+  f.set("viewerId", viewerId);
   for (const [key, value] of Object.entries(data)) f.set(key, value);
   return f;
 }
@@ -45,7 +52,7 @@ async function fixture() {
   const channel = await prisma.streamChannel.create({
     data: { userId: caster.id, twitchUserId: "789341", login: "private_login", displayName: "Private Twitch name" },
   });
-  session.mockResolvedValue(sessionFor(viewer));
+  signIn(viewer);
   const readInterest = () => prisma.castInterest.findUnique({
     where: { matchId_userId: { matchId: match.id, userId: viewer.id } },
   });
@@ -83,7 +90,11 @@ describe("broadcast planning", () => {
     const f = form({ ...series, userId: caster.id, reminderDiscordId: discord.discordId, intent: "interested" });
     expect(await setCastInterest(null, f)).toHaveProperty("ok", true);
     expect(await prisma.castInterest.findMany()).toMatchObject([{ userId: viewer.id, reminderDiscordId: null }]);
-    session.mockResolvedValue(sessionFor(caster));
+    signIn(caster);
+    expect(await setCastInterest(null, f)).toMatchObject({ error: expect.stringMatching(/Account changed/) });
+    expect(await setCastPlan(null, forged)).toMatchObject({ error: expect.stringMatching(/Account changed/) });
+    expect(await prisma.castInterest.count()).toBe(1);
+    expect(await prisma.castPlan.count()).toBe(0);
     await prisma.match.update({ where: { id: match.id }, data: { scheduledAt: new Date(Date.now() + 50_000) } });
     expect(await plan(series)).toMatchObject({ error: expect.stringMatching(/time changed/) });
     expect(await watch(series, "interested")).toHaveProperty("error");
@@ -93,14 +104,14 @@ describe("broadcast planning", () => {
 
   it("handles competing edits, shows multiple casters, and never creates a live selection", async () => {
     const { viewer, caster, series, match, channel, listing } = await fixture();
-    session.mockResolvedValue(sessionFor(caster));
+    signIn(caster);
     const results = await raceAll([() => plan(series), () => plan(series, "commentary")]);
     expect(results.filter((r) => r?.ok)).toHaveLength(1);
     const current = await prisma.castPlan.findFirstOrThrow();
     expect(await plan(series, "spectator", current.kind)).toHaveProperty("ok", true);
     expect(await plan(series, "cancel", current.kind)).toHaveProperty("error");
     expect(await listing(caster.id)).toMatchObject({ ownKind: "spectator", twitchLinked: true });
-    session.mockResolvedValue(sessionFor(viewer));
+    signIn(viewer);
     await prisma.streamChannel.create({
       data: { userId: viewer.id, twitchUserId: "512333", login: "second_login", displayName: "Second" },
     });
@@ -125,9 +136,9 @@ describe("broadcast planning", () => {
 
   it("separates counts from private reminders, supports opt-outs and redacts provider details", async () => {
     const { viewer, caster, series, readInterest, channel, listing } = await fixture();
-    session.mockResolvedValue(sessionFor(caster));
+    signIn(caster);
     await plan(series);
-    session.mockResolvedValue(sessionFor(viewer));
+    signIn(viewer);
     await linkDiscordAccount(prisma, viewer.id, discord);
     expect(await watch(series, "remind")).toHaveProperty("ok", true);
     expect(revalidateTag).toHaveBeenCalledWith(AUTOMATION_GATE_TAG, { expire: 0 });
@@ -181,7 +192,7 @@ describe("broadcast planning", () => {
     const { series, caster, season, match, listing, readInterest, viewer } = await fixture();
     await linkDiscordAccount(prisma, viewer.id, discord);
     await watch(series, "remind");
-    session.mockResolvedValue(sessionFor(caster));
+    signIn(caster);
     await plan(series);
     for (const data of [
       { status: "LIVE" }, { status: "COMPLETED" }, { status: "SCHEDULED", forfeit: true },
@@ -199,7 +210,7 @@ describe("broadcast planning", () => {
     vi.stubEnv("TWITCH_CLIENT_SECRET", "");
     vi.stubEnv("DISCORD_BOT_TOKEN", "");
     expect(await plan(series, "cancel", "pov")).toHaveProperty("ok", true);
-    session.mockResolvedValue(sessionFor(viewer));
+    signIn(viewer);
     expect(await watch(series, "mute")).toHaveProperty("ok", true);
     expect((await readInterest())?.reminderDiscordId).toBeNull();
     expect(await watch(series, "remove")).toHaveProperty("ok", true);

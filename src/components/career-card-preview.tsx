@@ -30,7 +30,7 @@ export function CareerCardPreview({ src, filename, alt, path, caption }: Preview
   }
 
   return (
-    <Card className="min-w-0 overflow-hidden self-start">
+    <Card id="career-card" className="min-w-0 scroll-mt-28 overflow-hidden self-start">
       {broken ? (
         <div className="space-y-2 p-4 text-sm [overflow-wrap:anywhere]" role="status">
           <p className="font-medium">{alt}</p>

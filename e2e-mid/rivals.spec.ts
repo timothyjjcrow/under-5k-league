@@ -16,9 +16,10 @@ test("rivals browse teammates, opponents and hero picks from either perspective"
   const { userId: me, seasonId: season, team: { captain } } = member;
   const main = page.locator("#main");
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/players/" + me + "/career");
-  const entry = main.locator("[data-rival-entry]");
+  await page.goto("/players/" + me);
+  const entry = main.getByRole("navigation", { name: "Player stats and stories" }).getByText("Rivals");
   await untilHydrated(page, entry);
+  await expect(entry).toHaveAttribute("href", "/players/" + me + "/rivals");
   await entry.click();
   const directory = main.locator("[data-rival-directory]");
   await expect(directory).toBeVisible();
@@ -42,6 +43,7 @@ test("rivals browse teammates, opponents and hero picks from either perspective"
   await link.click();
   const detail = main.locator("#meetings");
   await expect(detail).toHaveAttribute("data-rival-detail", peer);
+  await expect(detail.locator("[data-rival-game]").first()).toHaveAccessibleName(/\d+\/\d+\/\d+ K\/D\/A.*\d+\/\d+\/\d+ K\/D\/A/);
   const hero = detail.locator("[data-rival-hero]").first();
   await hero.click();
   await expect(hero).toHaveAttribute("aria-pressed", "true");

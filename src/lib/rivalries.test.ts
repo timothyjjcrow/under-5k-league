@@ -41,7 +41,9 @@ describe("player relationships", () => {
   it("only uses the peer's actual heroes in shared games and counts unmapped opposing picks in the full list", () => {
     const detail = rivalDetail(games, peers[0]);
     expect(detail.meetings.map(m => m.gameId)).toEqual(["5", "4", "3", "2", "1"]);
-    expect(detail.meetings[0]).toMatchObject({ playoffs: true, season: "s2", theirs: 6, mine: 1 });
+    expect(detail.meetings[0]).toMatchObject({ playoffs: true, season: "s2", theirs: 6, mine: 1,
+      stage: "Grand final", mineKda: "0/0/0", theirsKda: "0/0/0" });
+    expect(detail.meetings[3].stage).toBe("Tiebreaker");
     expect(detail.alliedHeroes).toEqual([{ heroId: 2, games: 2, wins: 1 }]);
     expect(detail.enemyHeroes).toEqual([{ heroId: 6, games: 3, wins: 2 }]);
     expect(rivalHeroes(games)).toEqual([6, 7, 8, 9, 10].map(heroId => ({ heroId, games: 5, wins: 3 })));
@@ -61,6 +63,8 @@ describe("player relationships", () => {
     expect(rivalPath("a")).toBe("/players/a/rivals");
     expect(rivalPath("a", "s 1", "b")).toBe("/players/a/rivals?season=s+1&peer=b");
     expect(rivalPath("b", undefined, "a")).toBe("/players/b/rivals?peer=a");
+    expect(rivalPath("b", "s 1", "a", "against")).toBe("/players/b/rivals?season=s+1&peer=a&side=against");
+    expect(rivalPath("b", "s 1", null, "against")).toBe("/players/b/rivals?season=s+1");
     expect(comparePath("a", "b")).toBe("/players/compare?a=a&b=b");
   });
 });

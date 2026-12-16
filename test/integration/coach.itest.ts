@@ -82,6 +82,17 @@ describe("private coach and replay checks", () => {
     expect(network).toHaveBeenCalledTimes(1);
   });
 
+  it("allows a player to recover stored facts that all fall outside the actual game", async () => {
+    const { game, body, lines, me } = await fixture();
+    const players = JSON.stringify([{ ...lines[0], coachReplay: { firstBoots: 4000, deaths10: 2 } }, ...lines.slice(1)]);
+    await prisma.game.update({ where: { id: game.id }, data: { players } });
+    expect((await loadCoach(me.user.id))?.mine[0].replay).toBeNull();
+    network.mockResolvedValueOnce(Response.json(body));
+    expect((await checkCoachReplay(game.id)).ok).toBe(true);
+    expect((await loadCoach(me.user.id))?.mine[0].replay?.firstBoots).toBe(140);
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects incomplete or mismatched provider evidence and bounds all repeat requests", async () => {
     const { game, body, rival } = await fixture();
     body.players[9].account_id++;

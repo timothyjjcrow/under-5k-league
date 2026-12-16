@@ -54,14 +54,17 @@ describe("private game review", () => {
     expect(html).toMatch(/−0:03.*Boots of Speed.*3:42.*First observer placed.*16:06.*Force Staff/);
   });
 
-  it("offers refresh only for missing replays and does not guess roles or dates", () => {
+  it("offers refresh only for eligible missing replays and does not guess roles or dates", () => {
     const refreshed: string[] = [];
     const html = render([game, {
+      ...game, id: "eligible", replay: null, teamKills: null,
+    }, {
       ...game, id: "old", dotaMatchId: "bad/ID", replay: null, position: null,
       positionSource: null, teamKills: null, heroId: 9999, won: false, startTime: 0,
     }], row => { refreshed.push(row.id); return "Refresh"; });
-    expect(refreshed).toEqual(["old"]);
-    expect(html).toContain("1 of 2 with replay stats");
+    expect(refreshed).toEqual(["eligible"]);
+    expect(html).toContain("invalid match ID or duration");
+    expect(html).toContain("1 of 3 with replay stats");
     expect(html).toContain("Position unknown");
     expect(html).toContain("Hero 9999");
     expect(html).toContain("Loss");

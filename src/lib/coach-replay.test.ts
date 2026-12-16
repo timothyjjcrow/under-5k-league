@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OpenDotaMatch } from "./dota";
-import { coachReplay, parseCoachReplay } from "./coach-replay";
+import { canCheckReplay, coachReplay, parseCoachReplay, savedReplay } from "./coach-replay";
 import { buildParticipantProjection } from "./game-participants";
 import { readImportEvidence, serializeImportEvidence } from "./import-candidates";
 import { buildPlayers } from "./match-import";
@@ -130,11 +130,33 @@ describe("private coaching measurements", () => {
     expect(buildPlayers({ ...m, version: null }, new Map())[1]).not.toHaveProperty("coachReplay");
     expect(parseGamePlayers(json)[1]).not.toHaveProperty("coachReplay");
     expect(decodeGamePlayers(json).players[1]).not.toHaveProperty("coachReplay");
-    const report = decodeGamePlayers(json, { coach: true });
+    const report = decodeGamePlayers(json, { coach: true, durationSecs: m.duration });
     expect(report.completeRoster).toBe(true);
     expect(report.players[1].coachReplay).toEqual(lines[1].coachReplay);
+    const corrected = JSON.stringify([{ ...lines[1], deaths: 1 }]);
+    expect(decodeGamePlayers(corrected, { coach: true, durationSecs: 300 }).players[0].coachReplay)
+      .toMatchObject({ firstUtility: null, deaths10: null, firstWard: -35 });
     expect(buildParticipantProjection(json).rows[1]).not.toHaveProperty("coachReplay");
-    expect(decodeGamePlayers(JSON.stringify([{ ...lines[1], coachReplay: "invalid" }]), { coach: true })
+    expect(decodeGamePlayers(JSON.stringify([{ ...lines[1], coachReplay: "invalid" }]), { coach: true, durationSecs: m.duration })
       .players[0]).not.toHaveProperty("coachReplay");
+  });
+});
+
+describe("replay facts against an actual scorecard", () => {
+  it("drops impossible timings and early deaths while retaining usable stats", () => {
+    const facts = { firstWard: -3, firstBoots: 902, lastHits10: 30, deadSeconds: 901, deaths10: 3 };
+    expect(parseCoachReplay(facts, 900, 2)).toMatchObject({
+      firstWard: -3, firstBoots: null, lastHits10: 30, deadSeconds: null, deaths10: null,
+    });
+    expect(parseCoachReplay({ lastHits10: 20, firstWard: 600 }, 599, 3)).toBeNull();
+  });
+
+  it("allows legacy scorecards with unknown duration but rejects unsupported provider IDs", () => {
+    expect(canCheckReplay("1234567", 1800)).toBe(true);
+    expect(canCheckReplay("1", 0)).toBe(true);
+    expect(savedReplay({ firstBoots: 150 }, 0, 1)?.firstBoots).toBe(150);
+    expect(canCheckReplay("1", -1)).toBe(false);
+    expect(canCheckReplay("1234567890123456", 600)).toBe(false);
+    expect(canCheckReplay("unknown", 2800)).toBe(false);
   });
 });

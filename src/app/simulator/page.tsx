@@ -15,10 +15,12 @@ import { streamListingCursor } from "@/lib/result-sync-status";
 import { rootingGuide } from "@/lib/rooting";
 import { RootingCards } from "@/components/rooting-cards";
 import { cn } from "@/lib/utils";
+import { playoffStatusLine } from "@/components/playoff-outlook";
+import { ScenarioComparison } from "./comparison";
 import { SeriesFilter } from "./series-filter";
 import { SimDraw } from "./draw";
 import { SimOutlook } from "./outlook";
-import { ScenarioNavigation } from "./scenario-navigation";
+import { ScenarioNavigation, ScenarioTeams } from "./scenario-navigation";
 import { ShareScenario } from "./share";
 
 const title = "Playoff simulator";
@@ -49,6 +51,12 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
   const focused = focus && byId.get(focus);
   const champion = bracket.championId && byId.get(bracket.championId);
   const championLabel = bracket.rows.at(-1)?.official ? "League champion" : "Projected champion";
+  const scenario = focus ? view.report?.teams.get(focus) : undefined;
+  const points = view.field.standings.find(row => row.teamId === focus)?.points;
+  const order = scenario?.outlook ?? scenario;
+  const place = (rank: number) => (scenario?.groupKey ?? "#") + rank;
+  const range = order?.bestRank && order.worstRank
+    ? " · " + place(order.bestRank) + (order.bestRank === order.worstRank ? "" : "–" + place(order.worstRank)) : "";
   const caption = "**Playoff scenario** · " + count + (count === 1 ? " pick" : " picks") +
     (focused ? " · " + escapeDiscordText(focused.name, 70) : "") +
     (champion ? "\n" + championLabel + " · " + escapeDiscordText(champion.name, 70) : "");
@@ -81,23 +89,31 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
           <Badge tone="accent">What if?</Badge>
           <span role="status" data-sim-count={count} className="text-sm font-semibold">{count} {count === 1 ? "pick" : "picks"}</span>
           <Link rel="nofollow" href={reset} scroll={false} className={sectionLink}>Reset picks</Link>
-          <Link href="/schedule#standings" className={sectionLink}>Official standings →</Link>
+          <Link href={season.isActive ? "/schedule#standings" : "/seasons/" + encodeURIComponent(season.id) + "#standings"}
+            className={sectionLink}>Official standings →</Link>
         </div>
         <p className="text-sm leading-relaxed text-muted">
           Pick scores to update the standings and bracket. Completed results and games already won stay locked.
           Your picks live in this link and never change the league.
         </p>
+        {focused && !focused.withdrawn && !view.field.tiebreakers.error && scenario && points !== undefined && (
+          <ScenarioComparison key={season.id} seasonId={season.id} current={{
+            path, count, team: focused.name, status: playoffStatusLine(scenario),
+            finish: points + (points === 1 ? " point" : " points") + range,
+            champion: champion ? championLabel + " · " + champion.name : "",
+          }} />
+        )}
         {stale && <p role="status" className="text-sm text-accent">
           Some picks no longer fit the fixtures or results. Only valid scores are shown.
         </p>}
-        <nav aria-label="Focus team" className="flex max-h-36 flex-wrap gap-2 overflow-y-auto border-t border-line-soft py-2 sm:max-h-44">
+        <ScenarioTeams label="Focus team" count={teams.length}>
           {teams.map((team) => <Link rel="nofollow" key={team.id} href={teamHref(team.id)} scroll={false}
             aria-current={focus === team.id ? "true" : undefined}
             className={buttonClasses(focus === team.id ? "primary" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
             <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={22} />
             <span className="min-w-0 [overflow-wrap:anywhere]">{team.name}</span>
           </Link>)}
-        </nav>
+        </ScenarioTeams>
         <nav className="flex flex-wrap items-center gap-x-5" aria-label="Simulator sections">
           {!!options.length && <a href="#sim-games" className={sectionLink}>Remaining series</a>}
           <a href="#sim-outlook" className={sectionLink}>Standings and paths</a>

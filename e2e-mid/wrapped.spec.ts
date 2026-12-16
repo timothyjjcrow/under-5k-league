@@ -12,6 +12,8 @@ test("a player can share a specific Wrapped moment, download it and replay the s
   await page.locator('#main a[href^="/players/"]:not([href*="compare"])').first().click();
   const profile = page.locator('#player-career a[href$="/wrapped"]');
   await expect(profile).toBeVisible();
+  const shortcut = page.getByRole("navigation", { name: "Player stats and stories" }).getByText("Wrapped");
+  await expect(shortcut).toHaveAttribute("href", (await profile.getAttribute("href"))!);
   await page.locator('#player-career a[href$="/career"]').click();
   const entry = page.locator("[data-wrapped-entry]");
   await untilHydrated(page, entry);
@@ -80,6 +82,7 @@ test("a player can share a specific Wrapped moment, download it and replay the s
       if (i + 1 < steps) await screen.press("ArrowRight");
     }
     await expect(screen.locator('[data-wrapped-art="final"]')).toBeVisible();
+    await expect(screen.locator("[data-wrap-link] a")).toHaveAttribute("href", /\/career\?season=[^#]+#career-card$/);
     await friend.locator("[data-wrap-transcript] summary").click();
     await expect(friend.locator("[data-wrap-transcript] li")).toHaveCount(steps);
     await friend.locator('[data-wrap-open="moment"]').click();

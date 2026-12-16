@@ -8,11 +8,11 @@ import { roleLabels } from "@/lib/roles";
 import { field } from "./setup";
 
 export type FloorProps = {
-  config: PracticeConfig; current: Auction; mine: PracticeRoster; ceiling: number;
+  config: PracticeConfig; current: Auction; mine: PracticeRoster; ceiling: number; targets: string[];
   act: (action: PracticeAction) => void;
 };
 
-export function Floor({ config, current, mine, ceiling, act }: FloorProps) {
+export function Floor({ config, current, mine, ceiling, act, targets }: FloorProps) {
   const lot = current.lot;
   const high = lot?.bids.at(-1);
   const bidder = config.teams.find(t => t.id === high?.teamId);
@@ -31,6 +31,7 @@ export function Floor({ config, current, mine, ceiling, act }: FloorProps) {
             <div className="min-w-0 flex-1 basis-52">
               <p className="text-xs text-muted">Nominated by {nominator?.name}</p>
               <h2 className="mt-1 text-2xl font-semibold">{player.name}</h2>
+              {targets.includes(player.id) && <Badge tone="accent">★ On your shortlist</Badge>}
               <p className="text-sm text-muted">{player.mmr ?? "—"} MMR · {roleLabels(player.roles).join(", ") || "No listed position"}</p>
             </div>
             <div className="min-w-0">
@@ -78,7 +79,12 @@ export function Floor({ config, current, mine, ceiling, act }: FloorProps) {
             {mineNext && <a href="#practice-pool" className={textLink("inline-flex min-h-11 items-center")}>Choose a player ↓</a>}
             <Button type="button" variant={mineNext ? "secondary" : "primary"} data-practice-step
               onClick={() => act({ type: "auto" })}>{mineNext ? "Nominate for me" : "Reveal nomination"}</Button>
+            {!mineNext && ceiling > 0 && <Button type="button" variant="secondary" data-practice-skip
+              onClick={() => act({ type: "skip", targets })}>Skip to my turn</Button>}
           </div>
+          {!mineNext && ceiling > 0 && <p className="text-sm text-muted">
+            Skipping passes on rival nominations until your turn. It stops early for anyone on your shortlist.
+          </p>}
         </>
       )}
     </Card>

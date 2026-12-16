@@ -4,7 +4,7 @@
 
 import type { PlayerStat } from "./match-import";
 import { normalizedPlayerItems } from "./player-items";
-import { parseCoachReplay } from "./coach-replay";
+import { savedReplay } from "./coach-replay";
 
 export type ParsedGamePlayers = {
   players: PlayerStat[];
@@ -132,7 +132,7 @@ export function normalizedPlayerStat(value: unknown): PlayerStat | null {
  * JSON is not automatically trusted: unsafe members are skipped so arithmetic
  * on public stat pages cannot turn strings/nulls into NaN or false records.
  */
-export function decodeGamePlayers(json: string, options?: { coach: true }): ParsedGamePlayers {
+export function decodeGamePlayers(json: string, options?: { coach: true; durationSecs: number }): ParsedGamePlayers {
   let value: unknown;
   try {
     value = JSON.parse(json);
@@ -163,7 +163,7 @@ export function decodeGamePlayers(json: string, options?: { coach: true }): Pars
     // Public profiles, box scores and projections never receive coach
     // facts. The private report opts in explicitly after authentication.
     if (options?.coach) {
-      const facts = parseCoachReplay(candidate.coachReplay);
+      const facts = savedReplay(candidate.coachReplay, options.durationSecs, player.deaths);
       if (facts) player.coachReplay = facts;
     }
     players.push(player);

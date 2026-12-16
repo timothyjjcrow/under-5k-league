@@ -180,12 +180,12 @@ export function RootingCards({ guide, teams, matches, streams, focus, scoreHref,
                     {!compact && <p className="text-sm text-muted">{explanation(impact, recommended, teamName)}</p>}
                   </div>
                   <div className="space-y-1.5">
-                    <p className="text-xs font-medium text-muted">Try a score in the simulator</p>
+                    <p className="text-xs font-medium text-muted">{compact ? "Try a score in the simulator" : "Pick a score to update the guide"}</p>
                     {options.toReversed().map((option) => {
                       const { score, recommended } = option;
                       const code = score.homeScore + "-" + score.awayScore;
                       return (
-                        <Link rel="nofollow" key={code} data-rooting-score={code} href={scoreHref(match.id, score)} scroll={!compact}
+                        <Link rel="nofollow" key={code} data-rooting-score={code} href={scoreHref(match.id, score)} scroll={false}
                           className={cn("grid min-h-11 grid-cols-[3rem_1fr_auto] items-center gap-2 rounded-lg border px-2 py-2 text-xs tabular-nums text-muted transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                             recommended ? "border-accent/60 bg-accent/5" : "border-line-soft bg-surface-2/50")}>
                           <span className="text-center">

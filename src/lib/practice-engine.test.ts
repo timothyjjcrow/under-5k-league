@@ -23,6 +23,33 @@ function open(c: PracticeConfig, amount = 1, playerId = "p0") {
 }
 
 describe("practice auction rules", () => {
+  it("skips only rival nominations, stopping at an unsold target or our seat without buying for us", () => {
+    const c = { ...config(5), humanId: "t4" };
+    const start = newAuction(c);
+    const pass = (auction: Auction) => practiceStep(c, auction, { type: "pass" });
+    const reveal = (auction: Auction) => practiceStep(c, auction, { type: "auto" });
+    const third = reveal(pass(reveal(pass(reveal(start)))));
+    const skip = { type: "skip" as const, targets: [third.lot!.playerId] };
+    const paused = practiceStep(c, start, skip);
+    expect(paused).toEqual(third);
+    expect(validAuction(c, paused)).toBe(true);
+    expect(practiceStep(c, paused, skip)).toBe(paused);
+    const ours = practiceStep(c, pass(paused), skip);
+    expect(ours).toEqual(pass(reveal(pass(third))));
+    expect(ours.nominatorId).toBe(c.humanId);
+    expect(practiceStep(c, ours, skip)).toBe(ours);
+    expect(ours.sales.flatMap(s => s.bids).some(b => b.teamId === c.humanId)).toBe(false);
+    expect(start.sales).toEqual([]);
+  });
+
+  it("ends a short practice pool cleanly when there is no next turn", () => {
+    const c = { ...config(3, 3, 1), humanId: "t2" };
+    const end = practiceStep(c, newAuction(c), { type: "skip", targets: [] });
+    expect(end.done).toBe(true);
+    expect(end.sales).toHaveLength(1);
+    expect(validAuction(c, end)).toBe(true);
+  });
+
   it("requires the correct turn, an available name and a whole bid leaving a reserve", () => {
     const c = config();
     const start = newAuction(c);

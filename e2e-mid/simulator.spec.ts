@@ -53,6 +53,22 @@ test("hypothetical scores and bracket survive a Discord link and never change th
   await expect(active).toBeHidden();
   await filters.getByText("All").click();
   await expect(active).toBeVisible();
+  const compare = main.locator("[data-compare-scenarios]");
+  await compare.locator("summary").click();
+  await compare.getByRole("button", { name: "Save scenario" }).click();
+  const saved = page.url();
+  await expect(compare).toContainText("When saved · 1 pick");
+  await main.getByRole("link", { name: "Win out", exact: true }).click();
+  await expect(points).toHaveAttribute("data-sim-points", String(original + 3));
+  await expect(compare.getByRole("link", { name: "Restore picks" })).toBeVisible();
+  await page.reload();
+  await untilHydrated(page, compare);
+  await compare.locator("summary").click();
+  await compare.getByRole("link", { name: "Restore picks" }).click();
+  await expect(page).toHaveURL(saved);
+  await expect(points).toHaveAttribute("data-sim-points", String(original + 1));
+  await compare.getByRole("button", { name: "Clear saved scenario" }).click();
+  await expect(compare.getByRole("button", { name: "Save scenario" })).toBeVisible();
   await main.getByRole("link", { name: "Win out", exact: true }).click();
   await expect(points).toHaveAttribute("data-sim-points", String(original + 3));
   for (const match of before.filter((m) => m.status === "SCHEDULED")) {
@@ -93,7 +109,15 @@ test("hypothetical scores and bracket survive a Discord link and never change th
       (await champion.getAttribute("data-sim-champion"))!);
     await expectNoHorizontalOverflow(friend, "mobile projected playoff bracket");
     await friend.setViewportSize({ width: 320, height: 720 });
+    const picker = friend.getByRole("navigation", { name: "Focus team" });
+    const teamCount = await picker.getByRole("link").count();
+    const expand = picker.getByRole("button", { name: "Show all " + teamCount + " teams" });
+    await expand.click();
+    await expect(picker.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    await expect(friend).toHaveURL(link);
     await expectNoHorizontalOverflow(friend, "narrow projected playoff bracket");
+    await picker.getByRole("button", { name: "Collapse team list" }).click();
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
     await slots.first().locator("[data-sim-score]").last().click();
     await expect(champion).toHaveCount(0);
     await main.getByRole("link", { name: "Reset picks" }).click();

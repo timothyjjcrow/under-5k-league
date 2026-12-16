@@ -109,7 +109,17 @@ test("team room shares picks across plans, keeps strategies separate and blocks 
     await tab("notes");
     await scouting.fill(generalNote);
     await main.locator("[data-task-new]").fill("Check the ward route");
+    await expect(plan).toBeDisabled();
+    await expect(main.locator("[data-room-task-draft]")).toBeVisible();
+    await tab("draft");
+    await tab("notes");
+    await expect(main.locator("[data-task-new]")).toHaveValue("Check the ward route");
     await main.locator("[data-task-add]").click();
+    await expect(main.locator("[data-room-task-draft]")).toHaveCount(0);
+    await main.locator('[data-task-filter="unclaimed"]').click();
+    await main.locator("[data-task-claim]").click();
+    await expect(task.locator("[data-task-owner]")).toHaveValue(captain.id);
+    await main.locator('[data-task-filter="all"]').click();
     await task.locator("[data-task-owner]").selectOption(player.id);
     await expectNoHorizontalOverflow(page, "phone notes and assignments");
     await saved();
@@ -158,6 +168,8 @@ test("team room shares picks across plans, keeps strategies separate and blocks 
     await plan.selectOption("general");
     await expect(main.locator("[data-room-open]")).toHaveAttribute("data-room-open", "general");
     await expect(scouting).toHaveValue(generalNote);
+    await expect(main.locator('[data-room-tab="notes"]')).toContainText("1 for you");
+    await main.locator('[data-task-filter="mine"]').click();
     await expect(task).toContainText("Check the ward route");
     await task.locator("[data-task-done]").check();
     await saved();

@@ -16,6 +16,7 @@ import { ProfilePerformance } from "@/components/profile-performance";
 import { ProfilePubScouting } from "@/components/profile-pub-scouting";
 import { profileMatch } from "@/lib/profile-match";
 import { profileSections } from "@/lib/profile-sections";
+import { profileCareerScope } from "@/lib/career-links";
 import { prisma } from "@/lib/prisma";
 import { getRecordWatchBook } from "@/lib/cached-queries";
 import { getPlayerGameFacts } from "@/lib/player-game-history";
@@ -395,6 +396,11 @@ export default async function PlayerProfilePage({
     };
   });
   const history = seasonHistoryView(seriesHistory, historySeasonParam);
+  const careerScope = profileCareerScope(historySeasonParam, gameRows.length > 0, history.selected, seasonRows);
+  const selectedSeason = careerScope?.selected;
+  const selectedGames = selectedSeason
+    ? gameRows.filter(row => row.game.match.seasonId === selectedSeason.seasonId)
+    : gameRows;
   const latestLeagueGame = gameRows.find((row) => row.game.startTime > 0);
 
   // Team + record for this season, if drafted.
@@ -545,7 +551,8 @@ export default async function PlayerProfilePage({
         poolSeasonId={activeReg ? season?.id : undefined}
         canSeeLeagueContact={canSeeLeagueContact}
         comparable={hasLeagueGames}
-        recentGames={gameRows.slice(0, 5).map(({ game, stat, won }) => ({
+        careerScope={careerScope}
+        recentGames={selectedGames.slice(0, 5).map(({ game, stat, won }) => ({
           matchId: game.matchId,
           gameId: game.id,
           heroId: stat.heroId,
@@ -612,7 +619,8 @@ export default async function PlayerProfilePage({
           <ProfileMatchHistory
             playerId={id}
             history={history}
-            form={historyGameForm(gameRows, history.selected?.seasonId)}
+            form={historyGameForm(selectedGames)}
+            emptySeason={selectedSeason && !careerScope?.played ? selectedSeason.seasonName : undefined}
           />
         ) : null}
 
@@ -668,7 +676,7 @@ export default async function PlayerProfilePage({
         {sections.career ? (
           <ProfileCareer
             playerId={id}
-            played={hasLeagueGames}
+            scope={careerScope}
             badges={badges}
             seasonRows={seasonRows}
             teamLogos={teamLogos}

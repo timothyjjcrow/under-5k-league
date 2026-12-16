@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { channelGroups, multiviewPath, playingScreens, sharedView, tune, type TvStream } from "./tv-selection";
+import { channelGroups, multiviewPath, playingScreens, replaceScreen, sharedView, tune, type TvStream } from "./tv-selection";
 
 function feed(login: string, id = "final"): TvStream {
   return { login, url: `https://twitch.tv/${login}`, label: "Spectator", name: login,
@@ -9,6 +9,16 @@ const cast = feed("caster");
 const pov = feed("player");
 const other = feed("other", "second");
 const host = "eu.ggd2l.com";
+
+it("changes just the chosen tile and ignores duplicate channels and retired tiles", () => {
+  const initial = tune(tune([], cast, host, false), pov, host, true);
+  const swapped = replaceScreen(initial, initial[0].id, other, host);
+  expect(swapped[1]).toBe(initial[1]);
+  expect(new URL(swapped[0].src).searchParams.get("muted")).toBe("true");
+  expect(playingScreens(swapped, [cast, pov, other]).map(s => s.stream)).toEqual([other, pov]);
+  expect(replaceScreen(swapped, initial[0].id, cast, host)).toBe(swapped);
+  expect(replaceScreen(swapped, swapped[0].id, pov, host)).toBe(swapped);
+});
 
 it("shares the screen order, dropping switched, duplicate and unverified channels before playback", () => {
   const pair = tune(tune([], pov, host, false), other, host, true);

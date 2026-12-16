@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Card, textLink } from "@/components/ui";
 import { PracticeRosters } from "@/components/practice-rosters";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
@@ -37,6 +37,14 @@ function Share({ mine, season }: { mine: PracticeRoster; season: PracticeData["s
 export function Practice({ data }: { data: PracticeData }) {
   const key = "practice:v1:" + LEAGUE_CONFIG.region + ":" + data.selected.id;
   const [history, setHistory] = useState<PracticeHistory | null>(null);
+  const [skipSummary, setSkipSummary] = useState("");
+  const floor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (skipSummary) {
+      floor.current?.focus({ preventScroll: true });
+      floor.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [skipSummary]);
   const [settingUp, setup] = useState(false);
   const [storage, setStorage] = useState<"checking" | "ready" | "stale" | "off">("checking");
 
@@ -56,6 +64,7 @@ export function Practice({ data }: { data: PracticeData }) {
   }, [data, key]);
 
   function commit(next: PracticeHistory) {
+    setSkipSummary("");
     setHistory(next);
     try {
       const raw = saveSession(next);
@@ -95,7 +104,16 @@ export function Practice({ data }: { data: PracticeData }) {
     if (next === current) return;
     commit({ ...history, current: next, past: [...past.slice(-79), current], future: [] });
   };
-  const act = (action: PracticeAction) => advance(practiceStep(config, current, action));
+  const act = (action: PracticeAction) => {
+    const next = practiceStep(config, current, action);
+    advance(next);
+    if (action.type === "skip" && next !== current) {
+      const passed = next.sales.length - current.sales.length;
+      const player = next.lot && config.pool.find(p => p.id === next.lot?.playerId);
+      const stop = player ? player.name + " is on your shortlist." : next.done ? "Draft complete." : "Your turn to nominate.";
+      setSkipSummary("Passed on " + passed + (passed === 1 ? " nomination. " : " nominations. ") + stop);
+    }
+  };
   const toggle = (id: string) => {
     const list = targets.includes(id) ? targets.filter(v => v !== id) : [...targets, id];
     commit({ ...history, targets: list });
@@ -132,7 +150,8 @@ export function Practice({ data }: { data: PracticeData }) {
         <p className="text-xs text-muted">{storage === "off" ? "Couldn’t save this draft in your browser. Reloading may lose changes." :
           "Saved in this tab. Reloading keeps your draft, shortlist and up to one step of undo and redo."}</p>
       </Card>
-      <div id="practice-floor" className="scroll-mt-28 space-y-4">
+      <div role="status" className="sr-only">{skipSummary}</div>
+      <div id="practice-floor" ref={floor} role="region" aria-label="Auction floor" tabIndex={-1} className="scroll-mt-28 space-y-4">
         {current.done ? (
           <Card className="space-y-2 p-4" data-practice-complete>
             <h2 className="text-xl font-semibold">Practice complete</h2>
@@ -149,7 +168,7 @@ export function Practice({ data }: { data: PracticeData }) {
         ) : (
           <>
             <Floor key={JSON.stringify([current.sales.length, current.lot?.playerId, current.lot?.bids.length])}
-              current={current} config={config} mine={mine} act={act} ceiling={fit.ceiling} />
+              current={current} config={config} mine={mine} targets={targets} act={act} ceiling={fit.ceiling} />
             <Pool config={config} state={current} team={mine} ceiling={fit.ceiling} act={act} targets={targets} toggle={toggle} />
           </>
         )}

@@ -1,11 +1,11 @@
 import { careerPath, type CareerRow, type CareerView } from "./career-data";
 import { careerProfilePath } from "./career-links";
-import { MATCH_PHASE } from "./constants";
 import { fantasyPoints } from "./fantasy";
 import { heroById, heroPagePath } from "./heroes";
 import { pickStandout } from "./profile-history";
 import { formatGameDuration, recordGameMetricsValid } from "./records";
 import { rivalPath, rivalPeers, type RivalIdentity } from "./rivalries";
+import { matchRoundLabel } from "./schedule";
 import type { WrappedSlide, WrappedStory } from "./wrapped";
 
 const fact = (label: string, value: number | string) => ({ label, value: String(value) });
@@ -50,16 +50,16 @@ function intro(view: CareerView, finished: boolean): WrappedSlide {
     unit: timed ? "of league Dota" : stats.games === 1 ? "league game" : "league games",
     body, facts: [fact("Series", new Set(games.map(r => r.game.matchId)).size),
       fact("Games", stats.games), fact("Heroes", stats.heroes)],
+    ...(games.length === 1 && { link: box(games[0]) }),
   };
 }
 
 function standout(row: CareerRow): WrappedSlide {
   const { game, stat, won, mvp } = row;
-  const { homeTeam, awayTeam, phase, week } = game.match;
+  const { homeTeam, awayTeam } = game.match;
   const hero = heroById(stat.heroId);
   const opponent = stat.teamId === homeTeam.id ? awayTeam : stat.teamId === awayTeam.id ? homeTeam : null;
-  const stage = phase === MATCH_PHASE.FINAL ? "Final" : phase === MATCH_PHASE.PLAYOFF ? "Playoffs"
-    : phase === MATCH_PHASE.TIEBREAKER ? "Tiebreaker" : "Week " + week;
+  const stage = matchRoundLabel(game.match, 0);
   const headline = stat.deaths === 0 && stat.kills >= 5 ? "A deathless game"
     : stat.assists >= 20 && stat.assists > stat.kills ? "The setup paid off"
     : stat.kills >= 15 ? "The kill feed kept scrolling" : "One for the highlight reel";
@@ -155,7 +155,8 @@ export function wrappedStory(
       body,
       facts: [fact(ally ? "Wins together" : "Wins against", tally.wins), fact("Losses", tally.games - tally.wins),
         ...(tally.playoffs ? [fact("Playoff games", tally.playoffs)] : [])],
-      link: { href: rivalPath(id, seasonId, peer.id) + "#meetings", label: ally ? "Games together" : "Head-to-head" },
+      link: { href: rivalPath(id, seasonId, peer.id, peer.with.games && peer.against.games ? side : undefined) + "#meetings",
+        label: ally ? "Games together" : "Head-to-head" },
     });
   }
 
@@ -172,7 +173,7 @@ export function wrappedStory(
         : badge.key === "mvp" ? "Picked up Match MVP in " + badge.count + " of " + count(s.games, "game") + "."
         : badge.desc + ".",
       facts: badges.slice(1, 4).map(b => fact(b.label, "×" + b.count)),
-      link: { href: careerPath(id, seasonId), label: "All achievements" },
+      link: { href: careerPath(id, seasonId) + "#career-achievements", label: "All achievements" },
     });
   }
 
@@ -184,7 +185,7 @@ export function wrappedStory(
     body: champion ? "Played for " + name(champion.teamName, "the team") + " on the way to the league title."
       : player + " recorded " + count(s.kills, "kill") + " and " + count(s.assists, "assist") + " in " + count(s.games, "game") + ".",
     facts: [fact("Game record", record(s.wins, s.games)), fact("Match MVPs", s.mvps), fact("Heroes", s.heroes)],
-    link: { href: careerPath(id, seasonId), label: "Get the player card" },
+    link: { href: careerPath(id, seasonId) + "#career-card", label: "Get the player card" },
   });
 
   return { player, season, finished, slides };

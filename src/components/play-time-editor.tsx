@@ -4,12 +4,11 @@ import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { Badge, Button, Card } from "@/components/ui";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { MAX_DAILY_RANGES, MAX_TIME_EXCEPTIONS, type PlayTimes, type TimeRange } from "@/lib/play-time-types";
-import { addTimeException, applyHours, evening, nextPlayRange, weekend, workdays } from "@/lib/play-time-edits";
+import { addTimeException, applyHours, clock, days, evening, nextPlayRange, weekend, workdays } from "@/lib/play-time-edits";
 import { zoneLabel } from "@/lib/zone-label";
 
 type Props = { value: PlayTimes; onChange: (next: PlayTimes) => void; today: string };
 
-const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const field = "min-h-11 w-full min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2 text-base text-fg tabular-nums";
 const secondary = { type: "button", variant: "secondary", size: "sm", className: "min-h-11" } as const;
 const fallbackZones = [
@@ -49,11 +48,6 @@ function Zone({ value, change }: { value: string; change: (zone: string) => void
       </p>
     </Card>
   );
-}
-
-function clock(minutes: number) {
-  if (minutes === 1440) return "24:00";
-  return String(Math.floor(minutes / 60)).padStart(2, "0") + (minutes % 60 ? ":30" : ":00");
 }
 
 function options(first: number, last: number) {

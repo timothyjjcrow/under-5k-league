@@ -18,12 +18,12 @@ import {
 import { watchRoom } from "@/lib/team-room-poll";
 import { combinedEdit, conflicts, roomValue, workspace } from "@/lib/team-room-sync";
 
-type Props = { teamId: string; plans: RoomContext[]; people: RoomPerson[]; scope: string; initial: RoomSection };
+type Props = { viewerId: string; teamId: string; plans: RoomContext[]; people: RoomPerson[]; scope: string; initial: RoomSection };
 const lost = "Couldn’t reach the team room. Check your connection and retry.";
 const secondary = buttonClasses("secondary", "sm", "min-h-11");
 
 export function TeamWorkspace(props: Props) {
-  const { teamId, scope } = props;
+  const { viewerId, teamId, scope } = props;
   const [initial, setInitial] = useState<RoomSnapshot | null>(null);
   const [error, setError] = useState("");
   const [attempt, retry] = useReducer((n: number) => n + 1, 0);
@@ -35,14 +35,14 @@ export function TeamWorkspace(props: Props) {
   useEffect(() => {
     let mounted = true;
     const start = setTimeout(() => {
-      getTeamRoom(teamId, scope).then(result => {
+      getTeamRoom(viewerId, teamId, scope).then(result => {
         if (!mounted) return;
         if (result.ok && result.data) setInitial(result.data);
         else setError(result.ok ? lost : result.error);
       }).catch(() => { if (mounted) setError(lost); });
     }, 0);
     return () => { mounted = false; clearTimeout(start); };
-  }, [teamId, scope, attempt]);
+  }, [viewerId, teamId, scope, attempt]);
 
   if (initial) return <Editor {...props} snapshot={initial} revoke={revoke} />;
   return (
@@ -53,11 +53,12 @@ export function TeamWorkspace(props: Props) {
   );
 }
 
-function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Props & {
+function Editor({ viewerId, teamId, scope, people, plans, initial, snapshot, revoke }: Props & {
   snapshot: RoomSnapshot; revoke: (message: string) => void;
 }) {
   const router = useRouter();
   const [state, dispatch] = useReducer(workspace, { remote: snapshot, local: {} });
+  const [draftingTask, setDraftingTask] = useState(false);
   const [tab, setTab] = useState(initial);
   const [active, setActive] = useState<RoomSection | "read" | null>(null);
   const [error, setError] = useState("");
@@ -75,7 +76,7 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
     lock.current = true;
     setActive("read");
     try {
-      const result = await getTeamRoom(teamId, scope, force ? undefined : version);
+      const result = await getTeamRoom(viewerId, teamId, scope, force ? undefined : version);
       if (!result.ok) {
         if (result.reason === "denied") revoke(result.error);
         else setError(result.error);
@@ -98,7 +99,7 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
     setActive(section);
     let reload = false;
     try {
-      const result = await saveTeamSection(teamId, scope, section, change.base, JSON.stringify(change.body));
+      const result = await saveTeamSection(viewerId, teamId, scope, section, change.base, JSON.stringify(change.body));
       if (result.ok) {
         dispatch({ type: "saved", section, body: change.body, edit: result.data });
         setError("");
@@ -137,7 +138,7 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
     window.addEventListener("keydown", onSave);
     return () => window.removeEventListener("keydown", onSave);
   }, []);
-  useUnsavedChanges(unsaved, "Leave the room and discard unsaved changes?");
+  useUnsavedChanges(unsaved || draftingTask, "Leave the room and discard unsaved changes?");
 
   const proposed = local[tab];
   const conflict = conflicts(state, tab);
@@ -145,6 +146,8 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
   const reviewing = conflict && review === edit.revision;
   const combined = reviewing ? combinedEdit(state, tab) : null;
   const pool = roomValue(state, "pool");
+  const notes = roomValue(state, "notes");
+  const myTasks = notes.tasks.filter(task => !task.done && task.owner === viewerId).length;
   const selected = roomPath(teamId, scope, tab);
   const update = <K extends RoomSection>(section: K) => (body: RoomContent[K]) =>
     dispatch({ type: "change", section, body });
@@ -160,7 +163,7 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
         <div className="flex flex-wrap items-end gap-x-4 gap-y-1">
           <label className="min-w-0 flex-1 basis-64 text-sm text-muted">
             Plan
-            <select data-room-plan value={scope} disabled={unsaved || !!active}
+            <select data-room-plan value={scope} disabled={unsaved || draftingTask || !!active}
               className="mt-1 block h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-3 text-base text-fg"
               onChange={e => router.push(roomPath(teamId, e.target.value, tab === "pool" ? "notes" : tab))}>
               {plans.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}
@@ -178,10 +181,13 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
         <nav aria-label="Team tools" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {roomSections.map(s => (
             <button key={s} type="button" data-room-tab={s} aria-pressed={tab === s}
-              className={buttonClasses(tab === s ? "primary" : "secondary", "sm", "min-h-11 whitespace-normal")}
+              className={buttonClasses(tab === s ? "primary" : "secondary", "sm", "h-auto min-h-11 whitespace-normal sm:h-auto")}
               onClick={() => { setTab(s); setReview(null); }}>
-              {sectionName[s]}
-              {(conflicts(state, s) || local[s]?.error) ? " !" : local[s] ? " •" : ""}
+              <span>
+                {sectionName[s]}
+                {(conflicts(state, s) || local[s]?.error) ? " !" : local[s] ? " •" : ""}
+                {s === "notes" && myTasks > 0 && <span className="block text-xs">{myTasks} for you</span>}
+              </span>
             </button>
           ))}
         </nav>
@@ -200,6 +206,9 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
         {error && <p role="alert" className="text-sm text-accent">{error}</p>}
         {unsaved && <p className="text-xs text-muted">
           Finish saving before switching plans. Pending · {dirty.map(s => sectionName[s]).join(", ")}
+        </p>}
+        {draftingTask && <p className="text-sm text-accent" role="status" data-room-task-draft>
+          Add or clear the new task in Team notebook before switching plans.
         </p>}
         {conflict && (
           <div className="space-y-3 rounded-lg border border-accent/40 p-3 text-sm" data-room-conflict>
@@ -259,7 +268,8 @@ function Editor({ teamId, scope, people, plans, initial, snapshot, revoke }: Pro
         <RoomMapEditor value={roomValue(state, "map")} onChange={update("map")} />
       </div>
       <div hidden={tab !== "notes"}>
-        <RoomNotesEditor people={people} context={context} value={roomValue(state, "notes")} onChange={update("notes")} />
+        <RoomNotesEditor people={people} context={context} value={notes} onChange={update("notes")}
+          viewerId={viewerId} onTaskDraft={setDraftingTask} />
       </div>
     </div>
   );

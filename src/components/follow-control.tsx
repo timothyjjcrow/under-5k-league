@@ -10,6 +10,7 @@ import { allowedCategories, followLabels, type FollowCategory, type FollowKind, 
 import { cn } from "@/lib/utils";
 
 type Props = {
+  viewerId: string;
   kind: FollowKind;
   subjectId: string;
   label: string;
@@ -22,10 +23,10 @@ const checkbox = "size-5 shrink-0 accent-brand";
 
 export function FollowControl(props: Props) {
   // Keep the toggle in sync with edits elsewhere on the page after refresh.
-  return <Editor key={JSON.stringify([props.kind, props.subjectId, props.initial?.revision, props.allowDiscord])} {...props} />;
+  return <Editor key={JSON.stringify([props.viewerId, props.kind, props.subjectId, props.initial?.revision, props.allowDiscord])} {...props} />;
 }
 
-function Editor({ kind, subjectId, label, initial, allowDiscord }: Props) {
+function Editor({ viewerId, kind, subjectId, label, initial, allowDiscord }: Props) {
   const router = useRouter();
   const id = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -56,7 +57,7 @@ function Editor({ kind, subjectId, label, initial, allowDiscord }: Props) {
     start(async () => {
       try {
         const result = await setFollow({
-          kind, subjectId, categories: remove ? saved!.categories : selected,
+          viewerId, kind, subjectId, categories: remove ? saved!.categories : selected,
           discord: !remove && allowDiscord && discord, hideScores,
           revision: saved?.revision ?? "", ...(remove && { remove: true }),
         });

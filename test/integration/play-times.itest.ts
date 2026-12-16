@@ -17,19 +17,25 @@ describe("private play times", () => {
   it("keeps hours under the signed-in account and rejects forged settings", async () => {
     const owner = await makeUser("Owner"), other = await makeUser("Second");
     session.mockRejectedValueOnce(new Error("expired"));
-    expect((await savePlayTimes("", raw)).ok).toBe(false);
+    expect((await savePlayTimes(owner.id, "", raw)).ok).toBe(false);
     session.mockResolvedValue(sessionFor(owner));
-    expect((await savePlayTimes("", JSON.stringify({ ...JSON.parse(raw), userId: other.id }))).ok).toBe(false);
-    expect((await savePlayTimes("", JSON.stringify(emptyPlayTimes("UTC")))).ok).toBe(false);
-    const result = await savePlayTimes("", raw);
+    expect((await savePlayTimes(owner.id, "", JSON.stringify({ ...JSON.parse(raw), userId: other.id }))).ok).toBe(false);
+    expect((await savePlayTimes(owner.id, "", JSON.stringify(emptyPlayTimes("UTC")))).ok).toBe(false);
+    const expired = { ...emptyPlayTimes("UTC"), exceptions: [{ date: "2000-01-01", ranges: [{ start: 0, end: 60 }] }] };
+    expect((await savePlayTimes(owner.id, "", JSON.stringify(expired))).ok).toBe(false);
+    const result = await savePlayTimes(owner.id, "", raw);
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("Save failed");
+    expect(await savePlayTimes(owner.id, "", raw)).toMatchObject({ ok: false, stale: true, latest: result.data });
     session.mockResolvedValue(sessionFor(other));
-    expect((await savePlayTimes(result.data.revision, null)).ok).toBe(false);
+    expect(await savePlayTimes(owner.id, result.data.revision, null)).toMatchObject({ ok: false, switched: true });
+    const rejected = await savePlayTimes(owner.id, "", raw);
+    expect(rejected).toMatchObject({ ok: false, switched: true });
+    expect(rejected).not.toHaveProperty("latest");
     expect((await personalHours(other.id)).times).toBeNull();
     expect((await personalHours(owner.id)).times?.zone).toBe("Pacific/Chatham");
     session.mockResolvedValue(sessionFor(owner));
-    expect(await savePlayTimes(result.data.revision, null)).toEqual({ ok: true, data: { revision: "", times: null } });
+    expect(await savePlayTimes(owner.id, result.data.revision, null)).toEqual({ ok: true, data: { revision: "", times: null } });
     expect(await prisma.playerPlayTimes.count()).toBe(0);
   });
 

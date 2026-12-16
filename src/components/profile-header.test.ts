@@ -2,6 +2,9 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ProfileHeader, UnjoinedProfile } from "./profile-header";
+import { ProfileMatchHistory } from "./profile-match-history";
+import { profileCareerScope } from "@/lib/career-links";
+import { seasonHistoryView } from "@/lib/profile-history";
 
 const props: ComponentProps<typeof ProfileHeader> = {
   user: {
@@ -23,6 +26,42 @@ function render(changes: Partial<typeof props>) {
 }
 
 describe("player profile identity panel", () => {
+  it("gives guests the selected historic season's card, rivals and story without revealing private fields", () => {
+    const season = { seasonId: "archived & old", seasonName: "Winter 2022" };
+    const group = { ...season, series: [{ players: "private-box" }] };
+    const careerScope = profileCareerScope(season.seasonId, true, group, []);
+    expect(careerScope).toEqual({ selected: season, played: true });
+    const html = render({ comparable: true, careerScope });
+    expect(html).toContain("Winter 2022");
+    for (const feature of ["career", "rivals", "wrapped"]) {
+      expect(html).toContain('href="/players/player/' + feature + '?season=archived+%26+old"');
+    }
+    expect(html).not.toContain("private-handle");
+    expect(html).not.toContain("Private match data");
+  });
+
+  it("uses only valid game destinations and never offers a blank history on a fresh signup", () => {
+    const roster = { seasonId: "new", seasonName: "Summer" };
+    const html = render({ comparable: true, careerScope: profileCareerScope("new", true, undefined, [roster]) });
+    expect(html).toContain("Summer · No imported games");
+    expect(html).toContain('href="/players/player/career?season=new"');
+    expect(html).toContain("All seasons");
+    expect(html).not.toMatch(/\/rivals|\/wrapped/);
+    const stale = render({ comparable: true, careerScope: profileCareerScope("unknown", true, undefined, [roster]) });
+    expect(stale).toContain('href="/players/player/wrapped"');
+    expect(stale).not.toContain("unknown");
+    expect(render({ careerScope: profileCareerScope(undefined, false, undefined, []) })).not.toContain("data-profile-stats");
+  });
+
+  it("offers a return to all games when the selected roster has no imported games", () => {
+    const html = renderToStaticMarkup(createElement(ProfileMatchHistory, {
+      playerId: "a", history: seasonHistoryView([], undefined), form: { recent: [], wins: 0, losses: 0 }, emptySeason: "Winter",
+    }));
+    expect(html).toContain("Winter · No imported games");
+    expect(html).toContain('href="/players/a#player-matches"');
+    expect(html).not.toContain("0W 0L");
+  });
+
   it.each([true, false])("shows the player pool link on both profiles only when listed (poolListed=%s)", (poolListed) => {
     const unjoined = renderToStaticMarkup(createElement(UnjoinedProfile, {
       user: props.user, isSelf: false, poolListed,

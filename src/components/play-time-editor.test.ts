@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { addTimeException, applyHours, evening, nextPlayRange, weekend, workdays } from "@/lib/play-time-edits";
+import { addTimeException, applyHours, evening, nextPlayRange, reviewHours, weekend, workdays } from "@/lib/play-time-edits";
 import type { PlayTimes } from "@/lib/play-time-types";
 import { PlayTimeEditor } from "./play-time-editor";
 
@@ -99,5 +99,33 @@ describe("specific date edits", () => {
     value.exceptions = Array.from({ length: 60 }, (_, i) => ({ date: String(2000 + i) + "-01-01", ranges: [] }));
     expect(addTimeException(value, "2099-01-01", true).error).toBeTruthy();
     expect(render(value)).not.toContain("data-time-date=");
+  });
+});
+
+describe("recovering concurrent schedule edits", () => {
+  it("combines independent days and keeps clearing a date distinct from taking it off", () => {
+    const draft = blank(), latest = blank(), original = blank();
+    original.exceptions = [{ date: "2030-02-01", ranges: [] }];
+    draft.week[1] = [evening];
+    latest.week[2] = [evening];
+    latest.exceptions = [...original.exceptions, { date: "2030-02-02", ranges: [] }];
+    const { merged, differences } = reviewHours(original, draft, latest);
+    expect(merged?.week.slice(1, 3)).toEqual([[evening], [evening]]);
+    expect(merged?.exceptions).toEqual([{ date: "2030-02-02", ranges: [] }]);
+    expect(differences).toContainEqual(["2030-02-01", "Usual hours", "Unavailable"]);
+    expect(differences).toContainEqual(["Monday", "18:00–22:00", "Unavailable"]);
+    expect(original.week[1]).toEqual([]);
+  });
+
+  it("leaves same-day collisions, zone changes and over-limit merges to the player", () => {
+    const draft = blank(), latest = blank();
+    draft.week[3] = [evening];
+    latest.week[3] = [{ start: 0, end: 1440 }];
+    expect(reviewHours(null, draft, latest).merged).toBeNull();
+    expect(reviewHours(blank(), draft, { ...blank(), zone: "UTC" }).merged).toBeNull();
+    latest.week = blank().week;
+    latest.exceptions = Array.from({ length: 60 }, (_, i) => ({ date: String(2030 + i) + "-01-01", ranges: [] }));
+    draft.exceptions = [{ date: "2099-01-01", ranges: [] }];
+    expect(reviewHours(blank(), draft, latest).merged).toBeNull();
   });
 });

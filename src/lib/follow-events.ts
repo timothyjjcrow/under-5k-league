@@ -16,7 +16,7 @@ const fixture = {
   homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } },
 } satisfies Prisma.MatchSelect;
 type Fixture = Prisma.MatchGetPayload<{ select: typeof fixture }>;
-type Window = { since: number; now: number; matchId?: string };
+type Window = { since: number; now: number; matchId?: string; liveChannels?: Map<string, string> };
 
 function inRange(at: number, w: Window) {
   return at >= w.since && at <= w.now;
@@ -195,6 +195,13 @@ async function discover(w: Window, requested: Set<FollowCategory>, audience?: Au
     // Verification heartbeats must never turn yesterday's stream into a new
     // event. An explicitly switched series does qualify, a restart does not.
     const at = Math.max(stream.startedAt.getTime(), row.matchSelectedAt.getTime());
+    // Following a channel mid-stream gives the viewer a way back to it,
+    // but must never replay an earlier go-live alert. A Twitch login can
+    // change owners, so match the rule by immutable Twitch ID.
+    if (w.liveChannels && at <= w.now && audience?.some(r =>
+      r.kind === "streamer" && r.subjectId === row.twitchUserId)) {
+      w.liveChannels.set(row.twitchUserId, row.login);
+    }
     if (!inRange(at, w)) continue;
     const title = row.login + " is live · " + pairing(m);
     const targets = activeTargets(m, live.players);
@@ -262,6 +269,12 @@ async function discover(w: Window, requested: Set<FollowCategory>, audience?: Au
 
 export function loadFollowEvents(nowMs: number, sinceMs: number, categories: FollowCategory[], audience?: Audience) {
   return discover({ now: nowMs, since: sinceMs }, new Set(categories), audience);
+}
+
+export async function inboxEvents(now: number, since: number, categories: FollowCategory[], rules: Audience) {
+  const liveChannels = new Map<string, string>();
+  const events = await discover({ now, since, liveChannels }, new Set(categories), rules);
+  return { events, liveChannels };
 }
 
 /** Recheck eligibility immediately before a DM. A stale result, changed

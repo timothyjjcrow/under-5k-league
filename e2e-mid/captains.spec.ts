@@ -484,6 +484,27 @@ test("private availability powers a captain's existing ready check without auto 
     await expect(main.locator('[data-time-day="2"] [data-time-start="0"]')).toHaveValue("990");
     await expect(main.locator('[data-time-exception="2030-08-19"]')).toBeVisible();
     await expect(main.locator("[data-time-zone]")).toHaveValue("America/New_York");
+
+    // Another tab edited Tuesday while this tab changed Monday.
+    const where = { userId: f.teammate.id };
+    const other = JSON.parse((await db.playerPlayTimes.findUniqueOrThrow({ where })).content);
+    other.week[2][0].start = 960;
+    await db.playerPlayTimes.update({ where, data: { revision: randomUUID(), content: JSON.stringify(other) } });
+    await day.locator('[data-time-start="0"]').selectOption("930");
+    await main.locator("[data-hours-save]").click();
+    const review = main.locator("[data-hours-conflict]");
+    await expect(review).toContainText("Monday");
+    await expect(review).toContainText("Tuesday");
+    await expectNoHorizontalOverflow(page, "availability conflict on a phone");
+    await review.locator("[data-hours-combine]").click();
+    await expect(day.locator('[data-time-start="0"]')).toHaveValue("930");
+    await expect(main.locator('[data-time-day="2"] [data-time-start="0"]')).toHaveValue("960");
+    expect(JSON.parse((await db.playerPlayTimes.findUniqueOrThrow({ where })).content)).toEqual(other);
+    await main.locator("[data-hours-save]").click();
+    await expect(main.locator("[data-hours-message]")).toContainText("Your availability is saved");
+    await page.reload();
+    await expect(day.locator('[data-time-start="0"]')).toHaveValue("930");
+    await expect(main.locator('[data-time-day="2"] [data-time-start="0"]')).toHaveValue("960");
     page.once("dialog", d => d.accept());
     await main.locator("[data-hours-clear]").click();
     await expect(main.locator('[data-hours-state="off"]')).toBeVisible();

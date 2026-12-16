@@ -43,7 +43,7 @@ export default async function TeamRoomPage({ params, searchParams }: {
         </div>
         <Link href={"/teams/" + id} className={buttonClasses("secondary", "sm")}>← Team page</Link>
       </header>
-      <TeamWorkspace key={JSON.stringify([id, viewer.id, plan, tab])} teamId={id} plans={shell.plans}
+      <TeamWorkspace key={JSON.stringify([id, viewer.id, plan, tab])} teamId={id} viewerId={viewer.id} plans={shell.plans}
         people={shell.people} scope={plan ?? "general"} initial={initial ?? (plan ? "notes" : "pool")} />
     </div>
   );

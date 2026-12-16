@@ -147,9 +147,11 @@ test("one private OBS source follows a caster’s selections, delay, stop and re
       const url = new URL(req.url());
       if ((url.pathname + url.search).includes(token)) leaked = true;
     });
-    const wake = () => obs.evaluate(() => {
-      window.dispatchEvent(new CustomEvent("obsSourceVisibleChanged", { detail: { visible: true } }));
-    });
+    const wake = (visible = true) => obs.evaluate((visible) => {
+      window.dispatchEvent(new CustomEvent("obsSourceVisibleChanged", { detail: { visible } }));
+      // Snapshot synchronously, before the source lookup can finish.
+      return getComputedStyle(document.getElementById("overlay")!).visibility;
+    }, visible);
     const bar = obs.getByRole("region", { name: / versus / });
     const card = obs.getByRole("article").last();
     const read = obs.waitForResponse("**/api/overlay-source");
@@ -175,9 +177,10 @@ test("one private OBS source follows a caster’s selections, delay, stop and re
 
     // Switch without touching OBS. No prior team's score or player card
     // should survive while the new feed is buffered.
+    expect(await wake(false)).toBe("hidden");
     await choice(second.id, "Switch to this match").click();
     await expect(choice(second.id, "Stop sharing")).toBeVisible();
-    await wake();
+    expect(await wake()).toBe("hidden");
     await expect(bar).toHaveCount(0);
     await expect(card).toHaveCount(0);
     await expect(bar).toHaveAccessibleName(`${second.homeTeam.name} versus ${second.awayTeam.name}`);
@@ -217,4 +220,13 @@ test("one private OBS source follows a caster’s selections, delay, stop and re
     ]);
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
   }
+});
+
+test("pasting a preview link in OBS cannot put setup messages on stream", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { obsstudio: { pluginVersion: "2.24.0" } });
+  });
+  await page.goto("/overlay/channel?preview=1");
+  await expect(page.locator(".ov-notice")).toHaveText("");
+  await expect(page.locator(".ov-preview-hint")).toBeHidden();
 });

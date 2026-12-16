@@ -18,7 +18,7 @@ export const metadata = {
   referrer: "no-referrer",
 };
 
-type Filters = { season?: string; role: string; hero: string; games: number };
+type Filters = { season: string; role: string; hero: string; games: number };
 const limits = [5, 10, 20, 50];
 const select = "mt-1 h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-2 text-base text-fg";
 const link = textLink("inline-flex min-h-11 items-center text-sm");
@@ -52,6 +52,9 @@ function FiltersForm({ value, seasons, heroes }: {
         <label className="min-w-0">Hero
           <select name="hero" defaultValue={value.hero} className={select}>
             <option value="all">All heroes</option>
+            {value.hero !== "all" && !heroes.some(h => String(h.id) === value.hero) && (
+              <option value={value.hero}>{heroById(Number(value.hero))?.name ?? "Hero " + value.hero} · no games</option>
+            )}
             {heroes.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
           </select>
         </label>
@@ -62,6 +65,33 @@ function FiltersForm({ value, seasons, heroes }: {
         </label>
         <Button type="submit" className="col-span-2 min-h-11 md:col-span-4 lg:col-span-1">Apply filters</Button>
       </form>
+    </Card>
+  );
+}
+
+function EmptySelection({ filters, games }: { filters: Filters; games: CoachGame[] }) {
+  const { hero, role, season } = filters;
+  const byHero = games.filter(g => hero === "all" || Number(hero) === g.heroId);
+  const byRole = games.filter(g => role === "all" || role === String(g.position ?? "unknown"));
+  const reset = (field: "hero" | "role") => "/me/coach?" + new URLSearchParams({
+    season, hero, role, games: String(filters.games), [field]: "all",
+  });
+  return (
+    <Card className="space-y-2 p-4" data-coach-empty>
+      <h3 className="font-semibold">No games match these filters</h3>
+      <p className="text-sm text-muted">
+        {!byHero.length ? "You haven’t played this hero this season."
+          : !byRole.length ? "You have no games in this position this season."
+            : "You haven’t played this hero in this position this season."}
+      </p>
+      <div className="flex flex-wrap gap-x-4">
+        {role !== "all" && byHero.length > 0 && (
+          <Link className={link} href={reset("role")}>All positions · {Math.min(byHero.length, filters.games)} {byHero.length === 1 ? "game" : "games"} →</Link>
+        )}
+        {hero !== "all" && byRole.length > 0 && (
+          <Link className={link} href={reset("hero")}>All heroes · {Math.min(byRole.length, filters.games)} {byRole.length === 1 ? "game" : "games"} →</Link>
+        )}
+      </div>
     </Card>
   );
 }
@@ -101,7 +131,7 @@ function Metric({ metric: m, games }: { metric: CoachMetric; games: CoachGame[] 
       </dl>
       {m.baseline !== null && (
         <p className="text-xs text-muted" data-coach-baseline>
-          Position {m.position} · ±{m.spread} MMR · {m.sample} games from {m.players} other players
+          Position {m.position} · ±{m.spread} MMR · {m.sample} appearances by {m.players} other players
         </p>
       )}
       {trend && (
@@ -176,9 +206,8 @@ export default async function CoachPage({ searchParams }: {
   const heroes = [...new Set(data.mine.map(g => g.heroId))].map(id => ({
     id, name: heroById(id)?.name ?? "Hero " + id,
   })).sort((a, b) => a.name.localeCompare(b.name));
-  const missingHero = hero && hero !== "all" && !heroes.some(h => String(h.id) === hero);
   const filters: Filters = { season: data.selected.id, role: role ?? "all", games: Number(games ?? 20),
-    hero: missingHero ? "all" : hero || "all" };
+    hero: hero ?? "all" };
   const selected = data.mine.filter(g =>
     (filters.role === "all" || filters.role === String(g.position ?? "unknown")) &&
     (filters.hero === "all" || Number(filters.hero) === g.heroId)).slice(0, filters.games);
@@ -190,9 +219,8 @@ export default async function CoachPage({ searchParams }: {
     <div className="space-y-5 [overflow-wrap:anywhere]" data-coach-report>
       {masthead}
       <FiltersForm key={JSON.stringify(filters)} value={filters} seasons={data.seasons} heroes={heroes} />
-      {missingHero && <p role="status" className="text-sm text-muted">That hero has no games this season. Showing all heroes for the selected position.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{data.selected.name} · {wins}W {selected.length - wins}L</h2>
+        <h2 className="text-lg font-semibold">{data.selected.name}{!!selected.length && <> · {wins}W {selected.length - wins}L</>}</h2>
         <div className="flex flex-wrap gap-4">
           <Link href={"/me/coach?season=" + encodeURIComponent(data.selected.id)} className={link}>Clear filters</Link>
           {!!selected.length && <a href="#coach-games" className={link}>Game review ↓</a>}
@@ -210,7 +238,9 @@ export default async function CoachPage({ searchParams }: {
             {!comparison && <p data-coach-thin className="text-sm leading-relaxed">
               {roleCount > 1 ? "Choose a single position to compare with other players." :
                 selected[0].position == null ? "These games have no single recorded position. Your own stats are still available." :
-                "There aren’t enough rated games in this position yet for a peer comparison."}
+                selected.length < 3 ? "Peer comparisons need three of your games in this position. Try a wider hero or game filter."
+                  : !selected.some(g => g.mmr) ? "Your selected games have no recorded MMR for comparison."
+                    : "There aren’t enough comparable readings in this position yet."}
               {" "}Open any stat for a practice idea.
             </p>}
             {roleCount > 1 && <nav aria-label="Review a single position" className="flex flex-wrap gap-x-4">
@@ -229,7 +259,7 @@ export default async function CoachPage({ searchParams }: {
               <summary className="cursor-pointer font-medium text-info">How comparisons work</summary>
               <div className="mt-2 max-w-prose space-y-2 leading-relaxed">
                 <p>We use your recorded position, then the confirmed lineup at game time, then a single signup role. Ratings come from the game, lineup or that season’s registration.</p>
-                <p>Each average needs three of your readings plus 20 games from at least five other players in that position this season. We look within 400 MMR of your median, then 800 if needed. Hero and game filters apply to your games only.</p>
+                <p>Each average needs three of your readings plus 20 appearances from at least five other players in that position this season. Both teams can contribute readings in a game. We look within 400 MMR of your median, then 800 if needed. Hero and game filters apply to your games only.</p>
                 <p>Open a stat to review your latest game with that reading. Compare jumps to the game where it differed most, when available.</p>
                 <p>Trends compare equal halves with at least three readings each. An odd middle game drops out of the trend. Missing stats never count as zero. Use the prompts to review decisions in context.</p>
               </div>
@@ -240,7 +270,8 @@ export default async function CoachPage({ searchParams }: {
           </section>
         </>
       )}
-      <CoachGames games={selected} refresh={g => <ReplayCheck gameId={g.id} />} />
+      {selected.length ? <CoachGames games={selected} refresh={g => <ReplayCheck gameId={g.id} />} />
+        : <EmptySelection filters={filters} games={data.mine} />}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { twitchPlayerUrl } from "./broadcast";
 export type TvStream = MatchStream & { url: string; label: string };
 export type Screen = { id: string; src: string };
 export const MAX_SCREENS = 4;
+export const TV_PLANS_PATH = "/watch?plans=mine#tv-schedule";
 
 // A streamer may switch series without going offline. Never silently follow
 // them onto a different match, or accept a login as authority to load a frame.
@@ -42,6 +43,14 @@ export function tune(screens: Screen[], stream: TvStream, hostname: string, add:
   if (add && (screens.length >= MAX_SCREENS || screens.some((s) => s.id === id))) return screens;
   const src = twitchPlayerUrl(stream.login, hostname, add && screens.length > 0);
   return [...(add ? screens : []), { id, src }];
+}
+
+// Replace one tile without reassigning the other iframe URLs. The viewer
+// may have unmuted any of them, so a new channel always starts muted.
+export function replaceScreen(screens: Screen[], previous: string, stream: TvStream, host: string): Screen[] {
+  const id = screenId(stream);
+  if (screens.some(s => s.id === id) || !screens.some(s => s.id === previous)) return screens;
+  return screens.map(s => s.id === previous ? { id, src: twitchPlayerUrl(stream.login, host, true) } : s);
 }
 
 export function channelGroups(streams: TvStream[], requested?: string) {

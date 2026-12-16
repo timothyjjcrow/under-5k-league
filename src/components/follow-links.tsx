@@ -9,7 +9,8 @@ export async function FollowLink({ userId, kind, subjectId, label }: FollowTarge
   userId?: string; label: string;
 }) {
   if (!userId) {
-    const path = kind === "team" ? "/teams/" + subjectId : kind === "player" ? "/players/" + subjectId : "/watch";
+    const path = kind === "team" ? "/teams/" + subjectId : kind === "player" ? "/players/" + subjectId
+      : "/watch?channel=" + encodeURIComponent(label);
     return <Link href={signInHref(path)} className={textLink("inline-flex min-h-11 items-center text-sm")}>
       Sign in to follow
     </Link>;
@@ -17,7 +18,7 @@ export async function FollowLink({ userId, kind, subjectId, label }: FollowTarge
   const { rules, allowDiscord } = await followSettings(userId);
   const rule = rules.find(r => r.kind === kind && r.subjectId === subjectId);
   return (
-    <FollowControl kind={kind} label={label} subjectId={subjectId} initial={rule ?? null} allowDiscord={allowDiscord} />
+    <FollowControl viewerId={userId} kind={kind} label={label} subjectId={subjectId} initial={rule ?? null} allowDiscord={allowDiscord} />
   );
 }
 

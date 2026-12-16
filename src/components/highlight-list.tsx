@@ -10,19 +10,22 @@ import { formatGameClock } from "@/lib/twitch-clip";
 import { cn } from "@/lib/utils";
 
 export function HighlightList({
-  clips, compact = false, signedIn = false, rankOffset,
+  clips, compact = false, signedIn = false, rankOffset, currentMoment, newest = false,
 }: {
   clips: HighlightItem[];
   compact?: boolean;
   signedIn?: boolean;
   rankOffset?: number;
+  currentMoment?: string;
+  newest?: boolean;
 }) {
   if (!clips.length) return null;
   return (
     <ol className={compact ? "divide-y divide-line-soft" : "grid gap-4 xl:grid-cols-2"}>
       {clips.map((clip, index) => {
         const path = "/highlights?" + new URLSearchParams({ season: clip.seasonId, clip: clip.id });
-        const moment = "/highlights?" + new URLSearchParams({ season: clip.seasonId, moment: clip.momentId });
+        const moment = "/highlights?" + new URLSearchParams({ season: clip.seasonId, moment: clip.momentId }) +
+          (newest ? "&sort=recent" : "");
         const series = "/matches/" + encodeURIComponent(clip.matchId);
         const add = series + "?" + new URLSearchParams({ angle: clip.id }) + "#highlights";
         const titleId = "clip-" + clip.id;
@@ -64,7 +67,7 @@ export function HighlightList({
                   </SubmitButton>
                 </ActionForm>
               ) : <Link href={signInHref(path)} className={buttonClasses("secondary", "sm")}>Sign in to vote</Link>)}
-              {clip.angleCount > 1 && (
+              {clip.angleCount > 1 && clip.momentId !== currentMoment && (
                 <Link href={moment} className={textLink("inline-flex min-h-10 items-center")}>View {clip.angleCount} angles</Link>
               )}
               {!compact && clip.open && <Link href={signedIn ? add : signInHref(add)} className={textLink("inline-flex min-h-10 items-center")}>Add angle</Link>}

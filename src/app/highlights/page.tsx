@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
+import { CopyPostLink } from "@/components/copy-post-link";
 import { HighlightList } from "@/components/highlight-list";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { SeasonSwitcher } from "@/components/season-scope";
@@ -49,7 +50,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
   const focused = Boolean(playerId || momentId || matchId || highlightId);
   const [season, seasons, viewer] = await Promise.all([
     focused && !seasonParam ? null : resolveSeasonScope(seasonParam),
-    prisma.season.findMany({
+    focused ? [] : prisma.season.findMany({
       where: { OR: [
         { isActive: true }, ...(seasonParam ? [{ id: seasonParam }] : []),
         { matches: { some: { highlights: { some: { status: "APPROVED" } } } } },
@@ -70,7 +71,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
       orderBy: [{ week: "asc" }, { phase: "asc" }],
     }) : [],
     !focused && season?.isActive ? prisma.match.findMany({
-      where: { seasonId, forfeit: false, OR: [
+      where: { seasonId, phase, week, forfeit: false, OR: [
         { status: { in: ["LIVE", "COMPLETED"] } },
         { status: "SCHEDULED", scheduledAt: { lte: now } },
       ] },
@@ -83,8 +84,10 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
   ]);
   const eligible = candidates.filter((m) => matchAcceptsHighlights(m, now.getTime()));
   const clips = results.slice(0, pageSize);
+  const play = (momentId || highlightId) && clips[0] ? clips[0] : null;
   const gallery = new URLSearchParams();
-  if (seasonId) gallery.set("season", seasonId);
+  const gallerySeason = seasonId ?? play?.seasonId;
+  if (gallerySeason) gallery.set("season", gallerySeason);
   if (sort === "recent") gallery.set("sort", sort);
   const base = gallery.size ? "/highlights?" + gallery : "/highlights";
   function link(nextSort: string, nextPage = 1) {
@@ -103,7 +106,15 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
       <LandscapeHeader scene="match" compact title="Community highlights"
         subtitle={season?.name ?? "Plays from across the league"}
         action={<Link href="/watch" className={buttonClasses("secondary")}>Watch live</Link>} />
-      {focused ? <Link className={textLink("inline-flex min-h-11 items-center")} href={base}>← All highlights</Link> :
+      {focused ? (
+        <nav aria-label="Browse highlights" className="flex flex-wrap items-center gap-x-5 text-sm">
+          <Link className={textLink("inline-flex min-h-11 items-center")} href={base}>← All highlights</Link>
+          {play && (
+            <Link className={textLink("inline-flex min-h-11 items-center")}
+              href={base + "&match=" + encodeURIComponent(play.matchId)}>All clips from this series</Link>
+          )}
+        </nav>
+      ) :
         <SeasonSwitcher label="highlights" basePath="/highlights" seasons={seasons} selectedId={seasonId ?? null} />}
       {eligible.length > 0 && (
         <details className="rounded-xl border border-line bg-surface px-4 py-2">
@@ -116,7 +127,8 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
               </Link>
             </li>)}
           </ul>
-          <Link href="/schedule" className={textLink("inline-flex min-h-11 items-center text-sm")}>Find another series →</Link>
+          <Link href={week && phase === MATCH_PHASE.REGULAR ? `/schedule?week=${week}&team=all#fixtures` : "/schedule"}
+            className={textLink("inline-flex min-h-11 items-center text-sm")}>Find another series →</Link>
         </details>
       )}
       {rounds.length > 0 && (
@@ -148,8 +160,17 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
       </div>
       {clips.length ? (
         <>
-          {!focused && <p className="text-sm text-muted">Vote once per clip until the season ends. Earlier submissions win ties.</p>}
-          <HighlightList clips={clips} signedIn={!!viewer} rankOffset={sort === "top" && !focused ? offset : undefined} />
+          {momentId && play && (
+            <div className="flex flex-wrap items-center gap-x-3 text-sm">
+              <span>Share all angles of this play</span>
+              <CopyPostLink path={base + "&moment=" + encodeURIComponent(play.momentId)} title="All angles" />
+            </div>
+          )}
+          {!focused && <p className="text-sm text-muted">{clips.some(clip => clip.open)
+            ? "Vote once per clip until the season ends. Earlier submissions win ties."
+            : "Voting is closed for these clips."}</p>}
+          <HighlightList clips={clips} signedIn={!!viewer} currentMoment={momentId} newest={sort === "recent"}
+            rankOffset={sort === "top" && !focused ? offset : undefined} />
         </>
       ) : <EmptyState title={focused || page > 1 ? "No clips available" : "No clips yet"}
         description={eligible.length ? "Choose a series above to submit a play." : "Approved clips from league matches appear here."}

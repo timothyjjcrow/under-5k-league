@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 import { wrappedPath } from "@/lib/wrapped";
 import { rivalPath } from "@/lib/rivalries";
 import { formatRecordMark } from "@/lib/records";
+import { matchRoundLabel } from "@/lib/schedule";
 import { singleSearchParam } from "@/lib/search-params";
 import { shareMetadata } from "@/lib/share-metadata";
 
@@ -58,6 +59,7 @@ export default async function CareerPage(props: Props) {
   const filters = new URLSearchParams({ player: id });
   if (season) filters.set("season", season);
   const holds = new Set(book?.records.filter(r => r.userId === id).map(r => r.key + "." + r.gameId));
+  const byGame = new Map(view.games.map(row => [row.game.id, row]));
   return (
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]" data-career-view={season ?? "all"}>
       <LandscapeHeader scene="grove" compact title={player.name} subtitle={season ? view.label : "League career"}
@@ -99,14 +101,22 @@ export default async function CareerPage(props: Props) {
           <CardBody className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
             {view.bests.map(r => {
               const hero = heroById(r.heroId);
+              const row = r.gameId ? byGame.get(r.gameId) : undefined;
+              const match = row?.game.match;
+              const opponent = match && (row?.stat.teamId === match.homeTeam.id ? "vs " + match.awayTeam.name
+                : row?.stat.teamId === match.awayTeam.id ? "vs " + match.homeTeam.name
+                : match.homeTeam.name + " vs " + match.awayTeam.name);
               return (
                 <Link key={r.key} data-career-best={r.key}
-                  href={"/matches/" + r.matchId + (r.gameId ? "#game-" + r.gameId : "")}
+                  href={"/matches/" + encodeURIComponent(r.matchId) + (r.gameId ? "#game-" + encodeURIComponent(r.gameId) : "")}
                   className="flex min-w-0 items-center gap-2 rounded-lg border border-line-soft bg-surface-2/50 p-3 text-sm hover:border-accent">
                   {hero && <HeroIcon hero={hero} size={32} />}
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold tabular-nums">{formatRecordMark(r.key, r.value)}</p>
                     <p className="text-xs text-muted">{hero?.name ?? "Unknown hero"} · {r.won ? "Win" : "Loss"}</p>
+                    {match && <p data-career-context className="mt-1 text-xs text-muted">
+                      {!season && match.season.name + " · "}{matchRoundLabel(match, 0)} · {opponent}
+                    </p>}
                     {holds.has(r.key + "." + r.gameId) && <p className="text-xs font-medium text-accent">League record</p>}
                   </div>
                   <LinkArrow />
@@ -176,23 +186,24 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
 
 async function Peers({ view }: { view: CareerView }) {
   const groups = [
-    { label: "Most frequent teammates", rows: view.stats.teammates.slice(0, 3) },
-    { label: "Most frequent opponents", rows: view.stats.opponents.slice(0, 3) },
-  ];
+    { label: "Most frequent teammates", rows: view.stats.teammates.slice(0, 3), side: "with", other: view.stats.opponents },
+    { label: "Most frequent opponents", rows: view.stats.opponents.slice(0, 3), side: "against", other: view.stats.teammates },
+  ] as const;
   const ids = [...new Set(groups.flatMap(group => group.rows.map(row => row.userId)))];
   if (!ids.length) return null;
   const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, avatar: true } });
   const people = new Map(users.map(u => [u.id, u]));
   return (
     <section className="grid gap-4 md:grid-cols-2" data-career-peers="">
-      {groups.map(({ label, rows }) => rows.some(r => people.has(r.userId)) && (
+      {groups.map(({ label, rows, side, other }) => rows.some(r => people.has(r.userId)) && (
         <Card key={label} className="min-w-0">
           <CardHeader title={label} subtitle={"Game record from " + view.player.name + "’s side"} />
           <CardBody className="divide-y divide-line-soft">
             {rows.map(row => {
               const user = people.get(row.userId);
               return user && (
-                <Link key={row.userId} href={rivalPath(view.player.id, view.seasonId, user.id) + "#meetings"}
+                <Link key={row.userId}
+                  href={rivalPath(view.player.id, view.seasonId, user.id, other.some(p => p.userId === user.id) ? side : undefined) + "#meetings"}
                   className="flex min-h-12 items-center gap-2 py-1.5 text-sm hover:text-info">
                   <Avatar name={user.name} src={user.avatar} size={30} />
                   <span className="min-w-0 flex-1 font-medium">{user.name}</span>

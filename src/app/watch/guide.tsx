@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { signInHref } from "@/lib/sign-in";
+import { TV_PLANS_PATH } from "@/lib/tv-selection";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
 import { Button, Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
@@ -57,19 +60,37 @@ export function Standings({ groups, rootingHref }: Pick<TvGuide, "groups" | "roo
 
 const PAGE_SIZE = 6;
 
-export function Fixtures({ fixtures, plans }: { fixtures: TvFixture[]; plans: Record<string, CastListing> }) {
-  const [filter, setFilter] = useState("All");
+export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled }: {
+  signedIn: boolean; enabled: boolean;
+  fixtures: TvFixture[];
+  plans: Record<string, CastListing>;
+  liveIds: Set<string>;
+}) {
+  const values = useSearchParams().getAll("plans");
+  const filter = enabled && values.length === 1 ? values[0] : "";
+  const personal = filter === "mine";
   const [limit, setLimit] = useState(PAGE_SIZE);
-  if (!fixtures.length) return null;
+  function selectFilter(value: string) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set("plans", value);
+    else url.searchParams.delete("plans");
+    window.history.replaceState(null, "", url.href);
+    setLimit(PAGE_SIZE);
+  }
+  // Channels can go live before kickoff. Keep the viewer's cast and
+  // reminder controls reachable until the planning window actually closes.
+  const saved = (id: string) => plans[id]?.watching || plans[id]?.ownKind;
+  const upcoming = fixtures.filter(({ id }) => !liveIds.has(id) || saved(id));
+  if (!upcoming.length && !personal) return null;
   // Filter the whole loaded schedule before paging. A saved match may be
   // weeks away, and switching filters must not reload a playing stream.
   const tabs = [
-    { label: "All", rows: fixtures },
-    { label: "My plans", rows: fixtures.filter(({ id }) => plans[id]?.watching || plans[id]?.ownKind) },
-    { label: "Planned casts", rows: fixtures.filter(({ id }) => plans[id]?.casters.length) },
-    { label: "Open for casting", rows: fixtures.filter(({ id }) => plans[id]?.casters.length === 0) },
-  ].filter((tab) => tab.rows.length);
-  const current = tabs.find((tab) => tab.label === filter) ?? tabs[0];
+    { value: "", label: "All", rows: upcoming },
+    { value: "mine", label: "My plans", rows: upcoming.filter(({ id }) => saved(id)) },
+    { value: "planned", label: "Planned casts", rows: upcoming.filter(({ id }) => plans[id]?.casters.length) },
+    { value: "open", label: "Open for casting", rows: upcoming.filter(({ id }) => !liveIds.has(id) && plans[id]?.casters.length === 0) },
+  ].filter(tab => tab.rows.length || (personal && tab.value === "mine"));
+  const current = tabs.find((tab) => tab.value === filter) ?? tabs[0];
   return (
     <section id="tv-schedule" className="min-w-0 scroll-mt-24 space-y-3">
       <SectionTitle aside={<Link className={textLink()} href="/schedule">Full schedule <LinkArrow /></Link>}>
@@ -79,18 +100,34 @@ export function Fixtures({ fixtures, plans }: { fixtures: TvFixture[]; plans: Re
         <div role="group" aria-label="Filter broadcasts" className="flex flex-wrap gap-2">
           {tabs.map((tab) => (
             <Button key={tab.label} size="sm" variant={current === tab ? "primary" : "secondary"}
-              aria-pressed={current === tab} onClick={() => { setFilter(tab.label); setLimit(PAGE_SIZE); }}>
+              aria-pressed={current === tab} onClick={() => selectFilter(tab.value)}>
               {tab.label} ({tab.rows.length})
             </Button>
           ))}
         </div>
       )}
-      <Card className="divide-y divide-line-soft overflow-hidden">
+      {!current.rows.length && (
+        <Card className="space-y-1 p-4 text-sm text-muted" data-tv-no-plans>
+          {!signedIn ? (
+            <Link href={signInHref(TV_PLANS_PATH)} className={textLink("inline-flex min-h-11 items-center")}>
+              Sign in to see your casts and reminders →
+            </Link>
+          ) : <>
+            <h3 className="font-semibold text-fg">No upcoming casts or reminders</h3>
+            {upcoming.length ? (
+              <button type="button" className={textLink("min-h-11")} onClick={() => selectFilter("")}>
+                Browse all upcoming matches →
+              </button>
+            ) : <p>Check the full schedule for new fixtures.</p>}
+          </>}
+        </Card>
+      )}
+      {current.rows.length > 0 && <Card className="divide-y divide-line-soft overflow-hidden">
         {current.rows.slice(0, limit).map(({ home, away, scheduledAt, round, id, bestOf }) => {
           const plan = plans[id];
           return (
             <div key={id} className="px-3 py-2 hover:bg-surface-2 sm:px-4">
-              <Link href={`/matches/${id}`} className="block space-y-2 py-2">
+              <Link href={`/matches/${id}` + (liveIds.has(id) ? "#streams" : "")} className="block space-y-2 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
                   <LocalTime ts={Date.parse(scheduledAt)} variant="full" initial={formatLeagueMatchTime(new Date(scheduledAt), "full")} />
                   <span>{round} · Bo{bestOf}</span>
@@ -109,13 +146,14 @@ export function Fixtures({ fixtures, plans }: { fixtures: TvFixture[]; plans: Re
                 <Link href={`/matches/${id}#cast-plans`} data-tv-plan={id}
                   className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 text-xs text-muted [overflow-wrap:anywhere]">
                   <span className="min-w-0">
-                    {plan.casters.length
+                    {liveIds.has(id) ? "Live coverage started" : plan.casters.length
                       ? "Planned · " + plan.casters.map((caster) => caster.name + " (" + streamKindLabel(caster.kind) + ")").join(", ")
                       : "Open for casting"}
                     {plan.interested > 0 && " · " + plan.interested + " interested"}
                   </span>
                   <span className={textLink("inline-flex items-center gap-1")}>
-                    {plan.ownKind ? "My cast" : plan.reminder ? "Reminder on" : plan.watching ? "Following" : "Cast or follow"}
+                    {[plan.ownKind && "My cast", plan.reminder && "Reminder on"].filter(Boolean).join(" · ") ||
+                      (plan.watching ? "Following" : "Cast or follow")}
                     <LinkArrow />
                   </span>
                 </Link>
@@ -123,7 +161,7 @@ export function Fixtures({ fixtures, plans }: { fixtures: TvFixture[]; plans: Re
             </div>
           );
         })}
-      </Card>
+      </Card>}
       {current.rows.length > limit && (
         <Button variant="secondary" size="sm" onClick={() => setLimit(limit + PAGE_SIZE)}>
           Show {Math.min(PAGE_SIZE, current.rows.length - limit)} more

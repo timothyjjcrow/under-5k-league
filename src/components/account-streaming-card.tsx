@@ -1,4 +1,5 @@
 import type { ActionResult } from "@/lib/action-result";
+import { TV_PLANS_PATH } from "@/lib/tv-selection";
 import type { MyStreamChannel } from "@/lib/live-stream-service";
 import type { MatchStreams } from "@/lib/match-stream";
 import { twitchChannelUrl } from "@/lib/twitch";
@@ -131,6 +132,9 @@ export function AccountStreamingCard({
           </p>
         ) : null}
 
+        {coverage && <Link href={TV_PLANS_PATH} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+          My casts and reminders →
+        </Link>}
         {coverage?.choices.length ? (
           <div className="space-y-2 rounded-lg border border-line bg-surface-2/40 px-3 py-3">
             <MyMatchStream coverage={coverage} />

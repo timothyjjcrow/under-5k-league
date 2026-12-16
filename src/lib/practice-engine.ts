@@ -263,6 +263,21 @@ export function practiceStep(config: PracticeConfig, state: Auction, action: Pra
   }
 
   const quote = market(board);
+  if (action.type === "skip") {
+    // Equivalent to revealing and passing rival nominations one by one.
+    // Do not settle an open lot or let a bot bid on the captain's behalf.
+    if (lot || state.nominatorId === config.humanId) return state;
+    const targets = new Set(action.targets);
+    const sales = state.sales.slice();
+    while (board.turn >= 0 && board.teams[board.turn].id !== config.humanId) {
+      const current = nominate(board, quote);
+      if (targets.has(current.playerId)) return { ...betweenLots(board, sales), lot: current };
+      const sold = closeLot(current, bidders(board, current, quote, false));
+      sales.push(sold);
+      award(board, sold);
+    }
+    return betweenLots(board, sales);
+  }
   if (action.type === "finish") {
     const sales = state.sales.slice();
     let pending = lot;

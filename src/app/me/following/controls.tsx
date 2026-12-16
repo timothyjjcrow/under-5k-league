@@ -10,7 +10,7 @@ import type { InboxItem } from "@/lib/follow-service";
 import { Badge, Button, Card, textLink } from "@/components/ui";
 import { pushToast } from "@/components/toaster";
 
-export function InboxAction({ keys, all = false, filtered }: { keys?: string[]; all?: boolean; filtered?: boolean }) {
+export function InboxAction({ viewerId, keys, all = false, filtered }: { viewerId: string; keys?: string[]; all?: boolean; filtered?: boolean }) {
   const [pending, start] = useTransition();
   const router = useRouter();
   const [error, setError] = useState("");
@@ -23,7 +23,7 @@ export function InboxAction({ keys, all = false, filtered }: { keys?: string[]; 
           setError("");
           start(async () => {
             try {
-              const result = keys ? await markFollowRead(keys) : await muteFollowMessages();
+              const result = keys ? await markFollowRead(viewerId, keys) : await muteFollowMessages(viewerId);
               if (!result.ok) { setError(result.message); return; }
               pushToast("success", result.message);
               router.refresh();
@@ -44,7 +44,7 @@ function RefreshInbox() {
     onClick={() => start(() => router.refresh())}>{pending ? "Refreshing…" : "Refresh"}</Button>;
 }
 
-export function Inbox({ events }: { events: (InboxItem & { initial: string })[] }) {
+export function Inbox({ viewerId, events }: { viewerId: string; events: (InboxItem & { initial: string })[] }) {
   const [category, setCategory] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const visible = events.filter(item => (!unreadOnly || !item.read) && (!category || item.category === category));
@@ -58,7 +58,7 @@ export function Inbox({ events }: { events: (InboxItem & { initial: string })[] 
           <p className="text-xs text-muted">Latest 60 · Last seven days · Current season</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {!!unread.length && <InboxAction keys={unread} all filtered={!!category || unreadOnly} />}
+          {!!unread.length && <InboxAction viewerId={viewerId} keys={unread} all filtered={!!category || unreadOnly} />}
           <RefreshInbox />
         </div>
       </div>
@@ -88,7 +88,7 @@ export function Inbox({ events }: { events: (InboxItem & { initial: string })[] 
               {item.outcome === "closed" && <p className="text-xs text-accent">Discord couldn’t deliver this DM. Check server privacy settings.</p>}
               {item.outcome === "failed" && <p className="text-xs text-accent">Discord delivery unconfirmed.</p>}
             </div>
-            {!item.read && <InboxAction keys={[item.key]} />}
+            {!item.read && <InboxAction viewerId={viewerId} keys={[item.key]} />}
           </li>
         ))}
       </ul> : events.length ? (

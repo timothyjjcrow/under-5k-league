@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { RivalDirectory } from "@/components/rival-directory";
-import { RivalMeetings } from "@/components/rival-meetings";
+import { RivalMeetings, RivalShare } from "@/components/rival-meetings";
 import { SeasonCaptains } from "@/components/season-captains";
 import { Card, CardBody, CardHeader, EmptyState, HeroIcon, buttonClasses, textLink } from "@/components/ui";
 import { careerPath, careerSeasons, careerView, loadCareer, playedSeasons } from "@/lib/career-data";
@@ -18,7 +18,7 @@ import { ShareScenario } from "@/app/simulator/share";
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ season?: string | string[]; peer?: string | string[] }>;
+  searchParams: Promise<{ season?: string | string[]; peer?: string | string[]; side?: string | string[] }>;
 };
 
 const read = cache(async (id: string, season?: string, peerId?: string) => {
@@ -54,8 +54,13 @@ async function resolve(props: Props) {
   const [{ id }, query] = await Promise.all([props.params, props.searchParams]);
   const season = singleSearchParam(query.season);
   const peerId = singleSearchParam(query.peer);
+  const side = singleSearchParam(query.side);
   if (season === null || peerId === null || season && season.length > 128 || peerId && peerId.length > 128) notFound();
-  return read(id, season, peerId);
+  if (side !== undefined && (!peerId || (side !== "with" && side !== "against"))) notFound();
+  const data = await read(id, season, peerId);
+  // A corrected import can leave just one relationship for a shared pair.
+  const mixed = !!(data.chosen?.with.games && data.chosen.against.games);
+  return { ...data, mixed, initialSide: mixed ? side : undefined } as const;
 }
 
 export async function generateMetadata(props: Props) {
@@ -68,7 +73,7 @@ export async function generateMetadata(props: Props) {
 const jump = textLink("inline-flex min-h-11 items-center text-sm");
 
 export default async function RivalsPage(props: Props) {
-  const { player, data, view, peers, selected, chosen, counts, path, record } = await resolve(props);
+  const { player, data, view, peers, selected, chosen, counts, path, record, mixed, initialSide } = await resolve(props);
   const { id, name } = player;
   const { seasonId, games } = view;
   const seasons = careerSeasons(data);
@@ -83,7 +88,9 @@ export default async function RivalsPage(props: Props) {
         subtitle={name + " · " + (seasonId ? view.label : "All seasons")}
         action={<>
           <Link href={profile} className={buttonClasses("secondary", "sm")}>← Career</Link>
-          <ShareScenario key={path} caption={caption} path={path} label="Copy player history" />
+          {mixed && chosen
+            ? <RivalShare playerId={id} seasonId={seasonId} peerId={chosen.id} caption={caption} />
+            : <ShareScenario key={path} caption={caption} path={path} label="Copy player history" />}
         </>} />
       <nav aria-label="Rivalry seasons" className="flex max-h-36 flex-wrap items-center gap-2 overflow-y-auto py-1">
         {[{ id: null, name: "All seasons" }, ...seasons].map(s => {
@@ -118,7 +125,8 @@ export default async function RivalsPage(props: Props) {
             </div>} />
         </div>
       )}
-      {chosen && <RivalMeetings key={path} player={player} detail={rivalDetail(games, chosen)} seasonId={seasonId} />}
+      {chosen && <RivalMeetings key={path} player={player} detail={rivalDetail(games, chosen)}
+        initialSide={initialSide} seasonId={seasonId} />}
       {peers.length ? <RivalDirectory key={seasonId ?? ""} peers={peers} player={player}
         selected={chosen?.id ?? null} seasonId={seasonId} /> :
         !selected && <EmptyState title="No shared games recorded"

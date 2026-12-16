@@ -60,12 +60,13 @@ describe("season Wrapped", () => {
     expect(slides[0]).toMatchObject({ headline: expect.stringContaining("$27"), stat: "2h 0m" });
     expect(slides[1]).toMatchObject({ stat: "3", unit: "wins in a row" });
     expect(slides[2]).toMatchObject({ headline: "Axe", stat: "3", link: { href: "/meta/axe?season=s1" } });
-    expect(slides[3]).toMatchObject({ stat: "12/0/21", eyebrow: "Final · Match MVP", body: expect.stringContaining("Lotus"),
+    expect(slides[3]).toMatchObject({ stat: "12/0/21", eyebrow: "Grand final · Match MVP", body: expect.stringContaining("Lotus"),
       link: { href: "/matches/match-decider#game-decider" } });
     expect(slides[4]).toMatchObject({ headline: "friend", stat: "4", link: { href: "/players/user/rivals?season=s1&peer=friend#meetings" } });
     expect(slides[5].facts).toContainEqual({ label: "Wins against", value: "3" });
     expect(slides[6].headline).toBe("Match MVP");
-    expect(slides[7]).toMatchObject({ headline: "Championship season", link: { href: "/players/user/career?season=s1" } });
+    expect(slides[6].link?.href).toBe("/players/user/career?season=s1#career-achievements");
+    expect(slides[7]).toMatchObject({ headline: "Championship season", link: { href: "/players/user/career?season=s1#career-card" } });
     expect(slides.every(s => s.facts.length <= 3)).toBe(true);
     expect(wrappedStory(season, people, false)!.slides.at(-1)?.headline).toBe("The story so far");
     expect(JSON.stringify(slides)).not.toMatch(/private-|949494|12345|unpublished-provider-id/);
@@ -76,6 +77,7 @@ describe("season Wrapped", () => {
     const story = wrappedStory(season, people, false)!;
     expect(story.slides.map(s => s.kind)).toEqual(["intro", "record", "moment", "final"]);
     expect(story.slides[0].eyebrow).toBe("Season so far");
+    expect(story.slides[0].link?.href).toBe("/matches/match-1#game-1");
     expect(story.slides[2].body).toContain("Roshan vs Lotus");
     expect(story.slides[2].body).not.toContain("against");
     expect(JSON.stringify(story)).not.toMatch(/NaN|undefined|Infinity/);
@@ -96,6 +98,8 @@ describe("season Wrapped", () => {
     const { slides } = wrappedStory(season, new Map([["friend", people.get("friend")!]]), false)!;
     expect(slides.find(s => s.kind === "partners")?.facts[0].value).toBe("2");
     const rivals = slides.find(s => s.kind === "rivals")!;
+    expect(slides.find(s => s.kind === "partners")?.link?.href).toBe("/players/user/rivals?season=s1&peer=friend&side=with#meetings");
+    expect(rivals.link?.href).toBe("/players/user/rivals?season=s1&peer=friend&side=against#meetings");
     expect(rivals.stat).toBe("2");
     expect(rivals.facts[0].value).toBe("0");
     expect(rivals.body).toContain("teammates for 2 games");

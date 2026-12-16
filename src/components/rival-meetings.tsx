@@ -1,18 +1,19 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ShareScenario } from "@/app/simulator/share";
 import Link from "@/components/app-link";
 import { Avatar, Card, CardHeader, FormStrip, HeroIcon, LinkArrow, buttonClasses, textLink } from "@/components/ui";
 import { careerProfilePath } from "@/lib/career-links";
 import { heroById } from "@/lib/heroes";
 import {
   comparePath, rivalPath,
-  type RivalDetail, type RivalHero, type RivalIdentity, type RivalMeeting, type RivalSide,
+  type RivalDetail, type RivalHero, type RivalIdentity, type RivalMeeting, type RivalRelation as Side, type RivalSide,
 } from "@/lib/rivalries";
 import { cn } from "@/lib/utils";
 
-type Props = { player: RivalIdentity; detail: RivalDetail; seasonId: string | null };
-type Side = "against" | "with";
+type Props = { player: RivalIdentity; detail: RivalDetail; seasonId: string | null; initialSide?: Side };
 type Filter = { side?: Side; hero?: number; playoffs?: boolean };
 
 const preview = 6;
@@ -21,12 +22,25 @@ const games = (n: number) => n + (n === 1 ? " game" : " games");
 const record = (wins: number, total: number) => wins + "W " + (total - wins) + "L";
 const heroName = (id: number) => heroById(id)?.name ?? "Hero " + id;
 
-function Hero({ id }: { id: number }) {
+/** Side selection is local to the browser. Share the current side even
+ * after switching between teammates and opponents on a mixed pair. */
+export function RivalShare({ playerId, seasonId, peerId, caption }: {
+  playerId: string; seasonId: string | null; peerId: string; caption: string;
+}) {
+  const side = useSearchParams()?.get("side");
+  const path = rivalPath(playerId, seasonId, peerId, side === "with" || side === "against" ? side : undefined);
+  return <ShareScenario key={path} caption={caption} path={path} label="Copy player history" />;
+}
+
+function Hero({ id, kda }: { id: number; kda?: string }) {
   const hero = heroById(id);
   return (
     <span className="flex min-w-0 items-center gap-2">
       {hero && <span aria-hidden><HeroIcon hero={hero} size={24} /></span>}
-      <span className="min-w-0">{heroName(id)}</span>
+      <span className="min-w-0">
+        {heroName(id)}
+        {kda && <span className="block text-xs tabular-nums text-muted">{kda} K/D/A</span>}
+      </span>
     </span>
   );
 }
@@ -102,22 +116,23 @@ function SideSummary({ side, summary, heroes, peerName, filter, choose }: {
 }
 
 function Game({ game, player, peer }: { game: RivalMeeting; player: string; peer: string }) {
-  const context = [game.season, game.playoffs ? "Playoffs" : "Week " + game.week].join(" · ");
+  const context = [game.season, game.stage].join(" · ");
   const relation = game.together ? "with" : "vs";
   const result = game.won ? "Win" : "Loss";
   return (
     <li>
       <Link data-rival-game={game.gameId}
         href={"/matches/" + encodeURIComponent(game.matchId) + "#game-" + encodeURIComponent(game.gameId)}
-        aria-label={[context, player + " on " + heroName(game.mine), relation + " " + peer + " on " + heroName(game.theirs),
+        aria-label={[context, player + " on " + heroName(game.mine) + " " + game.mineKda + " K/D/A",
+          relation + " " + peer + " on " + heroName(game.theirs) + " " + game.theirsKda + " K/D/A",
           result, "Box score"].join(" · ")}
         className="flex items-center gap-2 rounded-lg px-1 py-3 hover:bg-surface-2 sm:px-2">
         <span className="min-w-0 flex-1 space-y-1.5">
           <span className="block text-xs text-muted">{context}</span>
           <span className="grid gap-0.5 text-sm sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
-            <Hero id={game.mine} />
+            <Hero id={game.mine} kda={game.mineKda} />
             <span className="pl-8 text-xs text-muted sm:pl-0 sm:text-center">{relation}</span>
-            <Hero id={game.theirs} />
+            <Hero id={game.theirs} kda={game.theirsKda} />
           </span>
         </span>
         <span className={cn("text-sm font-semibold", game.won ? "text-success" : "text-danger-soft")}>{result}</span>
@@ -131,18 +146,25 @@ function Game({ game, player, peer }: { game: RivalMeeting; player: string; peer
 export function RivalMeetings(props: Props) {
   const { player, detail, seasonId } = props;
   if (!detail.meetings.length) return null;
-  return <Comparison key={rivalPath(player.id, seasonId, detail.peer.id)} {...props} />;
+  return <Comparison key={rivalPath(player.id, seasonId, detail.peer.id, props.initialSide)} {...props} />;
 }
 
-function Comparison({ player, detail, seasonId }: Props) {
+function Comparison({ player, detail, seasonId, initialSide }: Props) {
   const { peer, meetings, alliedHeroes, enemyHeroes } = detail;
-  const [filter, setFilter] = useState<Filter>({});
+  const both = !!(peer.with.games && peer.against.games);
+  const [filter, setFilter] = useState<Filter>({ side: both ? initialSide : undefined });
   const [limit, setLimit] = useState(preview);
   const history = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   function choose(next: Filter) {
     setFilter(next);
     setLimit(preview);
+    if (both && filter.side !== next.side) {
+      const url = new URL(window.location.href);
+      if (next.side) url.searchParams.set("side", next.side);
+      else url.searchParams.delete("side");
+      window.history.replaceState(null, "", url);
+    }
   }
   function choosePick(next: Filter) {
     choose(next);
@@ -158,7 +180,6 @@ function Comparison({ player, detail, seasonId }: Props) {
     (!filter.side || (g.together ? "with" : "against") === filter.side) &&
     (filter.hero == null || g.theirs === filter.hero) && (!filter.playoffs || g.playoffs));
   const wins = visible.filter(g => g.won).length;
-  const both = !!(peer.with.games && peer.against.games);
   const filtered = !!(filter.side || filter.playoffs);
   const hasPlayoffs = meetings.some(g => g.playoffs);
   const form = visible.slice(0, 5).map(g => g.won ? "W" as const : "L" as const);
@@ -169,7 +190,10 @@ function Comparison({ player, detail, seasonId }: Props) {
       <Card>
         <CardHeader headingLevel={2} title="Shared games" subtitle={"Wins and losses from " + player.name + "’s side"}
           action={<div className="flex min-w-0 flex-wrap gap-x-4 text-sm">
-            <Link data-rival-swap href={rivalPath(peer.id, seasonId, player.id) + "#meetings"}
+            <a href="#rival-games" className={textLink("inline-flex min-h-11 items-center lg:hidden")}>
+              {filter.side ? labels[filter.side] : "Game history"} ↓
+            </a>
+            <Link data-rival-swap href={rivalPath(peer.id, seasonId, player.id, both ? filter.side : undefined) + "#meetings"}
               className={textLink("inline-flex min-h-11 items-center")}>Swap perspective</Link>
             <Link data-rival-compare href={comparePath(player.id, peer.id)}
               className={textLink("inline-flex min-h-11 items-center gap-1")}>Compare careers <LinkArrow /></Link>
@@ -187,7 +211,7 @@ function Comparison({ player, detail, seasonId }: Props) {
             <SideSummary side="against" summary={peer.against} heroes={enemyHeroes} filter={filter} choose={choosePick} peerName={peer.name} />
             <SideSummary side="with" summary={peer.with} heroes={alliedHeroes} filter={filter} choose={choosePick} peerName={peer.name} />
           </div>
-          <div ref={history} tabIndex={-1} role="region" aria-label="Game history" className="min-w-0 scroll-mt-28 space-y-2">
+          <div id="rival-games" ref={history} tabIndex={-1} role="region" aria-label="Game history" className="min-w-0 scroll-mt-28 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold">Game history</h3>
               <FormStrip form={form} size={5} />

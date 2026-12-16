@@ -8,7 +8,10 @@ import { Badge, Button, buttonClasses, Card, LinkArrow, SectionTitle, TeamCrest,
 import type { CastListing } from "@/lib/cast-planning";
 import type { StreamMatch } from "@/lib/match-stream";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
-import { channelGroups, MAX_SCREENS, multiviewPath, playingScreens, screenId, sharedView, tune, type Screen, type TvStream } from "@/lib/tv-selection";
+import {
+  channelGroups, MAX_SCREENS, multiviewPath, playingScreens, replaceScreen, screenId, sharedView, tune,
+  type Screen, type TvStream,
+} from "@/lib/tv-selection";
 import { Fixtures, Standings } from "./guide";
 
 const HIDE = "league.tv.hideScores";
@@ -81,7 +84,8 @@ function Spotlight({ stream, fixture, hidden, fits, watch }: {
   );
 }
 
-export function WatchBoard({ streams, guide, requested, view, enabled, shareHref, plans, follows }: {
+export function WatchBoard({ streams, guide, requested, view, enabled, shareHref, plans, follows, signedIn }: {
+  signedIn: boolean;
   follows?: Record<string, React.ReactNode>;
   view?: string | string[];
   plans: Record<string, CastListing>;
@@ -101,6 +105,7 @@ export function WatchBoard({ streams, guide, requested, view, enabled, shareHref
   const first = groups[0]?.[0];
   const liveIds = new Set(streams.map((s) => s.match.id));
   const multi = active.length > 1;
+  const available = multi ? streams.filter(s => !active.some(screen => screen.id === screenId(s))) : [];
   const shareView = multi ? multiviewPath(active) : null;
   const showStandings = !hidden && !!guide.groups.length;
   function watch(stream: TvStream | TvStream[], add = false) {
@@ -171,7 +176,22 @@ export function WatchBoard({ streams, guide, requested, view, enabled, shareHref
                             <p className="font-semibold">{stream.match.home} <Versus match={stream.match} hidden={hidden} /> {stream.match.away}</p>
                             <p className="text-muted">@{stream.login} · {stream.label}</p>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                            {available.length > 0 && (
+                              <select aria-label={`Replace @${stream.login}`} value=""
+                                className="h-11 w-44 max-w-full rounded-lg border border-line bg-surface-2 px-2 text-base sm:text-sm"
+                                onChange={event => {
+                                  const next = available.find(s => screenId(s) === event.target.value);
+                                  if (next) setScreens(current => replaceScreen(current, id, next, window.location.hostname));
+                                }}>
+                                <option disabled value="">Change channel</option>
+                                {available.map(s => (
+                                  <option key={screenId(s)} value={screenId(s)}>
+                                    @{s.login} · {s.label} · {s.match.home} vs {s.match.away}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
                             <CopyPostLink path={`/watch?channel=${encodeURIComponent(stream.login)}`} title={stream.name} />
                             <Button variant="secondary" size="sm" aria-label={`Remove @${stream.login}`}
                               onClick={() => setScreens(screens.filter((s) => s.id !== id))}>Close</Button>
@@ -187,7 +207,7 @@ export function WatchBoard({ streams, guide, requested, view, enabled, shareHref
                 {fits && active.length > 0 && streams.length > 1 && (
                   <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
                     <p className="text-muted">
-                      {multi ? `Multiview · ${active.length} of ${MAX_SCREENS} screens. Extra streams start muted. Use each player’s volume control.` :
+                      {multi ? `Multiview · ${active.length} of ${MAX_SCREENS} screens. Added and replacement streams start muted. Use each player’s volume control.` :
                         "Choose Add to watch up to four streams together."}
                     </p>
                     {shareView && (
@@ -228,8 +248,9 @@ export function WatchBoard({ streams, guide, requested, view, enabled, shareHref
                                   {follows && Object.hasOwn(follows, stream.login) && follows[stream.login]}
                                   {fits && playing && !multi && <span className="text-xs font-semibold text-accent">Watching</span>}
                                   {fits && (!playing || multi) && (
-                                    <Button size="sm" variant="secondary" aria-label={`Watch @${stream.login}`} onClick={() => watch(stream)}>
-                                      {playing ? "Solo" : "Watch"}
+                                    <Button size="sm" variant="secondary" aria-label={multi ? `Watch @${stream.login} alone` : `Watch @${stream.login}`}
+                                      onClick={() => watch(stream)}>
+                                      {multi ? "Watch alone" : "Watch"}
                                     </Button>
                                   )}
                                   {fits && !playing && active.length > 0 && active.length < MAX_SCREENS && (
@@ -260,7 +281,7 @@ export function WatchBoard({ streams, guide, requested, view, enabled, shareHref
         </div>
       </div>
       <div className={showStandings ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""}>
-        <Fixtures plans={plans} fixtures={guide.fixtures.filter((f) => !liveIds.has(f.id))} />
+        <Fixtures signedIn={signedIn} enabled={enabled} plans={plans} fixtures={guide.fixtures} liveIds={liveIds} />
         {showStandings && <Standings groups={guide.groups} rootingHref={guide.rootingHref} />}
       </div>
     </div>

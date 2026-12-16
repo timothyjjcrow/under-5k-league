@@ -909,6 +909,9 @@ that another viewer can open without signing in. It never posts to Discord.
   enter an administrative ruling in the simulator. **Win out** and **Lose out**
   use the widest available margins and appear when that outcome is possible
   for every remaining series for the selected team.
+- **Compare scenarios** saves one projection for this league and season
+  in the current browser tab. Try other scores to compare the outcomes.
+  **Restore picks** checks the saved picks against current results.
 - The simulator uses the schedule's field projection and scenario report.
   Each group's quota, withdrawals and official tiebreaker results apply.
   Counts describe combinations of scores. They do not measure likelihood.
@@ -927,9 +930,12 @@ that another viewer can open without signing in. It never posts to Discord.
 During regular play open **Who should I root for?** from standings or pick
 **Rooting guide** on a team page. The guide first uses the team in the link,
 then your roster, then the first eligible team. Change teams at the top.
-Choose a score to try it in the simulator. Its preview links back to the full
-guide with the same picks. Use **Review picks** to remove one result.
-Reset picks to return to official results.
+When teams don't fit on screen, expand the list in either the guide or the
+simulator to see all the options without changing your picks.
+Choose a score to update the guide in place. **Review picks** lets you
+remove a single result or clear the bracket picks. **Playoff simulator**
+opens the same scenario and lets you try other results or compare outcomes.
+**Reset picks** returns to official results.
 **Copy for Discord** shares the selected team and scenario without posting.
 
 - A series can affect qualification, seeding, both or neither. The guide only

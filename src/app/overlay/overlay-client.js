@@ -570,6 +570,8 @@ function start() {
   let shownRevision = null;
   let decided = false;
   let sourceVisible = true;
+  let visibilityEpoch = 0;
+  const hidden = () => !sourceVisible || (!inObs && document.visibilityState === "hidden");
   let polling = false;
   const follows = config.matchId === "channel";
   const key = follows ? sourceKey(window.location.hash) : null;
@@ -595,7 +597,7 @@ function start() {
 
   /** @param {string} text */
   const say = (text) => {
-    notice.textContent = options.preview ? text : "";
+    notice.textContent = options.preview && !inObs ? text : "";
   };
 
   // ---- Matchup bar and its ticker ----
@@ -755,15 +757,17 @@ function start() {
     if (polling) return;
     // After the first draw, a hidden source or tab asks for nothing. (The
     // first always runs: some streaming tools report their browser hidden.)
-    if ((data || follows) && (!sourceVisible || (!inObs && document.visibilityState === "hidden"))) {
-      return;
-    }
+    if ((data || follows) && hidden()) return;
     polling = true;
+    const epoch = visibilityEpoch;
     try {
       if (follows) {
         const response = key ? await getJson("/api/overlay-source", key) : "missing";
-        if (response === null) return; // expiry bounds transient failures
+        if (epoch !== visibilityEpoch || response === null) return;
         const setting = sourceSettings(response);
+        // Only a fresh selection check may reveal a restored scene. A
+        // stopped, revoked or changed match clears below in this same turn.
+        root.style.visibility = "";
         if (!setting || !setting.matchId) {
           clearSource();
           say(setting
@@ -787,6 +791,7 @@ function start() {
       }
       const matchId = selected;
       const sync = await getJson("/api/sync");
+      if (epoch !== visibilityEpoch) return;
       if (sync && typeof sync === "object" && "cursor" in sync) {
         const value = /** @type {{ cursor: unknown }} */ (sync).cursor;
         cursor = typeof value === "string" ? value : null;
@@ -796,7 +801,7 @@ function start() {
       const next = await getJson(
         `/api/overlay/${encodeURIComponent(matchId)}/${revision}`,
       );
-      if (!selected || selected !== matchId) return;
+      if (epoch !== visibilityEpoch || !selected || selected !== matchId) return;
       if (next === "missing") {
         shownRevision = revision;
         say("No match with this link. Copy it again from the match page.");
@@ -817,19 +822,26 @@ function start() {
       shownRevision = overlayRevision(cursor, Date.now(), decided);
     } finally {
       polling = false;
+      // A wake during an older request couldn't start a parallel poll.
+      if (epoch !== visibilityEpoch && !hidden()) void poll(true);
     }
   };
 
-  // OBS tells a Browser source when it is shown or hidden; a hidden overlay
-  // asks for nothing.
+  // A caster can change games while a scene is hidden. Mask the private
+  // source until rechecked without restarting a still-valid delay buffer.
+  const visibilityChanged = () => {
+    if (!hidden()) void poll(true);
+    else if (follows) {
+      visibilityEpoch++;
+      root.style.visibility = "hidden";
+    }
+  };
   window.addEventListener("obsSourceVisibleChanged", (event) => {
     const detail = /** @type {CustomEvent<{ visible?: boolean }>} */ (event).detail;
     sourceVisible = detail?.visible !== false;
-    if (sourceVisible) void poll(true);
+    visibilityChanged();
   });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") void poll(true);
-  });
+  if (!inObs) document.addEventListener("visibilitychange", visibilityChanged);
 
   if (follows) window.addEventListener("hashchange", () => window.location.reload());
   window.setInterval(() => void poll(), follows ? SOURCE_POLL_MS : SYNC_POLL_MS);

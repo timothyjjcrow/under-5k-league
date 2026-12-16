@@ -3,13 +3,13 @@ import { expectedSideSize } from "./availability";
 import { loadSidePlayerIds } from "./availability-service";
 import { LEAGUE_CONFIG } from "./league-config";
 import { matchLogisticsOpen } from "./league-lifecycle";
-import { hasPlayTimes, parsePlayTimes, rankPlayTimes } from "./play-times";
+import { hasCurrentPlayTimes, hasPlayTimes, parsePlayTimes, rankPlayTimes } from "./play-times";
 import type { PlayTimes } from "./play-time-types";
 import { prisma } from "./prisma";
 import { isUniqueViolation } from "./prisma-errors";
 
 export type MyHours = { revision: string; times: PlayTimes | null };
-export type SavedHours = { ok: true; data: MyHours } | { ok: false; message: string; stale?: boolean };
+export type SavedHours = { ok: true; data: MyHours } | { ok: false; message: string; stale?: boolean; latest?: MyHours; switched?: boolean };
 
 function decode(raw: string) {
   if (typeof raw !== "string" || raw.length > 24000) return null;
@@ -21,7 +21,7 @@ export async function personalHours(userId: string): Promise<MyHours> {
   return row ? { revision: row.revision, times: decode(row.content) } : { revision: "", times: null };
 }
 
-const stale = { ok: false, stale: true, message: "Your hours changed in another tab. Reload the latest version before saving." } as const;
+const stale = { ok: false, stale: true, message: "Your availability changed in another tab. Review both versions before saving." } as const;
 const invalid = { ok: false, message: "Check your time zone, dates and ranges. Use separate half-hour blocks without overlaps." } as const;
 export async function writeHours(userId: string, base: string, raw: string | null): Promise<SavedHours> {
   if (!userId || typeof base !== "string" || !/^(?:[0-9a-f-]{36})?$/.test(base)) return invalid;
@@ -32,7 +32,7 @@ export async function writeHours(userId: string, base: string, raw: string | nul
   }
   const times = decode(raw);
   if (!times) return invalid;
-  if (!hasPlayTimes(times)) return { ok: false, message: "Add an available time or delete your saved schedule to stop sharing." };
+  if (!hasCurrentPlayTimes(times, Date.now())) return { ok: false, message: "Add an upcoming time or delete your saved schedule to stop sharing." };
   const data = { revision: randomUUID(), content: JSON.stringify(times) };
   if (base) {
     if (!(await prisma.playerPlayTimes.updateMany({ where, data })).count) return stale;

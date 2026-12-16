@@ -1,4 +1,5 @@
 import { MAX_DAILY_RANGES, MAX_TIME_EXCEPTIONS, type PlayTimes, type TimeRange } from "./play-time-types";
+import { emptyPlayTimes, parsePlayTimes } from "./play-times";
 import { parseDatetimeLocal } from "./zoned-time";
 
 export const evening: TimeRange = { start: 18 * 60, end: 22 * 60 };
@@ -42,4 +43,41 @@ export function addTimeException(value: PlayTimes, date: string, available: bool
   const ranges = available ? (day.length ? day : [evening]).map(range => ({ ...range })) : [];
   const exceptions = [...value.exceptions, { date, ranges }].sort((a, b) => a.date.localeCompare(b.date));
   return { exceptions } as const;
+}
+
+export const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export function clock(minutes: number) {
+  return String(Math.floor(minutes / 60)).padStart(2, "0") + (minutes % 60 ? ":30" : ":00");
+}
+
+function describe(ranges: TimeRange[] | undefined) {
+  if (!ranges) return "Usual hours";
+  return ranges.map(r => clock(r.start) + "–" + clock(r.end)).join(", ") || "Unavailable";
+}
+
+/** Resolve independent edits by local day. A missing date uses the recurring
+ * week, whereas an explicit empty list means the player took that date off.
+ * Changing zones can move every slot and therefore requires manual review. */
+export function reviewHours(original: PlayTimes | null, mine: PlayTimes, latest: PlayTimes) {
+  const base = original ?? emptyPlayTimes(mine.zone);
+  const differences: [string, string, string][] = [];
+  let safe = mine.zone === latest.zone && base.zone === mine.zone;
+  if (mine.zone !== latest.zone) differences.push(["Time zone", mine.zone, latest.zone]);
+  function day(label: string, old: TimeRange[] | undefined, draft: TimeRange[] | undefined, saved: TimeRange[] | undefined) {
+    const left = JSON.stringify(draft), right = JSON.stringify(saved);
+    if (left === right) return draft;
+    differences.push([label, describe(draft), describe(saved)]);
+    if (JSON.stringify(old) === left) return saved;
+    if (JSON.stringify(old) !== right) safe = false;
+    return draft;
+  }
+  const week = base.week.map((old, i) => day(days[i], old, mine.week[i], latest.week[i]));
+  const dates = (hours: PlayTimes) => new Map(hours.exceptions.map(row => [row.date, row.ranges]));
+  const a = dates(base), b = dates(mine), c = dates(latest);
+  const exceptions = [...new Set([...b.keys(), ...c.keys()])].sort().flatMap(date => {
+    const ranges = day(date, a.get(date), b.get(date), c.get(date));
+    return ranges ? [{ date, ranges }] : [];
+  });
+  return { differences, merged: safe ? parsePlayTimes({ zone: mine.zone, week, exceptions }) : null };
 }

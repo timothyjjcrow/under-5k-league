@@ -6,13 +6,14 @@ import { isUniqueViolation } from "./prisma-errors";
 import { castRemindersEnabled } from "./cast-reminders";
 import { hasJoinedLeague } from "./profile-footprint";
 import { loadTvCoverage } from "./match-stream-service";
-import { loadFollowEvents } from "./follow-events";
+import { inboxEvents } from "./follow-events";
 import {
   followKinds, categoryKeys, allowedCategories, matchingFollowRules,
   type FollowCategory, type FollowKind, type FollowRow, type FollowTarget, type FollowView,
 } from "./follow-types";
 
 export type FollowChange = FollowTarget & {
+  viewerId: string;
   categories: FollowCategory[]; hideScores: boolean; discord: boolean; revision: string; remove?: boolean;
 };
 export type FollowUpdate = { ok: true; rule: FollowView | null } | { ok: false; message: string };
@@ -60,6 +61,7 @@ export async function changeFollow(userId: string, input: FollowChange): Promise
     typeof input.subjectId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(input.subjectId) ||
     typeof input.revision !== "string" || !/^(?:[0-9a-f-]{36})?$/.test(input.revision) ||
     (input.remove !== undefined && typeof input.remove !== "boolean")) return bad;
+  if (input.viewerId !== userId) return { ok: false, message: "Account changed. Refresh before editing follows." };
   const { kind, subjectId, revision } = input;
   const key = { userId, kind, subjectId };
   if (input.remove) {
@@ -112,20 +114,29 @@ export type InboxItem = {
 };
 
 export async function followInbox(userId: string, now = Date.now()): Promise<InboxItem[]> {
+  return (await followingFeed(userId, now)).items;
+}
+
+export async function followingFeed(userId: string, now = Date.now()): Promise<{
+  items: InboxItem[]; liveChannels: Map<string, string>;
+}> {
   const { rows } = await followSettings(userId);
-  if (!rows.length) return [];
+  if (!rows.length) return { items: [], liveChannels: new Map() };
   const since = Math.max(now - 7 * 86_400_000, Math.min(...rows.map(r => r.updatedAt.getTime())));
   const categories = categoryKeys.filter(k => rows.some(r => r.categories.split(",").includes(k)));
-  const events = await loadFollowEvents(now, since, categories, rows);
+  const { events, liveChannels } = await inboxEvents(now, since, categories, rows);
   const items = events.flatMap(event => {
     const matches = matchingFollowRules(rows, event);
     if (!matches.length) return [];
     return [{ key: event.key, category: event.category, at: event.at,
       title: matches.some(rule => rule.hideScores) ? event.safeTitle : event.title, href: event.href }];
   }).sort((a, b) => b.at - a.at || a.key.localeCompare(b.key)).slice(0, 60);
-  if (!items.length) return [];
+  if (!items.length) return { items: [], liveChannels };
   const receipts = await prisma.followReceipt.findMany({ where: { userId, eventKey: { in: items.map(i => i.key) } },
     select: { eventKey: true, readAt: true, outcome: true } });
   const byKey = new Map(receipts.map(r => [r.eventKey, r]));
-  return items.map(i => ({ ...i, read: !!byKey.get(i.key)?.readAt, outcome: byKey.get(i.key)?.outcome ?? null }));
+  return {
+    items: items.map(i => ({ ...i, read: !!byKey.get(i.key)?.readAt, outcome: byKey.get(i.key)?.outcome ?? null })),
+    liveChannels,
+  };
 }

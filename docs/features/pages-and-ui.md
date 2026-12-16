@@ -911,8 +911,10 @@ them after sign-in and holds unsaved edits only in memory.
 
 Hero and position preferences follow the team. Each match and scrim has
 a separate draft, tactical map, notebook, task list and game reviews.
-A general plan is available without a fixture. Choosing another plan
-waits for saves. The editor saves after a short typing pause, supports
+A general plan is available without a fixture. Use **Needs owner** and
+**Assign to me** to claim a task. **Mine** shows your assignments.
+Choosing another plan waits for saves. The editor saves after a short
+typing pause, supports
 Ctrl/Cmd+S and checks for updates every 25 seconds. Two quiet reads slow
 checks to once per minute. Hidden and offline tabs pause until they resume.
 Each section has its own revision. Concurrent edits pause that section.
@@ -1086,7 +1088,9 @@ available. The private view can check a missing replay at the player's
 request. This reads a known match without an API key, verifies the scorecard
 and uses a conditional update to protect corrections. Checks are throttled
 across all ten participants. No parse jobs, background replay scans or
-raw event logs are required. Missing data stays out of averages.
+raw event logs are required. The coach checks saved observations against
+the scorecard and known game duration. Missing or invalid data stays out
+of averages.
 
 ## The inhouse page (`/inhouse`)
 
@@ -1526,9 +1530,10 @@ raw event logs are required. Missing data stays out of averages.
 
 Explore, search, live listings, and the Discord schedule card open the regional
 TV guide. Choose a broadcaster to watch, then use **Add** for up to four
-simultaneous Twitch players. Extra screens start muted. Use **Solo** to replace
-the grid or close individual screens. A phone that cannot fit a 400 by 300
-player opens Twitch instead. **Hide scores** also hides standings on TV and is
+simultaneous Twitch players. Extra screens start muted. **Change channel**
+replaces one feed while the others keep playing, even with four screens.
+**Solo** replaces the grid. You can also close individual screens.
+A phone that cannot fit a 400 by 300 player opens Twitch instead. **Hide scores** also hides standings on TV and is
 saved on this device. A broadcast can still show results.
 
 - `getTvGuide` supplies the current league tables, crests, and schedule.
@@ -1547,7 +1552,11 @@ saved on this device. A broadcast can still show results.
 ### Planning a broadcast
 
 On TV, filter upcoming matches by **My plans**, **Planned casts** or
-**Open for casting**. These filters include fixtures beyond the first six.
+**Open for casting**. Filters cover the entire loaded schedule. Switching
+filters updates the address without interrupting playback. **My casts and
+reminders** on Following and the account's Streaming section opens
+`/watch?plans=mine#tv-schedule`. An early broadcast leaves saved plans
+accessible until the planning window closes.
 Open an upcoming match through **Cast or follow** on TV or the schedule.
 Link Twitch and choose **Plan to stream**. Each caster can reserve one
 perspective per series and edit or cancel it. A plan publishes only the
@@ -1562,8 +1571,8 @@ on the current live selection or the OBS source.
 own selection and reminder status. **Remind me on Discord** also marks
 interest and requests one private message at the scheduled start, even if
 nobody streams. Cancel the reminder to keep your interest, or remove interest
-to cancel both. A reschedule before kickoff moves the reminder. Changing or
-unlinking Discord cancels it.
+to cancel both after confirmation. A reschedule before kickoff moves the
+reminder. Changing or unlinking Discord cancels it.
 
 The midseason cast test runs with a local database. Run it with
 `MID_CAST_REMINDERS=1` to exercise the Discord controls against placeholder
@@ -1573,7 +1582,10 @@ credentials and a loopback endpoint. Delivery tests use a stub.
 
 On a live or played series, sign in and go to **Match highlights**. Paste a
 Twitch clip URL, choose the game and optionally give the in-game clock and
-featured player. Preview the clip before submitting. **Add angle** on an existing play reuses its game and clock.
+featured player. Preview the clip before submitting. **Add angle** on an
+existing play reuses its game and clock. The gallery links back to the
+series. Sorting keeps the selected week. Open all angles to share a play
+or see its newest clips first.
 A linked Twitch channel is only needed to advertise a live broadcast. Anyone
 signed into the league can submit an existing clip or upvote it.
 
@@ -1623,8 +1635,11 @@ delaying the entire feed should leave this at zero.
 - The source checks the choice every ten seconds while visible. The private
   endpoint is rate limited, never cached, and returns only a selected match
   id or null and the delay. Revocation clears the picture at the next
-  successful check. Losing contact clears it within 45 seconds. Public data
-  follows the fixed source's update cadence while a match is selected.
+  successful check. A hidden scene pauses checks and masks the graphics
+  until the caster's selection is checked again. OBS hides setup messages
+  even if a preview link is pasted. Losing contact clears the graphics
+  within 45 seconds. While a match is selected, public data updates at the
+  same rate as the fixed source.
 - Tests include `e2e-mid/overlay-source.spec.ts`, `overlay-client.test.ts`
   and `test/integration/overlay-source.itest.ts`.
 
@@ -1921,8 +1936,11 @@ An exception replaces that date's hours. An empty exception is a day off.
 Times follow the selected IANA zone. Adjacent blocks can cover an overnight
 series, including across clock changes. Only the owner can see the
 schedule. It persists across seasons until the player deletes it. A
-revision check protects saves and deletes across tabs. Preview up to three
-full series windows in personal and league time before saving. The preview
+revision check protects saves and deletes across tabs. When another tab
+has saved changes, review the differences. **Combine days** merges changes
+to independent days for review before saving. A conflict on the same day
+needs a choice. Preview up to three full series windows in personal and
+league time before saving. The preview
 runs locally. An expired one-off schedule no longer counts toward the
 minimum number of schedules needed for a suggestion.
 
@@ -1953,6 +1971,9 @@ Live and kickoff listings disappear when they no longer apply. Scores and
 clip titles are hidden by default. If two follows match the same event the
 stricter spoiler preference wins. Follow up to 50 people, teams or channels
 and edit or remove them here, even after a broadcaster goes offline.
+When a followed Twitch account has verified live coverage, the settings
+link directly to that channel on TV. Following midstream gives immediate
+access without sending the earlier live notification.
 
 ## Checking UI against a fixture
 

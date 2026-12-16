@@ -12,6 +12,7 @@ import {
   KDA,
 } from "@/components/ui";
 import { heroById } from "@/lib/heroes";
+import { careerProfilePath } from "@/lib/career-links";
 import type { PlayerStat } from "@/lib/match-import";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { historyGameForm, SeasonHistoryView, SeriesOutcome } from "@/lib/profile-history";
@@ -42,11 +43,21 @@ export function ProfileMatchHistory({
   playerId,
   history,
   form,
+  emptySeason,
 }: {
   playerId: string;
   history: SeasonHistoryView<HistorySeries>;
   form: ReturnType<typeof historyGameForm>;
+  emptySeason?: string;
 }) {
+  if (emptySeason) return (
+    <Card id="player-matches" className="scroll-mt-40">
+      <CardHeader title="Match history" headingLevel={2}
+        subtitle={emptySeason + " · No imported games in this season."}
+        action={<Link href={careerProfilePath(playerId) + "#player-matches"}
+          className={buttonClasses("secondary", "sm", "min-h-11")}>All seasons</Link>} />
+    </Card>
+  );
   const visibleSeries = history.visible;
   const seasonName = history.selected?.seasonName ??
     (history.multiSeason ? "All seasons" : history.groups[0]?.seasonName);
@@ -58,22 +69,22 @@ export function ProfileMatchHistory({
         subtitle={`${seasonName} · ${visibleSeries.length} series · ${form.wins}W ${form.losses}L in games`}
         action={
           form.recent.length > 0 || history.multiSeason ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
               {form.recent.length > 0 ? (
                 <FormStrip form={form.recent} size={5} />
               ) : null}
               {history.multiSeason ? (
                 <form
                   method="get"
-                  action={`/players/${playerId}#player-matches`}
-                  className="flex items-center gap-2"
+                  action={careerProfilePath(playerId) + "#player-matches"}
+                  className="flex min-w-0 max-w-full items-center gap-2"
                 >
-                  <label>
+                  <label className="min-w-0">
                     <span className="sr-only">Show games from season</span>
                     <select
                       name="season"
                       defaultValue={history.selected?.seasonId ?? ""}
-                      className="h-10 rounded-lg border border-line bg-surface-2/50 px-2 text-xs text-fg outline-none focus:border-accent/60 sm:h-8"
+                      className="h-11 max-w-full rounded-lg border border-line bg-surface-2/50 px-2 text-base text-fg outline-none focus:border-accent/60 sm:h-9 sm:text-sm"
                     >
                       <option value="">All seasons</option>
                       {history.groups.map((group) => (
@@ -85,7 +96,7 @@ export function ProfileMatchHistory({
                   </label>
                   <button
                     type="submit"
-                    className={buttonClasses("secondary", "sm")}
+                    className={buttonClasses("secondary", "sm", "min-h-11 shrink-0 sm:min-h-9")}
                   >
                     View
                   </button>

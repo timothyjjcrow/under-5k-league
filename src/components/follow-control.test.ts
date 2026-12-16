@@ -15,7 +15,7 @@ const initial: FollowView = {
 
 function render(kind: FollowKind, saved: FollowView | null = null, allowDiscord = true) {
   return renderToStaticMarkup(createElement(FollowControl, {
-    kind, subjectId: saved?.subjectId ?? "private-subject", label: saved?.label ?? "Rivals <script>",
+    viewerId: "subscriber", kind, subjectId: saved?.subjectId ?? "private-subject", label: saved?.label ?? "Rivals <script>",
     initial: saved, allowDiscord,
   }));
 }

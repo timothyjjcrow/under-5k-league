@@ -91,6 +91,18 @@ test("the private coach filters my games and links a parsed replay to its box sc
     await expect(games).toHaveCount(1);
     await expect(row.locator("summary")).toContainText("Played · Pos 4");
     await expectNoHorizontalOverflow(page, "filtered replay review");
+    await expect(main.locator("[data-coach-thin]")).toContainText("three of your games");
+    const unavailable = new URLSearchParams({ ...selected, hero: "99999" });
+    await page.goto("/me/coach?" + unavailable);
+    await expect(games).toHaveCount(0);
+    await expect(filters.locator('select[name="hero"]')).toHaveValue("99999");
+    const empty = main.locator("[data-coach-empty]");
+    await expect(empty).toContainText("haven’t played this hero this season");
+    await expectNoHorizontalOverflow(page, "empty coach filters");
+    await empty.getByRole("link", { name: /All heroes/ }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get("role") === "4" &&
+      url.searchParams.get("games") === "5" && url.searchParams.get("hero") === "all");
+    await expect(row).toBeVisible();
     const box = row.locator("[data-coach-box]");
     if (!(await box.isVisible())) await row.locator("summary").click();
     await expect(box).toHaveAttribute("href", "/matches/" + game.matchId + "#game-" + game.id);

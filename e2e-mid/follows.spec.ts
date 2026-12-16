@@ -95,6 +95,14 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await expect(settings.locator('a[href="' + team + '"]')).toBeVisible();
     await page.setViewportSize({ width: 320, height: 760 });
     await expectNoHorizontalOverflow(page, "private feed and follow settings");
+    const plans = inbox.getByRole("link", { name: /My casts and reminders/ });
+    await plans.click();
+    await expect(main.locator("[data-tv-no-plans]")).toContainText("No upcoming casts or reminders");
+    await main.getByRole("button", { name: "Browse all upcoming matches" }).click();
+    await expect(page).toHaveURL(/\/watch#tv-schedule$/);
+    await page.reload();
+    await expect(main.locator("[data-tv-plan]").first()).toBeVisible();
+    await page.goBack();
     const readAll = inbox.locator('[data-inbox-action="all"]');
     await untilHydrated(page, readAll);
     const category = inbox.getByRole("combobox", { name: "Update type" });

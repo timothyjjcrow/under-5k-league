@@ -110,6 +110,12 @@ test("approved Twitch clips can be voted on, grouped by play and withdrawn", asy
     await admin.reload();
     await approve("Roshan from mid");
     await guest.goto("/highlights?season=" + match.seasonId + "&week=" + match.week + "&phase=" + match.phase);
+    if (match.phase === "REGULAR") {
+      await gallery.getByText("Submit a clip", { exact: true }).click();
+      await expect(gallery.getByRole("link", { name: "Find another series" })).toHaveAttribute(
+        "href", `/schedule?week=${match.week}&team=all#fixtures`,
+      );
+    }
     await gallery.getByRole("link", { name: "Newest" }).click();
     await expect(gallery.getByRole("link", { name: "Newest" })).toHaveAttribute("aria-current", "page");
     await gallery.getByRole("link", { name: "All weeks" }).click();
@@ -120,6 +126,12 @@ test("approved Twitch clips can be voted on, grouped by play and withdrawn", asy
     await expect(gallery).toContainText("Roshan from mid");
     await expect(gallery).toContainText("Roshan steal");
     await expect(gallery.getByText(/23:04/)).toHaveCount(2);
+    await expect(gallery.getByRole("link", { name: "View 2 angles" })).toHaveCount(0);
+    await expect(gallery.getByRole("button", { name: "Copy link to “All angles”" })).toBeVisible();
+    await expectNoHorizontalOverflow(guest, "highlight angles");
+    await gallery.getByRole("link", { name: "All clips from this series" }).click();
+    await expect(guest).toHaveURL(new RegExp("match=" + match.id));
+    await expect(gallery.getByRole("link", { name: "Newest" })).toHaveAttribute("aria-current", "page");
     await guest.goto("/players/" + tagged);
     await expect(gallery.locator("#player-highlights")).toContainText("Roshan steal");
     if (match.phase === "REGULAR") {

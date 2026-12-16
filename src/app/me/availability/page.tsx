@@ -33,7 +33,7 @@ export default async function AvailabilityPage() {
           You still answer each ready check and match check-in yourself.</p>
         <p>For an existing match you need to miss, use <Link className={textLink()} href="/me#profile-away">Away dates</Link>.</p>
       </Card>
-      <ScheduleEditor key={user.id} saved={saved} now={requestClock()} />
+      <ScheduleEditor key={user.id} viewerId={user.id} saved={saved} now={requestClock()} />
     </div>
   );
 }

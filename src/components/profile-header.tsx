@@ -3,6 +3,8 @@ import { Landscape } from "@/components/landscape/landscape";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { SavePlayer } from "@/components/player-shortlist";
 import { PlayerSeasonCard } from "@/components/player-season-card";
+import { ProfileCareerLinks } from "@/components/profile-career-links";
+import type { ProfileCareerScope } from "@/lib/career-links";
 import { ShareButton } from "@/components/share-button";
 import { DiscordTag } from "@/components/discord-tag";
 import {
@@ -52,6 +54,7 @@ export function ProfileHeader({
   poolSeasonId,
   canSeeLeagueContact,
   comparable,
+  careerScope,
   recentGames = [],
   signatureHero,
   isCaptain,
@@ -87,7 +90,8 @@ export function ProfileHeader({
   canSeeLeagueContact: boolean;
   /** Has an imported league game, so the Compare page can list them. */
   comparable: boolean;
-  /** Career-wide, newest first. Each icon opens that game's box score. */
+  careerScope?: ProfileCareerScope | null;
+  /** In the selected match history, newest first. */
   recentGames?: RecentGame[];
   /** Keep a self-reported favorite distinct from recorded game history. */
   signatureHero: { hero: Hero; label: "Most played" | "Favorite" } | null;
@@ -142,11 +146,6 @@ export function ProfileHeader({
                 Compare <LinkArrow />
               </Link>
             ) : null}
-            {comparable && (
-              <Link href={`/players/${user.id}/career`} className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}>
-                Player card <LinkArrow />
-              </Link>
-            )}
             <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
           </span>
         </div>
@@ -234,6 +233,7 @@ export function ProfileHeader({
                   </span>
                 ) : null}
               </div>
+              {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} compact />}
               {recentGames.length > 0 ? <LatestGames games={recentGames} /> : null}
             </div>
           </div>

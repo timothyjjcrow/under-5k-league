@@ -19,6 +19,9 @@ async function run(mode: "plan" | "interest", form: FormData): Promise<ActionRes
     return { error: SIGN_IN_REQUIRED };
   }
   try {
+    if (form.getAll("viewerId").length !== 1 || form.get("viewerId") !== user.id) {
+      throw new UserFacingError("Account changed. Refresh before updating broadcast plans.");
+    }
     const change = mode === "plan" ? readPlanChange(form) : readInterestChange(form);
     const cancelling = "kind" in change ? change.kind === "cancel" :
       change.intent === "remove" || change.intent === "mute";

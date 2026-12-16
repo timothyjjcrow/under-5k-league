@@ -10,15 +10,15 @@ import { formatLeagueMatchTime } from "@/lib/match-time";
 import { signInHref } from "@/lib/sign-in";
 
 export function CastPlans({
-  listing, signedIn, shareOpen, sharing,
+  listing, viewerId, shareOpen, sharing,
 }: {
   listing: CastListing;
-  signedIn: boolean;
+  viewerId?: string;
   shareOpen: boolean;
   sharing: boolean;
 }) {
   const { matchId, scheduledAt, ownKind, casters, watching, reminder } = listing;
-  const fields = { matchId, scheduledAt };
+  const fields = { matchId, scheduledAt, viewerId: viewerId ?? "" };
   const opens = new Date(Date.parse(scheduledAt) - STREAM_EARLY_MS);
   const back = "/matches/" + encodeURIComponent(matchId) + "#cast-plans";
   return (
@@ -36,7 +36,7 @@ export function CastPlans({
             ))}
           </ul>
         ) : <p className="text-muted">Nobody has signed up to cover this series yet.</p>}
-        {!signedIn ? (
+        {!viewerId ? (
           <Link href={signInHref(back)} className={buttonClasses("secondary", "sm")}>Sign in to cast or follow</Link>
         ) : (
           <div className="grid gap-4 border-t border-line-soft pt-4 lg:grid-cols-2">
@@ -44,7 +44,8 @@ export function CastPlans({
               <h3 className="font-semibold">Want to watch?</h3>
               <div className="flex flex-wrap items-center gap-2">
                 <ActionForm action={setCastInterest} hidden={{ ...fields, intent: watching ? "remove" : "interested" }}>
-                  <SubmitButton size="sm" variant={watching ? "secondary" : "primary"} aria-pressed={watching}>
+                  <SubmitButton size="sm" variant={watching ? "secondary" : "primary"} aria-pressed={watching}
+                    confirm={reminder ? "Remove your interest and cancel the Discord kickoff reminder?" : undefined}>
                     {watching ? "Remove interest" : "I’m interested"}
                   </SubmitButton>
                 </ActionForm>
@@ -54,13 +55,14 @@ export function CastPlans({
                       {reminder ? "Cancel reminder" : "Remind me on Discord"}
                     </SubmitButton>
                   </ActionForm>
-                ) : listing.remindersEnabled && !listing.discordLinked && discordLinkingConfigured() ? (
+                ) : listing.remindersEnabled && !listing.attempted && !listing.discordLinked && discordLinkingConfigured() ? (
                   <a href={"/api/auth/discord?" + new URLSearchParams({ next: back })}
                     className={textLink("inline-flex min-h-11 items-center")}>Link Discord for reminders</a>
                 ) : null}
               </div>
               <p className="text-xs leading-relaxed text-muted">
-                {reminder ? "You’ll get one Discord DM at the scheduled start, even if nobody streams. Removing interest also cancels it."
+                {reminder && !listing.remindersEnabled ? "Discord reminders are currently unavailable. You can still cancel your saved reminder."
+                  : reminder ? "You’ll get one Discord DM at the scheduled start, even if nobody streams. Removing interest also cancels it."
                   : listing.attempted ? "The reminder for this series has already been attempted."
                   : "Only the count is public. Marking interest alone sends no messages."}
                 {!reminder && !listing.attempted && listing.remindersEnabled && listing.discordLinked &&

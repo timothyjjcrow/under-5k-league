@@ -60,13 +60,18 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
     await expect(main.locator('[data-tv-channel="' + login + '"]')).toBeVisible();
     await page.goBack();
     await openLive();
-    await live.locator('[data-rooting-score="1-1"]').click();
+    await live.locator('[data-rooting-score="1-1"]').press("Enter");
+    await expect(main.locator("#rooting-team")).toBeFocused();
+    await expect(selected.getByText("Review picks · 1")).toBeVisible();
+    await expect(live).toHaveCount(0);
+    const picked = page.url();
+    expect(new URL(picked).pathname).toBe("/rooting");
+    await selected.getByRole("link", { name: /Playoff simulator/ }).click();
     await expect(main.locator('[data-sim-count="1"]')).toBeVisible();
     await expect(main.locator('[data-sim-match="' + active.id + '"] [data-sim-result="1-1"]'))
       .toHaveAttribute("aria-current", "true");
-    const back = new URL(page.url());
-    back.pathname = "/rooting";
-    await page.goto(back.href);
+    await main.getByRole("link", { name: /rooting guide/i }).first().click();
+    await expect(page).toHaveURL(picked);
     await expect(selected.getByRole("link", { name: "Reset picks" })).toBeVisible();
     await expect(live).toHaveCount(0);
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -84,6 +89,9 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
       await expect(friend.locator('[data-rooting-focus="' + own.homeTeamId + '"]')).toBeVisible();
       await expect(friend.locator('[data-rooting-match="' + active.id + '"]')).toHaveCount(0);
       await friend.getByText("Review picks · 1").click();
+      const picker = friend.getByRole("navigation", { name: "Choose your team" });
+      await picker.getByRole("button", { name: /Show all .* teams/ }).click();
+      await expect(picker.getByRole("button")).toHaveAttribute("aria-expanded", "true");
       const picks = friend.locator("[data-rooting-picks]");
       await expect(picks).toContainText("1–1");
       await picks.getByRole("link", { name: /Remove pick/ }).click();

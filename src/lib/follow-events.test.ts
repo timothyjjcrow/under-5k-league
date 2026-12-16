@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadFollowEvents, stillValidFollowEvent } from "./follow-events";
+import { inboxEvents, loadFollowEvents, stillValidFollowEvent } from "./follow-events";
 import { matchingFollowRules, type FollowEvent, type FollowRow } from "./follow-types";
 
 const db = vi.hoisted(() => ({
@@ -53,6 +53,29 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("league follow discovery", () => {
+  it("links to a broadcast already underway without replaying its alert or trusting a recycled login", async () => {
+    db.streamChannel.findMany.mockResolvedValue([channel]);
+    const at = now - 2_000;
+    const rules = [{ kind: "streamer", subjectId: channel.twitchUserId, categories: "live" }];
+    const discover = () => inboxEvents(now, at, ["live"], rules);
+    const current = await discover();
+    expect(current.events).toEqual([]);
+    expect(current.liveChannels.get(channel.twitchUserId)).toBe(channel.login);
+    expect(db.streamChannel.findMany).toHaveBeenCalledTimes(1);
+    expect(db.loadSidePlayerIds).not.toHaveBeenCalled();
+    db.streamChannel.findMany.mockResolvedValue([{ ...channel, login: "renamed" }]);
+    expect((await discover()).liveChannels.get(channel.twitchUserId)).toBe("renamed");
+    for (const next of [
+      { ...channel, twitchUserId: "765432" },
+      { ...channel, streams: [{ ...stream, endedAt: new Date(now) }] },
+      { ...channel, streams: [{ ...stream, gameId: "other" }] },
+      { ...channel, streams: [{ ...stream, verifiedAt: new Date(since) }] },
+    ]) {
+      db.streamChannel.findMany.mockResolvedValue([next]);
+      expect((await discover()).liveChannels.size).toBe(0);
+    }
+  });
+
   it("skips unrelated readers and invalid windows", async () => {
     expect(await loadFollowEvents(now, since, [])).toEqual([]);
     expect(await loadFollowEvents(now, now + 1, ["result"])).toEqual([]);

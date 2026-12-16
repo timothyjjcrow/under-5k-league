@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
 import { Badge, Card, CardBody, CardHeader, HeroIcon, KDA, LinkArrow, textLink } from "@/components/ui";
+import { canCheckReplay } from "@/lib/coach-replay";
 import type { CoachGame, CoachReplay } from "@/lib/coach-types";
 import { heroById } from "@/lib/heroes";
 import { ITEMS } from "@/lib/item-catalogue";
@@ -92,6 +93,7 @@ function Replay({ replay }: { replay: CoachReplay }) {
 
 function Game({ game, refresh }: { game: CoachGame; refresh: Props["refresh"] }) {
   const hero = heroById(game.heroId);
+  const checkable = canCheckReplay(game.dotaMatchId, game.durationSecs);
   const started = new Date(game.startTime * 1000);
   const involved = game.kills + game.assists;
   const participation = game.teamKills && game.teamKills >= involved
@@ -145,9 +147,11 @@ function Game({ game, refresh }: { game: CoachGame; refresh: Props["refresh"] })
           {game.replay ? <Replay replay={game.replay} /> : (
             <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 p-3">
               <p className="min-w-0 flex-1 basis-52 text-sm text-muted">
-                No replay stats saved for this game. OpenDota may still be processing it or the replay may be unavailable.
+                No replay stats saved for this game. {checkable
+                  ? "OpenDota may still be processing it or the replay may be unavailable."
+                  : "This scorecard has an invalid match ID or duration. OpenDota cannot be checked."}
               </p>
-              {refresh(game)}
+              {checkable && refresh(game)}
             </div>
           )}
         </div>

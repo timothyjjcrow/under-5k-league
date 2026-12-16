@@ -574,7 +574,9 @@ card that a shared Discord link previews. **Copy for Discord** prepares the
 caption and link on the device. The site never posts them automatically.
 
 - Choose a season to scope game totals, achievements, top clips, teammates,
-  opponents and personal bests. Select a best to open that game’s box score.
+  opponents and personal bests. Profile shortcuts keep your selected season,
+  including archived seasons. Each personal best shows its round and links
+  to the game's box score.
   The timeline keeps the rest of the career in view for comparison. Missing
   data stays blank and a missing season returns 404.
 - `career-data.ts` uses trusted appearances and the same team history and
@@ -596,8 +598,11 @@ when that player has a recorded appearance during the season.
 
 - `/players/[id]/rivals` accepts a season and an optional peer. Switch sides,
   see both records, select a hero or open the original game. Changing seasons
-  keeps the peer if the players share a game there. Copy for Discord preserves
-  the player, season and pairing. Search and game filters stay on the device.
+  keeps the selected peer even when no games match. When the same pair
+  played together and against each other, choose which meetings to see.
+  Each meeting includes both players' kills, deaths and assists. Copy for
+  Discord preserves the player, season, pairing and selected side. Search
+  and other game filters stay on the device.
 - Each game uses the players’ actual Radiant and Dire assignments. Wins belong
   to the first player. A pair can appear on both sides of the directory.
   Chemistry and toughest rival rankings require at least three games on that
@@ -623,8 +628,8 @@ season page. A season still underway says **Season so far**.
   End. Pause and resume at any time. Background tabs and off-screen slides
   pause. Opening a shared slide or using reduced motion starts paused.
   Changing slides updates the link in the browser without fetching the story
-  again. The transcript and slide links work
-  without JavaScript.
+  again. Follow a slide to the game, pairing, achievements or player card
+  behind it. The transcript and slide links work without JavaScript.
 - **Copy for Discord** prepares a link to the selected season and slide.
   **Download slide** saves the same 1200 × 630 PNG used in link previews.
   The career card and Wrapped posters share bounded rendering and caching.

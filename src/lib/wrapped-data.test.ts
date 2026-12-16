@@ -8,12 +8,12 @@ import { profileAchievements, profileGameFolds } from "./profile-games";
 import { loadWrapped } from "./wrapped-data";
 
 const db = vi.hoisted(() => ({
-  names: vi.fn(), facts: vi.fn(), matches: vi.fn(), seasonRows: vi.fn(),
+  names: vi.fn(), facts: vi.fn(), matches: vi.fn(), seasonRows: vi.fn(), season: vi.fn(),
 }));
 vi.mock("./prisma", () => ({
   prisma: {
     user: { findUnique: async () => ({ id: "p", name: "Anna", avatar: null }), findMany: db.names },
-    season: { findUnique: async () => ({ isActive: true, status: "REGULAR" }) },
+    season: { findUnique: db.season },
     match: { findMany: db.matches },
     standinAssignment: { findMany: async () => [] },
   },
@@ -33,9 +33,9 @@ function fixture(id: string, seasonId: string, createdAt: number) {
     season: { name: seasonId, createdAt: new Date(createdAt) }, homeTeam: team, awayTeam: { ...team, id: "b" } };
 }
 
-function game(id: string) {
+function game(id: string, swap = false) {
   const players = Array.from({ length: 10 }, (_, i) => ({
-    userId: i === 0 ? "p" : i === 1 ? "ally" : i === 5 ? "one-time-" + id : null,
+    userId: i === 0 ? "p" : i === (swap ? 5 : 1) ? "ally" : i === (swap ? 1 : 5) ? "one-time-" + id : null,
     heroId: i + 1, isRadiant: i < 5, kills: 2, assists: 3, deaths: 1, personaname: "private-alias",
   }));
   return { id, matchId: id, players: JSON.stringify(players), radiantWin: true, startTime: 100, durationSecs: 500 };
@@ -43,6 +43,7 @@ function game(id: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  db.season.mockResolvedValue({ isActive: true, status: "REGULAR" });
   db.facts.mockResolvedValue([game("one"), game("two"), game("three")]);
   db.matches.mockResolvedValue([fixture("one", "old", 1), fixture("two", "old", 1), fixture("three", "recent", 2)]);
   db.names.mockResolvedValue([{ id: "ally", name: "Ben" }]);
@@ -53,6 +54,37 @@ beforeEach(() => {
 });
 
 describe("player history across features", () => {
+  it("opens the named archived season for guests without falling back to the active story", async () => {
+    db.season.mockResolvedValueOnce({ isActive: false, status: "COMPLETE" });
+    const html = renderToStaticMarkup(await WrappedPage({
+      params: Promise.resolve({ id: "p" }), searchParams: Promise.resolve({ season: "old", slide: "final" }),
+    }));
+    expect(html).toContain('data-wrap-slide="final"');
+    expect(html).toContain('href="/players/p/career?season=old#career-card"');
+    expect(html).toContain('href="/players/p/rivals?season=old"');
+    expect(html).toContain('href="/players/p?season=old"');
+    expect(html).not.toContain("Season so far");
+    expect(db.season).toHaveBeenCalledTimes(1);
+    expect(db.seasonRows).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens only the selected relationship on a mixed pair and rejects ambiguous filters before reads", async () => {
+    const params = Promise.resolve({ id: "p" });
+    const pair = { season: "old", peer: "ally" };
+    for (const side of ["other", ["against", "with"]]) {
+      await expect(RivalsPage({ params, searchParams: Promise.resolve({ ...pair, side }) })).rejects.toThrow();
+    }
+    expect(db.facts).not.toHaveBeenCalled();
+    db.facts.mockResolvedValueOnce([game("one"), game("two", true)]);
+    const html = renderToStaticMarkup(await RivalsPage({
+      params, searchParams: Promise.resolve({ ...pair, side: "against" }),
+    }));
+    expect(html).toContain('data-rival-game="two"');
+    expect(html).not.toContain('data-rival-game="one"');
+    expect(html).toContain('href="/players/ally/rivals?season=old&amp;peer=p&amp;side=against#meetings"');
+    expect(db.names).toHaveBeenCalledTimes(1);
+  });
+
   it("loads one season's standings and only repeat names while preserving the full season picker", async () => {
     const result = await loadWrapped("p", "old");
     expect(result?.seasons.map(s => s.id)).toEqual(["recent", "old"]);

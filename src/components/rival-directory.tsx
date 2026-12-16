@@ -100,6 +100,8 @@ function Directory({ peers, player, seasonId, selected }: Props) {
     [peers, filter, query, alphabetical]);
   const active = filters.find(f => f[0] === filter)!;
   const shown = results.slice(0, limit);
+  const side = filter === "with" || filter === "chemistry" ? "with"
+    : filter === "against" || filter === "toughest" || filter === "playoffs" ? "against" : undefined;
 
   function choose(next: Filter) {
     setFilter(next);
@@ -148,7 +150,8 @@ function Directory({ peers, player, seasonId, selected }: Props) {
         <ul id={listId} className="grid gap-2 px-3 pb-3 sm:px-4 sm:pb-4 md:grid-cols-2">
           {shown.map(peer => (
             <li key={peer.id} className="min-w-0">
-              <Link href={rivalPath(player.id, seasonId, peer.id) + "#meetings"} data-rival-peer={peer.id}
+              <Link href={rivalPath(player.id, seasonId, peer.id, peer.with.games && peer.against.games ? side : undefined) + "#meetings"}
+                data-rival-peer={peer.id}
                 aria-current={peer.id === selected ? "true" : undefined}
                 className="flex h-full items-center gap-2 rounded-lg border border-line-soft bg-surface-2/50 px-2.5 py-2 hover:border-accent/60 aria-current:border-accent aria-current:bg-accent/5 sm:gap-3 sm:px-3">
                 <span aria-hidden className="shrink-0"><Avatar name={peer.name} src={peer.avatar} size={32} /></span>

@@ -44,10 +44,7 @@ export type CareerView = {
   titles: number;
 };
 
-export function careerPath(id: string, seasonId?: string | null) {
-  return "/players/" + encodeURIComponent(id) + "/career" +
-    (seasonId ? "?" + new URLSearchParams({ season: seasonId }) : "");
-}
+export { careerPath } from "./career-links";
 
 /** A later captaincy can change the profile's role label without changing the sale.
  * Never infer an auction price from a captain's budget or an undone purchase. */

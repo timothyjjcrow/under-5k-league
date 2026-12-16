@@ -237,7 +237,7 @@ export default async function MatchDetailPage({
       ) : null}
 
       {plans[id] && (
-        <CastPlans listing={plans[id]} signedIn={!!viewer}
+        <CastPlans listing={plans[id]} viewerId={viewer?.id}
           shareOpen={!!coverage?.choices.some((choice) => choice.id === id)}
           sharing={coverage?.mine?.matchId === id} />
       )}

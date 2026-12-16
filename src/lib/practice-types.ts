@@ -26,4 +26,5 @@ export type PracticeAction =
   | { type: "nominate"; playerId: string; amount: number }
   | { type: "bid"; amount: number }
   | { type: "auto"; withHuman?: boolean }
+  | { type: "skip"; targets: string[] }
   | { type: "pass" | "finish" | "settle" };

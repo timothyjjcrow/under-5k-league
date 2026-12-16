@@ -1,8 +1,9 @@
-import Link from "@/components/app-link";
 import { InhouseCareerCard } from "@/components/inhouse-career-card";
 import { PlayerSeasons } from "@/components/player-seasons";
-import { Card, CardBody, CardHeader, SectionTitle, buttonClasses } from "@/components/ui";
+import { ProfileCareerLinks } from "@/components/profile-career-links";
+import { Card, CardBody, CardHeader, SectionTitle } from "@/components/ui";
 import type { Achievement } from "@/lib/achievements";
+import type { ProfileCareerScope } from "@/lib/career-links";
 import type { ProfileSeasonRow } from "@/lib/profile-seasons";
 
 /**
@@ -11,14 +12,14 @@ import type { ProfileSeasonRow } from "@/lib/profile-seasons";
  */
 export function ProfileCareer({
   playerId,
-  played,
+  scope,
   badges,
   seasonRows,
   teamLogos,
   inhouseUserId,
 }: {
   playerId: string;
-  played: boolean;
+  scope: ProfileCareerScope | null;
   badges: Achievement[];
   seasonRows: ProfileSeasonRow[];
   teamLogos: ReadonlyMap<string, string | null>;
@@ -33,14 +34,7 @@ export function ProfileCareer({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SectionTitle>Career</SectionTitle>
-        <div className="flex flex-wrap gap-2">
-          {played && <Link href={`/players/${playerId}/wrapped`} className={buttonClasses("accent", "sm", "min-h-11")}>
-            Season Wrapped
-          </Link>}
-          <Link href={`/players/${playerId}/career`} className={buttonClasses("secondary", "sm", "min-h-11")}>
-            Career stats &amp; player card →
-          </Link>
-        </div>
+        {scope && <ProfileCareerLinks playerId={playerId} scope={scope} />}
       </div>
       <div
         data-profile-cards=""
@@ -63,7 +57,7 @@ export function ProfileCareer({
 export function CareerAchievements({ badges, season = false }: { badges: Achievement[]; season?: boolean }) {
   if (!badges.length) return null;
   return (
-    <Card>
+    <Card id="career-achievements" className="scroll-mt-28">
       <CardHeader title="Achievements"
         subtitle={season ? "Earned in this season’s imported games" : "Earned across every season's imported games"} />
       <CardBody>

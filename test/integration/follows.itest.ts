@@ -48,7 +48,7 @@ async function setup() {
   const user = await makeUser("Viewer");
   await prisma.user.update({ where: { id: user.id }, data: { discordId: id } });
   session.mockResolvedValue(sessionFor(user));
-  const input: FollowChange = { kind: "team", subjectId: home.team.id, revision: "",
+  const input: FollowChange = { viewerId: user.id, kind: "team", subjectId: home.team.id, revision: "",
     categories: ["start", "result"], hideScores: true, discord: true };
   return { user, home, away, match, scheduledAt, input };
 }
@@ -63,6 +63,21 @@ function at(date: Date) {
 }
 
 describe("private follows", () => {
+  it("rejects stale-tab creates, reads and mass mute after switching accounts", async () => {
+    const { scheduledAt, input, user } = await setup();
+    await save(input);
+    const other = await makeUser("Another viewer");
+    at(scheduledAt);
+    const [kickoff] = await followInbox(user.id);
+    expect((await markFollowRead(other.id, [kickoff.key])).ok).toBe(false);
+    expect((await muteFollowMessages(other.id)).ok).toBe(false);
+    expect((await followInbox(user.id))[0].read).toBe(false);
+    expect((await prisma.followRule.findFirstOrThrow({ where: { userId: user.id } })).discordId).toBe(id);
+    session.mockResolvedValue(sessionFor(other));
+    expect((await setFollow({ ...input, discord: false })).ok).toBe(false);
+    expect(await prisma.followRule.count({ where: { userId: other.id } })).toBe(0);
+  });
+
   it("uses the signed-in owner and optimistic revisions for changes and cancellation", async () => {
     const { user, input } = await setup();
     session.mockRejectedValueOnce(new Error("expired"));
@@ -112,10 +127,10 @@ describe("private follows", () => {
     await save(input);
     at(scheduledAt);
     const [before] = await followInbox(user.id);
-    await markFollowRead([before.key]);
+    await markFollowRead(input.viewerId, [before.key]);
     vi.setSystemTime(scheduledAt.getTime() + 2000);
     if (operation === "unlink") await unlinkDiscordAccount(prisma, user.id);
-    else expect((await muteFollowMessages()).ok).toBe(true);
+    else expect((await muteFollowMessages(input.viewerId)).ok).toBe(true);
     expect(await followInbox(user.id)).toEqual([{ ...before, read: true }]);
     await sendDueFollowAlerts();
     expect(sent()).toHaveLength(0);
@@ -129,7 +144,7 @@ describe("private follows", () => {
     const items = await followInbox(user.id);
     expect(items).toHaveLength(1);
     expect(items[0].href).toBe("/matches/" + match.id);
-    await markFollowRead([items[0].key, "forged"]);
+    await markFollowRead(input.viewerId, [items[0].key, "forged"]);
     expect(await prisma.followReceipt.count()).toBe(1);
     await raceN(3, () => sendDueFollowAlerts());
     expect(sent()).toHaveLength(1);
@@ -149,7 +164,7 @@ describe("private follows", () => {
     at(scheduledAt);
     await runResultSync();
     expect(sent()).toHaveLength(1);
-    expect((await muteFollowMessages()).ok).toBe(true);
+    expect((await muteFollowMessages(input.viewerId)).ok).toBe(true);
     expect(await prisma.followRule.findFirst()).toMatchObject({ discordId: null });
   });
 
@@ -179,7 +194,7 @@ describe("private follows", () => {
     expect(network).not.toHaveBeenCalled();
     await prisma.castInterest.deleteMany({ where: { matchId: match.id } });
     network.mockImplementationOnce(async () => {
-      await muteFollowMessages();
+      await muteFollowMessages(input.viewerId);
       return Response.json({ id: "345678" });
     });
     await sendDueFollowAlerts();

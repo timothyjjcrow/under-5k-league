@@ -62,6 +62,9 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await expect(guestPlan).toContainText(caster.name + " · Commentary");
     await expect(guestPlan.getByRole("link", { name: "Sign in to cast or follow" })).toBeVisible();
     await noTwitch();
+    await guest.goto("/watch?plans=mine#tv-schedule");
+    await expect(guest.locator("[data-tv-no-plans] a")).toHaveAttribute("href",
+      "/login?next=" + encodeURIComponent("/watch?plans=mine#tv-schedule"));
     await viewer.goto(login(fan));
     const interest = watch.getByRole("button", { name: "I’m interested" });
     await untilHydrated(viewer, interest);
@@ -81,6 +84,9 @@ test("an upcoming cast accepts interest without promoting any channel before it 
       const cancel = watch.getByRole("button", { name: "Cancel reminder" });
       await expect(cancel).toBeVisible();
       expect((await db.castInterest.findUniqueOrThrow({ where })).reminderDiscordId).toBe(fan.discordId ?? "951640330180070400");
+      viewer.once("dialog", dialog => dialog.dismiss());
+      await watch.getByRole("button", { name: "Remove interest" }).click();
+      await expect(cancel).toBeVisible();
       await cancel.click();
       await expect(remind).toBeVisible();
       expect((await db.castInterest.findUniqueOrThrow({ where })).reminderDiscordId).toBeNull();

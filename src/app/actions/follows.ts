@@ -25,10 +25,13 @@ export async function setFollow(input: FollowChange): Promise<FollowUpdate> {
   } catch { return failed; }
 }
 
-export async function muteFollowMessages() {
+const switched = { ok: false, message: "Account changed. Refresh before updating alerts." } as const;
+
+export async function muteFollowMessages(viewerId: string) {
   try {
     const userId = await subscriber();
     if (!userId) return busy;
+    if (viewerId !== userId) return switched;
     await prisma.followRule.updateMany({
       where: { userId, discordId: { not: null } }, data: { discordId: null, revision: randomUUID() },
     });
@@ -37,10 +40,11 @@ export async function muteFollowMessages() {
   } catch { return failed; }
 }
 
-export async function markFollowRead(keys: string[]) {
+export async function markFollowRead(viewerId: string, keys: string[]) {
   try {
     const userId = await subscriber();
     if (!userId) return busy;
+    if (viewerId !== userId) return switched;
     if (!Array.isArray(keys) || keys.length > 60 || !keys.every(k => typeof k === "string" && k.length <= 160)) return failed;
     // Only displayed events may be marked. A newly arrived alert stays unread.
     const visible = (await followInbox(userId)).filter(item => !item.read && keys.includes(item.key));

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import Link from "@/components/app-link";
 import { Badge, Button, Card, CardBody, CardHeader, textLink } from "@/components/ui";
 import {
-  noteLimits, parseRoomNotes, reviewTargets, withReview,
+  noteLimits, parseRoomNotes, reviewTargets, roomTaskGroups, withReview,
   type RoomNotes, type RoomReview, type RoomTask,
 } from "@/lib/room-notes";
 import type { RoomContext, RoomPerson } from "@/lib/team-room";
@@ -14,6 +14,8 @@ type Props = {
   value: RoomNotes;
   onChange: (next: RoomNotes) => void;
   people: RoomPerson[];
+  viewerId: string;
+  onTaskDraft: (pending: boolean) => void;
   context: RoomContext;
 };
 type Page = "scouting" | "practice" | "review";
@@ -47,9 +49,9 @@ function newTask(text: string): RoomTask {
   return { id: crypto.getRandomValues(new Uint32Array(4)).join("-"), text, owner: null, done: false };
 }
 
-function TaskRow({ task, people, number, update, remove }: {
+function TaskRow({ task, people, number, update, remove, claim }: {
   task: RoomTask; people: RoomPerson[]; number: number;
-  update: (next: RoomTask) => void; remove: () => void;
+  update: (next: RoomTask) => void; remove: () => void; claim?: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   // A user may erase the title to replace it. Keep the old title until
@@ -72,6 +74,8 @@ function TaskRow({ task, people, number, update, remove }: {
           {absent && <option value={task.owner!} disabled>Former player</option>}
           {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
+        {claim && <Button type="button" size="sm" variant="secondary" className={control}
+          data-task-claim="" onClick={claim}>Assign to me</Button>}
         <Button type="button" size="sm" variant="ghost" className={control} data-task-remove=""
           aria-expanded={confirm} aria-label={(confirm ? "Keep task " : "Remove task ") + number}
           onClick={() => setConfirm(!confirm)}>{confirm ? "Keep" : "Remove"}</Button>
@@ -106,18 +110,30 @@ function TaskRow({ task, people, number, update, remove }: {
   );
 }
 
-function Checklist({ tasks, people, kind, change }: {
+const filters = [["all", "All"], ["mine", "Mine"], ["open", "Open"], ["unclaimed", "Needs owner"]] as const;
+
+function Checklist({ tasks, people, kind, change, viewerId, onTaskDraft }: Pick<Props, "viewerId" | "onTaskDraft"> & {
   tasks: RoomTask[]; people: RoomPerson[]; kind: RoomContext["kind"];
   change: (tasks: RoomTask[]) => boolean;
 }) {
   const [title, setTitle] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const [filter, setFilter] = useState<(typeof filters)[number][0]>("all");
+  const roster = people.map(person => person.id);
+  const member = roster.includes(viewerId);
+  const groups = roomTaskGroups(tasks, roster, viewerId);
+  const visible = groups[filter];
+  const draft = (text: string) => {
+    setTitle(text);
+    onTaskDraft(!!text.trim());
+  };
   const done = tasks.filter(task => task.done).length;
   const full = tasks.length >= noteLimits.tasks;
   const add = () => {
     if (!title.trim() || full) return;
     if (change([...tasks, newTask(title)])) {
-      setTitle("");
+      draft("");
+      setFilter("all");
       input.current?.focus();
     }
   };
@@ -142,22 +158,40 @@ function Checklist({ tasks, people, kind, change }: {
           <div className="flex flex-wrap items-center gap-2">
             <input type="text" ref={input} {...privateText} data-task-new="" aria-label="New task"
               className={cn(fieldClass, "flex-1 basis-40")} placeholder="What needs doing?" maxLength={noteLimits.task}
-              value={title} onChange={e => setTitle(e.currentTarget.value)}
+              value={title} onChange={e => draft(e.currentTarget.value)}
               onKeyDown={e => {
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   add();
                 }
               }} />
+            {title && <Button type="button" variant="ghost" onClick={() => { draft(""); input.current?.focus(); }}>Clear</Button>}
             <Button type="button" data-task-add="" variant="accent" disabled={full || !title.trim()} onClick={add}>Add task</Button>
           </div>
         )}
         {full ? <p className="text-xs text-muted">Remove a task before adding another. Each checklist holds {noteLimits.tasks}.</p>
           : title && <p className="text-xs text-muted">Press Enter or Add task to put this on the team checklist.</p>}
+        {tasks.length > 0 && (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter tasks">
+            {filters.map(([key, label]) => (key === "mine" && !member) ? null : (
+              <Button type="button" key={key} size="sm" className={control} data-task-filter={key}
+                variant={key === filter ? "primary" : "secondary"} aria-pressed={key === filter}
+                onClick={() => setFilter(key)}>{label} · {groups[key].length}</Button>
+            ))}
+          </div>
+        )}
+        {tasks.length > 0 && !visible.length && <p role="status" className="text-sm text-muted">
+          No tasks in this view. Choose All to see the full checklist.
+        </p>}
         {tasks.length ? (
           <ul className="space-y-2">
-            {tasks.map((task, index) => (
+            {visible.map((task, index) => (
               <TaskRow key={task.id} task={task} people={people} number={index + 1}
+                claim={member && groups.unclaimed.includes(task) ? () => {
+                  if (change(tasks.map(t => t.id === task.id ? { ...task, owner: viewerId } : t))) {
+                    if (filter === "unclaimed") setFilter("mine");
+                  }
+                } : undefined}
                 update={next => change(tasks.map(t => t.id === task.id ? next : t))}
                 remove={() => {
                   if (change(tasks.filter(t => t.id !== task.id))) input.current?.focus();
@@ -202,7 +236,7 @@ export function RoomNotesEditor(props: Props) {
   return <Notebook key={props.context.key} {...props} />;
 }
 
-function Notebook({ value, people, context, onChange }: Props) {
+function Notebook({ value, people, context, onChange, viewerId, onTaskDraft }: Props) {
   const [page, setPage] = useState<Page>("scouting");
   const [selection, setSelection] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -300,7 +334,7 @@ function Notebook({ value, people, context, onChange }: Props) {
           ))}
         </CardBody>
       </Card>
-      <Checklist tasks={value.tasks} kind={context.kind} people={people}
+      <Checklist tasks={value.tasks} kind={context.kind} people={people} viewerId={viewerId} onTaskDraft={onTaskDraft}
         change={tasks => change({ ...value, tasks })} />
     </div>
   );

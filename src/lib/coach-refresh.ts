@@ -1,4 +1,4 @@
-import { coachReplay } from "./coach-replay";
+import { canCheckReplay, coachReplay } from "./coach-replay";
 import { fetchOpenDotaMatch } from "./dota";
 import { rebuildGameParticipants } from "./game-participants";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
@@ -17,8 +17,8 @@ export async function refreshCoachReplay(userId: string, gameId: string) {
   if (!rateLimit("coach:" + userId, { limit: 6, windowMs: 60_000 }, now).allowed) return busy;
   const game = await prisma.game.findUnique({ where: { id: gameId },
     select: { id: true, players: true, matchId: true, dotaMatchId: true, radiantWin: true, startTime: true, durationSecs: true } });
-  if (!game || !/^[1-9]\d{0,14}$/.test(game.dotaMatchId)) return denied;
-  const lines = trustedGamePlayers(decodeGamePlayers(game.players, { coach: true }));
+  if (!game || !canCheckReplay(game.dotaMatchId, game.durationSecs)) return denied;
+  const lines = trustedGamePlayers(decodeGamePlayers(game.players, { coach: true, durationSecs: game.durationSecs }));
   const mine = lines.find(p => p.userId === userId);
   if (!mine) return denied;
   if (mine.coachReplay) return { ok: true, message: "Replay stats already loaded." };
@@ -45,9 +45,10 @@ export async function refreshCoachReplay(userId: string, gameId: string) {
     if ((line.accountId != null && line.accountId !== p.account_id) ||
         (line.providerPlayerSlot != null && line.providerPlayerSlot !== p.player_slot) ||
         p.kills !== line.kills || p.assists !== line.assists || p.deaths !== line.deaths) return stale;
-    const facts = line.coachReplay ?? coachReplay(match, p);
+    const stored = line.coachReplay;
+    const facts = stored ?? coachReplay(match, p);
     if (!facts && line.userId === userId) return missing;
-    if (facts && !line.coachReplay) saved[i].coachReplay = facts;
+    if (facts && !stored) saved[i].coachReplay = facts;
   }
 
   const players = JSON.stringify(saved);

@@ -7,6 +7,18 @@ export type RoomTask = {
   done: boolean;
 };
 
+/** Reassign unfinished tasks whose former owner left the roster. Coaches can
+ * organize the checklist, but only roster members are eligible assignees. */
+export function roomTaskGroups(tasks: RoomTask[], roster: string[], viewerId: string) {
+  const unclaimed = tasks.filter(t => !t.done && (!t.owner || !roster.includes(t.owner)));
+  return {
+    all: tasks,
+    mine: tasks.filter(t => t.owner === viewerId),
+    open: tasks.filter(t => !t.done),
+    unclaimed,
+  };
+}
+
 export type RoomReview = {
   /** Null is the overall review, including when there are no imported games. */
   gameId: string | null;

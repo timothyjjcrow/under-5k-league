@@ -32,6 +32,9 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
   await expect(tv.getByRole("heading", { name: /GGD2L.*TV/i })).toBeVisible();
   await expect(tv).toContainText(/No live streams/i);
   await expect(tv.locator('a[href*="twitch.tv/"], iframe')).toHaveCount(0);
+  // Retire the empty guide before seeding live streams. Otherwise its
+  // heartbeat can race the test's navigation with a refresh of its own.
+  await page.goto("about:blank");
 
   const first = await db.match.findFirstOrThrow({
     where: { season: { isActive: true }, status: "LIVE" },
@@ -49,7 +52,9 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
   });
   const owners = [caster, ...others];
   const ruleKey = { userId: caster.id, kind: "streamer", subjectId: "765423101" };
+  const planned = { userId: caster.id, matchId: second.id };
   expect(await db.followRule.count({ where: ruleKey })).toBe(0);
+  expect(await db.castInterest.count({ where: planned })).toBe(0);
   const feeds = [
     { login: "tv_cast", matchKind: "commentary", matchId: first.id },
     { login: "tv_carry", matchKind: "pov", matchId: first.id },
@@ -61,6 +66,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
   expect(owners).toHaveLength(feeds.length);
   const now = Date.now();
   await db.$transaction([
+    db.castInterest.create({ data: planned }),
     db.match.update({
       where: { id: second.id }, data: { scheduledAt: new Date(now + 30 * 60_000) },
     }),
@@ -130,9 +136,19 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       expect(bounds?.height).toBeGreaterThanOrEqual(300);
     }
     await expect(add("tv_support").and(page.locator("button:enabled:visible"))).toHaveCount(0);
-    await expectNoHorizontalOverflow(page, "TV multiview");
-    await button("Remove @tv_mid").click();
+    const replace = tv.getByRole("combobox", { name: "Replace @tv_mid" });
+    await expect(replace.locator("option")).toHaveCount(2);
+    await expect(replace).not.toContainText("tv_stale");
+    await player("tv_carry").evaluate(el => el.setAttribute("data-playing", "yes"));
+    await replace.selectOption(`${second.id}/tv_support`);
+    await expect(frames).toHaveCount(4);
     await expect(player("tv_mid")).toHaveCount(0);
+    await expect(player("tv_support")).toHaveAttribute("src", /[?&]muted=true(?:&|$)/);
+    await expect(player("tv_carry")).toHaveAttribute("data-playing", "yes");
+    await expect(button("Watch @tv_mid alone")).toBeEnabled();
+    await expectNoHorizontalOverflow(page, "TV multiview");
+    await button("Remove @tv_support").click();
+    await expect(player("tv_support")).toHaveCount(0);
     await expect(add("tv_support")).toBeEnabled();
     // A shared multiview is an invitation. Only a click can start the players.
     await page.evaluate(() => {
@@ -161,12 +177,23 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     // A real Stop sharing changes the stream digest without changing any
     // result. Tabbing back should close only that feed on the guest's page.
     const broadcaster = await browser.newPage({ baseURL });
+    const checkBroadcaster = trackPageErrors(broadcaster);
     try {
       const redirect = "/watch";
-      await expect(row("tv_carry").getByText("Sign in to follow")).toBeVisible();
+      await expect(row("tv_carry").getByText("Sign in to follow")).toHaveAttribute("href",
+        "/login?next=" + encodeURIComponent("/watch?channel=tv_carry"));
       await broadcaster.goto("/api/auth/dev?" + new URLSearchParams({
         name: caster.name, steamId: caster.steamId, redirect,
       }));
+      const plans = broadcaster.getByRole("button", { name: /^My plans/ });
+      await untilHydrated(broadcaster, plans);
+      await plans.click();
+      await expect(broadcaster).toHaveURL(/\/watch\?plans=mine$/);
+      const saved = broadcaster.locator(`[data-tv-plan="${second.id}"]`);
+      await expect(saved).toHaveAttribute("href", `/matches/${second.id}#cast-plans`);
+      await expect(saved).toContainText("Live coverage started");
+      await expect(saved).toContainText("Following");
+      await expect(tv.locator(`[data-tv-plan="${second.id}"]`)).toHaveCount(0);
       const follow = broadcaster.locator('[data-tv-channel="tv_carry"] [data-follow-control="streamer"]');
       await expect(broadcaster.locator('[data-follow-control="streamer"]')).toHaveCount(5);
       const toggle = follow.locator("[data-follow-toggle]");
@@ -176,9 +203,23 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       await expect(follow.locator('[data-follow-category="live"]')).toBeChecked();
       await follow.locator("[data-follow-submit]").click();
       await expect(toggle).toContainText("Following");
+      await expect(toggle).toHaveAttribute("aria-disabled", "false");
       expect(await db.followRule.findFirst({ where: ruleKey })).toMatchObject({
         label: "tv_carry", discordId: null, categories: "live",
       });
+      await broadcaster.goto("/me/following");
+      const myPlans = broadcaster.getByRole("link", { name: /My casts and reminders/ });
+      await expect(myPlans).toHaveAttribute("href", "/watch?plans=mine#tv-schedule");
+      await myPlans.click();
+      await expect(plans).toHaveAttribute("aria-pressed", "true");
+      await expect(saved).toContainText("Following");
+      await broadcaster.goto("/me/following");
+      const watchFollow = broadcaster.locator("[data-follow-watch]");
+      await expect(watchFollow).toHaveAttribute("href", "/watch?channel=tv_carry");
+      await expect(broadcaster.locator('[data-follow-event="live"]')).toHaveCount(0);
+      await watchFollow.click();
+      await expect(broadcaster).toHaveURL(/watch\?channel=tv_carry$/);
+      await expect(broadcaster.locator('[data-tv-channel="tv_carry"]')).toBeVisible();
       await broadcaster.goto("/me/following");
       const rule = broadcaster.locator('[data-follow-control="streamer"]');
       const options = rule.locator("[data-follow-toggle]");
@@ -193,6 +234,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       await stop.click();
       await expect(broadcaster.locator("#streams").getByRole("button", { name: "Stream this match" }))
         .toBeVisible();
+      checkBroadcaster();
     } finally {
       await broadcaster.close();
     }
@@ -211,6 +253,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     checkViewer();
   } finally {
     await db.$transaction([
+      db.castInterest.deleteMany({ where: planned }),
       db.followRule.deleteMany({ where: ruleKey }),
       db.streamChannel.deleteMany({ where: { userId: { in: owners.map(owner => owner.id) } } }),
       db.match.update({ where: { id: second.id }, data: { scheduledAt: second.scheduledAt } }),

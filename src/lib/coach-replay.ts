@@ -12,6 +12,18 @@ const MAX_EVENTS = 2_048;
 const TEN = 600;
 const EARLIEST = -600;
 
+// Use one eligibility rule for the review row and the server action.
+export function canCheckReplay(dotaMatchId: string, duration: number) {
+  return /^[1-9]\d{0,14}$/.test(dotaMatchId) && Number.isInteger(duration) &&
+    duration >= 0 && duration <= MAX_DURATION;
+}
+
+/** Zero is the legacy sentinel for an unrecorded game length. Keep the
+ * recorded facts for those games but never compute duration-based rates. */
+export function savedReplay(value: unknown, duration: number, deaths: number) {
+  return parseCoachReplay(value, duration === 0 ? undefined : duration, deaths);
+}
+
 function integer(value: unknown, max: number, min = 0) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max
     ? value : null;
@@ -29,7 +41,7 @@ function utilityItem(value: unknown, duration: number): CoachReplay["firstUtilit
 }
 
 /** Validate each measurement independently at both storage boundaries. */
-export function parseCoachReplay(value: unknown, duration = MAX_DURATION): CoachReplay | null {
+export function parseCoachReplay(value: unknown, duration = MAX_DURATION, deaths = 100): CoachReplay | null {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       integer(duration, MAX_DURATION, 1) === null) return null;
   const row = value as Record<string, unknown>;
@@ -38,7 +50,7 @@ export function parseCoachReplay(value: unknown, duration = MAX_DURATION): Coach
     gold10: duration >= TEN ? integer(row.gold10, 100_000) : null,
     // OpenDota uses a fixed ten-minute baseline. Extra income can push this above 100%.
     laneEfficiency: duration >= TEN ? decimal(row.laneEfficiency, 1_000) : null,
-    deaths10: duration >= TEN ? integer(row.deaths10, 100) : null,
+    deaths10: duration >= TEN ? integer(row.deaths10, Math.min(100, deaths)) : null,
     observerWards: integer(row.observerWards, MAX_EVENTS),
     sentryWards: integer(row.sentryWards, MAX_EVENTS),
     dewards: integer(row.dewards, MAX_EVENTS),

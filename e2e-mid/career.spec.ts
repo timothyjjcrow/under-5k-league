@@ -19,6 +19,7 @@ test("career scopes link to real games and post the selected season's downloadab
   await expect(preview).toHaveAttribute("src", path + "/card");
   await expect(main.locator("[data-career-peers]")).toBeVisible();
   await expect(main.locator("[data-career-best]").first()).toBeVisible();
+  await expect(main.locator("[data-career-best] [data-career-context]").first()).toContainText(/Week|Playoffs|Grand final|Tiebreaker/);
   const kda = main.locator('[data-career-metric="kda"]');
   await untilHydrated(page, kda);
   await kda.click();
@@ -76,6 +77,15 @@ test("career scopes link to real games and post the selected season's downloadab
     await expect(previewTags).toHaveAttribute("content", images[0]);
     await expect(friend.locator('[data-career-view="' + id + '"]')).toBeVisible();
     await expectNoHorizontalOverflow(friend, "season player card");
+    await friend.getByRole("link", { name: /Player profile/ }).click();
+    const shortcuts = friend.getByRole("navigation", { name: "Player stats and stories" });
+    await expect(shortcuts.getByText("Player card")).toHaveAttribute("href", path + scope);
+    await expect(shortcuts.getByText("Rivals")).toHaveAttribute("href", player + "/rivals" + scope);
+    await expect(shortcuts.getByText("Wrapped")).toHaveAttribute("href", player + "/wrapped" + scope);
+    await expect(friend.locator("#player-career").getByText("Season Wrapped")).toHaveAttribute("href", player + "/wrapped" + scope);
+    await expectNoHorizontalOverflow(friend, "guest profile with a season selected");
+    await shortcuts.getByText("Player card").click();
+    await expect(friend.locator('[data-career-view="' + id + '"]')).toBeVisible();
     await friend.locator("[data-career-all]").click();
     await expect(friend.locator('[data-career-view="all"]')).toBeVisible();
     await expectNoHorizontalOverflow(friend, "career and timeline");

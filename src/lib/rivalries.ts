@@ -1,6 +1,8 @@
 import type { CareerRow } from "./career-data";
 import { MATCH_PHASE } from "./constants";
+import { matchRoundLabel } from "./schedule";
 
+export type RivalRelation = "with" | "against";
 export type RivalIdentity = { id: string; name: string; avatar: string | null };
 export type RivalSide = {
   games: number; wins: number; series: number; playoffs: number; playoffSeries: number; seasons: number;
@@ -8,17 +10,18 @@ export type RivalSide = {
 export type RivalPeer = RivalIdentity & { with: RivalSide; against: RivalSide };
 export type RivalHero = { heroId: number; games: number; wins: number };
 export type RivalMeeting = {
-  gameId: string; matchId: string; season: string; week: number; playoffs: boolean; won: boolean;
-  together: boolean; mine: number; theirs: number;
+  gameId: string; matchId: string; season: string; stage: string; playoffs: boolean; won: boolean;
+  together: boolean; mine: number; theirs: number; mineKda: string; theirsKda: string;
 };
 export type RivalDetail = {
   peer: RivalPeer; meetings: RivalMeeting[]; alliedHeroes: RivalHero[]; enemyHeroes: RivalHero[];
 };
 
-export function rivalPath(id: string, seasonId?: string | null, peerId?: string | null) {
+export function rivalPath(id: string, seasonId?: string | null, peerId?: string | null, side?: RivalRelation) {
   const params = new URLSearchParams();
   if (seasonId) params.set("season", seasonId);
   if (peerId) params.set("peer", peerId);
+  if (peerId && side) params.set("side", side);
   return "/players/" + encodeURIComponent(id) + "/rivals" + (params.size ? "?" + params : "");
 }
 export function comparePath(id: string, peerId: string) {
@@ -108,8 +111,10 @@ export function rivalDetail(rows: readonly CareerRow[], peer: RivalPeer): RivalD
     const together = other.isRadiant === stat.isRadiant;
     add(together ? ally : enemy, other.heroId, won);
     meetings.push({
-      gameId: game.id, matchId: game.matchId, season: game.match.season.name, week: game.match.week,
+      gameId: game.id, matchId: game.matchId, season: game.match.season.name, stage: matchRoundLabel(game.match, 0),
       playoffs: isPlayoff(game.match.phase), won, together, mine: stat.heroId, theirs: other.heroId,
+      mineKda: [stat.kills, stat.deaths, stat.assists].join("/"),
+      theirsKda: [other.kills, other.deaths, other.assists].join("/"),
     });
   }
   return { peer, meetings, alliedHeroes: heroes(ally), enemyHeroes: heroes(enemy) };

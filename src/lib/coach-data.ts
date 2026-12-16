@@ -18,7 +18,9 @@ type Seat = {
 };
 
 export function coachAppearances(game: GameRow, registrations: Map<string, Registration>, seats: Seat[]): CoachGame[] {
-  const lines = trustedGamePlayers(decodeGamePlayers(game.players, { coach: true }));
+  const lines = trustedGamePlayers(decodeGamePlayers(game.players, { coach: true, durationSecs: game.durationSecs }));
+  const totals = { radiant: 0, dire: 0 };
+  for (const line of lines) totals[line.isRadiant ? "radiant" : "dire"] += line.kills;
   const at = game.startTime * 1000;
   // A later captain edit must never rewrite who planned to play this game.
   const active = seats.filter(s => s.confirmedAt.getTime() <= at && (!s.supersededAt || s.supersededAt.getTime() > at));
@@ -34,7 +36,7 @@ export function coachAppearances(game: GameRow, registrations: Map<string, Regis
     const mmr = [line.ratingSnapshot, seat?.mmr, signup?.mmr].find(
       (n): n is number => !!n && Number.isInteger(n) && n > 0 && n <= 100_000,
     );
-    const sideKills = lines.reduce((total, p) => p.isRadiant === line.isRadiant ? total + p.kills : total, 0);
+    const sideKills = line.isRadiant ? totals.radiant : totals.dire;
     const score = line.isRadiant ? game.radiantScore : game.direScore;
     const kills = score > 0 ? score : sideKills;
     return [{

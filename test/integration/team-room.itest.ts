@@ -76,20 +76,26 @@ describe("team room authorization and edits", () => {
   it("rechecks the session and team role after a page load and never returns private contents on failure", async () => {
     const f = await setup();
     session.mockRejectedValueOnce(new Error("private information"));
-    expect(await getTeamRoom(f.teamId, f.scope)).toMatchObject({ ok: false, reason: "denied" });
+    expect(await getTeamRoom(f.coach.id, f.teamId, f.scope)).toMatchObject({ ok: false, reason: "denied" });
     session.mockResolvedValue(sessionFor(f.coach));
-    expect(await saveTeamSection(f.teamId, f.scope, "notes", "", notes(privateText))).toMatchObject({ ok: true });
-    const open = await getTeamRoom(f.teamId, f.scope);
+    expect(await saveTeamSection(f.coach.id, f.teamId, f.scope, "notes", "", notes(privateText))).toMatchObject({ ok: true });
+    const open = await getTeamRoom(f.coach.id, f.teamId, f.scope);
     if (!open.ok || !open.data) throw new Error("No plan");
     expect(await roomLinks(f.coach.id, f.seasonId)).toHaveLength(1);
+    // Both accounts have access, but switching accounts in another tab must
+    // not attribute this coach's unsaved draft to a teammate.
+    session.mockResolvedValue(sessionFor(f.player));
+    expect(await getTeamRoom(f.coach.id, f.teamId, f.scope)).toMatchObject({ ok: false, reason: "denied" });
+    expect(await saveTeamSection(f.coach.id, f.teamId, f.scope, "notes", open.data.edits.notes.revision, notes("changed")))
+      .toMatchObject({ ok: false, reason: "denied" });
     await prisma.teamStaff.delete({ where: { id: f.staff.id } });
     await prisma.teamMember.delete({ where: { id: f.member.id } });
     for (const removed of [f.coach, f.player]) {
       session.mockResolvedValue(sessionFor(removed));
-      const read = await getTeamRoom(f.teamId, f.scope);
+      const read = await getTeamRoom(removed.id, f.teamId, f.scope);
       expect(read).toMatchObject({ ok: false, reason: "denied" });
       expect(JSON.stringify(read)).not.toContain(privateText);
-      const save = await saveTeamSection(f.teamId, f.scope, "notes", open.data.edits.notes.revision, notes("changed"));
+      const save = await saveTeamSection(removed.id, f.teamId, f.scope, "notes", open.data.edits.notes.revision, notes("changed"));
       expect(save).toMatchObject({ ok: false, reason: "denied" });
       expect(await roomLinks(removed.id, f.seasonId)).toHaveLength(0);
     }

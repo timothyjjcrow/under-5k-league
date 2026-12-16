@@ -43,6 +43,7 @@ export default async function WatchPage({
           <FollowLink key={c.subjectId} userId={viewer?.id} {...c} />,
         ]))}
         plans={plans}
+        signedIn={!!viewer}
         guide={guide}
         requested={requested}
         view={params.view}
