@@ -9,7 +9,7 @@ import { afterChannelUpdate, recordStreamOnline } from "./live-stream-service";
 import {
   activeStreamMatch, streamMatch, streamMatchSelect, streamIsFresh,
   STREAM_EARLY_MS, STREAM_NIGHT_MS, STREAM_RECONNECT_MS,
-  type MatchStreams,
+  readStreamKind, streamKindLabel, type MatchStreams, type StreamKind,
 } from "./match-stream";
 import { TWITCH_DOTA_GAME_ID, twitchConfigured, type TwitchLiveStream } from "./twitch";
 import { fetchLiveStreams } from "./twitch-api";
@@ -17,7 +17,7 @@ import type { ActionResult } from "./action-result";
 
 const channelSelect = {
   id: true, userId: true, twitchUserId: true, login: true,
-  matchId: true, matchSelectedAt: true,
+  matchId: true, matchSelectedAt: true, matchKind: true,
   match: { select: streamMatchSelect },
   streams: {
     orderBy: [{ startedAt: "desc" }, { id: "desc" }],
@@ -67,11 +67,12 @@ export async function loadMatchStreams(
     const fresh = latest && !latest.endedAt && streamIsFresh(latest.verifiedAt, nowMs);
     const state = !match ? "idle" : !fresh || !latest.gameId ? "waiting"
       : latest.gameId === TWITCH_DOTA_GAME_ID ? "live" : "category";
+    const kind = match ? readStreamKind(channel.matchKind) : undefined;
     if (match && state === "live") {
-      result.streams.push({ login, name: channel.user.name || login, match });
+      result.streams.push({ login, name: channel.user.name || login, match, kind });
     }
     if (userId && userId === channel.userId) {
-      result.mine = { login, matchId: match?.id ?? null, state };
+      result.mine = { login, matchId: match?.id ?? null, state, kind };
     }
   }
   return result;
@@ -118,14 +119,21 @@ async function reconcile(
 /** One selection per owner. A second tab cannot silently move or stop a newer selection. */
 export async function chooseMatchStream(
   userId: string, matchId: string | null, previousMatchId: string | null,
-  nowMs = Date.now(),
+  nowMs = Date.now(), kind?: StreamKind, previousKind?: StreamKind,
 ): Promise<ActionResult> {
+  const editing = !!matchId && matchId === previousMatchId;
   const result = await retrySerializable(() => prisma.$transaction(async (tx) => {
     const channel = await tx.streamChannel.findUnique({ where: { userId }, select: channelSelect });
     if (!channel) return { error: "Connect Twitch first." };
     const current = currentSelection(channel, nowMs);
     if ((current?.id ?? null) !== previousMatchId && channel.matchId !== previousMatchId) {
       return { error: "Your stream selection changed. Refresh and try again." };
+    }
+    // An old update button must not renew a selection that expired or
+    // overwrite a newer edit made in another tab.
+    if (editing && (!current || !kind ||
+        (previousKind && previousKind !== (readStreamKind(channel.matchKind) ?? "spectator")))) {
+      return { error: "Your stream type or match changed. Refresh and try again." };
     }
     if (matchId) {
       const match = await tx.match.findUnique({ where: { id: matchId }, select: streamMatchSelect });
@@ -135,7 +143,12 @@ export async function chooseMatchStream(
     }
     await tx.streamChannel.update({
       where: { id: channel.id },
-      data: { matchId, matchSelectedAt: matchId ? new Date(nowMs) : null },
+      data: editing
+        ? { matchKind: kind }
+        : {
+            matchId, matchSelectedAt: matchId ? new Date(nowMs) : null,
+            matchKind: matchId ? kind ?? null : null,
+          },
     });
     return { channel };
   }, { isolationLevel: "Serializable" }));
@@ -153,6 +166,7 @@ export async function chooseMatchStream(
   invalidateAutomationGateBestEffort();
   const id = streamId;
   if (id) await runAfterResponse(() => afterChannelUpdate(id, nowMs));
+  if (editing) return { ok: true, message: `Stream type updated to ${streamKindLabel(kind)}.` };
   return { ok: true, message: matchId
     ? "Series selected. Your listing appears when Twitch shows you live in Dota 2."
     : "Match sharing stopped. Your Twitch broadcast is unchanged." };
@@ -175,7 +189,7 @@ export async function syncMatchStreams(nowMs: number, deadlineAtMs?: number): Pr
     }
     const cleared = await prisma.streamChannel.updateMany({
       where: { id: channel.id, matchId: channel.matchId, matchSelectedAt: channel.matchSelectedAt },
-      data: { matchId: null, matchSelectedAt: null },
+      data: { matchId: null, matchSelectedAt: null, matchKind: null },
     });
     const latest = channel.streams[0];
     if (cleared.count && latest) await afterChannelUpdate(latest.id, nowMs);

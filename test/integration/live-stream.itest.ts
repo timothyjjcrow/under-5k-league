@@ -487,6 +487,8 @@ describe("sharing a series in #live", () => {
     expect(initial).toContain("**Caster** is streaming **Pandas** vs **Otters**");
     expect(initial).toContain("0–0");
     expect(initial).toContain(`https://us.ggd2l.com/matches/${first.id}?stream=chan${twitchUserId}#streams`);
+    expect(initial).toContain(`https://us.ggd2l.com/watch?channel=chan${twitchUserId}`);
+    expect(initial).toContain("Spectator");
     expect(initial).toContain(`https://twitch.tv/chan${twitchUserId}`);
     expect(initial).not.toContain("ranked grind");
     expect(role).toBe(ROLE);
@@ -519,6 +521,23 @@ describe("sharing a series in #live", () => {
     await select(first.id);
     await goLive(twitchUserId, "next", now + 40 * 60_000);
     expect(mockPost.mock.calls[1][2]).toBeNull();
+  });
+
+  it("edits the perspective silently without replacing the match announcement", async () => {
+    const { first, select, twitchUserId } = await series();
+    await select(first.id);
+    const now = Date.now();
+    const id = await goLive(twitchUserId, "on-air", now);
+    const messageId = (await stream(id)).messageId;
+    expect(mockPost.mock.calls[0][1]).toContain("Spectator");
+    await prisma.streamChannel.update({ where: { twitchUserId }, data: { matchKind: "commentary" } });
+    await afterChannelUpdate(id, now);
+    await afterChannelUpdate(id, now);
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPatch).toHaveBeenCalledTimes(1);
+    expect(mockPatch.mock.calls[0][1]).toBe(messageId);
+    expect(mockPatch.mock.calls[0][2].content).toContain("Commentary");
+    expect(mockPatch.mock.calls[0][2].content).not.toContain("<@&");
   });
 
   it("withdraws match coverage outside Dota, when stale or finished, and reuses it on reconnect", async () => {

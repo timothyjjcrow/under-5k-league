@@ -80,6 +80,7 @@ function snapshot(players: number): LeagueStatusSnapshot {
       players: `${site}/players`,
       teams: `${site}/teams`,
       schedule: `${site}/schedule`,
+      watch: `${site}/watch`,
       hallOfFame: `${site}/hall-of-fame`,
       inhouse: `${site}/inhouse`,
     },

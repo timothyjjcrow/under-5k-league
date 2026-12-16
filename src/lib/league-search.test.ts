@@ -68,6 +68,13 @@ describe("search destinations", () => {
     expect(leagueSearch(visible, directory, "giant   fröst")[0].href).toBe("/teams/t");
     expect(leagueSearch(pages, null, "1v1")).toEqual([]);
   });
+  it("finds the TV guide by activity only when it is offered", () => {
+    for (const query of ["watch", "Twitch", "live streams", "caster", "pov", "multiview"]) {
+      const tv = { href: "/watch", label: "GGD2L Europe TV" };
+      expect(leagueSearch([...pages, tv], null, query)[0]?.href).toBe("/watch");
+      expect(leagueSearch(pages, null, query).some((item) => item.href === "/watch")).toBe(false);
+    }
+  });
   it("keeps login context and restricts the admin shortcuts", async () => {
     const { searchPages } = await import("./site-nav");
     const loginHref = "/login?next=%2Fpickem";

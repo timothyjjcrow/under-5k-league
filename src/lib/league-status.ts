@@ -287,6 +287,7 @@ export type LeagueStatusSnapshot = {
     players: string;
     teams: string;
     schedule: string;
+    watch: string;
     hallOfFame: string;
     inhouse: string;
   };
@@ -797,6 +798,7 @@ function seasonCard(s: LeagueStatusSnapshot): Component[] {
   pushNight(blocks, s);
   const buttons = [
     linkButton("Schedule", s.urls.schedule),
+    linkButton(`${s.leagueName} TV`, s.urls.watch),
     linkButton("Teams", s.urls.teams),
   ];
   if (s.highlights?.recapUrl) {
@@ -829,10 +831,10 @@ function playoffsCard(s: LeagueStatusSnapshot): Component[] {
   pushBreak(blocks, s);
   pushPoll(blocks, s);
   pushNight(blocks, s);
-  // The card can outlast a broadcast. Schedule shows current match coverage
-  // and #live carries the links to each verified stream.
+  // The card can outlast a broadcast. The TV guide resolves live coverage
+  // whenever someone opens it, even if the league card has not changed.
   const buttons = p ? [linkButton("Bracket", p.bracketUrl)] : [];
-  buttons.push(linkButton("Schedule", s.urls.schedule));
+  buttons.push(linkButton("Schedule", s.urls.schedule), linkButton(`${s.leagueName} TV`, s.urls.watch));
   blocks.push(divider(), buttonRow(buttons));
   return blocks.filter((b): b is Component => b !== null);
 }

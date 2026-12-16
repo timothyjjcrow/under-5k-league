@@ -1476,6 +1476,26 @@ the filter rules are pure in `src/lib/player-pool.ts`
   list's names are plain text, an exception to "every name is a link": its
   row carries no user id.
 
+## League TV (`/watch`)
+
+Explore, search, live listings, and the Discord schedule card open the regional
+TV guide. Choose a broadcaster to watch, then use **Add** for up to four
+simultaneous Twitch players. Extra screens start muted. Use **Solo** to replace
+the grid or close individual screens. A phone that cannot fit a 400 by 300
+player opens Twitch instead. **Hide scores** also hides standings on TV and is
+saved on this device. A broadcast can still show results.
+
+- `getTvGuide` supplies the current league tables, crests, and schedule.
+  `getMatchStreams` alone supplies live channels. Casters choose Player POV,
+  Spectator or Commentary when they share and can update that choice.
+- A shared `?channel=` link can bring a verified channel to the front. Playback
+  always requires a click. A switched or expired channel drops out of the
+  viewer's selection on the next refresh. A score change leaves players
+  running. TV compares the public stream digest rendered on the page with
+  the existing read-only heartbeat, including its first response.
+- `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts` and
+  `e2e-mid/match-stream.spec.ts` cover listing, playback and sharing.
+
 ## Stream overlay (`/overlay/[id]`)
 
 - **What it is.** A caster adds `/overlay/<match id>` to OBS as a Browser

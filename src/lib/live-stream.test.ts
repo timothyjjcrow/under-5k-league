@@ -126,19 +126,20 @@ describe("the #live post", () => {
 
   it("names both teams, the streamer and the score with a direct link to this broadcast", () => {
     const watchUrl = "https://eu.ggd2l.com/matches/m1?stream=vge_plays#streams";
+    const tvUrl = "https://eu.ggd2l.com/watch?channel=vge_plays";
     const content = liveStreamMessage({
       ...post,
       teamName: null,
       match: {
         id: "m1", home: "A\n@here", away: "*B*",
-        homeScore: 2, awayScore: 1, bestOf: 5, watchUrl,
+        homeScore: 2, awayScore: 1, bestOf: 5, watchUrl, tvUrl, kind: "commentary",
       },
       pingRoleId: "123",
     });
     expect(content.split("\n")).toEqual([
       "🔴 **VGE** is streaming **A \\@here** vs **\\*B\\***",
-      "Series score **2–1** · Best of 5",
-      `[Watch on the match page](<${watchUrl}>)`,
+      "Commentary · Series score **2–1** · Best of 5",
+      `[Watch on the match page](<${watchUrl}>) · [Open in TV](<${tvUrl}>)`,
       "https://twitch.tv/vge_plays",
       "<@&123>",
     ]);

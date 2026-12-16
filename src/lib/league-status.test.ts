@@ -59,6 +59,7 @@ function snap(over: Partial<LeagueStatusSnapshot> = {}): LeagueStatusSnapshot {
       players: `${SITE}/players`,
       teams: `${SITE}/teams`,
       schedule: `${SITE}/schedule`,
+      watch: `${SITE}/watch`,
       hallOfFame: `${SITE}/hall-of-fame`,
       inhouse: `${SITE}/inhouse`,
     },
@@ -479,6 +480,7 @@ describe("regular season card", () => {
     expect(text.indexOf("**Week 2 highlights**")).toBeGreaterThan(text.indexOf("**Standings**"));
     expect(buttons(c.components)).toEqual([
       ["Schedule", `${SITE}/schedule`],
+      ["GGD2L TV", `${SITE}/watch`],
       ["Teams", `${SITE}/teams`],
       ["Week 2 recap", `${SITE}/seasons/s2/weeks/2`],
     ]);
@@ -735,6 +737,7 @@ describe("playoffs card", () => {
     expect(buttons(c.components)).toEqual([
       ["Bracket", `${SITE}/seasons/s2#playoffs`],
       ["Schedule", `${SITE}/schedule`],
+      ["GGD2L TV", `${SITE}/watch`],
     ]);
   });
 });

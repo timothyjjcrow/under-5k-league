@@ -12,7 +12,7 @@ const coverage: MatchStreams = {
   choices: [match, second],
   streams: [
     { name: "Alice", login: "alice", match },
-    { name: "Bob", login: "bob", match },
+    { name: "Bob", login: "bob", match, kind: "commentary" },
     { name: "Carol", login: "carol", match: second },
   ],
   mine: null,
@@ -33,6 +33,9 @@ describe("match stream surfaces", () => {
     expect(home({ ...coverage, streams: [] })).toBe("");
     const html = home(coverage);
     expect(html).toContain("/matches/a?stream=bob#streams");
+    expect(html).toContain('href="/watch"');
+    expect(html).toContain("Commentary");
+    expect(html).toContain("Spectator");
     expect(html).toContain("1 – 0");
     expect(html).not.toMatch(/<iframe|<form|Connect Twitch/);
   });
@@ -49,6 +52,10 @@ describe("match stream surfaces", () => {
   it("promotes the requested channel without contacting Twitch or embedding arbitrary logins", () => {
     const html = panel("bob");
     expect(html.indexOf("twitch.tv/bob")).toBeGreaterThan(-1);
+    expect(html).toContain('href="/watch?channel=bob"');
+    expect(html).toContain('href="/watch?channel=alice"');
+    expect(html).not.toContain('href="/watch?channel=carol"');
+    expect(html).toContain("Commentary");
     expect(html.indexOf("twitch.tv/bob")).toBeLessThan(html.indexOf("twitch.tv/alice"));
     expect(html).not.toMatch(/<iframe|player\.twitch|twitch\.tv\/carol/);
     expect(panel("unknown_channel")).not.toContain("unknown_channel");
@@ -64,15 +71,20 @@ describe("match stream surfaces", () => {
 
   it("offers one guarded switch per other match and a private stop while waiting", () => {
     const data: MatchStreams = {
-      ...coverage, streams: [], mine: { login: "alice", state: "waiting", matchId: "b" },
+      ...coverage, streams: [], mine: { login: "alice", state: "waiting", matchId: "b", kind: "pov" },
     };
     const html = renderToStaticMarkup(
       createElement(StreamDirectory, { coverage: data, signedIn: true, schedule: true }),
     );
     expect(html.match(/name="previousMatchId" value="b"/g)).toHaveLength(2);
-    expect(html).toContain('name="matchId" value=""');
-    expect(html).toContain('name="matchId" value="a"');
-    expect(html).toContain("Stop sharing");
+    // Each submitter, including Stop, carries the destination itself.
+    expect(html).toMatch(/<button(?=[^>]*name="matchId")(?=[^>]*value="")[^>]*>Stop sharing/);
+    expect(html).toMatch(/<button(?=[^>]*name="matchId")(?=[^>]*value="a")[^>]*>Switch to this match/);
+    expect(html).toMatch(/<button(?=[^>]*name="matchId")(?=[^>]*value="b")[^>]*>Update type/);
+    expect(html.match(/name="kind"/g)).toHaveLength(2);
+    expect(html.match(/<option value="pov" selected="">Player POV/g)).toHaveLength(2);
+    expect(html).toContain(">Commentary</option>");
+    expect(html).toContain(">Spectator</option>");
     expect(html).toContain("Switch to this match");
     expect(html).toContain("Waiting for Twitch");
     expect(html).not.toContain("Watch live");

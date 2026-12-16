@@ -12,6 +12,7 @@
 // Pure on purpose (no React, no Prisma): the client header, the server footer
 // and the unit tests all import it.
 
+import { LEAGUE_CONFIG } from "./league-config";
 import { ADMIN_TABS } from "./admin-tabs";
 import { CAPTAINS_HREF, CAPTAINS_LABEL } from "./captains";
 import { DRAFT_STATUS, REGISTRATION_STATUS, SEASON_STATUS } from "./constants";
@@ -233,6 +234,13 @@ const NAV_PAGES: readonly NavPage[] = [
     label: "Compare players",
     group: "stats",
     visible: gamesOnRecord,
+  },
+  {
+    href: "/watch",
+    label: `${LEAGUE_CONFIG.name} TV`,
+    group: "league",
+    visible: ({ phase }) =>
+      phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
   },
   {
     href: "/news",

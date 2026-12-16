@@ -166,6 +166,7 @@ export async function loadLeagueStatusSnapshot(
       players: `${siteUrl}/players`,
       teams: `${siteUrl}/teams`,
       schedule: `${siteUrl}/schedule`,
+      watch: `${siteUrl}/watch`,
       hallOfFame: `${siteUrl}/hall-of-fame`,
       inhouse: `${siteUrl}/inhouse`,
     },

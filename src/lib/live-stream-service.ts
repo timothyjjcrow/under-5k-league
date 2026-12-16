@@ -21,6 +21,7 @@ import { resolveSiteUrl } from "./site-url";
 import {
   STREAM_RECONNECT_MS,
   activeStreamMatch,
+  readStreamKind,
   streamIsFresh,
   streamMatchSelect,
   type StreamMatch,
@@ -387,7 +388,7 @@ export async function recordStreamOnline(
           // from the new selection instead of clearing a player's switch.
           await tx.streamChannel.update({
             where: { id: channel.id, ...last.channel },
-            data: { matchId: null, matchSelectedAt: null },
+            data: { matchId: null, matchSelectedAt: null, matchKind: null },
             select: { id: true },
           });
         }
@@ -581,6 +582,7 @@ async function loadPostRow(liveStreamId: string) {
         select: {
           announce: true,
           matchSelectedAt: true,
+          matchKind: true,
           match: { select: streamMatchSelect },
           login: true,
           userId: true,
@@ -626,6 +628,8 @@ async function postInput(row: PostRow, match: StreamMatch | null): Promise<LiveP
     gameName: row.gameName,
     match: match && {
       ...match,
+      kind: readStreamKind(row.channel.matchKind),
+      tvUrl: `${resolveSiteUrl()}/watch?channel=${encodeURIComponent(row.channel.login)}`,
       watchUrl: `${resolveSiteUrl()}/matches/${encodeURIComponent(match.id)}?stream=${encodeURIComponent(row.channel.login)}#streams`,
     },
   };

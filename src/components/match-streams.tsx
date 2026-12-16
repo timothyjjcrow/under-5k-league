@@ -1,5 +1,8 @@
 import { setMatchStream } from "@/app/actions/match-stream";
-import type { MatchStream, MatchStreams, StreamMatch } from "@/lib/match-stream";
+import {
+  STREAM_KINDS, streamKindLabel, type MatchStream, type MatchStreams, type StreamMatch,
+} from "@/lib/match-stream";
+import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { signInHref } from "@/lib/sign-in";
 import { twitchChannelUrl } from "@/lib/twitch";
 import { ActionForm, SubmitButton } from "./action-form";
@@ -47,16 +50,37 @@ function StreamButton({
       </a>
     );
   }
-  const stop = mine.matchId === matchId;
+  const current = mine.matchId === matchId;
+  const kind = mine.kind ?? "spectator";
   return (
     <ActionForm
-      key={`${mine.matchId}-${matchId}`}
-      hidden={{ previousMatchId: mine.matchId ?? "", matchId: stop ? "" : matchId }}
+      key={`${mine.matchId}-${matchId}-${kind}`}
+      hidden={{ previousMatchId: mine.matchId ?? "", previousKind: kind }}
       action={setMatchStream}
+      className="flex min-w-0 flex-wrap items-center gap-2"
     >
-      <SubmitButton variant={stop ? "secondary" : "primary"} size="sm" aria-describedby={describedBy}>
-        {stop ? "Stop sharing" : mine.matchId ? "Switch to this match" : "Stream this match"}
+      <select
+        name="kind"
+        aria-label="Stream type"
+        aria-describedby={describedBy}
+        defaultValue={kind}
+        className="h-11 min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2 text-base sm:h-10 sm:text-sm"
+      >
+        {STREAM_KINDS.map((value) => (
+          <option key={value} value={value}>{streamKindLabel(value)}</option>
+        ))}
+      </select>
+      <SubmitButton
+        name="matchId" value={matchId} variant={current ? "secondary" : "primary"}
+        size="sm" aria-describedby={describedBy}
+      >
+        {current ? "Update type" : mine.matchId ? "Switch to this match" : "Stream this match"}
       </SubmitButton>
+      {current ? (
+        <SubmitButton name="matchId" value="" variant="secondary" size="sm" aria-describedby={describedBy}>
+          Stop sharing
+        </SubmitButton>
+      ) : null}
     </ActionForm>
   );
 }
@@ -132,7 +156,10 @@ export function StreamDirectory({
       {streams.length ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Badge tone="danger">Live</Badge> On Twitch
+            <Badge tone="danger">Live</Badge>
+            <Link href="/watch" className={textLink("text-sm")}>
+              {LEAGUE_CONFIG.name} TV <LinkArrow />
+            </Link>
           </h2>
           {!schedule && canChoose ? (
             <Link href="/schedule#streams" className={textLink("text-sm")}>
@@ -150,7 +177,7 @@ export function StreamDirectory({
           <span className="min-w-0 flex-1 basis-48">
             <Score match={stream.match} />
             <span className="block text-xs text-muted [overflow-wrap:anywhere]">
-              {stream.name} · @{stream.login}
+              {stream.name} · @{stream.login} · {streamKindLabel(stream.kind)}
             </span>
           </span>
           <span className="shrink-0 font-semibold text-danger-soft group-hover:underline">
@@ -220,7 +247,7 @@ export function MatchStreamPanel({
         <p role="status" className="px-4 py-3 text-sm text-muted">
           {preferred ? (
             <Link href={streamPath(preferred)} className={textLink()}>
-              {preferred.name} switched to {preferred.match.home} vs {preferred.match.away}. Watch live <LinkArrow />
+              {preferred.name} switched to {preferred.match.home} vs {preferred.match.away}. {streamKindLabel(preferred.kind)} · Watch live <LinkArrow />
             </Link>
           ) : "That channel is no longer streaming this match."}
         </p>
@@ -242,7 +269,10 @@ export function MatchStreamPanel({
             matchLabel={`${channels[0].match.home} vs ${channels[0].match.away}`}
             channels={channels
               .sort((a, b) => Number(b === preferred) - Number(a === preferred))
-              .map(({ login, name }) => ({ login, name, url: twitchChannelUrl(login) }))}
+              .map(({ login, name, kind }) => ({
+                login, name, url: twitchChannelUrl(login), label: streamKindLabel(kind),
+                tvHref: `/watch?channel=${encodeURIComponent(login)}`,
+              }))}
           />
         </>
       ) : null}

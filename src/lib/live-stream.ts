@@ -4,7 +4,7 @@
 // words. The writes are live-stream-service.ts; tests in live-stream.test.ts.
 
 import { escapeDiscordText } from "./discord-escape";
-import type { StreamMatch } from "./match-stream";
+import { streamKindLabel, type StreamKind, type StreamMatch } from "./match-stream";
 import { TWITCH_DOTA_GAME_ID, twitchChannelUrl } from "./twitch";
 
 /** A stream that comes back this soon after ending takes over its old post
@@ -103,7 +103,7 @@ export type LivePostInput = {
   login: string;
   title: string;
   gameName: string;
-  match?: (StreamMatch & { watchUrl: string }) | null;
+  match?: (StreamMatch & { watchUrl: string; tvUrl: string; kind?: StreamKind }) | null;
 };
 
 // Twitch caps a title at 140 characters; the cap keeps a forged long one
@@ -140,8 +140,8 @@ export function liveStreamMessage(
   const lines = match
     ? [
         `🔴 ${who(m)} is streaming **${escapeDiscordText(match.home, NAME_MAX)}** vs **${escapeDiscordText(match.away, NAME_MAX)}**`,
-        `Series score **${match.homeScore}–${match.awayScore}** · Best of ${match.bestOf}`,
-        `[Watch on the match page](<${match.watchUrl}>)`,
+        `${streamKindLabel(match.kind)} · Series score **${match.homeScore}–${match.awayScore}** · Best of ${match.bestOf}`,
+        `[Watch on the match page](<${match.watchUrl}>) · [Open in TV](<${match.tvUrl}>)`,
       ]
     : [`🔴 ${who(m)} is live on Twitch${about(m)}`];
   lines.push(twitchChannelUrl(m.login));

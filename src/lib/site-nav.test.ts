@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { homePageSource } from "../../test/support/source-files";
+import { LEAGUE_CONFIG } from "./league-config";
 import { seasonPhaseLabel } from "./season-copy";
 import {
   DRAFT_STATUS,
@@ -124,6 +125,7 @@ describe("site navigation", () => {
       ["Scrims", "Standins", "Fantasy", "Pick'em"],
       ["Leaders", "Hero meta", "Record book", "Compare players"],
       [
+        `${LEAGUE_CONFIG.name} TV`,
         "League news",
         "How it works",
         "Rules",
@@ -131,6 +133,14 @@ describe("site navigation", () => {
         "Season history",
       ],
     ]);
+  });
+
+  it("offers the broadcast guide when league matches can be streamed", () => {
+    for (const phase of PHASES) {
+      expect(exploreHrefs(state(phase)).includes("/watch")).toBe(
+        phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
+      );
+    }
   });
 
   // The Standins page lists games that need cover, so the menus offer it

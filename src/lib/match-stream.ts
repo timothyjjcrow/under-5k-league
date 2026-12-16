@@ -10,12 +10,26 @@ export type StreamMatch = {
   bestOf: number;
 };
 
-export type MatchStream = { login: string; name: string; match: StreamMatch };
+export const STREAM_KINDS = ["spectator", "pov", "commentary"] as const;
+export type StreamKind = (typeof STREAM_KINDS)[number];
+
+// Only these perspectives can be shown publicly. A selection made before
+// labels existed is treated as the default, just like a new selection.
+export function readStreamKind(value: unknown): StreamKind | undefined {
+  return STREAM_KINDS.find((kind) => kind === value);
+}
+
+export function streamKindLabel(kind?: StreamKind): string {
+  return kind === "pov" ? "Player POV" : kind === "commentary" ? "Commentary" : "Spectator";
+}
+
+export type MatchStream = { login: string; name: string; match: StreamMatch; kind?: StreamKind };
 export type MatchStreams = {
   streams: MatchStream[];
   mine: {
     login: string;
     matchId: string | null;
+    kind?: StreamKind;
     state: "idle" | "waiting" | "category" | "live";
   } | null;
   choices: StreamMatch[];

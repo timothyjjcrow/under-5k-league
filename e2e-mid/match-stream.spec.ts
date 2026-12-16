@@ -61,9 +61,17 @@ test("a player shares a live series, switches in one tap and stops the listing",
     await viewer.goto(watchPath(first.id));
     await expect(viewer.locator("#streams")).toContainText("no longer streaming this match");
     await expect(twitchLinks).toHaveCount(0);
+    const type = panel.getByRole("combobox", { name: "Stream type" });
+    await expect(type).toHaveValue("spectator");
+    await type.selectOption("pov");
     await start.click();
     await expect(panel.getByRole("button", { name: "Stop sharing" })).toBeVisible();
     await expect(panel).toContainText(`Sharing @${login}`);
+    await expect(panel).toContainText(`@${login} · Player POV`);
+    await type.selectOption("commentary");
+    await panel.getByRole("button", { name: "Update type" }).click();
+    await expect(panel).toContainText(`@${login} · Commentary`);
+    await expect(type).toHaveValue("commentary");
     await viewer.goto(watchPath(second.id));
     await expect(viewer.locator("#streams")).toContainText("switched to");
     await expect(twitchLinks).toHaveCount(0);
@@ -86,10 +94,14 @@ test("a player shares a live series, switches in one tap and stops the listing",
     await expect(watch).toContainText(first.homeTeam.name);
     await expect(watch).toContainText(first.awayTeam.name);
     await expect(watch).toContainText("1 – 0");
+    await expect(watch).toContainText("Commentary");
+    await expect(listing.locator('a[href="/watch"]')).toBeVisible();
     await watch.click();
     await expect(viewer).toHaveURL(watchPath(first.id));
     const play = listing.getByRole("button", { name: /^Watch .* here$/ });
     await expect(play).toBeVisible();
+    await expect(listing.getByRole("link", { name: /Open in TV/ }))
+      .toHaveAttribute("href", `/watch?channel=${login}`);
     const frame = listing.locator("iframe");
     await expect(frame).toHaveCount(0);
     expect(requests).toHaveLength(0);
@@ -108,6 +120,8 @@ test("a player shares a live series, switches in one tap and stops the listing",
     await page.goto("/schedule#streams");
     const select = choice(second.id).getByRole("button", { name: "Switch to this match" });
     await untilHydrated(page, select);
+    await expect(choice(second.id).getByRole("combobox")).toHaveValue("commentary");
+    await choice(second.id).getByRole("combobox").selectOption("spectator");
     await select.click();
     await expect(choice(second.id)).toContainText(`Sharing @${login}`);
     await expect(panel.getByRole("link", { name: /Watch live/ })).toHaveAttribute("href", watchPath(second.id));
@@ -115,6 +129,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
     // without reloading the match or manually checking for a new post.
     await viewer.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(watch).toHaveAttribute("href", watchPath(second.id));
+    await expect(watch).toContainText("Spectator");
     await watch.click();
     await expect(viewer).toHaveURL(watchPath(second.id));
     await expect(listing.getByRole("link", { name: /^Watch on Twitch/ })).toBeVisible();

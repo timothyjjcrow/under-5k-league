@@ -44,6 +44,7 @@ export function ResultSyncPing({
   useEffect(() => {
     let alive = true;
     let inFlight = false;
+    let wakePending = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     // The Server Component render supplies the causality baseline. Starting at
     // null used to make a losing FIRST concurrent heartbeat silently adopt the
@@ -91,10 +92,16 @@ export function ResultSyncPing({
           const step = syncPingStep(data, lastCursor);
           delay = step.delayMs;
           lastCursor = step.cursor;
-          const streamsChanged = lastStreams !== undefined && lastStreams !== data.streamCursor;
-          lastStreams = data.streamCursor;
           const path = pathRef.current;
-          const showsStreams = path === "/" || path === "/schedule" || path === "/me" ||
+          // A stream can end between the TV render and the very first ping.
+          // Compare with what the viewer actually sees, even on a cold tab.
+          const shown = path === "/watch"
+            ? document.querySelector<HTMLElement>("[data-tv-cursor]")?.dataset.tvCursor
+            : undefined;
+          const baseline = shown ?? lastStreams;
+          const streamsChanged = baseline !== undefined && baseline !== data.streamCursor;
+          lastStreams = data.streamCursor;
+          const showsStreams = path === "/" || path === "/schedule" || path === "/watch" || path === "/me" ||
             path.startsWith("/matches/");
           if (step.refresh || (streamsChanged && showsStreams)) router.refresh();
         }
@@ -104,13 +111,17 @@ export function ResultSyncPing({
       } finally {
         inFlight = false;
       }
-      schedule(delay);
+      // A visibility change during an older read needs one fresh observation.
+      schedule(wakePending ? 0 : delay);
+      wakePending = false;
     };
 
     // Tabbing back to the site on match night should sync immediately, not in
     // up-to-IDLE_POLL minutes.
     const onVisibility = () => {
-      if (document.visibilityState === "visible") tick();
+      if (document.visibilityState !== "visible") return;
+      if (inFlight) wakePending = true;
+      else tick();
     };
     document.addEventListener("visibilitychange", onVisibility);
     wakeRef.current = () => {

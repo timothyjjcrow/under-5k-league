@@ -91,6 +91,44 @@ describe("match stream listings", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it("publishes a chosen perspective and silently edits it without renewing selection or trusting stale tabs", async () => {
+    const { first, second, user, channel } = await fixture();
+    vi.mocked(requireUser).mockResolvedValue(sessionFor(user));
+    const share = form(first.id);
+    share.set("kind", "@everyone");
+    expect(await setMatchStream(null, share)).toHaveProperty("error");
+    share.set("kind", "pov");
+    share.append("kind", "spectator");
+    expect(await setMatchStream(null, share)).toHaveProperty("error");
+    expect(read).not.toHaveBeenCalled();
+    share.set("kind", "pov");
+    expect(await setMatchStream(null, share)).toMatchObject({ ok: true });
+    const selection = () => prisma.streamChannel.findUniqueOrThrow({ where: { id: channel.id } });
+    const before = await selection();
+    expect(before.matchKind).toBe("pov");
+    expect((await loadMatchStreams())?.streams[0].kind).toBe("pov");
+    const cursor = (await loadResultSyncSnapshot()).streamCursor;
+
+    const update = form(first.id, first.id);
+    update.set("kind", "commentary");
+    update.set("previousKind", "pov");
+    expect(await setMatchStream(null, update)).toMatchObject({ ok: true });
+    expect(await selection()).toMatchObject({ matchSelectedAt: before.matchSelectedAt, matchKind: "commentary" });
+    expect((await loadMatchStreams(user.id))?.mine?.kind).toBe("commentary");
+    expect((await loadResultSyncSnapshot()).streamCursor).not.toEqual(cursor);
+    update.set("kind", "spectator");
+    expect(await setMatchStream(null, update)).toHaveProperty("error");
+    expect((await loadMatchStreams())?.streams[0].kind).toBe("commentary");
+
+    const move = form(second.id, first.id);
+    move.set("kind", "spectator");
+    expect(await setMatchStream(null, move)).toMatchObject({ ok: true });
+    expect((await loadMatchStreams())?.streams[0]).toMatchObject({ kind: "spectator", match: { id: second.id } });
+    expect(await setMatchStream(null, form("", second.id))).toMatchObject({ ok: true });
+    expect(await selection()).toMatchObject({ matchSelectedAt: null, matchKind: null });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps pending and other categories private, then batches multiple perspectives and updates scores", async () => {
     const { first, user } = await fixture();
     const other = await player("23456");

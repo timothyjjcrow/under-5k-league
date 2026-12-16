@@ -887,17 +887,20 @@ additions.
    Pick **Connect Twitch** once. Twitch returns you to that match. Linking
    here leaves automatic posts for other streams off. Connecting from the
    profile instead turns on the separate automatic alerts described there.
-2. Choose **Stream this match**. Start broadcasting in OBS or your usual
+2. Pick a **Stream type** (Spectator by default, Player POV or Commentary),
+   then **Stream this match**. Start broadcasting in OBS or your usual
    software with Twitch set to Dota 2. Either action can come first. The
    match page links to its optional OBS overlays. The website never needs a
    stream key, a Dota client, an encoder or a video relay.
 3. Once Twitch confirms the channel is live in Dota 2, anyone can find it on
-   Home, Schedule and the match page. Each caster gets their own listing.
-   A configured `#live` post includes both teams, the series score, streamer,
-   match page and Twitch link. Scores follow the league's recorded results.
+   Home, Schedule, the match page and league TV (`/watch`). Each caster gets
+   their own listing. A configured `#live` post includes both teams, the
+   series score, streamer, stream type, match page, TV link and Twitch link.
+   Scores follow the league's recorded results.
    A caster chooses the series manually. Twitch confirms the channel and
    category, but cannot verify which series appears on screen.
-4. **Switch to this match** on the schedule moves your listing and updates
+4. **Update type** corrects a listing in place, including its Discord post.
+   **Switch to this match** on the schedule moves your listing and updates
    the existing post silently. Change the game you are showing in your client
    and any match-specific OBS overlay yourself. **Stop sharing** removes the
    match listing. It leaves your Twitch broadcast running. If you enabled
@@ -934,6 +937,11 @@ additions.
   series from one hour before the scheduled start until eight hours after
   it. The series must still be open in the active season and phase. A
   completion, forfeit or move outside that window ends the listing.
+  The streamer's choice of perspective (`StreamChannel.matchKind`) describes
+  only this selection. Editing it keeps the original selection time. The
+  site lists only the three supported types and never infers one from the
+  channel title. The type is part of both the public stream digest and the
+  Discord message digest, so a change refreshes viewers and edits silently.
   A channel can reconnect within five minutes of going offline. Unconfirmed
   or stale listings stay off public pages. See `match-stream.ts`,
   `match-stream-service.ts` and `app/actions/match-stream.ts`.

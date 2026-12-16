@@ -1,0 +1,41 @@
+import type { MatchStream } from "./match-stream";
+import { twitchPlayerUrl } from "./broadcast";
+
+export type TvStream = MatchStream & { url: string; label: string };
+export type Screen = { id: string; src: string };
+export const MAX_SCREENS = 4;
+
+// A streamer may switch series without going offline. Never silently follow
+// them onto a different match, or accept a login as authority to load a frame.
+export function screenId({ login, match }: MatchStream) {
+  return match.id + "/" + login;
+}
+
+export function playingScreens(screens: Screen[], live: TvStream[]) {
+  return screens.flatMap((screen) => {
+    const stream = live.find((s) => screenId(s) === screen.id);
+    return stream ? [{ ...screen, stream }] : [];
+  });
+}
+
+// Freeze the URL (including initial mute state) at click time. Reassigning
+// it during a score update or when closing another screen reloads Twitch.
+export function tune(screens: Screen[], stream: TvStream, hostname: string, add: boolean): Screen[] {
+  const id = screenId(stream);
+  if (add && (screens.length >= MAX_SCREENS || screens.some((s) => s.id === id))) return screens;
+  const src = twitchPlayerUrl(stream.login, hostname, add && screens.length > 0);
+  return [...(add ? screens : []), { id, src }];
+}
+
+export function channelGroups(streams: TvStream[], requested?: string) {
+  const ordered = streams.slice();
+  const index = ordered.findIndex((s) => s.login === requested);
+  if (index > 0) ordered.unshift(...ordered.splice(index, 1));
+  const groups = new Map<string, TvStream[]>();
+  for (const s of ordered) {
+    const members = groups.get(s.match.id);
+    if (members) members.push(s);
+    else groups.set(s.match.id, [s]);
+  }
+  return Array.from(groups.values());
+}

@@ -2,20 +2,21 @@
 
 import { useCallback, useState } from "react";
 import { twitchPlayerUrl } from "@/lib/broadcast";
+import Link from "./app-link";
 import { buttonClasses, LinkArrow, textLink } from "./ui";
 
 // Twitch needs a 400 × 300 player. Measure the actual card, not the viewport.
 // Remove the frame on rotation too, so a hidden player can't keep playing.
-function usePlayerWidth() {
+export function usePlayerWidth(horizontalInset = 0) {
   const [fits, setFits] = useState(false);
   const ref = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
     const observer = new ResizeObserver(([entry]) => {
-      setFits(entry.contentRect.width >= 400);
+      setFits(entry.contentRect.width - horizontalInset >= 400);
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [horizontalInset]);
   return { ref, fits };
 }
 
@@ -25,7 +26,7 @@ export function MatchStreamPlayer({
   channels,
   matchLabel,
 }: {
-  channels: { name: string; login: string; url: string }[];
+  channels: { name: string; login: string; url: string; label: string; tvHref: string }[];
   matchLabel: string;
 }) {
   const { ref, fits } = usePlayerWidth();
@@ -33,12 +34,15 @@ export function MatchStreamPlayer({
   const current = channels.find(({ login }) => login === playing?.login);
   return (
     <div ref={ref} className="divide-y divide-line-soft">
-      {channels.map(({ name, login, url }) => (
+      {channels.map(({ name, login, url, label, tvHref }) => (
         <div key={login} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
           <p className="min-w-0 flex-1 basis-36 text-sm font-semibold [overflow-wrap:anywhere]">
             {name}
-            <span className="ml-2 text-xs font-normal text-muted">@{login}</span>
+            <span className="ml-2 text-xs font-normal text-muted">@{login} · {label}</span>
           </p>
+          <Link href={tvHref} className={textLink("text-sm")}>
+            Open in TV<span className="sr-only"> ({name})</span> <LinkArrow />
+          </Link>
           {fits ? current?.login === login ? (
             <button type="button" onClick={() => setPlaying(null)} className={buttonClasses("secondary", "sm")}>
               Close player
@@ -70,17 +74,25 @@ export function MatchStreamPlayer({
       {fits && current && playing ? (
         <div className="bg-black">
           <div className="relative mx-auto aspect-video min-h-[300px] w-full max-w-4xl">
-            <iframe
-              src={playing.src}
-              title={`Twitch stream by ${current.name}: ${matchLabel}`}
-              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-              className="absolute inset-0 h-full w-full border-0"
-            />
+            <TwitchFrame src={playing.src} title={`Twitch stream by ${current.name}: ${matchLabel}`} />
           </div>
         </div>
       ) : null}
     </div>
+  );
+}
+
+// Only called for a member of the current, server-verified listing. Both
+// callers measure available width and reserve at least 300px vertically.
+export function TwitchFrame({ src, title }: { src: string; title: string }) {
+  return (
+    <iframe
+      src={src}
+      title={title}
+      allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+      allowFullScreen
+      referrerPolicy="strict-origin-when-cross-origin"
+      className="absolute inset-0 h-full w-full border-0"
+    />
   );
 }

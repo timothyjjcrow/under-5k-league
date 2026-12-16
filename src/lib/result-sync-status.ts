@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { MatchStreams } from "./match-stream";
 import { loadMatchStreams } from "./match-stream-service";
 import { unstable_cache } from "next/cache";
 import { prisma } from "./prisma";
@@ -17,6 +18,12 @@ import { INHOUSE_ANNOUNCEMENT_STATUS } from "./inhouse-announcement-outbox";
 import { LEAGUE_ANNOUNCEMENT_STATUS } from "./league-announcement-outbox";
 import { getSetting, SETTING_KEYS } from "./settings";
 import { singleActiveSeason } from "./season";
+
+export function streamListingCursor({ streams, choices }: MatchStreams) {
+  return createHash("sha256")
+    .update(JSON.stringify([streams, choices]))
+    .digest("hex").slice(0, 20);
+}
 
 export type ResultSyncSnapshot = {
   watch: boolean;
@@ -124,9 +131,7 @@ export async function loadResultSyncSnapshot(
     // Reuse the public heartbeat. Neither pending selections nor Twitch
     // credentials appear here. A mere re-verification changes no cursor.
     ...(listings ? {
-      streamCursor: createHash("sha256")
-        .update(JSON.stringify([listings.streams, listings.choices]))
-        .digest("hex").slice(0, 20),
+      streamCursor: streamListingCursor(listings),
     } : {}),
     watch:
       !!listings?.choices.length ||

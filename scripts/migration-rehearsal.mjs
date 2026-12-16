@@ -50,6 +50,7 @@ const TEAM_LOGO_UPLOAD_MIGRATION = "20261201120000_team_logo_upload";
 const STANDIN_OFFER_REVISION_MIGRATION = "20261208120000_standin_offer_revision";
 const LIVE_STREAMS_MIGRATION = "20261211120000_live_streams";
 const MATCH_STREAMS_MIGRATION = "20261215090000_match_streams";
+const MATCH_STREAM_KIND_MIGRATION = "20261215180000_match_stream_kind";
 const ROOT_PATH = fileURLToPath(ROOT);
 const SCHEMA_PATH = fileURLToPath(SCHEMA);
 const BASELINE_SQL_PATH = fileURLToPath(BASELINE_SQL);
@@ -203,6 +204,7 @@ async function rehearseFreshDatabase(url) {
           STANDIN_OFFER_REVISION_MIGRATION,
           LIVE_STREAMS_MIGRATION,
           MATCH_STREAMS_MIGRATION,
+          MATCH_STREAM_KIND_MIGRATION,
         ]),
       "fresh deploy must finish every reviewed migration in order",
     );
@@ -481,6 +483,7 @@ async function rehearseExistingLegacyDatabase(url) {
           STANDIN_OFFER_REVISION_MIGRATION,
           LIVE_STREAMS_MIGRATION,
           MATCH_STREAMS_MIGRATION,
+          MATCH_STREAM_KIND_MIGRATION,
         ]),
       "legacy path must resolve baseline and finish every release migration",
     );
