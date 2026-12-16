@@ -299,9 +299,12 @@ test("captains can report an open series and get a clear correction handoff once
 
   // Capture the dynamically staged captain's team from the match itself, then
   // use the team filter to reach a completed fixture for the same captain.
-  const captainTeam = page.locator('#main a[href^="/teams/"]').first();
-  const captainTeamId = (await captainTeam.getAttribute("href"))?.split("/").pop();
-  expect(captainTeamId).toBeTruthy();
+  // The private room shortcut also starts with /teams/. Only the
+  // scoreboard's team profile links identify the two competing sides.
+  const captainTeam = page.locator('#main a[href^="/teams/"]:not([data-room-link])').first();
+  const profileHref = await captainTeam.getAttribute("href");
+  expect(profileHref).toMatch(/^\/teams\/[a-zA-Z0-9_-]+$/);
+  const captainTeamId = profileHref!.split("/").pop();
   await page.goto("/schedule");
   const teamFilter = page.getByRole("combobox", { name: "Show matches for" });
   await expect(teamFilter.getByRole("option", { name: /^My team · / })).toHaveAttribute("value", captainTeamId!);

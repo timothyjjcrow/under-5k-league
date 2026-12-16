@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import path from "node:path";
-import { trackPageErrors } from "../e2e-mid/helpers";
+import { trackPageErrors, untilHydrated } from "../e2e-mid/helpers";
 
 // The roll call (Tim, 2026-10-20), in a real browser: an admin opens it on
 // /admin, a signed-up player sees the season's match night on their own
@@ -94,7 +94,11 @@ test("an admin opens the roll call and a player locks in for the match night fro
     // The admin sees the answer, and closing takes the card off Home.
     await page.reload();
     await expect(section).toContainText(/1 of \d+ players are in/);
-    await section.getByRole("button", { name: "Close the roll call", exact: true }).click();
+    // On reload the server already shows the count and expanded section.
+    // Wait for the confirmation and submit handlers before clicking.
+    const close = section.getByRole("button", { name: "Close the roll call", exact: true });
+    await untilHydrated(page, close);
+    await close.click();
     await expect(page.getByText(/^Roll call closed\./)).toBeVisible();
     await home.reload();
     await expect(home.getByRole("heading", { name: /^Are you in for/ })).toHaveCount(0);

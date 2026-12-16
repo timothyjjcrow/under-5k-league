@@ -31,8 +31,6 @@ test("career scopes link to real games and post the selected season's downloadab
   await expect(preview).toHaveAttribute("src", path + "/card" + scope);
   await expect.poll(() => preview.evaluate(el => (el as HTMLImageElement).naturalWidth), { timeout: 20_000 }).toBe(1200);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
-  const image = await page.locator('meta[property="og:image"]').first().getAttribute("content");
-  expect(image).toContain(path + "/card" + scope);
   const file = page.waitForEvent("download");
   await main.locator("[data-career-download]").click();
   const download = await file;
@@ -44,7 +42,22 @@ test("career scopes link to real games and post the selected season's downloadab
   await main.locator("[data-career-copy]").click();
   await expect(main.locator("[data-career-copy]")).toContainText("Copied for Discord");
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied.split("\n").at(-1)).toBe(page.url());
+  const shared = copied.split("\n").at(-1)!;
+  expect(shared).toBe(page.url());
+  // A Discord link preview reads the original HTML without running scripts.
+  // Request the exact URL copied by the player and check its head in isolation.
+  const unfurl = await request.get(shared, { headers: { "User-Agent": "Discordbot/2.0" }, maxRedirects: 0 });
+  expect(unfurl.status()).toBe(200);
+  const images = await page.evaluate(html => {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return [...doc.head.querySelectorAll<HTMLMetaElement>('meta[property="og:image"]')].map(tag => tag.content);
+  }, await unfurl.text());
+  expect(images).toHaveLength(1);
+  const image = new URL(images[0]);
+  expect(image.pathname + image.search).toBe(path + "/card" + scope);
+  // Next streams browser metadata independently of the season view. Wait for
+  // the actual image tag to settle, including removal of any previous image.
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", images[0]);
   const friend = await browser.newPage({ baseURL, viewport: { width: 320, height: 780 } });
   try {
     const friendCheck = trackPageErrors(friend);

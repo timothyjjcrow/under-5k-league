@@ -574,7 +574,9 @@ export default async function PlayerProfilePage({
         signupAbout={signupAbout}
       />
 
-      <FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />
+      <div className="flex min-w-0 flex-wrap items-start">
+        <FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />
+      </div>
 
       {/* Tabs only earn their space with three or more sections to jump
           between; a new signup's page is short enough to scroll. */}
