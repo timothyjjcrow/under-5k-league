@@ -21,6 +21,9 @@ export const PUBLIC_GET_LIMITS = {
   // room of casters behind one address with every layout open stays far under
   // this.
   overlay: { limit: 60, windowMs: 60_000, body: "json" },
+  // Private OBS sources poll for a caster's selection and delay. Keep
+  // these reads separate from the heavier versioned match data above.
+  overlaySource: { limit: 180, windowMs: 60_000, body: "json" },
   // The directory is requested on opening search, never on each keystroke.
   directory: { limit: 120, windowMs: 60_000, body: "json" },
 } as const;

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import { signInHref } from "@/lib/sign-in";
 import { getMatchStreams } from "@/lib/match-stream-service";
 import { singleSearchParam } from "@/lib/search-params";
 import { matchMetadata } from "@/lib/link-preview-metadata";
@@ -349,9 +350,15 @@ export default async function MatchDetailPage({
         </nav>
       ) : null}
 
-      {/* For casters, last and folded: the OBS overlay's links. The overlay
-          is public facts only, so anyone may take them. */}
-      {match.season.isActive ? <StreamOverlayLinks matchId={match.id} /> : null}
+      {/* Only the static match links are public. The private source stays on /me. */}
+      {match.season.isActive ? (
+        <StreamOverlayLinks
+          matchId={match.id}
+          setupHref={coverage
+            ? viewer ? "/me#profile-obs" : signInHref("/me#profile-obs")
+            : null}
+        />
+      ) : null}
     </div>
   );
 }

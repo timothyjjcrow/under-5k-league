@@ -69,6 +69,7 @@ function Toggle({
 export function AccountStreamingCard({
   channel,
   coverage,
+  overlayControls,
   param,
   dotaOnly,
   postsOn,
@@ -79,6 +80,7 @@ export function AccountStreamingCard({
 }: {
   channel: MyStreamChannel | null;
   coverage: MatchStreams | null;
+  overlayControls: React.ReactNode;
   /** The `?twitch=` code the Connect Twitch callback left. */
   param?: string | null;
   /** The league posts Dota 2 streams only. */
@@ -153,12 +155,15 @@ export function AccountStreamingCard({
                 <SubmitButton
                   variant="ghost"
                   size="sm"
-                  confirm="Disconnect Twitch? This removes your match stream and stops Discord announcements."
+                  confirm="Disconnect Twitch? This removes your match stream, disables your OBS link and stops Discord announcements."
                 >
                   Disconnect Twitch
                 </SubmitButton>
               </ActionForm>
             </div>
+            {overlayControls ?? (
+              <p id="profile-obs" className="scroll-mt-24 text-xs text-muted">Your permanent OBS overlay is unavailable right now.</p>
+            )}
             <Toggle
               title={coverage ? "Post my other streams in #live" : "Post my streams in #live"}
               detail={`Post in Discord ${which}.${coverage ? " Matches you choose to share still appear in #live when this is off." : ""}`}
@@ -180,12 +185,12 @@ export function AccountStreamingCard({
             ) : null}
           </>
         ) : (
-          <div className="space-y-2">
+          <div id="profile-obs" className="scroll-mt-24 space-y-2">
             <a href="/api/auth/twitch" className={buttonClasses("primary", "sm")}>
               Connect Twitch
             </a>
             <p className="text-xs text-muted">
-              Twitch asks you to sign in once to prove the channel is yours.
+              Link your channel to get a permanent OBS overlay that follows your selected match.
               Connecting here also turns on #live posts {which}. You can turn them off at any time.
             </p>
           </div>

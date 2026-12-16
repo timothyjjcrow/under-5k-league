@@ -1498,6 +1498,38 @@ saved on this device. A broadcast can still show results.
 
 ## Stream overlay (`/overlay/[id]`)
 
+### Permanent source for casters
+
+With Twitch connected, open **My account → Streaming → Permanent OBS overlay**.
+Choose a layout, copy the private link, and add a Browser source with the
+listed dimensions. **Stream this match** selects the fixture even during
+setup before the broadcaster goes live. **Switch to this match** changes the
+graphics. The caster still changes games in Dota. Stopping, disconnecting,
+an expired selection or replacing the link clears the source. No channel goes
+on the public website until Twitch confirms a live Dota 2 broadcast.
+
+The optional delay (0–600 whole seconds) applies to the entire snapshot
+including the countdown and player data. It starts when OBS receives an
+update. Changing the delay or match clears the graphics and starts a new
+buffer. The first frame also waits the configured delay. OBS users already
+delaying the entire feed should leave this at zero.
+
+- `/overlay/channel` uses the same transparent shell as a fixed overlay.
+  A private key in the URL fragment lets the embedded browser resolve
+  `/api/overlay-source` with a bearer header and no cookies. Treat the
+  complete OBS URL as private. A caster can replace a leaked link on their
+  account without affecting the Twitch connection. Link signatures bind the
+  league, local channel, Twitch user and revision.
+- The source checks the choice every ten seconds while visible. The private
+  endpoint is rate limited, never cached, and returns only a selected match
+  id or null and the delay. Revocation clears the picture at the next
+  successful check. Losing contact clears it within 45 seconds. Public data
+  follows the fixed source's update cadence while a match is selected.
+- Tests include `e2e-mid/overlay-source.spec.ts`, `overlay-client.test.ts`
+  and `test/integration/overlay-source.itest.ts`.
+
+### Fixed series source
+
 - **What it is.** A caster adds `/overlay/<match id>` to OBS as a Browser
   source. It draws a matchup bar (crests in the team colours, the regular
   season record with the table place or a knockout seed, the last five

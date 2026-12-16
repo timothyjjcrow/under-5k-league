@@ -1,0 +1,66 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { AccountStreamingCard } from "./account-streaming-card";
+import { OverlaySourceControls } from "./overlay-source-controls";
+import { StreamOverlayLinks } from "@/app/matches/[id]/stream-overlay-links";
+
+vi.mock("@/app/actions/match-stream", () => ({ setMatchStream: vi.fn() }));
+vi.mock("@/lib/twitch-link-service", () => ({ twitchLinkNote: () => null }));
+
+const action = async () => null;
+const token = "test_channel.test_capability";
+const controls = createElement(OverlaySourceControls, {
+  source: { token, delaySeconds: 120 }, save: action, rotate: action,
+});
+const card = (linked: boolean) => renderToStaticMarkup(
+  createElement(AccountStreamingCard, {
+    channel: linked
+      ? { login: "caster", displayName: "Caster", announce: false, watched: true, liveNow: false }
+      : null,
+    coverage: null,
+    overlayControls: controls,
+    dotaOnly: true,
+    postsOn: true,
+    livePing: { available: false, needsLink: false, on: null },
+    announceAction: action, disconnectAction: action, pingAction: action,
+  }),
+);
+
+describe("permanent overlay UI", () => {
+  it("gives the owner a private preview, three layouts and separate delay and replacement controls", () => {
+    const html = card(true);
+    expect(html).toContain('<details id="profile-obs"');
+    expect(html).toContain(`href="/overlay/channel?preview=1#${token}"`);
+    // The token belongs only in the preview fragment, never a label or a form.
+    expect(html.split(token)).toHaveLength(2);
+    expect(html).toContain('rel="noreferrer"');
+    for (const layout of ["matchup", "players", "both"]) {
+      expect(html).toContain(`<option value="${layout}"`);
+    }
+    expect(html).toContain('value="both" selected=""');
+    expect(html).toContain("Width 1620 × Height 650");
+    expect(html).toMatch(/<input(?=[^>]*name="delaySeconds")(?=[^>]*min="0")(?=[^>]*max="600")[^>]*value="120"/);
+    expect(html).toContain("Save delay");
+    expect(html).toContain("Replace link");
+  });
+
+  it("links unconnected users to Twitch without exposing a source", () => {
+    const html = card(false);
+    expect(html).toContain('id="profile-obs"');
+    expect(html).toContain('href="/api/auth/twitch"');
+    expect(html).not.toContain(token);
+    expect(html).not.toContain("Copy OBS link");
+  });
+
+  it("keeps the three match layouts public and sends the caster to their own settings", () => {
+    for (const setupHref of [null, "/me#profile-obs"]) {
+      const html = renderToStaticMarkup(createElement(StreamOverlayLinks, { matchId: "series", setupHref }));
+      expect(html).toContain('/overlay/series?preview=1');
+      expect(html).toContain('/overlay/series?widget=matchup&amp;preview=1');
+      expect(html).toContain('/overlay/series?widget=players&amp;preview=1');
+      expect(html.includes('href="/me#profile-obs"')).toBe(!!setupHref);
+      expect(html).not.toContain("/overlay/channel");
+    }
+  });
+});

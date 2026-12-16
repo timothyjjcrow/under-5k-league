@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "@/components/app-link";
 import { offerLinkCopy } from "@/components/manual-link";
 import { pushToast } from "@/components/toaster";
 import { buttonClasses, textLink } from "@/components/ui";
@@ -12,7 +13,7 @@ import { OVERLAY_WIDGETS, overlayPath } from "@/lib/stream-overlay-page";
  * (`window.location.origin`), so a preview deployment copies itself; the
  * address shown is the path, the same on the server and in the browser.
  */
-export function StreamOverlayLinks({ matchId }: { matchId: string }) {
+export function StreamOverlayLinks({ matchId, setupHref }: { matchId: string; setupHref: string | null }) {
   const copy = async (path: string, label: string) => {
     const url = `${window.location.origin}${path}`;
     try {
@@ -48,8 +49,16 @@ export function StreamOverlayLinks({ matchId }: { matchId: string }) {
         </svg>
       </summary>
       <div className="space-y-3 border-t border-line-soft px-4 py-3 text-sm text-muted">
+        {setupHref && (
+          <p className="rounded-lg border border-line-soft bg-surface/60 px-3 pb-3">
+            <Link href={setupHref} className={textLink("inline-flex min-h-11 items-center font-semibold")}>
+              Permanent OBS overlay
+            </Link>
+            <span className="block">Set up one private link that follows your match selection and supports a broadcast delay.</span>
+          </p>
+        )}
         <p>
-          Casting this match? In OBS, add a Browser source, paste one of these
+          For this match only, add a Browser source in OBS, paste one of these
           links and give the source the size beside it. The background is
           see-through, and the score and records update by themselves when a
           game is recorded.

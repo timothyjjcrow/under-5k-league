@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OVERLAY_REVISION } from "@/lib/stream-overlay-page";
 import type { OverlayPlayer, StreamOverlayPayload } from "@/lib/stream-overlay";
 import {
@@ -8,6 +8,9 @@ import {
   SYNC_POLL_MS,
   cardQueue,
   countdownText,
+  delayedFrames,
+  sourceKey,
+  sourceSettings,
   matchStatus,
   overlayOptions,
   overlayRevision,
@@ -233,14 +236,15 @@ describe("the overlay's code", () => {
     }
   });
 
-  it("only ever reads the result status and its own data, never writes", () => {
+  it("only reads its selection, result status and public data, never writes", () => {
     // Every call's address, as written: the helper's own definition aside.
     const fetched = [...CODE.matchAll(/getJson\(\s*(["`][^"`]*["`])/g)].map((m) => m[1]);
     expect(fetched).toEqual([
+      '"/api/overlay-source"',
       '"/api/sync"',
-      "`/api/overlay/${encodeURIComponent(config.matchId)}/${revision}`",
+      "`/api/overlay/${encodeURIComponent(matchId)}/${revision}`",
     ]);
-    expect(CODE.match(/getJson\(/g)).toHaveLength(2);
+    expect(CODE.match(/getJson\(/g)).toHaveLength(3);
     expect(CODE).not.toMatch(/method\s*:/);
     expect(CODE.match(/\bfetch\(/g)).toHaveLength(1);
   });
@@ -254,5 +258,50 @@ describe("the overlay's code", () => {
     // /api/sync's CDN copy lasts 30 seconds (src/app/api/sync/route.ts).
     expect(SYNC_POLL_MS).toBeGreaterThanOrEqual(30_000);
     expect(REFRESH_BUCKET_MS).toBeGreaterThanOrEqual(10 * 60_000);
+  });
+});
+
+describe("the permanent overlay", () => {
+  it("sends the private key only to the source lookup and never in a URL", () => {
+    const token = "c123." + "a".repeat(43);
+    expect(sourceKey("#" + token)).toEqual(token);
+    for (const invalid of ["", "#", token, "#../" + token, "#" + token + "&b=1"]) {
+      expect(sourceKey(invalid)).toBeNull();
+    }
+    expect(CODE).toContain('getJson("/api/overlay-source", key)');
+    expect(CODE).toContain('credentials: "omit"');
+    expect(CODE).toContain('redirect: "error"');
+    expect(CODE).not.toMatch(/console\.|location\.search.*token/);
+  });
+
+  it("requires a valid selection and whole seconds in the configured range", () => {
+    expect(sourceSettings({ matchId: "abc", delaySeconds: 600 })).toEqual({ matchId: "abc", delayMs: 600000 });
+    expect(sourceSettings({ matchId: null, delaySeconds: 0 })).toEqual({ matchId: null, delayMs: 0 });
+    for (const matchId of ["", "x/../x", "x?test", 1, undefined]) {
+      expect(sourceSettings({ matchId, delaySeconds: 1 })).toBeNull();
+    }
+    for (const delaySeconds of [-1, 601, NaN, null, 1.2, "90"]) {
+      expect(sourceSettings({ matchId: "a", delaySeconds })).toBeNull();
+    }
+  });
+
+  it("delays each update individually and cancels the old queue on a switch", () => {
+    vi.useFakeTimers();
+    try {
+      const draw = vi.fn();
+      const frames = delayedFrames(draw);
+      frames.queue("opening", 90_000);
+      vi.advanceTimersByTime(60_000);
+      frames.queue("game two", 90_000);
+      expect(draw).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(30_000);
+      expect(draw.mock.calls).toEqual([["opening"]]);
+      frames.clear();
+      frames.queue("new match", 0);
+      vi.advanceTimersByTime(90_000);
+      expect(draw.mock.calls).toEqual([["opening"], ["new match"]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

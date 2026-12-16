@@ -9,6 +9,9 @@
 // The pure helpers are exported for overlay-client.test.ts; in a browser the
 // exports are simply unused.
 //
+// /overlay/channel follows one caster. Its private read-only key lives in a
+// fragment, outside HTTP URLs. A separate, lightweight request resolves the
+// match before using the same public, versioned data as a fixed overlay.
 // Updates cost the site almost nothing. Every 30 seconds the page reads
 // /api/sync (a CDN-cached answer, no function call on a hit) and asks for
 // /api/overlay/<id>/<version> only when the version moves: the result cursor
@@ -27,6 +30,50 @@
 
 /** How often the page reads /api/sync (its CDN copy refreshes every 30s). */
 export const SYNC_POLL_MS = 30_000;
+export const SOURCE_POLL_MS = 10_000;
+const SOURCE_STALE_MS = 45_000;
+
+/** @param {string} hash */
+export function sourceKey(hash) {
+  return /^#[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_-]{43}$/.test(hash) ? hash.slice(1) : null;
+}
+
+/** @param {unknown} response */
+export function sourceSettings(response) {
+  if (!response || typeof response !== "object") return null;
+  const { matchId, delaySeconds } = /** @type {{matchId?:unknown, delaySeconds?:unknown}} */ (response);
+  if (matchId !== null && (typeof matchId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(matchId))) return null;
+  if (typeof delaySeconds !== "number" || !Number.isInteger(delaySeconds) ||
+    delaySeconds < 0 || delaySeconds > 600) return null;
+  return { matchId, delayMs: delaySeconds * 1000 };
+}
+
+/**
+ * Keep the entire snapshot on the same clock, including record, player
+ * stats and ticker. A newer result must wait its own full delay, even if a
+ * previous snapshot is about to air. Switching sources cancels all of them.
+ * @template T
+ * @param {(value:T) => void} draw
+ */
+export function delayedFrames(draw) {
+  /** @type {Set<ReturnType<typeof setTimeout>>} */
+  const timers = new Set();
+  return {
+    /** @param {T} value @param {number} delayMs */
+    queue(value, delayMs) {
+      if (!delayMs) return draw(value);
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        draw(value);
+      }, delayMs);
+      timers.add(timer);
+    },
+    clear() {
+      for (const timer of timers) clearTimeout(timer);
+      timers.clear();
+    },
+  };
+}
 /** Until a series is decided, a new version every this often catches what
  *  doesn't move the result cursor: a standin booked late, a retimed kickoff. */
 export const REFRESH_BUCKET_MS = 10 * 60_000;
@@ -524,6 +571,14 @@ function start() {
   let decided = false;
   let sourceVisible = true;
   let polling = false;
+  const follows = config.matchId === "channel";
+  const key = follows ? sourceKey(window.location.hash) : null;
+  let selected = follows ? "" : config.matchId;
+  let delayMs = 0;
+  let nextStatusAt = 0;
+  /** @type {number | undefined} */
+  let expiry;
+  const broadcastNow = () => Date.now() - delayMs;
 
   const matchupSlot = el("div", "ov-slot ov-slot-matchup");
   const tickerSlot = el("div", "ov-slot ov-slot-ticker");
@@ -560,7 +615,7 @@ function start() {
     matchupSlot.textContent = "";
     matchupSlot.appendChild(drawn.bar);
     status = drawn.status;
-    paintStatus(drawn.status, data.match, Date.now());
+    paintStatus(drawn.status, data.match, broadcastNow());
     // A score that just moved gets a pulse, so the change is seen on stream.
     if (before) {
       const home = matchupSlot.querySelector(".ov-score-home");
@@ -647,18 +702,45 @@ function start() {
     );
   };
 
+  const frames = delayedFrames(apply);
+  // Tear down all three widgets together. In particular, an old player card
+  // must not rotate back in after a switch or a key reset.
+  const clearSource = () => {
+    frames.clear();
+    window.clearTimeout(cardTimer);
+    window.clearTimeout(expiry);
+    selected = "";
+    shownRevision = null;
+    cursor = null;
+    nextStatusAt = 0;
+    decided = false;
+    data = null;
+    status = null;
+    shownMatchup = "";
+    cardIndex = noteIndex = 0;
+    cardId = null;
+    queue = [];
+    notes = [];
+    for (const slot of [matchupSlot, tickerSlot, cardsSlot]) slot.textContent = "";
+    say("");
+  };
+
   /**
    * GET some JSON with a timeout: the parsed body, "missing" for a 404, or
    * null when it couldn't be read (the page keeps what it shows and tries
    * again on the next poll).
    * @param {string} url
+   * @param {string} [token]
    * @returns {Promise<unknown>}
    */
-  const getJson = async (url) => {
+  const getJson = async (url, token) => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: controller.signal, credentials: "omit" });
+      const res = await fetch(url, { signal: controller.signal, credentials: "omit",
+        redirect: "error",
+        ...(token ? { headers: { Authorization: `Bearer ${token}` }, cache: /** @type {const} */ ("no-store") } : {}),
+      });
       if (res.status === 404) return "missing";
       if (!res.ok) return null;
       return await res.json();
@@ -669,15 +751,41 @@ function start() {
     }
   };
 
-  const poll = async () => {
+  const poll = async (force = false) => {
     if (polling) return;
     // After the first draw, a hidden source or tab asks for nothing. (The
     // first always runs: some streaming tools report their browser hidden.)
-    if (data && (!sourceVisible || (!inObs && document.visibilityState === "hidden"))) {
+    if ((data || follows) && (!sourceVisible || (!inObs && document.visibilityState === "hidden"))) {
       return;
     }
     polling = true;
     try {
+      if (follows) {
+        const response = key ? await getJson("/api/overlay-source", key) : "missing";
+        if (response === null) return; // expiry bounds transient failures
+        const setting = sourceSettings(response);
+        if (!setting || !setting.matchId) {
+          clearSource();
+          say(setting
+            ? "Choose Stream this match on the schedule. This source follows your selection."
+            : "This link is inactive. Copy the current OBS link from your account.");
+          return;
+        }
+        if (selected !== setting.matchId || delayMs !== setting.delayMs) {
+          clearSource();
+          selected = setting.matchId;
+          delayMs = setting.delayMs;
+          say(delayMs ? `Waiting for the ${delayMs / 1000}s broadcast delay…` : "Loading match…");
+        }
+        window.clearTimeout(expiry);
+        expiry = window.setTimeout(() => {
+          clearSource();
+          say("Connection interrupted. Reconnecting…");
+        }, SOURCE_STALE_MS);
+        if (!force && Date.now() < nextStatusAt) return;
+        nextStatusAt = Date.now() + SYNC_POLL_MS;
+      }
+      const matchId = selected;
       const sync = await getJson("/api/sync");
       if (sync && typeof sync === "object" && "cursor" in sync) {
         const value = /** @type {{ cursor: unknown }} */ (sync).cursor;
@@ -686,8 +794,9 @@ function start() {
       const revision = overlayRevision(cursor, Date.now(), decided);
       if (revision === shownRevision) return;
       const next = await getJson(
-        `/api/overlay/${encodeURIComponent(config.matchId)}/${revision}`,
+        `/api/overlay/${encodeURIComponent(matchId)}/${revision}`,
       );
+      if (!selected || selected !== matchId) return;
       if (next === "missing") {
         shownRevision = revision;
         say("No match with this link. Copy it again from the match page.");
@@ -701,7 +810,9 @@ function start() {
         if (!reloadOnce()) say("This overlay is out of date. Refresh the source in OBS.");
         return;
       }
-      apply(payload);
+      if (payload.match.id !== matchId) return;
+      if (follows) frames.queue(payload, delayMs);
+      else apply(payload);
       // A decided series' next version is "f": take this answer as it.
       shownRevision = overlayRevision(cursor, Date.now(), decided);
     } finally {
@@ -714,15 +825,16 @@ function start() {
   window.addEventListener("obsSourceVisibleChanged", (event) => {
     const detail = /** @type {CustomEvent<{ visible?: boolean }>} */ (event).detail;
     sourceVisible = detail?.visible !== false;
-    if (sourceVisible) void poll();
+    if (sourceVisible) void poll(true);
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") void poll();
+    if (document.visibilityState === "visible") void poll(true);
   });
 
-  window.setInterval(() => void poll(), SYNC_POLL_MS);
+  if (follows) window.addEventListener("hashchange", () => window.location.reload());
+  window.setInterval(() => void poll(), follows ? SOURCE_POLL_MS : SYNC_POLL_MS);
   window.setInterval(() => {
-    if (data && status) paintStatus(status, data.match, Date.now());
+    if (data && status) paintStatus(status, data.match, broadcastNow());
   }, 1000);
   window.setInterval(() => {
     if (notes.length > 1) {

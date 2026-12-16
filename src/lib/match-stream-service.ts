@@ -8,7 +8,7 @@ import { invalidateAutomationGateBestEffort } from "./automation-gate-invalidati
 import { afterChannelUpdate, recordStreamOnline } from "./live-stream-service";
 import {
   activeStreamMatch, streamMatch, streamMatchSelect, streamIsFresh,
-  STREAM_EARLY_MS, STREAM_NIGHT_MS, STREAM_RECONNECT_MS,
+  STREAM_EARLY_MS, STREAM_NIGHT_MS,
   readStreamKind, streamKindLabel, type MatchStreams, type StreamKind,
 } from "./match-stream";
 import { TWITCH_DOTA_GAME_ID, twitchConfigured, type TwitchLiveStream } from "./twitch";
@@ -27,13 +27,6 @@ const channelSelect = {
 } satisfies Prisma.StreamChannelSelect;
 
 type Channel = Prisma.StreamChannelGetPayload<{ select: typeof channelSelect }>;
-
-function currentSelection(channel: Channel, nowMs: number) {
-  const end = channel.streams[0]?.endedAt;
-  if (end && channel.matchSelectedAt && end >= channel.matchSelectedAt &&
-      end.getTime() <= nowMs - STREAM_RECONNECT_MS) return null;
-  return activeStreamMatch(channel, nowMs);
-}
 
 // Public reads never contact Twitch, include pending channels or expose
 // someone else's connection, selection or notification preferences.
@@ -63,7 +56,7 @@ export async function loadMatchStreams(
   };
   for (const channel of channels) {
     const { login, streams: [latest] } = channel;
-    const match = currentSelection(channel, nowMs);
+    const match = activeStreamMatch(channel, nowMs);
     const fresh = latest && !latest.endedAt && streamIsFresh(latest.verifiedAt, nowMs);
     const state = !match ? "idle" : !fresh || !latest.gameId ? "waiting"
       : latest.gameId === TWITCH_DOTA_GAME_ID ? "live" : "category";
@@ -125,7 +118,7 @@ export async function chooseMatchStream(
   const result = await retrySerializable(() => prisma.$transaction(async (tx) => {
     const channel = await tx.streamChannel.findUnique({ where: { userId }, select: channelSelect });
     if (!channel) return { error: "Connect Twitch first." };
-    const current = currentSelection(channel, nowMs);
+    const current = activeStreamMatch(channel, nowMs);
     if ((current?.id ?? null) !== previousMatchId && channel.matchId !== previousMatchId) {
       return { error: "Your stream selection changed. Refresh and try again." };
     }
@@ -183,7 +176,7 @@ export async function syncMatchStreams(nowMs: number, deadlineAtMs?: number): Pr
   const active: Channel[] = [];
   for (const channel of channels) {
     if (remaining() <= 0) return;
-    if (currentSelection(channel, nowMs)) {
+    if (activeStreamMatch(channel, nowMs)) {
       active.push(channel);
       continue;
     }

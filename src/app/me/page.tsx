@@ -105,6 +105,9 @@ import { SavedSignupForm } from "@/components/saved-signup-form";
 import { ReturningJoinCard } from "@/components/returning-join-card";
 import { MedalApprovalCard } from "@/components/medal-approval-card";
 import { AccountStreamingCard } from "@/components/account-streaming-card";
+import { OverlaySourceControls } from "@/components/overlay-source-controls";
+import { getOverlaySource } from "@/lib/overlay-source";
+import { saveOverlayDelay, rotateOverlaySource } from "@/app/actions/overlay-source";
 import {
   disconnectTwitch,
   setLivePingOptIn,
@@ -501,7 +504,7 @@ export default async function MePage({
 
   return (
     <div className="space-y-5">
-      <SectionHashReveal ids={["profile-away", "profile-signup", "profile-discord", "profile-streaming", "profile-dota"]} openNested="marked" />
+      <SectionHashReveal ids={["profile-away", "profile-signup", "profile-discord", "profile-streaming", "profile-obs", "profile-dota"]} openNested="marked" />
       <PageTitle
         title="My account"
         action={
@@ -1650,13 +1653,14 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
   twitchParam: string | null;
   memberInfo: Promise<GuildMemberInfo>;
 }) {
-  const [channel, liveWebhook, gamesRaw, liveCfg, memberInfo, coverage] = await Promise.all([
+  const [channel, liveWebhook, gamesRaw, liveCfg, memberInfo, coverage, overlay] = await Promise.all([
     loadMyStreamChannel(userId),
     getLiveWebhookUrl(),
     getSetting(SETTING_KEYS.LIVE_GAMES),
     getLivePingRoleConfig(),
     memberInfoPromise,
     getMatchStreams(userId),
+    getOverlaySource(userId),
   ]);
   const livePing = {
     available: !!liveCfg && !!discordId,
@@ -1672,6 +1676,9 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
       <AccountStreamingCard
         channel={channel}
         coverage={coverage}
+        overlayControls={channel && overlay ? (
+          <OverlaySourceControls source={overlay} save={saveOverlayDelay} rotate={rotateOverlaySource} />
+        ) : null}
         param={twitchParam}
         dotaOnly={parseLiveGames(gamesRaw) === LIVE_GAMES.DOTA}
         postsOn={!!liveWebhook}

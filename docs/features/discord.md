@@ -901,8 +901,8 @@ additions.
    category, but cannot verify which series appears on screen.
 4. **Update type** corrects a listing in place, including its Discord post.
    **Switch to this match** on the schedule moves your listing and updates
-   the existing post silently. Change the game you are showing in your client
-   and any match-specific OBS overlay yourself. **Stop sharing** removes the
+   the existing post silently. The [permanent OBS overlay](pages-and-ui.md#permanent-source-for-casters)
+   follows your choice. Switch the game in Dota yourself. **Stop sharing** removes the
    match listing. It leaves your Twitch broadcast running. If you enabled
    automatic posts in your profile, your general alert can remain.
 5. To receive notifications, link Discord under **My account** and turn on
