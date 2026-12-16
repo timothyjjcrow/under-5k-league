@@ -60,6 +60,7 @@ import { getSeasonHonorReadiness } from "@/lib/honors-readiness-service";
 import { MyMatchNightCard } from "./my-match-night";
 import { weekWrapPath } from "@/lib/week-wrap";
 import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
+import { rootingGuideHref } from "@/lib/rooting-link";
 import { leagueProgress } from "@/lib/league-progress";
 import { predictionOpen } from "@/lib/pickem";
 import {
@@ -201,6 +202,9 @@ export function seasonHero(
       field.eligibleTeamIds.length,
       field,
     );
+    const myTeam = user
+      ? snapshot.teams.find((t) => t.members.some((m) => m.userId === user.id))
+      : undefined;
     const plan = regularSeasonPlan(snapshot, matches, field.bracketSize);
     meta = (
       <>
@@ -208,6 +212,9 @@ export function seasonHero(
           progress={leagueProgress(matches, progressNow)}
         />
         <PlayoffRaceLine
+          rootingHref={rootingGuideHref(
+            season, field, matches, myTeam?.withdrawn ? undefined : myTeam?.id,
+          )}
           race={playoffRace(report, field.bracketSize)}
           places={playoffPlacesPhrase(
             field.bracketSize,
@@ -219,9 +226,6 @@ export function seasonHero(
         />
       </>
     );
-    const myTeam = user
-      ? snapshot.teams.find((t) => t.members.some((m) => m.userId === user.id))
-      : undefined;
     const myGroup = myTeam
       ? field.groups?.find((group) =>
           group.standings.some((row) => row.teamId === myTeam.id),
@@ -368,16 +372,18 @@ function regularSeasonPlan(
  * state, not the league's.
  */
 function PlayoffRaceLine({
+  rootingHref,
   race,
   places,
   playoffsFrom,
 }: {
+  rootingHref: string | null;
   race: ReturnType<typeof playoffRace>;
   /** `playoffPlacesPhrase`, for a race nothing has decided yet. */
   places: string | null;
   playoffsFrom: Date | null;
 }) {
-  if (!race && !places && !playoffsFrom) return null;
+  if (!race && !places && !playoffsFrom && !rootingHref) return null;
   const parts = race ? playoffRaceParts(race) : [];
   return (
     <div className="mt-1 w-full text-sm leading-relaxed">
@@ -406,6 +412,11 @@ function PlayoffRaceLine({
             </span>
           ))}
         </span>
+        {rootingHref && (
+          <Link href={rootingHref} className={textLink()}>
+            Who should I root for?
+          </Link>
+        )}
       </p>
       {places || playoffsFrom ? (
         <p className="flex flex-wrap gap-x-2 text-xs leading-relaxed text-muted">

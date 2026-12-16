@@ -1,21 +1,19 @@
-import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { LocalTime } from "@/components/local-time";
 import { Badge, Card, EmptyState, TeamCrest, buttonClasses, textLink } from "@/components/ui";
-import { getSessionUser } from "@/lib/auth";
 import { escapeDiscordText } from "@/lib/discord-escape";
 import { formatLeagueMatchTime } from "@/lib/match-time";
-import { prisma } from "@/lib/prisma";
-import { getSeasonMatches } from "@/lib/queries";
-import { singleSearchParam } from "@/lib/search-params";
-import { parseFormatConfig } from "@/lib/season-format";
-import { resolveSeasonScope } from "@/lib/season-scope";
 import { shareMetadata } from "@/lib/share-metadata";
 import {
-  projectScenario, sameScore, simulationCodec, sweep, withScore,
+  sameScore, sweep, withScore,
   type ScoreOption, type SimScore, type SimState, type SimTeam,
 } from "@/lib/simulator";
+import { loadSimulationView } from "@/lib/simulation-view";
+import { getMatchStreams } from "@/lib/match-stream-service";
+import { streamListingCursor } from "@/lib/result-sync-status";
+import { rootingGuide } from "@/lib/rooting";
+import { RootingCards } from "@/components/rooting-cards";
 import { cn } from "@/lib/utils";
 import { SimDraw } from "./draw";
 import { SimOutlook } from "./outlook";
@@ -29,46 +27,16 @@ export const metadata = shareMetadata(title,
 type Query = Record<string, string | string[] | undefined>;
 const sectionLink = textLink("inline-flex min-h-11 items-center text-sm");
 export default async function SimulatorPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const params = await searchParams;
-  function read(key: string, max = 128) {
-    const raw = singleSearchParam(params[key]);
-    if (raw === null || (raw && (raw.length > max || !/^[A-Za-z0-9_.-]+$/.test(raw)))) notFound();
-    return raw;
-  }
-  const requested = read("team");
-  const p = read("p", 4096);
-  const b = read("b", 650);
-  const [season, viewer] = await Promise.all([resolveSeasonScope(read("season")), getSessionUser()]);
-  const empty = (description: string) => (
+  const projection = await loadSimulationView(await searchParams);
+  if ("description" in projection) return (
     <div className="space-y-5">
-      <LandscapeHeader scene="match" compact title={title} subtitle={season?.name} />
-      <EmptyState title="No projection available" description={description}
+      <LandscapeHeader scene="match" compact title={title} subtitle={projection.seasonName} />
+      <EmptyState title="No projection available" description={projection.description}
         action={<Link href="/schedule" className={buttonClasses("secondary")}>League schedule</Link>} />
     </div>
   );
-  if (!season || !["REGULAR_SEASON", "PLAYOFFS", "COMPLETE"].includes(season.status)) {
-    return empty("The simulator opens when the regular season starts.");
-  }
-  if (parseFormatConfig(season.formatConfig).kind === "UNREADABLE") {
-    return empty("The saved format could not be read. Ask an admin to check the season settings.");
-  }
-  const [teams, matches, mine] = await Promise.all([
-    prisma.team.findMany({ where: { seasonId: season.id },
-      orderBy: [{ name: "asc" }, { id: "asc" }],
-      select: { id: true, name: true, logoUrl: true, withdrawn: true, groupKey: true } }),
-    getSeasonMatches(season.id),
-    viewer && !requested ? prisma.teamMember.findFirst({
-      where: { userId: viewer.id, seasonId: season.id }, select: { teamId: true },
-    }) : null,
-  ]);
-  if (teams.length < 2 || !matches.length) return empty("This season needs published fixtures first.");
-  const byId = new Map(teams.map((team) => [team.id, team]));
-  if (requested && !byId.has(requested)) notFound();
-  const focus = requested ?? mine?.teamId ?? teams.find((t) => !t.withdrawn)?.id ?? null;
-  const input = { teams, matches, season };
-  const { href, read: decode } = simulationCodec(input);
-  const parsed = decode(p, b);
-  const view = projectScenario(input, { focus, results: parsed.results, bracket: parsed.bracket });
+  const { input, byId, focus, href, view, stale } = projection;
+  const { season, teams } = input;
   const { state, options, bracket } = view;
   const count = state.results.size + state.bracket.size;
   const reset = href({ focus, results: new Map(), bracket: new Map() });
@@ -97,6 +65,11 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
   const canSweep = (win: boolean) => focusSeries.every(({ match, scores }) =>
     scores.some((score) => (focus === match.homeTeamId) === win
       ? score.homeScore > score.awayScore : score.awayScore > score.homeScore));
+  const guide = season.isActive && season.status === "REGULAR_SEASON" && focus &&
+    options.some(({ match }) => match.phase === "REGULAR" && ![match.homeTeamId, match.awayTeamId].includes(focus))
+    ? rootingGuide({ ...input, matches: view.matches }, focus) : null;
+  const preview = guide?.series.some(s => s.impact !== "none") ? guide : null;
+  const coverage = preview ? await getMatchStreams() : null;
   const teamById = (id: string) => byId.get(id)!;
   return (
     <ScenarioNavigation>
@@ -113,7 +86,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
           Pick scores to update the standings and bracket. Completed results and games already won stay locked.
           Your picks live in this link and never change the league.
         </p>
-        {(parsed.stale || view.dropped) && <p role="status" className="text-sm text-accent">
+        {stale && <p role="status" className="text-sm text-accent">
           Some picks no longer fit the fixtures or results. Only valid scores are shown.
         </p>}
         <nav aria-label="Focus team" className="flex max-h-36 flex-wrap gap-2 overflow-y-auto border-t border-line-soft py-2 sm:max-h-44">
@@ -127,6 +100,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         <nav className="flex flex-wrap items-center gap-x-5" aria-label="Simulator sections">
           {!!options.length && <a href="#sim-games" className={sectionLink}>Remaining series</a>}
           <a href="#sim-outlook" className={sectionLink}>Standings and paths</a>
+          {preview && <a href="#sim-rooting" className={sectionLink}>Other games that matter</a>}
           <a href="#sim-bracket" className={sectionLink}>Bracket</a>
         </nav>
       </Card>
@@ -162,6 +136,22 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         <SimOutlook field={view.field} baseline={view.baseline} report={view.report} teams={teams}
           focus={focus} teamHref={teamHref} matches={view.matches} />
       </div>
+      {focus && preview && (
+        <section id="sim-rooting" className="min-w-0 scroll-mt-24 space-y-3"
+          data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            <h2 className="font-display text-xl font-semibold">Other games that matter</h2>
+            <Link href={href(state, "/rooting")} className={sectionLink}>Full rooting guide →</Link>
+          </div>
+          <p className="text-sm text-muted">
+            {preview.mode === "exact" ? "These comparisons assume the remaining series finish normally. Counts show how many combinations lead to each outcome."
+              : "See how each score changes the current table. Pick more results to narrow the playoff paths."}
+          </p>
+          <RootingCards guide={preview} teams={teams} focus={focus} matches={view.matches}
+            streams={coverage?.streams ?? []} compact
+            scoreHref={(id, score) => href({ ...state, results: withScore(state.results, id, score) })} />
+        </section>
+      )}
       <SimDraw bracket={bracket} teams={teams} focus={focus} scoreHref={scoreHref} />
     </ScenarioNavigation>
   );

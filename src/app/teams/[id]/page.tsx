@@ -25,6 +25,7 @@ import { LocalTime } from "@/components/local-time";
 import { Countdown } from "@/components/countdown";
 import { DRAFT_PASSED_LABEL } from "@/lib/season-copy";
 import { seasonScenarioReport } from "@/lib/stakes";
+import { rootingGuideHref } from "@/lib/rooting-link";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import type { TeamScenario } from "@/lib/scenarios";
 import {
@@ -307,6 +308,12 @@ export default async function TeamPage({
   const settledStatus =
     hasOutlook && myScenario ? settledPlayoffStatus(myScenario) : null;
   const showOutlookCard = hasOutlook && !settledStatus;
+  const rootingHref = rootingGuideHref(team.season, playoffField, allMatches, id);
+  const rootingLink = rootingHref && (
+    <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+      Rooting guide
+    </Link>
+  );
   // Shared with the Teams overview's cards, so the two always agree.
   const avgMmr = rosterAverageMmr(memberIds, rosterRegs) || null;
   // Role coverage helps a captain decide whom to buy, so it shows only in
@@ -564,6 +571,7 @@ export default async function TeamPage({
                       {rankOfLabel(place)}
                     </StandingBadge>
                   ) : null}
+                  {!showOutlookCard && rootingLink}
                   {settledStatus ? (
                     <Badge tone={settledStatus.tone}>{settledStatus.text}</Badge>
                   ) : null}
@@ -1192,7 +1200,7 @@ export default async function TeamPage({
               aria-label="Playoff outlook"
               className="scroll-mt-40"
             >
-              <WhatWeNeed scenario={myScenario} teamNames={teamName} />
+              <WhatWeNeed scenario={myScenario} teamNames={teamName} rootingLink={rootingLink} />
             </section>
           ) : null}
           </div>
@@ -1259,17 +1267,24 @@ function StandingBadge({
 function WhatWeNeed({
   scenario,
   teamNames,
+  rootingLink,
 }: {
   scenario: TeamScenario;
   teamNames: Map<string, string>;
+  rootingLink: React.ReactNode;
 }) {
   return (
     <Card className={scenario.status === "CLINCHED" ? "border-success/30" : "border-accent/30"}>
       <CardHeader
         title="Playoff outlook"
         headingLevel={2}
-        action={<Link href={"/simulator?" + new URLSearchParams({ team: scenario.teamId })}
-          className={textLink("inline-flex min-h-11 items-center text-sm")}>Try scores →</Link>}
+        action={
+          <div className="flex flex-wrap items-center gap-x-4">
+            {rootingLink}
+            <Link href={"/simulator?" + new URLSearchParams({ team: scenario.teamId })}
+              className={textLink("inline-flex min-h-11 items-center text-sm")}>Try scores →</Link>
+          </div>
+        }
       />
       <CardBody>
         <PlayoffOutlook scenario={scenario} teamNames={teamNames} />

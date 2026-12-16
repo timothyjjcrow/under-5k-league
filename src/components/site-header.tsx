@@ -558,7 +558,7 @@ export function SiteHeader({
           key={`${seasonId}:${phase}`}
           pages={searchPages(
             items, exploreSections, user?.id ?? null, join,
-            { admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null },
+            { phase, admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null },
           )}
           onDismiss={() => setSearchLogin(null)}
         />

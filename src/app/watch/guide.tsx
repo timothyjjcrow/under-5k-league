@@ -6,11 +6,18 @@ import type { CastListing } from "@/lib/cast-planning";
 import { streamKindLabel } from "@/lib/match-stream";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
 
-export function Standings({ groups }: Pick<TvGuide, "groups">) {
+export function Standings({ groups, rootingHref }: Pick<TvGuide, "groups" | "rootingHref">) {
   if (!groups.length) return null;
   return (
     <section data-tv-standings className="min-w-0 space-y-3">
-      <SectionTitle>Standings</SectionTitle>
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <SectionTitle>Standings</SectionTitle>
+        {rootingHref && (
+          <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+            Rooting guide
+          </Link>
+        )}
+      </div>
       {groups.map(({ label, rows }) => (
         <Card key={label} className="overflow-hidden">
           <table className="w-full text-left text-sm tabular-nums">

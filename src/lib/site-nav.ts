@@ -477,11 +477,14 @@ export function searchPages(
   sections: NavSection[],
   userId: string | null,
   join: JoinCta | null,
-  { admin, loginHref }: { admin?: boolean; loginHref?: string | null } = {},
+  { admin, loginHref, phase }: { admin?: boolean; loginHref?: string | null; phase?: string | null } = {},
 ): NavLink[] {
   const pages = [...items];
   if (items.some((item) => item.href === "/schedule")) {
     pages.push({ href: "/schedule#standings", label: "Standings" });
+    if (phase === SEASON_STATUS.REGULAR_SEASON) {
+      pages.push({ href: "/rooting", label: "Who should I root for?" });
+    }
     if (items.some(item => item.href === "/teams")) {
       pages.push({ href: "/teams?compare=auto#compare-teams", label: "Compare teams" });
     }

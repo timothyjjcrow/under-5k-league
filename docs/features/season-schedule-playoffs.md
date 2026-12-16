@@ -919,3 +919,25 @@ that another viewer can open without signing in. It never posts to Discord.
   the draw. A moved kickoff keeps existing picks. Replacing fixtures, new
   live scores and official results can invalidate a pick. The page warns
   when it drops picks. No scenario is stored in the league database.
+
+## Who should I root for?
+
+During regular play open **Who should I root for?** from standings or pick
+**Rooting guide** on a team page. The guide first uses the team in the link,
+then your roster, then the first eligible team. Change teams at the top.
+Choose a score to try it in the simulator. Its preview links back to the full
+guide with the same picks. Reset picks to return to official results.
+**Copy for Discord** shares the selected team and scenario without posting.
+
+- A series can affect qualification, seeding, both or neither. The guide only
+  compares other series in the same table. It keeps live wins and freezes
+  existing picks. It links to TV when the series has verified live coverage.
+- With up to 4,096 possible finishes, compare each score against every other
+  legal finish of that series, keeping the other series identical. Qualifying
+  outright beats tying for entry, which beats elimination. Once qualified,
+  compare both ends of the possible seed range. A recommendation must never
+  make either comparison worse and must help at least once. If the best score
+  depends on other results, fans can inspect the counts for each score.
+- Above the limit each score shows the effect on today's standings alone.
+  Try more scores in the simulator to narrow the remaining possibilities.
+  Once tiebreaker fixtures are published the schedule takes over.

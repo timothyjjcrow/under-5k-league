@@ -19,6 +19,7 @@ export type SearchResult = NavLink &
 const aliases: Record<string, string> = {
   "/highlights": "replays twitch clips plays highlights angles votes",
   "/watch": "watch live streams twitch broadcast caster commentary spectator pov multiview",
+  "/rooting": "rooting guide who to cheer for playoff race other games that matter",
   "/simulator": "playoff simulator bracket scenarios what if seeding projections qualification clinch",
   "/schedule": "fixtures matches calendar results scores",
   "/schedule#standings": "ranking table points playoff race head to head",

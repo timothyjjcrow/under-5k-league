@@ -75,6 +75,17 @@ describe("search destinations", () => {
       expect(leagueSearch(pages, null, query).some((item) => item.href === "/watch")).toBe(false);
     }
   });
+  it("finds the rooting guide through search only during the regular season", async () => {
+    const { searchPages } = await import("./site-nav");
+    const menu = (phase: string | null) => searchPages(pages, [], null, null, { phase });
+    for (const query of ["rooting guide", "who should I root for", "cheer", "other games that matter"]) {
+      expect(leagueSearch(menu("REGULAR_SEASON"), null, query)[0]?.href).toBe("/rooting");
+    }
+    for (const phase of [null, "SIGNUPS", "DRAFT", "PLAYOFFS", "COMPLETE"]) {
+      expect(menu(phase).some(({ href }) => href === "/rooting")).toBe(false);
+    }
+    expect(searchPages([], [], null, null, { phase: "REGULAR_SEASON" })).toEqual([]);
+  });
   it("keeps login context and restricts the admin shortcuts", async () => {
     const { searchPages } = await import("./site-nav");
     const loginHref = "/login?next=%2Fpickem";

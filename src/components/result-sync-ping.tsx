@@ -95,13 +95,14 @@ export function ResultSyncPing({
           const path = pathRef.current;
           // A stream can end between the TV render and the very first ping.
           // Compare with what the viewer actually sees, even on a cold tab.
-          const shown = path === "/watch"
+          const onGuide = path === "/watch" || path === "/rooting" || path === "/simulator";
+          const shown = onGuide
             ? document.querySelector<HTMLElement>("[data-tv-cursor]")?.dataset.tvCursor
             : undefined;
           const baseline = shown ?? lastStreams;
           const streamsChanged = baseline !== undefined && baseline !== data.streamCursor;
           lastStreams = data.streamCursor;
-          const showsStreams = path === "/" || path === "/schedule" || path === "/watch" || path === "/me" ||
+          const showsStreams = path === "/" || path === "/schedule" || onGuide || path === "/me" ||
             path.startsWith("/matches/");
           if (step.refresh || (streamsChanged && showsStreams)) router.refresh();
         }

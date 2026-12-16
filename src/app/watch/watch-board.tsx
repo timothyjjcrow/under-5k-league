@@ -223,7 +223,7 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
       </div>
       <div className={showStandings ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""}>
         <Fixtures plans={plans} fixtures={guide.fixtures.filter((f) => !liveIds.has(f.id))} />
-        {showStandings && <Standings groups={guide.groups} />}
+        {showStandings && <Standings groups={guide.groups} rootingHref={guide.rootingHref} />}
       </div>
     </div>
   );

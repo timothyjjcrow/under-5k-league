@@ -17,6 +17,7 @@ import { playoffRaceGroups, type PlayoffVerdict } from "@/lib/home-slate";
 import { AnalysisDisclosure } from "@/components/analysis-disclosure";
 import { leagueProgress, progressSummary } from "@/lib/league-progress";
 import Link from "@/components/app-link";
+import { rootingGuideHref } from "@/lib/rooting-link";
 import { getActiveSeason } from "@/lib/season";
 import {
   fixturesMatchNightLabel,
@@ -438,6 +439,9 @@ export default async function SchedulePage() {
       : null;
   const playoffField = projectPlayoffField(teams, matches, season);
   const standings = playoffField.standings;
+  const rootingHref = rootingGuideHref(
+    season, playoffField, matches, viewerTeam?.withdrawn ? undefined : viewerTeam?.id,
+  );
   // A tie mid-season is just a tie. Only once the regular season is over (or
   // tiebreaker fixtures exist) does it get a tiebreaker badge that holds back
   // its seeds and the projected matchups.
@@ -1126,6 +1130,11 @@ export default async function SchedulePage() {
                 {season.status !== "COMPLETE" && playoffField.bracketSize > 0 && (
                   <Link href="/simulator" className={textLink("inline-flex min-h-11 items-center")}>
                     Playoff simulator <LinkArrow />
+                  </Link>
+                )}
+                {rootingHref && (
+                  <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center")}>
+                    Who should I root for?
                   </Link>
                 )}
                 {standings.length > 1 && (

@@ -12,7 +12,7 @@ vi.mock("./queries", () => ({ getSeasonMatches: reads.matches }));
 vi.mock("./prisma", () => ({ prisma: { team: { findMany: reads.teams } } }));
 
 const now = Date.parse("2026-12-19T22:00:00Z");
-const season = { id: "s1", status: "REGULAR_SEASON", name: "Season One", formatConfig: null };
+const season = { id: "s1", isActive: true, status: "REGULAR_SEASON", name: "Season One", formatConfig: null };
 const team = (id: string, groupKey: string | null = null) => ({
   id, name: `Team ${id}`, logoUrl: `/team-logos/${id}`, groupKey, withdrawn: false, captainId: "private",
 });
@@ -66,6 +66,19 @@ describe("TV guide", () => {
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
     expect(JSON.stringify(result)).not.toContain("private");
     expect(result.groups[0].rows.map((r) => r.place)).toEqual(["–", "–"]);
+  });
+
+  it("offers the rooting guide to spectators while regular games remain even without a cast", async () => {
+    reads.teams.mockResolvedValue([team("a"), team("b"), team("c"), team("d")]);
+    reads.matches.mockResolvedValue([{ ...match, scheduledAt: null }]);
+    const guide = await getTvGuide(now);
+    expect(guide.fixtures).toEqual([]);
+    expect(guide.rootingHref).toBe("/rooting");
+    reads.matches.mockResolvedValue([{ ...match, status: "COMPLETED" }]);
+    expect((await getTvGuide(now)).rootingHref).toBeUndefined();
+    reads.matches.mockResolvedValue([match]);
+    reads.activeSeason.mockResolvedValue({ ...season, status: "PLAYOFFS" });
+    expect((await getTvGuide(now)).rootingHref).toBeUndefined();
   });
 
   it("uses each group's own table, keeping ties and ruling points in the count", async () => {

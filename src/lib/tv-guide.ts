@@ -4,6 +4,7 @@ import { matchResultsOpen } from "./league-lifecycle";
 import { STREAM_NIGHT_MS } from "./match-stream";
 import { projectPlayoffField } from "./playoff-field";
 import { prisma } from "./prisma";
+import { rootingGuideHref } from "./rooting-link";
 import { getSeasonMatches } from "./queries";
 import { groupPlayoffRounds, matchRoundLabel } from "./schedule";
 import { getActiveSeason } from "./season";
@@ -30,6 +31,7 @@ export type TvFixture = {
 export type TvGuide = {
   seasonName: string | null;
   groups: TvGroup[];
+  rootingHref?: string;
   fixtures: TvFixture[];
 };
 
@@ -81,5 +83,6 @@ export async function getTvGuide(nowMs = Date.now()): Promise<TvGuide> {
       bestOf: m.bestOf, round: matchRoundLabel(m, totalRounds),
     }];
   }).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id));
-  return { seasonName: season.name, groups, fixtures };
+  const rootingHref = rootingGuideHref(season, field, matches);
+  return { seasonName: season.name, groups, fixtures, ...(rootingHref && { rootingHref }) };
 }
