@@ -48,6 +48,7 @@ import {
 } from "@/components/ui";
 import { StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { shareMetadata } from "@/lib/share-metadata";
+import { rivalPath } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
 
 type CompareSearchParams = {
@@ -394,6 +395,10 @@ export default async function ComparePage({
                 {teammateSeries.length > 0 ? (
                   <SeriesLinks series={teammateSeries} label="as teammates" />
                 ) : null}
+                <Link href={rivalPath(a.id, null, b.id) + "#meetings"} data-rival-compare-entry
+                  className={textLink("inline-flex min-h-11 items-center")}>
+                  Shared games and hero matchups →
+                </Link>
               </CardBody>
             </Card>
           )}

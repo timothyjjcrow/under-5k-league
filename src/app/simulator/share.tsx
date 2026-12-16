@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { buttonClasses } from "@/components/ui";
 
-export function ShareScenario({ path, caption }: { path: string; caption: string }) {
+export function ShareScenario({ path, caption, label = "Copy this scenario" }: { path: string; caption: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState("");
   async function copy() {
@@ -24,7 +24,7 @@ export function ShareScenario({ path, caption }: { path: string; caption: string
         {copied ? "Copied for Discord" : "Copy for Discord"}
       </button>
       {manual && <label className="mt-2 block w-full text-sm">
-        Copy this scenario
+        {label}
         <textarea readOnly value={manual} rows={4} onFocus={(e) => e.target.select()}
           className="mt-1 block w-full rounded-lg border border-line bg-surface-2 p-2 text-base" />
       </label>}

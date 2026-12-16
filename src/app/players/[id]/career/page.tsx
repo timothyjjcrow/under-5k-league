@@ -11,6 +11,7 @@ import { getRecordWatchBook } from "@/lib/cached-queries";
 import { heroById, heroPagePath } from "@/lib/heroes";
 import { getHighlights } from "@/lib/highlights";
 import { prisma } from "@/lib/prisma";
+import { rivalPath } from "@/lib/rivalries";
 import { formatRecordMark } from "@/lib/records";
 import { singleSearchParam } from "@/lib/search-params";
 import { shareMetadata } from "@/lib/share-metadata";
@@ -66,6 +67,10 @@ export default async function CareerPage(props: Props) {
             {s.name}
           </Link>
         ))}
+        {!!stats.games && <Link href={rivalPath(id, season)} data-rival-entry
+          className={textLink("inline-flex min-h-11 items-center gap-1 text-sm sm:ml-auto")}>
+          Teammates and rivals <LinkArrow />
+        </Link>}
       </nav>
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
         <CareerCard view={view} />
@@ -164,7 +169,7 @@ async function Peers({ view }: { view: CareerView }) {
             {rows.map(row => {
               const user = people.get(row.userId);
               return user && (
-                <Link key={row.userId} href={"/players/" + user.id}
+                <Link key={row.userId} href={rivalPath(view.player.id, view.seasonId, user.id) + "#meetings"}
                   className="flex min-h-12 items-center gap-2 py-1.5 text-sm hover:text-info">
                   <Avatar name={user.name} src={user.avatar} size={30} />
                   <span className="min-w-0 flex-1 font-medium">{user.name}</span>

@@ -5,6 +5,7 @@ import { signInHref } from "@/lib/sign-in";
 import { canPlanCast, getCastPlans } from "@/lib/cast-planning";
 import { CastPlans } from "@/components/cast-plans";
 import { getMatchStreams } from "@/lib/match-stream-service";
+import { rivalPath } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
 import { matchMetadata } from "@/lib/link-preview-metadata";
 import { waitingForResultNote } from "@/lib/match-hosting";
@@ -114,6 +115,12 @@ export default async function MatchDetailPage({
     isCaptain && match.season.isActive && match.status !== "COMPLETED";
   const showCorrectionNote =
     isCaptain && match.season.isActive && match.status === "COMPLETED";
+  const captainsFaced = games.some(g => {
+    if (!g.completeRoster) return false;
+    const home = g.parsed.find(p => p.userId === match.homeTeam.captainId);
+    const away = g.parsed.find(p => p.userId === match.awayTeam.captainId);
+    return home && away && home.isRadiant !== away.isRadiant;
+  });
   const hasPreview = games.length === 0 && match.status !== "COMPLETED";
   const resultPending =
     match.status !== "COMPLETED" &&
@@ -350,6 +357,12 @@ export default async function MatchDetailPage({
         )}
       </section>
 
+      {captainsFaced && (
+        <Link href={rivalPath(match.homeTeam.captainId, null, match.awayTeam.captainId) + "#meetings"}
+          data-rival-captains-entry className={textLink("inline-flex min-h-11 items-center text-sm [overflow-wrap:anywhere]")}>
+          Captain history · {match.homeTeam.captain.name} vs {match.awayTeam.captain.name} →
+        </Link>
+      )}
       {showCorrectionNote ? (
         <p className="text-sm text-muted">
           Result wrong? Send an admin this page and the Dota match ID.

@@ -1,0 +1,117 @@
+import type { CareerRow } from "./career-data";
+import { MATCH_PHASE } from "./constants";
+
+export type RivalIdentity = { id: string; name: string; avatar: string | null };
+export type RivalSide = {
+  games: number; wins: number; series: number; playoffs: number; playoffSeries: number; seasons: number;
+};
+export type RivalPeer = RivalIdentity & { with: RivalSide; against: RivalSide };
+export type RivalHero = { heroId: number; games: number; wins: number };
+export type RivalMeeting = {
+  gameId: string; matchId: string; season: string; week: number; playoffs: boolean; won: boolean;
+  together: boolean; mine: number; theirs: number;
+};
+export type RivalDetail = {
+  peer: RivalPeer; meetings: RivalMeeting[]; alliedHeroes: RivalHero[]; enemyHeroes: RivalHero[];
+};
+
+export function rivalPath(id: string, seasonId?: string | null, peerId?: string | null) {
+  const params = new URLSearchParams();
+  if (seasonId) params.set("season", seasonId);
+  if (peerId) params.set("peer", peerId);
+  return "/players/" + encodeURIComponent(id) + "/rivals" + (params.size ? "?" + params : "");
+}
+export function comparePath(id: string, peerId: string) {
+  return "/players/compare?" + new URLSearchParams({ a: id, b: peerId });
+}
+
+function isPlayoff(phase: string) {
+  return phase === MATCH_PHASE.PLAYOFF || phase === MATCH_PHASE.FINAL;
+}
+
+function blank() {
+  return { games: 0, wins: 0, playoffs: 0, matches: new Set<string>(), knockout: new Set<string>(),
+    seasons: new Set<string>() };
+}
+
+function side(tally: ReturnType<typeof blank>): RivalSide {
+  return {
+    games: tally.games, wins: tally.wins, series: tally.matches.size, playoffs: tally.playoffs,
+    playoffSeries: tally.knockout.size, seasons: tally.seasons.size,
+  };
+}
+
+/** Use each trusted game's sides. A stand-in can meet the same player on
+ * either side, even in the same series. Never infer games from membership. */
+export function rivalPeers(rows: readonly CareerRow[], people: ReadonlyMap<string, RivalIdentity>): RivalPeer[] {
+  type Group = { person: RivalIdentity; ally: ReturnType<typeof blank>; rival: ReturnType<typeof blank> };
+  const byId = new Map<string, Group>();
+  for (const { game, stat, parsed, won } of rows) {
+    for (const line of parsed) {
+      const id = line.userId;
+      if (!id || id === stat.userId) continue;
+      const person = people.get(id);
+      if (!person) continue;
+      let peer = byId.get(id);
+      if (!peer) {
+        peer = { person, ally: blank(), rival: blank() };
+        byId.set(id, peer);
+      }
+      const tally = line.isRadiant === stat.isRadiant ? peer.ally : peer.rival;
+      tally.games++;
+      if (won) tally.wins++;
+      tally.seasons.add(game.match.seasonId);
+      tally.matches.add(game.matchId);
+      if (isPlayoff(game.match.phase)) {
+        tally.playoffs++;
+        tally.knockout.add(game.matchId);
+      }
+    }
+  }
+  return Array.from(byId.values(), ({ person, ally, rival }) => ({
+    id: person.id, name: person.name, avatar: person.avatar,
+    with: side(ally), against: side(rival),
+  })).sort((a, b) => b.against.games + b.with.games - a.against.games - a.with.games ||
+    a.name.localeCompare(b.name, "en") || a.id.localeCompare(b.id));
+}
+
+function add(map: Map<number, RivalHero>, heroId: number, won: boolean) {
+  const row = map.get(heroId) ?? { heroId, games: 0, wins: 0 };
+  row.games++;
+  if (won) row.wins++;
+  map.set(heroId, row);
+}
+
+function heroes(map: Map<number, RivalHero>) {
+  return [...map.values()].sort((a, b) => b.games - a.games || a.heroId - b.heroId);
+}
+
+export function rivalDetail(rows: readonly CareerRow[], peer: RivalPeer): RivalDetail {
+  const meetings: RivalMeeting[] = [];
+  const ally = new Map<number, RivalHero>();
+  const enemy = new Map<number, RivalHero>();
+  for (const { game, stat, parsed, won } of rows) {
+    const other = parsed.find(p => p.userId === peer.id);
+    if (!other || other === stat) continue;
+    const together = other.isRadiant === stat.isRadiant;
+    add(together ? ally : enemy, other.heroId, won);
+    meetings.push({
+      gameId: game.id, matchId: game.matchId, season: game.match.season.name, week: game.match.week,
+      playoffs: isPlayoff(game.match.phase), won, together, mine: stat.heroId, theirs: other.heroId,
+    });
+  }
+  return { peer, meetings, alliedHeroes: heroes(ally), enemyHeroes: heroes(enemy) };
+}
+
+export function rivalHeroes(rows: readonly CareerRow[]): RivalHero[] {
+  const all = new Map<number, RivalHero>();
+  for (const { stat, parsed, won } of rows) {
+    const seen = new Set<number>();
+    for (const line of parsed) {
+      if (line.isRadiant === stat.isRadiant || seen.has(line.heroId)) continue;
+      seen.add(line.heroId);
+      add(all, line.heroId, won);
+    }
+  }
+  return heroes(all);
+}

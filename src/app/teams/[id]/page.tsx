@@ -25,6 +25,7 @@ import { LocalTime } from "@/components/local-time";
 import { Countdown } from "@/components/countdown";
 import { DRAFT_PASSED_LABEL } from "@/lib/season-copy";
 import { seasonScenarioReport } from "@/lib/stakes";
+import { rivalPath } from "@/lib/rivalries";
 import { rootingGuideHref } from "@/lib/rooting-link";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import type { TeamScenario } from "@/lib/scenarios";
@@ -240,8 +241,10 @@ export default async function TeamPage({
   // Aggregate every rostered player's game lines into the team's hero pool.
   const memberIdSet = new Set(memberIds);
   const teamLines: PlayerGameLine[] = [];
+  let captainPlayed = false;
   for (const g of seasonGames) {
     for (const pl of trustedGamePlayers(decodeGamePlayers(g.players))) {
+      if (pl.userId === team.captainId) captainPlayed = true;
       if (pl.userId && memberIdSet.has(pl.userId)) {
         teamLines.push({
           isRadiant: pl.isRadiant,
@@ -601,6 +604,12 @@ export default async function TeamPage({
                       <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{team.captain.name}</span>
                     </PlayerLink>
                   </span>
+                  {captainPlayed && (
+                    <Link href={rivalPath(team.captainId, team.seasonId)}
+                      className={textLink("inline-flex min-h-11 items-center gap-1.5 font-medium")}>
+                      Captain’s teammates and rivals →
+                    </Link>
+                  )}
                   {teamHero && (
                     <Link
                       href={heroPagePath(teamHero, team.season.isActive ? undefined : team.seasonId)}

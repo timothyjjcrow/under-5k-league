@@ -585,3 +585,25 @@ caption and link on the device. The site never posts them automatically.
   name, avatar, league results, heroes and team history belong on the card.
   These pages follow the player profile’s noindex rule. Accounts without
   a public season row or trusted game have no career page or card.
+
+## Teammates and rivals
+
+Open **Teammates and rivals** on a career, or select a player in the career’s
+most frequent lists. The player comparison links to their shared games.
+A match has a captain comparison when a trusted box score shows both listed
+captains on opposite sides. The team page links to its captain’s history
+when that player has a recorded appearance during the season.
+
+- `/players/[id]/rivals` accepts a season and an optional peer. Switch sides,
+  see both records, select a hero or open the original game. Changing seasons
+  keeps the peer if the players share a game there. Copy for Discord preserves
+  the player, season and pairing. Search and game filters stay on the device.
+- Each game uses the players’ actual Radiant and Dire assignments. Wins belong
+  to the first player. A pair can appear on both sides of the directory.
+  Chemistry and toughest rival rankings require at least three games on that
+  side. A playoff rematch requires two distinct playoff or final series.
+- Captain history uses team records and valid designations at roster entry,
+  with no assumption about who captained a particular game. Only dated games
+  can establish that two players faced each other after teaming up.
+- Enemy hero counts include opponents without a linked league account.
+  These are results against a lineup containing the hero, across all lanes.
