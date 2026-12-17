@@ -6,6 +6,47 @@ import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./he
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(async () => { await db.$disconnect(); });
 
+test("crawlers skip queued score permutations while shared scenarios still work", async ({ request }) => {
+  test.setTimeout(90_000);
+  const bot = { "user-agent": "Mozilla/5.0 (compatible; GPTBot/1.2; +https://example.org)" };
+  const meta = { "user-agent": "meta-externalagent/1.1" };
+  const robots = await (await request.get("/robots.txt")).text();
+  for (const path of ["/simulator", "/rooting"]) {
+    expect(robots).toContain("Disallow: " + path + "?");
+    const base = await request.get(path, { headers: bot });
+    expect(base.status()).toBe(200);
+    const html = await base.text();
+    expect(html).toMatch(/<link rel="canonical" /);
+    const scenarios = html.match(/<a\b[^>]*href="\/(?:simulator|rooting)\?[^>]*>/g) ?? [];
+    expect(scenarios.length).toBeGreaterThan(0);
+    for (const link of scenarios) expect(link).toContain('rel="nofollow"');
+    for (const [query, headers] of [
+      ["?season=example", bot],
+      ["?team=example", meta],
+      ["?via=share&p=stale.000", bot],
+      ["?b=example", { "user-agent": "META-EXTERNALAGENT/1.1" }],
+    ] as const) {
+      const res = await request.get(path + query, { headers, maxRedirects: 0 });
+      expect(res.status()).toBe(204);
+      expect((await res.body()).length).toBe(0);
+      expect(res.headers()["cache-control"]).toContain("no-store");
+      expect(res.headers()["vary"].toLowerCase()).toContain("user-agent");
+      expect(res.headers()["x-robots-tag"]).toContain("nofollow");
+    }
+  }
+
+  const shared = "/simulator?via=share&p=stale.000";
+  for (const ua of ["Discordbot/2.0", "ChatGPT-User/1.0", "meta-externalfetcher/1.1", "NotGPTBot/1.0"]) {
+    const res = await request.get(shared, { headers: { "user-agent": ua } });
+    expect(res.status()).toBe(200);
+    expect(await res.text()).toContain("Some picks no longer fit");
+  }
+  const flight = await request.get(shared, { headers: { ...bot, rsc: "1" } });
+  expect(flight.status()).toBe(200);
+  expect(flight.headers()["content-type"]).toContain("text/x-component");
+  expect((await request.get("/schedule?team=example", { headers: meta })).status()).toBe(200);
+});
+
 test("hypothetical scores and bracket survive a Discord link and never change the league", async ({ page, browser, baseURL }) => {
   test.setTimeout(90_000);
   page.setDefaultTimeout(12_000);

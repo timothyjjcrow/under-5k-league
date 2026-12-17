@@ -26,6 +26,14 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   the server's first streamed chunk (the loading skeleton). Pass
   `prefetch={null}` (Next's default) only for a link where an instant
   skeleton is worth a server render per view.
+- **Simulator picks are shareable scenarios.** Every score leads to a new
+  set of score links. Keep `/simulator` and `/rooting` discoverable while
+  excluding their query variants in `robots.txt` and marking those links
+  `nofollow` in the shared link component. For previously discovered URLs,
+  `next.config.ts` sends GPTBot and meta-externalagent requests with
+  `season`, `team`, `p` or `b` to an uncached 204 response before rendering
+  the layout or computing standings. Keep these keys in sync with
+  `simulationCodec`. Browsers and Discord previews still get the scenario.
 - **`src/lib/site-nav.ts` is the one page list** behind the header, Explore,
   the phone tab bar and the footer: one label, one group, one visibility rule
   per page. It is pure so client, server and tests share it. Never add a second

@@ -16,6 +16,16 @@ describe("robots policy", () => {
     });
   });
 
+  it.each(["/simulator", "/rooting"])("keeps %s open but excludes its scenario queries", (page) => {
+    const { rules } = robots();
+    expect(rules).toMatchObject({
+      userAgent: "*",
+      allow: "/",
+      disallow: expect.arrayContaining([page + "?"]),
+    });
+    expect(rules).not.toMatchObject({ disallow: expect.arrayContaining([page]) });
+  });
+
   it("lets crawlers fetch player profiles, so they see the profiles' noindex", () => {
     const rules = robots().rules;
     const disallow = (Array.isArray(rules) ? rules : [rules]).flatMap((rule) =>

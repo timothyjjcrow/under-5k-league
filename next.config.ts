@@ -94,6 +94,35 @@ if (!/^\.next(?:-[a-z0-9-]+)?$/.test(distDir)) {
 
 const nextConfig: NextConfig = {
   distDir,
+  // Crawlers can have thousands of distinct score combinations queued even
+  // after robots.txt changes. Route those requests around the layout and
+  // solver. Leave the two landing pages, previews and client navigation alone.
+  async rewrites() {
+    // Next anchors "has" regexes and does not accept a case-insensitive flag.
+    const crawlers = ["GPTBot", "meta-externalagent"]
+      .map((name) => name.replace(/[a-z]/gi, (c) => "[" + c.toLowerCase() + c.toUpperCase() + "]"))
+      .join("|");
+    return {
+      beforeFiles: ["season", "team", "p", "b"].map((key) => ({
+        source: "/:page(simulator|rooting)",
+        has: [
+          { type: "query" as const, key, value: ".+" },
+          {
+            type: "header" as const,
+            key: "user-agent",
+            value: "(?:.*[\\s(;])?(?:" + crawlers + ")(?:[\\s/;)].*)?",
+          },
+        ],
+        missing: [
+          { type: "header" as const, key: "rsc" },
+          { type: "header" as const, key: "next-action" },
+        ],
+        destination: "/simulator/crawler",
+      })),
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   // The self-host box builds only an exact SHA whose CI run already passed
   // `tsc --noEmit` and two full `next build`s, so its build skips Next's own
   // TypeScript pass: 2.2 of its 3.6 minutes on one vCPU, and the step that

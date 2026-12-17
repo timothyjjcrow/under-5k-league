@@ -54,11 +54,12 @@ const YEAR = "public, max-age=31536000, immutable";
 // Everything except the flag's own key, with the async route tables resolved
 // so two loads compare by value.
 async function withoutTypescript(config: NextConfig) {
-  const { typescript: _typescript, redirects, headers, ...rest } = config;
+  const { typescript: _typescript, redirects, headers, rewrites, ...rest } = config;
   return {
     ...rest,
     redirects: await redirects?.(),
     headers: await headers?.(),
+    rewrites: await rewrites?.(),
   };
 }
 
