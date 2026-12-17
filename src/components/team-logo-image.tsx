@@ -2,6 +2,21 @@
 
 import { useCallback, useState } from "react";
 
+// The same small crest appears in standings, schedules and player rows.
+// Imgur's suffix thumbnails convert transparent PNGs to opaque JPEGs. Its
+// width-limited variant keeps the original aspect ratio and transparency.
+// Leave uploads, animations and arbitrary URLs (including signed URLs) alone.
+export function teamLogoSource(original: string, size: number, failed: string | null) {
+  if (failed || size > 72) return original;
+  const direct = /^https:\/\/i\.imgur\.com\/([A-Za-z0-9]{7})\.(png|jpe?g)$/.exec(original);
+  if (direct) return `https://i.imgur.com/${direct[1]}_d.${direct[2]}?maxwidth=160&shape=thumb&fidelity=high`;
+  // Some captains paste the copy link from Imgur, already sized for a full card.
+  if (/^https:\/\/i\.imgur\.com\/[A-Za-z0-9]{7}_d\.(png|jpe?g)\?maxwidth=520&shape=thumb&fidelity=high$/.test(original)) {
+    return original.replace("maxwidth=520", "maxwidth=160");
+  }
+  return original;
+}
+
 /** A changed URL gets a fresh load attempt; only the URL that failed hides. */
 export function shouldRenderTeamLogo(
   src: string,
@@ -30,7 +45,7 @@ export function teamLogoBackingShown(
  * and the monogram also shows through until the logo has loaded.
  */
 export function TeamLogoImage({
-  src,
+  src: original,
   size,
   fit,
 }: {
@@ -40,6 +55,9 @@ export function TeamLogoImage({
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  // Retry a missing thumbnail once with the saved URL before falling back
+  // to the monogram. TeamCrest keys this component by the original URL.
+  const src = teamLogoSource(original, size, failedSrc);
   // A cached logo can finish (or fail) before React attaches onLoad and
   // onError, and then neither ever fires. Read the settled image once it
   // mounts instead.
@@ -59,6 +77,7 @@ export function TeamLogoImage({
     // safely predeclare every allowed remote pattern.
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      key={src}
       ref={readSettled}
       src={src}
       alt=""

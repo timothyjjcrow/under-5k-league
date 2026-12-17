@@ -2,7 +2,7 @@
 
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 
-import Link from "@/components/app-link";
+import Link, { useLinkStatus } from "@/components/app-link";
 import { usePathname, useRouter } from "next/navigation";
 import { readingPath, SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import { useEffect, useRef, useState } from "react";
@@ -25,6 +25,18 @@ import {
   type NavSection,
 } from "@/lib/site-nav";
 import { cn } from "@/lib/utils";
+
+// A click can wait for the server before the page skeleton appears.
+// Acknowledge it without prefetching every destination in the header.
+function NavigationHint() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 rounded-[inherit] bg-accent/10 ring-1 ring-inset ring-accent motion-safe:animate-pulse"
+    />
+  ) : null;
+}
 
 type HeaderUser = {
   /** For the "My profile" link (user ids are already public in profile URLs). */
@@ -253,10 +265,11 @@ export function SiteHeader({
             href="/"
             aria-label={`${LEAGUE_CONFIG.name} — home`}
             className={cn(
-              "flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+              "relative flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
               pathname === "/" && !status?.live ? "min-w-0 lg:shrink-0" : "shrink-0",
             )}
           >
+            <NavigationHint />
             {/* Regional emblem sized to fit the 64px header. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -329,13 +342,14 @@ export function SiteHeader({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
+                      "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
                       active
                         ? "bg-accent/15 text-fg"
                         : "text-muted hover:bg-surface-2/60 hover:text-fg",
                     )}
                   >
                     {item.label}
+                    <NavigationHint />
                   </Link>
                 );
               })}
@@ -599,7 +613,7 @@ export function SiteHeader({
                 aria-current={active ? "page" : undefined}
                 onClick={() => setSheetOpen(false)}
                 className={cn(
-                  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   active
                     ? "bg-accent/10 text-accent"
                     : "text-muted hover:bg-surface-2 hover:text-fg",
@@ -607,6 +621,7 @@ export function SiteHeader({
               >
                 <DockIcon name={item.icon} />
                 <span>{item.label}</span>
+                <NavigationHint />
               </Link>
             );
           })}

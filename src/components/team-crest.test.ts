@@ -4,8 +4,8 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { shouldRenderTeamLogo, teamLogoBackingShown } from "./team-logo-image";
-import { TeamCrest } from "./ui";
+import { shouldRenderTeamLogo, teamLogoBackingShown, teamLogoSource } from "./team-logo-image";
+import { Avatar, TeamCrest } from "./ui";
 import { crestInk, hashHue } from "@/lib/team-hues";
 import {
   jsxElements,
@@ -18,6 +18,43 @@ import {
   sourceFiles,
   type SourceFile,
 } from "../../test/support/source-files";
+
+describe("directory images", () => {
+  it("uses the uncropped Imgur rendition for a small crest and retries the original just once", () => {
+    const original = "https://i.imgur.com/abc1234.png";
+    const small = "https://i.imgur.com/abc1234_d.png?maxwidth=160&shape=thumb&fidelity=high";
+    expect(teamLogoSource(original, 56, null)).toBe(small);
+    expect(teamLogoSource(small.replace("160", "520"), 32, null)).toBe(small);
+    expect(teamLogoSource(original, 96, null)).toBe(original);
+    const retry = teamLogoSource(original, 56, small);
+    expect(retry).toBe(original);
+    expect(shouldRenderTeamLogo(retry, small)).toBe(true);
+    expect(shouldRenderTeamLogo(teamLogoSource(original, 56, retry), retry)).toBe(false);
+  });
+
+  it("preserves other image URLs including animated, signed and custom artwork", () => {
+    for (const url of [
+      "/team-logos/abc1234.png",
+      "https://i.imgur.com/abc1234.gif",
+      "https://i.imgur.com/abc1234.png?sig=1",
+      "https://i.imgur.com/abc1234t.jpg",
+      "https://i.imgur.com.example.com/abc1234.png",
+    ]) {
+      expect(teamLogoSource(url, 28, null)).toBe(url);
+    }
+  });
+
+  it("only replaces standard full Steam portraits at small display sizes", () => {
+    const src = `https://avatars.steamstatic.com/${"ab".repeat(20)}_full.jpg`;
+    const portrait = (url: string, size: number) => renderToStaticMarkup(
+      createElement(Avatar, { name: "Player", src: url, size }),
+    );
+    expect(portrait(src, 28)).toContain(src.replace("_full", "_medium"));
+    expect(portrait(src, 64)).toContain(src);
+    expect(portrait(src + "?v=1", 28)).toContain(src + "?v=1");
+    expect(portrait(src.replace("steamstatic.com", "example.org"), 28)).toContain("_full.jpg");
+  });
+});
 
 describe("TeamCrest", () => {
   it("renders a configured logo as a decorative, privacy-safe image", () => {

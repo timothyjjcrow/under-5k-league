@@ -1,6 +1,8 @@
 import NextLink from "next/link";
 import type { ComponentProps, Ref } from "react";
 
+export { useLinkStatus } from "next/link";
+
 type NextLinkProps = Omit<ComponentProps<typeof NextLink>, "ref"> & {
   ref?: Ref<HTMLAnchorElement>;
 };

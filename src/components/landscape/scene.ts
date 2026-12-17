@@ -17,8 +17,9 @@ import { tournament } from "./arena";
 import { standards } from "./standards";
 import { birds, halo } from "./sky";
 import { current, falls, mist, reflection, ripples } from "./water";
+import type { LandscapeName } from "./paintings";
 
-export type LandscapeName = keyof typeof paintings;
+export type { LandscapeName };
 type Brush = CanvasRenderingContext2D;
 const { sin, cos, PI } = Math;
 const fraction = (n: number) => n - Math.floor(n);
@@ -289,181 +290,29 @@ function orchard(pen: Brush, t: number) {
   narrows(pen, t);
 }
 
-// The renderer and the painting share coordinates. A narrow portrait crop
-// often needs a different anchor from the one used by a wide header.
-function painting(
-  title: string,
-  section: string,
-  file: string,
-  paint: (pen: Brush, t: number, night: number) => void,
-  position: string,
-  portrait: string,
-) {
-  return { title, section, file, paint, position, portrait };
-}
-
-export const paintings = {
-  home: painting(
-    "Stone River",
-    "Home",
-    "river-gates",
-    valley,
-    "59% 12%",
-    "63% 12%",
-  ),
-  ridge: painting(
-    "Kite Ridge",
-    "Players",
-    "windward",
-    ridge,
-    "72% 45%",
-    "77% 45%",
-  ),
-  crossing: painting(
-    "The Red Pass",
-    "Schedule",
-    "red-pass",
-    crossing,
-    "68% 40%",
-    "68% 40%",
-  ),
-  match: painting(
-    "The Guardians",
-    "Matches",
-    "guardians",
-    guardians,
-    "51.5% 15%",
-    "39.5% 15%",
-  ),
-  arena: painting(
-    "Sunwing Arena",
-    "Team profiles",
-    "sunwing",
-    tournament,
-    "69% 0%",
-    "90% 0%",
-  ),
-  orchard: painting(
-    "Amber Narrows",
-    "Pick’em",
-    "orchard",
-    orchard,
-    "71% 52%",
-    "59% 52%",
-  ),
-  draft: painting(
-    "The Council Table",
-    "Draft room",
-    "council",
-    draftHall,
-    "72% 15%",
-    "77% 39%",
-  ),
-  inhouse: painting(
-    "Moonlit Landing",
-    "Inhouse",
-    "landing",
-    landing,
-    "67% 28%",
-    "67% 28%",
-  ),
-  harbor: painting(
-    "Fleet Harbor",
-    "Teams",
-    "harbor",
-    harbor,
-    "70% 56%",
-    "74% 56%",
-  ),
-  grove: painting(
-    "Springwater Court",
-    "Player profiles",
-    "grove",
-    grove,
-    "71% 44%",
-    "75.5% 44%",
-  ),
-  mill: painting(
-    "Windmill Field",
-    "Scrims",
-    "mill",
-    mill,
-    "70% 43%",
-    "74% 43%",
-  ),
-  relay: painting(
-    "Cloud Post",
-    "Standins",
-    "relay",
-    relay,
-    "68% 39%",
-    "70.5% 39%",
-  ),
-  isles: painting(
-    "Sky Gardens",
-    "Fantasy",
-    "isles",
-    isles,
-    "74% 38%",
-    "78% 38%",
-  ),
-  beacon: painting(
-    "The Signal Tower",
-    "News",
-    "beacon",
-    beacon,
-    "74% 36%",
-    "78% 36%",
-  ),
-  forge: painting(
-    "The Ember Forge",
-    "Hero stats",
-    "forge",
-    forge,
-    "73% 44%",
-    "77% 44%",
-  ),
-  library: painting(
-    "Golden Ledger",
-    "Records",
-    "library",
-    library,
-    "71% 83%",
-    "75% 83%",
-  ),
-  heartwood: painting(
-    "Heartwood",
-    "Seasons",
-    "heartwood",
-    heartwood,
-    "73% 38%",
-    "78% 38%",
-  ),
-  summit: painting(
-    "Victory Peak",
-    "Hall of Fame",
-    "summit",
-    summit,
-    "72% 52%",
-    "75.5% 52%",
-  ),
-  trail: painting(
-    "Wayfarer’s Gate",
-    "League guide",
-    "trail",
-    trail,
-    "72% 42%",
-    "76.5% 42%",
-  ),
-  bells: painting("Rain Bell", "Rules", "bells", bells, "73% 52%", "77.5% 52%"),
-  archive: painting(
-    "Winter Observatory",
-    "Leaders",
-    "archive",
-    observatory,
-    "69% 38%",
-    "73% 38%",
-  ),
+type Painter = (pen: Brush, t: number, night: number) => void;
+const painters: Record<LandscapeName, Painter> = {
+  home: valley,
+  ridge,
+  crossing,
+  match: guardians,
+  arena: tournament,
+  orchard,
+  draft: draftHall,
+  inhouse: landing,
+  harbor,
+  grove,
+  mill,
+  relay,
+  isles,
+  beacon,
+  forge,
+  library,
+  heartwood,
+  summit,
+  trail,
+  bells,
+  archive: observatory,
 };
 
 export function paintScene(
@@ -485,7 +334,7 @@ export function paintScene(
   tides(pen, place, t, night);
   pen.restore();
   pen.save();
-  paintings[place].paint(pen, t, night);
+  painters[place](pen, t, night);
   pen.restore();
   pen.save();
   flags(pen, place, t, night, teamHue);

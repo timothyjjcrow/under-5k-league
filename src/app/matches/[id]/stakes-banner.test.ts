@@ -1,11 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-// The banner reads the season's teams itself; the matches come from the
-// preview's one read.
-const database = vi.hoisted(() => ({ team: { findMany: vi.fn() } }));
-vi.mock("@/lib/prisma", () => ({ prisma: database }));
-
+import { describe, expect, it } from "vitest";
+import { sourceFile } from "../../../../test/support/source-files";
 import { StakesBanner } from "./stakes-banner";
 
 type Props = Parameters<typeof StakesBanner>[0];
@@ -62,10 +57,10 @@ function teams(groups: boolean) {
   }));
 }
 
-async function banner(groups: boolean): Promise<string> {
-  database.team.findMany.mockResolvedValue(teams(groups));
+function banner(groups: boolean): string {
   const { tonight, matches } = season();
-  const card = await StakesBanner({
+  const card = StakesBanner({
+    teams: teams(groups),
     match: {
       id: tonight.id,
       seasonId: "season",
@@ -85,25 +80,24 @@ async function banner(groups: boolean): Promise<string> {
 }
 
 describe("the match page's stakes card", () => {
-  beforeEach(() => database.team.findMany.mockReset());
-
-  it("reads each team's group, so a group season races for its own places", async () => {
-    await banner(true);
-    expect(database.team.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ select: expect.objectContaining({ groupKey: true }) }),
-    );
+  it("uses the preview's one read of the teams and their groups", () => {
+    const preview = sourceFile("src/app/matches/[id]/match-preview.tsx").text;
+    expect(preview.match(/prisma\.team\.findMany\(/g)).toHaveLength(1);
+    expect(preview).toMatch(/prisma\.team\.findMany\(\{[^)]*groupKey: true/);
+    expect(preview).toMatch(/<StakesBanner[^>]*teams=\{seasonTeams\}/);
+    expect(sourceFile("src/app/matches/[id]/stakes-banner.tsx").text).not.toContain("prisma.");
   });
 
-  it("judges tonight against the group's cut in a group season", async () => {
+  it("judges tonight against the group's cut in a group season", () => {
     // Group A sends two: a draw leaves a2 and a3 level for its second place.
-    const text = await banner(true);
+    const text = banner(true);
     expect(text).toContain("Win to qualify");
     expect(text).toContain("Draw Tiebreaker for a spot");
   });
 
-  it("judges tonight against the league's cut for one table", async () => {
+  it("judges tonight against the league's cut for one table", () => {
     // Four of six go through: a draw leaves both below Group B's three.
-    const text = await banner(false);
+    const text = banner(false);
     expect(text).toContain("Win to qualify");
     expect(text).toContain("Draw Out");
     expect(text).not.toContain("Tiebreaker for a spot");

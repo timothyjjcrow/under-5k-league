@@ -21,8 +21,7 @@ import { profileMatch } from "@/lib/profile-match";
 import { profileSections } from "@/lib/profile-sections";
 import { prisma } from "@/lib/prisma";
 import { getRecordWatchBook } from "@/lib/cached-queries";
-import { getPlayerGameFacts } from "@/lib/player-game-history";
-import { GAME_VIEW_COLUMNS } from "@/lib/game-participants";
+import { loadProfileFixtures } from "@/lib/player-game-history";
 import { getRosterHistory } from "@/lib/player-roster-history";
 import { playerProfileMetadata, shareMetadata } from "@/lib/share-metadata";
 import { loadProfileSeasonRows } from "@/lib/profile-season-history";
@@ -40,8 +39,6 @@ import {
   currentStreak,
   summarizePlayerGames,
   type PlayerGameLine,
-  decodeGamePlayers,
-  trustedGamePlayers,
 } from "@/lib/player-stats";
 import { profileGameFolds, profileGameRows } from "@/lib/profile-games";
 import { recordWatchFor } from "@/lib/records";
@@ -135,10 +132,8 @@ export default async function PlayerProfilePage({
   const [
     registration,
     membership,
-    seasonTeams,
-    seasonMatches,
+    { seasonTeams, seasonMatches, games },
     rosterHistory,
-    gamesLite,
     inhouse,
     duels,
     recordBook,
@@ -158,11 +153,8 @@ export default async function PlayerProfilePage({
           include: { team: { include: { captain: true } } },
         })
       : null,
-    season ? prisma.team.findMany({ where: { seasonId: season.id } }) : [],
-    season ? prisma.match.findMany({ where: { seasonId: season.id } }) : [],
+    loadProfileFixtures(id, season),
     getRosterHistory(id),
-    // Participant indexes narrow covered history; old sources retain a safe fallback.
-    getPlayerGameFacts(id),
     loadInhouseActivity(id),
     loadDuelActivity(id),
     // The all-time record book and every career best, cached once per result
@@ -204,34 +196,6 @@ export default async function PlayerProfilePage({
       : null,
     getHighlights({ playerId: id, limit: 3 }),
   ]);
-  // Pass 2: only THIS player's games carry the heavy match/team/season joins
-  // that feed the match history, stat tiles, achievements, and report card.
-  // The shown columns only: the participant index's copy of each box score
-  // stays in the database.
-  const myGameIds = gamesLite
-    .filter((g) =>
-      trustedGamePlayers(decodeGamePlayers(g.players)).some(
-        (p) => p.userId === id,
-      ),
-    )
-    .map((g) => g.id);
-  const games = myGameIds.length
-    ? await prisma.game.findMany({
-        where: { id: { in: myGameIds } },
-        select: {
-          ...GAME_VIEW_COLUMNS,
-          match: { include: { homeTeam: true, awayTeam: true, season: true } },
-        },
-        orderBy: { startTime: "desc" },
-      })
-    : [];
-  // Bracket depth for every season this player has playoff games in, so the
-  // history rows name the round ("Semifinal") the way the match page does.
-  const playoffRoundsBySeason = await loadPlayoffRoundsBySeason(
-    games
-      .filter((g) => g.match.phase === MATCH_PHASE.PLAYOFF)
-      .map((g) => g.match.seasonId),
-  );
 
   const accountId = effectiveDotaAccountId(user);
 
@@ -280,11 +244,18 @@ export default async function PlayerProfilePage({
   // Seasons card: every season they played in, were rostered in, or stood in
   // for, with the champion resolved the same way every public page does. The
   // same read feeds their season card and its link picture.
-  const { rows: seasonRows, teamLogos } = await loadProfileSeasonRows(id, {
-    games,
-    rosterHistory,
-    covers: coversServed,
-  });
+  const [{ rows: seasonRows, teamLogos }, playoffRoundsBySeason] = await Promise.all([
+    loadProfileSeasonRows(id, { games, rosterHistory, covers: coversServed }),
+    // The active bracket is already in seasonMatches. Only older playoff
+    // fixtures need another read to label rounds such as "Semifinal".
+    loadPlayoffRoundsBySeason(
+      games
+        .filter(g => g.match.phase === MATCH_PHASE.PLAYOFF && g.match.seasonId !== season?.id)
+        .map(g => g.match.seasonId),
+    ),
+  ]);
+  const activePlayoffRounds = playoffTotalRounds(seasonMatches);
+  if (season) playoffRoundsBySeason.set(season.id, activePlayoffRounds);
 
   // Pull this player's line out of each imported game — every season's games.
   // The parsed box score is kept so achievements can identify each game's MVP;
@@ -312,7 +283,7 @@ export default async function PlayerProfilePage({
   const hasSeasonGames = seasonSummary.games > 0;
   const overviewGames = hasSeasonGames ? seasonGames : gameRows;
   // Story links always pin a played season, even during a signup handoff.
-  const storySeason = hasSeasonGames ? season : gameRows.reduce<typeof season>(
+  const storySeason = hasSeasonGames ? season : gameRows.reduce<(typeof games)[number]["match"]["season"] | null>(
     (latest, { game }) => !latest || game.match.season.createdAt > latest.createdAt
       ? game.match.season : latest, null,
   );
@@ -507,7 +478,7 @@ export default async function PlayerProfilePage({
               ]
             : [],
         playoffRounds: teamSpotlight
-          ? playoffTotalRounds(seasonMatches)
+          ? activePlayoffRounds
           : latestLeagueGame
             ? (playoffRoundsBySeason.get(
                 latestLeagueGame.game.match.seasonId,

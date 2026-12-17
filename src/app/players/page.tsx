@@ -6,6 +6,7 @@ import Link from "@/components/app-link";
 import { Suspense } from "react";
 import { hasText } from "@/lib/utils";
 import { getActiveSeason } from "@/lib/season";
+import { getSeasonDraftStatus, getViewerRegistration } from "@/lib/queries";
 import { getSessionUser } from "@/lib/auth";
 import { getPublicLeagueContent } from "@/lib/public-navigation";
 import { getCompareDirectory } from "@/lib/cached-queries";
@@ -47,9 +48,10 @@ export function generateMetadata() {
 export default async function PlayersPage() {
   // Compare players fills from imported games; before the league's first one
   // it would only open onto "No player careers yet".
-  const [season, { hasGames }] = await Promise.all([
+  const [season, { hasGames }, viewer] = await Promise.all([
     getActiveSeason(),
     getPublicLeagueContent(null),
+    getSessionUser(),
   ]);
   if (!season) {
     return (
@@ -81,13 +83,21 @@ export default async function PlayersPage() {
     );
   }
 
-  const viewer = await getSessionUser();
-
-  const [registrations, teams, viewerReg, draft, ladder, careers, eliminated] =
+  const [registrations, teams, viewerReg, draftStatus, ladder, careers, eliminated] =
     await Promise.all([
       prisma.registration.findMany({
         where: { seasonId: season.id, status: "ACTIVE" },
-        include: { user: true },
+        select: {
+          type: true, userId: true, mmr: true, roles: true, createdAt: true,
+          wantsCaptain: true, favoriteHeroes: true, captainNote: true, statement: true,
+          user: {
+            select: {
+              name: true, avatar: true, rankTier: true,
+              steamId: true, legacyDotaAccountId: true, dotaAccountIdV2: true,
+              discordName: true, discordId: true, pubStats: true, pubStatsAt: true,
+            },
+          },
+        },
         orderBy: { mmr: "desc" },
       }),
       prisma.team.findMany({
@@ -103,17 +113,10 @@ export default async function PlayersPage() {
           },
         },
       }),
-      viewer
-        ? prisma.registration.findUnique({
-            where: {
-              seasonId_userId: { seasonId: season.id, userId: viewer.id },
-            },
-          })
-        : Promise.resolve(null),
-      prisma.draft.findUnique({
-        where: { seasonId: season.id },
-        select: { status: true },
-      }),
+      viewer ? getViewerRegistration(season.id, viewer.id) : null,
+      season.status === "DRAFT" || season.status === "SIGNUPS"
+        ? getSeasonDraftStatus(season.id)
+        : null,
       // Full-history inhouse ladder — memoised in-process (60s TTL), so this is
       // one indexed scan per cold minute, not per view.
       loadInhouseLadder(),
@@ -126,7 +129,7 @@ export default async function PlayersPage() {
   const standins = registrations.filter((r) => r.type === "STANDIN");
   const directory = playerDirectoryPresentation(
     season.status,
-    draft?.status,
+    draftStatus,
     standins.length > 0,
   );
   const draftedUserIds = new Set(

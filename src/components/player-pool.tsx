@@ -86,6 +86,11 @@ import { Bookmark, SavePlayer } from "./player-shortlist";
 import { usePlayerPins } from "./team-pins";
 import { PoolJump, SavedComparison } from "./player-pool-tools";
 
+// Two screens of detailed scouting rows on a laptop. Keep every name, link,
+// jump target and signup MMR in the initial document. The existing pinned
+// list hydration pass fills in the rest without a round trip or a pager.
+const INITIAL_SCOUTING_ROWS = 16;
+
 /** Which team drafted a player, keyed by userId (parallel to the frozen
  * PoolPlayer type). `price` is null for captains — no draft price shown.
  * `captain` comes from the roster row, never from the price: a captain keeps
@@ -515,7 +520,16 @@ export function PlayerPool({
               <span className="sr-only">Save or scout</span>
             </div>
             <ul aria-labelledby={titleId} className="divide-y divide-line/70">
-              {shown.map((p) => (
+              {shown.map((p, index) => !ready && index >= INITIAL_SCOUTING_ROWS && p.userId !== openId ? (
+                <li
+                  key={p.userId}
+                  id={`pool-row-${p.userId}`}
+                  className="flex min-h-20 items-center justify-between gap-3 px-3 text-sm even:bg-surface lg:min-h-[46px]"
+                >
+                  <PlayerLink userId={p.userId} className="[overflow-wrap:anywhere]">{p.name}</PlayerLink>
+                  <span className="shrink-0 tabular-nums">{p.mmr > 0 ? `${p.mmr} MMR` : "—"}</span>
+                </li>
+              ) : (
                 <PoolRow
                   seasonId={seasonId}
                   saved={savedIds.has(p.userId)}

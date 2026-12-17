@@ -585,12 +585,17 @@ export function Avatar({
 }) {
   const dim = { width: size, height: size };
   if (src) {
+    // The 64px Steam rendition covers a 2x directory avatar. Leave larger
+    // portraits, other CDNs and custom URLs exactly as supplied.
+    const avatar = size <= 32
+      ? src.replace(/^(https:\/\/avatars\.steamstatic\.com\/[a-f0-9]{40})_full\.jpg$/, "$1_medium.jpg")
+      : src;
     return (
       // Steam avatars are remote user content with arbitrary hosts, so the
       // framework image optimizer cannot safely predeclare their domains.
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={src}
+        src={avatar}
         alt={name}
         loading="lazy"
         decoding="async"

@@ -32,6 +32,8 @@ import {
   loadPostseason,
   loadRecordWatchBook,
   parseMatchGames,
+  type MatchPageMatch,
+  type MatchPostseason,
 } from "./load";
 import { PlayerLobbyPanel } from "./lobby-panel";
 import { MatchGames } from "./match-games";
@@ -41,20 +43,25 @@ import { PlayoffContextLine, TiebreakerNote } from "./round-context";
 import { MatchScoreboard } from "./scoreboard";
 import { StreamOverlayLinks } from "./stream-overlay-links";
 
+function roundLabel(match: MatchPageMatch, postseason: MatchPostseason) {
+  return matchRoundLabel(match, groupPlayoffRounds(postseason).totalRounds);
+}
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  // The round and teams, then the kickoff, live score or result.
-  const metadata = await matchMetadata(id);
+  // Both reads share the page's request cache, including the match object
+  // that keys the postseason lookup.
+  const match = await loadMatch(id);
   // notFound() in metadata: crawlers wait for metadata, so they get a real
   // 404 status. Browsers get streamed metadata, so the not-found page
   // arrives with a 200 and Next's noindex tag (its documented streaming
   // behaviour).
-  if (!metadata) notFound();
-  return metadata;
+  if (!match) notFound();
+  return matchMetadata({ match, round: roundLabel(match, await loadPostseason(match)) });
 }
 
 /**
@@ -71,28 +78,27 @@ export default async function MatchDetailPage({
   searchParams: Promise<{ stream?: string | string[]; angle?: string | string[] }>;
 }) {
   const { id } = await params;
-  const match = await loadMatch(id);
+  const [match, viewer, query] = await Promise.all([
+    loadMatch(id),
+    getSessionUser(),
+    searchParams,
+  ]);
   if (!match) notFound();
 
   const games = parseMatchGames(match);
-  // Three reads that don't wait on each other. Record watch reads the whole
-  // record book, so only an upcoming fixture's preview asks for it, here in
-  // the page body: inside a card's Suspense the cached read once hung the
-  // stream.
-  const [recordBook, postseason, viewer] = await Promise.all([
-    games.length === 0 && match.status !== "COMPLETED" && match.season.isActive
-      ? loadRecordWatchBook()
-      : null,
-    loadPostseason(match),
-    getSessionUser(),
-  ]);
-  const query = await searchParams;
   const requested = singleSearchParam(query.stream);
   // Async server component: capture request time once for the overdue-result
   // explanation; this is not client render state.
   // eslint-disable-next-line react-hooks/purity
   const renderedAt = Date.now();
-  const [coverage, highlights, plans] = await Promise.all([
+  // Start the match panels alongside the record book. Only an upcoming
+  // fixture's preview needs the book. Await it here because that cached
+  // read once hung the stream inside a card's Suspense.
+  const [recordBook, postseason, coverage, highlights, plans] = await Promise.all([
+    games.length === 0 && match.status !== "COMPLETED" && match.season.isActive
+      ? loadRecordWatchBook()
+      : null,
+    loadPostseason(match),
     (match.season.isActive && match.status !== "COMPLETED") || requested
       ? getMatchStreams(viewer?.id)
       : null,
@@ -103,10 +109,7 @@ export default async function MatchDetailPage({
     match.season,
     postseason,
   );
-  const postseasonLabel = matchRoundLabel(
-    match,
-    groupPlayoffRounds(postseason).totalRounds,
-  );
+  const postseasonLabel = roundLabel(match, postseason);
   const isCaptain =
     !!viewer &&
     (match.homeTeam.captainId === viewer.id ||

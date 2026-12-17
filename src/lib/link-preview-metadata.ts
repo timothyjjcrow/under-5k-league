@@ -167,14 +167,11 @@ export async function loadMatchPreviewFacts(id: string) {
   };
 }
 
-/**
- * A match: its round, teams and kickoff or result. Null when there is no such
- * match (the page's generateMetadata turns that into a real 404).
- */
-export async function matchMetadata(id: string): Promise<Metadata | null> {
-  const facts = await loadMatchPreviewFacts(id);
-  if (!facts) return null;
-  const { match, round } = facts;
+/** Page text reuses the fixture and round already loaded for the scoreboard.
+ * The standalone preview image keeps its narrower loadMatchPreviewFacts read. */
+export function matchMetadata({
+  match, round,
+}: NonNullable<Awaited<ReturnType<typeof loadMatchPreviewFacts>>>): Metadata {
   const preview = matchPreview({
     round,
     seasonName: match.season.name,

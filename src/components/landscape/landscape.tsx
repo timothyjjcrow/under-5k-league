@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { hashHue } from "@/lib/team-hues";
-import { paintScene, paintings, type LandscapeName } from "./scene";
+import { preloadLandscape, type LandscapeName } from "./paintings";
 import styles from "./landscape.module.css";
 
 const reduce = "(prefers-reduced-motion: reduce)";
@@ -114,12 +114,14 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
   const night = place === "home" && (cycling ? afterDusk : sky === "moonlight");
   useEffect(() => {
     const surface = canvas.current;
-    const pen = surface?.getContext("2d");
-    if (!surface || !pen) return;
+    if (!surface) return;
+    const pen = playing ? surface.getContext("2d") : null;
+    let paintScene: typeof import("./scene").paintScene | undefined;
+    let loading = false;
     // Use the same seasonal colour as the crest, including on a team
     // created after the layout's palette was published. Never sample a
     // remote logo or read computed styles on each animation frame.
-    const teamHue = teamId
+    const teamHue = pen && teamId
       ? Number(getComputedStyle(surface).getPropertyValue("--team-hue").trim() || hashHue(teamId))
       : undefined;
     const tint = twilight.current;
@@ -133,18 +135,21 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
         // In-memory clocks still work for the lifetime of this document.
       }
     }
-    function updateLight(dt: number) {
+    function updateLight(dt: number, instant = false) {
       if (place !== "home") return;
       const dark = cycling ? moonlit(clock.time) : sky === "moonlight";
       const changed = clock.sky !== sky;
       clock.sky = sky;
       if (dark !== night) setAfterDusk(dark);
       const shift = dt / (cycling ? 20 : 1.6);
-      if (!playing && changed) clock.light = dark ? 1 : 0;
+      if (instant || (!pen && changed)) clock.light = dark ? 1 : 0;
       else
         clock.light = dark
           ? Math.min(1, clock.light + shift)
           : Math.max(0, clock.light - shift);
+      if (tint && tint.style.opacity !== String(clock.light)) {
+        tint.style.opacity = String(clock.light);
+      }
     }
     updateLight(0);
     let disposed = false;
@@ -159,14 +164,11 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
     let nextFrame = 0;
 
     function draw() {
-      if (!surface || !pen) return;
+      if (!surface || !pen || !paintScene) return;
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, surface.width, surface.height);
       pen.setTransform(scale, 0, 0, scale, offsetX, offsetY);
       paintScene(pen, place, clock.time, clock.light, teamHue);
-      if (tint && tint.style.opacity !== String(clock.light)) {
-        tint.style.opacity = String(clock.light);
-      }
     }
 
     const resize = ([entry]: ResizeObserverEntry[]) => {
@@ -184,6 +186,7 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
       );
       surface.width = Math.round(width * ratio);
       surface.height = Math.round(height * ratio);
+      if (!pen) return;
       // Mirror CSS background-size: cover, including the mobile focal point.
       scale = Math.max(surface.width / 1800, surface.height / 600);
       const position = getComputedStyle(surface.parentElement!);
@@ -216,7 +219,25 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
       previous = 0;
       nextFrame = 0;
       if (document.hidden) remember();
-      else if (playing && visible) frame = requestAnimationFrame(tick);
+      else if (pen && visible) {
+        if (paintScene) frame = requestAnimationFrame(tick);
+        else if (!loading) {
+          // CSS supplies the complete backdrop. Only fetch motion when the
+          // scene is on screen and the device permits animation.
+          loading = true;
+          void import("./scene").then(
+            (scene) => {
+              paintScene = scene.paintScene;
+              update(); // Recheck visibility and disposal after the download.
+            },
+            () => {
+              // Keep the still painting and manual sky controls usable offline.
+              if (!disposed) updateLight(0, true);
+              loading = false;
+            },
+          );
+        }
+      }
     };
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
@@ -238,7 +259,7 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
     };
   }, [cycling, night, place, playing, sky, teamId]);
 
-  const artwork = paintings[place];
+  const artwork = preloadLandscape(place);
   const lightLabel = night ? "Show sunset" : "Show moonlight";
   return (
     <>
@@ -247,8 +268,8 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
         className={styles.scene}
         style={
           {
-            "--full-painting": 'url("/brand/' + artwork.file + '.webp")',
-            "--small-painting": 'url("/brand/' + artwork.file + '-small.webp")',
+            "--full-painting": `url("${artwork.full}")`,
+            "--small-painting": `url("${artwork.small}")`,
             "--anchor": artwork.position,
           } as CSSProperties
         }
@@ -256,7 +277,7 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
         data-playing={playing}
       >
         {place === "home" && <div className={styles.twilight} ref={twilight} />}
-        <canvas ref={canvas} data-team-hue={teamId} />
+        <canvas key={playing ? "motion" : "still"} ref={canvas} data-team-hue={teamId} />
       </div>
       {place === "home" && (
         <div className={styles.controls} role="group" aria-label="Scenery">
