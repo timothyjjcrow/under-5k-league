@@ -66,7 +66,7 @@ function readLines(file, required) {
 }
 
 /** One Caddy access-log line as { row, entry } (the row and the parsed JSON), or null. */
-function parseCaddyEntry(line, host, required = false) {
+function parseCaddyEntry(line, host, required = false, errorsOnly = false) {
   let entry;
   try {
     entry = JSON.parse(line);
@@ -81,6 +81,7 @@ function parseCaddyEntry(line, host, required = false) {
   }
   if (host && request.host && request.host.toLowerCase() !== host) return null;
   const status = Number(entry.status);
+  if (errorsOnly && !(status >= 500)) return null;
   const requestPath = request.uri.split("?")[0];
   const row = {
     id: sha256(line),
@@ -97,22 +98,25 @@ export function parseCaddyLine(line, host) {
   return parseCaddyEntry(line, host)?.row ?? null;
 }
 
-/** Every { row, entry } for the league's host since sinceMs, oldest first. */
-function caddyEntries({ layout, lg, sinceMs, name = lg, required = false }) {
+// Retain hashes for deduplication, never an entire day's parsed requests.
+// Scan one rotation at a time and let the caller consume each entry immediately.
+function* scanCaddy({ layout, lg, sinceMs, name = lg, required = false, errorsOnly = false }) {
   const host = PUBLIC_HOST[lg] ?? null;
-  const found = new Map();
+  const seen = new Set();
   for (const file of logFilesFor(layout.caddyLogs, name, sinceMs, required)) {
     for (const line of readLines(file, required)) {
-      const parsed = parseCaddyEntry(line, host, required);
-      if (parsed && parsed.row.timestamp >= sinceMs) found.set(parsed.row.id, parsed);
+      const parsed = parseCaddyEntry(line, host, required, errorsOnly);
+      if (!parsed || parsed.row.timestamp < sinceMs || seen.has(parsed.row.id)) continue;
+      seen.add(parsed.row.id);
+      yield parsed;
     }
   }
-  return [...found.values()].sort((a, b) => a.row.timestamp - b.row.timestamp || a.row.id.localeCompare(b.row.id));
 }
 
 /** Every request row for the league's host since sinceMs, oldest first. */
 export function caddyRows({ layout, lg, sinceMs, name = lg }) {
-  return caddyEntries({ layout, lg, sinceMs, name }).map(({ row }) => row);
+  return Array.from(scanCaddy({ layout, lg, sinceMs, name }), ({ row }) => row)
+    .sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
 }
 
 /**
@@ -181,7 +185,11 @@ export async function leagueLogs({ layout, runner, lg, sinceMs }) {
 }
 
 export function cronRequestCount({ layout, lg, sinceMs }) {
-  return caddyEntries({ layout, lg, sinceMs, required: true }).filter(({ row }) => row.requestPath === CRON_PATH).length;
+  let count = 0;
+  for (const { row } of scanCaddy({ layout, lg, sinceMs, required: true })) {
+    if (row.requestPath === CRON_PATH) count++;
+  }
+  return count;
 }
 
 /**
@@ -192,8 +200,7 @@ export function cronRequestCount({ layout, lg, sinceMs }) {
 export function serverErrorCounts({ layout, sinceMs }) {
   const counts = { serverErrors: 0, maintenance503s: 0 };
   for (const [lg, name] of [["us", "us"], ["eu", "eu"], ["apex", "apex"]]) {
-    for (const { row, entry } of caddyEntries({ layout, lg, sinceMs, name })) {
-      if (row.level !== "error") continue;
+    for (const { entry } of scanCaddy({ layout, lg, sinceMs, name, errorsOnly: true })) {
       if (isMaintenanceResponse(entry)) counts.maintenance503s += 1;
       else counts.serverErrors += 1;
     }

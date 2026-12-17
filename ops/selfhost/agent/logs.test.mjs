@@ -197,3 +197,18 @@ test("the maintenance signature is what the agent's maintenance and allowlist mo
     assert.match(text, /^\s*header X-Robots-Tag "noindex, nofollow"$/m, mode);
   }
 });
+
+test("status ignores ordinary traffic and counts each failure once across rotations", () => {
+  const { layout } = makeBox();
+  const failure = caddyLine(T0, "/api/sync", 502);
+  const held = maintenanceLine(T0 + 20, "/watch");
+  const rolled = [
+    caddyLine(T0 - 1, "/too-early", 500),
+    caddyLine(T0, "/wrong-host", 500, "eu.ggd2l.com"),
+    ...Array.from({ length: 2000 }, (_, i) => caddyLine(T0 + i, "/watch", 200)),
+    failure, held,
+  ];
+  writeFileSync(path.join(layout.caddyLogs, "us.access-2026-12-17.json.gz"), gzipSync(rolled.join("\n")));
+  writeFileSync(path.join(layout.caddyLogs, "us.access.json"), [failure, held, caddyLine(T0, "/", 500)].join("\n"));
+  assert.deepEqual(serverErrorCounts({ layout, sinceMs: T0 }), { serverErrors: 2, maintenance503s: 1 });
+});
