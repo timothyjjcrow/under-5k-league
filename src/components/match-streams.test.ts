@@ -26,7 +26,7 @@ function panel(requested?: string, signedIn = false, data = coverage) {
 }
 
 describe("match stream surfaces", () => {
-  it("keeps the public front page empty until there is a live channel", () => {
+  it("keeps the Home live directory empty until there is a live channel", () => {
     const home = (data: MatchStreams) => renderToStaticMarkup(
       createElement(StreamDirectory, { coverage: data, signedIn: false }),
     );

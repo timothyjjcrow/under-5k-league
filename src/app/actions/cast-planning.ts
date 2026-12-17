@@ -29,6 +29,7 @@ async function run(mode: "plan" | "interest", form: FormData): Promise<ActionRes
       ? await changeCastPlan(user.id, change)
       : await changeCastInterest(user.id, change);
     if ("intent" in change && change.intent !== "interested") invalidateAutomationGateBestEffort();
+    revalidatePath("/");
     revalidatePath("/watch");
     revalidatePath("/schedule");
     revalidatePath(`/matches/${change.matchId}`);

@@ -666,8 +666,14 @@ image has changed. The rules are in `next.config.ts`, and
 - **A lone series on This week gets the big kickoff clock**
   (`<KickoffCountdown>`) in place of the header chip; when it is the grand
   final the card is titled "The grand final" and the clock wears gold.
-- **Live streams appear in a separate directory on Home.** Each row links
-  to the series selected by a broadcaster who is live in Dota 2.
+- **Upcoming streams** appear above This week during the regular season
+  and playoffs. Home shows the next three series with planned coverage in
+  kickoff order. Expand the list for the rest. Each series links to its
+  broadcast plans. When matches are open and nobody has signed up yet,
+  **Plan a stream** still leads to the TV schedule.
+- **Live streams** appear above the hero on Home. Each row links to the
+  series selected by a broadcaster who is live in Dota 2. Once coverage
+  starts, that series leaves Upcoming streams, even before kickoff.
 - **The Your team card is the playoffs' only** (`PlayoffTeamCard`: the seed
   and where the team stands in the bracket), in the auto-fit band.
 - **`WeeklyHonorsLine`** renders only official honors (the readiness rows
@@ -1542,7 +1548,8 @@ saved on this device. A broadcast can still show results.
 
 ### Planning a broadcast
 
-Open an upcoming match through **Cast or follow** on TV or the schedule.
+Select **Plan a stream** on Home to reach the TV schedule. Choose **Cast or
+follow** on TV or the schedule to open an upcoming match.
 Link Twitch and choose **Plan to stream**. Each caster can reserve one
 perspective per series and edit or cancel it. A plan publishes only the
 league name and perspective. Multiple casters may cover the same series.

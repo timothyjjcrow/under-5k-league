@@ -114,6 +114,7 @@ describe("broadcast planning", () => {
       matchId: null, matchSelectedAt: null, matchKind: null,
     });
     expect(await prisma.liveStream.count()).toBe(0);
+    expect(revalidatePath).toHaveBeenCalledWith("/");
     expect(revalidatePath).toHaveBeenCalledWith("/watch");
     expect(revalidatePath).toHaveBeenCalledWith("/schedule");
     expect(revalidatePath).toHaveBeenCalledWith("/matches/" + match.id);

@@ -55,10 +55,16 @@ export function Standings({ groups, rootingHref }: Pick<TvGuide, "groups" | "roo
 export function Fixtures({ fixtures, plans }: { fixtures: TvFixture[]; plans: Record<string, CastListing> }) {
   if (!fixtures.length) return null;
   return (
-    <section className="min-w-0 space-y-3">
+    <section id="tv-schedule" className="min-w-0 scroll-mt-24 space-y-3">
       <SectionTitle aside={<Link className={textLink()} href="/schedule">Full schedule <LinkArrow /></Link>}>
         On the schedule
       </SectionTitle>
+      {fixtures.some(({ id }) => plans[id]) && (
+        <p className="text-sm text-muted">
+          Choose <strong className="text-fg">Cast or follow</strong> to plan a stream.
+          Home will show your league name and stream type alongside the match.
+        </p>
+      )}
       <Card className="divide-y divide-line-soft overflow-hidden">
         {fixtures.slice(0, 6).map(({ home, away, scheduledAt, round, id, bestOf }) => {
           const plan = plans[id];

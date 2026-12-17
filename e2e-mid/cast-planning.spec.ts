@@ -2,6 +2,7 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { test, expect } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
+import { LEAGUE_CONFIG } from "../src/lib/league-config";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
@@ -17,6 +18,7 @@ test("an upcoming cast accepts interest without promoting any channel before it 
   const match = await db.match.findFirstOrThrow({
     where: { season: { isActive: true }, status: "SCHEDULED", phase: "REGULAR", forfeit: false },
     orderBy: { id: "asc" },
+    include: { homeTeam: true, awayTeam: true },
   });
   const matchPath = "/matches/" + match.id;
   const planPath = matchPath + "#cast-plans";
@@ -27,12 +29,17 @@ test("an upcoming cast accepts interest without promoting any channel before it 
   const plan = page.locator("#main #cast-plans");
   const watch = viewer.locator("#main #cast-plans");
   const guestPlan = guest.locator("#main #cast-plans");
+  const tvTitle = `${LEAGUE_CONFIG.name} TV`;
+  const homeTv = guest.getByRole("region", { name: tvTitle, exact: true });
+  const homeCast = homeTv.locator(`a[href="${planPath}"]`);
+  const signup = homeTv.getByRole("link", { name: "Plan a stream" });
   const login = (user: typeof caster) => "/api/auth/dev?" + new URLSearchParams({
     steamId: user.steamId, name: user.name, redirect: planPath,
   });
   let channelId: string | undefined;
   try {
-    await db.match.update({ where: { id: match.id }, data: { scheduledAt: new Date(Date.now() + 2 * 60 * 60_000) } });
+    const kickoff = new Date(Date.now() + 2 * 60 * 60_000);
+    await db.match.update({ where: { id: match.id }, data: { scheduledAt: kickoff } });
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
     await page.goto(login(caster));
     await expect(plan.getByRole("link", { name: "Connect Twitch to plan a cast" })).toHaveAttribute(
@@ -50,12 +57,22 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await type.selectOption("pov");
     await plan.getByRole("button", { name: "Plan to stream" }).click();
     await expect(plan).toContainText(caster.name + " · Player POV");
+    await guest.goto("/");
+    await expect(homeCast).toContainText(caster.name + " · Player POV");
+    await expect(homeCast).toContainText(match.homeTeam.name);
+    await expect(homeCast).toContainText(match.awayTeam.name);
+    await expect(homeCast.locator("time")).toHaveAttribute("datetime", kickoff.toISOString());
+    await expect(homeTv.getByRole("link", { name: tvTitle, exact: true })).toHaveAttribute("href", "/watch");
+    await expect(guest.locator("#streams")).toHaveCount(0);
+    await expect(homeTv).not.toContainText(channel.login);
+    await noTwitch();
     await type.selectOption("commentary");
     await plan.getByRole("button", { name: "Update plan" }).click();
     await expect(plan).toContainText(caster.name + " · Commentary");
     await expect(plan.getByRole("button", { name: "Cancel plan" })).toBeVisible();
 
-    await guest.goto(planPath);
+    await homeCast.click();
+    await expect(guest).toHaveURL(planPath);
     await expect(guestPlan).toContainText(caster.name + " · Commentary");
     await expect(guestPlan.getByRole("link", { name: "Sign in to cast or follow" })).toBeVisible();
     await noTwitch();
@@ -83,7 +100,14 @@ test("an upcoming cast accepts interest without promoting any channel before it 
       expect((await db.castInterest.findUniqueOrThrow({ where })).reminderDiscordId).toBeNull();
     }
     await expectNoHorizontalOverflow(viewer, "cast interest");
-    await guest.goto("/watch");
+    await guest.setViewportSize({ width: 375, height: 812 });
+    await guest.goto("/");
+    await expect(homeCast).toContainText(caster.name + " · Commentary");
+    await expect(homeCast).toContainText("1 interested");
+    await expectNoHorizontalOverflow(guest, "Upcoming streams on Home");
+    await signup.click();
+    await expect(guest).toHaveURL("/watch#tv-schedule");
+    await expect(guest.locator("#tv-schedule")).toBeInViewport();
     const tv = guest.locator(`[data-tv-plan="${match.id}"]`);
     await expect(tv).toContainText(caster.name + " (Commentary)");
     await expect(tv).toContainText("1 interested");
@@ -107,6 +131,10 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await guest.goto(planPath);
     await expect(guestPlan).not.toContainText(caster.name);
     await noTwitch();
+    await guest.goto("/");
+    await expect(signup).toBeVisible();
+    await expect(homeCast).toHaveCount(0);
+    await expect(homeTv).not.toContainText(caster.name);
     errors.forEach((check) => check());
   } finally {
     await guest.close();

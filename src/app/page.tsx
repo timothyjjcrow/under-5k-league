@@ -24,6 +24,7 @@ import {
   loadCurrentInhouseNight,
 } from "@/components/inhouse-night";
 import { MatchNightPollCard } from "@/components/home/match-night-poll";
+import { UpcomingStreams } from "@/components/home/upcoming-streams";
 import { StreamDirectory } from "@/components/match-streams";
 import { RollCallCard } from "@/components/home/roll-call";
 import { LeagueNews, PinnedNotices } from "@/components/home/news";
@@ -424,6 +425,16 @@ export default async function Home() {
       <Suspense fallback={null}>
         <MatchNightPollCard user={user} />
       </Suspense>
+      {coverage && (season.status === "REGULAR_SEASON" || season.status === "PLAYOFFS") ? (
+        <Suspense fallback={null}>
+          <UpcomingStreams
+            matches={matches}
+            teams={snapshot.teams}
+            streams={coverage.streams}
+            nowMs={nowMs}
+          />
+        </Suspense>
+      ) : null}
       {view}
       {seasonDashboard ? null : (
         <>

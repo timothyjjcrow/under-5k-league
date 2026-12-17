@@ -41,6 +41,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
       data: {
         userId: player.id, login, displayName: "E2E_Caster", twitchUserId: "765412301",
         announce: false,
+        castPlans: { create: { matchId: second.id, kind: "commentary" } },
         streams: { create: {
           twitchStreamId: "765412302", startedAt: new Date(Date.now() - 600_000),
           gameId: "29595", gameName: "Dota 2", verifiedAt: new Date(),
@@ -96,6 +97,8 @@ test("a player shares a live series, switches in one tap and stops the listing",
     await expect(watch).toContainText("1 – 0");
     await expect(watch).toContainText("Commentary");
     await expect(listing.locator('a[href="/watch"]')).toBeVisible();
+    const scheduled = `#upcoming-streams a[href="/matches/${second.id}#cast-plans"]`;
+    await expect(viewer.locator(scheduled)).toContainText(player.name + " · Commentary");
     await watch.click();
     await expect(viewer).toHaveURL(watchPath(first.id));
     const play = listing.getByRole("button", { name: /^Watch .* here$/ });
@@ -142,6 +145,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
       await cold.goto("/");
       const shown = cold.locator("#main #streams").getByRole("link", { name: /Watch live/ });
       await expect(shown).toHaveAttribute("href", watchPath(second.id));
+      await expect(cold.locator(scheduled)).toHaveCount(0);
       await expect(cold.locator("[data-tv-cursor]")).toHaveCount(1);
       await choice(second.id).getByRole("button", { name: "Stop sharing" }).click();
       await expect(choice(second.id).getByRole("button", { name: "Stream this match" })).toBeVisible();
@@ -149,6 +153,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
       await cold.bringToFront();
       await cold.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await expect(shown).toHaveCount(0, { timeout: 20_000 });
+      await expect(cold.locator(scheduled)).toContainText(player.name + " · Commentary");
     } finally {
       await cold.close();
     }
