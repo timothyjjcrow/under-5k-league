@@ -116,19 +116,27 @@ export function library(pen: Brush, t: number) {
   lamp(pen, t);
   moth(pen, t, 1594, 361);
 
-  // Motes in the diagonal sunbeam. Their path bends in the draught
-  // produced by the page, with a softer current near the shelves.
+  // Motes bend in the draught from the page. Panoramic crops also
+  // reveal a slower current in the cooler light along the left shelves.
   const billow = sin(turn * PI);
-  for (let i = 1; i <= 62; i++) {
-    const cycle = t * (0.04 + 0.07 * noise(i)) + noise(i + 64);
+  const sunlit = 62;
+  const shelfDust = pen.canvas.width > 4 * pen.canvas.height ? 24 : 0;
+  for (let i = 1; i <= sunlit + shelfDust; i++) {
+    const shelves = i > sunlit;
+    const speed = (shelves ? 0.45 : 1) * (0.04 + 0.07 * noise(i));
+    const cycle = t * speed + noise(i + 64);
     const f = fraction(cycle);
     const id = i + 63 * Math.floor(cycle);
-    const x = 1084 + noise(id) * 530 + 28 * sin(t * 0.65 + i) - 54 * billow * f;
-    const y = 388 - f * (190 + noise(id + 17) * 226) + 11 * cos(1.28 * t + i);
+    const x = shelves
+      ? 75 + noise(id) * 812 + 14 * sin(t * 0.31 + i) - 18 * billow * f
+      : 1084 + noise(id) * 530 + 28 * sin(t * 0.65 + i) - 54 * billow * f;
+    const y = shelves
+      ? 510 - f * 262 + 7 * cos(0.82 * t + i)
+      : 388 - f * (190 + noise(id + 17) * 226) + 11 * cos(1.28 * t + i);
     pen.globalAlpha = sin(f * PI) ** 2 * (0.58 + 0.31 * sin(t * 1.61 + id));
-    const r = 0.7 + 1.8 * noise(id + 25);
-    if (i % 6 === 0) halo(pen, x, y, 6 * r, "#ffbb44");
-    pen.fillStyle = "#fff6ac";
+    const r = (shelves ? 0.6 : 1) * (0.7 + 1.8 * noise(id + 25));
+    if (i % 6 === 0) halo(pen, x, y, 6 * r, shelves ? "#adcbea" : "#ffbb44");
+    pen.fillStyle = shelves ? "#ccdeecaa" : "#fff6ac";
     pen.beginPath();
     pen.arc(x, y, r, 0, PI * 2);
     pen.fill();
