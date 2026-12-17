@@ -671,9 +671,10 @@ image has changed. The rules are in `next.config.ts`, and
   kickoff order. Expand the list for the rest. Each series links to its
   broadcast plans. When matches are open and nobody has signed up yet,
   **Plan a stream** still leads to the TV schedule.
-- **Live streams** appear above the hero on Home. Each row links to the
-  series selected by a broadcaster who is live in Dota 2. Once coverage
-  starts, that series leaves Upcoming streams, even before kickoff.
+- **Live streams** appear above the hero on Home. Match coverage comes
+  first and links to the selected series. Once coverage starts, that series
+  leaves Upcoming streams, even before kickoff. A separate row links up to
+  three live Dota 2 players to their TV channels, with the full list on TV.
 - **The Your team card is the playoffs' only** (`PlayoffTeamCard`: the seed
   and where the team stands in the bracket), in the auto-fit band.
 - **`WeeklyHonorsLine`** renders only official honors (the readiness rows
@@ -1536,16 +1537,20 @@ the grid or close individual screens. A phone that cannot fit a 400 by 300
 player opens Twitch instead. **Hide scores** also hides standings on TV and is
 saved on this device. A broadcast can still show results.
 
+- **Player streams** lists verified Dota 2 broadcasts shared independently
+  of a fixture. **Share my stream** opens [Streaming](discord.md#streaming-pubs-and-ranked-games)
+  under My account. TV stays in Explore between seasons when Twitch is configured.
 - `getTvGuide` supplies the current league tables, crests, and schedule.
-  `getMatchStreams` alone supplies live channels. Casters choose Player POV,
+  `loadTvCoverage` supplies live channels. Casters choose Player POV,
   Spectator or Commentary when they share and can update that choice.
 - A shared `?channel=` link can bring a verified channel to the front. Playback
   always requires a click. A switched or expired channel drops out of the
   viewer's selection on the next refresh. A score change leaves players
   running. TV compares the public stream digest rendered on the page with
   the existing read-only heartbeat, including its first response.
-- `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts` and
-  `e2e-mid/match-stream.spec.ts` cover listing, playback and sharing.
+- `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts`,
+  `e2e-mid/player-streams.spec.ts` and `e2e-mid/match-stream.spec.ts` cover
+  listing, playback and sharing.
 
 ### Planning a broadcast
 
@@ -1890,8 +1895,8 @@ check (`src/lib/captains.test.ts` pins every one of them):
   Steam and Dota). Phones keep the same order. Copy says "the Discord card", never
   "below", because it is below on a phone and beside on a desktop. Short
   inputs keep a short width (MMR `sm:max-w-sm`; the Discord handle grows
-  beside Save up to `max-w-xs`). The Streaming card (Connect Twitch, "Post my
-  streams in #live", the Live Pings toggle) renders only where the league has
+  beside Save up to `max-w-xs`). The Streaming card (Connect Twitch, independent
+  TV and #live controls, Live Pings) renders only where the league has
   a Twitch app, from the database and the page's one Discord member lookup;
   its `?twitch=` note is scrubbed like `?discord=`
   ([discord](discord.md#live-streams)).
@@ -1939,7 +1944,8 @@ hours do not move matches, send votes or change match-night check-ins.
 ### Following (`/me/following`)
 
 Sign in to follow a player from their profile, an active team from its page,
-or a verified live Twitch channel from `/watch`. Choose the updates you want
+or a verified live match broadcaster from `/watch`. Personal Dota 2 streams
+do not trigger match alerts. Choose the updates you want
 for each follow. Stars pin teams on the current browser only. Existing pins
 stay local and never opt a user into alerts.
 

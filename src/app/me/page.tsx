@@ -113,6 +113,7 @@ import { getOverlaySource } from "@/lib/overlay-source";
 import { saveOverlayDelay, rotateOverlaySource } from "@/app/actions/overlay-source";
 import {
   disconnectTwitch,
+  setPlayerStreamSharing,
   setLivePingOptIn,
   setStreamAnnounceOptIn,
 } from "@/app/actions/streaming";
@@ -1714,6 +1715,7 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
         dotaOnly={parseLiveGames(gamesRaw) === LIVE_GAMES.DOTA}
         postsOn={!!liveWebhook}
         livePing={livePing}
+        playerAction={setPlayerStreamSharing}
         announceAction={setStreamAnnounceOptIn}
         disconnectAction={disconnectTwitch}
         pingAction={setLivePingOptIn}

@@ -99,7 +99,7 @@ export default async function Home() {
   // counts are already read, so it paints with the hero.
   const inhouseLeads = inhouseQueueLeadsHome(inhouseLine);
   const top =
-    nightBar || inhouseLeads || coverage?.streams.length ? (
+    nightBar || inhouseLeads || coverage?.streams.length || coverage?.players.length ? (
       <div className="space-y-3">
         {nightBar}
         {inhouseLeads ? <InhouseStrip /> : null}
@@ -118,6 +118,7 @@ export default async function Home() {
     ]);
     return (
       <OffseasonView
+        tvCursor={coverage ? streamListingCursor(coverage) : undefined}
         user={user}
         latestSeason={latestSeason}
         defending={defending}

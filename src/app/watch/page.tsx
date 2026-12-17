@@ -18,7 +18,7 @@ import { WatchBoard } from "./watch-board";
 const title = `${LEAGUE_CONFIG.name} TV`;
 export const metadata: Metadata = {
   title,
-  description: "Watch live Dota 2 series, switch perspectives and catch up on the league standings.",
+  description: "Watch league matches and Dota 2 player streams, switch perspectives and catch up on the standings.",
   alternates: { canonical: "/watch" },
 };
 
@@ -30,25 +30,27 @@ export default async function WatchPage({
   const [{ coverage, creators }, guide, params, viewer] = await Promise.all([loadTvCoverage(), getTvGuide(), searchParams, getSessionUser()]);
   const plans = await getCastPlans(guide.fixtures.map((fixture) => fixture.id), viewer?.id);
   const requested = singleSearchParam(params.channel)?.toLowerCase();
-  const streams = (coverage?.streams ?? []).map((s) => ({
+  const matches = (coverage?.streams ?? []).map((s) => ({
     ...s, url: twitchChannelUrl(s.login), label: streamKindLabel(s.kind),
   }));
+  const players = (coverage?.players ?? []).map((s) => ({
+    ...s, url: twitchChannelUrl(s.login), label: "Dota 2", match: null,
+  }));
+  const sharePage = (href: string) => viewer ? href : signInHref(href);
   return (
     <div className="space-y-5" data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       <LandscapeHeader scene="match" compact title={title} subtitle={guide.seasonName ?? undefined}
         action={<Link href="/highlights" className={buttonClasses("secondary")}>Highlights</Link>} />
       <WatchBoard
-        streams={streams}
+        streams={[...matches, ...players]}
         follows={Object.fromEntries(creators.map(c => [c.label,
           <FollowLink key={c.subjectId} userId={viewer?.id} {...c} />,
         ]))}
         plans={plans}
         guide={guide}
         requested={requested}
-        enabled={!!coverage}
-        shareHref={coverage?.choices.length
-          ? viewer ? "/schedule#streams" : signInHref("/schedule#streams")
-          : undefined}
+        shareHref={coverage ? sharePage("/me#profile-streaming") : undefined}
+        matchHref={coverage?.choices.length ? sharePage("/schedule#streams") : undefined}
       />
     </div>
   );

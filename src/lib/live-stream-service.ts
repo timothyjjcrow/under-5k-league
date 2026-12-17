@@ -40,6 +40,8 @@ import {
   EVENTSUB_TYPES,
   TWITCH_DOTA_GAME_ID,
   eventsubCallbackUrl,
+  isTwitchId,
+  isTwitchLogin,
   subscriptionLive,
   twitchConfigured,
   twitchWatchConfigured,
@@ -232,18 +234,23 @@ export async function finishDisconnect(result: DisconnectResult): Promise<void> 
 export async function setStreamAnnounce(
   userId: string,
   on: boolean,
+  channelId: string,
 ): Promise<boolean> {
   const res = await prisma.streamChannel.updateMany({
-    where: { userId: userId },
+    where: { id: channelId, userId },
     data: { announce: on },
   });
-  if (res.count && !on) {
+  if (res.count) {
+    invalidateAutomationGateBestEffort();
     await runAfterResponse(async () => {
       const posts = await prisma.liveStream.findMany({
-        where: { channel: { userId }, endedAt: null, messageId: { not: null } },
+        where: { channelId, endedAt: null },
         select: { id: true },
       });
-      for (const { id } of posts) await refreshLivePost(id);
+      for (const { id } of posts) {
+        if (on) await afterChannelUpdate(id);
+        else await refreshLivePost(id);
+      }
     });
   }
   return res.count === 1;
@@ -581,6 +588,8 @@ async function loadPostRow(liveStreamId: string) {
       channel: {
         select: {
           announce: true,
+          shareDota: true,
+          twitchUserId: true,
           matchSelectedAt: true,
           matchKind: true,
           match: { select: streamMatchSelect },
@@ -600,10 +609,14 @@ function listing(row: PostRow, games: LiveGames, nowMs: number): {
   match: StreamMatch | null;
 } {
   const match = activeStreamMatch(row.channel, nowMs);
+  // Neither turning alerts back on nor hiding TV can republish a stale
+  // channel. The minute worker verifies Discord-only streams as well.
+  if (!streamIsFresh(row.verifiedAt, nowMs) ||
+      !isTwitchLogin(row.channel.login) || !isTwitchId(row.channel.twitchUserId)) {
+    return { verdict: "skip", match: null };
+  }
   if (match && row.gameId === TWITCH_DOTA_GAME_ID) {
-    return streamIsFresh(row.verifiedAt, nowMs)
-      ? { verdict: "post", match }
-      : { verdict: "skip", match: null };
+    return { verdict: "post", match };
   }
   return {
     verdict: livePostVerdict({
@@ -620,17 +633,20 @@ function listing(row: PostRow, games: LiveGames, nowMs: number): {
 }
 
 async function postInput(row: PostRow, match: StreamMatch | null): Promise<LivePostInput> {
+  const login = encodeURIComponent(row.channel.login);
+  const playerListing = !match && !row.endedAt && row.channel.shareDota && row.gameId === TWITCH_DOTA_GAME_ID;
   return {
     name: row.channel.user.name,
     teamName: match ? null : await teamNameFor(row.channel.userId),
     login: row.channel.login,
     title: row.title,
     gameName: row.gameName,
+    playerTvUrl: playerListing ? `${resolveSiteUrl()}/watch?channel=${login}` : undefined,
     match: match && {
       ...match,
       kind: readStreamKind(row.channel.matchKind),
-      tvUrl: `${resolveSiteUrl()}/watch?channel=${encodeURIComponent(row.channel.login)}`,
-      watchUrl: `${resolveSiteUrl()}/matches/${encodeURIComponent(match.id)}?stream=${encodeURIComponent(row.channel.login)}#streams`,
+      tvUrl: `${resolveSiteUrl()}/watch?channel=${login}`,
+      watchUrl: `${resolveSiteUrl()}/matches/${encodeURIComponent(match.id)}?stream=${login}#streams`,
     },
   };
 }
@@ -981,6 +997,9 @@ async function reconcileWatches(
 // ---------------------------------------------------------------- reads
 
 export type MyStreamChannel = {
+  id: string;
+  userId: string;
+  shareDota: boolean;
   login: string;
   displayName: string;
   announce: boolean;
@@ -995,25 +1014,31 @@ export async function loadMyStreamChannel(
   const row = await prisma.streamChannel.findUnique({
     where: { userId },
     select: {
+      id: true,
+      shareDota: true,
       login: true,
       displayName: true,
       announce: true,
       watchedAt: true,
-      streams: { where: { endedAt: null }, select: { id: true }, take: 1 },
+      streams: { where: { endedAt: null }, select: { verifiedAt: true }, take: 1 },
     },
   });
   if (!row) return null;
   return {
+    id: row.id,
+    userId,
+    shareDota: row.shareDota,
     login: row.login,
     displayName: row.displayName,
     announce: row.announce,
     watched: row.watchedAt !== null,
-    liveNow: row.streams.length > 0,
+    liveNow: streamIsFresh(row.streams[0]?.verifiedAt ?? null, Date.now()),
   };
 }
 
 export type LiveStreamAdminChannel = {
   userId: string;
+  shareDota: boolean;
   name: string;
   login: string;
   announce: boolean;
@@ -1041,10 +1066,11 @@ export async function getLiveStreamAdminStatus(): Promise<LiveStreamAdminStatus>
       select: {
         userId: true,
         login: true,
+        shareDota: true,
         announce: true,
         watchedAt: true,
         user: { select: { name: true } },
-        streams: { where: { endedAt: null }, select: { id: true }, take: 1 },
+        streams: { where: { endedAt: null }, select: { verifiedAt: true }, take: 1 },
       },
     }),
   ]);
@@ -1058,9 +1084,10 @@ export async function getLiveStreamAdminStatus(): Promise<LiveStreamAdminStatus>
       userId: c.userId,
       name: c.user.name,
       login: c.login,
+      shareDota: c.shareDota,
       announce: c.announce,
       watched: c.watchedAt !== null,
-      liveNow: c.streams.length > 0,
+      liveNow: streamIsFresh(c.streams[0]?.verifiedAt ?? null, Date.now()),
     })),
   };
 }

@@ -42,6 +42,11 @@ export async function LiveStreamSection() {
     >
       <CardBody className="space-y-4">
         <p className="text-sm text-muted">
+          Players can share pubs from My account → Streaming. Discord alerts
+          and public TV listings are separate choices. TV only lists Dota 2.
+          When both are on, the alert links to the player’s stream on TV.
+        </p>
+        <p className="text-sm text-muted">
           Players choose a series on the schedule or match page. Once Twitch
           confirms a live Dota 2 broadcast, #live shows the teams, series
           score and watch links. Switches and score changes edit the same post.
@@ -182,6 +187,7 @@ export async function LiveStreamSection() {
                     twitch.tv/{c.login}
                   </a>
                   {c.liveNow ? <Badge tone="danger">Live</Badge> : null}
+                  {c.shareDota ? <Badge tone="info">Player streams on</Badge> : null}
                   {!c.announce ? <Badge tone="neutral">Automatic posts off</Badge> : null}
                   {!c.watched ? <Badge tone="accent">Not watched yet</Badge> : null}
                   <span className="ml-auto">

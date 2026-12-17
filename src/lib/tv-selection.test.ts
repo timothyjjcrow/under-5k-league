@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import { channelGroups, playingScreens, tune, type TvStream } from "./tv-selection";
 
-function feed(login: string, id = "final"): TvStream {
+function feed(login: string, id = "final") {
   return { login, url: `https://twitch.tv/${login}`, label: "Spectator", name: login,
-    match: { id, home: "Sun", away: "Moon", homeScore: 1, awayScore: 0, bestOf: 3 } };
+    match: { id, home: "Sun", away: "Moon", homeScore: 1, awayScore: 0, bestOf: 3 } } satisfies TvStream;
 }
 const cast = feed("caster");
 const pov = feed("player");
@@ -37,4 +37,29 @@ it("adds muted screens only once up to four, or replaces the entire selection", 
   expect(tune(screens, feed("extra"), host, true)).toBe(screens);
   expect(screens.map((s) => new URL(s.src).searchParams.get("muted"))).toEqual([null, "true", "true", "true"]);
   expect(tune(screens, pov, host, false)).toEqual(tune([], pov, host, false));
+});
+
+function player(login: string): TvStream {
+  return {
+    login, name: login, userId: "user-" + login, avatarUrl: null,
+    url: `https://twitch.tv/${login}`, label: "Dota 2", match: null,
+  };
+}
+
+it("groups player streams separately after series unless a player link was requested", () => {
+  const one = player("one");
+  const two = player("two");
+  const live = [one, cast, two, other, pov];
+  expect(channelGroups(live)).toEqual([[cast, pov], [other], [one, two]]);
+  expect(channelGroups(live, "two")).toEqual([[two, one], [cast, pov], [other]]);
+  expect(channelGroups([one, two], "unlisted")).toEqual([[one, two]]);
+});
+
+it("can mix player and match streams but never follows a switch between them", () => {
+  const pub = player("one");
+  const pair = tune(tune([], cast, host, false), pub, host, true);
+  expect(new URL(pair[1].src).searchParams.get("muted")).toBe("true");
+  expect(playingScreens(pair, [pub, cast]).map(s => s.stream)).toEqual([cast, pub]);
+  expect(playingScreens(pair, [feed("one"), cast]).map(s => s.stream)).toEqual([cast]);
+  expect(playingScreens(pair, [pub, player(cast.login)]).map(s => s.stream)).toEqual([pub]);
 });

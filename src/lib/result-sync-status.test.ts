@@ -179,7 +179,7 @@ describe("result sync status cache", () => {
 
 it("keeps a caster’s private plan out of the public TV heartbeat", () => {
   const match = { id: "a", home: "A", away: "B", bestOf: 3, homeScore: 1, awayScore: 0 };
-  const listing = { streams: [], mine: null, discord: false, choices: [match] };
+  const listing = { streams: [], players: [], mine: null, discord: false, choices: [match] };
   const digest = streamListingCursor(listing);
   expect(streamListingCursor({ ...listing, choices: [{ ...match, plannedKind: "commentary" }] })).toBe(digest);
   expect(streamListingCursor({ ...listing, choices: [{ ...match, awayScore: 1 }] })).not.toBe(digest);

@@ -1,5 +1,6 @@
 import { nextFollowAlertAt } from "./follow-delivery";
 import { twitchConfigured } from "./twitch";
+import { streamMonitorWhere } from "./match-stream";
 import { nextCastReminderAt } from "./cast-reminders";
 import { unstable_cache } from "next/cache";
 import {
@@ -1298,8 +1299,8 @@ export function computeAutomationGateSnapshot(
     addCandidate(candidates, nowMs, inputs.castReminderAt, "REMINDER");
   }
 
-  // A selected broadcast needs a minute check even before match detection
-  // opens and just after a result removes the match from the league wake.
+  // Both selected matches and active player streams need a minute check,
+  // including evenings without a scheduled game.
   if (inputs.matchStreams) addCandidate(candidates, nowMs, nowMs, "MATCH_STREAMS");
 
   const boardAt = boardWakeAt(inputs.settings, nowMs, inputs.boardNeedsSync);
@@ -1452,6 +1453,7 @@ export async function loadAutomationGateSnapshot(
             key: {
               in: [
                 SETTING_KEYS.DISCORD_WEBHOOK_URL,
+                SETTING_KEYS.LIVE_WEBHOOK_URL,
                 SETTING_KEYS.LEAGUE_AUTO_SYNC_AT,
                 SETTING_KEYS.LEAGUE_FEED_WAIT,
                 SETTING_KEYS.ROSTER_AUTO_SYNC_AT,
@@ -1662,7 +1664,8 @@ export async function loadAutomationGateSnapshot(
       castReminderAt,
       followAlertAt,
       matchStreams: twitchConfigured() && !!await prisma.streamChannel.findFirst({
-        where: { matchId: { not: null } }, select: { id: true },
+        where: streamMonitorWhere(nowMs, !!normalizeDiscordWebhookUrl(settings[SETTING_KEYS.LIVE_WEBHOOK_URL])),
+        select: { id: true },
       }),
       leagueFeedWaitRows,
     },

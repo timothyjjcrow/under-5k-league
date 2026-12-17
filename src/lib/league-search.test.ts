@@ -69,7 +69,7 @@ describe("search destinations", () => {
     expect(leagueSearch(pages, null, "1v1")).toEqual([]);
   });
   it("finds the TV guide by activity only when it is offered", () => {
-    for (const query of ["watch", "Twitch", "live streams", "caster", "pov", "multiview"]) {
+    for (const query of ["watch", "Twitch", "live streams", "caster", "pov", "multiview", "pubs", "player streams"]) {
       const tv = { href: "/watch", label: "GGD2L Europe TV" };
       expect(leagueSearch([...pages, tv], null, query)[0]?.href).toBe("/watch");
       expect(leagueSearch(pages, null, query).some((item) => item.href === "/watch")).toBe(false);

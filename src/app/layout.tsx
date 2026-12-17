@@ -35,6 +35,7 @@ import {
 } from "@/lib/queries";
 import { captainsPageOpen } from "@/lib/captains";
 import { joinSeasonCta, type NavContent } from "@/lib/site-nav";
+import { twitchConfigured } from "@/lib/twitch";
 import { siteDescription } from "@/lib/link-preview";
 import { getTeamHueStyleSheet } from "@/lib/team-hue-snapshot";
 
@@ -155,6 +156,7 @@ export default async function RootLayout({
       user ? getSessionRefreshDue() : false,
     ]);
   const navContent: NavContent = {
+    playerStreams: twitchConfigured(),
     hasHistory,
     hasGames: leagueContent.hasGames,
     hasChampion: leagueContent.hasChampion,

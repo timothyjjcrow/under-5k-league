@@ -24,11 +24,15 @@ export function streamKindLabel(kind?: StreamKind): string {
 }
 
 export type MatchStream = { login: string; name: string; match: StreamMatch; kind?: StreamKind };
+// Only match streams can supply a fixture, score, perspective or OBS overlay.
+export type PlayerStream = { login: string; name: string; userId: string; avatarUrl: string | null };
 export type MatchStreams = {
   streams: MatchStream[];
+  players: PlayerStream[];
   mine: {
     login: string;
     matchId: string | null;
+    shareDota?: boolean;
     kind?: StreamKind;
     state: "idle" | "waiting" | "category" | "live";
   } | null;
@@ -57,6 +61,22 @@ type Fixture = Prisma.MatchGetPayload<{ select: typeof streamMatchSelect }>;
 export const STREAM_EARLY_MS = 60 * 60_000;
 export const STREAM_NIGHT_MS = 8 * 60 * 60_000;
 export const STREAM_RECONNECT_MS = 5 * 60_000;
+
+// EventSub wakes the worker at the start of a broadcast. Keep a short
+// reconnect window for transient omissions from Get Streams, without
+// continuously polling everyone who has turned on player streams.
+export function streamMonitorWhere(nowMs: number, discord: boolean): Prisma.StreamChannelWhereInput {
+  const recent = new Date(nowMs - STREAM_RECONNECT_MS);
+  return {
+    OR: [
+      { matchId: { not: null } },
+      {
+        OR: [{ shareDota: true }, ...(discord ? [{ announce: true }] : [])],
+        streams: { some: { OR: [{ endedAt: null }, { endedAt: { gt: recent } }] } },
+      },
+    ],
+  };
+}
 
 export function streamIsFresh(verifiedAt: Date | null, nowMs: number): boolean {
   return !!verifiedAt && verifiedAt.getTime() > nowMs - STREAM_RECONNECT_MS;

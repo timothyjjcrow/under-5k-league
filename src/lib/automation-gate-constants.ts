@@ -4,9 +4,9 @@
  * This module stays dependency-free so mutation paths can import the tag
  * without initializing Prisma or Next's cache implementation in tests.
  */
-export const AUTOMATION_GATE_VERSION = 21 as const;
-export const AUTOMATION_GATE_CACHE_KEY = "automation-gate-v21";
-export const AUTOMATION_GATE_TAG = "automation-gate:v21";
+export const AUTOMATION_GATE_VERSION = 22 as const;
+export const AUTOMATION_GATE_CACHE_KEY = "automation-gate-v22";
+export const AUTOMATION_GATE_TAG = "automation-gate:v22";
 
 /** Even a completely quiet site is re-checked at least this often. */
 export const AUTOMATION_GATE_HARD_HORIZON_MS = 60 * 60_000;

@@ -19,6 +19,7 @@ vi.mock("@/lib/auth", async (importOriginal) => ({
 }));
 vi.mock("@/lib/twitch-api", () => ({
   fetchChannelInfos: vi.fn(),
+  fetchLiveStreams: vi.fn(),
   createEventSubscription: vi.fn(async () => "created" as const),
   listEventSubscriptions: vi.fn(async () => []),
   deleteEventSubscription: vi.fn(async () => true),
@@ -55,6 +56,7 @@ import {
 } from "@/lib/live-stream-service";
 import { LIVE_PING_COOLDOWN_MS, LIVE_STREAM_STALE_MS } from "@/lib/live-stream";
 import { STREAM_RECONNECT_MS } from "@/lib/match-stream";
+import { loadMatchStreams, syncMatchStreams, updatePlayerStream } from "@/lib/match-stream-service";
 import { prisma } from "@/lib/prisma";
 import { onceAt, setRaceHook } from "@/lib/race-hook";
 import { SETTING_KEYS, setSetting } from "@/lib/settings";
@@ -65,6 +67,7 @@ import {
   deleteEventSubscription,
   exchangeTwitchCode,
   fetchChannelInfos,
+  fetchLiveStreams,
   listEventSubscriptions,
 } from "@/lib/twitch-api";
 import { ON_POSTGRES, makeSeason, makeTeam, makeUser } from "./factories";
@@ -374,6 +377,83 @@ describe("the EventSub route", () => {
 });
 
 describe("which streams post", () => {
+  it("never re-advertises stale Dota after a settings change, and verifies Discord-only streams privately", async () => {
+    const { user, twitchUserId, channelId } = await connected("Pubs");
+    const start = Date.now() - STREAM_RECONNECT_MS - 1000;
+    await prisma.streamChannel.update({ where: { id: channelId }, data: { shareDota: true } });
+    const id = await goLive(twitchUserId, "123", start);
+    await refreshLivePost(id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("no longer sharing");
+    await updatePlayerStream(user.id, channelId, "hide");
+    await setStreamAnnounce(user.id, false, channelId);
+    await setStreamAnnounce(user.id, true, channelId);
+    expect(mockPatch).toHaveBeenCalledTimes(1);
+    vi.mocked(fetchLiveStreams).mockResolvedValueOnce(new Map([[twitchUserId, {
+      ...onlineEvent(twitchUserId, "123", start), title: "Still playing", gameId: TWITCH_DOTA_GAME_ID, gameName: "Dota 2",
+    }]]));
+    await syncMatchStreams(Date.now());
+    expect(fetchLiveStreams).toHaveBeenCalledWith([twitchUserId], expect.any(AbortSignal));
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("Still playing");
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).not.toContain("/watch");
+    expect(await loadMatchStreams()).toMatchObject({ streams: [], players: [] });
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds and removes the player TV link on the original #live post without a second ping", async () => {
+    const { user, twitchUserId, channelId } = await connected();
+    const id = await goLive(twitchUserId, "pub");
+    const message = (await stream(id)).messageId;
+    expect(mockPost.mock.calls[0][1]).not.toContain("/watch");
+    expect(mockPost.mock.calls[0][2]).toBe(ROLE);
+    await updatePlayerStream(user.id, channelId, "show");
+    const content = mockPatch.mock.calls.at(-1)?.[2].content;
+    expect(content).toContain("ranked grind");
+    expect(content).toContain(`https://us.ggd2l.com/watch?channel=chan${twitchUserId}`);
+    expect(content).not.toMatch(/Series score|\/matches\//);
+    await setSetting(SETTING_KEYS.LIVE_GAMES, "any");
+    await recordChannelUpdate({
+      kind: "update", twitchUserId, login: `chan${twitchUserId}`, displayName: "X",
+      title: "Break", gameId: "743", gameName: "Chess",
+    });
+    await afterChannelUpdate(id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("Chess");
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).not.toContain("/watch");
+    await recordChannelUpdate({
+      kind: "update", twitchUserId, login: `chan${twitchUserId}`, displayName: "X",
+      title: "Back to pubs", gameId: TWITCH_DOTA_GAME_ID, gameName: "Dota 2",
+    });
+    await afterChannelUpdate(id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("/watch");
+    await updatePlayerStream(user.id, channelId, "hide");
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).not.toContain("/watch");
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("Back to pubs");
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPatch).toHaveBeenCalledTimes(4);
+    for (const [, target, body] of mockPatch.mock.calls) {
+      expect(target).toBe(message);
+      expect(body.content).not.toContain("<@&");
+    }
+  });
+
+  it("allows TV only, then an explicit Discord opt-in mid-broadcast, and closes the post on stop", async () => {
+    const { user, twitchUserId, channelId } = await connected("Player", false);
+    await prisma.streamChannel.update({ where: { id: channelId }, data: { shareDota: true } });
+    const id = await goLive(twitchUserId, "pub");
+    expect(mockPost).not.toHaveBeenCalled();
+    await setStreamAnnounce(user.id, true, channelId);
+    expect(mockPost.mock.calls[0][1]).toContain("Player stream");
+    expect(mockPost.mock.calls[0][1]).toContain("/watch?channel=");
+    await setStreamAnnounce(user.id, false, channelId);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("no longer sharing");
+    await setStreamAnnounce(user.id, true, channelId);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("/watch?channel=");
+    await recordStreamOffline(twitchUserId);
+    await refreshLivePost(id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("was live");
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).not.toContain("/watch");
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
   it("waits on another game, and posts when the channel moves to Dota 2", async () => {
     const { twitchUserId } = await connected();
     mockInfos.mockResolvedValueOnce(
@@ -468,7 +548,7 @@ describe("sharing a series in #live", () => {
       where: { id: channelId },
       data: { matchId, matchSelectedAt: matchId ? new Date() : null },
     });
-    return { first, second, select, twitchUserId, user };
+    return { first, second, select, twitchUserId, user, channelId };
   }
 
   it("shares a long-running broadcast, edits one post for scores and switches, then unlists it", async () => {
@@ -587,16 +667,20 @@ describe("sharing a series in #live", () => {
   });
 
   it("keeps automatic announcements independent of match sharing", async () => {
-    const { first, select, twitchUserId, user } = await series();
-    await setStreamAnnounce(user.id, true);
+    const { first, select, twitchUserId, user, channelId } = await series();
+    await setStreamAnnounce(user.id, true, channelId);
+    await prisma.streamChannel.update({ where: { twitchUserId }, data: { shareDota: true } });
     const id = await goLive(twitchUserId, "general");
+    expect(mockPost.mock.calls[0][1]).toContain("Player stream");
     await select(first.id);
     await afterChannelUpdate(id);
     expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain(first.id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).not.toContain("Player stream");
     await select(null);
     await afterChannelUpdate(id);
+    expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("Player stream");
     expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("ranked grind");
-    await setStreamAnnounce(user.id, false);
+    await setStreamAnnounce(user.id, false, channelId);
     expect(mockPatch.mock.calls.at(-1)?.[2].content).toContain("no longer sharing");
     expect(mockPost).toHaveBeenCalledTimes(1);
   });
@@ -734,6 +818,7 @@ describe("guards", () => {
         channelId,
         twitchStreamId: `s-${++twitchSeq}`,
         startedAt: new Date(),
+        verifiedAt: new Date(),
         gameId: TWITCH_DOTA_GAME_ID,
         gameName: "Dota 2",
       },

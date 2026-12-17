@@ -18,7 +18,7 @@ export type SearchResult = NavLink &
 // can only lead to an item already visible to this viewer.
 const aliases: Record<string, string> = {
   "/highlights": "replays twitch clips plays highlights angles votes",
-  "/watch": "watch live streams twitch broadcast caster commentary spectator pov multiview",
+  "/watch": "watch live streams twitch broadcast caster commentary spectator pov multiview player streams pubs ranked dota 2",
   "/rooting": "rooting guide who to cheer for playoff race other games that matter",
   "/simulator": "playoff simulator bracket scenarios what if seeding projections qualification clinch",
   "/schedule": "fixtures matches calendar results scores",

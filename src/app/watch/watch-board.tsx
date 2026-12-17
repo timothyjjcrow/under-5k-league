@@ -4,7 +4,7 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "@/components/app-link";
 import { CopyPostLink } from "@/components/copy-post-link";
 import { TwitchFrame, usePlayerWidth } from "@/components/stream-player";
-import { Badge, Button, buttonClasses, Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
+import { Avatar, Badge, Button, buttonClasses, Card, LinkArrow, PlayerLink, SectionTitle, TeamCrest, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
 import type { StreamMatch } from "@/lib/match-stream";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
@@ -56,21 +56,32 @@ function Spotlight({ stream, fixture, hidden, fits, watch }: {
     <Card className="flex min-h-72 flex-col items-center justify-center gap-6 overflow-hidden bg-gradient-to-br from-surface-2 via-bg to-surface p-4 text-center sm:p-8">
       <div className="flex items-center gap-2 text-xs text-muted">
         <Badge tone="danger">Live</Badge>
-        {fixture?.round} · Best of {match.bestOf}
+        {match ? <>{fixture && `${fixture.round} · `}Best of {match.bestOf}</> : "Player stream · Dota 2"}
       </div>
-      <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3 font-display text-xl font-bold sm:text-3xl">
-        <div className="flex min-w-0 flex-col items-center gap-3 [overflow-wrap:anywhere]">
-          <TeamCrest name={match.home} seed={fixture?.home.id ?? match.home} logoUrl={fixture?.home.logoUrl} size={78} />
-          {match.home}
+      {match ? (
+        <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3 font-display text-xl font-bold sm:text-3xl">
+          <div className="flex min-w-0 flex-col items-center gap-3 [overflow-wrap:anywhere]">
+            <TeamCrest name={match.home} seed={fixture?.home.id ?? match.home} logoUrl={fixture?.home.logoUrl} size={78} />
+            {match.home}
+          </div>
+          <Versus match={match} hidden={hidden} />
+          <div className="flex min-w-0 flex-col items-center gap-3 [overflow-wrap:anywhere]">
+            <TeamCrest name={match.away} seed={fixture?.away.id ?? match.away} logoUrl={fixture?.away.logoUrl} size={78} />
+            {match.away}
+          </div>
         </div>
-        <Versus match={match} hidden={hidden} />
-        <div className="flex min-w-0 flex-col items-center gap-3 [overflow-wrap:anywhere]">
-          <TeamCrest name={match.away} seed={fixture?.away.id ?? match.away} logoUrl={fixture?.away.logoUrl} size={78} />
-          {match.away}
+      ) : (
+        <div className="flex w-full flex-col items-center gap-4">
+          <span aria-hidden className="inline-flex rounded-full border border-danger/50 p-1 ring-4 ring-danger/10">
+            <Avatar name={stream.name} src={stream.avatarUrl} size={80} className="text-2xl" />
+          </span>
+          <PlayerLink userId={stream.userId} className="max-w-full font-display text-2xl font-bold [overflow-wrap:anywhere] sm:text-3xl">
+            {stream.name}
+          </PlayerLink>
         </div>
-      </div>
-      <div className="space-y-2">
-        <p className="text-sm text-muted [overflow-wrap:anywhere]">{stream.name} · {stream.label}</p>
+      )}
+      <div className="max-w-full space-y-2">
+        <p className="text-sm text-muted [overflow-wrap:anywhere]">{match ? `${stream.name} · ${stream.label}` : `@${stream.login}`}</p>
         {fits ? (
           <Button variant="danger" onClick={watch}>▶ Watch live</Button>
         ) : (
@@ -81,10 +92,10 @@ function Spotlight({ stream, fixture, hidden, fits, watch }: {
   );
 }
 
-export function WatchBoard({ streams, guide, requested, enabled, shareHref, plans, follows }: {
+export function WatchBoard({ streams, guide, requested, matchHref, shareHref, plans, follows }: {
   follows?: Record<string, React.ReactNode>;
   plans: Record<string, CastListing>;
-  streams: TvStream[]; guide: TvGuide; requested?: string; enabled: boolean; shareHref?: string;
+  streams: TvStream[]; guide: TvGuide; requested?: string; matchHref?: string; shareHref?: string;
 }) {
   const { hidden, toggle } = useSpoilers();
   const [screens, setScreens] = useState<Screen[]>([]);
@@ -97,7 +108,7 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
   }
   const groups = channelGroups(streams, requested);
   const first = groups[0]?.[0];
-  const liveIds = new Set(streams.map((s) => s.match.id));
+  const liveIds = new Set(streams.flatMap((s) => s.match ? [s.match.id] : []));
   const multi = active.length > 1;
   const showStandings = !hidden && !!guide.groups.length;
   function watch(stream: TvStream, add = false) {
@@ -112,19 +123,22 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle aside={first ? `${streams.length} channel${streams.length === 1 ? "" : "s"}` : undefined}>
-          {first ? "Now live" : "No live streams"}
-        </SectionTitle>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+          <SectionTitle aside={first ? `${streams.length} channel${streams.length === 1 ? "" : "s"}` : undefined}>
+            {first ? "Now live" : "No live streams"}
+          </SectionTitle>
           <Button variant="secondary" size="sm" aria-pressed={hidden} onClick={toggle}>
             {hidden ? "Show scores" : "Hide scores"}
           </Button>
-          {shareHref && <Link className={buttonClasses("primary", "sm")} href={shareHref}>Stream a match</Link>}
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {shareHref && <Link className={buttonClasses(matchHref ? "secondary" : "primary", "sm")} href={shareHref}>Share my stream</Link>}
+          {matchHref && <Link className={buttonClasses("primary", "sm")} href={matchHref}>Stream a match</Link>}
         </div>
       </div>
       {hidden && <p className="text-sm text-muted">Scores and standings are hidden here. The broadcast may still show results.</p>}
       {requested && !streams.some((s) => s.login === requested) && (
-        <p role="status" className="text-sm text-muted">That channel isn’t covering a match right now.</p>
+        <p role="status" className="text-sm text-muted">That channel isn’t listed here right now.</p>
       )}
       <div ref={stage} className="scroll-mt-24">
         <div ref={ref} className="min-w-0">
@@ -136,11 +150,15 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
                     {active.map(({ id, stream, src }) => (
                       <Card key={id} className="min-w-0 overflow-hidden">
                         <div className="relative aspect-video min-h-[300px] w-full bg-black">
-                          <TwitchFrame src={src} title={`Twitch stream by ${stream.name} · ${stream.match.home} vs ${stream.match.away}`} />
+                          <TwitchFrame src={src} title={stream.match
+                            ? `Twitch stream by ${stream.name} · ${stream.match.home} vs ${stream.match.away}`
+                            : `Dota 2 player stream by ${stream.name}`} />
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
                           <div className="min-w-0 [overflow-wrap:anywhere]">
-                            <p className="font-semibold">{stream.match.home} <Versus match={stream.match} hidden={hidden} /> {stream.match.away}</p>
+                            <p className="font-semibold">{stream.match
+                              ? <>{stream.match.home} <Versus match={stream.match} hidden={hidden} /> {stream.match.away}</>
+                              : <PlayerLink userId={stream.userId}>{stream.name}</PlayerLink>}</p>
                             <p className="text-muted">@{stream.login} · {stream.label}</p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
@@ -153,7 +171,7 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
                     ))}
                   </div>
                 ) : (
-                  <Spotlight stream={first} fixture={guide.fixtures.find((f) => f.id === first.match.id)}
+                  <Spotlight stream={first} fixture={guide.fixtures.find((f) => f.id === first.match?.id)}
                     fits={fits} hidden={hidden} watch={() => watch(first)} />
                 )}
                 {fits && active.length > 0 && streams.length > 1 && (
@@ -168,13 +186,17 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
                   {groups.map((members) => {
                     const { match } = members[0];
                     return (
-                      <Card key={match.id} className="divide-y divide-line-soft overflow-hidden">
-                        <h3 className="bg-surface-2 px-4">
-                          <Link className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold hover:text-accent [overflow-wrap:anywhere]"
-                            href={`/matches/${match.id}#streams`}>
-                            <span>{match.home} <Versus match={match} hidden={hidden} /> {match.away}</span>
-                            <span className="shrink-0 text-xs text-muted">Bo{match.bestOf} <LinkArrow /></span>
-                          </Link>
+                      <Card key={match ? "match/" + match.id : "players"} className="divide-y divide-line-soft overflow-hidden">
+                        <h3 className="bg-surface-2 px-4 text-sm font-semibold">
+                          {match ? (
+                            <Link className="flex min-h-11 items-center justify-between gap-2 py-2 hover:text-accent [overflow-wrap:anywhere]"
+                              href={`/matches/${match.id}#streams`}>
+                              <span>{match.home} <Versus match={match} hidden={hidden} /> {match.away}</span>
+                              <span className="shrink-0 text-xs text-muted">Bo{match.bestOf} <LinkArrow /></span>
+                            </Link>
+                          ) : (
+                            <span className="flex min-h-11 items-center">Player streams</span>
+                          )}
                         </h3>
                         {members.map((stream) => {
                           const playing = active.some((s) => s.id === screenId(stream));
@@ -182,7 +204,14 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
                             <div key={stream.login} data-tv-channel={stream.login}
                               className={`space-y-1 px-4 py-2 ${playing && fits ? "bg-accent/5" : ""}`}>
                               <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                                <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{stream.name}</span>
+                                {stream.match ? (
+                                  <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{stream.name}</span>
+                                ) : (
+                                  <PlayerLink userId={stream.userId} className="my-0 inline-flex max-w-full items-center gap-2 py-0 font-semibold">
+                                    <span aria-hidden className="shrink-0"><Avatar name={stream.name} src={stream.avatarUrl} size={26} /></span>
+                                    <span className="min-w-0 [overflow-wrap:anywhere]">{stream.name}</span>
+                                  </PlayerLink>
+                                )}
                                 <Badge>{stream.label}</Badge>
                               </div>
                               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -213,11 +242,15 @@ export function WatchBoard({ streams, guide, requested, enabled, shareHref, plan
           ) : (
             <Card className="space-y-3 px-5 py-6">
               <p className="text-sm">
-                {enabled ? "Live channels appear here automatically. To share your own, select a series on the schedule from one hour before kickoff and broadcast Dota 2 on Twitch." : "Check the schedule for upcoming matches."}
+                {shareHref ? (
+                  <>
+                    Streaming pubs? Choose <strong>Share my stream</strong>, connect Twitch and select <strong>Show on TV</strong>.
+                    {" "}Casting a league match? Select it on the schedule from one hour before kickoff.
+                  </>
+                ) : "Check the schedule for upcoming matches."}
               </p>
               <div className="flex flex-wrap gap-x-5 text-sm">
                 <Link className={textLink("inline-flex min-h-11 items-center")} href="/schedule">View schedule <LinkArrow /></Link>
-                {enabled && <Link className={textLink("inline-flex min-h-11 items-center")} href="/me#profile-streaming">Twitch and live alerts <LinkArrow /></Link>}
               </div>
             </Card>
           )}

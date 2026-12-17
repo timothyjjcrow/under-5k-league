@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getLiveStreamAdminStatus } from "@/lib/live-stream-service";
+import { getLiveStreamAdminStatus, loadMyStreamChannel } from "@/lib/live-stream-service";
+import { STREAM_RECONNECT_MS } from "@/lib/match-stream";
 import { loadMatchStreams } from "@/lib/match-stream-service";
 import { prisma } from "@/lib/prisma";
 import { setSetting } from "@/lib/settings";
@@ -51,4 +52,11 @@ it("keeps a legacy league URL and a live, linked channel off unselected playoff 
     streams: [],
   });
   expect((await loadMatchStreams(undefined, now.getTime()))?.streams).toEqual([]);
+  expect((await loadMyStreamChannel(user.id))?.liveNow).toBe(true);
+  await prisma.liveStream.update({
+    where: { twitchStreamId: "90012345" },
+    data: { verifiedAt: new Date(now.getTime() - STREAM_RECONNECT_MS) },
+  });
+  expect((await loadMyStreamChannel(user.id))?.liveNow).toBe(false);
+  expect((await getLiveStreamAdminStatus()).channels[0].liveNow).toBe(false);
 });

@@ -9,7 +9,7 @@ import { ActionForm, SubmitButton } from "./action-form";
 import Link from "./app-link";
 import { MatchStreamPlayer } from "./stream-player";
 import { SectionLink } from "./section-nav";
-import { Badge, Card, LinkArrow, buttonClasses, textLink } from "./ui";
+import { Avatar, Badge, Card, LinkArrow, buttonClasses, textLink } from "./ui";
 
 export function streamPath({ match, login }: MatchStream) {
   return `/matches/${match.id}?stream=${encodeURIComponent(login)}#streams`;
@@ -113,7 +113,9 @@ function ShareStatus({ mine }: { mine: NonNullable<MatchStreams["mine"]> }) {
   return (
     <p role="status" className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
       {mine.state === "live"
-        ? `Sharing @${mine.login} here. Stopping removes the listing and leaves Twitch running.`
+        ? mine.shareDota
+          ? `Sharing @${mine.login} here. Stopping returns your Dota 2 stream to Player streams on TV.`
+          : `Sharing @${mine.login} here. Stopping removes the listing and leaves Twitch running.`
         : mine.state === "category"
           ? `Change @${mine.login}’s Twitch category to Dota 2 to appear here.`
           : `Waiting for Twitch to confirm @${mine.login} is live in Dota 2. Start your broadcast as usual.`}
@@ -151,11 +153,14 @@ export function StreamDirectory({
   signedIn: boolean;
 }) {
   const { streams, mine, choices } = coverage;
+  // Keep pubs out of the fixture list. Home gives them one compact row
+  // after the league broadcasts, with the full directory a click away.
+  const players = schedule ? [] : coverage.players;
   const canChoose = signedIn && choices.length > 0;
-  if (!streams.length && !(schedule && canChoose)) return null;
+  if (!streams.length && !players.length && !(schedule && canChoose)) return null;
   return (
     <Card id="streams" className="scroll-mt-24 divide-y divide-line-soft">
-      {streams.length ? (
+      {streams.length || players.length ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Badge tone="danger">Live</Badge>
@@ -163,9 +168,13 @@ export function StreamDirectory({
               {LEAGUE_CONFIG.name} TV <LinkArrow />
             </Link>
           </h2>
-          {!schedule && canChoose ? (
+          {!schedule && canChoose && streams.length ? (
             <Link href="/schedule#streams" className={textLink("text-sm")}>
               {mine?.matchId ? "Manage my stream" : "Stream a match"} <LinkArrow />
+            </Link>
+          ) : !schedule && players.length ? (
+            <Link href={signedIn ? "/me#profile-streaming" : signInHref("/me#profile-streaming")} className={textLink("my-0 inline-flex min-h-9 items-center gap-1 text-sm")}>
+              Share <span className="sr-only sm:not-sr-only">my stream</span><LinkArrow />
             </Link>
           ) : null}
         </div>
@@ -187,6 +196,25 @@ export function StreamDirectory({
           </span>
         </Link>
       ))}
+      {players.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 px-4 py-1">
+          <h3 className="text-xs font-medium text-muted">Player streams · Dota 2</h3>
+          {players.slice(0, 3).map(({ login, name, avatarUrl }) => (
+            <Link key={login} href={`/watch?channel=${encodeURIComponent(login)}`}
+              className="group inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 text-sm font-semibold hover:text-info"
+              aria-label={`Watch ${name} on TV`}>
+              <span aria-hidden className="shrink-0"><Avatar name={name} src={avatarUrl} size={26} /></span>
+              <span className="max-w-40 truncate">{name}</span>
+              <span className="text-xs text-danger-soft" aria-hidden>▶</span>
+            </Link>
+          ))}
+          {players.length > 3 && (
+            <Link href="/watch" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+              +{players.length - 3} more <LinkArrow />
+            </Link>
+          )}
+        </div>
+      )}
       {schedule && canChoose ? (
         <div className="px-4 py-3">
           <h2 className="mb-1 text-sm font-semibold">

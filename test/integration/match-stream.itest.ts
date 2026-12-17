@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setMatchStream } from "@/app/actions/match-stream";
+import { setPlayerStreamSharing } from "@/app/actions/streaming";
+import { loadAutomationGateSnapshot } from "@/lib/automation-gate";
 import { requireUser } from "@/lib/auth";
-import { chooseMatchStream, loadMatchStreams, syncMatchStreams } from "@/lib/match-stream-service";
+import { chooseMatchStream, loadMatchStreams, loadTvCoverage, syncMatchStreams, updatePlayerStream } from "@/lib/match-stream-service";
 import { STREAM_EARLY_MS, STREAM_NIGHT_MS, STREAM_RECONNECT_MS } from "@/lib/match-stream";
 import { fetchLiveStreams } from "@/lib/twitch-api";
 import { TWITCH_DOTA_GAME_ID, type TwitchLiveStream } from "@/lib/twitch";
@@ -62,6 +64,104 @@ beforeEach(() => {
   read.mockReset().mockResolvedValue(new Map([["12345", live()]]));
 });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("personal Dota broadcasts", () => {
+  it("requires the owner and their current channel, including for a check, and preserves Discord settings", async () => {
+    const { user, channel } = await player();
+    const other = await player("23456");
+    const data = new FormData();
+    data.set("userId", other.user.id);
+    data.set("channelId", other.channel.id);
+    data.set("intent", "show");
+    const submit = () => setPlayerStreamSharing(null, data);
+    vi.mocked(requireUser).mockRejectedValueOnce(new Error()).mockResolvedValue(sessionFor(user));
+    expect(await submit()).toHaveProperty("error");
+    expect(await submit()).toHaveProperty("error");
+    data.set("intent", "check");
+    expect(await submit()).toHaveProperty("error");
+    data.set("channelId", channel.id);
+    data.append("intent", "show");
+    expect(await submit()).toHaveProperty("error");
+    expect(read).not.toHaveBeenCalled();
+    expect(await prisma.streamChannel.count({ where: { shareDota: true } })).toBe(0);
+    data.set("intent", "show");
+    expect(await submit()).toMatchObject({ ok: true });
+    expect(read).toHaveBeenCalledWith(["12345"], expect.any(AbortSignal));
+    const expected = { name: user.name, login: "caster12345", userId: user.id, avatarUrl: user.avatar };
+    expect(await loadTvCoverage()).toEqual({
+      creators: [], coverage: { choices: [], mine: null, streams: [], players: [expected], discord: false },
+    });
+    expect(await prisma.streamChannel.findUnique({ where: { id: channel.id } }))
+      .toMatchObject({ announce: false, shareDota: true, matchId: null });
+    vi.stubEnv("TWITCH_CLIENT_SECRET", "");
+    data.set("intent", "hide");
+    expect(await submit()).toMatchObject({ ok: true });
+    expect(await prisma.streamChannel.count({ where: { shareDota: true } })).toBe(0);
+    expect(await prisma.liveStream.count({ where: { endedAt: null } })).toBe(1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds an existing stream outside the season and wakes only for the broadcast and its reconnect window", async () => {
+    await prisma.automationRunState.create({
+      data: { key: "league-maintenance", lastStatus: "SUCCEEDED", lastFinishedAt: new Date(now) },
+    });
+    const { user, channel } = await player();
+    const snapshot = (at: number) => loadResultSyncSnapshot(at);
+    const gate = async (at: number) => (await loadAutomationGateSnapshot(at)).reason;
+    const off = await snapshot(now);
+    read.mockResolvedValueOnce(null).mockResolvedValueOnce(new Map());
+    await updatePlayerStream(user.id, channel.id, "show", now);
+    expect(await gate(now)).toBeNull();
+    expect(await snapshot(now)).toEqual(off);
+    expect(await updatePlayerStream(user.id, channel.id, "check", now)).toMatchObject({ message: expect.stringContaining("offline") });
+    await updatePlayerStream(user.id, channel.id, "check", now);
+    const on = await snapshot(now);
+    expect(on.watch).toBe(true);
+    expect(on.streamCursor).not.toBe(off.streamCursor);
+    expect(await gate(now)).toBe("MATCH_STREAMS");
+    read.mockClear();
+    await syncMatchStreams(now + 1000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await snapshot(now + 1000)).toEqual(on);
+    read.mockResolvedValueOnce(null);
+    const stale = now + 1000 + STREAM_RECONNECT_MS;
+    await syncMatchStreams(stale);
+    expect(await snapshot(stale)).toEqual(off);
+    expect(await gate(stale)).toBe("MATCH_STREAMS");
+    await syncMatchStreams(stale + 1000);
+    expect(await snapshot(stale + 1000)).toEqual(on);
+    read.mockResolvedValueOnce(new Map());
+    const end = stale + 2000;
+    await syncMatchStreams(end);
+    expect(await snapshot(end)).toEqual(off);
+    expect(await gate(end + STREAM_RECONNECT_MS)).toBeNull();
+    read.mockClear();
+    await syncMatchStreams(end + STREAM_RECONNECT_MS);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("moves one channel from pubs to a match and back, and drops it when the category changes", async () => {
+    const { first, user, channel } = await fixture();
+    await updatePlayerStream(user.id, channel.id, "show", now);
+    expect((await loadMatchStreams(undefined, now))?.players).toHaveLength(1);
+    await chooseMatchStream(user.id, first.id, null, now);
+    expect(await loadMatchStreams(undefined, now)).toMatchObject({
+      streams: [{ match: { id: first.id } }], players: [],
+    });
+    await prisma.match.update({ where: { id: first.id }, data: { status: "COMPLETED" } });
+    await syncMatchStreams(now + 1000);
+    expect(await loadMatchStreams(undefined, now + 1000)).toMatchObject({
+      streams: [], players: [{ userId: user.id }],
+    });
+    for (const game of ["743", ""]) {
+      read.mockResolvedValueOnce(new Map([["12345", live("12345", game)]]));
+      await syncMatchStreams(now + 2000);
+      expect(await loadMatchStreams(undefined, now + 2000)).toMatchObject({ streams: [], players: [] });
+    }
+    await syncMatchStreams(now + 3000);
+    expect((await loadMatchStreams(undefined, now + 3000))?.players).toHaveLength(1);
+  });
+});
 
 describe("match stream listings", () => {
   it("binds the channel to the session, finds an existing broadcast, switches and refuses stale stops", async () => {

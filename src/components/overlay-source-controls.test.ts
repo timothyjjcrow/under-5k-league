@@ -16,14 +16,14 @@ const controls = createElement(OverlaySourceControls, {
 const card = (linked: boolean) => renderToStaticMarkup(
   createElement(AccountStreamingCard, {
     channel: linked
-      ? { login: "caster", displayName: "Caster", announce: false, watched: true, liveNow: false }
+      ? { id: "channel", userId: "caster-owner", shareDota: false, login: "caster", displayName: "Caster", announce: false, watched: true, liveNow: false }
       : null,
     coverage: null,
     overlayControls: controls,
     dotaOnly: true,
     postsOn: true,
     livePing: { available: false, needsLink: false, on: null },
-    announceAction: action, disconnectAction: action, pingAction: action,
+    playerAction: action, announceAction: action, disconnectAction: action, pingAction: action,
   }),
 );
 

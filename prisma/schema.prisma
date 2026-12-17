@@ -1613,6 +1613,8 @@ model StreamChannel {
   displayName  String
   // The player's own "announce me in #live" switch.
   announce     Boolean   @default(true)
+  // Show personal Dota 2 streams on league TV and Home, independently of #live.
+  shareDota    Boolean   @default(false)
   connectedAt  DateTime  @default(now())
   // When Twitch last accepted this channel's event subscriptions. Null = not
   // watched yet (or Twitch revoked them); the worker's daily look retries.

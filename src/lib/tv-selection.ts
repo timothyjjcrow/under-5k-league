@@ -1,14 +1,16 @@
-import type { MatchStream } from "./match-stream";
+import type { MatchStream, PlayerStream } from "./match-stream";
 import { twitchPlayerUrl } from "./broadcast";
 
-export type TvStream = MatchStream & { url: string; label: string };
+export type TvStream = (MatchStream | (PlayerStream & { match: null })) & { url: string; label: string };
 export type Screen = { id: string; src: string };
 export const MAX_SCREENS = 4;
 
-// A streamer may switch series without going offline. Never silently follow
-// them onto a different match, or accept a login as authority to load a frame.
-export function screenId({ login, match }: MatchStream) {
-  return match.id + "/" + login;
+// A caster can switch to another series or back to pubs without going
+// offline. A different listing needs a new click, even on the same channel.
+export function screenId(stream: TvStream) {
+  return stream.match
+    ? `match/${stream.match.id}/${stream.login}`
+    : `player/${stream.userId}/${stream.login}`;
 }
 
 export function playingScreens(screens: Screen[], live: TvStream[]) {
@@ -28,14 +30,16 @@ export function tune(screens: Screen[], stream: TvStream, hostname: string, add:
 }
 
 export function channelGroups(streams: TvStream[], requested?: string) {
-  const ordered = streams.slice();
-  const index = ordered.findIndex((s) => s.login === requested);
-  if (index > 0) ordered.unshift(...ordered.splice(index, 1));
-  const groups = new Map<string, TvStream[]>();
+  // Keep the league fixtures first unless a verified deep link takes
+  // precedence. A single separate group holds all the player streams.
+  const priority = (s: TvStream) => s.login === requested ? 0 : s.match ? 1 : 2;
+  const ordered = streams.slice().sort((a, b) => priority(a) - priority(b));
+  const groups = new Map<string | null, TvStream[]>();
   for (const s of ordered) {
-    const members = groups.get(s.match.id);
+    const id = s.match?.id ?? null;
+    const members = groups.get(id);
     if (members) members.push(s);
-    else groups.set(s.match.id, [s]);
+    else groups.set(id, [s]);
   }
   return Array.from(groups.values());
 }

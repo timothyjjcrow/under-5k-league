@@ -9,6 +9,7 @@ vi.mock("@/app/actions/match-stream", () => ({ setMatchStream: vi.fn() }));
 const match = { id: "a", home: "Radiant", away: "Dire", homeScore: 1, awayScore: 0, bestOf: 3 };
 const second = { ...match, id: "b", home: "Dragons", away: "Knights" };
 const coverage: MatchStreams = {
+  players: [],
   choices: [match, second],
   streams: [
     { name: "Alice", login: "alice", match },
@@ -26,6 +27,24 @@ function panel(requested?: string, signedIn = false, data = coverage) {
 }
 
 describe("match stream surfaces", () => {
+  it("shows a bounded player preview on Home without assigning pubs to the schedule or a match", () => {
+    const data = {
+      ...coverage, streams: [],
+      players: ["first", "second", "third", "fourth"].map((login) => ({
+        name: login, userId: login, login, avatarUrl: null,
+      })),
+    };
+    const directory = (schedule: boolean) => renderToStaticMarkup(
+      createElement(StreamDirectory, { coverage: data, signedIn: false, schedule }),
+    );
+    const html = directory(false);
+    expect(html).toContain("/watch?channel=first");
+    expect(html).toContain("+1 more");
+    expect(html).not.toMatch(/fourth|\/matches\/|twitch\.tv|<iframe/);
+    expect(directory(true)).toBe("");
+    expect(panel("first", false, data)).not.toMatch(/watch\?channel|twitch\.tv|<iframe/);
+  });
+
   it("keeps the Home live directory empty until there is a live channel", () => {
     const home = (data: MatchStreams) => renderToStaticMarkup(
       createElement(StreamDirectory, { coverage: data, signedIn: false }),
