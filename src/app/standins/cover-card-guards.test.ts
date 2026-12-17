@@ -204,7 +204,8 @@ describe("the Standins page's sections", () => {
 
   it("gives a standin their own games, with the check-in that gives a seat back", () => {
     expect(FOLDER).toContain("<MyStandinGames");
-    expect(FOLDER).toMatch(/standinViewer =\s*!!offerViewer && offerViewer\.activeSignup && !offerViewer\.rostered/);
+    // Leaving the pool must not hide a confirmed game.
+    expect(FOLDER).toMatch(/standinViewer =\s*!!offerViewer && offerViewer\.activeSignup &&\s*\(inPool \|\| offerViewer\.commitments\.some\(\(c\) => c\.kind === "booked"\)\)/);
     expect(FOLDER).toContain("<CheckinBanner");
     // The banner asks before a standin's "Can't make it" gives the seat back.
     expect(

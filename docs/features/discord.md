@@ -410,7 +410,9 @@ are pinned by `league-role-hooks.test.ts`.
   not COMPLETE, an ACTIVE signup with no roster seat (a `TeamMember` row or a
   team's `captainId`) that is a STANDIN signup, in every phase from signups
   on, or a PLAYER signup once the auction is done (`postAuctionWorkOpen`: a
-  free agent, who can cover). Before the auction an unrostered player is in
+  free agent, who can cover). During playoffs an ACTIVE rostered player or
+  captain who opts in after elimination also holds the role while eligible.
+  Before the auction an unrostered player is in
   the draft pool, so a purchase never touches the role; the auction's
   completion gives it to the unsold. A withdrawal, a removal, a signing and a
   draft seat take it off, and the season's end takes it off everyone. A

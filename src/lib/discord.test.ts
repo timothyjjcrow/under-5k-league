@@ -2611,6 +2611,9 @@ describe("standin requests (the MMR rule)", () => {
 
   it("tells the asking captain a request is off, and why", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://league.example");
+    const optedOut = standinRequestCancelledMessage({ ...fixture, reason: "PLAYOFF_POOL_LEFT" });
+    expect(optedOut).toContain("left the playoff standin pool");
+    expect(optedOut).not.toContain("left the league");
     const left = standinRequestCancelledMessage({ ...fixture, reason: "STANDIN_LEFT" });
     expect(left).toContain(
       "The request for **Sub Sam** standing in for **Home Carry** on **Roshan's Rejects**",

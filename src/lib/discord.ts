@@ -1365,6 +1365,7 @@ export function standinRequestDeclinedMessage(m: {
  * that need nothing from them (the seat filled, the fixture went) post nothing.
  */
 export type StandinRequestCancelReason =
+  | "PLAYOFF_POOL_LEFT"
   | "STANDIN_LEFT"
   | "STANDIN_SIGNED"
   | "PLAYER_RELEASED";
@@ -1394,7 +1395,9 @@ export function standinRequestCancelledMessage(m: {
     ? `standing in for **${name(m.replacedName)}** on **${name(m.teamName)}**`
     : `filling an open seat on **${name(m.teamName)}**`;
   const why =
-    m.reason === "STANDIN_LEFT"
+    m.reason === "PLAYOFF_POOL_LEFT"
+      ? `${standin} left the playoff standin pool`
+      : m.reason === "STANDIN_LEFT"
       ? `${standin} left the league`
       : m.reason === "STANDIN_SIGNED"
         ? `${standin} was signed to a team`

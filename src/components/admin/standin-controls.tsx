@@ -1,3 +1,5 @@
+import { eliminatedTeamIds } from "@/lib/standin-elimination";
+import { standinPoolForMatch } from "@/lib/standin-pool";
 import { MATCH_FINDER_ID, matchCoverId } from "@/lib/admin-fixture-review";
 import { coverProblemMatchIds } from "@/lib/admin-sections";
 import { standinClashes } from "@/lib/admin-attention";
@@ -125,13 +127,21 @@ export function StandinControls({
         : `${m.phase === "TIEBREAKER" ? "Tiebreaker week" : "Week"} ${m.week}`}
     </Link>
   );
+  const registrations = [
+    ...data.players,
+    ...data.standins.filter((r) => r.type === "STANDIN"),
+  ].sort((a, b) => b.mmr - a.mmr);
+  const members = data.teams.flatMap((t) => t.members);
+  const eliminated = eliminatedTeamIds(season, data.teams, data.matches);
+  const poolFor = (m: (typeof upcoming)[number]) =>
+    standinPoolForMatch(registrations, members, eliminated, m);
   const block = (m: (typeof upcoming)[number]) => (
     <div key={m.id} id={matchCoverId(m.id)}
       className="scroll-mt-40 rounded-lg target:ring-1 target:ring-accent lg:scroll-mt-56">
       <StandinMatchBlock
         m={m}
         teams={data.teams}
-        pool={data.standins}
+        pool={poolFor(m)}
         ratings={ratings}
         bookings={bookings}
         outRsvps={data.outRsvps}
@@ -181,7 +191,7 @@ export function StandinControls({
             registered as cover saw a blank card saying nothing was wrong, which
             is exactly the night they most needed the list. The note now rides
             ABOVE the match blocks instead of replacing them. */}
-        {assignOpen && data.standins.length === 0 && upcoming.length > 0 ? (
+        {assignOpen && upcoming.length > 0 && !upcoming.some((m) => poolFor(m).length > 0) ? (
           <p className="rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm text-muted">
             No standins have registered yet — players can sign up as a standin
             on their profile. Anyone registered but undrafted can cover too.

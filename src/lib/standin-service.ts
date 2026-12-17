@@ -1,3 +1,5 @@
+import { loadEliminatedTeamIds } from "./standin-elimination";
+import { canCoverFromRoster, eliminatedTeamsForCover } from "./standin-pool";
 import { fixtureLogLabel } from "./admin-log-copy";
 import { isPlayoffPhase } from "./league-lifecycle";
 import { Prisma, type Season } from "@prisma/client";
@@ -357,9 +359,7 @@ async function judgeCover(
     }
   }
 
-  // The standin must be a real signup who ISN'T on a roster this season — a
-  // rostered player covering another team would land in BOTH account sets on
-  // import, mis-crediting their box-score lines (a "double agent").
+  // Players on a roster can only cover another team after elimination.
   const [standinReg, standinRoster, standinUser] = await Promise.all([
     prisma.registration.findUnique({
       where: { seasonId_userId: { seasonId: season.id, userId: standinUserId } },
@@ -376,8 +376,12 @@ async function judgeCover(
   ]);
   if (!standinReg || standinReg.status !== REGISTRATION_STATUS.ACTIVE)
     return { ok: false, error: "That standin has no active signup this season" };
-  if (standinRoster)
-    return { ok: false, error: "That player is on a roster — they can't stand in" };
+  if (
+    standinRoster &&
+    !canCoverFromRoster(standinRoster, await loadEliminatedTeamIds(prisma, season), match)
+  ) {
+    return { ok: false, error: "That player is on a roster and isn't available for playoff cover." };
+  }
 
   // WHICH TEAM is the standin filling for? Normally the replaced player's own
   // roster answers it. For an empty seat there is no replaced player, so the
@@ -587,7 +591,7 @@ async function recheckCover(
   opts: { excludeRequestId?: string; refuseDeclined?: boolean } = {},
 ): Promise<void> {
   const { matchId, standinUserId, replacingUserId } = target;
-  const { season, coverTeamId, coverTeamName, replacedName } = cover;
+  const { season, match, coverTeamId, coverTeamName, replacedName } = cover;
   const notThis = otherThan(opts.excludeRequestId);
   // EVERY precondition is re-read in here, not just the registration.
   // Two reasons, both load-bearing:
@@ -633,7 +637,7 @@ async function recheckCover(
     }),
     tx.teamMember.findUnique({
       where: { seasonId_userId: { seasonId: season.id, userId: standinUserId } },
-      select: { id: true },
+      select: { teamId: true, playoffStandin: true },
     }),
     // The REPLACED player's seat, re-read for the same two reasons as the
     // rest: releasePlayer deletes it and CANCELS the cover in one
@@ -764,9 +768,12 @@ async function recheckCover(
   }
   if (!fresh || fresh.status !== REGISTRATION_STATUS.ACTIVE)
     throw new CoverRecheckError("That standin has no active signup this season");
-  if (rostered)
+  if (
+    rostered &&
+    !canCoverFromRoster(rostered, await eliminatedTeamsForCover(tx, match), match)
+  )
     throw new CoverRecheckError(
-      "That player is on a roster — they can't stand in",
+      "That player is on a roster and isn't available for playoff cover.",
     );
   if (replacingUserId && replacedSeat?.teamId !== coverTeamId)
     throw new CoverRecheckError(

@@ -447,6 +447,8 @@ model TeamMember {
   userId    String
   price     Int      @default(0)
   isCaptain Boolean  @default(false)
+  // Volunteering is per roster seat, and effective only after elimination.
+  playoffStandin Boolean @default(false)
   createdAt DateTime @default(now())
 
   season Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)

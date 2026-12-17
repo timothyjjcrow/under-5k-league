@@ -371,9 +371,11 @@ describe("match page admin tools", () => {
     );
     expect(ADMIN.match(/\{\.\.\.matchCorrectionContext\(m, data\.matches\)\}/g))
       .toHaveLength(3);
-    // The same standin pool on both pages.
-    expect(TOOLS).toContain("where: adminStandinPoolWhere(match.seasonId),");
-    expect(ADMIN).toContain("where: adminStandinPoolWhere(seasonId),");
+    // Both cards and the admin overview use the same fixture-level rule.
+    expect(TOOLS).toContain("loadMatchStandinPool(match)");
+    expect(sourceFile("src/app/standins/cover-card.tsx").text).toContain("loadMatchStandinPool(match)");
+    expect(sourceFile("src/lib/standin-pool.ts").text).toContain("standinPoolForMatch(");
+    expect(sourceFile("src/components/admin/standin-controls.tsx").text).toContain("standinPoolForMatch(");
   });
 
   it("gives the admin standin picker the captain picker's rules", () => {

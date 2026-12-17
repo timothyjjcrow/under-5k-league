@@ -976,8 +976,9 @@ the filter rules are pure in `src/lib/player-pool.ts`
   the reader's device (`usePersistedFlag "playerPoolDetails"`) and stays
   out of the URL and "Clear filters". Below sm the button reads "Scouting".
 - **The pool is the whole page:** standins are rows with a Standin badge;
-  the Players and Standins chips (`?status=player`, `?status=standin`) split
-  the pool by registration type, shown only while there are standins
+  the Players and Standins chips (`?status=player`, `?status=standin`) appear
+  while there are standins. An eligible playoff volunteer appears in both
+  filters with one row and their original team badge
   (Tim, 2026-10-30: "you can filter the stand-ins, but you can't just filter
   the players"). Drafted and Free agents are about full players: a standin
   is never a free agent. Rosters live on `/teams`. "Captain volunteers"

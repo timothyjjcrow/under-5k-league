@@ -132,9 +132,8 @@ export function PlayerPool({
   seasonId: string;
   players: PoolPlayer[];
   comparableIds?: string[];
-  /** Which rows are STANDIN registrations. A parallel list rather than a
-   *  PoolPlayer field: that shape is shared with the draft room, which never
-   *  lists standins. */
+  /** Standin signups and rostered playoff volunteers. PoolPlayer stays
+   *  shared with the draft room, which never lists standins. */
   standinIds?: string[];
   showDraftStatus: boolean;
   /** Captains are still being chosen (signups, or a draft not yet started).
@@ -167,13 +166,13 @@ export function PlayerPool({
     if (showDraftStatus) {
       for (const player of players) {
         const team = draftInfo?.[player.userId];
-        if (player.drafted && team && !standinSet.has(player.userId)) {
+        if (player.drafted && team) {
           options.set(team.teamId, team.teamName);
         }
       }
     }
     return new Map([...options].sort((a, b) => a[1].localeCompare(b[1], "en")));
-  }, [showDraftStatus, players, draftInfo, standinSet]);
+  }, [showDraftStatus, players, draftInfo]);
   const facts = useMemo(
     () =>
       new Map(
@@ -762,9 +761,7 @@ function QuickFilters({ filter, update, counts, gates }: {
           role="group"
           aria-label="Filter by status"
         >
-          {/* Players and Standins split the pool by registration type, so
-              both exist only while there are standins to split off. Players
-              leads: Drafted and Free agents are kinds of player. */}
+          {/* Playoff volunteers appear under both Players and Standins. */}
           {gates.anyStandin ? statusChip("player", "Players", counts.status.player) : null}
           {gates.draftStatus ? (
             <>
@@ -1514,13 +1511,11 @@ function StatusCell({
       </Badge>,
     );
   }
-  // A captain is on their team's roster, so they wear the (C) inside its
-  // team chip (below) rather than a second badge that wrapped the cell.
+  // Playoff volunteers keep their team chip, including the captain marker.
   if (standin) {
-    // Before the draft-status branch: a standin is never rostered, and
-    // "Free agent" would say they can be signed.
     badges.push(<Badge key="standin">Standin</Badge>);
-  } else if (p.drafted) {
+  }
+  if (p.drafted) {
     badges.push(
       draft ? (
         <TeamChip key="team" info={draft} />
@@ -1530,7 +1525,7 @@ function StatusCell({
         </Badge>
       ),
     );
-  } else if (showDraftStatus) {
+  } else if (showDraftStatus && !standin) {
     badges.push(
       <Badge key="free" tone="accent">
         Free agent

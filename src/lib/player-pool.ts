@@ -406,8 +406,7 @@ export type FilterablePlayer = {
   drafted?: boolean;
 };
 
-/** The /players status chips: the lib's draft-status filter plus the two
- *  registration types, "player" (full players only) and "standin". */
+/** The /players status chips. A full player may also volunteer as a standin. */
 export type PoolStatusFilter = "all" | "drafted" | "free" | "player" | "standin";
 
 // --- The /players page's filters ----------------------------------------------
@@ -498,7 +497,7 @@ export function poolRowFacts(
   const activity = scout?.pub ? pubLastPlayed(scout.pub, nowMs) : null;
   return {
     standin: standinIds.has(player.userId),
-    teamId: standinIds.has(player.userId) ? undefined : teamId,
+    teamId,
     returning: !!scout?.lastSeason,
     inhouse: !!scout?.inhouse,
     inactive: !!activity?.quiet,
@@ -567,6 +566,22 @@ export function mmrRangeLabel(range: MmrRange): string | null {
 
 const MMR_FORMAT = new Intl.NumberFormat("en-US");
 
+/** A playoff volunteer is still drafted. A standin-only signup can't be
+ * signed as a free agent. Use the same rules for the chips and their counts. */
+function matchesPoolStatus(
+  status: PoolStatusFilter,
+  row: FilterablePlayer,
+  facts: PoolRowFacts,
+): boolean {
+  switch (status) {
+    case "all": return true;
+    case "standin": return facts.standin;
+    case "drafted": return !!row.drafted;
+    case "player": return !!row.drafted || !facts.standin;
+    case "free": return !row.drafted && !facts.standin;
+  }
+}
+
 /** Whether one row passes the filter, leaving out `skip` (to count that
  *  facet's own options). `heroIds` is the query's heroes, computed once. */
 function poolRowMatches(
@@ -589,15 +604,7 @@ function poolRowMatches(
   }
   // Choosing a status clears the roster, so its chip counts ignore both.
   if (skip !== "status" && filter.teamId && facts.teamId !== filter.teamId) return false;
-  if (skip !== "status" && filter.status !== "all") {
-    // A standin is never rostered, so "drafted" and "free" are about full
-    // players: a free agent is someone a captain can sign, and
-    // signFreeAgent refuses standins.
-    if (filter.status === "standin" && !facts.standin) return false;
-    if (filter.status !== "standin" && facts.standin) return false;
-    if (filter.status === "drafted" && !row.drafted) return false;
-    if (filter.status === "free" && row.drafted) return false;
-  }
+  if (skip !== "status" && !matchesPoolStatus(filter.status, row, facts)) return false;
   if (skip !== "captain" && filter.captainOnly && !row.wantsCaptain) {
     return false;
   }
@@ -664,6 +671,8 @@ export function poolFacetCounts<
   }
   const mmrRows = without("mmr");
   const status = without("status");
+  const countStatus = (value: PoolStatusFilter) =>
+    status.filter((x) => matchesPoolStatus(value, x.row, x.facts)).length;
   const history = without("history");
   return {
     roles,
@@ -671,10 +680,10 @@ export function poolFacetCounts<
       (band) => mmrRows.filter(({ row }) => mmrInRange(row.mmr, band)).length,
     ),
     status: {
-      player: status.filter((x) => !x.facts.standin).length,
-      standin: status.filter((x) => x.facts.standin).length,
-      drafted: status.filter((x) => !x.facts.standin && x.row.drafted).length,
-      free: status.filter((x) => !x.facts.standin && !x.row.drafted).length,
+      player: countStatus("player"),
+      standin: countStatus("standin"),
+      drafted: countStatus("drafted"),
+      free: countStatus("free"),
     },
     captain: without("captain").filter((x) => x.row.wantsCaptain).length,
     history: {

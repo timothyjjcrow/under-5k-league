@@ -57,6 +57,7 @@ const CAST_PLANNING_MIGRATION = "20261215210000_cast_planning";
 const TEAM_ROOM_MIGRATION = "20261215220000_team_room";
 const PLAYER_PLAY_TIMES_MIGRATION = "20261215230000_player_play_times";
 const LEAGUE_FOLLOWS_MIGRATION = "20261216000000_league_follows";
+const PLAYOFF_STANDIN_MIGRATION = "20261217000000_playoff_standin";
 const ROOT_PATH = fileURLToPath(ROOT);
 const SCHEMA_PATH = fileURLToPath(SCHEMA);
 const BASELINE_SQL_PATH = fileURLToPath(BASELINE_SQL);
@@ -217,6 +218,7 @@ async function rehearseFreshDatabase(url) {
           TEAM_ROOM_MIGRATION,
           PLAYER_PLAY_TIMES_MIGRATION,
           LEAGUE_FOLLOWS_MIGRATION,
+          PLAYOFF_STANDIN_MIGRATION,
         ]),
       "fresh deploy must finish every reviewed migration in order",
     );
@@ -502,6 +504,7 @@ async function rehearseExistingLegacyDatabase(url) {
           TEAM_ROOM_MIGRATION,
           PLAYER_PLAY_TIMES_MIGRATION,
           LEAGUE_FOLLOWS_MIGRATION,
+          PLAYOFF_STANDIN_MIGRATION,
         ]),
       "legacy path must resolve baseline and finish every release migration",
     );

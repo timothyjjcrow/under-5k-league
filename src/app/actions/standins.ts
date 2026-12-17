@@ -9,6 +9,8 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { AUTOMATION_GATE_TAG } from "@/lib/automation-gate-constants";
 import { refreshLeagueStatus } from "@/lib/league-status-service";
+import { refreshLeagueRoles } from "@/lib/discord-league-roles";
+import { setPlayoffStandin } from "@/lib/playoff-standin-service";
 import { requireUser } from "@/lib/auth";
 import { clampInt, str } from "@/lib/form";
 import { parseSeatTarget } from "@/lib/standin";
@@ -18,6 +20,7 @@ import {
   cancelStandinRequest,
   declineStandinRequest,
   removeStandinGuarded,
+  standinRequestCancellations,
   type StandinServiceResult,
 } from "@/lib/standin-service";
 import { sendDiscordMessage } from "@/lib/discord";
@@ -29,6 +32,35 @@ function refresh() {
   revalidatePath("/", "layout");
   // The #schedule status card lists this week's standins.
   void refreshLeagueStatus();
+}
+
+/** Only the player can volunteer their own roster seat for playoff cover. */
+export async function changePlayoffStandin(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  let user;
+  try {
+    user = await requireUser();
+  } catch {
+    return { error: "Sign in required" };
+  }
+  const choice = str(formData, "choice");
+  if (choice !== "join" && choice !== "leave")
+    return { error: "Choose whether to join or leave the standin pool." };
+  const result = await setPlayoffStandin(user.id, str(formData, "memberId"), choice === "join");
+  if ("error" in result) return result;
+  revalidatePath("/", "layout");
+  void refreshLeagueRoles();
+  if (result.cancelled.length > 0) {
+    try {
+      const posts = await standinRequestCancellations(result.cancelled, "PLAYOFF_POOL_LEFT");
+      for (const post of posts) await sendDiscordMessage(post.announcement, post.mentions);
+    } catch {
+      // The seats are already free. A failed notice must not undo leaving.
+    }
+  }
+  return { message: result.message };
 }
 
 // The booking or decision has committed. A queue failure is a reason for

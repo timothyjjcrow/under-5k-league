@@ -59,7 +59,7 @@ in `src/app/matches/[id]/`.
   (Tim's call, 2026-11-17; [discord](discord.md#the-standin-role)). The role
   is on every ACTIVE unrostered STANDIN signup of the active season and,
   once the auction is done, every ACTIVE unrostered PLAYER signup (a free
-  agent): `holdsStandinRole` (`standin-role.ts`). No move calls Discord
+  agent). Eligible playoff volunteers also hold the role. See `holdsStandinRole` (`standin-role.ts`). No move calls Discord
   itself: the admin actions' `refresh()`, `registration.ts`'s `refresh()`
   (signups, `leaveLeague`) and the auction's completion run a pass after the
   response that writes only what changed. So a signing (`signFreeAgent`) or
@@ -162,10 +162,22 @@ in `src/app/matches/[id]/`.
 
 ## Standin cover
 
-- **Any ACTIVE, unrostered signup can cover, whatever its type.** A rostered
-  player never can: they would be in both teams' import sets. Don't relax this
-  for a withdrawn team's players (`reinstateTeam` would make them both); release
-  them instead.
+- **An ACTIVE, unrostered signup can cover, whatever its type.** During
+  playoffs, players and captains on eliminated teams can also volunteer
+  individually at `/me#playoff-standins`. The opt-in belongs to that season's
+  roster seat (`TeamMember.playoffStandin`, initially false). Their signup
+  type, roster spot, draft price and captaincy stay intact.
+- **The published bracket decides eligibility.** A team that missed the cut
+  or lost its last path to the title is out. An upper-bracket loss or a final
+  that triggers a reset leaves a path open. Neither withdrawn teams nor either
+  side of the fixture can supply volunteers. The board, pickers and role sync
+  use `standin-elimination.ts`. Offers, bookings, requests and approvals check
+  again inside their transactions. Corrections that would put a team back
+  in contention wait until its open bookings finish or are removed.
+- **Leaving withdraws offers and cancels pending requests** on unplayed
+  fixtures. Captains hear when they need a replacement. Confirmed bookings
+  remain on the Standins page and keep their check-in rights. See
+  `playoff-standins.itest.ts` and `e2e-postseason/standins.spec.ts`.
 - **Captains cover their own team; admins any team.** Guards live in
   `assignStandinGuarded` / `removeStandinGuarded`
   (`test/integration/standins.itest.ts`).
@@ -319,7 +331,7 @@ the rows in `StandinOffer`.
   standin best. The one exception is the accept card below, to a standin who
   could take the seat (Tim, 2026-11-21).
 - **Offer only where a booking could follow** (`standinOfferStanding`, fed by
-  `loadStandinOfferViewer`): an ACTIVE signup of either type, no roster seat,
+  `loadStandinOfferViewer`): an ACTIVE signup with no seat or an eligible playoff opt-in,
   no booking or waiting request in this match, no decline for this team in
   this match, no booking on another fixture the same night
   (`standinConflict`). Over the MMR allowance, or with an unknown MMR, the
@@ -331,7 +343,7 @@ the rows in `StandinOffer`.
 - **Offers need no guarded claim.** The unique key (match, team, user) makes
   a second tap "already on the list"; taking it back is a `deleteMany` and
   never an error. Every reader drops offers a booking would refuse (signup
-  gone, rostered since, booked or asked for in this match, booked elsewhere
+  gone, ineligible roster seat, booked or asked for in this match, booked elsewhere
   that night: `needsFor` over `loadOfferers`), so a stale row shows nowhere.
 - **A booking answers the standin's offers in that match.** Both
   transactions that create a `StandinAssignment` (`assignStandinGuarded`,
@@ -364,7 +376,7 @@ the rows in `StandinOffer`.
   opponent and the kickoff on the league's clock.
 - **Opening the link adds nobody: it opens the game's accept card** (Tim,
   2026-11-21; `StandinAcceptCard`, `src/app/standins/accept-card.tsx`). The
-  card leads the page for anyone not on a roster (`acceptAudience`: the
+  card leads the page for unrostered players and playoff volunteers (`acceptAudience`: the
   side's captain lands on their cover, a teammate on the game marked as
   theirs) and says the team, the opponent, the kickoff, each seat
   (`openSeats` from `standinSideNeed`: the players who are out by name, then
@@ -622,7 +634,8 @@ the rows in `StandinRequest`.
   reads "4/5", never "4/4". `teamAvailability.unansweredUserIds` counts anything
   but IN or OUT as no answer, so the list matches the count.
 - **`loadSidePlayerIds` decides who answers for a side**: the roster minus covered
-  seats, plus standins whose signup is ACTIVE (or absent) and who hold no seat.
+  seats, plus booked standins with no roster seat whose signup is ACTIVE (or absent).
+  A rostered standin needs an ACTIVE signup and an eliminated team at check-in.
   `setAvailability`, the "I'm away" range (`markAwayDates`), the captain reminder
   and `src/app/matches/[id]/live-series-checkin.tsx` all use it. Refusals come
   from `resolveCheckinSeat` / `checkinClosedReason`, worded once in

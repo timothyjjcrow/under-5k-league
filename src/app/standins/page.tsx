@@ -157,18 +157,21 @@ export default async function StandinsPage({
       ? getCaptainTeam(season.id, viewer.id)
       : Promise.resolve(null),
   ]);
-  // A withdrawn team has no fixtures left to cover.
-  const myTeam = captainTeam && !captainTeam.withdrawn ? captainTeam : null;
-  // A standin's own games: any ACTIVE unrostered signup can be booked.
+  // An eliminated captain can volunteer on the same terms as a teammate.
+  const seat = offerViewer?.seat;
+  const canVolunteer = !!seat && !!offerViewer?.activeSignup && seat.eliminated.has(seat.teamId);
+  const inPool = !offerViewer?.rostered || (canVolunteer && seat.playoffStandin);
+  const myTeam = captainTeam && !captainTeam.withdrawn && !canVolunteer ? captainTeam : null;
+  // Leaving the pool only stops new bookings. Confirmed games still need a check-in.
   const standinViewer =
-    !!offerViewer && offerViewer.activeSignup && !offerViewer.rostered;
+    !!offerViewer && offerViewer.activeSignup &&
+    (inPool || offerViewer.commitments.some((c) => c.kind === "booked"));
 
   const isLinked = (n: StandinBoardNeed) =>
     !!linked && n.matchId === linked.matchId && n.teamId === linked.teamId;
-  // A shared link opens its game's accept card (Tim, 2026-11-21) for anyone
-  // who could stand in: never a rostered viewer (that side's captain lands on
-  // their team's cover, a teammate on the game marked as theirs).
-  const acceptAudience = !!linked && !myTeam && !offerViewer?.rostered;
+  // The game's own captain lands on their team's cover and a teammate on
+  // the game marked as theirs. Eligible volunteers get the shared accept card.
+  const acceptAudience = !!linked && !myTeam && inPool;
   // The board lists the coming week; a link may name a later game, which the
   // offer write takes just the same. A kickoff still to come only.
   const linkedNeed =
@@ -218,11 +221,18 @@ export default async function StandinsPage({
         subtitle={
           myTeam
             ? "Choose a match to line up cover, review requests or see who can play."
-            : offerViewer?.rostered
-              ? "Share your team’s open seats. Only players without a roster can offer to cover."
+            : canVolunteer && !inPool
+              ? "Your team is out of the playoffs. Join the standin pool to play for teams still in the bracket."
+            : !inPool
+              ? "Share your team’s open seats so standins can offer to play."
               : "Find a game this week. Offering to play puts you on the list until the captain chooses."
         }
       />
+      {canVolunteer ? (
+        <Link href="/me#playoff-standins" className={buttonClasses("secondary", "sm", "mb-3 mr-3 min-h-11")}>
+          {inPool ? "Manage standin availability" : "Join the standin pool"}
+        </Link>
+      ) : null}
       {sectionsAbove && ordered.length > 0 ? (
         <a href="#standin-board" className={textLink("mb-3 inline-flex min-h-11 items-center text-sm")}>
           See {seats} open {seats === 1 ? "seat" : "seats"} below ↓
@@ -275,7 +285,7 @@ export default async function StandinsPage({
             {needs.length > 0 ? " These games still need someone:" : ""}
           </p>
         ) : null}
-        {ordered.length > 0 && !offerViewer?.rostered && (
+        {ordered.length > 0 && inPool && (
           <SeatCheck
             signupMmr={offerViewer?.mmr ?? 0}
             seats={ordered.map(need => ({
