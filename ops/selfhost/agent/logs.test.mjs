@@ -10,7 +10,7 @@ import { T0, makeBox } from "./harness.test.mjs";
 import { caddyRows, cronRequestCount, isMaintenanceResponse, leagueLogs, parseCaddyLine, serverErrorCounts } from "./logs.mjs";
 
 // The shape Caddy v2 writes with `format json` (http.log.access).
-function caddyLine(atMs, uri, status, host = "us.ggd2l.com") {
+function caddyLine(atMs, uri, status, host = "us.ggd2l.com", method = "GET") {
   return JSON.stringify({
     level: status >= 500 ? "error" : "info",
     ts: atMs / 1000,
@@ -21,7 +21,7 @@ function caddyLine(atMs, uri, status, host = "us.ggd2l.com") {
       remote_port: "51234",
       client_ip: "198.51.100.23",
       proto: "HTTP/1.1",
-      method: uri.startsWith("/api/cron") ? "GET" : "GET",
+      method,
       host,
       uri,
       headers: { "User-Agent": ["ggd2l-automation-scheduler"], Authorization: ["REDACTED"] },
@@ -139,9 +139,66 @@ test("logs returns scheduler rows, 5xx rows as errors and journal warnings; rele
   assert.deepEqual(scheduledPasses(clean, T0), [new Date(T0 + 1_000).toISOString(), new Date(T0 + 61_000).toISOString()]);
 });
 
-test("status counts 5xx across both leagues and the apex", () => {
-  const { box } = fixture();
-  assert.deepEqual(serverErrorCounts({ layout: box.layout, sinceMs: T0 - 600_000 }), { serverErrors: 2, maintenance503s: 0 });
+test("only a league GET returning 503 on the exact automation probe path is a probe failure", () => {
+  const { layout } = makeBox();
+  const probe = "/api/health/automation";
+  writeFileSync(path.join(layout.caddyLogs, "us.access.json"), [
+    caddyLine(T0, probe, 503),
+    caddyLine(T0 + 1, probe, 500),
+    caddyLine(T0 + 2, probe, 503, "us.ggd2l.com", "POST"),
+    caddyLine(T0 + 3, probe + "/extra", 503),
+    caddyLine(T0 + 4, "/api/cron/automation", 503),
+    maintenanceLine(T0 + 5, probe),
+  ].join("\n"));
+  writeFileSync(path.join(layout.caddyLogs, "eu.access.json"), caddyLine(T0, probe + "?check=1", 503, "eu.ggd2l.com"));
+  writeFileSync(path.join(layout.caddyLogs, "apex.access.json"), caddyLine(T0, probe, 503, "ggd2l.com"));
+  assert.deepEqual(serverErrorCounts({ layout, sinceMs: T0 }), {
+    serverErrors: 7, maintenance503s: 1,
+    breakdown: {
+      other5xx: 5, automationProbe503s: 2, automationProbeGroups: 2,
+      byHost: {
+        us: { other5xx: 4, automationProbe503s: 1, automationProbeGroups: 1 },
+        eu: { other5xx: 0, automationProbe503s: 1, automationProbeGroups: 1 },
+        apex: { other5xx: 1, automationProbe503s: 0, automationProbeGroups: 0 },
+      },
+    },
+  });
+});
+
+test("status groups retries within 60 seconds of the first 503 across rotations, leaving release evidence intact", async () => {
+  const box = makeBox();
+  const { layout } = box;
+  const probe = "/api/health/automation";
+  const failure = (offset) => caddyLine(T0 + offset, probe, 503);
+  // Overlapping, out-of-order logs. Each group includes its 60-second boundary.
+  const rolled = [failure(60_001), failure(120_001)];
+  const active = [failure(0), failure(5_000), failure(60_000), failure(60_001)];
+  writeFileSync(path.join(layout.caddyLogs, "us.access-2026-10-16.json.gz"), gzipSync(rolled.join("\n")));
+  writeFileSync(path.join(layout.caddyLogs, "us.access.json"), active.join("\n"));
+  const { serverErrors, breakdown } = serverErrorCounts({ layout, sinceMs: T0 });
+  assert.equal(serverErrors, 5);
+  assert.deepEqual(breakdown.byHost.us, { other5xx: 0, automationProbe503s: 5, automationProbeGroups: 2 });
+  const rows = await leagueLogs({ layout, runner: box.ctx.runner, lg: "us", sinceMs: T0 });
+  assert.deepEqual(rows.map((row) => row.timestamp - T0), [0, 5_000, 60_000, 60_001, 120_001]);
+  assert.throws(() => scheduledPasses(rows, T0), /Fresh runtime errors/);
+});
+
+test("a successful probe ends a retry group for that league only", () => {
+  const { layout } = makeBox();
+  const probe = "/api/health/automation";
+  for (const lg of ["us", "eu"]) {
+    const host = `${lg}.ggd2l.com`;
+    writeFileSync(path.join(layout.caddyLogs, `${lg}.access.json`), [
+      caddyLine(T0, probe, 503, host),
+      caddyLine(T0 + 1_000, "/api/health/ready", 200, host),
+      caddyLine(T0 + 2_000, probe + "?retry=1", lg === "us" ? 204 : 302, host),
+      caddyLine(T0 + 5_000, probe, 503, host),
+    ].join("\n"));
+  }
+  const { breakdown } = serverErrorCounts({ layout, sinceMs: T0 });
+  assert.equal(breakdown.automationProbeGroups, 3);
+  assert.equal(breakdown.byHost.us.automationProbeGroups, 2);
+  assert.equal(breakdown.byHost.eu.automationProbeGroups, 1);
 });
 
 // What Caddy logs for the maintenance page: the mode's headers ride every
@@ -172,7 +229,10 @@ test("the maintenance page's 503s are counted apart from real server errors", ()
   ].join("\n")}\n`);
   writeFileSync(path.join(dir, "eu.access.json"), `${maintenanceLine(T0 + 6_000, "/players", { host: "eu.ggd2l.com" })}\n`);
   for (const name of ["us.access.json", "eu.access.json"]) utimesSync(path.join(dir, name), (T0 + 10_000) / 1000, (T0 + 10_000) / 1000);
-  assert.deepEqual(serverErrorCounts({ layout: box.layout, sinceMs: T0 }), { serverErrors: 2, maintenance503s: 4 });
+  const counts = serverErrorCounts({ layout: box.layout, sinceMs: T0 });
+  assert.equal(counts.serverErrors, 2);
+  assert.equal(counts.maintenance503s, 4);
+  assert.equal(counts.breakdown.other5xx, 2);
   // The release gate's rows are unchanged: every 5xx is still an error row.
   assert.equal(caddyRows({ layout: box.layout, lg: "us", sinceMs: T0 }).filter((row) => row.level === "error").length, 5);
 });
@@ -210,5 +270,8 @@ test("status ignores ordinary traffic and counts each failure once across rotati
   ];
   writeFileSync(path.join(layout.caddyLogs, "us.access-2026-12-17.json.gz"), gzipSync(rolled.join("\n")));
   writeFileSync(path.join(layout.caddyLogs, "us.access.json"), [failure, held, caddyLine(T0, "/", 500)].join("\n"));
-  assert.deepEqual(serverErrorCounts({ layout, sinceMs: T0 }), { serverErrors: 2, maintenance503s: 1 });
+  const counts = serverErrorCounts({ layout, sinceMs: T0 });
+  assert.equal(counts.serverErrors, 2);
+  assert.equal(counts.maintenance503s, 1);
+  assert.equal(counts.breakdown.other5xx, 2);
 });

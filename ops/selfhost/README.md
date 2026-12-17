@@ -160,9 +160,20 @@ the backup hands it), `ggd2l-bot`.
 
 - **Status:** `ssh ggd2l-1 sudo -n ggd2l-agent status` shows units (the config
   archive's included), live SHAs and slots, disk, memory, swap, the last backup,
-  the last drill, a pending reboot and two counts for the last 24 h:
-  `serverErrors24h`, the real 5xx, and `maintenance503s24h`, the maintenance
-  page's own 503s (a league held in maintenance answers everything with one).
+  the last drill, a pending reboot and HTTP errors from the last 24 hours.
+  `serverErrors24h` counts all 5xx responses except the maintenance page's
+  own responses, which appear in `maintenance503s24h`.
+  `errorBreakdown24h` gives overall counts and the same counts under
+  `byHost.us`, `byHost.eu` and `byHost.apex`.
+  - `other5xx` includes page, API, readiness and scheduler failures.
+  - `automationProbe503s` counts GET 503 responses from the league
+    `/api/health/automation` endpoints. Add this to `other5xx` to recover
+    `serverErrors24h`.
+  - `automationProbeGroups` counts those responses in groups per league.
+    A group includes retries through 60 seconds after the first 503. A
+    successful probe ends it early. A group can include checks by different
+    monitors. Check the scheduler logs before concluding a job failed.
+
   `lastDrill` is the later of the drill unit's last run (the weekly timer,
   failures included) and `/var/lib/ggd2l-drill/<lg>/last-drill.json`, which
   every passing drill writes (before 2026-10-19, `state/last-drill.json` in
@@ -876,8 +887,9 @@ leftover plaintext copy to `shred -u`.
 - Scroll the admin channel: every 🔴 has its 🟢, or you know why not.
 - `ssh ggd2l-1 sudo -n ggd2l-agent status`: live SHAs match
   `https://{us,eu}.ggd2l.com/api/health/release`, no failed unit, no pending
-  reboot stuck for days, `serverErrors24h` near 0 (`maintenance503s24h` counts
-  only the maintenance page), and a `lastDrill` from this week.
+  reboot stuck for days, `errorBreakdown24h.other5xx` near 0, and a
+  `lastDrill` from this week. Review repeated automation probe groups against
+  scheduled passes and planned pauses.
 - `ssh ggd2l-1 df -h /`: comfortably under the 85% alert line. A release takes
   about 1.2 GB and two days of dumps sit beside it.
 - OpenDota rate limits: both leagues now share one IP. The app treats a 429 as
