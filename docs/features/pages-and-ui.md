@@ -55,9 +55,9 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   `captaining` from the roster row it already loads (its team's `captainId`
   and `withdrawn`), through `captainsPageOpen`: no extra query. See
   [Captains](#captains-captains).
-- **The account menu has My account (`/me`) and My profile
-  (`/players/<id>`)**, the public page captains scout; it used to be reachable
-  only from the bottom of /me's Steam card. The layout passes the header
+- **The account menu has My account (`/me`), My profile
+  (`/players/<id>`) and Following (`/me/following`).** My profile opens the
+  public page captains scout. The layout passes the header
   display fields only (`id`, `name`, `avatar`, `role`), never the whole
   session user.
 - **Page stats come from pure, tested helpers:** `summarizePlayerGames`
@@ -1949,8 +1949,18 @@ do not trigger match alerts. Choose the updates you want
 for each follow. Stars pin teams on the current browser only. Existing pins
 stay local and never opt a user into alerts.
 
-The homepage shows an unread count and the latest unread update. The private
-feed shows up to 60 updates over the last seven days in the active season.
+On Home, a bell beside your avatar appears once you follow someone. A gold
+dot means you have unread updates. Open the bell to see up to three unread
+updates (or recent updates when you're caught up) and your four most recently
+saved follows. Series starts, live broadcasts and results name the players
+whose follows matched that update. Opening the menu leaves read status
+unchanged. Home loads the preview into the header so other pages don't need
+to query the feed.
+
+Open Following from your account menu or league search on any page. The
+private feed and your follows sit side by side on desktop. On phones, use
+My follows and Back to updates to jump between them. The feed shows up to
+60 updates over the last seven days in the active season.
 Live and kickoff listings disappear when they no longer apply. Scores and
 clip titles are hidden by default. If two follows match the same event the
 stricter spoiler preference wins. Follow up to 50 people, teams or channels

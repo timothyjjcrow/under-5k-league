@@ -86,6 +86,12 @@ describe("search destinations", () => {
     }
     expect(searchPages([], [], null, null, { phase: "REGULAR_SEASON" })).toEqual([]);
   });
+  it("offers the private following feed only when signed in", async () => {
+    const { searchPages } = await import("./site-nav");
+    const signedIn = searchPages(pages, [], "player", null);
+    expect(leagueSearch(signedIn, null, "followed players")[0]?.href).toBe("/me/following");
+    expect(searchPages(pages, [], null, null).some(p => p.href === "/me/following")).toBe(false);
+  });
   it("keeps login context and restricts the admin shortcuts", async () => {
     const { searchPages } = await import("./site-nav");
     const loginHref = "/login?next=%2Fpickem";

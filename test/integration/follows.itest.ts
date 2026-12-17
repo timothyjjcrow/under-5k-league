@@ -129,6 +129,7 @@ describe("private follows", () => {
     const items = await followInbox(user.id);
     expect(items).toHaveLength(1);
     expect(items[0].href).toBe("/matches/" + match.id);
+    expect(items[0].followedPlayers).toEqual([home.user.name]);
     await markFollowRead([items[0].key, "forged"]);
     expect(await prisma.followReceipt.count()).toBe(1);
     await raceN(3, () => sendDueFollowAlerts());

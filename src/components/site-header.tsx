@@ -252,7 +252,10 @@ export function SiteHeader({
           <Link
             href="/"
             aria-label={`${LEAGUE_CONFIG.name} — home`}
-            className="flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className={cn(
+              "flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+              pathname === "/" && !status?.live ? "min-w-0 lg:shrink-0" : "shrink-0",
+            )}
           >
             {/* Regional emblem sized to fit the 64px header. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -266,7 +269,7 @@ export function SiteHeader({
               className="h-11 w-auto shrink-0 brightness-125 min-[360px]:h-12 sm:h-13"
             />
             {pathname === "/" && !status?.live ? (
-              <span className="ml-1.5 max-w-[34vw] truncate font-display text-base font-bold tracking-wide min-[378px]:text-xl sm:max-w-48 lg:hidden xl:block">
+              <span className="ml-1.5 max-w-[34vw] truncate font-display text-base font-bold tracking-wide min-[378px]:text-xl max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:leading-tight sm:max-w-48 lg:hidden xl:block">
                 {LEAGUE_CONFIG.name}
               </span>
             ) : null}
@@ -435,7 +438,9 @@ export function SiteHeader({
             </div>
           )}
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="relative flex shrink-0 items-center gap-1 sm:gap-2">
+            {/* Home supplies the private preview for this viewer only. */}
+            {user && <div id={`home-following-${user.id}`} className="empty:hidden" />}
             {user ? (
               <div ref={accountRef} className="relative">
                 {/* One account menu at every width. On phones the avatar alone
@@ -455,7 +460,7 @@ export function SiteHeader({
                   }}
                   className={cn(
                     "league-menu-trigger flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
-                    accountOpen || adminActive || pathname === "/me"
+                    accountOpen || adminActive || pathname === "/me" || pathname === "/me/following"
                       ? "border-accent/40 bg-accent/5"
                       : "border-line",
                   )}
@@ -498,6 +503,14 @@ export function SiteHeader({
                       className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                     >
                       My profile
+                    </Link>
+                    <Link
+                      href="/me/following"
+                      onClick={() => setAccountOpen(false)}
+                      aria-current={pathname === "/me/following" ? "page" : undefined}
+                      className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                    >
+                      Following
                     </Link>
                     {user.role === "ADMIN" ? (
                       <Link

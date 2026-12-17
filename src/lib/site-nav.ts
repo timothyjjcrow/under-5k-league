@@ -508,6 +508,7 @@ export function searchPages(
   if (userId) {
     pages.push({ href: "/me", label: join?.href === "/me" ? join.label : "My account" });
     pages.push({ href: `/players/${userId}`, label: "My profile" });
+    pages.push({ href: "/me/following", label: "Following" });
   }
   if (join && !pages.some((page) => page.href === join.href)) pages.push({ href: join.href, label: join.label });
   pages.push(...sections.flatMap((section) => section.links));

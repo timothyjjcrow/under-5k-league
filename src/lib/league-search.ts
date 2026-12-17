@@ -45,6 +45,7 @@ const aliases: Record<string, string> = {
   "/leaders": "statistics stats awards honors",
   "/rules": "rulebook forfeits reschedule hosting",
   "/how-it-works": "help faq eligibility mmr",
+  "/me/following": "my follows followed players teams channels updates alerts feed notifications",
   "/me":
     "my account join signup sign up register registration settings discord away dates unavailable time off absence",
   "/login?next=/me": "join signup sign up register registration sign in steam",

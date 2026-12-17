@@ -1,4 +1,4 @@
-import { FollowingStrip } from "@/components/follow-links";
+import { FollowingPreview } from "@/components/follow-links";
 import type { Match } from "@prisma/client";
 import { Suspense, type ReactNode } from "react";
 import { DiscordSetupPrompt } from "@/components/discord-setup";
@@ -107,6 +107,12 @@ export default async function Home() {
       </div>
     ) : null;
 
+  const following = user && (
+    <Suspense fallback={null}>
+      <FollowingPreview userId={user.id} />
+    </Suspense>
+  );
+
   if (!snapshot) {
     const [latestSeason, defending] = await Promise.all([
       prisma.season.findFirst({
@@ -117,14 +123,17 @@ export default async function Home() {
       getDefendingChampion(null),
     ]);
     return (
-      <OffseasonView
-        tvCursor={coverage ? streamListingCursor(coverage) : undefined}
-        user={user}
-        latestSeason={latestSeason}
-        defending={defending}
-        top={top}
-        inhouseInTop={inhouseLeads}
-      />
+      <>
+        {following}
+        <OffseasonView
+          tvCursor={coverage ? streamListingCursor(coverage) : undefined}
+          user={user}
+          latestSeason={latestSeason}
+          defending={defending}
+          top={top}
+          inhouseInTop={inhouseLeads}
+        />
+      </>
     );
   }
 
@@ -357,7 +366,7 @@ export default async function Home() {
     <div className="space-y-5" data-home-top={top ? "notices" : "season"}
       data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       {top}
-      {user && <Suspense fallback={null}><FollowingStrip userId={user.id} /></Suspense>}
+      {following}
       {season.status === "REGULAR_SEASON" && matches.length > 0 && (
         <DashboardNav matches={matches} />
       )}

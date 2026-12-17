@@ -14,6 +14,9 @@ test("following a player and team delivers one private spoiler-safe result", asy
   test.setTimeout(120_000);
   const check = trackPageErrors(page);
   const main = page.locator("#main");
+  const header = page.getByRole("banner");
+  const bell = header.getByRole("button", { name: /^Following/ });
+  const menu = page.getByRole("navigation", { name: "Following", exact: true });
   const inbox = main.locator("[data-following]");
   const result = inbox.locator('[data-follow-event="result"]');
   const settings = inbox.locator("#settings");
@@ -81,17 +84,47 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await expect(inbox).toBeVisible();
     await expect(result).toHaveCount(0);
     await db.match.update({ where: { id: fixture.id }, data: { completedAt: new Date() } });
-    await page.reload();
+
+    // Home keeps the feed out of the page flow. Previewing it leaves the result unread.
+    await page.setViewportSize({ width: 320, height: 760 });
+    await page.goto("/");
+    await expect(bell).toHaveAccessibleName(/1 unread/);
+    await untilHydrated(page, bell);
+    await expect(main.locator('a[href="/me/following"]')).toHaveCount(0);
+    await expect(menu).toBeHidden();
+    await bell.click();
+    await expect(menu).toBeInViewport();
+    await expect(menu.locator('a[href="' + profile + '"]')).toBeVisible();
+    await expect(menu.locator('a[href="' + team + '"]')).toBeVisible();
+    const preview = menu.getByRole("link", { name: /Final score available/ });
+    await expect(preview).toHaveAttribute("href", match);
+    await expect(preview).toContainText(member.user.name);
+    await expect(preview).not.toContainText(score);
+    await expectNoHorizontalOverflow(page, "Following menu on a phone");
+    await preview.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(bell).toBeFocused();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    const allUpdates = menu.getByRole("link", { name: "All updates" });
+    await expect(allUpdates).toBeFocused();
+    await allUpdates.press("Enter");
+    await expect(page).toHaveURL("/me/following");
+    await expect(menu).toBeHidden();
     await expect(result).toHaveCount(1);
     await expect(result).toHaveAttribute("data-read", "false");
+    await expect(result).toContainText(member.user.name);
     const link = result.locator("a");
     await expect(link).toHaveAttribute("href", match);
     await expect(link).toContainText("Final score available");
     await expect(link).not.toContainText(score);
     await expect(settings.locator('a[href="' + profile + '"]')).toBeVisible();
     await expect(settings.locator('a[href="' + team + '"]')).toBeVisible();
-    await page.setViewportSize({ width: 320, height: 760 });
     await expectNoHorizontalOverflow(page, "private feed and follow settings");
+    await inbox.getByRole("link", { name: "My follows (2)" }).click();
+    await expect(settings).toBeInViewport();
+    await settings.getByRole("link", { name: "Back to updates" }).click();
+    await expect(result).toBeInViewport();
     const readAll = inbox.locator('[data-inbox-action="all"]');
     await untilHydrated(page, readAll);
     await readAll.click();
@@ -100,9 +133,29 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await expect(result).toHaveAttribute("data-read", "true");
     expect(await db.followReceipt.count({ where: { ...where, readAt: { not: null }, attemptedAt: null } })).toBe(1);
 
-    // Changing account in the same browser must not reveal the first viewer's follows.
+    // The shortcut still leads to saved follows when everything has been read.
     await page.setViewportSize({ width: 1280, height: 900 });
-    await login(member.user, "/me/following");
+    await page.goto("/");
+    await untilHydrated(page, bell);
+    await expect(bell).toHaveAccessibleName("Following");
+    await bell.click();
+    await expect(menu.locator('a[href="' + profile + '"]')).toBeVisible();
+    await main.locator("h1").click();
+    await expect(menu).toBeHidden();
+    await bell.click();
+    await menu.locator('a[href="/me/following#settings"]').click();
+    await expect(page).toHaveURL("/me/following#settings");
+    await expect(settings).toBeInViewport();
+
+    // Changing accounts hides the shortcut, but the empty feed stays reachable.
+    await login(member.user, "/");
+    const account = header.getByRole("button", { name: /^Account —/ });
+    await untilHydrated(page, account);
+    await expect(bell).toHaveCount(0);
+    await account.click();
+    await page.getByRole("navigation", { name: "Account", exact: true })
+      .getByRole("link", { name: "Following", exact: true }).click();
+    await expect(page).toHaveURL("/me/following");
     await expect(inbox).toBeVisible();
     await expect(settings.locator("[data-follow-control]")).toHaveCount(0);
     await expect(result).toHaveCount(0);
@@ -119,6 +172,7 @@ test("following a player and team delivers one private spoiler-safe result", asy
       await expect(control).toHaveCount(0);
       if (kind === "player") {
         await expect(link).toContainText(score);
+        await expect(result).not.toContainText(member.user.name);
         await expect(result).toHaveAttribute("data-read", "true");
       }
     }
