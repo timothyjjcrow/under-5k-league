@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CareerGame } from "./career-data";
 import { careerBests, careerStats } from "./career-stats";
+import { formatPlayTime } from "./play-time";
 import { meetings } from "./compare";
 import { profileGameRows } from "./profile-games";
 import { compareRecordChronology, leagueRecords, toRecordGames } from "./records";
@@ -59,8 +60,40 @@ describe("careerStats", () => {
       kills: 0, deaths: 0, assists: 0, kda: null, heroes: 0,
       signature: null, gpm: null, xpm: null, longestWinStreak: 0,
       teammates: [], opponents: [],
+      durationSecs: null, killParticipation: null, heroDamage: null,
+      heroHealing: null, towerDamage: null, lastHits: null,
     });
     expect(careerBests("me", [])).toEqual([]);
+  });
+
+  it("counts complete game clocks and totals, including zero healing", () => {
+    const mine = { heroDamage: 23005, towerDamage: 1900, lastHits: 201, heroHealing: 0 };
+    const rows = profileGameRows("me", [
+      game("a", { mine }), game("b", { mine: { ...mine, heroHealing: 3200 } }),
+    ]);
+    expect(careerStats(rows)).toMatchObject({
+      durationSecs: 5000, heroDamage: 46010, towerDamage: 3800, lastHits: 402, heroHealing: 3200,
+    });
+    expect(formatPlayTime(5000)).toBe("1h 23m");
+    expect(formatPlayTime(3900)).toBe("1h 05m");
+    expect(formatPlayTime(3599)).toBe("59m");
+    expect(formatPlayTime(10)).toBe("<1m");
+    const legacy = game("c", { mine: { heroHealing: 0 } });
+    legacy.durationSecs = 0;
+    expect(careerStats([...rows, ...profileGameRows("me", [legacy])])).toMatchObject({
+      durationSecs: null, heroDamage: null, heroHealing: 3200, towerDamage: null, lastHits: null,
+    });
+  });
+
+  it("agrees with leaderboard participation on both sides including unlinked teammates", () => {
+    const a = game("a", { mine: { kills: 3, assists: 2 } });
+    const b = game("b", { radiant: false, mine: { kills: 1, assists: 0 } });
+    const players = JSON.parse(a.players);
+    players[3].kills = 6;
+    a.players = JSON.stringify(players);
+    const zero = game("c", { mine: { kills: 0, assists: 0 } });
+    expect(careerStats(profileGameRows("me", [a, b, zero])).killParticipation).toBe(60);
+    expect(careerStats(profileGameRows("me", [zero])).killParticipation).toBeNull();
   });
 
   it("uses profile rounding, honors missing samples and counts zero samples", () => {

@@ -1,5 +1,8 @@
 import type { CSSProperties } from "react";
 import { preload } from "react-dom";
+import Link from "@/components/app-link";
+import { HeroIcon } from "@/components/hero-icon";
+import { heroById, heroPortrait } from "@/lib/heroes";
 import { wrappedColors, type WrappedSlide, type WrappedStory } from "@/lib/wrapped";
 import styles from "./wrapped-slide.module.css";
 
@@ -10,6 +13,9 @@ const scenes = {
   record: ["starfall", "74%"],
   heroes: ["forge", "70%"],
   moment: ["isles", "71%"],
+  impact: ["beacon", "62%"],
+  pubs: ["harbor", "73%"],
+  inhouse: ["arena", "61%"],
   partners: ["grove", "68%"],
   rivals: ["fire-ring", "68%"],
   honors: ["summit", "69%"],
@@ -56,17 +62,39 @@ function Dial({ share }: { share: number | null }) {
   );
 }
 
+function GameStrip({ results }: { results: NonNullable<WrappedSlide["results"]> }) {
+  return (
+    <div className={styles.results}>
+      <span>{results.length === 1 ? "Open game" : "Latest games · oldest first"}</span>
+      <div>
+        {results.map(({ href, won, kda, heroId }) => {
+          const hero = heroById(heroId);
+          const label = [won ? "Win" : "Loss", hero?.name, kda, "Open box score"].filter(Boolean).join(" · ");
+          return (
+            <Link key={href} href={href} aria-label={label} title={label} data-win={won}>
+              {hero && <HeroIcon hero={hero} size={24} />}
+              <b>{won ? "W" : "L"}</b>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function WrappedSlideArt({ slide, story }: { slide: WrappedSlide; story: WrappedStory }) {
   const [ink, glow] = wrappedColors[slide.kind];
   const [image, focus] = scenes[slide.kind];
   const painting = "/brand/" + image + "-small.webp";
   // Let a shared link request its own painting before the stylesheet loads.
   preload(painting, { as: "image", fetchPriority: "high" });
+  const hero = slide.heroId && heroById(slide.heroId);
   const theme = {
     "--ink": ink,
     "--glow": glow,
     "--painting": 'url("' + painting + '")',
     "--focus": focus,
+    "--portrait": hero ? 'url("' + heroPortrait(hero) + '")' : undefined,
     "--digits": Math.max(1, Array.from(slide.stat).length),
   } as CSSProperties;
   return (
@@ -80,14 +108,17 @@ export function WrappedSlideArt({ slide, story }: { slide: WrappedSlide; story: 
           {slide.eyebrow}
         </p>
         <h2 className={styles.title} dir="auto">{slide.headline}</h2>
-        <div className={styles.medallion}>
-          <Dial share={winShare(slide.stat)} />
+        <div className={styles.medallion} data-portrait={hero ? hero.name : undefined}>
+          {hero ? <div className={styles.portrait} aria-hidden="true" /> : <Dial share={winShare(slide.stat)} />}
           <div className={styles.mark}>
             <strong data-wrapped-stat="">{slide.stat}</strong>
             {slide.unit && <span>{slide.unit}</span>}
           </div>
         </div>
-        <p className={styles.body} dir="auto">{slide.body}</p>
+        <div className={styles.body}>
+          <p dir="auto">{slide.body}</p>
+          {slide.results?.length ? <GameStrip results={slide.results} /> : null}
+        </div>
         {slide.facts.length > 0 && (
           <dl className={styles.facts} data-wrapped-facts="">
             {slide.facts.map(({ label, value }, index) => (

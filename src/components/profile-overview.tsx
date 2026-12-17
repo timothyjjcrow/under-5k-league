@@ -56,7 +56,9 @@ export function ProfileOverview({
   team,
   featured,
   inhouseUserId,
+  children,
 }: {
+  children?: React.ReactNode;
   hasLeagueGames: boolean;
   /** League games this active season, so the tiles show it over career. */
   hasSeasonGames: boolean;
@@ -179,6 +181,7 @@ export function ProfileOverview({
           {inhouseUserId ? <InhouseCareerCard userId={inhouseUserId} /> : null}
         </div>
       ) : null}
+      {children}
     </section>
   );
 }

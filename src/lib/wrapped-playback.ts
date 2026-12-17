@@ -47,7 +47,9 @@ export function wrappedCopy(story: WrappedStory, index: number, id: string, seas
   const slide = story.slides[index];
   const title = "**" + escapeDiscordText(story.player, 72) + "** · " +
     escapeDiscordText(story.season, 80) + (story.finished ? " Wrapped" : " so far");
-  const caption = escapeDiscordText(slide.headline, 100) + " · " +
+  const context = slide.kind === "pubs" || slide.kind === "inhouse"
+    ? escapeDiscordText(slide.eyebrow, 60) + " · " : "";
+  const caption = context + escapeDiscordText(slide.headline, 100) + " · " +
     escapeDiscordText(slide.stat, 60) + " " + escapeDiscordText(slide.unit, 60);
   const url = new URL(wrappedPath(id, season, slide.slug), origin).href;
   return [title, caption, url].join("\n");

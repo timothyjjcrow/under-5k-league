@@ -1,11 +1,12 @@
 import type { CareerRow } from "./career-data";
+import { killParticipationByPlayer } from "./leader-ranking";
 import { summarizePlayerGames, type HeroTally } from "./player-stats";
 import { recordedAverage } from "./profile-history";
-import { compareRecordChronology, leagueRecords, type PlayerRecord } from "./records";
+import { compareRecordChronology, leagueRecords, recordGameMetricsValid, type PlayerRecord } from "./records";
 
 /** Wins always belong to the profile player, including games against a rival. */
 export type CareerPeer = { userId: string; games: number; wins: number };
-export type CareerStats = {
+export type CareerStats = ReturnType<typeof leagueImpact> & {
   games: number;
   wins: number;
   losses: number;
@@ -23,6 +24,32 @@ export type CareerStats = {
   teammates: CareerPeer[];
   opponents: CareerPeer[];
 };
+
+/** Full-period totals only. A legacy game missing one field should hide
+ * only that total. Participation follows the leaderboard's weighted rule. */
+export function leagueImpact(rows: readonly CareerRow[]) {
+  const id = rows[0]?.stat.userId;
+  const participation = id && killParticipationByPlayer(rows.map(row => ({ lines: row.parsed }))).get(id);
+  function total(metric: (row: CareerRow) => number | null) {
+    if (!rows.length) return null;
+    let sum = 0;
+    for (const row of rows) {
+      const n = metric(row);
+      if (n == null) return null;
+      sum += n;
+    }
+    return sum;
+  }
+  return {
+    durationSecs: total(({ game }) =>
+      game.durationSecs > 0 && recordGameMetricsValid(game) ? game.durationSecs : null),
+    killParticipation: participation ? Math.round(participation.rate) : null,
+    heroDamage: total(({ stat }) => stat.heroDamage),
+    towerDamage: total(({ stat }) => stat.towerDamage),
+    heroHealing: total(({ stat }) => stat.heroHealing),
+    lastHits: total(({ stat }) => stat.lastHits),
+  };
+}
 
 function mostFrequent(peers: Map<string, CareerPeer>): CareerPeer[] {
   return [...peers.values()].sort(
@@ -64,6 +91,7 @@ export function careerStats(rows: readonly CareerRow[]): CareerStats {
     }
   }
   return {
+    ...leagueImpact(rows),
     games: summary.games,
     wins: summary.wins,
     losses: summary.losses,

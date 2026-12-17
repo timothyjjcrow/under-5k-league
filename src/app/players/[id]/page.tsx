@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { SectionNav } from "@/components/section-nav";
 import { HighlightPreview } from "@/components/highlight-preview";
 import { getHighlights } from "@/lib/highlights";
+import { LeagueHighlights, PlayerActivityBand } from "@/components/player-highlights";
+import { leagueImpact } from "@/lib/career-stats";
+import { loadDuelActivity, loadInhouseActivity, signupActivity } from "@/lib/player-activity";
 import { ProfileCareer } from "@/components/profile-career";
 import {
   ProfileHeader,
@@ -53,7 +56,6 @@ import {
 } from "@/lib/pub-stats";
 import { pubScoutHasReads } from "@/lib/pub-scout";
 import {
-  INHOUSE_STATUS,
   MATCH_PHASE,
   MATCH_STATUS,
   REGISTRATION_STATUS,
@@ -137,7 +139,8 @@ export default async function PlayerProfilePage({
     seasonMatches,
     rosterHistory,
     gamesLite,
-    recentInhouse,
+    inhouse,
+    duels,
     recordBook,
     viewerRegistration,
     coversServed,
@@ -160,16 +163,8 @@ export default async function PlayerProfilePage({
     getRosterHistory(id),
     // Participant indexes narrow covered history; old sources retain a safe fallback.
     getPlayerGameFacts(id),
-    // Any completed inhouse game gates the streamed ladder card, so
-    // league-only players never mount a skeleton that will immediately
-    // disappear.
-    prisma.inhouseLobby.findFirst({
-      where: {
-        status: INHOUSE_STATUS.COMPLETED,
-        players: { some: { userId: id } },
-      },
-      select: { id: true },
-    }),
+    loadInhouseActivity(id),
+    loadDuelActivity(id),
     // The all-time record book and every career best, cached once per result
     // revision ("games"-tagged, cached-queries.ts), so a view decodes no box
     // score. Awaited in the page body on purpose: an unstable_cache wrapper
@@ -309,13 +304,18 @@ export default async function PlayerProfilePage({
     heroId: stat.heroId,
   });
   const careerLines = gameRows.map(toLine);
-  const seasonLines = season
-    ? gameRows.filter((r) => r.game.match.seasonId === season.id).map(toLine)
-    : [];
+  const seasonGames = season ? gameRows.filter(r => r.game.match.seasonId === season.id) : [];
+  const seasonLines = seasonGames.map(toLine);
   const careerSummary = summarizePlayerGames(careerLines);
   const seasonSummary = summarizePlayerGames(seasonLines);
   // The overview's tiles show this season once it has games, career before.
   const hasSeasonGames = seasonSummary.games > 0;
+  const overviewGames = hasSeasonGames ? seasonGames : gameRows;
+  // Story links always pin a played season, even during a signup handoff.
+  const storySeason = hasSeasonGames ? season : gameRows.reduce<typeof season>(
+    (latest, { game }) => !latest || game.match.season.createdAt > latest.createdAt
+      ? game.match.season : latest, null,
+  );
   // Trophy case, career report card and the hero card's per-hero W-L/KDA:
   // career-wide pure folds over the same rows as the match history (zero new
   // queries), shared with the link picture's season card.
@@ -533,7 +533,7 @@ export default async function PlayerProfilePage({
     recordWatch: recordWatch != null,
     achievements: badges.length > 0,
     seasons: seasonRows.length > 0,
-    inhouse: !!recentInhouse,
+    inhouse: !!inhouse,
   });
 
   return (
@@ -572,11 +572,8 @@ export default async function PlayerProfilePage({
         accountId={accountId}
         card={card}
         signupAbout={signupAbout}
+        follow={<FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />}
       />
-
-      <div className="flex min-w-0 flex-wrap items-start">
-        <FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />
-      </div>
 
       {/* Tabs only earn their space with three or more sections to jump
           between; a new signup's page is short enough to scroll. */}
@@ -604,7 +601,15 @@ export default async function PlayerProfilePage({
           }
           featured={featured}
           inhouseUserId={sections.inhouseInOverview ? user.id : null}
-        />
+        >
+          {storySeason && (
+            <LeagueHighlights playerId={id} story={storySeason} games={overviewGames}
+              impact={leagueImpact(overviewGames)} career={!hasSeasonGames} />
+          )}
+          <PlayerActivityBand playerId={id} activity={{
+            ...signupActivity(pubScout, activeReg?.favoriteHeroes), inhouse, duels,
+          }} />
+        </ProfileOverview>
       </div>
 
       <div className={styles.details}>

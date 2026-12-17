@@ -37,9 +37,13 @@ export function CareerCardPreview({ src, filename, alt, path, caption }: Preview
           <p className="text-muted">The image couldn’t load. You can still share the link.</p>
         </div>
       ) : (
-        // eslint-disable-next-line @next/next/no-img-element -- preview the actual full-resolution download
-        <img src={src} ref={ref} data-career-preview alt={alt} loading="lazy" width={1200} height={630}
-          onError={() => setBroken(true)} className="block h-auto w-full bg-surface-2" />
+        <a href={src} target="_blank" rel="noopener noreferrer" title="Open full-size card"
+          className="block cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+          <span className="sr-only">Open full-size card in a new tab. </span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- preview the actual full-resolution download */}
+          <img src={src} ref={ref} data-career-preview alt={alt} loading="lazy" width={1200} height={630}
+            onError={() => setBroken(true)} className="block h-auto w-full bg-surface-2" />
+        </a>
       )}
       <div className="flex flex-wrap gap-2 border-t border-line-soft p-3">
         {broken

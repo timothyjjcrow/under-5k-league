@@ -19,6 +19,7 @@ test("career scopes link to real games and post the selected season's downloadab
   await expect(preview).toHaveAttribute("src", path + "/card");
   await expect(main.locator("[data-career-peers]")).toBeVisible();
   await expect(main.locator("[data-career-best]").first()).toBeVisible();
+  await expect(main.locator("[data-career-standout]")).toHaveAttribute("href", /^\/matches\/[^#]+#game-.+$/);
   const kda = main.locator('[data-career-metric="kda"]');
   await untilHydrated(page, kda);
   await kda.click();

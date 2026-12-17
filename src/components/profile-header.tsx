@@ -66,7 +66,9 @@ export function ProfileHeader({
   accountId,
   card,
   signupAbout,
+  follow,
 }: {
+  follow?: React.ReactNode;
   user: {
     id: string;
     name: string;
@@ -113,7 +115,7 @@ export function ProfileHeader({
   const positions = parseRoles(signup?.roles);
   const roles = DOTA_ROLES.filter(({ key }) => positions.includes(key));
   const titles = championTitles(card.titles);
-  const hasLinks = Boolean(user.profileUrl || accountId || canSeeLeagueContact);
+  const hasLinks = Boolean(follow || user.profileUrl || accountId || canSeeLeagueContact);
   const showPubRecord = pubScout && pubHasWindow(pubScout);
   const longBio =
     signupAbout &&
@@ -251,7 +253,7 @@ export function ProfileHeader({
       </div>
       <div className="mt-3 overflow-hidden rounded-[var(--radius)] border border-line-soft bg-surface empty:hidden">
         {hasLinks || showPubRecord || pubLast?.quiet ? (
-          <div className="space-y-3 bg-bg/35 px-4 py-3 sm:px-6">
+          <div className="space-y-3 bg-bg/35 px-4 py-2 sm:px-5">
             <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
               {showPubRecord ? (
                 <span
@@ -325,6 +327,7 @@ export function ProfileHeader({
                   </span>
                 )
               ) : null}
+              {follow && <div className="ml-auto min-w-0 max-w-full">{follow}</div>}
             </div>
             {canSeeLeagueContact && user.fhUnavailable === true ? (
               /* Members-only operational flag, like the Discord tokens

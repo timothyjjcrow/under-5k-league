@@ -1,0 +1,182 @@
+.recap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.story {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 19rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius);
+  border: 1px solid #f3ac565e;
+  background:
+    linear-gradient(105deg, #211125 7%, #42142be0 43%, #f7704129),
+    url("/brand/starfall-small.webp") center 55% / cover;
+  overflow: hidden;
+}
+.story:is(:hover, :focus-visible) {
+  border-color: var(--color-accent);
+}
+.deck {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 40%;
+  display: grid;
+  place-items: center;
+  z-index: -1;
+  mask-image: linear-gradient(90deg, transparent, black 25%);
+}
+.deck span {
+  grid-area: 1 / 1;
+  width: clamp(4.25rem, 55%, 6rem);
+  height: 85%;
+  border-radius: 0.5rem;
+  border: 2px solid #ffc87a;
+  background: #69283c center / cover;
+  box-shadow: 0 0.25rem 1rem #13062299;
+  transform: translate(21%, 12%) rotate(13deg);
+  transition: transform 250ms ease;
+}
+.deck span + span {
+  border-color: #deb5fb;
+  transform: translate(-26%, 22%) rotate(-8deg);
+  z-index: -1;
+}
+.deck span:nth-child(3) {
+  transform: translate(72%, 28%) rotate(30deg);
+  border-color: #fe8786;
+  z-index: -2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .story:hover .deck span:first-child {
+    transform: translate(20%, 3%) rotate(6deg);
+  }
+}
+.impact {
+  flex: 3 1 34rem;
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  background: linear-gradient(115deg, #19283d, var(--color-surface));
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+  container-type: inline-size;
+}
+.kicker {
+  color: var(--tone, #adc1e0);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.figures {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.825rem 0.5rem;
+}
+.figures > div {
+  min-width: 0;
+  flex: 1 1 calc(50% - 0.5rem);
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: end;
+  gap: 0.25rem;
+}
+.figures dt {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.figures dd {
+  font: 600 clamp(1.45rem, 3.6cqi, 1.9rem) / 1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.figures > :first-child dd { color: #88e6d2; }
+@container (width >= 22rem) {
+  .figures > div { flex-basis: calc(33% - 0.5rem); }
+}
+@container (width >= 40rem) {
+  .figures > div { flex-basis: 0; }
+}
+.activity {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+.activity > * {
+  --tone: #8ecbff;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  min-width: 0;
+  border-radius: var(--radius);
+  border: 1px solid var(--color-line);
+  padding: 1rem 1.25rem;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 10%, var(--color-surface)), var(--color-surface));
+  overflow-wrap: anywhere;
+}
+.activity > [data-activity="5v5"] { --tone: #80e7cc; }
+.activity > [data-activity="1v1"] { --tone: #d6aeff; }
+.activity > a:is(:hover, :focus-visible) { border-color: var(--tone); }
+.activity > .favorite {
+  --tone: #ffcf81;
+  display: flex;
+  align-items: end;
+  min-height: 8rem;
+  overflow: hidden;
+  text-shadow: 0 2px 5px #080b17;
+}
+.art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: min(100%, 27rem);
+  background-size: cover;
+  background-position: center 35%;
+  mask-image: linear-gradient(90deg, transparent, #000 70%);
+}
+.favorite::after {
+  content: "";
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(20deg, #0b0f1be6 12%, transparent 70%);
+}
+
+.activity > :has(.pick) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid #ffffff1a;
+}
+@container (width >= 30rem) {
+  .pick {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    width: 43cqi;
+    margin: 0;
+    padding: 0 0.5rem 0 1rem;
+    border-top: none;
+    border-left: 1px solid #ffffff1a;
+    background: #0a142333;
+  }
+  .pick > span { width: 30%; height: 4rem; }
+}
+@media (width >= 58rem) and (width < 75rem) {
+  .activity:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

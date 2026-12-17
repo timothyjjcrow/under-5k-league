@@ -1,12 +1,13 @@
 import { cache } from "react";
 import { careerSeasons, careerView, loadCareer } from "./career-data";
+import type { SignupActivity } from "./player-activity";
 import { prisma } from "./prisma";
 import { wrappedStory } from "./wrapped-story";
 
 /** Resolve one season before folding its games. The URL for a shared story
  * pins this season, even if a newer one starts before someone opens it. */
-export const loadWrapped = cache(async (id: string, chosen?: string) => {
-  const data = await loadCareer(id);
+export const loadWrapped = cache(async (id: string, chosen?: string, signup?: SignupActivity) => {
+  const data = await loadCareer(id, signup ?? "current");
   if (!data) return null;
   const played = new Set(data.games.map(({ game }) => game.match.seasonId));
   const seasons = careerSeasons(data).filter(s => played.has(s.id));

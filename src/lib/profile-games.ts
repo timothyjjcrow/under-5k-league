@@ -4,7 +4,7 @@
 // achievements and their Match MVP count, the report card, the league hero
 // pool). Pure and tested.
 
-import { achievementsFor, gameMvp } from "./achievements";
+import { achievementsFor, gameMvp, type AchievementLine } from "./achievements";
 import { careerReportCard } from "./benchmarks";
 import type { PlayerStat } from "./match-import";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
@@ -47,6 +47,20 @@ export function profileGameRows<G extends { players: string; radiantWin: boolean
   });
 }
 
+/** Use the same evidence for badges on the profile, Wrapped and match night. */
+export function achievementLine({ stat, parsed, game, won, mvp }: ProfileGameRow<{
+  id: string; matchId: string;
+}>): AchievementLine {
+  return {
+    kills: stat.kills, deaths: stat.deaths, assists: stat.assists,
+    gpm: stat.gpm, lastHits: stat.lastHits,
+    heroDamage: stat.heroDamage, towerDamage: stat.towerDamage, heroHealing: stat.heroHealing,
+    teamKills: parsed.reduce((sum, p) => sum + (p.isRadiant === stat.isRadiant ? p.kills : 0), 0),
+    won, mvp,
+    source: { gameId: game.id, matchId: game.matchId, heroId: stat.heroId },
+  };
+}
+
 /**
  * The career folds over those rows: their achievements (the trophy case, and
  * the card's Match MVP count), the career report card (worldwide percentile
@@ -56,23 +70,15 @@ export function profileGameRows<G extends { players: string; radiantWin: boolean
 export function profileGameFolds(
   userId: string,
   rows: readonly ProfileGameRow<{
+    id: string;
+    matchId: string;
     radiantWin: boolean;
     durationSecs: number;
     startTime: number;
   }>[],
 ) {
   return {
-    badges: achievementsFor(
-      rows.map(({ stat, won, mvp }) => ({
-        kills: stat.kills,
-        deaths: stat.deaths,
-        assists: stat.assists,
-        gpm: stat.gpm,
-        lastHits: stat.lastHits,
-        won,
-        mvp,
-      })),
-    ),
+    badges: achievementsFor(rows.map(achievementLine)),
     reportCard: careerReportCard(rows.map((row) => row.stat)),
     // ScoutGame is the exact shape the match-preview dossier consumes.
     // playerHeroPool tiebreaks games → winRate → heroId.

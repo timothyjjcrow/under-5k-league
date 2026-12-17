@@ -114,6 +114,75 @@
   color: #f1f6ff;
 }
 
+/* Give the hero a framed portrait on the chapters about a particular pick.
+   The league scene remains behind it if the portrait cannot be loaded. */
+.medallion[data-portrait] {
+  border-radius: 50% 50% 12% 12%;
+  border: 1px solid var(--ink);
+  outline: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
+  outline-offset: 5px;
+  background: var(--glow);
+}
+
+.portrait {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(180deg, transparent 24%, #080e1d59 46%, #080e1df5 74%, #080e1d 100%),
+    var(--portrait) center top / auto 81% no-repeat,
+    var(--painting) var(--focus) center / cover;
+}
+
+.medallion[data-portrait] .mark {
+  width: 92%;
+  gap: 1.5cqi;
+  align-self: end;
+  padding-bottom: 7cqi;
+}
+
+.medallion[data-portrait] strong {
+  font-size: clamp(1rem, 150cqi / var(--digits), 25cqi);
+}
+
+.results {
+  margin-top: 1rem;
+  color: #c7d5ea;
+  font-size: 0.78rem;
+}
+
+.results > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.results a {
+  position: relative;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  background: #0b1526;
+  color: #ffacac;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+}
+
+.results a[data-win="true"] { color: #69f6ce; }
+.results a:hover { outline: 2px solid white; }
+
+.results b {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  background: #091023;
+  padding: 0 0.16rem;
+  border-radius: 0.25rem;
+}
+
 .facts {
   grid-area: facts;
   display: grid;
@@ -168,7 +237,7 @@
       radial-gradient(ellipse at 72% 35%, transparent 25%, var(--glow) 127%);
   }
 
-  .eyebrow { justify-content: start; }
+  .eyebrow, .results > div { justify-content: start; }
   .title { font-size: clamp(2.2rem, 6cqi, 3.65rem); }
   .body {
     font-size: clamp(1rem, 1.95cqi, 1.125rem);
@@ -192,7 +261,7 @@
     animation: sparkle 1.1s 0.28s ease-out backwards;
   }
 
-  .title, .body, .facts > div {
+  .title, .body, .facts > div, .portrait {
     animation: rise 0.56s ease-out backwards;
   }
 

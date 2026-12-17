@@ -1,7 +1,7 @@
 import Link from "@/components/app-link";
-import { HeroIcon, RankMedal, TeamCrest } from "@/components/ui";
+import { RankMedal, TeamCrest } from "@/components/ui";
 import { gradeTone } from "@/lib/benchmarks";
-import { heroById, heroPagePath } from "@/lib/heroes";
+import { heroById, heroPagePath, heroPortrait } from "@/lib/heroes";
 import { playerCardHonors, type PlayerCardFacts } from "@/lib/player-card";
 import { teamTint } from "@/lib/team-tint";
 import { cn } from "@/lib/utils";
@@ -148,8 +148,14 @@ export function PlayerSeasonCard({
                         title={`League stats for ${h.name}`}
                         className="flex flex-col items-center gap-1 rounded-md leading-tight hover:bg-bg/40 hover:text-info hover:underline"
                       >
-                        <span aria-hidden><HeroIcon hero={hero} size={36} /></span>
+                        <span aria-hidden className="h-10 w-full max-w-22 rounded-md bg-surface-2 bg-cover bg-center ring-1 ring-white/15"
+                          style={{ backgroundImage: 'url("' + heroPortrait(hero) + '")' }} />
                         <span>{h.name}</span>
+                        {h.leagueRecord && (
+                          <span className="text-muted tabular-nums">
+                            {h.leagueRecord.wins}W {h.leagueRecord.losses}L
+                          </span>
+                        )}
                       </Link>
                     ) : (
                       <span>{h.name}</span>

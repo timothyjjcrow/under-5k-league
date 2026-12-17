@@ -31,9 +31,10 @@ export async function generateMetadata(props: Props) {
   const slide = story.slides[initial];
   const title = [story.player, story.season, "Wrapped"].join(" · ");
   const image = wrappedPosterPath(id, seasonId, slide.slug);
+  const caption = [slide.eyebrow, slide.headline, slide.stat + " " + slide.unit].join(" · ");
   return {
-    ...shareMetadata(title, [slide.headline, slide.body].join(" "), wrappedPath(id, seasonId, initial ? slide.slug : null),
-      { image: { openGraph: image, twitter: image, alt: [title, slide.headline, slide.stat, slide.unit].join(" ") } }),
+    ...shareMetadata(title, caption + ". " + slide.body, wrappedPath(id, seasonId, initial ? slide.slug : null),
+      { image: { openGraph: image, twitter: image, alt: title + " · " + caption } }),
     robots: { index: false, follow: true },
   };
 }

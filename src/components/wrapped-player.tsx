@@ -17,6 +17,11 @@ import styles from "./wrapped-player.module.css";
 
 type Props = { story: WrappedStory; playerId: string; seasonId: string; initial: number };
 
+const chapters: Record<WrappedSlide["kind"], string> = {
+  intro: "Season", record: "Results", heroes: "Draft", moment: "Best game", impact: "Impact",
+  partners: "Allies", rivals: "Rivals", pubs: "Pubs", inhouse: "Inhouse", honors: "Awards", final: "Recap",
+};
+
 const reduceMotion = "(prefers-reduced-motion: reduce)";
 function watchMotion(refresh: () => void) {
   const query = window.matchMedia(reduceMotion);
@@ -197,7 +202,8 @@ export function WrappedPlayer({ story, playerId, seasonId, initial }: Props) {
             <span className="shrink-0 text-sm tabular-nums text-muted">
               <strong className="font-display text-xl text-fg">{index + 1}</strong> / {count}
             </span>
-            <span className="hidden truncate border-l border-line pl-3 text-sm text-muted sm:block">{story.player} · {story.season}</span>
+            <span className="hidden truncate border-l border-line pl-3 text-sm text-muted lg:block">{story.player} · {story.season}</span>
+            <span className="hidden text-sm font-medium text-accent min-[390px]:block lg:hidden">{chapters[slide.kind]}</span>
           </div>
           {interactive && (
             <div className="flex shrink-0 items-center gap-1.5">
@@ -216,12 +222,13 @@ export function WrappedPlayer({ story, playerId, seasonId, initial }: Props) {
             </div>
           )}
         </div>
-        <nav aria-label="Choose a slide" className="flex px-2.5 sm:px-4">
+        <nav aria-label="Choose a slide" className="flex px-1.5 sm:px-4">
           {story.slides.map((item, i) => (
             <Link key={item.slug} data-wrap-jump={item.slug} href={wrappedPath(playerId, seasonId, item.slug)}
-              aria-label={`Slide ${i + 1} of ${count} · ${item.headline}`}
+              aria-label={`Slide ${i + 1} of ${count} · ${chapters[item.kind]} · ${item.headline}`}
+              title={chapters[item.kind] + " · " + item.headline}
               aria-current={i === index ? "step" : undefined}
-              className="group flex h-10 min-w-0 flex-1 items-center rounded px-0.5 focus-visible:outline-2 focus-visible:outline-accent"
+              className="group flex h-10 min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded lg:h-14 px-0.5 focus-visible:outline-2 focus-visible:outline-accent"
               onClick={e => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 e.preventDefault();
@@ -231,6 +238,8 @@ export function WrappedPlayer({ story, playerId, seasonId, initial }: Props) {
                 i < index || (last && i === index) ? "bg-accent" : i === index ? "bg-accent/45" : "bg-line")}>
                 {i === index && !last && <Progress playing={playing} finish={() => dispatch({ type: "tick", from: index })} />}
               </span>
+              <span className={cn("hidden text-xs font-medium group-hover:text-fg lg:block",
+                i === index ? "text-accent" : "text-muted")}>{chapters[item.kind]}</span>
             </Link>
           ))}
         </nav>
