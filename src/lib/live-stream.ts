@@ -103,6 +103,7 @@ export type LivePostInput = {
   login: string;
   title: string;
   gameName: string;
+  playerTvUrl?: string;
   match?: (StreamMatch & { watchUrl: string; tvUrl: string; kind?: StreamKind }) | null;
 };
 
@@ -140,10 +141,11 @@ export function liveStreamMessage(
   const lines = match
     ? [
         `🔴 ${who(m)} is streaming **${escapeDiscordText(match.home, NAME_MAX)}** vs **${escapeDiscordText(match.away, NAME_MAX)}**`,
-        `${streamKindLabel(match.kind)} · Series score **${match.homeScore}–${match.awayScore}** · Best of ${match.bestOf}`,
+        `${streamKindLabel(match.kind)} · Series score ||**${match.homeScore}–${match.awayScore}**|| · Best of ${match.bestOf}`,
         `[Watch on the match page](<${match.watchUrl}>) · [Open in TV](<${match.tvUrl}>)`,
       ]
     : [`🔴 ${who(m)} is live on Twitch${about(m)}`];
+  if (!match && m.playerTvUrl) lines.push(`Player stream · [Open in TV](<${m.playerTvUrl}>)`);
   lines.push(twitchChannelUrl(m.login));
   if (m.pingRoleId) lines.push(`<@&${m.pingRoleId}>`);
   return lines.join("\n");

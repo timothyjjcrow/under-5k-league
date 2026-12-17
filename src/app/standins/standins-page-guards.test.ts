@@ -71,10 +71,12 @@ describe("standins page", () => {
   it("opens a shared link on an accept card that offers only on a tap", () => {
     expect(PAGE).not.toMatch(/StandinOfferOnArrival|standinArrivalAction|params\.play/);
     expect(LINK).not.toContain("offerToStandInAction");
-    // Never for a rostered viewer: that side's captain lands on their team's
-    // cover, a teammate on the game marked as theirs.
+    // An eliminated captain can take the same link as the other volunteers.
+    expect(PAGE).toContain("seat.eliminated.has(seat.teamId)");
+    expect(PAGE).toContain('href="/me#playoff-standins"');
+    expect(PAGE).toContain("!offerViewer?.rostered || (canVolunteer && seat.playoffStandin)");
     expect(PAGE).toContain(
-      "const acceptAudience = !!linked && !myTeam && !offerViewer?.rostered;",
+      "const acceptAudience = !!linked && !myTeam && inPool;",
     );
     expect(PAGE).toContain("const acceptNeed = acceptAudience ? linkedNeed : null;");
     // A game past the board's week still opens, with its kickoff to come.

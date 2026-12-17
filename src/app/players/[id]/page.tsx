@@ -1,9 +1,13 @@
+import { twitchConfigured } from "@/lib/twitch";
 import { FollowLink } from "@/components/follow-links";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { notFound } from "next/navigation";
 import { SectionNav } from "@/components/section-nav";
 import { HighlightPreview } from "@/components/highlight-preview";
 import { getHighlights } from "@/lib/highlights";
+import { LeagueHighlights, PlayerActivityBand } from "@/components/player-highlights";
+import { leagueImpact } from "@/lib/career-stats";
+import { loadDuelActivity, loadInhouseActivity, signupActivity } from "@/lib/player-activity";
 import { ProfileCareer } from "@/components/profile-career";
 import {
   ProfileHeader,
@@ -19,8 +23,7 @@ import { profileSections } from "@/lib/profile-sections";
 import { profileCareerScope } from "@/lib/career-links";
 import { prisma } from "@/lib/prisma";
 import { getRecordWatchBook } from "@/lib/cached-queries";
-import { getPlayerGameFacts } from "@/lib/player-game-history";
-import { GAME_VIEW_COLUMNS } from "@/lib/game-participants";
+import { loadProfileFixtures } from "@/lib/player-game-history";
 import { getRosterHistory } from "@/lib/player-roster-history";
 import { playerProfileMetadata, shareMetadata } from "@/lib/share-metadata";
 import { loadProfileSeasonRows } from "@/lib/profile-season-history";
@@ -38,8 +41,6 @@ import {
   currentStreak,
   summarizePlayerGames,
   type PlayerGameLine,
-  decodeGamePlayers,
-  trustedGamePlayers,
 } from "@/lib/player-stats";
 import { profileGameFolds, profileGameRows } from "@/lib/profile-games";
 import { recordWatchFor } from "@/lib/records";
@@ -54,7 +55,6 @@ import {
 } from "@/lib/pub-stats";
 import { pubScoutHasReads } from "@/lib/pub-scout";
 import {
-  INHOUSE_STATUS,
   MATCH_PHASE,
   MATCH_STATUS,
   REGISTRATION_STATUS,
@@ -134,11 +134,10 @@ export default async function PlayerProfilePage({
   const [
     registration,
     membership,
-    seasonTeams,
-    seasonMatches,
+    { seasonTeams, seasonMatches, games },
     rosterHistory,
-    gamesLite,
-    recentInhouse,
+    inhouse,
+    duels,
     recordBook,
     viewerRegistration,
     coversServed,
@@ -156,21 +155,10 @@ export default async function PlayerProfilePage({
           include: { team: { include: { captain: true } } },
         })
       : null,
-    season ? prisma.team.findMany({ where: { seasonId: season.id } }) : [],
-    season ? prisma.match.findMany({ where: { seasonId: season.id } }) : [],
+    loadProfileFixtures(id, season),
     getRosterHistory(id),
-    // Participant indexes narrow covered history; old sources retain a safe fallback.
-    getPlayerGameFacts(id),
-    // Any completed inhouse game gates the streamed ladder card, so
-    // league-only players never mount a skeleton that will immediately
-    // disappear.
-    prisma.inhouseLobby.findFirst({
-      where: {
-        status: INHOUSE_STATUS.COMPLETED,
-        players: { some: { userId: id } },
-      },
-      select: { id: true },
-    }),
+    loadInhouseActivity(id),
+    loadDuelActivity(id),
     // The all-time record book and every career best, cached once per result
     // revision ("games"-tagged, cached-queries.ts), so a view decodes no box
     // score. Awaited in the page body on purpose: an unstable_cache wrapper
@@ -210,34 +198,6 @@ export default async function PlayerProfilePage({
       : null,
     getHighlights({ playerId: id, limit: 3 }),
   ]);
-  // Pass 2: only THIS player's games carry the heavy match/team/season joins
-  // that feed the match history, stat tiles, achievements, and report card.
-  // The shown columns only: the participant index's copy of each box score
-  // stays in the database.
-  const myGameIds = gamesLite
-    .filter((g) =>
-      trustedGamePlayers(decodeGamePlayers(g.players)).some(
-        (p) => p.userId === id,
-      ),
-    )
-    .map((g) => g.id);
-  const games = myGameIds.length
-    ? await prisma.game.findMany({
-        where: { id: { in: myGameIds } },
-        select: {
-          ...GAME_VIEW_COLUMNS,
-          match: { include: { homeTeam: true, awayTeam: true, season: true } },
-        },
-        orderBy: { startTime: "desc" },
-      })
-    : [];
-  // Bracket depth for every season this player has playoff games in, so the
-  // history rows name the round ("Semifinal") the way the match page does.
-  const playoffRoundsBySeason = await loadPlayoffRoundsBySeason(
-    games
-      .filter((g) => g.match.phase === MATCH_PHASE.PLAYOFF)
-      .map((g) => g.match.seasonId),
-  );
 
   const accountId = effectiveDotaAccountId(user);
 
@@ -286,11 +246,24 @@ export default async function PlayerProfilePage({
   // Seasons card: every season they played in, were rostered in, or stood in
   // for, with the champion resolved the same way every public page does. The
   // same read feeds their season card and its link picture.
-  const { rows: seasonRows, teamLogos } = await loadProfileSeasonRows(id, {
-    games,
-    rosterHistory,
-    covers: coversServed,
-  });
+  const [{ rows: seasonRows, teamLogos }, playoffRoundsBySeason, broadcast] = await Promise.all([
+    loadProfileSeasonRows(id, { games, rosterHistory, covers: coversServed }),
+    // The active bracket is already in seasonMatches. Only older playoff
+    // fixtures need another read to label rounds such as "Semifinal".
+    loadPlayoffRoundsBySeason(
+      games
+        .filter(g => g.match.phase === MATCH_PHASE.PLAYOFF && g.match.seasonId !== season?.id)
+        .map(g => g.match.seasonId),
+    ),
+    // Use actual participation, including legitimate stand-ins and games
+    // from before the participant index was built. Only fetch existence.
+    twitchConfigured() && games.length ? prisma.broadcast.findFirst({
+      where: { matchId: { in: Array.from(new Set(games.map(g => g.matchId))) } },
+      select: { id: true },
+    }) : null,
+  ]);
+  const activePlayoffRounds = playoffTotalRounds(seasonMatches);
+  if (season) playoffRoundsBySeason.set(season.id, activePlayoffRounds);
 
   // Pull this player's line out of each imported game — every season's games.
   // The parsed box score is kept so achievements can identify each game's MVP;
@@ -310,13 +283,18 @@ export default async function PlayerProfilePage({
     heroId: stat.heroId,
   });
   const careerLines = gameRows.map(toLine);
-  const seasonLines = season
-    ? gameRows.filter((r) => r.game.match.seasonId === season.id).map(toLine)
-    : [];
+  const seasonGames = season ? gameRows.filter(r => r.game.match.seasonId === season.id) : [];
+  const seasonLines = seasonGames.map(toLine);
   const careerSummary = summarizePlayerGames(careerLines);
   const seasonSummary = summarizePlayerGames(seasonLines);
   // The overview's tiles show this season once it has games, career before.
   const hasSeasonGames = seasonSummary.games > 0;
+  const overviewGames = hasSeasonGames ? seasonGames : gameRows;
+  // Story links always pin a played season, even during a signup handoff.
+  const storySeason = hasSeasonGames ? season : gameRows.reduce<(typeof games)[number]["match"]["season"] | null>(
+    (latest, { game }) => !latest || game.match.season.createdAt > latest.createdAt
+      ? game.match.season : latest, null,
+  );
   // Trophy case, career report card and the hero card's per-hero W-L/KDA:
   // career-wide pure folds over the same rows as the match history (zero new
   // queries), shared with the link picture's season card.
@@ -513,7 +491,7 @@ export default async function PlayerProfilePage({
               ]
             : [],
         playoffRounds: teamSpotlight
-          ? playoffTotalRounds(seasonMatches)
+          ? activePlayoffRounds
           : latestLeagueGame
             ? (playoffRoundsBySeason.get(
                 latestLeagueGame.game.match.seasonId,
@@ -539,7 +517,7 @@ export default async function PlayerProfilePage({
     recordWatch: recordWatch != null,
     achievements: badges.length > 0,
     seasons: seasonRows.length > 0,
-    inhouse: !!recentInhouse,
+    inhouse: !!inhouse,
   });
 
   return (
@@ -551,6 +529,7 @@ export default async function PlayerProfilePage({
         poolSeasonId={activeReg ? season?.id : undefined}
         canSeeLeagueContact={canSeeLeagueContact}
         comparable={hasLeagueGames}
+        hasBroadcast={!!broadcast}
         careerScope={careerScope}
         recentGames={selectedGames.slice(0, 5).map(({ game, stat, won }) => ({
           matchId: game.matchId,
@@ -579,11 +558,8 @@ export default async function PlayerProfilePage({
         accountId={accountId}
         card={card}
         signupAbout={signupAbout}
+        follow={<FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />}
       />
-
-      <div className="flex min-w-0 flex-wrap items-start">
-        <FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />
-      </div>
 
       {/* Tabs only earn their space with three or more sections to jump
           between; a new signup's page is short enough to scroll. */}
@@ -611,7 +587,15 @@ export default async function PlayerProfilePage({
           }
           featured={featured}
           inhouseUserId={sections.inhouseInOverview ? user.id : null}
-        />
+        >
+          {storySeason && (
+            <LeagueHighlights playerId={id} story={storySeason} games={overviewGames}
+              impact={leagueImpact(overviewGames)} career={!hasSeasonGames} />
+          )}
+          <PlayerActivityBand playerId={id} activity={{
+            ...signupActivity(pubScout, activeReg?.favoriteHeroes), inhouse, duels,
+          }} />
+        </ProfileOverview>
       </div>
 
       <div className={styles.details}>

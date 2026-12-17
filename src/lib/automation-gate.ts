@@ -1,6 +1,8 @@
 import { nextFollowAlertAt } from "./follow-delivery";
 import { twitchConfigured } from "./twitch";
+import { streamMonitorWhere } from "./match-stream";
 import { nextCastReminderAt } from "./cast-reminders";
+import { LIVE_BOARD_STATE, readBroadcastBoard } from "./live-stream-board-layout";
 import { unstable_cache } from "next/cache";
 import {
   AUTO_SYNC,
@@ -16,6 +18,7 @@ import {
   WEEK_REMINDER,
 } from "./constants";
 import { SCRIM_FEED_CLOSES_AFTER_MS, scrimFeedWindow } from "./scrim-window";
+import { webhookIdOf } from "./discord";
 import { normalizeDiscordWebhookUrl } from "./discord-webhook.mjs";
 import { discordMutationsAllowed } from "./discord-mutation-policy";
 import { databaseNow } from "./database-time";
@@ -1298,8 +1301,8 @@ export function computeAutomationGateSnapshot(
     addCandidate(candidates, nowMs, inputs.castReminderAt, "REMINDER");
   }
 
-  // A selected broadcast needs a minute check even before match detection
-  // opens and just after a result removes the match from the league wake.
+  // Both selected matches and active player streams need a minute check,
+  // including evenings without a scheduled game.
   if (inputs.matchStreams) addCandidate(candidates, nowMs, nowMs, "MATCH_STREAMS");
 
   const boardAt = boardWakeAt(inputs.settings, nowMs, inputs.boardNeedsSync);
@@ -1452,6 +1455,8 @@ export async function loadAutomationGateSnapshot(
             key: {
               in: [
                 SETTING_KEYS.DISCORD_WEBHOOK_URL,
+                SETTING_KEYS.LIVE_WEBHOOK_URL,
+                LIVE_BOARD_STATE,
                 SETTING_KEYS.LEAGUE_AUTO_SYNC_AT,
                 SETTING_KEYS.LEAGUE_FEED_WAIT,
                 SETTING_KEYS.ROSTER_AUTO_SYNC_AT,
@@ -1615,6 +1620,12 @@ export async function loadAutomationGateSnapshot(
       (row.value.startsWith(ANNOUNCE_FAILED_PREFIX) ||
         row.value.startsWith(ANNOUNCEMENT_CLAIM_PREFIX)),
   );
+  // Keep a grouped post awake for one closing edit after the final
+  // selection goes away. Do not loop on an old inaccessible webhook.
+  const liveBoard = readBroadcastBoard(settings[LIVE_BOARD_STATE]);
+  const closeBoard = !!liveBoard?.matches.length && discordMutationsAllowed() &&
+    liveBoard.updatedAt > nowMs - 12 * 60 * 60_000 &&
+    liveBoard.webhookId === webhookIdOf(normalizeDiscordWebhookUrl(settings[SETTING_KEYS.LIVE_WEBHOOK_URL]));
   const boardNeedsSync = await inhouseBoardNeedsSync(
     settings[SETTING_KEYS.INHOUSE_BOARD],
     nowMs,
@@ -1661,9 +1672,10 @@ export async function loadAutomationGateSnapshot(
       boardNeedsSync,
       castReminderAt,
       followAlertAt,
-      matchStreams: twitchConfigured() && !!await prisma.streamChannel.findFirst({
-        where: { matchId: { not: null } }, select: { id: true },
-      }),
+      matchStreams: closeBoard || (twitchConfigured() && !!await prisma.streamChannel.findFirst({
+        where: streamMonitorWhere(nowMs, !!normalizeDiscordWebhookUrl(settings[SETTING_KEYS.LIVE_WEBHOOK_URL])),
+        select: { id: true },
+      })),
       leagueFeedWaitRows,
     },
     nowMs,

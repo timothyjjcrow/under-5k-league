@@ -22,6 +22,7 @@ import {
   type TwitchIdentity,
   type TwitchLiveStream,
 } from "./twitch";
+import { twitchDuration } from "./broadcast-tools";
 import { twitchClipId } from "./twitch-clip";
 
 const TIMEOUT_MS = 8_000;
@@ -310,9 +311,31 @@ export async function fetchVerifiedClip(url: string) {
       typeof clip.title !== "string" || !clip.title.trim()) return null;
     return {
       clipId: id, title: clip.title.trim().slice(0, 180) as string,
+      ...(isTwitchId(clip.broadcaster_id) && { broadcasterId: clip.broadcaster_id }),
       broadcaster: clip.broadcaster_name.trim().slice(0, 80) as string,
       creator: clip.creator_name.trim().slice(0, 80) as string,
       duration: clip.duration as number,
     };
+  } catch { return null; }
+}
+
+// A single page per check. Never store titles, thumbnails or unrelated videos.
+export async function fetchArchiveVideos(userId: string) {
+  if (!isTwitchId(userId)) return null;
+  const res = await helix("/videos?type=archive&first=100&user_id=" + userId, {
+    signal: AbortSignal.timeout(2500),
+  });
+  if (!res?.ok) return null;
+  try {
+    const { data } = await res.json();
+    if (!Array.isArray(data)) return null;
+    const videos = new Map<string, { videoId: string; durationSecs: number }>();
+    for (const video of data) {
+      if (video?.user_id !== userId || video.type !== "archive" || video.viewable !== "public" ||
+        !isTwitchId(video.stream_id) || !isTwitchId(video.id)) continue;
+      const durationSecs = twitchDuration(video.duration);
+      if (durationSecs) videos.set(video.stream_id, { videoId: video.id, durationSecs });
+    }
+    return videos;
   } catch { return null; }
 }

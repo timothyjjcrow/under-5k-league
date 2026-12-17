@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setMatchStream } from "@/app/actions/match-stream";
+import { setPlayerStreamSharing } from "@/app/actions/streaming";
+import { loadAutomationGateSnapshot } from "@/lib/automation-gate";
 import { requireUser } from "@/lib/auth";
-import { chooseMatchStream, loadMatchStreams, syncMatchStreams } from "@/lib/match-stream-service";
+import { chooseMatchStream, loadMatchStreams, loadTvCoverage, syncMatchStreams, updatePlayerStream } from "@/lib/match-stream-service";
 import { STREAM_EARLY_MS, STREAM_NIGHT_MS, STREAM_RECONNECT_MS } from "@/lib/match-stream";
-import { fetchLiveStreams } from "@/lib/twitch-api";
+import { saveBroadcastSettings, thankCaster } from "@/app/actions/broadcasts";
+import { refreshArchive } from "@/lib/broadcast-history";
+import { afterStreamOnline, recordStreamOnline } from "@/lib/live-stream-service";
+import { fetchArchiveVideos, fetchChannelInfos, fetchLiveStreams } from "@/lib/twitch-api";
 import { TWITCH_DOTA_GAME_ID, type TwitchLiveStream } from "@/lib/twitch";
 import { loadResultSyncSnapshot } from "@/lib/result-sync-status";
 import { prisma } from "@/lib/prisma";
@@ -14,7 +19,7 @@ vi.mock("next/cache", () => ({
   unstable_cache: (loader: unknown) => loader,
 }));
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn() }));
-vi.mock("@/lib/twitch-api", () => ({ fetchLiveStreams: vi.fn() }));
+vi.mock("@/lib/twitch-api", () => ({ fetchLiveStreams: vi.fn(), fetchChannelInfos: vi.fn(), fetchArchiveVideos: vi.fn() }));
 
 const read = vi.mocked(fetchLiveStreams);
 const now = Date.now();
@@ -63,6 +68,104 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+describe("personal Dota broadcasts", () => {
+  it("requires the owner and their current channel, including for a check, and preserves Discord settings", async () => {
+    const { user, channel } = await player();
+    const other = await player("23456");
+    const data = new FormData();
+    data.set("userId", other.user.id);
+    data.set("channelId", other.channel.id);
+    data.set("intent", "show");
+    const submit = () => setPlayerStreamSharing(null, data);
+    vi.mocked(requireUser).mockRejectedValueOnce(new Error()).mockResolvedValue(sessionFor(user));
+    expect(await submit()).toHaveProperty("error");
+    expect(await submit()).toHaveProperty("error");
+    data.set("intent", "check");
+    expect(await submit()).toHaveProperty("error");
+    data.set("channelId", channel.id);
+    data.append("intent", "show");
+    expect(await submit()).toHaveProperty("error");
+    expect(read).not.toHaveBeenCalled();
+    expect(await prisma.streamChannel.count({ where: { shareDota: true } })).toBe(0);
+    data.set("intent", "show");
+    expect(await submit()).toMatchObject({ ok: true });
+    expect(read).toHaveBeenCalledWith(["12345"], expect.any(AbortSignal));
+    const expected = { name: user.name, login: "caster12345", userId: user.id, avatarUrl: user.avatar };
+    expect(await loadTvCoverage()).toEqual({
+      creators: [], coverage: { choices: [], mine: null, streams: [], players: [expected], discord: false },
+    });
+    expect(await prisma.streamChannel.findUnique({ where: { id: channel.id } }))
+      .toMatchObject({ announce: false, shareDota: true, matchId: null });
+    vi.stubEnv("TWITCH_CLIENT_SECRET", "");
+    data.set("intent", "hide");
+    expect(await submit()).toMatchObject({ ok: true });
+    expect(await prisma.streamChannel.count({ where: { shareDota: true } })).toBe(0);
+    expect(await prisma.liveStream.count({ where: { endedAt: null } })).toBe(1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds an existing stream outside the season and wakes only for the broadcast and its reconnect window", async () => {
+    await prisma.automationRunState.create({
+      data: { key: "league-maintenance", lastStatus: "SUCCEEDED", lastFinishedAt: new Date(now) },
+    });
+    const { user, channel } = await player();
+    const snapshot = (at: number) => loadResultSyncSnapshot(at);
+    const gate = async (at: number) => (await loadAutomationGateSnapshot(at)).reason;
+    const off = await snapshot(now);
+    read.mockResolvedValueOnce(null).mockResolvedValueOnce(new Map());
+    await updatePlayerStream(user.id, channel.id, "show", now);
+    expect(await gate(now)).toBeNull();
+    expect(await snapshot(now)).toEqual(off);
+    expect(await updatePlayerStream(user.id, channel.id, "check", now)).toMatchObject({ message: expect.stringContaining("offline") });
+    await updatePlayerStream(user.id, channel.id, "check", now);
+    const on = await snapshot(now);
+    expect(on.watch).toBe(true);
+    expect(on.streamCursor).not.toBe(off.streamCursor);
+    expect(await gate(now)).toBe("MATCH_STREAMS");
+    read.mockClear();
+    await syncMatchStreams(now + 1000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(await snapshot(now + 1000)).toEqual(on);
+    read.mockResolvedValueOnce(null);
+    const stale = now + 1000 + STREAM_RECONNECT_MS;
+    await syncMatchStreams(stale);
+    expect(await snapshot(stale)).toEqual(off);
+    expect(await gate(stale)).toBe("MATCH_STREAMS");
+    await syncMatchStreams(stale + 1000);
+    expect(await snapshot(stale + 1000)).toEqual(on);
+    read.mockResolvedValueOnce(new Map());
+    const end = stale + 2000;
+    await syncMatchStreams(end);
+    expect(await snapshot(end)).toEqual(off);
+    expect(await gate(end + STREAM_RECONNECT_MS)).toBeNull();
+    read.mockClear();
+    await syncMatchStreams(end + STREAM_RECONNECT_MS);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("moves one channel from pubs to a match and back, and drops it when the category changes", async () => {
+    const { first, user, channel } = await fixture();
+    await updatePlayerStream(user.id, channel.id, "show", now);
+    expect((await loadMatchStreams(undefined, now))?.players).toHaveLength(1);
+    await chooseMatchStream(user.id, first.id, null, now);
+    expect(await loadMatchStreams(undefined, now)).toMatchObject({
+      streams: [{ match: { id: first.id } }], players: [],
+    });
+    await prisma.match.update({ where: { id: first.id }, data: { status: "COMPLETED" } });
+    await syncMatchStreams(now + 1000);
+    expect(await loadMatchStreams(undefined, now + 1000)).toMatchObject({
+      streams: [], players: [{ userId: user.id }],
+    });
+    for (const game of ["743", ""]) {
+      read.mockResolvedValueOnce(new Map([["12345", live("12345", game)]]));
+      await syncMatchStreams(now + 2000);
+      expect(await loadMatchStreams(undefined, now + 2000)).toMatchObject({ streams: [], players: [] });
+    }
+    await syncMatchStreams(now + 3000);
+    expect((await loadMatchStreams(undefined, now + 3000))?.players).toHaveLength(1);
+  });
+});
+
 describe("match stream listings", () => {
   it("binds the channel to the session, finds an existing broadcast, switches and refuses stale stops", async () => {
     const { first, second, user } = await fixture();
@@ -77,7 +180,7 @@ describe("match stream listings", () => {
     const list = await loadMatchStreams(other.user.id);
     expect(list?.mine?.state).toBe("idle");
     expect(list?.streams).toEqual([{
-      name: user.name, login: "caster12345",
+      name: user.name, login: "caster12345", userId: user.id, avatarUrl: user.avatar,
       match: { id: first.id, home: "Home1", away: "Away1", homeScore: 1, awayScore: 0, bestOf: 3 },
     }]);
     const cursor = (await loadResultSyncSnapshot()).streamCursor;
@@ -193,5 +296,135 @@ describe("match stream listings", () => {
     vi.stubEnv("TWITCH_CLIENT_SECRET", "");
     expect(await loadMatchStreams(user.id, now)).toBeNull();
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+it("archives verified series once across switches, respects opt-in and checks the owner before editing", async () => {
+  const { first, second, user, channel } = await fixture();
+  const other = await makeUser("Viewer");
+  const videos = vi.mocked(fetchArchiveVideos);
+  videos.mockReset();
+  await updatePlayerStream(user.id, channel.id, "show", now);
+  expect(await prisma.broadcast.count()).toBe(0);
+  await chooseMatchStream(user.id, first.id, null, now, "pov");
+  await syncMatchStreams(now + 5000);
+  await chooseMatchStream(user.id, second.id, first.id, now + 10_000, "commentary");
+  const rows = await prisma.broadcast.findMany({ where: { channelId: channel.id }, orderBy: { airedAt: "asc" } });
+  expect(rows.map(r => [r.matchId, r.kind, +r.airedAt])).toEqual([
+    [first.id, "pov", now], [second.id, "commentary", now + 10_000],
+  ]);
+  expect(await refreshArchive(channel.id, now)).toBe(0);
+  expect(videos).not.toHaveBeenCalled();
+  const data = new FormData();
+  data.set("viewerId", user.id);
+  data.set("channelId", channel.id);
+  const submit = (intent: string) => {
+    data.set("intent", intent);
+    return saveBroadcastSettings(null, data);
+  };
+  vi.mocked(requireUser).mockResolvedValue(sessionFor(other));
+  expect(await submit("enable")).toHaveProperty("error");
+  vi.mocked(requireUser).mockResolvedValue(sessionFor(user));
+  expect(await submit("enable")).toHaveProperty("ok");
+  videos.mockResolvedValueOnce(new Map([[live().streamId, { videoId: "888", durationSecs: 3600 }]]));
+  expect(await submit("refresh")).toHaveProperty("ok");
+  expect(await prisma.broadcast.count({ where: { videoId: "888" } })).toBe(2);
+  data.set("videoId", "888");
+  data.set("broadcastId", rows[0].id);
+  data.set("game0", "05:00");
+  data.set("game1", "02:00");
+  expect(await submit("chapters")).toHaveProperty("error");
+  data.set("game1", "15:00");
+  vi.mocked(requireUser).mockResolvedValue(sessionFor(other));
+  data.set("viewerId", other.id);
+  expect(await submit("chapters")).toHaveProperty("error");
+  data.set("intent", "give");
+  await thankCaster(null, data);
+  await thankCaster(null, data);
+  expect(await prisma.casterStar.count({ where: { channelId: channel.id } })).toBe(1);
+  vi.mocked(requireUser).mockResolvedValue(sessionFor(user));
+  data.set("viewerId", user.id);
+  expect(await thankCaster(null, data)).toHaveProperty("error");
+  expect(await submit("chapters")).toHaveProperty("ok");
+  expect(await submit("chapters")).toHaveProperty("error");
+  videos.mockResolvedValueOnce(null);
+  expect(await refreshArchive(channel.id, now)).toBeNull();
+  expect(await prisma.broadcast.findUnique({ where: { id: rows[0].id } })).toMatchObject({
+    videoId: "888", chapters: "[300,900,null]",
+  });
+  videos.mockResolvedValueOnce(new Map());
+  expect(await refreshArchive(channel.id, now)).toBe(0);
+  expect(await prisma.broadcast.count({ where: { videoId: { not: null } } })).toBe(0);
+  expect(await submit("disable")).toHaveProperty("ok");
+  expect(await submit("refresh")).toHaveProperty("error");
+  await prisma.streamChannel.delete({ where: { id: channel.id } });
+  expect(await prisma.broadcast.count({ where: { channelId: channel.id } })).toBe(0);
+  expect(await prisma.casterStar.count({ where: { channelId: channel.id } })).toBe(0);
+});
+
+it.each(["outage", "missing", "found"])("honors a caster hiding replays during a Twitch read (%s)", async status => {
+  const { first, channel } = await fixture();
+  const where = { id: channel.id };
+  await prisma.streamChannel.update({ where, data: { archiveVods: true } });
+  const broadcast = await prisma.broadcast.create({ data: {
+    channelId: channel.id, matchId: first.id, kind: "pov", twitchStreamId: "12", videoId: "456",
+    durationSecs: 7200, startedAt: new Date(now), airedAt: new Date(now),
+  } });
+  vi.mocked(fetchArchiveVideos).mockImplementationOnce(async () => {
+    await prisma.streamChannel.update({ where, data: { archiveVods: false } });
+    if (status === "outage") return null;
+    return status === "missing" ? new Map() : new Map([["12", { videoId: "123", durationSecs: 1200 }]]);
+  });
+  await refreshArchive(channel.id, now + 1500);
+  expect(await prisma.broadcast.findUnique({ where: { id: broadcast.id } }))
+    .toMatchObject({ videoId: "456", durationSecs: 7200, checkedAt: null });
+});
+
+it("does not overwrite another tab’s chapter edit between validation and saving", async () => {
+  const { user, first, channel } = await fixture();
+  const data = new FormData();
+  data.set("viewerId", user.id);
+  data.set("channelId", channel.id);
+  vi.mocked(requireUser).mockResolvedValue(sessionFor(user));
+  data.set("intent", "enable");
+  expect(await saveBroadcastSettings(null, data)).toHaveProperty("ok");
+  expect(await saveBroadcastSettings(null, data)).toHaveProperty("error");
+  const broadcast = await prisma.broadcast.create({ data: {
+    channelId: channel.id, matchId: first.id, kind: "pov", twitchStreamId: "12", videoId: "456",
+    durationSecs: 7200, startedAt: new Date(now), airedAt: new Date(now),
+  } });
+  data.set("intent", "chapters");
+  data.set("game0", "1:15");
+  data.set("broadcastId", broadcast.id);
+  data.set("videoId", "456");
+  const read = prisma.broadcast.findFirst.bind(prisma.broadcast);
+  const where = { id: broadcast.id };
+  const spy = vi.spyOn(prisma.broadcast, "findFirst").mockImplementationOnce(
+    (async (args: Parameters<typeof read>[0]) => {
+      const row = await read(args);
+      await prisma.broadcast.update({ where, data: { chapters: "[120]" } });
+      return row;
+    }) as never,
+  );
+  try {
+    expect(await saveBroadcastSettings(null, data)).toHaveProperty("error");
+    expect(await prisma.broadcast.findUnique({ where })).toMatchObject({ chapters: "[120]" });
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("records a Twitch start even if a selected game finishes before the next worker sweep", async () => {
+  const { user, first, channel } = await fixture();
+  read.mockResolvedValueOnce(new Map());
+  await chooseMatchStream(user.id, first.id, null, now);
+  expect(await prisma.broadcast.count()).toBe(0);
+  const event = { ...live(), startedAtMs: now + 5000, kind: "online" as const };
+  const emitted = await recordStreamOnline(event, now + 6000);
+  expect(emitted).toBeTruthy();
+  vi.mocked(fetchChannelInfos).mockResolvedValueOnce(new Map([[channel.twitchUserId, event]]));
+  await afterStreamOnline(emitted!, channel.twitchUserId, now + 6000);
+  expect(await prisma.broadcast.findFirst({ where: { channelId: channel.id } })).toMatchObject({
+    twitchStreamId: event.streamId, matchId: first.id, videoId: null, airedAt: new Date(now + 6000),
   });
 });

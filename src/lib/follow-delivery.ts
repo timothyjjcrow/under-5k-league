@@ -102,8 +102,12 @@ export async function claimFollowDelivery(userId: string, eventKey: string, atte
 }
 
 function eligible(event: FollowEvent): Prisma.UserWhereInput {
-  // Fixture-specific opt-ins own their kickoff alert, even if its delivery
-  // is already in progress. A simple expression of interest has neither flag.
+  // Fixture-specific opt-ins own their alert, even if its delivery is
+  // already in progress. A simple expression of interest has neither flag.
+  if (event.category === "live") return {
+    castInterests: { none: { matchId: event.matchId,
+      OR: [{ liveAttemptedAt: { not: null } }, { liveDiscordId: { not: null } }] } },
+  };
   return event.category === "start" ? {
     castInterests: { none: { matchId: event.matchId,
       OR: [{ attemptedAt: { not: null } }, { reminderDiscordId: { not: null } }] } },

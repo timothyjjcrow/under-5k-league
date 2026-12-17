@@ -110,6 +110,21 @@ test("approved Twitch clips can be voted on, grouped by play and withdrawn", asy
     await admin.reload();
     await approve("Roshan from mid");
     await guest.goto("/highlights?season=" + match.seasonId + "&week=" + match.week + "&phase=" + match.phase);
+    const reel = gallery.locator("#weekly-reel");
+    await gallery.getByRole("link", { name: "Watch weekly reel" }).click();
+    // Two approved viewpoints of the same play occupy a single slot.
+    await expect(reel).toHaveAttribute("data-reel-size", "1");
+    await expect(reel.getByRole("link", { name: "Watch on Twitch" })).toHaveAttribute("href", "https://clips.twitch.tv/ClipE2eOne");
+    await expectNoHorizontalOverflow(guest, "mobile highlight reel");
+    await guest.setViewportSize({ width: 1200, height: 900 });
+    await expect(frame).toHaveCount(0);
+    await reel.getByRole("button", { name: "▶ Play highlight" }).click();
+    await expect(frame).toHaveCount(1);
+    await expect(frame).toHaveAttribute("src", /embed\?clip=ClipE2eOne&parent=localhost&autoplay=true/);
+    await reel.getByRole("button", { name: "Stop" }).click();
+    await expect(frame).toHaveCount(0);
+    await reel.getByRole("link", { name: "All clips" }).click();
+    await guest.setViewportSize({ width: 375, height: 740 });
     if (match.phase === "REGULAR") {
       await gallery.getByText("Submit a clip", { exact: true }).click();
       await expect(gallery.getByRole("link", { name: "Find another series" })).toHaveAttribute(

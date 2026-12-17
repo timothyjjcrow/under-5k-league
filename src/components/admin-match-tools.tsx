@@ -1,3 +1,4 @@
+import { loadMatchStandinPool } from "@/lib/standin-pool";
 import { adminHref } from "@/lib/admin-tabs";
 import type { Prisma } from "@prisma/client";
 import Link from "@/components/app-link";
@@ -130,13 +131,8 @@ type StandinBlockAssignment = {
   replaced: { name: string } | null;
 };
 
-/**
- * Who an admin can slot in as cover: registered standins PLUS undrafted full
- * players. A pool-dry draft leaves ACTIVE PLAYER signups unrostered, and
- * assignStandinGuarded accepts them, so an admin with two undrafted players
- * and an OUT on match night has cover to offer. Rostered players play for
- * their own team.
- */
+/** Unrostered players and standin signups on the admin overview.
+ * The fixture picker adds eligible playoff volunteers from the roster. */
 export function adminStandinPoolWhere(
   seasonId: string,
 ): Prisma.RegistrationWhereInput {
@@ -621,7 +617,7 @@ export function StandinMatchBlock({
    *  mid-series too. */
   locks: ReadonlyMap<string, StandinBookingLock>;
   teams: StandinBlockTeam[];
-  /** Who can cover: adminStandinPoolWhere's registrations, MMR first. */
+  /** Who can cover: eligible registrations for this match, MMR first. */
   pool: { userId: string; mmr: number; user: { name: string; discordId: string | null } }[];
   ratings: ReadonlyMap<string, number>;
   /** The season's bookings on unplayed fixtures, this one included — the
@@ -998,7 +994,7 @@ export async function AdminMatchTools({
 }) {
   const season = { ...match.season, id: match.seasonId };
   if (!season.isActive) return null;
-  const [draftStatus, fixtures, teams, pool, bookingRows, outRsvps, pending] =
+  const [draftStatus, fixtures, teams, { pool }, bookingRows, outRsvps, pending] =
     await Promise.all([
       getSeasonDraftStatus(match.seasonId),
       // The season's fixtures decide whether a later round already depends
@@ -1025,11 +1021,7 @@ export async function AdminMatchTools({
           },
         },
       }),
-      prisma.registration.findMany({
-        where: adminStandinPoolWhere(match.seasonId),
-        select: { userId: true, mmr: true, user: { select: { name: true, discordId: true } } },
-        orderBy: { mmr: "desc" },
-      }),
+      loadMatchStandinPool(match),
       // The season's bookings on unplayed fixtures, for the picker's
       // already-booked / same-night check (the captain's picker reads the same).
       prisma.standinAssignment.findMany({

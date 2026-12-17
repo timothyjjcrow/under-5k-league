@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, useSyncExternalStore } from "react";
+import { DateTimeInput } from "@/components/date-time-input";
 import { Badge, Button, Card } from "@/components/ui";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { MAX_DAILY_RANGES, MAX_TIME_EXCEPTIONS, type PlayTimes, type TimeRange } from "@/lib/play-time-types";
@@ -128,6 +129,7 @@ function CopyDay({ day, week, apply }: { day: number; week: TimeRange[][]; apply
 function ExceptionList({ value, onChange, today }: Props) {
   const [error, setError] = useState("");
   const dateInput = useRef<HTMLInputElement>(null);
+  const dateId = useId();
   const errorId = useId();
   function add(available: boolean) {
     const date = dateInput.current?.value ?? "";
@@ -159,12 +161,13 @@ function ExceptionList({ value, onChange, today }: Props) {
       }}>Remove past dates ({past})</Button>}
       {full ? <p role="status" className="text-sm text-accent">Remove a date before adding another one.</p> :
         <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-0 flex-1 basis-44 text-sm text-muted">
-            Date
-            <input data-time-date="" ref={dateInput} type="date" defaultValue={today} min={today} max="2100-12-31"
-              aria-invalid={!!error} aria-describedby={error ? errorId : undefined} className={field + " mt-1 block"}
-              onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} onChange={() => setError("")} />
-          </label>
+          <div className="min-w-0 flex-1 basis-44 text-sm text-muted">
+            <label htmlFor={dateId} className="mb-1 block">Date</label>
+            <DateTimeInput data-time-date="" id={dateId} ref={dateInput} type="date" timeZone={value.zone}
+              defaultValue={today} min={today} max="2100-12-31"
+              aria-invalid={!!error} aria-describedby={error ? errorId : undefined} className={field}
+              onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} onInput={() => setError("")} />
+          </div>
           <Button {...secondary} data-time-out="" onClick={() => add(false)}>Add day off</Button>
           <Button {...secondary} data-time-custom="" onClick={() => add(true)}>Custom hours</Button>
         </div>}

@@ -1,12 +1,15 @@
 "use server";
 
 // /me's Streaming card (docs/features/discord.md#live-streams): the player's
-// "announce me in #live" switch, Disconnect, and the Live Pings opt-in. The
+// TV and #live switches, Disconnect, and the Live Pings opt-in. The
 // sign-in itself is the Connect Twitch route (/api/auth/twitch).
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
+import { updatePlayerStream } from "@/lib/match-stream-service";
+import { rateLimit } from "@/lib/rate-limit";
+import { twitchConfigured } from "@/lib/twitch";
 import { str } from "@/lib/form";
 import type { ActionResult } from "@/lib/action-result";
 import { claimThrottle } from "@/lib/settings";
@@ -24,6 +27,38 @@ import {
   setStreamAnnounce,
 } from "@/lib/live-stream-service";
 
+/** Publish personal Dota broadcasts, withdraw them, or check an already-live
+ * channel. A player can always withdraw, including during a Twitch outage. */
+export async function setPlayerStreamSharing(
+  _prev: ActionResult, data: FormData,
+): Promise<ActionResult> {
+  let user;
+  try {
+    user = await requireUser();
+  } catch {
+    return { error: "Sign in required" };
+  }
+  const intent = data.get("intent");
+  const channelId = data.get("channelId");
+  if (typeof channelId !== "string" || !channelId || channelId.length > 64 ||
+      data.getAll("intent").length !== 1 || data.getAll("channelId").length !== 1 ||
+      (intent !== "show" && intent !== "hide" && intent !== "check")) {
+    return { error: "Choose a streaming option." };
+  }
+  if (intent !== "hide") {
+    if (!twitchConfigured()) return { error: "Twitch is unavailable." };
+    if (!rateLimit(`player-stream:${user.id}`, { limit: 6, windowMs: 60_000 }, Date.now()).allowed) {
+      return { error: "Please wait a minute before checking Twitch again." };
+    }
+  }
+  const result = await updatePlayerStream(user.id, channelId, intent);
+  revalidatePath("/");
+  revalidatePath("/watch");
+  revalidatePath("/me");
+  revalidatePath("/watch/studio");
+  return result;
+}
+
 /** Turn the player's own #live posts on or off. */
 export async function setStreamAnnounceOptIn(
   _prev: ActionResult,
@@ -35,14 +70,16 @@ export async function setStreamAnnounceOptIn(
   } catch {
     return { error: "Sign in required" };
   }
+  const channelId = str(formData, "channelId");
   const on = str(formData, "on") === "1";
-  if (!(await setStreamAnnounce(user.id, on))) {
-    return { error: "Connect your Twitch first." };
+  if (!channelId || !(await setStreamAnnounce(user.id, on, channelId))) {
+    return { error: "Check your Twitch connection and try again." };
   }
   revalidatePath("/me");
+  revalidatePath("/watch/studio");
   return {
     message: on
-      ? "Your streams will be posted in #live when you go live."
+      ? "Automatic #live posts on."
       : "Automatic announcements off. Matches you choose to share can still appear in #live.",
   };
 }
@@ -64,6 +101,7 @@ export async function disconnectTwitch(
   // so they run after the response; the row is already gone.
   await runAfterResponse(() => finishDisconnect(removed));
   revalidatePath("/me");
+  revalidatePath("/watch/studio");
   return { message: "Twitch disconnected. The site no longer watches your channel." };
 }
 
@@ -119,6 +157,7 @@ export async function setLivePingOptIn(
   }
   const res = await setLivePingRole(me.discordId, on, cfg);
   revalidatePath("/me");
+  revalidatePath("/watch/studio");
   if (res === "ok") {
     return {
       message: on

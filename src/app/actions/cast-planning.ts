@@ -24,15 +24,17 @@ async function run(mode: "plan" | "interest", form: FormData): Promise<ActionRes
     }
     const change = mode === "plan" ? readPlanChange(form) : readInterestChange(form);
     const cancelling = "kind" in change ? change.kind === "cancel" :
-      change.intent === "remove" || change.intent === "mute";
+      change.intent === "remove" || change.intent.startsWith("mute");
     if (!cancelling && !rateLimit(`cast-${mode}:${user.id}`, { limit: 20, windowMs: 60_000 }, Date.now()).allowed) {
       throw new UserFacingError("Too many changes. Please wait a minute.");
     }
     const message = "kind" in change
       ? await changeCastPlan(user.id, change)
       : await changeCastInterest(user.id, change);
-    if ("intent" in change && change.intent !== "interested") invalidateAutomationGateBestEffort();
+    if ("kind" in change || change.intent !== "interested") invalidateAutomationGateBestEffort();
+    revalidatePath("/");
     revalidatePath("/watch");
+    revalidatePath("/watch/studio");
     revalidatePath("/schedule");
     revalidatePath(`/matches/${change.matchId}`);
     return { ok: true, message };

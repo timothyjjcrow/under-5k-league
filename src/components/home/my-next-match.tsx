@@ -1,5 +1,8 @@
+import { eliminatedTeamIds } from "@/lib/standin-elimination";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
+import { SpoilerGuard } from "@/components/tv-spoilers";
+import { LiveWatchLink } from "@/components/live-watch-link";
 import { ByeWeekNote } from "@/components/bye-week-note";
 import { CheckinBanner } from "@/components/checkin-banner";
 import { Card, LinkArrow, TeamCrest, buttonClasses } from "@/components/ui";
@@ -195,9 +198,11 @@ export async function MyNextMatch({
             </span>{" "}
             <span className="text-muted">
               ·{" "}
-              {live.teamId === live.match.homeTeamId
-                ? `${live.match.homeScore}–${live.match.awayScore}`
-                : `${live.match.awayScore}–${live.match.homeScore}`}{" "}
+              <SpoilerGuard>
+                {live.teamId === live.match.homeTeamId
+                  ? `${live.match.homeScore}–${live.match.awayScore}`
+                  : `${live.match.awayScore}–${live.match.homeScore}`}{" "}
+              </SpoilerGuard>
               vs{" "}
               {teamNameOf(
                 live.teamId === live.match.homeTeamId
@@ -211,6 +216,7 @@ export async function MyNextMatch({
           </span>
         </Link>
       ) : null}
+      {live && !live.unfinished && <LiveWatchLink matchIds={[live.match.id]} />}
       {covered ? (
         <Link
           href={`/matches/${covered.match.id}`}
@@ -283,10 +289,13 @@ export async function MyNextMatch({
     const onlyFinalLeft =
       matches.some((m) => m.phase === "FINAL" && m.status !== "COMPLETED") &&
       !matches.some((m) => m.phase === "PLAYOFF" && m.status !== "COMPLETED");
-    // A player in the standin pool with nothing booked: how many games need
-    // someone right now. Any ACTIVE unrostered signup can cover, so a free
-    // agent gets it too; nobody else pays for the read.
+    const offerCover = idle === "season-over" && viewerHasActiveRegistration &&
+      myTeam && eliminatedTeamIds(
+        { isActive: true, status: seasonStatus }, [myTeam], matches,
+      ).has(myTeam.id);
+    const volunteered = offerCover && myTeam.members.find((m) => m.userId === userId)?.playoffStandin;
     const canCover =
+      volunteered ||
       idle === "standin-list" ||
       (idle === "no-team" && viewerHasActiveRegistration);
     const [board, myOffers] = canCover
@@ -317,11 +326,23 @@ export async function MyNextMatch({
     );
     const offered = [...offeredByMatch.values()];
     const standinGames = board ? board.count : null;
-    const copy = idleCopy(idle, onlyFinalLeft, standinGames, offered);
+    const copy = idleCopy(volunteered ? "standin-list" : idle, onlyFinalLeft, standinGames, offered);
     const idleCard = (
       <Card className="p-4 text-sm">
         <div className="font-medium">{copy.title}</div>
-        <p className="mt-1 text-muted">{copy.text}</p>
+        <p className="mt-1 text-muted">
+          {offerCover && !volunteered
+            ? "You can still play as a standin for a team in the playoffs."
+            : copy.text}
+        </p>
+        {offerCover ? (
+          <Link
+            href="/me#playoff-standins"
+            className={buttonClasses(volunteered ? "secondary" : "primary", "sm", "mt-3 w-full")}
+          >
+            {volunteered ? "Manage standin availability" : "Join the standin pool"} <LinkArrow />
+          </Link>
+        ) : null}
         <Link
           href={copy.href}
           className={buttonClasses("secondary", "sm", "mt-3 w-full")}
@@ -511,8 +532,8 @@ function idleCopy(
       };
     case "season-over":
       return {
-        title: "Your season is over",
-        text: "Thanks for playing. The playoffs go on without you.",
+        title: "Your team is out of the playoffs",
+        text: "Thanks for playing this season.",
         href: "/schedule#playoff-bracket",
         cta: onlyFinalLeft ? "Follow the final" : "Follow the playoffs",
       };

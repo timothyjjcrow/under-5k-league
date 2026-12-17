@@ -174,3 +174,98 @@ describe("private match reminders", () => {
     expect(await nextCastReminderAt(now)).toBeNull();
   });
 });
+
+describe("booked casters and verified coverage alerts", () => {
+  async function arranged() {
+    vi.stubEnv("TWITCH_CLIENT_ID", "test");
+    vi.stubEnv("TWITCH_CLIENT_SECRET", "secret");
+    const { match, user, where } = await fixture(now + 60 * minute);
+    await prisma.castInterest.update({ where, data: { reminderDiscordId: null, liveDiscordId: recipient } });
+    const channel = await prisma.streamChannel.create({
+      data: { userId: user.id, login: "confirmed_cast", twitchUserId: "934510", displayName: "Caster", announce: false },
+    });
+    const plan = await prisma.castPlan.create({
+      data: { matchId: match.id, channelId: channel.id, kind: "pov", openingDiscordId: recipient },
+    });
+    return { match, user, channel, plan, where };
+  }
+
+  it("wakes independently for sharing, sends once to the caster and does not promise a stream", async () => {
+    const { match } = await arranged();
+    expect(await nextCastReminderAt(now)).toEqual(now);
+    await raceN(3, () => sendDueCastReminders());
+    await sendDueCastReminders();
+    expect(messages()).toHaveLength(1);
+    const msg = JSON.parse(String(messages()[0][1]?.body));
+    expect(msg.content).toContain("Sharing is open");
+    expect(msg.content).toContain("/matches/" + match.id + "#streams");
+    expect(await nextCastReminderAt(now)).toBeNull();
+  });
+
+  it("does not overwrite another worker’s claim on a queued caster reminder", async () => {
+    const { plan, match } = await arranged();
+    const second = await makeUser("Backup");
+    const discordId = "70100000000000002";
+    await prisma.user.update({ where: { id: second.id }, data: { discordId } });
+    const channel = await prisma.streamChannel.create({
+      data: { userId: second.id, login: "backup_cast", twitchUserId: "934511", displayName: "Backup" },
+    });
+    const key = { matchId: match.id, channelId: channel.id };
+    const where = { matchId_channelId: key };
+    await prisma.castPlan.create({ data: {
+      ...key, kind: "pov", backup: true, openingDiscordId: discordId,
+      createdAt: new Date(plan.createdAt.getTime() + 1_000),
+    } });
+
+    // Both recipients have been selected by the time the first DM opens.
+    // A second pass wins the other claim before this pass reaches it.
+    const claimed = new Date(now + 1);
+    network.mockImplementationOnce(async () => {
+      await prisma.castPlan.update({ where, data: { openingAttemptedAt: claimed } });
+      return Response.json({ id: "4567890" });
+    });
+    await sendDueCastReminders();
+    expect(await prisma.castPlan.findUniqueOrThrow({ where })).toMatchObject({
+      openingAttemptedAt: claimed, openingDiscordId: discordId,
+    });
+    expect(opened()).toHaveLength(1);
+    expect(messages()).toHaveLength(1);
+  });
+
+  it("sends one live DM for a verified series even after a switch and a restart", async () => {
+    const { match, channel, where } = await arranged();
+    await prisma.castPlan.deleteMany();
+    const selection = { matchId: match.id, matchSelectedAt: new Date(now) };
+    const select = async (on: boolean) => prisma.streamChannel.update({ where: { id: channel.id },
+      data: on ? selection : { matchId: null } });
+    await select(true);
+    const broadcast = await prisma.liveStream.create({ data: {
+      channelId: channel.id, twitchStreamId: "6743510", startedAt: new Date(now - minute),
+      verifiedAt: new Date(now - 6 * minute), gameId: "29595",
+    } });
+    await sendDueCastReminders();
+    expect(opened()).toHaveLength(0);
+    await prisma.liveStream.update({ where: { id: broadcast.id }, data: { verifiedAt: new Date(now), gameId: "1000" } });
+    await sendDueCastReminders();
+    expect(opened()).toHaveLength(0);
+    await prisma.liveStream.update({ where: { id: broadcast.id }, data: { gameId: "29595" } });
+    network.mockImplementationOnce(async () => {
+      await select(false);
+      return Response.json({ id: "4567890" });
+    });
+    await sendDueCastReminders();
+    expect(messages()).toHaveLength(0);
+    expect(await prisma.castInterest.findUnique({ where })).toMatchObject({ liveAttemptedAt: null, liveDiscordId: recipient });
+    await select(true);
+    await raceN(3, () => sendDueCastReminders());
+    await prisma.liveStream.create({ data: {
+      channelId: channel.id, twitchStreamId: "6743511", startedAt: new Date(now), verifiedAt: new Date(now), gameId: "29595",
+    } });
+    await sendDueCastReminders();
+    expect(messages()).toHaveLength(1);
+    const msg = JSON.parse(String(messages()[0][1]?.body));
+    expect(msg.content).toContain("<" + site + "/watch?match=" + match.id + ">");
+    expect(msg.content).not.toContain(recipient);
+    expect(await prisma.castInterest.findUnique({ where })).toMatchObject({ liveAttemptedAt: new Date(now), liveDiscordId: null });
+  });
+});

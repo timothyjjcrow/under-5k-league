@@ -165,8 +165,8 @@ export type StandinOfferStanding =
 /**
  * Whether this viewer can say "I can play" for a side, and what a captain
  * picking them would do. It mirrors what `judgeCover` refuses at booking, so
- * nobody joins a list they could never be booked from: a roster seat (they'd
- * be in both teams' import sets), a booking or a waiting request in this
+ * nobody joins a list they could never be booked from: an ineligible roster
+ * seat, a booking or a waiting request in this
  * match, a decline for this team in this match, or cover owed on another
  * fixture the same night (`standinConflict`).
  */
@@ -175,6 +175,8 @@ export function standinOfferStanding(input: {
   /** An ACTIVE signup this season, of either type. */
   activeSignup: boolean;
   rostered: boolean;
+  /** Opted in, eliminated, and eligible for this particular playoff fixture. */
+  playoffVolunteer?: boolean;
   /** Signup MMR; 0 = unknown. */
   mmr: number;
   offered: boolean;
@@ -183,10 +185,10 @@ export function standinOfferStanding(input: {
   commitments: readonly StandinOfferCommitment[];
 }): StandinOfferStanding {
   if (!input.signedIn) return { kind: "signed-out" };
-  if (input.rostered) {
+  if (input.rostered && !(input.activeSignup && input.playoffVolunteer)) {
     return {
       kind: "blocked",
-      reason: "You're on a roster this season, so you can't stand in.",
+      reason: "You're on a roster. You can offer to cover playoff games after elimination by joining the standin pool.",
     };
   }
   if (!input.activeSignup) return { kind: "no-signup" };

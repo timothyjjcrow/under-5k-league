@@ -50,9 +50,9 @@ export function AdminStandinRole({
       awayWords={["player wasn't", "players weren't"]}
       unlinkedNames={status.unlinkedNames}
     >
-      Captains use this role to find cover. It goes to registered standins
-      and, after the draft, free agents. It ends when a player joins a roster,
-      leaves the pool or the season ends. In <b>Server Settings → Roles</b>,
+      Captains use this role to find cover. It goes to registered standins,
+      free agents after the draft and players who volunteer after elimination.
+      It ends when they leave the pool or the season ends. In <b>Server Settings → Roles</b>,
       put the bot above Standin. <b>Sync Standin role now</b> checks every
       signup and corrects manual changes.
     </AdminDiscordRole>

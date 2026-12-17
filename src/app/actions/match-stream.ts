@@ -42,6 +42,7 @@ export async function setMatchStream(
   revalidatePath("/schedule");
   revalidatePath("/watch");
   revalidatePath("/me");
+  revalidatePath("/watch/studio");
   if (next) revalidatePath(`/matches/${next}`);
   if (previous) revalidatePath(`/matches/${previous}`);
   return result;

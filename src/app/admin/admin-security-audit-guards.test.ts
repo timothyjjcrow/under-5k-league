@@ -50,6 +50,7 @@ describe("security and league configuration audit trail", () => {
     "clearLiveWebhook",
     "setLivePingRoleId",
     "setLiveGames",
+    "setLiveBoardMode",
     "removeStreamChannel",
     "reviewHighlight",
     "setDiscordWebhook",

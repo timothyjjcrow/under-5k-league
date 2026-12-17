@@ -28,6 +28,7 @@ export type PlayerCardHero = {
   name: string;
   /** From their pub games (OpenDota), not the league's box scores. */
   pubs: boolean;
+  leagueRecord?: { wins: number; losses: number };
 };
 
 export type PlayerCardFacts = {
@@ -80,7 +81,7 @@ export function playerCardFacts(input: {
   teamLogos: ReadonlyMap<string, string | null>;
   rankTier: number | null;
   /** playerHeroPool: most-played league heroes first. */
-  leagueHeroes: readonly { heroId: number }[];
+  leagueHeroes: readonly { heroId: number; games?: number; wins?: number }[];
   /** Their stored pub top heroes (parsePubStats), most-played first. */
   pubHeroes: readonly { heroId: number }[];
   report: CareerReport;
@@ -150,14 +151,17 @@ export function playerCardFacts(input: {
   const played = input.leagueHeroes.length > 0;
   const heroes: PlayerCardHero[] = [];
   if (played) {
-    const add = (heroId: number, pubs: boolean) => {
+    const add = ({ heroId, games, wins }: { heroId: number; games?: number; wins?: number }, pubs: boolean) => {
       const hero = heroById(heroId);
       if (!hero || heroes.length >= CARD_HEROES) return;
       if (heroes.some((h) => h.heroId === heroId)) return;
-      heroes.push({ heroId, name: hero.name, pubs });
+      heroes.push({
+        heroId, name: hero.name, pubs,
+        ...(!pubs && games && wins != null && { leagueRecord: { wins, losses: games - wins } }),
+      });
     };
-    for (const h of input.leagueHeroes) add(h.heroId, false);
-    for (const h of input.pubHeroes) add(h.heroId, true);
+    for (const h of input.leagueHeroes) add(h, false);
+    for (const h of input.pubHeroes) add(h, true);
   }
 
   const verdicts = reportVerdicts(input.report, false);

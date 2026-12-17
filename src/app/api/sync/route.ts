@@ -14,6 +14,7 @@ export async function GET() {
       watch: snapshot.watch,
       cursor: snapshot.cursor,
       streamCursor: snapshot.streamCursor,
+      tv: snapshot.tv,
     },
     {
       headers: {

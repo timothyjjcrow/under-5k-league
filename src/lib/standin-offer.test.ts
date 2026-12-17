@@ -259,7 +259,7 @@ describe("standinOfferStanding", () => {
     });
   });
 
-  it("refuses a rostered player, signup or not", () => {
+  it("refuses a rostered player without an eligible opt-in, signup or not", () => {
     expect(standinOfferStanding({ ...base, rostered: true }).kind).toBe(
       "blocked",
     );
@@ -267,6 +267,15 @@ describe("standinOfferStanding", () => {
       standinOfferStanding({ ...base, rostered: true, activeSignup: false })
         .kind,
     ).toBe("blocked");
+  });
+
+  it("lets playoff volunteers offer under the same MMR and booking rules", () => {
+    const volunteer = { ...base, rostered: true, playoffVolunteer: true };
+    expect(standinOfferStanding(volunteer)).toEqual({ kind: "open", outcome: "book" });
+    expect(standinOfferStanding({ ...volunteer, offered: true, mmr: 2600 }))
+      .toEqual({ kind: "offered", outcome: "ask" });
+    expect(standinOfferStanding({ ...volunteer, activeSignup: false }).kind).toBe("blocked");
+    expect(standinOfferStanding({ ...volunteer, commitments: [commitment({})] }).kind).toBe("blocked");
   });
 
   it("is open, and books straight away within the allowance", () => {

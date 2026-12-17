@@ -42,6 +42,8 @@ export function gameMvp(
 export type AchievementLine = FantasyStatLine & {
   won: boolean;
   mvp: boolean;
+  teamKills?: number;
+  source?: { gameId: string; matchId: string; heroId: number };
 };
 
 export type Achievement = {
@@ -51,6 +53,8 @@ export type Achievement = {
   desc: string;
   /** How many times it was earned (career milestones report 1). */
   count: number;
+  /** A game in which this badge was earned, absent for cumulative milestones. */
+  source?: AchievementLine["source"];
 };
 
 /** Badges earned across a player's game lines. Empty array = none yet. */
@@ -62,8 +66,10 @@ export function achievementsFor(lines: AchievementLine[]): Achievement[] {
     desc: string,
     test: (l: AchievementLine) => boolean,
   ): Achievement | null => {
-    const count = lines.filter(test).length;
-    return count > 0 ? { key, emoji, label, desc, count } : null;
+    const earned = lines.filter(test);
+    if (!earned.length) return null;
+    const { source } = earned[0];
+    return { key, emoji, label, desc, count: earned.length, ...(source && { source }) };
   };
 
   const out: (Achievement | null)[] = [
@@ -96,6 +102,14 @@ export function achievementsFor(lines: AchievementLine[]): Achievement[] {
       "600+ GPM in a game",
       (l) => (l.gpm ?? 0) >= 600,
     ),
+    per("healer", "💚", "Lifesaver", "5,000+ hero healing in a game",
+      (l) => (l.heroHealing ?? 0) >= 5000),
+    per("siege", "🏰", "Demolition", "5,000+ tower damage in a game",
+      (l) => (l.towerDamage ?? 0) >= 5000),
+    per("teamfight", "⚡", "Always there", "75%+ participation with 12+ team kills",
+      (l) => l.teamKills != null && l.teamKills >= 12 && l.kills + l.assists >= l.teamKills * 0.75),
+    per("damage", "🔥", "Heavy hitter", "40,000+ hero damage in a game",
+      (l) => (l.heroDamage ?? 0) >= 40000),
   ];
 
   const games = lines.length;

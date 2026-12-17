@@ -51,7 +51,7 @@ export function Inbox({ viewerId, events }: { viewerId: string; events: (InboxIt
   const unread = visible.filter(item => !item.read).map(item => item.key);
   const link = textLink("inline-flex min-h-11 items-center text-sm");
   return (
-    <Card>
+    <Card id="updates" tabIndex={-1} className="min-w-0 scroll-mt-24 focus-visible:outline-accent">
       <div className="flex flex-wrap items-center justify-between gap-2 p-4">
         <div>
           <h2 className="text-lg font-semibold">Recent updates</h2>
@@ -84,6 +84,7 @@ export function Inbox({ viewerId, events }: { viewerId: string; events: (InboxIt
                 {!item.read && <Badge tone="accent">New</Badge>}{followLabels[item.category]} ·{" "}
                 <LocalTime ts={item.at} variant="full" initial={item.initial} />
               </div>
+              {item.followedPlayers.length > 0 && <p className="mt-1 text-sm font-medium">{item.followedPlayers.join(", ")}</p>}
               <Link href={item.href} className={link}>{item.title} →</Link>
               {item.outcome === "closed" && <p className="text-xs text-accent">Discord couldn’t deliver this DM. Check server privacy settings.</p>}
               {item.outcome === "failed" && <p className="text-xs text-accent">Discord delivery unconfirmed.</p>}

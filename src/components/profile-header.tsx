@@ -1,4 +1,5 @@
 import Link from "@/components/app-link";
+import { LiveWatchLink } from "./live-watch-link";
 import { Landscape } from "@/components/landscape/landscape";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { SavePlayer } from "@/components/player-shortlist";
@@ -54,6 +55,7 @@ export function ProfileHeader({
   poolSeasonId,
   canSeeLeagueContact,
   comparable,
+  hasBroadcast,
   careerScope,
   recentGames = [],
   signatureHero,
@@ -69,7 +71,9 @@ export function ProfileHeader({
   accountId,
   card,
   signupAbout,
+  follow,
 }: {
+  follow?: React.ReactNode;
   user: {
     id: string;
     name: string;
@@ -90,6 +94,7 @@ export function ProfileHeader({
   canSeeLeagueContact: boolean;
   /** Has an imported league game, so the Compare page can list them. */
   comparable: boolean;
+  hasBroadcast?: boolean;
   careerScope?: ProfileCareerScope | null;
   /** In the selected match history, newest first. */
   recentGames?: RecentGame[];
@@ -117,7 +122,7 @@ export function ProfileHeader({
   const positions = parseRoles(signup?.roles);
   const roles = DOTA_ROLES.filter(({ key }) => positions.includes(key));
   const titles = championTitles(card.titles);
-  const hasLinks = Boolean(user.profileUrl || accountId || canSeeLeagueContact);
+  const hasLinks = Boolean(follow || hasBroadcast || user.profileUrl || accountId || canSeeLeagueContact);
   const showPubRecord = pubScout && pubHasWindow(pubScout);
   const longBio =
     signupAbout &&
@@ -163,6 +168,7 @@ export function ProfileHeader({
               <Avatar
                 name={user.name}
                 src={user.avatar}
+                userId={user.id}
                 size={72}
                 className="rounded-xl bg-surface-2 font-display text-2xl font-bold text-fg shadow-lg ring-2 ring-accent/60 ring-offset-2 ring-offset-bg max-sm:h-14! max-sm:w-14!"
               />
@@ -176,6 +182,7 @@ export function ProfileHeader({
                   )}>
                     {user.name}
                   </h1>
+                  <LiveWatchLink playerId={user.id} />
                   {/* Every title they won, newest first: three, then a count.
                       A long season name wraps inside its badge. */}
                   {titles.shown.map((title, i) => (
@@ -251,7 +258,7 @@ export function ProfileHeader({
       </div>
       <div className="mt-3 overflow-hidden rounded-[var(--radius)] border border-line-soft bg-surface empty:hidden">
         {hasLinks || showPubRecord || pubLast?.quiet ? (
-          <div className="space-y-3 bg-bg/35 px-4 py-3 sm:px-6">
+          <div className="space-y-3 bg-bg/35 px-4 py-2 sm:px-5">
             <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
               {showPubRecord ? (
                 <span
@@ -271,6 +278,11 @@ export function ProfileHeader({
                   last played {pubLast.label} · MMR may be stale
                 </span>
               ) : null}
+              {hasBroadcast && (
+                <Link href={"/watch/archive?player=" + encodeURIComponent(user.id)} className={textLink("inline-flex min-h-11 items-center")}>
+                  Match broadcasts →
+                </Link>
+              )}
               {user.profileUrl ? (
                 <a
                   href={user.profileUrl}
@@ -325,6 +337,7 @@ export function ProfileHeader({
                   </span>
                 )
               ) : null}
+              {follow && <div className="ml-auto min-w-0 max-w-full">{follow}</div>}
             </div>
             {canSeeLeagueContact && user.fhUnavailable === true ? (
               /* Members-only operational flag, like the Discord tokens

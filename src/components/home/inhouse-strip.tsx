@@ -16,9 +16,8 @@ import { prisma } from "@/lib/prisma";
 // this strip under it.
 
 /**
- * The line's counts, once per request: Home reads them before it paints to
- * decide whether the line leads the page (`inhouseQueueLeadsHome`), and the
- * strip or tile it then renders reuses them.
+ * Home's night bar, queue strip and tile share one request-time view of
+ * the night and queue. This also decides which line leads the page.
  */
 export const loadInhouseQueueLine = cache(async () => {
   const nowMs = Date.now();
@@ -37,7 +36,7 @@ export const loadInhouseQueueLine = cache(async () => {
     loadCurrentInhouseNight(nowMs),
   ]);
   const nightOn = !!night && inhouseNightPhase(night, nowMs) === "on";
-  return { queued, liveGames, nightOn };
+  return { queued, liveGames, nightOn, night, nowMs };
 });
 
 export async function InhouseStrip({

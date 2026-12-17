@@ -350,6 +350,18 @@ describe("ScheduleWeeks filters", () => {
     return renderToStaticMarkup(createElement(ScheduleWeeks, { weeks: data, teams }));
   };
 
+  it("separates streams, uncovered fixtures and games in progress even before kickoff", () => {
+    const data = [weekOf([
+      { live: true },
+      { liveStream: { href: "/watch?match=m2", name: "Ann", more: 0 }, castPlan: { count: 0, interested: 0 } },
+      { castPlan: { count: 0, interested: 4 } },
+      { castPlan: { count: 1, caster: "Bob", interested: 1 } },
+    ])];
+    expect(hrefs(show("week=watch", data))).toEqual(["/matches/m2", "/matches/m2#cast-plans", "/watch?match=m2"]);
+    expect(hrefs(show("week=cast", data))).toEqual(["/matches/m3", "/matches/m3#cast-plans"]);
+    expect(hrefs(show("week=live", data))).toEqual(["/matches/m1"]);
+  });
+
   it("opens the requested regular week, including a filtered bye", () => {
     const html = show("week=1");
     expect(html).toContain('aria-label="Week 1" aria-expanded="true"');

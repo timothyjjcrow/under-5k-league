@@ -19,6 +19,7 @@ import { leagueProgress, progressSummary } from "@/lib/league-progress";
 import Link from "@/components/app-link";
 import { rootingGuideHref } from "@/lib/rooting-link";
 import { getActiveSeason } from "@/lib/season";
+import { getSeasonMatches, getViewerRegistration } from "@/lib/queries";
 import {
   fixturesMatchNightLabel,
   pollCanDecideMatchNight,
@@ -56,7 +57,6 @@ import {
   type ViewTab,
 } from "@/components/view-tabs";
 import {
-  MATCH_LIST_ORDER,
   byeTeamsByWeek,
   checkinCountsShown,
   byKickoff,
@@ -97,7 +97,8 @@ import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { getCastPlans } from "@/lib/cast-planning";
 import { getMatchStreams } from "@/lib/match-stream-service";
 import { streamListingCursor } from "@/lib/result-sync-status";
-import { StreamDirectory, streamPath } from "@/components/match-streams";
+import { StreamDirectory } from "@/components/match-streams";
+import { groupBroadcasts, tvPath } from "@/lib/tv-discovery";
 import { AUTO_SYNC } from "@/lib/constants";
 import { CheckinBanner } from "@/components/checkin-banner";
 import { loadCheckinSide } from "@/lib/checkin-side-service";
@@ -214,7 +215,7 @@ function emptyScheduleCopy(status: string, draftStatus?: string | null) {
 }
 
 export default async function SchedulePage() {
-  const season = await getActiveSeason();
+  const [season, viewer] = await Promise.all([getActiveSeason(), getSessionUser()]);
   if (!season) {
     return (
       <div>
@@ -237,41 +238,15 @@ export default async function SchedulePage() {
     );
   }
 
-  const viewer = await getSessionUser();
-  const [viewerRegistration, viewerTeamRole] = viewer
-    ? await Promise.all([
-        prisma.registration.findUnique({
-          where: {
-            seasonId_userId: { seasonId: season.id, userId: viewer.id },
-          },
-          select: { status: true },
-        }),
-        prisma.team.findFirst({
-          where: {
-            seasonId: season.id,
-            OR: [
-              { captainId: viewer.id },
-              { members: { some: { userId: viewer.id } } },
-            ],
-          },
-          select: { id: true },
-        }),
-      ])
-    : [null, null];
-  const showRsvpSummaries = canViewAvailabilitySummary(
-    viewer,
-    hasActiveLeagueParticipation(
-      viewerRegistration?.status === "ACTIVE",
-      !!viewerTeamRole,
-    ),
-  );
-  const [teams, matches, assignments, members, rsvps, draft, pollOpen, coverage] =
+  // Public fixtures and proposals can load during the viewer checks. Only
+  // signed-in players use the roster for check-ins and their own team links.
+  const [
+    teams, matches, assignments, members, viewerRegistration, viewerTeamRole,
+    draft, pollOpen, coverage, pendingReschedules,
+  ] =
     await Promise.all([
       prisma.team.findMany({ where: { seasonId: season.id } }),
-      prisma.match.findMany({
-        where: { seasonId: season.id },
-        orderBy: MATCH_LIST_ORDER,
-      }),
+      getSeasonMatches(season.id),
       prisma.standinAssignment.findMany({
         where: { match: { seasonId: season.id } },
         select: {
@@ -279,32 +254,55 @@ export default async function SchedulePage() {
           standin: { select: { name: true } }, replaced: { select: { name: true } },
         },
       }),
-      prisma.teamMember.findMany({
+      viewer ? prisma.teamMember.findMany({
         where: { seasonId: season.id },
         select: { teamId: true, userId: true },
-      }),
-      showRsvpSummaries
-        ? prisma.matchAvailability.findMany({
-            where: { match: { seasonId: season.id } },
-            select: { matchId: true, userId: true, status: true, scheduleRevision: true },
-          })
-        : Promise.resolve([]),
+      }) : [],
+      viewer ? getViewerRegistration(season.id, viewer.id) : null,
+      viewer ? prisma.team.findFirst({
+        where: {
+          seasonId: season.id,
+          OR: [
+            { captainId: viewer.id },
+            { members: { some: { userId: viewer.id } } },
+          ],
+        },
+        select: { id: true },
+      }) : null,
       prisma.draft.findUnique({
         where: { seasonId: season.id },
         select: { status: true },
       }),
       pollCanDecideMatchNight(season) ? matchNightPollOpen() : false,
       getMatchStreams(viewer?.id),
+      prisma.rescheduleRequest.findMany({
+        where: {
+          match: { seasonId: season.id, status: { not: "COMPLETED" } },
+          status: "PENDING",
+        },
+        select: {
+          matchId: true, proposedTime: true, options: true,
+          proposedBy: { select: { name: true } },
+        },
+      }),
     ]);
-  const [pendingReschedules, castPlans] = await Promise.all([
-    prisma.rescheduleRequest.findMany({
-      where: {
-        // A proposal on a finished match can't be answered — no chip for it.
-        match: { seasonId: season.id, status: { not: "COMPLETED" } },
-        status: "PENDING",
-      },
-      include: { proposedBy: { select: { name: true } } },
-    }),
+  const showRsvpSummaries = canViewAvailabilitySummary(
+    viewer,
+    hasActiveLeagueParticipation(
+      viewerRegistration?.status === "ACTIVE",
+      !!viewerTeamRole,
+    ),
+  );
+  const checkinMatches = new Set(showRsvpSummaries ? matches
+    .filter(m => matchCheckinOpen(season.status, draft?.status, m.status, m.scheduledAt))
+    .map(m => m.id) : []);
+  const [rsvps, castPlans] = await Promise.all([
+    checkinMatches.size
+      ? prisma.matchAvailability.findMany({
+          where: { matchId: { in: [...checkinMatches] }, match: { seasonId: season.id } },
+          select: { matchId: true, userId: true, status: true, scheduleRevision: true },
+        })
+      : [],
     // Public plans only. Each match's own page handles personal choices.
     getCastPlans(matches.filter((m) => m.status === "SCHEDULED" && m.scheduledAt).map((m) => m.id)),
   ]);
@@ -338,6 +336,7 @@ export default async function SchedulePage() {
     arr.push(a);
     standinsByMatch.set(a.matchId, arr);
   }
+  const broadcasts = new Map(groupBroadcasts(coverage?.streams ?? []).map(group => [group[0].match.id, group]));
   const revisionByMatch = new Map(matches.map((m) => [m.id, m.scheduleRevision]));
   const rsvpsByMatch = new Map<string, { userId: string; status: string }[]>();
   for (const r of rsvps) {
@@ -354,11 +353,7 @@ export default async function SchedulePage() {
       (standinsByMatch.get(m.id) ?? []).filter((a) => a.teamId === teamId),
     );
   const rsvpFor = (m: Match) => {
-    if (!showRsvpSummaries) return undefined;
-    if (
-      !matchCheckinOpen(season.status, draft?.status, m.status, m.scheduledAt)
-    )
-      return undefined;
+    if (!checkinMatches.has(m.id)) return undefined;
     const homeRoster = sideRoster(m, m.homeTeamId);
     const awayRoster = sideRoster(m, m.awayTeamId);
     return {
@@ -568,7 +563,7 @@ export default async function SchedulePage() {
           }
         : null;
     const plan = castPlans[m.id];
-    const channels = coverage?.streams.filter(({ match }) => match.id === m.id) ?? [];
+    const channels = broadcasts.get(m.id) ?? [];
     return {
       id: m.id,
       homeTeamId: m.homeTeamId,
@@ -632,7 +627,7 @@ export default async function SchedulePage() {
         ? { caster: plan.casters[0]?.name, count: plan.casters.length, interested: plan.interested }
         : undefined,
       liveStream: channels.length
-        ? { href: streamPath(channels[0]), name: channels[0].name, more: channels.length - 1 }
+        ? { href: tvPath(m.id, channels[0].login), name: channels[0].name, more: channels.length - 1 }
         : null,
     };
   };

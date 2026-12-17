@@ -583,10 +583,23 @@ caption and link on the device. The site never posts them automatically.
   title rule as the profile. A roster spot or booked stand-in shift alone
   never adds a game. A promoted captain keeps their original auction sale.
   Voided sales and captain budget deductions are excluded.
-- The page and card share the same calculation. Only the player’s public
-  name, avatar, league results, heroes and team history belong on the card.
-  These pages follow the player profile’s noindex rule. Accounts without
-  a public season row or trusted game have no career page or card.
+- **In game** adds recorded league game durations. Time, damage, healing
+  and last-hit totals require complete data for the selected games. Pick
+  a standout performance or a single-game achievement to see the box score.
+  A player can earn **Lifesaver** with 5,000 hero healing, **Demolition**
+  with 5,000 tower damage, **Heavy hitter** with 40,000 hero damage or
+  **Always there** with 75% kill participation on at least 12 team kills.
+- The profile, career card and Wrapped keep other activity separate from
+  league results. A current active signup can show a favorite hero and a
+  dated OpenDota snapshot with up to 100 recent pub results. The all-time
+  most-played pub hero and the separate all-mode sample (including Turbo)
+  each have their own labels. No lifetime account totals are published.
+- Completed inhouse 5v5s and verified 1v1s have separate all-time records.
+  Select either record on the page to see the player’s history. Switching
+  league seasons leaves these records and the current pub snapshot alone.
+- The page and card share the same calculation. These pages follow the
+  player profile’s noindex rule. Accounts without a public season row or
+  trusted game have no career page or card.
 
 ## Teammates and rivals
 
@@ -622,8 +635,11 @@ season page. A season still underway says **Season so far**.
 
 - `/players/[id]/wrapped` opens the newest season the player actually played
   in. Select another season to see its own games. The story has four to
-  eight slides, depending on what the league recorded. A single match with
-  someone never establishes a recurring partnership or rivalry.
+  eleven slides. Highlights can include a standout game, hero records,
+  time played, personal bests, achievements, recent pubs and inhouses.
+  Open a game from the recap or the recent results to see its box score.
+  A single match with someone never establishes a recurring partnership
+  or rivalry.
 - Use the arrows, swipe or focus the story and press Left, Right, Home or
   End. Pause and resume at any time. Background tabs and off-screen slides
   pause. Opening a shared slide or using reduced motion starts paused.
@@ -633,5 +649,8 @@ season page. A season still underway says **Season so far**.
 - **Copy for Discord** prepares a link to the selected season and slide.
   **Download slide** saves the same 1200 × 630 PNG used in link previews.
   The career card and Wrapped posters share bounded rendering and caching.
+  Before reusing a career card or pub poster the server rechecks signup
+  visibility. Both responses request that browsers skip caching. A file
+  someone has already downloaded or shared remains in their hands.
   Removing the result behind a shared chapter falls back to that season’s
   current story if the player still has games in it.

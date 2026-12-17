@@ -4,12 +4,14 @@ import {
 } from "@/lib/match-stream";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { signInHref } from "@/lib/sign-in";
+import { groupBroadcasts, tvPath } from "@/lib/tv-discovery";
+import { SpoilerGuard, SpoilerToggle } from "./tv-spoilers";
 import { twitchChannelUrl } from "@/lib/twitch";
 import { ActionForm, SubmitButton } from "./action-form";
 import Link from "./app-link";
 import { MatchStreamPlayer } from "./stream-player";
 import { SectionLink } from "./section-nav";
-import { Badge, Card, LinkArrow, buttonClasses, textLink } from "./ui";
+import { Avatar, Badge, Card, LinkArrow, buttonClasses, textLink } from "./ui";
 
 export function streamPath({ match, login }: MatchStream) {
   return `/matches/${match.id}?stream=${encodeURIComponent(login)}#streams`;
@@ -19,9 +21,11 @@ function Score({ match }: { match: StreamMatch }) {
   return (
     <span className="font-semibold [overflow-wrap:anywhere]">
       {match.home}{" "}
-      <span className="whitespace-nowrap text-accent tabular-nums">
-        {match.homeScore} – {match.awayScore}
-      </span>{" "}
+      <SpoilerGuard fallback={<span className="font-normal text-muted">vs</span>}>
+        <span className="whitespace-nowrap text-accent tabular-nums">
+          {match.homeScore} – {match.awayScore}
+        </span>
+      </SpoilerGuard>{" "}
       {match.away}
       <span className="ml-2 whitespace-nowrap text-xs font-normal text-muted">Bo{match.bestOf}</span>
     </span>
@@ -30,7 +34,7 @@ function Score({ match }: { match: StreamMatch }) {
 
 // Connecting a channel and choosing to promote a match are separate decisions.
 // The OAuth round trip returns to this fixture with the second button ready.
-function StreamButton({
+export function StreamButton({
   mine,
   matchId,
   plannedKind,
@@ -113,7 +117,9 @@ function ShareStatus({ mine }: { mine: NonNullable<MatchStreams["mine"]> }) {
   return (
     <p role="status" className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
       {mine.state === "live"
-        ? `Sharing @${mine.login} here. Stopping removes the listing and leaves Twitch running.`
+        ? mine.shareDota
+          ? `Sharing @${mine.login} here. Stopping returns your Dota 2 stream to Player streams on TV.`
+          : `Sharing @${mine.login} here. Stopping removes the listing and leaves Twitch running.`
         : mine.state === "category"
           ? `Change @${mine.login}’s Twitch category to Dota 2 to appear here.`
           : `Waiting for Twitch to confirm @${mine.login} is live in Dota 2. Start your broadcast as usual.`}
@@ -151,11 +157,14 @@ export function StreamDirectory({
   signedIn: boolean;
 }) {
   const { streams, mine, choices } = coverage;
+  // Keep pubs out of the fixture list. Home gives them one compact row
+  // after the league broadcasts, with the full directory a click away.
+  const players = schedule ? [] : coverage.players;
   const canChoose = signedIn && choices.length > 0;
-  if (!streams.length && !(schedule && canChoose)) return null;
+  if (!streams.length && !players.length && !(schedule && canChoose)) return null;
   return (
     <Card id="streams" className="scroll-mt-24 divide-y divide-line-soft">
-      {streams.length ? (
+      {streams.length || players.length ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Badge tone="danger">Live</Badge>
@@ -163,30 +172,71 @@ export function StreamDirectory({
               {LEAGUE_CONFIG.name} TV <LinkArrow />
             </Link>
           </h2>
-          {!schedule && canChoose ? (
+          {streams.length > 0 && <SpoilerToggle />}
+          {!schedule && canChoose && streams.length ? (
             <Link href="/schedule#streams" className={textLink("text-sm")}>
               {mine?.matchId ? "Manage my stream" : "Stream a match"} <LinkArrow />
+            </Link>
+          ) : !schedule && players.length ? (
+            <Link href={signedIn ? "/watch/studio" : signInHref("/watch/studio")} className={textLink("my-0 inline-flex min-h-9 items-center gap-1 text-sm")}>
+              Share <span className="sr-only sm:not-sr-only">my stream</span><LinkArrow />
             </Link>
           ) : null}
         </div>
       ) : null}
-      {streams.map((stream) => (
-        <Link
-          key={stream.login}
-          href={streamPath(stream)}
-          className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-        >
-          <span className="min-w-0 flex-1 basis-48">
-            <Score match={stream.match} />
-            <span className="block text-xs text-muted [overflow-wrap:anywhere]">
-              {stream.name} · @{stream.login} · {streamKindLabel(stream.kind)}
+      {groupBroadcasts(streams).map(([lead, ...angles]) => (
+        <section key={lead.match.id} data-live-series={lead.match.id}
+          className="flex min-w-0 flex-wrap items-center gap-x-4 bg-linear-to-r from-danger/5 to-transparent px-4 py-1">
+          <Link href={tvPath(lead.match.id, lead.login)}
+            className="group flex min-w-0 flex-1 basis-96 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            <div className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
+              <h3 className="text-base"><Score match={lead.match} /></h3>
+              <span className="mt-1 flex min-w-0 items-center gap-2 text-sm">
+                <span aria-hidden className="shrink-0">
+                  <Avatar userId={lead.userId} name={lead.name} src={lead.avatarUrl} size={24} />
+                </span>
+                <span>{lead.name} <span className="text-muted">· {streamKindLabel(lead.kind)}</span></span>
+              </span>
+            </div>
+            <span className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-danger/15 px-3 text-sm font-semibold text-danger-soft group-hover:bg-danger/25">
+              <span aria-hidden>▶</span> Watch live
             </span>
-          </span>
-          <span className="shrink-0 font-semibold text-danger-soft group-hover:underline">
-            <span aria-hidden>▶ </span> Watch live
-          </span>
-        </Link>
+          </Link>
+          <Link href={streamPath(lead)} className={textLink("my-0 inline-flex min-h-11 items-center gap-1 text-sm")}>
+            Match page<span className="sr-only"> for {lead.match.home} vs {lead.match.away}</span><LinkArrow />
+          </Link>
+          {angles.length > 0 && (
+            <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-soft py-2 text-xs">
+              <span className="text-muted">Other angles</span>
+              {angles.map(angle => (
+                <Link key={angle.login} href={tvPath(angle.match.id, angle.login)}
+                  className="inline-flex min-h-11 min-w-0 items-center rounded-lg border border-line bg-surface px-2 font-medium text-info hover:bg-surface-2 [overflow-wrap:anywhere]">
+                  {angle.name} · {streamKindLabel(angle.kind)}
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
       ))}
+      {players.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 px-4 py-1">
+          <h3 className="text-xs font-medium text-muted">Player streams · Dota 2</h3>
+          {players.slice(0, 3).map(({ login, name, avatarUrl, userId }) => (
+            <Link key={login} href={tvPath(null, login)}
+              className="group inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 text-sm font-semibold hover:text-info"
+              aria-label={`Watch ${name} on TV`}>
+              <span aria-hidden className="shrink-0"><Avatar userId={userId} name={name} src={avatarUrl} size={26} /></span>
+              <span className="max-w-40 truncate">{name}</span>
+              <span className="text-xs text-danger-soft" aria-hidden>▶</span>
+            </Link>
+          ))}
+          {players.length > 3 && (
+            <Link href="/watch" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+              +{players.length - 3} more <LinkArrow />
+            </Link>
+          )}
+        </div>
+      )}
       {schedule && canChoose ? (
         <div className="px-4 py-3">
           <h2 className="mb-1 text-sm font-semibold">
@@ -261,9 +311,10 @@ export function MatchStreamPanel({
               <Badge tone="danger">Live</Badge>
               <Score match={channels[0].match} />
             </h2>
-            {signedIn && coverage.discord ? (
-              <Link href="/me#profile-streaming" className={textLink("text-xs")}>
-                Stream settings <LinkArrow />
+            <SpoilerToggle />
+            {signedIn ? (
+              <Link href="/watch/studio" className={textLink("text-xs")}>
+                Streaming studio <LinkArrow />
               </Link>
             ) : null}
           </div>
@@ -271,9 +322,9 @@ export function MatchStreamPanel({
             matchLabel={`${channels[0].match.home} vs ${channels[0].match.away}`}
             channels={channels
               .sort((a, b) => Number(b === preferred) - Number(a === preferred))
-              .map(({ login, name, kind }) => ({
-                login, name, url: twitchChannelUrl(login), label: streamKindLabel(kind),
-                tvHref: `/watch?channel=${encodeURIComponent(login)}`,
+              .map(({ login, name, kind, userId }) => ({
+                login, name, userId, url: twitchChannelUrl(login), label: streamKindLabel(kind),
+                tvHref: tvPath(matchId, login),
               }))}
           />
         </>

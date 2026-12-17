@@ -1,6 +1,7 @@
 import { LEAGUE_CONFIG } from "./league-config";
 import { ogImageResponse } from "./og-assets";
 import { OG_CACHE_TTL_MS } from "./og-image";
+import { loadSignupActivity, type SignupActivity } from "./player-activity";
 import { createPictureCache } from "./picture-cache";
 
 type Picture = ArrayBuffer | "missing" | null;
@@ -25,19 +26,28 @@ export function missingImage() {
   return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
 }
 
+type PlayerImage =
+  | { kind: "career"; id: string; seasonId?: string }
+  | { kind: "wrapped"; id: string; seasonId: string; slide: string };
+
 export async function playerImage(
-  kind: "career" | "wrapped", args: (string | undefined)[], read: () => Promise<Picture>,
+  image: PlayerImage, read: (signup?: SignupActivity) => Promise<Picture>,
 ): Promise<Response> {
   try {
-    const key = JSON.stringify([LEAGUE_CONFIG.region, kind, ...args]);
+    // Recheck signup visibility before a cache hit. The renderer must use
+    // the same snapshot, even if a player withdraws during a cold render.
+    const scoped = image.kind === "career" || image.slide === "pubs";
+    const signup = scoped ? await loadSignupActivity(image.id) : undefined;
+    const key = JSON.stringify([LEAGUE_CONFIG.region, image, signup]);
     const { value, ageMs } = await pool.cards.get(key, async () => {
       if (pool.drawing >= 4) return null;
       pool.drawing++;
-      try { return await read(); } finally { pool.drawing--; }
+      try { return await read(signup); } finally { pool.drawing--; }
     });
     if (value === "missing") return missingImage();
     if (value) {
       const response = ogImageResponse(value, ageMs);
+      if (scoped) response.headers.set("Cache-Control", "no-store");
       response.headers.set("X-Content-Type-Options", "nosniff");
       return response;
     }

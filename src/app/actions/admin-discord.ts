@@ -30,6 +30,7 @@ import {
   finishDisconnect,
 } from "@/lib/live-stream-service";
 import { LIVE_GAMES } from "@/lib/live-stream";
+import { LIVE_BOARD_MODE, LIVE_BOARD_MODES } from "@/lib/live-stream-board-layout";
 import { runAfterResponse } from "@/lib/after-response";
 import { prisma } from "@/lib/prisma";
 import {
@@ -788,6 +789,8 @@ export async function setLiveWebhook(
         "That doesn't look like a Discord webhook URL (https://discord.com/api/webhooks/…)",
     };
   }
+  const oldId = webhookIdOf(await getLiveWebhookUrl());
+  if (oldId !== webhookIdOf(webhookUrl)) await setSetting(LIVE_BOARD_MODE, "");
   await setSetting(SETTING_KEYS.LIVE_WEBHOOK_URL, webhookUrl);
   await logAdminAction({
     action: "setLiveWebhook",
@@ -807,6 +810,7 @@ export async function clearLiveWebhook(
 ): Promise<ActionResult> {
   const admin = await adminOrError();
   if ("error" in admin) return admin;
+  await setSetting(LIVE_BOARD_MODE, "");
   await setSetting(SETTING_KEYS.LIVE_WEBHOOK_URL, "");
   await logAdminAction({
     action: "clearLiveWebhook",
@@ -887,6 +891,27 @@ export async function setLivePingRoleId(
     message:
       "Role saved — a #live post pings it, at most once per streamer every 6 hours. Make sure members can give it to themselves.",
   };
+}
+
+/** A new board, especially a weekly volunteer post, always needs explicit
+ * consent in this league. A webhook change resets the mode. */
+export async function setLiveBoardMode(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const value = str(formData, "boardMode");
+  if (formData.getAll("boardMode").length !== 1 || !LIVE_BOARD_MODES.some(mode => mode === value)) {
+    return { error: "Choose a Discord posting mode." };
+  }
+  if (value !== "individual" && (!discordMutationsAllowed() || !await getLiveWebhookUrl())) {
+    return { error: "Configure an active #live webhook first." };
+  }
+  await setSetting(LIVE_BOARD_MODE, value === "individual" ? "" : value);
+  await logAdminAction({ action: "setLiveBoardMode", summary: "Changed #live posting mode to " + value });
+  refresh();
+  return { message: "Discord posting preferences saved. Boards update on the next scheduled check." };
 }
 
 /** Which streams get a #live post: Dota 2 only, or any game. */

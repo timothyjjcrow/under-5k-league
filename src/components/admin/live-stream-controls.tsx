@@ -2,12 +2,14 @@ import {
   clearLiveWebhook,
   removeStreamChannel,
   setLiveGames,
+  setLiveBoardMode,
   setLivePingRoleId,
   setLiveWebhook,
   testLiveWebhook,
 } from "@/app/actions/admin-discord";
 import { getLiveStreamAdminStatus } from "@/lib/live-stream-service";
 import { LIVE_GAMES } from "@/lib/live-stream";
+import { liveBoardMode } from "@/lib/live-stream-board";
 import { twitchChannelUrl } from "@/lib/twitch";
 import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -24,7 +26,7 @@ const INPUT =
  * call), so it never holds the page up.
  */
 export async function LiveStreamSection() {
-  const status = await getLiveStreamAdminStatus();
+  const [status, boards] = await Promise.all([getLiveStreamAdminStatus(), liveBoardMode()]);
   const mutationsAllowed = discordMutationsAllowed();
   const { webhook, channels } = status;
   const live = channels.filter((c) => c.liveNow).length;
@@ -41,6 +43,11 @@ export async function LiveStreamSection() {
       }
     >
       <CardBody className="space-y-4">
+        <p className="text-sm text-muted">
+          Players can share pubs from My account → Streaming. Discord alerts
+          and public TV listings are separate choices. TV only lists Dota 2.
+          When both are on, the alert links to the player’s stream on TV.
+        </p>
         <p className="text-sm text-muted">
           Players choose a series on the schedule or match page. Once Twitch
           confirms a live Dota 2 broadcast, #live shows the teams, series
@@ -119,6 +126,26 @@ export async function LiveStreamSection() {
           </p>
         </div>
 
+        <ActionForm action={setLiveBoardMode} className="space-y-2">
+          <label htmlFor="board-mode" className="block text-sm font-medium">League match announcements</label>
+          <div className="flex flex-wrap items-center gap-2">
+            <select id="board-mode" name="boardMode" className={INPUT + " min-w-0 flex-1 basis-56"}
+              defaultValue={boards.grouped ? boards.weekly ? "both" : "grouped" : boards.weekly ? "weekly" : "individual"}>
+              <option value="individual">Individual streamers</option>
+              <option value="grouped">One match-night board</option>
+              <option value="weekly">Individual streamers + weekly open casts</option>
+              <option value="both">Match-night board + weekly open casts</option>
+            </select>
+            <SubmitButton variant="secondary" size="sm">Save posting mode</SubmitButton>
+          </div>
+          <p className="text-xs leading-relaxed text-muted">
+            The match-night board groups verified feeds by series, hides scores behind spoilers and
+            pings the configured role once when posted. Updates are silent. Weekly posts list series
+            needing a primary caster without pinging anyone. Player streams keep their own settings.
+            Changing the webhook to a new channel resets boards to individual posts.
+          </p>
+        </ActionForm>
+
         <ActionForm action={setLivePingRoleId} className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 flex-1 basis-64">
             <label htmlFor="livePingRoleId" className="mb-1 block text-xs text-muted">
@@ -182,6 +209,7 @@ export async function LiveStreamSection() {
                     twitch.tv/{c.login}
                   </a>
                   {c.liveNow ? <Badge tone="danger">Live</Badge> : null}
+                  {c.shareDota ? <Badge tone="info">Player streams on</Badge> : null}
                   {!c.announce ? <Badge tone="neutral">Automatic posts off</Badge> : null}
                   {!c.watched ? <Badge tone="accent">Not watched yet</Badge> : null}
                   <span className="ml-auto">

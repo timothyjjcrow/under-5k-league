@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { liveTvListings, type TvListing } from "./tv-discovery";
 import type { MatchStreams } from "./match-stream";
 import { loadMatchStreams } from "./match-stream-service";
 import { unstable_cache } from "next/cache";
@@ -19,13 +20,13 @@ import { LEAGUE_ANNOUNCEMENT_STATUS } from "./league-announcement-outbox";
 import { getSetting, SETTING_KEYS } from "./settings";
 import { singleActiveSeason } from "./season";
 
-export function streamListingCursor({ streams, choices }: MatchStreams) {
+export function streamListingCursor({ streams, players, choices }: MatchStreams) {
   // The public heartbeat is anonymous. A caster’s preselected perspective
   // must never make their page look stale on every poll.
   const publicChoices = choices.map(({ id, home, away, homeScore, awayScore, bestOf }) =>
     ({ id, home, away, homeScore, awayScore, bestOf }));
   return createHash("sha256")
-    .update(JSON.stringify([streams, publicChoices]))
+    .update(JSON.stringify([streams, players, publicChoices]))
     .digest("hex").slice(0, 20);
 }
 
@@ -33,6 +34,7 @@ export type ResultSyncSnapshot = {
   watch: boolean;
   cursor: string | null;
   streamCursor?: string;
+  tv?: TvListing[];
 };
 
 // Follow the gate generation so a future deadline/tag contract cannot leave a
@@ -136,9 +138,11 @@ export async function loadResultSyncSnapshot(
     // credentials appear here. A mere re-verification changes no cursor.
     ...(listings ? {
       streamCursor: streamListingCursor(listings),
+      ...(listings.streams.length || listings.players.length ? { tv: liveTvListings(listings) } : {}),
     } : {}),
     watch:
       !!listings?.choices.length ||
+      !!listings?.players.length ||
       draftIsLive ||
       !!dueMatch ||
       !!activeLobby ||

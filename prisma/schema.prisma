@@ -95,6 +95,7 @@ model User {
   inhouseBans            InhouseBan[]
   medalApproval          MedalApproval?
   streamChannel          StreamChannel?
+  casterStars            CasterStar[]
   castInterests          CastInterest[]
   submittedHighlights    Highlight[]           @relation("HighlightSubmitter")
   featuredHighlights     Highlight[]           @relation("HighlightPlayer")
@@ -447,6 +448,8 @@ model TeamMember {
   userId    String
   price     Int      @default(0)
   isCaptain Boolean  @default(false)
+  // Volunteering is per roster seat, and effective only after elimination.
+  playoffStandin Boolean @default(false)
   createdAt DateTime @default(now())
 
   season Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)
@@ -548,6 +551,7 @@ model Match {
   predictions  Prediction[]
   reschedules  RescheduleRequest[]
   streamChannels StreamChannel[]
+  broadcasts    Broadcast[]
   castPlans      CastPlan[]
   castInterests  CastInterest[]
   highlights     Highlight[]
@@ -1611,6 +1615,8 @@ model StreamChannel {
   displayName  String
   // The player's own "announce me in #live" switch.
   announce     Boolean   @default(true)
+  // Show personal Dota 2 streams on league TV and Home, independently of #live.
+  shareDota    Boolean   @default(false)
   connectedAt  DateTime  @default(now())
   // When Twitch last accepted this channel's event subscriptions. Null = not
   // watched yet (or Twitch revoked them); the worker's daily look retries.
@@ -1629,9 +1635,52 @@ model StreamChannel {
 
   user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   streams LiveStream[]
+  // Availability expires. Replays need separate, explicit public consent.
+  availableUntil DateTime?
+  casterNote String?
+  favoriteTeamId String?
+  archiveVods Boolean @default(false)
+  broadcasts Broadcast[]
+  stars CasterStar[]
   castPlans CastPlan[]
 
   @@index([matchId])
+  @@index([availableUntil])
+}
+
+// The listing must have been explicitly selected and Twitch verified.
+// Restarting a broadcast can produce another recording of the same series.
+model Broadcast {
+  id String @id @default(cuid())
+  channelId String
+  matchId String
+  twitchStreamId String
+  kind String
+  airedAt DateTime
+  startedAt DateTime
+  videoId String?
+  durationSecs Int?
+  chapters String?
+  checkedAt DateTime?
+  channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, matchId, twitchStreamId])
+  @@index([matchId, airedAt])
+  @@index([channelId, airedAt])
+  @@index([airedAt, id])
+  @@index([checkedAt, airedAt])
+}
+
+// One appreciation per account and caster. Only aggregate counts are public.
+model CasterStar {
+  channelId String
+  userId String
+  channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([channelId, userId])
+  @@index([userId])
 }
 
 // One Twitch broadcast of a StreamChannel and its #live post.
@@ -1677,6 +1726,7 @@ model Highlight {
   clipId        String   @unique
   title         String
   broadcaster   String
+  broadcasterId String?
   creator       String
   duration      Float
   submittedById String
@@ -1698,6 +1748,7 @@ model Highlight {
   @@index([status, createdAt])
   @@index([submittedById, status])
   @@index([momentId])
+  @@index([broadcasterId, status])
 }
 
 model HighlightVote {
@@ -1715,6 +1766,10 @@ model HighlightVote {
 // An advance commitment is independent of the streamer's live match selection.
 // Disconnecting the linked Twitch channel removes its planned coverage.
 model CastPlan {
+  backup Boolean @default(false)
+  openingDiscordId String?
+  openingAttemptedAt DateTime?
+  @@index([openingAttemptedAt, matchId])
   matchId   String
   channelId String
   kind      String   // spectator | pov | commentary
@@ -1730,6 +1785,9 @@ model CastPlan {
 // Interest is public only as a count. A reminder is a separate opt-in bound
 // to the Discord account linked at that moment. The worker claims it once.
 model CastInterest {
+  liveDiscordId String?
+  liveAttemptedAt DateTime?
+  @@index([liveAttemptedAt, matchId])
   matchId           String
   userId            String
   reminderDiscordId String?

@@ -4,7 +4,7 @@
 // achievements and their Match MVP count, the report card, the league hero
 // pool). Pure and tested.
 
-import { achievementsFor, gameMvp } from "./achievements";
+import { achievementsFor, gameMvp, type AchievementLine } from "./achievements";
 import { careerReportCard } from "./benchmarks";
 import type { PlayerStat } from "./match-import";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
@@ -47,19 +47,22 @@ export function profileGameRows<G extends { players: string; radiantWin: boolean
   });
 }
 
-/** Cards and stories can read achievements without building a scouting report. */
-export function profileAchievements(rows: readonly ProfileGameRow<unknown>[]) {
-  return achievementsFor(
-    rows.map(({ stat, won, mvp }) => ({
-      kills: stat.kills,
-      deaths: stat.deaths,
-      assists: stat.assists,
-      gpm: stat.gpm,
-      lastHits: stat.lastHits,
-      won,
-      mvp,
-    })),
-  );
+export function profileAchievements(rows: readonly ProfileGameRow<{ id: string; matchId: string }>[]) {
+  return achievementsFor(rows.map(achievementLine));
+}
+
+/** Use the same evidence for badges on the profile, Wrapped and match night. */
+export function achievementLine({ stat, parsed, game, won, mvp }: ProfileGameRow<{
+  id: string; matchId: string;
+}>): AchievementLine {
+  return {
+    kills: stat.kills, deaths: stat.deaths, assists: stat.assists,
+    gpm: stat.gpm, lastHits: stat.lastHits,
+    heroDamage: stat.heroDamage, towerDamage: stat.towerDamage, heroHealing: stat.heroHealing,
+    teamKills: parsed.reduce((sum, p) => sum + (p.isRadiant === stat.isRadiant ? p.kills : 0), 0),
+    won, mvp,
+    source: { gameId: game.id, matchId: game.matchId, heroId: stat.heroId },
+  };
 }
 
 /**
@@ -71,6 +74,8 @@ export function profileAchievements(rows: readonly ProfileGameRow<unknown>[]) {
 export function profileGameFolds(
   userId: string,
   rows: readonly ProfileGameRow<{
+    id: string;
+    matchId: string;
     radiantWin: boolean;
     durationSecs: number;
     startTime: number;

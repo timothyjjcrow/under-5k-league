@@ -9,10 +9,11 @@ import { Avatar, Card, CardBody, CardHeader, HeroIcon, LinkArrow, buttonClasses,
 import { careerPath, careerSeasons, careerView, loadCareer, playedSeasons, type CareerView } from "@/lib/career-data";
 import { careerProfilePath } from "@/lib/career-links";
 import { getRecordWatchBook } from "@/lib/cached-queries";
-import { heroById, heroPagePath } from "@/lib/heroes";
+import { heroById, heroPagePath, heroPortrait } from "@/lib/heroes";
+import { pickStandout } from "@/lib/profile-history";
 import { getHighlights } from "@/lib/highlights";
 import { prisma } from "@/lib/prisma";
-import { wrappedPath } from "@/lib/wrapped";
+import { LeagueHighlights, PlayerActivityBand } from "@/components/player-highlights";
 import { rivalPath } from "@/lib/rivalries";
 import { formatRecordMark } from "@/lib/records";
 import { matchRoundLabel } from "@/lib/schedule";
@@ -25,7 +26,7 @@ async function readCareer({ params, searchParams }: Props) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const season = singleSearchParam(query.season);
   if (season === null || (season && season.length > 128)) notFound();
-  const data = await loadCareer(id);
+  const data = await loadCareer(id, "current");
   if (!data) notFound();
   const view = careerView(data, season);
   if (!view) notFound();
@@ -62,7 +63,7 @@ export default async function CareerPage(props: Props) {
   const byGame = new Map(view.games.map(row => [row.game.id, row]));
   return (
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]" data-career-view={season ?? "all"}>
-      <LandscapeHeader scene="grove" compact title={player.name} subtitle={season ? view.label : "League career"}
+      <LandscapeHeader scene="grove" detail title={player.name} subtitle={season ? view.label : "League career"}
         action={<Link href={profile} className={buttonClasses("secondary", "sm")}>← Player profile</Link>} />
       <div className="flex flex-wrap items-center gap-x-4">
         <nav aria-label="Career scope" className="flex max-h-36 min-w-0 flex-1 basis-80 flex-wrap items-center gap-2 overflow-y-auto py-1">
@@ -80,19 +81,14 @@ export default async function CareerPage(props: Props) {
         </Link>}
       </div>
       {story && (
-        <Link href={wrappedPath(id, story.id)} data-wrapped-entry
-          className="group flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-accent/30 bg-linear-to-r from-accent/10 to-info/10 px-4 py-3 hover:border-accent">
-          <span className="min-w-0">
-            <span className="block font-display text-lg font-semibold">Season Wrapped</span>
-            <span className="text-sm text-muted">{player.name} · {story.name}</span>
-          </span>
-          <span className="flex items-center gap-2 text-sm font-semibold text-accent">Play story <LinkArrow /></span>
-        </Link>
+        <LeagueHighlights playerId={id} story={story} games={view.games} impact={stats} career={!seasonId} />
       )}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
         <CareerCard view={view} />
         <Overview view={view} profile={profile} />
       </div>
+      {view.activity && <PlayerActivityBand activity={view.activity} playerId={id} />}
+      <CareerAchievements badges={view.badges} season={!!season} />
       <CareerTimeline data={data} selected={seasonId} />
       {!!view.bests.length && (
         <Card data-career-records="">
@@ -126,7 +122,6 @@ export default async function CareerPage(props: Props) {
           </CardBody>
         </Card>
       )}
-      <CareerAchievements badges={view.badges} season={!!season} />
       {!!stats.games && <Peers view={view} />}
       <HighlightPreview clips={clips} href={"/highlights?" + filters} id="career-highlights"
         title="Top clips" action="All player clips" />
@@ -138,9 +133,11 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
   const { stats, titles, seasonId } = view;
   const { signature } = stats;
   const hero = signature && heroById(signature.heroId);
+  const best = pickStandout(view.games);
+  const pick = best && heroById(best.stat.heroId);
+  const opponent = best && (best.stat.teamId === best.game.match.homeTeam.id ? best.game.match.awayTeam
+    : best.stat.teamId === best.game.match.awayTeam.id ? best.game.match.homeTeam : null);
   const rows: [string, string | number | null | undefined, number?][] = [
-    ["Game record", stats.wins + "W " + stats.losses + "L"],
-    ["Win rate", stats.winRate + "%"], ["KDA", stats.kda?.toFixed(1)],
     ["Gold / min", stats.gpm, stats.gpmGames], ["XP / min", stats.xpm, stats.xpmGames], ["Heroes", stats.heroes],
     ["Match MVPs", stats.mvps], ["Longest win streak", stats.longestWinStreak], ["Titles", titles],
   ];
@@ -148,10 +145,15 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
   return (
     <Card className="min-w-0">
       <CardHeader title={seasonId ? "Season totals" : "Career totals"}
-        subtitle={stats.games ? stats.games + (stats.games === 1 ? " league game" : " league games") : undefined}
         action={stats.games ? <Link href={history} className={textLink("inline-flex min-h-11 items-center text-sm")}>Game history →</Link> : undefined} />
       <CardBody className="space-y-3">
         {stats.games ? <>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm tabular-nums">
+            <p className="font-display text-xl font-semibold">
+              {stats.wins}W {stats.losses}L <span className="ml-1 text-emerald-300">{stats.winRate}%</span>
+            </p>
+            <p>{stats.kills} kills · {stats.deaths} deaths · {stats.assists} assists · {stats.kda?.toFixed(1)} KDA</p>
+          </div>
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {rows.map(([label, mark, samples]) => (
               <div key={label} className="rounded-lg bg-surface-2/70 px-3 py-2">
@@ -163,12 +165,34 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
               </div>
             ))}
           </dl>
-          <p className="text-sm tabular-nums text-muted">{stats.kills} kills · {stats.deaths} deaths · {stats.assists} assists</p>
+          {best && (
+            <Link href={"/matches/" + encodeURIComponent(best.game.matchId) + "#game-" + encodeURIComponent(best.game.id)}
+              data-career-standout=""
+              className="flex items-center gap-3 rounded-lg border border-accent/25 bg-linear-to-r from-accent/10 to-transparent p-2 text-sm hover:border-accent">
+              {pick && (
+                <span aria-hidden className="h-12 w-16 shrink-0 rounded-md bg-cover bg-center sm:w-20"
+                  style={{ backgroundImage: 'url("' + heroPortrait(pick) + '")' }} />
+              )}
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className="block text-xs font-medium text-accent">
+                  Standout game{best.mvp && " · Match MVP"}
+                </span>
+                <span className="font-medium">{pick?.name ?? (best.stat.isRadiant ? "Radiant" : "Dire")}</span>
+                {opponent && <span className="text-muted"> vs {opponent.name}</span>}
+              </span>
+              <span className="text-right">
+                <span className="block font-display text-lg font-semibold tabular-nums">
+                  {best.stat.kills}/{best.stat.deaths}/{best.stat.assists}
+                </span>
+                <span className="block text-xs text-muted">{best.won ? "Win" : "Loss"} <LinkArrow /></span>
+              </span>
+            </Link>
+          )}
           {hero && signature && (
             <Link href={heroPagePath(hero, seasonId ?? undefined)}
-              className="flex min-h-11 flex-wrap items-center gap-2 border-t border-line-soft pt-3 text-sm hover:text-info">
+              className="flex min-h-11 flex-wrap items-center gap-2 text-sm hover:text-info">
               <HeroIcon hero={hero} size={30} />
-              <span>Most played · <strong>{hero.name}</strong></span>
+              <span>{signature.games === 1 && stats.heroes > 1 ? "League pick" : "Most played"} · <strong>{hero.name}</strong></span>
               <span className="text-muted">{signature.wins}W {signature.games - signature.wins}L</span>
               <LinkArrow />
             </Link>

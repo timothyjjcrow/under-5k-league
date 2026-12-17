@@ -52,6 +52,11 @@ export async function destroySession() {
   }
 }
 
+// The header's refresh check and getSessionUser verify the same cookie.
+// Share only within one React render. A changed cookie gets a new lookup
+// and route handlers still verify on every call, including re-issue.
+const verifyRenderToken = cache(verifySessionToken);
+
 /**
  * Resolve the currently logged-in user from the session cookie, or null.
  *
@@ -66,7 +71,7 @@ export const getSessionUser = cache(async function getSessionUser(): Promise<Ses
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
   try {
-    const session = await verifySessionToken(token);
+    const session = await verifyRenderToken(token);
     if (!session) return null;
     // Reject sessions minted before the current epoch — the break-glass that
     // makes "sign out all users" able to revoke stolen/outstanding tokens. A
@@ -114,7 +119,7 @@ export const getSessionUser = cache(async function getSessionUser(): Promise<Ses
 export const getSessionRefreshDue = cache(async function getSessionRefreshDue(): Promise<boolean> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return false;
-  const session = await verifySessionToken(token);
+  const session = await verifyRenderToken(token);
   return session !== null && sessionRefreshDue(session);
 });
 

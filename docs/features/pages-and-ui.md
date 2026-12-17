@@ -26,6 +26,14 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   the server's first streamed chunk (the loading skeleton). Pass
   `prefetch={null}` (Next's default) only for a link where an instant
   skeleton is worth a server render per view.
+- **Simulator picks are shareable scenarios.** Every score leads to a new
+  set of score links. Keep `/simulator` and `/rooting` discoverable while
+  excluding their query variants in `robots.txt` and marking those links
+  `nofollow` in the shared link component. For previously discovered URLs,
+  `next.config.ts` sends GPTBot and meta-externalagent requests with
+  `season`, `team`, `p` or `b` to an uncached 204 response before rendering
+  the layout or computing standings. Keep these keys in sync with
+  `simulationCodec`. Browsers and Discord previews still get the scenario.
 - **`src/lib/site-nav.ts` is the one page list** behind the header, Explore,
   the phone tab bar and the footer: one label, one group, one visibility rule
   per page. It is pure so client, server and tests share it. Never add a second
@@ -55,9 +63,9 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   `captaining` from the roster row it already loads (its team's `captainId`
   and `withdrawn`), through `captainsPageOpen`: no extra query. See
   [Captains](#captains-captains).
-- **The account menu has My account (`/me`) and My profile
-  (`/players/<id>`)**, the public page captains scout; it used to be reachable
-  only from the bottom of /me's Steam card. The layout passes the header
+- **The account menu has My account (`/me`), My profile
+  (`/players/<id>`) and Following (`/me/following`).** My profile opens the
+  public page captains scout. The layout passes the header
   display fields only (`id`, `name`, `avatar`, `role`), never the whole
   session user.
 - **Page stats come from pure, tested helpers:** `summarizePlayerGames`
@@ -666,8 +674,15 @@ image has changed. The rules are in `next.config.ts`, and
 - **A lone series on This week gets the big kickoff clock**
   (`<KickoffCountdown>`) in place of the header chip; when it is the grand
   final the card is titled "The grand final" and the clock wears gold.
-- **Live streams appear in a separate directory on Home.** Each row links
-  to the series selected by a broadcaster who is live in Dota 2.
+- **Upcoming streams** appear above This week during the regular season
+  and playoffs. Home shows the next three series with planned coverage in
+  kickoff order. Expand the list for the rest. Each series links to its
+  broadcast plans. When matches are open and nobody has signed up yet,
+  **Plan a stream** still leads to the TV schedule.
+- **Live streams** appear above the hero on Home. Match coverage comes
+  first and links to the selected series. Once coverage starts, that series
+  leaves Upcoming streams, even before kickoff. A separate row links up to
+  three live Dota 2 players to their TV channels, with the full list on TV.
 - **The Your team card is the playoffs' only** (`PlayoffTeamCard`: the seed
   and where the team stands in the bracket), in the auto-fit band.
 - **`WeeklyHonorsLine`** renders only official honors (the readiness rows
@@ -973,8 +988,9 @@ the filter rules are pure in `src/lib/player-pool.ts`
   the reader's device (`usePersistedFlag "playerPoolDetails"`) and stays
   out of the URL and "Clear filters". Below sm the button reads "Scouting".
 - **The pool is the whole page:** standins are rows with a Standin badge;
-  the Players and Standins chips (`?status=player`, `?status=standin`) split
-  the pool by registration type, shown only while there are standins
+  the Players and Standins chips (`?status=player`, `?status=standin`) appear
+  while there are standins. An eligible playoff volunteer appears in both
+  filters with one row and their original team badge
   (Tim, 2026-10-30: "you can filter the stand-ins, but you can't just filter
   the players"). Drafted and Free agents are about full players: a standin
   is never a free agent. Rosters live on `/teams`. "Captain volunteers"
@@ -1536,8 +1552,11 @@ replaces one feed while the others keep playing, even with four screens.
 A phone that cannot fit a 400 by 300 player opens Twitch instead. **Hide scores** also hides standings on TV and is
 saved on this device. A broadcast can still show results.
 
+- **Player streams** lists verified Dota 2 broadcasts shared independently
+  of a fixture. **Share my stream** opens [Streaming](discord.md#streaming-pubs-and-ranked-games)
+  under My account. TV stays in Explore between seasons when Twitch is configured.
 - `getTvGuide` supplies the current league tables, crests, and schedule.
-  `getMatchStreams` alone supplies live channels. Casters choose Player POV,
+  `loadTvCoverage` supplies live channels. Casters choose Player POV,
   Spectator or Commentary when they share and can update that choice.
 - Share a multiview grid with up to four `view` parameters. Opening a link
   checks each match and broadcaster against the current verified listings.
@@ -1546,11 +1565,77 @@ saved on this device. A broadcast can still show results.
   viewer's selection on the next refresh. A score change leaves players
   running. TV compares the public stream digest rendered on the page with
   the existing read-only heartbeat, including its first response.
-- `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts` and
-  `e2e-mid/match-stream.spec.ts` cover listing, playback and sharing.
+- `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts`,
+  `e2e-mid/player-streams.spec.ts` and `e2e-mid/match-stream.spec.ts` cover
+  listing, playback and sharing.
+
+### Watching a series
+
+The live count, profile rings and team and playoff links reuse the existing
+status heartbeat. Where several people cover a series, the homepage and TV
+group the perspectives together. Use `/watch?match=ID` to share a series.
+An optional `&channel=login` prefers one camera. If that caster changes
+games, the link keeps the original series. Personal streams are separate.
+
+Use **Listen** for audio focus. Switching audio reloads the affected Twitch
+frames. Theater and fullscreen keep the current selection. On screens at
+least 800 by 535 pixels, the primary feed can continue in a mini player
+during in-app navigation. A reload ends playback. On a smaller screen use
+the Twitch link when the embed would be too narrow. Spoiler preferences
+apply to league controls. Video, player names and Twitch titles can reveal
+results.
+
+### My streaming studio
+
+Open **Stream studio** on TV or **My streaming studio** under Streaming in
+My account. The broadcaster supplies their own stream, audio, in-game camera
+and any stream delay. Twitch delivers all video. The league reads status
+and publishes listings. No streams start automatically.
+
+1. Choose your match once sharing opens and set your perspective. Planned
+   matches, your team and a preferred team get priority in the list.
+2. Start streaming in Dota 2 on Twitch. **Check Twitch** refreshes an
+   already-running stream. Copy the suggested title if desired.
+3. Use the OBS preview to choose a layout, then copy the private source and
+   dimensions into OBS. The same URL follows the selected series.
+4. Switch the series on the site and change the actual game in Dota.
+   Stopping match sharing leaves Twitch running. **Show personal streams**
+   keeps a verified Dota channel on TV between series. Discord announcements
+   are controlled separately.
+
+### Casters and replays
+
+Offer to cast for 24 hours, 7 days or 30 days. Volunteers and previous
+league broadcasters appear under **Casters**. The short note and preferred
+team are public on a caster profile. Choose Off to stop volunteering.
+Only the total number of thanks is public. Each account can give or
+withdraw one thanks per other caster. Series milestones count distinct
+fixtures, including when a caster restarts the encoder.
+
+The **Archive** records verified league coverage from rollout onwards.
+Personal broadcasts and plans alone never count. Browse by season, team
+or caster. A player profile links to their recorded appearances and the
+match page links to its coverage. Disconnecting Twitch removes that
+channel’s history, availability and thanks.
+
+Replay sharing starts off. Enabling it includes matching public broadcasts
+in the previous 90 days and future matches. Each link opens the entire
+Twitch recording. The starting offset reflects when match sharing began.
+Owners can add per-game timestamps measured from the start of the video.
+Hiding replays removes links from the league site. Twitch controls recording
+and retention.
+
+Public page views use the league database. The existing active worker can
+check one opted-in channel per 15 minutes per process. It looks through
+up to 100 recent public archives using both Twitch user and stream IDs.
+Recent recordings are eligible for hourly rechecks, older ones daily.
+Idle leagues do not wake to fetch videos. **Find my replays** requests a
+manual refresh, limited to twice per minute per caster. The site stores
+identifiers and timestamps and never downloads recordings.
 
 ### Planning a broadcast
 
+Select **Plan a stream** on Home to reach the TV schedule.
 On TV, filter upcoming matches by **My plans**, **Planned casts** or
 **Open for casting**. Filters cover the entire loaded schedule. Switching
 filters updates the address without interrupting playback. **My casts and
@@ -1559,19 +1644,24 @@ reminders** on Following and the account's Streaming section opens
 accessible until the planning window closes.
 Open an upcoming match through **Cast or follow** on TV or the schedule.
 Link Twitch and choose **Plan to stream**. Each caster can reserve one
-perspective per series and edit or cancel it. A plan publishes only the
-league name and perspective. Multiple casters may cover the same series.
+perspective per series and edit or cancel it. The public listing shows
+the league name, perspective and backup status. An overlap warning helps
+avoid duplicate commitments. A backup can sign up while the series still
+needs a primary caster. Multiple casters may cover the same series.
+**DM me when sharing opens** is a separate opt-in for a caster.
 
 Starting one hour before the match, **Stream this match** defaults to the
 planned perspective. It still takes an explicit selection and a verified live
 Dota 2 stream to show a channel. Changing or canceling a plan has no effect
 on the current live selection or the OBS source.
 
-**I’m interested** adds to the public count. Only the viewer can see their
+**Request a stream** or **I’m interested** adds to the public count.
+**Most requested** prioritizes uncovered series. **Notify me when live**
+requests one private Discord alert on verified coverage. Only the viewer can see their
 own selection and reminder status. **Remind me on Discord** also marks
 interest and requests one private message at the scheduled start, even if
 nobody streams. Cancel the reminder to keep your interest, or remove interest
-to cancel both after confirmation. A reschedule before kickoff moves the
+to cancel both types of viewing alerts after confirmation. A reschedule before kickoff moves the
 reminder. Changing or unlinking Discord cancels it.
 
 The midseason cast test runs with a local database. Run it with
@@ -1579,6 +1669,12 @@ The midseason cast test runs with a local database. Run it with
 credentials and a loopback endpoint. Delivery tests use a stub.
 
 ## Community highlights (`/highlights`)
+
+A signed-in viewer can submit a clip from a live series on TV. Each
+submission follows the same match and moderation checks. Select a week
+to play up to five different approved moments from the current results.
+The reel loads one clip at a time on demand. New approved clips matched
+by Twitch broadcaster ID can also appear on that caster’s profile.
 
 On a live or played series, sign in and go to **Match highlights**. Paste a
 Twitch clip URL, choose the game and optionally give the in-game clock and
@@ -1904,8 +2000,8 @@ check (`src/lib/captains.test.ts` pins every one of them):
   Steam and Dota). Phones keep the same order. Copy says "the Discord card", never
   "below", because it is below on a phone and beside on a desktop. Short
   inputs keep a short width (MMR `sm:max-w-sm`; the Discord handle grows
-  beside Save up to `max-w-xs`). The Streaming card (Connect Twitch, "Post my
-  streams in #live", the Live Pings toggle) renders only where the league has
+  beside Save up to `max-w-xs`). The Streaming card (Connect Twitch, independent
+  TV and #live controls, Live Pings) renders only where the league has
   a Twitch app, from the database and the page's one Discord member lookup;
   its `?twitch=` note is scrubbed like `?discord=`
   ([discord](discord.md#live-streams)).
@@ -1959,14 +2055,25 @@ hours do not move matches, send votes or change match-night check-ins.
 ### Following (`/me/following`)
 
 Sign in to follow a player from their profile, an active team from its page,
-or a verified live Twitch channel from `/watch`. Choose the updates you want
+or a verified live match broadcaster from `/watch`. Personal Dota 2 streams
+do not trigger match alerts. Choose the updates you want
 for each follow. Stars pin teams on the current browser only. Existing pins
 stay local and never opt a user into alerts.
 
-The homepage shows an unread count and the latest unread update. The private
-feed shows up to 60 updates over the last seven days in the active season.
+On Home, a bell beside your avatar appears once you follow someone. A gold
+dot means you have unread updates. Open the bell to see up to three unread
+updates (or recent updates when you're caught up) and your four most recently
+saved follows. Series starts, live broadcasts and results name the players
+whose follows matched that update. Opening the menu leaves read status
+unchanged. Home loads the preview into the header so other pages don't need
+to query the feed.
+
+Open Following from your account menu or league search on any page. The
+private feed and your follows sit side by side on desktop. On phones, use
+My follows and Back to updates to jump between them. The feed shows up to
+60 updates over the last seven days in the active season.
 Filter by type or unread status in the browser. **Mark shown read** applies
-only to visible unread entries. **Manage follows** jumps to settings.
+only to visible unread entries.
 Live and kickoff listings disappear when they no longer apply. Scores and
 clip titles are hidden by default. If two follows match the same event the
 stricter spoiler preference wins. Follow up to 50 people, teams or channels

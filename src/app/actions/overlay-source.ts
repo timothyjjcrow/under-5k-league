@@ -31,6 +31,7 @@ export async function saveOverlayDelay(
   });
   if (!updated.count) return { error: "Connect Twitch first." };
   revalidatePath("/me");
+  revalidatePath("/watch/studio");
   return { ok: true, message: "OBS overlay delay saved." };
 }
 
@@ -51,5 +52,6 @@ export async function rotateOverlaySource(
   });
   if (!updated.count) return { error: "Connect Twitch first." };
   revalidatePath("/me");
+  revalidatePath("/watch/studio");
   return { ok: true, message: "Old link revoked. Copy the new link into OBS." };
 }

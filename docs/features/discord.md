@@ -410,7 +410,9 @@ are pinned by `league-role-hooks.test.ts`.
   not COMPLETE, an ACTIVE signup with no roster seat (a `TeamMember` row or a
   team's `captainId`) that is a STANDIN signup, in every phase from signups
   on, or a PLAYER signup once the auction is done (`postAuctionWorkOpen`: a
-  free agent, who can cover). Before the auction an unrostered player is in
+  free agent, who can cover). During playoffs an ACTIVE rostered player or
+  captain who opts in after elimination also holds the role while eligible.
+  Before the auction an unrostered player is in
   the draft pool, so a purchase never touches the role; the auction's
   completion gives it to the unsold. A withdrawal, a removal, a signing and a
   draft seat take it off, and the season's end takes it off everyone. A
@@ -878,25 +880,86 @@ additions.
 
 ## Live streams
 
-### Private kickoff reminders
+### Find coverage and receive a private reminder
 
-An interested viewer can opt in to one Discord DM for a scheduled series.
-The DM shows the teams, kickoff in the viewer’s local time, and a link to
-the match on their league’s site. It goes out even when nobody has signed up
-to cast. Twitch verification still controls which channels appear there.
-Interest alone never opts anyone in. Muting the reminder keeps the interest
-count. Removing interest, disconnecting Discord or switching accounts revokes
-the old reminder.
+Go to **League TV → Find a series**, then open the match’s **Broadcast plans**.
+**Request a stream** adds one interested viewer to the public count. It sends
+no messages and cannot guarantee coverage. A volunteer can connect Twitch,
+choose a perspective and select **Plan to stream**. **Backup only** leaves
+the game open for a primary caster. Overlapping bookings show a warning.
+A plan never starts OBS, selects a match or publishes a Twitch link.
 
-The regional bot and a canonical HTTPS site URL must be configured. The minute
-worker wakes at the current scheduled time, including any pre-match
-reschedule. It skips inactive seasons, wrong phases, completed games,
-forfeits and reminders older than 20 minutes. It attempts up to 16 deliveries
-per pass within a five-second budget. A database claim precedes contact with
-Discord, and the worker checks the linked account, consent and kickoff again
-before posting. Delivery is best effort. Closed DMs and uncertain delivery
-after a timeout never trigger a second attempt. No public ping or extra
-webhook is involved.
+Link Discord to request any of these independent, one-time DMs.
+
+- **Remind me on Discord** sends the viewer the current kickoff time and
+  match link, even if no stream appears.
+- **Notify me when live** sends a viewer the series link once Twitch confirms
+  live Dota 2 coverage on a channel sharing that match. A switch in coverage
+  does not generate another DM. Both viewer choices count as interest.
+- **DM me when sharing opens** reminds a booked caster one hour before the
+  scheduled start. Open the link, select the match and broadcast on Twitch.
+
+Cancel an alert to keep your interest. Removing interest cancels both viewing
+alerts. Canceling a plan cancels its caster reminder. Changing or unlinking
+Discord revokes the old account’s opt-ins. Scheduled notices follow changes
+to kickoff and expire after 20 minutes. The regional bot, open DMs and an
+HTTPS site URL are required. The worker claims consent and rechecks it
+before sending. All three alerts share 16 attempts and five seconds per
+pass. A timeout after an attempted send is final to avoid duplicate DMs.
+
+### Optional Discord boards
+
+In **Admin → Discord & news → Live streams**, save the regional `#live`
+webhook and choose **League match announcements**. Individual streamer posts
+are the default. Enable either or both boards independently in each league.
+
+- **One match-night board** groups verified channels by series. Scores use
+  Discord spoilers. Select the pairing for the series or a caster for a
+  specific feed. Only a new board can ping the configured role, at most once
+  per six hours. Changes and the final coverage-ended edit are silent.
+- **Weekly open casts** lists upcoming series without a primary volunteer
+  over the next seven days. Sign-up links open the matching plan. This post
+  never pings. It refreshes at most twice an hour and rolls over on Monday
+  in the league’s time zone.
+
+Player stream preferences stay separate. Change modes between broadcasts.
+Before moving a webhook, switch to individual posts and allow the worker
+to close old boards. A new webhook ID resets the posting mode. Remove any
+orphaned post in Discord manually. A lost response to a new post suppresses
+reposting for the rest of that local day or week to avoid duplicate pings.
+
+The existing worker reads verified streams from the league database and
+edits only changed content. Boards add two small state records and throttle
+timestamps per league. There is no new Twitch poller, video relay or worker.
+For a local check, use the isolated SQLite fixtures and mock transports.
+Run the browser command once per region with `NEXT_PUBLIC_LEAGUE_REGION`
+set to `us` and `eu`. The admin webhook test sends a real Discord message.
+
+```sh
+npm run test:integration -- test/integration/{cast-planning,cast-reminders,live-stream-board}.itest.ts
+MID_CAST_REMINDERS=1 npm run test:e2e:mid -- e2e-mid/cast-planning.spec.ts
+```
+
+### Streaming pubs and ranked games
+
+1. Open **My account → Streaming → Connect Twitch**. Sign in to the channel
+   you use to play. You can share without a scheduled match, even between
+   seasons. Set your Twitch category to **Dota 2**.
+2. **Post my streams in Discord’s #live** controls automatic announcements.
+   Connecting from My account turns these on by default. If you connected
+   from a match, turn them on here to announce pubs too.
+3. Choose **Show on TV** to list your live Dota 2 broadcasts publicly under
+   **Player streams** on Home and TV. This is off by default, including for
+   existing channels. **Hide from TV** turns off future player listings and
+   removes the current one. It leaves Discord and match sharing alone.
+4. Start streaming as usual. If you were already live when you connected,
+   **Check Twitch** can pick up the broadcast. Once listed, use **Watch my
+   stream** or copy your TV link. A Discord alert for a listed player also
+   links to that league’s TV page. Discord-only alerts link directly to Twitch.
+
+A selected league match takes priority. Switching between a personal stream
+and a match edits the same Discord message without another ping. Player
+streams stay out of the match schedule, OBS overlays and match follow alerts.
 
 ### Streaming a league match
 
@@ -911,8 +974,8 @@ webhook is involved.
    stream key, a Dota client, an encoder or a video relay.
 3. Once Twitch confirms the channel is live in Dota 2, anyone can find it on
    Home, Schedule, the match page and league TV (`/watch`). Each caster gets
-   their own listing. A configured `#live` post includes both teams, the
-   series score, streamer, stream type, match page, TV link and Twitch link.
+   their own listing. An individual `#live` post includes both teams, the
+   spoiler-tagged series score, streamer, stream type, match page, TV link and Twitch link.
    Scores follow the league's recorded results.
    A caster chooses the series manually. Twitch confirms the channel and
    category, but cannot verify which series appears on screen.
@@ -920,8 +983,8 @@ webhook is involved.
    **Switch to this match** on the schedule moves your listing and updates
    the existing post silently. The [permanent OBS overlay](pages-and-ui.md#permanent-source-for-casters)
    follows your choice. Switch the game in Dota yourself. **Stop sharing** removes the
-   match listing. It leaves your Twitch broadcast running. If you enabled
-   automatic posts in your profile, your general alert can remain.
+   match listing. It leaves your Twitch broadcast running. Player listings
+   and automatic Discord posts resume according to your account settings.
 5. To receive notifications, link Discord under **My account** and turn on
    **Ping me when league players go live**, or take the role in Discord.
 
@@ -941,7 +1004,7 @@ webhook is involved.
   To let members opt in from the website, the league bot needs Manage Roles
   and a role above Live Pings. Save that server's webhook and role ID under
   **Admin → Discord & news → Live streams**. Leaving the webhook blank
-  keeps match listings on the website only. Leaving the role blank disables
+  keeps match and player listings on the website only. Leaving the role blank disables
   pings. The admin test button sends a real message.
 - Check with a consenting caster on match night. Verify one post, one
   optional role ping, the score and watch links, then a silent switch and
@@ -963,12 +1026,15 @@ webhook is involved.
   or stale listings stay off public pages. See `match-stream.ts`,
   `match-stream-service.ts` and `app/actions/match-stream.ts`.
 - **Twitch events and the minute worker.** Signed EventSub notifications
-  handle starts, category changes and stops. A selection without a fresh
-  confirmation gets an immediate [Get Streams](https://dev.twitch.tv/docs/api/reference/#get-streams)
-  check for an already-live broadcast. While a selection exists, the
-  automation gate wakes the worker to check up to 100 selected channels per
-  request, refresh score changes and clear expired choices. A failed API
-  call ages out after five minutes without falsely ending a broadcast.
+  handle starts, category changes and stops. Selecting a match or enabling
+  TV sharing without fresh confirmation triggers [Get Streams](https://dev.twitch.tv/docs/api/reference/#get-streams)
+  to find an already-live broadcast. The minute worker checks up to 100
+  channels per request, refreshes scores and clears expired choices. It
+  checks selected matches and active or recently ended player broadcasts
+  with TV sharing or configured Discord alerts. Five minutes after a
+  confirmed end it stops checking an unselected channel. After five minutes
+  without confirmation, live listings and alerts are withdrawn until Twitch
+  confirms the broadcast again.
   `postDigest` suppresses edits when nothing changed. The browser's existing
   `/api/sync` heartbeat checks a digest of public listings and fixtures.
   Viewers never trigger Twitch API reads or Discord writes.
@@ -986,14 +1052,14 @@ webhook is involved.
   body, constant-time) and refuses a timestamp outside Twitch's 10-minute
   window. It answers at once (Twitch retries anything slow) and runs the
   Twitch read and the Discord post after the response.
-- **One post per broadcast.** A stream is one `LiveStream` row, unique on
+- **Individual posts use one post per broadcast.** A stream is one `LiveStream` row, unique on
   Twitch's stream id, so a redelivery finds its row. The post is claimed on
   `postClaimedAt` before it is sent; only the claim's winner sends. A failed
   send hands the claim back for the worker; a claim lost mid-send lapses
   after 2 minutes. A sender whose claim lapsed and was taken deletes its own
   duplicate. Each is pinned by a seam test.
-- **Dota 2 only by default.** The admin can switch to any game
-  (`liveGames`). stream.online carries no category, so the route reads the
+- **Dota 2 only on TV.** Automatic Discord posts also default to Dota 2.
+  An admin can allow any game in `#live` (`liveGames`). stream.online carries no category, so the route reads the
   channel (one Helix call); a category it couldn't read is unknown, never
   "not Dota", and the worker reads it again. A stream that moves into Dota 2
   later (channel.update) is posted then. Automatic posts stop after the first two hours of a broadcast. An
@@ -1023,7 +1089,7 @@ webhook is involved.
   Twitch app, so it only ever touches subscriptions whose callback is its own.
   No automation-gate wake of its own, like the roles.
 - **Cost.** Webhook subscriptions cost 1 each against Twitch's 10,000, three
-  per channel. Match sharing adds only the checks above and edits when the public
+  per channel. Player and match sharing reuse these subscriptions and edit posts when the public
   contents change. Twitch delivers video directly to viewers.
 - **Credentials stay on the box.** `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`
   and `TWITCH_EVENTSUB_SECRET`: all three or none
@@ -1031,7 +1097,7 @@ webhook is involved.
   `TWITCH_API_BASE` / `TWITCH_ID_BASE` test seams are refused in production.
   Without them /me shows no Streaming card and the admin section says what is
   missing. Twitch only delivers to a public https address, so local
-  development relies on direct checks for selected channels.
+  development relies on direct checks for matches and player streams.
 
 ## Ops alerts (outside the app)
 

@@ -9,6 +9,7 @@ vi.mock("@/app/actions/match-stream", () => ({ setMatchStream: vi.fn() }));
 const match = { id: "a", home: "Radiant", away: "Dire", homeScore: 1, awayScore: 0, bestOf: 3 };
 const second = { ...match, id: "b", home: "Dragons", away: "Knights" };
 const coverage: MatchStreams = {
+  players: [],
   choices: [match, second],
   streams: [
     { name: "Alice", login: "alice", match },
@@ -26,7 +27,25 @@ function panel(requested?: string, signedIn = false, data = coverage) {
 }
 
 describe("match stream surfaces", () => {
-  it("keeps the public front page empty until there is a live channel", () => {
+  it("shows a bounded player preview on Home without assigning pubs to the schedule or a match", () => {
+    const data = {
+      ...coverage, streams: [],
+      players: ["first", "second", "third", "fourth"].map((login) => ({
+        name: login, userId: login, login, avatarUrl: null,
+      })),
+    };
+    const directory = (schedule: boolean) => renderToStaticMarkup(
+      createElement(StreamDirectory, { coverage: data, signedIn: false, schedule }),
+    );
+    const html = directory(false);
+    expect(html).toContain("/watch?channel=first");
+    expect(html).toContain("+1 more");
+    expect(html).not.toMatch(/fourth|\/matches\/|twitch\.tv|<iframe/);
+    expect(directory(true)).toBe("");
+    expect(panel("first", false, data)).not.toMatch(/watch\?channel|twitch\.tv|<iframe/);
+  });
+
+  it("keeps the Home live directory empty until there is a live channel", () => {
     const home = (data: MatchStreams) => renderToStaticMarkup(
       createElement(StreamDirectory, { coverage: data, signedIn: false }),
     );
@@ -36,7 +55,11 @@ describe("match stream surfaces", () => {
     expect(html).toContain('href="/watch"');
     expect(html).toContain("Commentary");
     expect(html).toContain("Spectator");
-    expect(html).toContain("1 – 0");
+    expect(html.match(/data-live-series=/g)).toHaveLength(2);
+    expect(html).toContain('href="/watch?match=a&amp;channel=bob"');
+    expect(html).toContain('href="/watch?match=a&amp;channel=alice"');
+    // Hide scores until the viewer's spoiler setting can be read.
+    expect(html).not.toContain("1 – 0");
     expect(html).not.toMatch(/<iframe|<form|Connect Twitch/);
   });
 
@@ -52,9 +75,9 @@ describe("match stream surfaces", () => {
   it("promotes the requested channel without contacting Twitch or embedding arbitrary logins", () => {
     const html = panel("bob");
     expect(html.indexOf("twitch.tv/bob")).toBeGreaterThan(-1);
-    expect(html).toContain('href="/watch?channel=bob"');
-    expect(html).toContain('href="/watch?channel=alice"');
-    expect(html).not.toContain('href="/watch?channel=carol"');
+    expect(html).toContain('href="/watch?match=a&amp;channel=bob"');
+    expect(html).toContain('href="/watch?match=a&amp;channel=alice"');
+    expect(html).not.toContain("channel=carol");
     expect(html).toContain("Commentary");
     expect(html.indexOf("twitch.tv/bob")).toBeLessThan(html.indexOf("twitch.tv/alice"));
     expect(html).not.toMatch(/<iframe|player\.twitch|twitch\.tv\/carol/);

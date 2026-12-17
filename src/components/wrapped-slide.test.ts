@@ -29,6 +29,21 @@ describe("Season Wrapped slide art", () => {
     expect(html).not.toContain("Open box score");
   });
 
+  it("shows the selected portrait and links each recent result to the right box score", () => {
+    const html = render({ heroId: 2, kind: "moment" });
+    expect(html).toContain('data-portrait="Axe"');
+    expect(html).toContain("/heroes/axe.png");
+    expect(render({ heroId: 9999 })).not.toContain("data-portrait=");
+    const record = render({ results: [
+      { heroId: 2, won: true, kda: "6/1/10", href: "/matches/m#game-a" },
+      { heroId: 5, won: false, kda: "1/3/8", href: "/matches/m#game-b" },
+    ] });
+    expect(record).toContain('href="/matches/m#game-a"');
+    expect(record).toContain("Win · Axe · 6/1/10 · Open box score");
+    expect(record).toContain('href="/matches/m#game-b"');
+    expect(record).toContain("Loss · Crystal Maiden · 1/3/8 · Open box score");
+  });
+
   it("uses an accurate win arc only on explicit game records", () => {
     for (const [stat, gap] of [["6W 2L", 25], ["0W 1L", 100], ["12W 0L", 0]] as const) {
       expect(render({ stat })).toContain('stroke-dashoffset="' + gap + '"');

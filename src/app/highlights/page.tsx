@@ -1,3 +1,4 @@
+import { HighlightReel } from "./reel";
 import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
 import { CopyPostLink } from "@/components/copy-post-link";
@@ -48,6 +49,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
     (rawWeek && !/^\d{1,4}$/.test(rawWeek)) || (phase && !Object.values<string>(MATCH_PHASE).includes(phase))) notFound();
   const week = rawWeek ? Number(rawWeek) : undefined;
   const focused = Boolean(playerId || momentId || matchId || highlightId);
+  const reel = !focused && page === 1 && sort === "top" && read("reel") === "1";
   const [season, seasons, viewer] = await Promise.all([
     focused && !seasonParam ? null : resolveSeasonScope(seasonParam),
     focused ? [] : prisma.season.findMany({
@@ -97,6 +99,12 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
     return "/highlights?" + params;
   }
+  const top = link("top");
+  const reelPath = top + "&reel=1#weekly-reel";
+  // Select one approved perspective per play from the current gallery.
+  // The list's ranking already breaks ties by earliest submission.
+  const plays = reel ? clips.filter((clip, i) =>
+    clips.findIndex(other => other.momentId === clip.momentId) === i).slice(0, 5) : [];
   const heading = momentId ? "One play, every angle" : highlightId ? "Featured clip"
     : playerId && clips[0]?.player ? clips[0].player.name + " · Highlights"
     : matchId && clips.length ? clips[0].matchLabel : phase && week !== undefined ? label(phase, week)
@@ -147,6 +155,11 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-2xl font-semibold">{heading}</h2>
+        {!focused && !reel && clips.length > 0 && (
+          <Link href={reelPath} className={buttonClasses("accent", "sm", "min-h-11")}>
+            {week !== undefined ? "Watch weekly reel" : "Watch season reel"}
+          </Link>
+        )}
         {!highlightId && (
           <nav aria-label="Sort highlights" className="flex gap-2">
             {(["top", "recent"] as const).map((key) => (
@@ -158,7 +171,10 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
           </nav>
         )}
       </div>
-      {clips.length ? (
+      {plays.length ? (
+        <HighlightReel key={reelPath} plays={plays} path={reelPath} gallery={top}
+          label={week !== undefined ? heading : season?.name ?? "Top plays"} />
+      ) : clips.length ? (
         <>
           {momentId && play && (
             <div className="flex flex-wrap items-center gap-x-3 text-sm">
@@ -177,7 +193,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
         action={<Link href={focused || phase || page > 1 ? base : "/schedule"} className={buttonClasses("secondary")}>
           {focused || phase || page > 1 ? "All highlights" : "Browse series"}
         </Link>} />}
-      {(page > 1 || results.length > pageSize) && <nav aria-label="Highlights pages" className="flex items-center justify-center gap-4 text-sm">
+      {!reel && (page > 1 || results.length > pageSize) && <nav aria-label="Highlights pages" className="flex items-center justify-center gap-4 text-sm">
         {page > 1 && <Link className={textLink()} href={link(sort, page - 1)}>← Previous</Link>}
         Page {page}
         {results.length > pageSize && page < 9999 && <Link className={textLink()} href={link(sort, page + 1)}>Next →</Link>}

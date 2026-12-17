@@ -1,28 +1,23 @@
 "use client";
 
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import Link from "@/components/app-link";
 import { LocalDatetimeField } from "@/components/local-datetime-field";
+import { wallClock } from "@/components/date-time-picker";
 import { LocalTime } from "@/components/local-time";
 import { formatLeagueTime } from "@/lib/zoned-time";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { clashAt, nextFreeTime, type Commitment } from "./schedule-preview";
 
-// A preview update must leave both native fields alone. Rendering the hidden
-// input again with its empty default can clear the epoch after an input event.
-const ScrimDateField = memo(LocalDatetimeField);
-
-export function ScrimTimePicker({ events }: { events: Commitment[] }) {
+export function ScrimTimePicker({ events, minTs, maxTs }: {
+  events: Commitment[];
+  minTs: number;
+  maxTs: number;
+}) {
   const hintId = useId();
   const fieldId = useId();
   const inputArea = useRef<HTMLDivElement>(null);
   const [time, setTime] = useState<number | null>(null);
-  useEffect(() => {
-    const form = inputArea.current?.closest("form");
-    const clearPreview = () => setTime(null);
-    form?.addEventListener("reset", clearPreview);
-    return () => form?.removeEventListener("reset", clearPreview);
-  }, []);
   const clash = time == null ? null : clashAt(events, time);
   const alternative = time != null && clash ? nextFreeTime(events, time) : null;
 
@@ -30,8 +25,7 @@ export function ScrimTimePicker({ events }: { events: Commitment[] }) {
     const field = inputArea.current?.querySelector("input");
     if (!field) return;
     // Keep the native control and LocalDatetimeField's epoch value in sync.
-    const wallClock = new Date(ts - new Date(ts).getTimezoneOffset() * 60_000);
-    field.value = wallClock.toISOString().slice(0, 16);
+    field.value = wallClock(ts);
     field.dispatchEvent(new Event("input", { bubbles: true }));
     field.focus();
   }
@@ -48,7 +42,9 @@ export function ScrimTimePicker({ events }: { events: Commitment[] }) {
         <label htmlFor={fieldId} className="mb-1.5 block text-xs font-medium text-muted">
           Available date and time · your clock
         </label>
-        <ScrimDateField
+        <LocalDatetimeField
+          minTs={minTs}
+          maxTs={maxTs}
           name="scheduledAt"
           tsName="scheduledAtTs"
           id={fieldId}

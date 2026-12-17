@@ -51,10 +51,14 @@ export function WeekHighlights({
 }: {
   /** The round as the schedule names it: "Week 5", "Semifinal". */
   label: string;
-  match: { id: string; homeTeamId: string; homeScore: number; awayScore: number };
+  match: { id: string; homeTeamId: string; homeScore: number; awayScore: number;
+    seasonId?: string; phase?: string; week?: number };
   upset: SeriesUpset;
   teamName: Map<string, string>;
 }) {
+  const gallery = match.seasonId && match.phase && match.week !== undefined ? new URLSearchParams({
+    season: match.seasonId, phase: match.phase, week: String(match.week), reel: "1",
+  }) : null;
   const [won, lost] =
     upset.winnerId === match.homeTeamId
       ? [match.homeScore, match.awayScore]
@@ -81,6 +85,11 @@ export function WeekHighlights({
       <Link href={`/matches/${match.id}`} className={textLink("text-sm")}>
         Match details <LinkArrow />
       </Link>
+      {gallery && (
+        <Link href={"/highlights?" + gallery + "#weekly-reel"} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+          Week’s clips <LinkArrow />
+        </Link>
+      )}
     </section>
   );
 }

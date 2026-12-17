@@ -19,7 +19,7 @@ export type TvRow = TvTeam & {
   points: number;
   withdrawn: boolean;
 };
-export type TvGroup = { label: string; rows: TvRow[] };
+export type TvGroup = { label: string; playoffCut?: number; rows: TvRow[] };
 export type TvFixture = {
   id: string;
   home: TvTeam;
@@ -57,8 +57,8 @@ export async function getTvGuide(nowMs = Date.now()): Promise<TvGuide> {
   // Use the schedule's actual tables, including group-local places, ties
   // and the results of extra tiebreaker games. No raw user or match rows.
   const field = projectPlayoffField(teams, matches, season);
-  const groups = standingsSections(field).map(({ label, standings }) => ({
-    label,
+  const groups = standingsSections(field).map(({ label, standings, playoffCut }) => ({
+    label, playoffCut,
     rows: standings.map(({ teamId, played, wins, draws, losses, points }) => {
       const { crest, withdrawn } = byId.get(teamId)!;
       const rank = tablePlace(standings, teamId)!;

@@ -196,6 +196,9 @@ describe("migration SQL safety gate", () => {
       "20261215220000_team_room",
       "20261215230000_player_play_times",
       "20261216000000_league_follows",
+      "20261217000000_playoff_standin",
+      "20261217120000_player_streams",
+      "20261217190000_broadcast_history",
     ]);
   });
 

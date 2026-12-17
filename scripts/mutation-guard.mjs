@@ -401,6 +401,10 @@ const FILES = [
   "src/lib/inhouse-regrade-service.ts",
   "src/lib/live-stream-service.ts",
   "src/lib/match-stream-service.ts",
+  "src/app/actions/broadcasts.ts",
+  "src/lib/broadcast-history.ts",
+  "src/lib/cast-reminders.ts",
+  "src/lib/discord-link-service.ts",
   "src/lib/follow-delivery.ts",
 ];
 

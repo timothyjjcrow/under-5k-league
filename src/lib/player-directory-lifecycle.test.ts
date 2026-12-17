@@ -164,6 +164,12 @@ describe("profileWantsCaptain", () => {
 });
 
 describe("poolSubtitle", () => {
+  it("shows how many playoff volunteers count as both players and standins", () => {
+    expect(
+      poolSubtitle({ seasonName: "S1", players: 30, standins: 4, playoffVolunteers: 2, averageMmr: 0 }),
+    ).toBe("S1 · 30 players · 4 standins (2 also rostered)");
+  });
+
   it("says the season and the pool's shape in one line", () => {
     expect(
       poolSubtitle({

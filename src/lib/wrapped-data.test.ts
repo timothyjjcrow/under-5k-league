@@ -18,6 +18,7 @@ vi.mock("./prisma", () => ({
     standinAssignment: { findMany: async () => [] },
   },
 }));
+vi.mock("./player-activity", () => ({ loadPlayerActivity: async () => undefined }));
 vi.mock("./player-game-history", () => ({ getPlayerGameFacts: db.facts }));
 vi.mock("./player-roster-history", () => ({
   getRosterHistory: async () => [{ seasonId: "next", seasonCreatedAt: new Date(3) }],

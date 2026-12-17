@@ -42,6 +42,8 @@ const EXPLORE_GROUP_LABEL: Record<ExploreGroup, string> = {
  * Compare players and Hall of Fame that each opened onto an empty page.
  */
 export type NavContent = {
+  /** Personal Dota streams are available in any phase with Twitch configured. */
+  playerStreams?: boolean;
   /** At least one archived season exists. */
   hasHistory: boolean;
   /** A league game has been imported, in any season. */
@@ -241,8 +243,8 @@ const NAV_PAGES: readonly NavPage[] = [
     href: "/watch",
     label: `${LEAGUE_CONFIG.name} TV`,
     group: "league",
-    visible: ({ phase }) =>
-      phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
+    visible: ({ phase, playerStreams }) =>
+      !!playerStreams || phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
   },
   {
     href: "/highlights",
@@ -483,6 +485,13 @@ export function searchPages(
   } = {},
 ): NavLink[] {
   const pages = [...items];
+  if (streaming && sections.some(section => section.links.some(link => link.href === "/watch"))) {
+    pages.push(
+      { href: "/watch/casters", label: "Casters" },
+      { href: "/watch/archive", label: "Broadcast archive" },
+    );
+    if (userId) pages.push({ href: "/watch/studio", label: "Streaming studio" });
+  }
   if (items.some((item) => item.href === "/schedule")) {
     pages.push({ href: "/schedule#standings", label: "Standings" });
     if (phase === SEASON_STATUS.REGULAR_SEASON) {

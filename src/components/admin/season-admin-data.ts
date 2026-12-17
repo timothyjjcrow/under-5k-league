@@ -64,8 +64,8 @@ export async function loadSeasonAdminData(seasonId: string, teamSize: number) {
         include: SIGNUP_ROW_INCLUDE,
         orderBy: [{ wantsCaptain: "desc" }, { mmr: "desc" }],
       }),
-      // Registered standins PLUS undrafted full players — the same pool the
-      // match page's Admin tools offer (adminStandinPoolWhere).
+      // Registered standins PLUS undrafted full players — the fixture picker
+      // adds playoff volunteers from the active players above.
       prisma.registration.findMany({
         where: adminStandinPoolWhere(seasonId),
         include: SIGNUP_ROW_INCLUDE,

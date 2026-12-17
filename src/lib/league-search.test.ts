@@ -69,7 +69,7 @@ describe("search destinations", () => {
     expect(leagueSearch(pages, null, "1v1")).toEqual([]);
   });
   it("finds the TV guide by activity only when it is offered", () => {
-    for (const query of ["watch", "Twitch", "live streams", "caster", "pov", "multiview"]) {
+    for (const query of ["watch", "Twitch", "live streams", "caster", "pov", "multiview", "pubs", "player streams"]) {
       const tv = { href: "/watch", label: "GGD2L Europe TV" };
       expect(leagueSearch([...pages, tv], null, query)[0]?.href).toBe("/watch");
       expect(leagueSearch(pages, null, query).some((item) => item.href === "/watch")).toBe(false);
@@ -107,6 +107,22 @@ describe("search destinations", () => {
     }
     const closed = searchPages(pages, [], "p", null, { ...context, phase: "COMPLETE" });
     expect(leagueSearch(closed, null, "team room")).toEqual([]);
+  });
+  it("keeps public TV destinations visible and the studio account-only", async () => {
+    const { searchPages } = await import("./site-nav");
+    const tv = [{ group: "league" as const, label: "League", links: [{ label: "TV", href: "/watch" }] }];
+    const destinations = (user: string | null, streaming = true) =>
+      searchPages([], tv, user, null, { streaming }).map(({ href }) => href);
+    expect(destinations(null)).toEqual(expect.arrayContaining(["/watch/casters", "/watch/archive"]));
+    expect(destinations(null)).not.toContain("/watch/studio");
+    expect(destinations("player")).toContain("/watch/studio");
+    expect(destinations("player", false)).not.toContain("/watch/studio");
+  });
+  it("offers the private following feed only when signed in", async () => {
+    const { searchPages } = await import("./site-nav");
+    const signedIn = searchPages(pages, [], "player", null);
+    expect(leagueSearch(signedIn, null, "followed players")[0]?.href).toBe("/me/following");
+    expect(searchPages(pages, [], null, null).some(p => p.href === "/me/following")).toBe(false);
   });
   it("keeps login context and restricts the admin shortcuts", async () => {
     const { searchPages } = await import("./site-nav");

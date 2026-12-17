@@ -105,6 +105,13 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await button("Hide scores").click();
     await expect(scores.first()).toBeHidden();
     await expect(standings.first()).toBeHidden();
+    // A channel can move to another series. The original series wins,
+    // with an alternate angle and no autoplay.
+    await page.goto("/watch?match=" + first.id + "&channel=tv_obs");
+    await expect(tv).toContainText("That angle is unavailable");
+    await expect(tv.locator("[data-tv-series]").first()).toHaveAttribute("data-tv-series", first.id);
+    await expect(tv.locator("[data-tv-channel]").first()).toHaveAttribute("data-tv-channel", "tv_cast");
+    await expect(frames).toHaveCount(0);
     await page.goto("/watch?channel=tv_obs");
     await expect(tv.locator("[data-tv-channel]").first()).toHaveAttribute("data-tv-channel", "tv_obs");
     await untilHydrated(page, button("Show scores"));
@@ -116,11 +123,31 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(scores.first()).toBeVisible();
     await expect(standings.first()).toBeVisible();
 
+    const search = tv.getByRole("searchbox", { name: "Search live channels" });
+    await search.fill("tv_carry");
+    await expect(tv.locator("[data-tv-channel]")).toHaveCount(1);
+    await search.clear();
+    await tv.getByRole("combobox", { name: "Preferred angle" }).selectOption("pov");
+    const series = tv.locator('[data-tv-series="' + first.id + '"]');
+    await expect(series.locator("[data-tv-channel]").first()).toHaveAttribute("data-tv-channel", "tv_carry");
     await button("Watch @tv_cast").click();
     await expect(player("tv_cast")).toBeVisible();
     await expect.poll(() => requests.length).toBe(1);
     expect(requests[0].searchParams.get("channel")).toBe("tv_cast");
     expect(requests[0].searchParams.get("parent")).toBe("localhost");
+    // Navigating away and returning must preserve the actual Twitch frame.
+    await player("tv_cast").evaluate(el => el.setAttribute("data-playing", "yes"));
+    await button("Theater").click();
+    await expect(tv.locator('[data-tv-mode="theater"]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tv.locator('[data-tv-mode="inline"]')).toBeVisible();
+    await tv.getByRole("navigation", { name: "TV guide" }).getByText("Highlights").click();
+    await expect(page).toHaveURL(/\/highlights$/);
+    await expect(tv.locator('[data-tv-mode="mini"]')).toBeVisible();
+    await expect(player("tv_cast")).toHaveAttribute("data-playing", "yes");
+    await tv.getByRole("link", { name: "Back to TV" }).click();
+    await expect(tv.locator('[data-tv-mode="inline"]')).toBeVisible();
+    await expect(player("tv_cast")).toHaveAttribute("data-playing", "yes");
     await button("Watch @tv_carry").click();
     await expect(player("tv_carry")).toBeVisible();
     await expect(frames).toHaveCount(1);
@@ -140,12 +167,19 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(replace.locator("option")).toHaveCount(2);
     await expect(replace).not.toContainText("tv_stale");
     await player("tv_carry").evaluate(el => el.setAttribute("data-playing", "yes"));
-    await replace.selectOption(`${second.id}/tv_support`);
+    await replace.selectOption(`match/${second.id}/tv_support`);
     await expect(frames).toHaveCount(4);
     await expect(player("tv_mid")).toHaveCount(0);
     await expect(player("tv_support")).toHaveAttribute("src", /[?&]muted=true(?:&|$)/);
     await expect(player("tv_carry")).toHaveAttribute("data-playing", "yes");
-    await expect(button("Watch @tv_mid alone")).toBeEnabled();
+    await expect(button("Watch @tv_mid")).toBeEnabled();
+    await button("Enlarge @tv_obs").click();
+    await expect(button("Enlarge @tv_obs")).toHaveAttribute("aria-pressed", "true");
+    await button("Enlarge @tv_obs").click();
+    await button("Focus audio on @tv_support").click();
+    await expect(player("tv_support")).not.toHaveAttribute("src", /[?&]muted=true/);
+    await expect(player("tv_carry")).toHaveAttribute("src", /[?&]muted=true/);
+    await button("Focus audio on @tv_carry").click();
     await expectNoHorizontalOverflow(page, "TV multiview");
     await button("Remove @tv_support").click();
     await expect(player("tv_support")).toHaveCount(0);
@@ -160,9 +194,9 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await button("Copy link to “Multiview”").click();
     const invite = new URL(await page.evaluate(() => navigator.clipboard.readText()));
     expect(invite.searchParams.getAll("view")).toEqual([
-      `${first.id}/tv_carry`, `${first.id}/tv_cast`, `${second.id}/tv_obs`,
+      `match/${first.id}/tv_carry`, `match/${first.id}/tv_cast`, `match/${second.id}/tv_obs`,
     ]);
-    invite.searchParams.append("view", `${second.id}/tv_stale`);
+    invite.searchParams.append("view", `match/${second.id}/tv_stale`);
     await page.goto(invite.href);
     const together = button("Watch 3 streams together");
     await untilHydrated(page, together);
@@ -228,6 +262,9 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       await rule.locator("[data-follow-remove]").click();
       await expect(rule).toHaveCount(0);
       expect(await db.followRule.count({ where: ruleKey })).toBe(0);
+      await broadcaster.goto("/watch?match=" + first.id + "&clip=1#tv-clip");
+      await expect(broadcaster.locator("#tv-clip input[name=url]")).toBeVisible();
+      await expect(broadcaster.locator('#tv-clip input[name="matchId"]')).toHaveValue(first.id);
       await broadcaster.goto(`/matches/${first.id}#streams`);
       const stop = broadcaster.locator("#streams").getByRole("button", { name: "Stop sharing" });
       await untilHydrated(broadcaster, stop);

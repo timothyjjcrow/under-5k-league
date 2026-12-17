@@ -1,6 +1,9 @@
 import { describe, it, vi, expect } from "vitest";
 import { GET } from "@/app/players/[id]/wrapped/poster/route";
 import { wrappedPosterPath, type WrappedStory } from "@/lib/wrapped";
+import * as assets from "@/lib/og-assets";
+import { heroById, heroPortrait } from "@/lib/heroes";
+import { drawWrappedPoster } from "./wrapped-poster";
 import { loadWrapped } from "@/lib/wrapped-data";
 
 vi.mock("@/lib/wrapped-data", () => ({ loadWrapped: vi.fn() }));
@@ -28,6 +31,21 @@ describe("Wrapped link posters", () => {
     vi.mocked(loadWrapped).mockResolvedValueOnce({ story, seasonId: "s", seasons: [] });
     expect((await get("?season=s&slide=unavailable")).status).toBe(404);
   });
+  it("draws the selected hero and still delivers the slide if the portrait is unavailable", async () => {
+    const fetch = vi.spyOn(assets, "fetchOgImage").mockResolvedValueOnce(await assets.loadLeagueEmblem())
+      .mockResolvedValue(null);
+    try {
+      const slide = { ...story.slides[0], heroId: 2, facts: [{ label: "Assists", value: "26" }] };
+      const withHero = await drawWrappedPoster(story, slide);
+      const fallback = await drawWrappedPoster(story, slide);
+      expect(fetch).toHaveBeenCalledWith(heroPortrait(heroById(2)!));
+      expect(withHero).toBeInstanceOf(ArrayBuffer);
+      expect(fallback).toBeInstanceOf(ArrayBuffer);
+      expect(Buffer.from(withHero!).equals(Buffer.from(fallback!))).toBe(false);
+    } finally {
+      fetch.mockRestore();
+    }
+  }, 15_000);
   it("shares the chapter PNG across an unfurl and a download", async () => {
     const path = wrappedPosterPath("u", "s", "moment");
     expect(path).toBe("/players/u/wrapped/poster?season=s&slide=moment");

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { publishTvListings } from "./tv-listings";
+import type { TvListing } from "@/lib/tv-discovery";
 import { AUTO_SYNC } from "@/lib/constants";
 import {
   syncPingSkipsPage,
@@ -88,14 +90,17 @@ export function ResultSyncPing({
             watch?: boolean;
             cursor?: string | null;
             streamCursor?: string;
+            tv?: TvListing[];
           };
+          if (!alive) return;
+          publishTvListings(data.tv ?? []);
           const step = syncPingStep(data, lastCursor);
           delay = step.delayMs;
           lastCursor = step.cursor;
           const path = pathRef.current;
           // A stream can end between rendering any listing and the first ping.
           // Compare with what the viewer actually sees, even on a cold tab.
-          const onGuide = path === "/watch" || path === "/rooting" || path === "/simulator";
+          const onGuide = path === "/watch" || path === "/watch/studio" || path === "/rooting" || path === "/simulator";
           const shown = document.querySelector<HTMLElement>("[data-tv-cursor]")?.dataset.tvCursor;
           const baseline = shown ?? lastStreams;
           const streamsChanged = baseline !== undefined && baseline !== data.streamCursor;

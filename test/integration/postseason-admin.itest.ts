@@ -31,7 +31,9 @@ import {
 import { onceAt, setRaceHook } from "@/lib/race-hook";
 import { MATCH_STATUS, SEASON_STATUS } from "@/lib/constants";
 import {
+  addGameToMatch,
   generateRegularSchedule,
+  makePlayer,
   makeSeason,
   makeTeam,
   ON_POSTGRES,
@@ -114,6 +116,25 @@ async function postseason(seasonId: string) {
     where: { seasonId, phase: { not: "REGULAR" } },
     orderBy: { bracketSlot: "asc" },
   });
+}
+
+async function bookedSemifinalLoser() {
+  const { season } = await seededSeason(4);
+  await createPlayoffBracket(season.id);
+  const [semi, other] = await postseason(season.id);
+  const player = await makePlayer(season.id, "Robin", 3000);
+  await prisma.teamMember.create({
+    data: {
+      seasonId: season.id,
+      teamId: semi.awayTeamId,
+      userId: player.id,
+    },
+  });
+  await recordMatch(semi.id, 2, 1);
+  const booking = await prisma.standinAssignment.create({
+    data: { matchId: other.id, teamId: other.homeTeamId, standinUserId: player.id },
+  });
+  return { semi, booking };
 }
 
 async function crownedImportedFinalWithRemovableLoss() {
@@ -442,6 +463,40 @@ describe("postseason admin commands", () => {
       status: SEASON_STATUS.COMPLETE,
       championTeamId: final.homeTeamId,
     });
+  });
+
+  it("allows a score correction but keeps the loser out until their standin booking is removed", async () => {
+    const { semi, booking } = await bookedSemifinalLoser();
+    const score = (homeScore: string, awayScore: string) =>
+      recordResult({}, form({ matchId: semi.id, homeScore, awayScore }));
+    const reopen = () => reopenMatch({}, form({ matchId: semi.id }));
+
+    expect((await score("2", "0"))?.error).toBeUndefined();
+    expect((await score("0", "2"))?.error).toMatch(/Robin.*remove.*standin booking/i);
+    expect((await reopen())?.error).toMatch(/Robin.*standin booking.*finish/i);
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: semi.id } })).toMatchObject({
+      status: "COMPLETED",
+      winnerTeamId: semi.homeTeamId,
+      awayScore: 0,
+    });
+
+    await prisma.standinAssignment.delete({ where: { id: booking.id } });
+    expect((await reopen())?.error).toBeUndefined();
+  });
+
+  it("only blocks game removal when it would revive a team with open cover", async () => {
+    const { semi, booking } = await bookedSemifinalLoser();
+    await addGameToMatch(semi.id, "semi-1", semi.homeTeamId);
+    const loss = await addGameToMatch(semi.id, "semi-2", semi.awayTeamId);
+    const win = await addGameToMatch(semi.id, "semi-3", semi.homeTeamId);
+    const remove = (gameId: string) => removeGame({}, form({ gameId }));
+
+    expect((await remove(loss.id))?.error).toBeUndefined();
+    expect((await remove(win.id))?.error).toMatch(/Robin.*standin booking/i);
+    expect(await prisma.game.findUnique({ where: { id: win.id } })).not.toBeNull();
+
+    await recordMatch(booking.matchId, 2, 0);
+    expect((await remove(win.id))?.error).toBeUndefined();
   });
 
   it("reopens a hand-entered grand final without destroying earlier rounds", async () => {

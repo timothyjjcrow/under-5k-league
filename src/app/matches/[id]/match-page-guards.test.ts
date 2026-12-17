@@ -371,9 +371,11 @@ describe("match page admin tools", () => {
     );
     expect(ADMIN.match(/\{\.\.\.matchCorrectionContext\(m, data\.matches\)\}/g))
       .toHaveLength(3);
-    // The same standin pool on both pages.
-    expect(TOOLS).toContain("where: adminStandinPoolWhere(match.seasonId),");
-    expect(ADMIN).toContain("where: adminStandinPoolWhere(seasonId),");
+    // Both cards and the admin overview use the same fixture-level rule.
+    expect(TOOLS).toContain("loadMatchStandinPool(match)");
+    expect(sourceFile("src/app/standins/cover-card.tsx").text).toContain("loadMatchStandinPool(match)");
+    expect(sourceFile("src/lib/standin-pool.ts").text).toContain("standinPoolForMatch(");
+    expect(sourceFile("src/components/admin/standin-controls.tsx").text).toContain("standinPoolForMatch(");
   });
 
   it("gives the admin standin picker the captain picker's rules", () => {
@@ -503,7 +505,15 @@ describe("match page shared reads", () => {
         /prisma\.(season|draft)\.|prisma\.match\.findUnique|getSessionUser\(/,
       );
     }
-    expect(CARD("page.tsx")).toContain("const match = await loadMatch(id);");
+    // Metadata and the page use the same request-cached fixture, including
+    // the playoff bracket used for their round label.
+    expect(CARD("page.tsx").match(/loadMatch\(id\)/g)).toHaveLength(2);
+    expect(CARD("page.tsx").match(/loadPostseason\(match\)/g)).toHaveLength(2);
+    expect(CARD("load.ts")).toContain("export const loadMatch = cache(");
+    expect(CARD("load.ts")).toContain("export const loadPostseason = cache(");
+    expect(CARD("page.tsx")).toMatch(
+      /const \[match, viewer, query\] = await Promise\.all\(\[\s*loadMatch\(id\),\s*getSessionUser\(\),/,
+    );
     expect(CARD("load.ts")).toMatch(
       /export function loadDraftStatus\([^)]*\) \{\s*return getSeasonDraftStatus\(/,
     );

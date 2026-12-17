@@ -21,6 +21,13 @@ describe("session refresh wiring (source)", () => {
     expect(layout.match(/<SessionRefresh/g)).toHaveLength(1);
   });
 
+  it("shares verification between the session and refresh reads for this render only", () => {
+    const auth = stripLineComments(sourceFile("src/lib/auth.ts").text);
+    expect(auth).toContain('import { cache } from "react"');
+    expect(auth).toContain("const verifyRenderToken = cache(verifySessionToken);");
+    expect(auth.match(/await verifyRenderToken\(token\)/g)).toHaveLength(2);
+  });
+
   it("asks once, by POST, under a timeout, and ignores the answer", () => {
     expect(component).toMatch(
       /fetch\("\/api\/auth\/refresh", \{ method: "POST", signal: controller\.signal \}\)\s*\.catch\(\(\) => \{\}\)/,

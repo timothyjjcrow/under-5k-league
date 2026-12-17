@@ -576,6 +576,20 @@ body:has(.landscape-band) {
   }
 }
 
+/* The shared calendar trigger replaces the browser icon after hydration.
+   Keep the editable segments and native validation in the same field. */
+.picker-field {
+  padding-right: 2.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.picker-field::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.picker-field::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 html:has(dialog:modal), html:has(#mobile-discovery) {
   overflow: hidden;
 }

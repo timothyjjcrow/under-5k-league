@@ -9,8 +9,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const slide = query.get("slide");
   if (!id || id.length > 128 || !season || season.length > 128 || !slide || !/^[a-z-]{1,40}$/.test(slide) ||
       query.getAll("season").length !== 1 || query.getAll("slide").length !== 1) return missingImage();
-  return playerImage("wrapped", [id, season, slide], async () => {
-    const wrapped = await loadWrapped(id, season);
+  return playerImage({ kind: "wrapped", id, seasonId: season, slide }, async signup => {
+    const wrapped = await loadWrapped(id, season, signup);
     const item = wrapped?.story.slides.find(s => s.slug === slide);
     return wrapped && item ? drawWrappedPoster(wrapped.story, item) : "missing";
   });

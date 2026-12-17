@@ -32,7 +32,7 @@ import {
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { singleSearchParam } from "@/lib/search-params";
 import { inhousePlayedAt } from "@/lib/inhouse-history";
-import { InhouseBoxScore } from "@/components/inhouse-box-score";
+import { RecentResult } from "./recent-result";
 import { InhouseRoom } from "@/components/inhouse-room";
 import { DuelLadderCard } from "./duel-ladder-card";
 import { InhouseBansCard } from "./bans-card";
@@ -210,8 +210,8 @@ export default async function InhousePage({
   // everyone else (the server clamps implausible typed values to the medal
   // window's floor on join) and name the MMR cap in place of Join for a
   // player over it: the same facts joinQueue reads.
-  // Count completed 5v5 games for the ladder and results links.
-  const [viewerRows, completedGames] = await Promise.all([
+  // The ladder and results links need only the existence of a 5v5 result.
+  const [viewerRows, completedGame] = await Promise.all([
     user
       ? Promise.all([
           loadInhouseJoinEligibility(user.id),
@@ -234,12 +234,15 @@ export default async function InhousePage({
           }),
         ])
       : null,
-    prisma.inhouseLobby.count({ where: { status: INHOUSE_STATUS.COMPLETED } }),
+    prisma.inhouseLobby.findFirst({
+      where: { status: INHOUSE_STATUS.COMPLETED },
+      select: { id: true },
+    }),
   ]);
   const [eligibility, dbUser, playedLobby] = viewerRows ?? [null, null, null];
   const firstGame = user != null && playedLobby == null;
   // A league may have a 1v1 ladder before its first 5v5 game.
-  const hasGames = completedGames > 0;
+  const hasGames = !!completedGame;
   const sections = [
     { id: "live-room", label: "Queue" },
     { id: PLAY_LATER_ANCHOR, label: "Play later" },
@@ -547,11 +550,15 @@ async function RecentResults() {
     },
   });
 
-  // Recent games that have a fetched box score → rich result cards.
-  const results = completed
-    .map((l) => ({ lobby: l, players: parseInhouseBox(l.boxScore) }))
-    .filter((r) => r.players.length > 0)
-    .slice(0, 4);
+  // Keep the same 12-game lookback for legacy/malformed results, but stop
+  // decoding once the four cards are filled. Never send raw boxes to the client.
+  const results = [];
+  for (const { boxScore, eloDeltas, ...lobby } of completed) {
+    const players = parseInhouseBox(boxScore);
+    if (!players.length) continue;
+    results.push({ lobby, players, eloDeltas });
+    if (results.length === 4) break;
+  }
   if (results.length === 0) {
     return (
       <Card>
@@ -598,38 +605,15 @@ async function RecentResults() {
         </Link>
       </div>
       {results.map((r, i) => (
-        // Four full box scores were ~2,000px — 45% of the page — for an
-        // archive that already exists at /inhouse/history. The newest stays
-        // open (it is the one the room's "Box score ↓" banner points at, and
-        // the one anyone actually just played); the rest fold down to their
-        // scoreline and expand in place, so nothing becomes unreachable.
-        //
-        // The anchor id lives on the <details> itself so a #result-<id> jump
-        // always lands, open or closed.
-        <details
+        <RecentResult
           key={r.lobby.id}
-          id={`result-${r.lobby.id}`}
-          open={i === 0}
-          className="group scroll-mt-24 overflow-hidden rounded-[var(--radius)] border border-line bg-surface/80 shadow-sm"
-        >
-          <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-surface-2/40 [&::-webkit-details-marker]:hidden">
-            <ResultSummaryLine lobby={r.lobby} players={r.players} />
-            <span
-              aria-hidden
-              className="shrink-0 text-muted transition-transform group-open:rotate-180"
-            >
-              ▾
-            </span>
-          </summary>
-          <div className="border-t border-line">
-            <InhouseBoxScore
-              lobby={r.lobby}
-              players={r.players}
-              avatarMap={avatarMap}
-              eloDeltas={r.lobby.eloDeltas}
-            />
-          </div>
-        </details>
+          initiallyOpen={i === 0}
+          summary={<ResultSummaryLine lobby={r.lobby} players={r.players} />}
+          lobby={r.lobby}
+          players={r.players}
+          avatarMap={avatarMap}
+          eloDeltas={r.eloDeltas}
+        />
       ))}
     </div>
   );

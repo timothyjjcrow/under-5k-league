@@ -105,6 +105,16 @@ describe("WeekHighlights", () => {
     expect(text(html)).toContain("Match details");
   });
 
+  it("links the reel to the same season, phase and week when available", () => {
+    const html = render({
+      match: { ...awayWin, seasonId: "s", phase: "REGULAR", week: 5 },
+    });
+    expect(html).toContain(
+      'href="/highlights?season=s&amp;phase=REGULAR&amp;week=5&amp;reel=1#weekly-reel"',
+    );
+    expect(render({})).not.toContain("#weekly-reel");
+  });
+
   it("is its own labelled section that wraps a long name", () => {
     const html = render({});
     expect(html).toMatch(/^<section aria-labelledby="home-week-upset"/);

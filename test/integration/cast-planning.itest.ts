@@ -118,18 +118,19 @@ describe("broadcast planning", () => {
     expect(await plan(series, "pov")).toHaveProperty("ok", true);
     const guest = await listing();
     expect(guest.casters).toEqual(expect.arrayContaining([
-      { name: caster.name, kind: "spectator" }, { name: viewer.name, kind: "pov" },
+      { name: caster.name, kind: "spectator", backup: false }, { name: viewer.name, kind: "pov", backup: false },
     ]));
     expect(guest.ownKind).toBeNull();
     expect(await prisma.streamChannel.findUnique({ where: { id: channel.id } })).toMatchObject({
       matchId: null, matchSelectedAt: null, matchKind: null,
     });
     expect(await prisma.liveStream.count()).toBe(0);
+    expect(revalidatePath).toHaveBeenCalledWith("/");
     expect(revalidatePath).toHaveBeenCalledWith("/watch");
     expect(revalidatePath).toHaveBeenCalledWith("/schedule");
     expect(revalidatePath).toHaveBeenCalledWith("/matches/" + match.id);
     await prisma.streamChannel.delete({ where: { id: channel.id } });
-    expect((await listing()).casters).toEqual([{ name: viewer.name, kind: "pov" }]);
+    expect((await listing()).casters).toEqual([{ name: viewer.name, kind: "pov", backup: false }]);
     expect(await plan(series, "cancel", "pov")).toHaveProperty("ok", true);
     expect(await prisma.castPlan.count()).toBe(0);
   });
@@ -228,5 +229,36 @@ describe("broadcast planning", () => {
     for (let i = 0; i < 18; i++) expect(await watch(series, "interested")).toHaveProperty("ok", true);
     expect(await watch(series, "interested")).toMatchObject({ error: expect.stringMatching(/wait a minute/) });
     expect(await watch(series, "remove")).toHaveProperty("ok", true);
+  });
+});
+
+describe("backup and live preferences", () => {
+  it("checks prior role, flags conflicting dates and keeps personal opt-ins private", async () => {
+    const { channel, series, match, caster, listing } = await fixture();
+    signIn(caster);
+    await linkDiscordAccount(prisma, caster.id, discord);
+    const request = { ...series, kind: "commentary", previousKind: "", backup: "1" };
+    expect(await setCastPlan(null, form(request))).toHaveProperty("ok", true);
+    expect(await plan(series, "cancel", "commentary")).toHaveProperty("error");
+    expect(await watch(series, "opening")).toHaveProperty("ok", true);
+    expect(await watch(series, "live")).toHaveProperty("ok", true);
+    const other = await prisma.match.create({ data: {
+      homeTeamId: match.awayTeamId, awayTeamId: match.homeTeamId, seasonId: match.seasonId,
+      scheduledAt: new Date(match.scheduledAt!.getTime() + 30 * 60_000), week: 2,
+    } });
+    await prisma.castPlan.create({ data: { channelId: channel.id, matchId: other.id, kind: "pov" } });
+    expect(await listing(caster.id)).toMatchObject({ overlap: true, ownBackup: true, openingReminder: true, liveReminder: true });
+    expect(await listing()).toMatchObject({
+      overlap: false, ownBackup: false, openingReminder: false, liveReminder: false, casters: [{ backup: true }],
+    });
+    expect(JSON.stringify(await listing())).not.toContain(discord.discordId);
+    await unlinkDiscordAccount(prisma, caster.id);
+    await linkDiscordAccount(prisma, caster.id, discord);
+    expect(await listing(caster.id)).toMatchObject({ openingReminder: false, liveReminder: false });
+    expect(await watch(series, "opening")).toHaveProperty("ok", true);
+    expect(await watch(series, "live")).toHaveProperty("ok", true);
+    await linkDiscordAccount(prisma, caster.id, { ...discord, discordId: "900000000000065435" });
+    await linkDiscordAccount(prisma, caster.id, discord);
+    expect(await listing(caster.id)).toMatchObject({ openingReminder: false, liveReminder: false });
   });
 });

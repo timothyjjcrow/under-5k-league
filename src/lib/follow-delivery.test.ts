@@ -140,6 +140,16 @@ describe("follow alert delivery", () => {
     }
   });
 
+  it("leaves live delivery to a pending or claimed series alert", async () => {
+    discovery([message("live")]);
+    await sendDueFollowAlerts();
+    for (const find of [mock.users, mock.user]) {
+      expect(find.mock.calls[0][0].where.castInterests).toEqual({
+        none: { matchId: "m", OR: [{ liveAttemptedAt: { not: null } }, { liveDiscordId: { not: null } }] },
+      });
+    }
+  });
+
   it("declines missing identity, new follows, stale events and external targets", async () => {
     mock.users.mockResolvedValue([
       { ...team, discordId: "someone-else" },

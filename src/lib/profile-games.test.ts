@@ -25,7 +25,7 @@ function box(
 }
 
 function game(id: string, players: string, radiantWin = true) {
-  return { id, players, radiantWin, durationSecs: 2400, startTime: 1_700_000_000 };
+  return { id, matchId: "m-" + id, players, radiantWin, durationSecs: 2400, startTime: 1_700_000_000 };
 }
 
 describe("profileGameRows", () => {
@@ -91,6 +91,20 @@ describe("profileGameFolds", () => {
       [2, 2, 2],
       [14, 1, 0],
     ]);
+  });
+
+  it("credits healing, pressure and team play and links each badge to a qualifying game", () => {
+    const rows = profileGameRows("u1", [
+      game("recent", box({ kills: 8, assists: 0, heroHealing: 5000, heroDamage: 39999, towerDamage: 4999 })),
+      game("old", box({ kills: 8, assists: 1, heroHealing: 5001, heroDamage: 40000, towerDamage: 5000 })),
+    ]);
+    const { badges } = profileGameFolds("u1", rows);
+    expect(badges.find(b => b.key === "healer")).toMatchObject({
+      count: 2, source: { gameId: "recent", matchId: "m-recent", heroId: 1 },
+    });
+    for (const key of ["damage", "siege", "teamfight"]) {
+      expect(badges.find(b => b.key === key)).toMatchObject({ count: 1, source: { gameId: "old" } });
+    }
   });
 
   it("is empty for a player with no games", () => {

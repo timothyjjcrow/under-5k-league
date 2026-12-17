@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useTvPlayer } from "./tv-player";
 import { twitchPlayerUrl } from "@/lib/broadcast";
 import Link from "./app-link";
 import { buttonClasses, LinkArrow, textLink } from "./ui";
@@ -26,18 +27,23 @@ export function MatchStreamPlayer({
   channels,
   matchLabel,
 }: {
-  channels: { name: string; login: string; url: string; label: string; tvHref: string }[];
+  channels: { userId?: string; name: string; login: string; url: string; label: string; tvHref: string }[];
   matchLabel: string;
 }) {
+  const tv = useTvPlayer();
   const { ref, fits } = usePlayerWidth();
   const [playing, setPlaying] = useState<{ login: string; src: string } | null>(null);
   const current = channels.find(({ login }) => login === playing?.login);
   return (
     <div ref={ref} className="divide-y divide-line-soft">
-      {channels.map(({ name, login, url, label, tvHref }) => (
+      {channels.map(({ name, login, url, label, tvHref, userId }) => (
         <div key={login} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
           <p className="min-w-0 flex-1 basis-36 text-sm font-semibold [overflow-wrap:anywhere]">
-            {name}
+            {userId ? (
+              <Link href={"/watch/casters/" + encodeURIComponent(userId)} className={textLink()}>
+                {name}<span className="sr-only">’s caster profile</span>
+              </Link>
+            ) : name}
             <span className="ml-2 text-xs font-normal text-muted">@{login} · {label}</span>
           </p>
           <Link href={tvHref} className={textLink("text-sm")}>
@@ -52,10 +58,10 @@ export function MatchStreamPlayer({
               type="button"
               aria-label={`Watch ${name} here`}
               className={buttonClasses("danger", "sm")}
-              onClick={() => setPlaying({
-                login,
-                src: twitchPlayerUrl(login, window.location.hostname),
-              })}
+              onClick={() => {
+                tv?.stop();
+                setPlaying({ login, src: twitchPlayerUrl(login, window.location.hostname) });
+              }}
             >
               <span aria-hidden>▶</span> Watch here
             </button>

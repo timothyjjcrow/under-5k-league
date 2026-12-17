@@ -70,7 +70,7 @@ describe("rooting guide cards", () => {
     expect(html).toContain("2026-10-21T12:00:00.000Z");
     expect(html).toContain(">Live<");
     expect(html).toContain(">1–0<");
-    expect(html).toContain('href="/watch?channel=caster"');
+    expect(html).toContain('href="/watch?match=m1&amp;channel=caster"');
     expect(html).toContain("Watch Caster · Commentary");
     expect(html).toContain("Watch Support · Player POV");
     expect(html).not.toContain("channel=wrong");
@@ -111,7 +111,7 @@ describe("rooting guide cards", () => {
   it("makes room for live coverage in a busy simulator preview", () => {
     const preview = render(["2", "3", "4", "m1"].map((id) =>
       ({ ...series, match: { ...match, id } })), { compact: true, streams: [stream] });
-    expect(preview).toContain('href="/watch?channel=caster"');
+    expect(preview).toContain('href="/watch?match=m1&amp;channel=caster"');
     expect(preview).not.toContain('href="/matches/4"');
   });
 

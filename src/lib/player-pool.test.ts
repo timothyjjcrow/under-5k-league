@@ -205,9 +205,27 @@ describe("the /players filters (standins share the table)", () => {
     expect(names({ status: "player" })).toEqual(["Drafted", "Free", "Blank"]);
     expect(names({ status: "player", roles: ["1"] })).toEqual(["Drafted"]);
   });
-  it("never counts a standin as a free agent or as drafted", () => {
+  it("never counts a standin-only signup as a free agent or as drafted", () => {
     expect(names({ status: "free" })).toEqual(["Free", "Blank"]);
     expect(names({ status: "drafted" })).toEqual(["Drafted"]);
+  });
+  it("keeps one playoff volunteer on their team and in the player, drafted and standin filters", () => {
+    const withVolunteer = new Map(facts);
+    withVolunteer.set(
+      "Drafted",
+      poolRowFacts(rows[0], scout.Drafted, new Set([...standins, "Drafted"]), NOW, "dire"),
+    );
+    const matches = (filter: Partial<PoolPageFilter>) =>
+      filterPoolPage(rows, withVolunteer, { ...EMPTY_POOL_FILTER, ...filter }, new Set())
+        .map((row) => row.userId);
+    expect(matches({})).toEqual(["Drafted", "Free", "Sub", "Spare", "Blank"]);
+    expect(matches({ teamId: "dire" })).toEqual(["Drafted"]);
+    expect(matches({ status: "player" })).toEqual(["Drafted", "Free", "Blank"]);
+    expect(matches({ status: "drafted" })).toEqual(["Drafted"]);
+    expect(matches({ status: "standin" })).toEqual(["Drafted", "Sub", "Spare"]);
+    expect(matches({ status: "free" })).toEqual(["Free", "Blank"]);
+    const counts = poolFacetCounts(rows, withVolunteer, EMPTY_POOL_FILTER, new Set());
+    expect(counts.status).toEqual({ player: 3, standin: 3, drafted: 1, free: 2 });
   });
   it("leaves the shared lib standin-blind (the draft room's filter)", () => {
     // Without the page's narrowing a standin reads as an undrafted player.

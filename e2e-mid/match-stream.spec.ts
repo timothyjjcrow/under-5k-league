@@ -27,6 +27,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
   const choice = (id: string) => panel.locator(`[data-stream-choice="${id}"]`);
   const login = "e2e_caster";
   const watchPath = (id: string) => `/matches/${id}?stream=${login}#streams`;
+  const tvPath = (id: string) => `/watch?match=${id}&channel=${login}`;
   const redirect = `/matches/${first.id}#streams`;
   await page.goto("/api/auth/dev?" + new URLSearchParams({ name: player.name, steamId, redirect }));
   await expect(panel.getByRole("link", { name: "Connect Twitch" }))
@@ -41,6 +42,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
       data: {
         userId: player.id, login, displayName: "E2E_Caster", twitchUserId: "765412301",
         announce: false,
+        castPlans: { create: { matchId: second.id, kind: "commentary" } },
         streams: { create: {
           twitchStreamId: "765412302", startedAt: new Date(Date.now() - 600_000),
           gameId: "29595", gameName: "Dota 2", verifiedAt: new Date(),
@@ -87,21 +89,34 @@ test("a player shares a live series, switches in one tap and stops the listing",
       return route.fulfill({ contentType: "text/html", body: "<p>Fixture player</p>" });
     });
     const listing = viewer.locator("#main #streams");
+    await viewer.goto("/players/" + player.id);
+    await expect(viewer.locator('[data-watch-live="player"]')).toHaveAttribute("href", tvPath(first.id));
+    await expect(viewer.locator(`[data-player-avatar="${player.id}"]`).first()).toHaveCSS("outline-style", "solid");
+    await viewer.goto("/teams/" + first.homeTeamId);
+    await expect(viewer.locator('[data-watch-live="match"]').first()).toHaveAttribute("href", "/watch?match=" + first.id);
     await viewer.goto("/");
     const watch = listing.getByRole("link", { name: /Watch live/ });
-    await expect(watch).toHaveAttribute("href", watchPath(first.id));
+    await expect(viewer.locator("header [data-tv-live]")).toHaveAttribute("href", "/watch");
+    await expect(watch).toHaveAttribute("href", tvPath(first.id));
     await expect(watch).toContainText(player.name);
     await expect(watch).toContainText(first.homeTeam.name);
     await expect(watch).toContainText(first.awayTeam.name);
     await expect(watch).toContainText("1 – 0");
+    await listing.getByRole("button", { name: "Hide scores" }).click();
+    await expect(watch).not.toContainText("1 – 0");
+    await listing.getByRole("button", { name: "Show scores" }).click();
+    await expect(watch).toContainText("1 – 0");
     await expect(watch).toContainText("Commentary");
     await expect(listing.locator('a[href="/watch"]')).toBeVisible();
-    await watch.click();
+    const scheduled = `#upcoming-streams a[href="/matches/${second.id}#cast-plans"]`;
+    await expect(viewer.locator(scheduled)).toContainText(player.name + " · Commentary");
+    await listing.getByRole("link", { name: /Match page/ }).click();
     await expect(viewer).toHaveURL(watchPath(first.id));
     const play = listing.getByRole("button", { name: /^Watch .* here$/ });
     await expect(play).toBeVisible();
     await expect(listing.getByRole("link", { name: /Open in TV/ }))
-      .toHaveAttribute("href", `/watch?channel=${login}`);
+      .toHaveAttribute("href", tvPath(first.id));
+    await expect(listing.locator(`a[href="/watch/casters/${player.id}"]`)).toContainText(player.name);
     const frame = listing.locator("iframe");
     await expect(frame).toHaveCount(0);
     expect(requests).toHaveLength(0);
@@ -124,7 +139,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
     await choice(second.id).getByRole("combobox").selectOption("spectator");
     await select.click();
     await expect(choice(second.id)).toContainText(`Sharing @${login}`);
-    await expect(panel.getByRole("link", { name: /Watch live/ })).toHaveAttribute("href", watchPath(second.id));
+    await expect(panel.getByRole("link", { name: /Watch live/ })).toHaveAttribute("href", tvPath(second.id));
     // A viewer returning to the tab gets the new destination via /api/sync
     // without reloading the match or manually checking for a new post.
     await viewer.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -141,7 +156,8 @@ test("a player shares a live series, switches in one tap and stops the listing",
       await cold.route("**/api/sync", route => route.abort());
       await cold.goto("/");
       const shown = cold.locator("#main #streams").getByRole("link", { name: /Watch live/ });
-      await expect(shown).toHaveAttribute("href", watchPath(second.id));
+      await expect(shown).toHaveAttribute("href", tvPath(second.id));
+      await expect(cold.locator(scheduled)).toHaveCount(0);
       await expect(cold.locator("[data-tv-cursor]")).toHaveCount(1);
       await choice(second.id).getByRole("button", { name: "Stop sharing" }).click();
       await expect(choice(second.id).getByRole("button", { name: "Stream this match" })).toBeVisible();
@@ -149,6 +165,8 @@ test("a player shares a live series, switches in one tap and stops the listing",
       await cold.bringToFront();
       await cold.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await expect(shown).toHaveCount(0, { timeout: 20_000 });
+      await expect(cold.locator("header [data-tv-live]")).toHaveCount(0);
+      await expect(cold.locator(scheduled)).toContainText(player.name + " · Commentary");
     } finally {
       await cold.close();
     }

@@ -6,7 +6,8 @@
 
 import { updateTag } from "next/cache";
 import { AUTOMATION_GATE_TAG } from "@/lib/automation-gate-constants";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Match } from "@prisma/client";
+import { eliminatedBySeries } from "@/lib/standin-elimination";
 import { prisma } from "@/lib/prisma";
 import { raceHook } from "@/lib/race-hook";
 import { getActiveSeason, singleActiveSeason } from "@/lib/season";
@@ -1145,6 +1146,47 @@ export async function returnToRegularSeasonAction(
   };
 }
 
+// Booking reads the elimination result in its Serializable transaction.
+// Read bookings in the correction's transaction too, so a concurrent booking
+// and a correction that puts the player's team back in contention can't both win.
+async function guardPlayoffCover(
+  tx: Prisma.TransactionClient,
+  match: Pick<
+    Match,
+    "seasonId" | "phase" | "status" | "bracketSlot" | "winnerTeamId" | "homeTeamId" | "awayTeamId"
+  >,
+  newWinnerTeamId: string | null,
+) {
+  if (match.winnerTeamId === newWinnerTeamId) return;
+  const loserId = eliminatedBySeries(match);
+  if (!loserId) return;
+
+  const booking = await tx.standinAssignment.findFirst({
+    where: {
+      standin: { teamMemberships: { some: { teamId: loserId } } },
+      match: {
+        seasonId: match.seasonId,
+        phase: { in: [MATCH_PHASE.PLAYOFF, MATCH_PHASE.FINAL] },
+        status: { not: MATCH_STATUS.COMPLETED },
+      },
+    },
+    select: {
+      standin: { select: { name: true } },
+      match: {
+        select: {
+          homeTeam: { select: { name: true } },
+          awayTeam: { select: { name: true } },
+        },
+      },
+    },
+  });
+  if (booking) {
+    throw new ResultWriteError(
+      `This correction would put ${booking.standin.name}'s team back in the playoffs. Remove their standin booking for ${booking.match.homeTeam.name} vs ${booking.match.awayTeam.name} or wait for that series to finish first.`,
+    );
+  }
+}
+
 /** Record a match result (series score). Sets winner + completed status. */
 export async function recordResult(
   _prev: ActionResult,
@@ -1343,6 +1385,7 @@ export async function recordResult(
             : awayScore > homeScore
               ? match.awayTeamId
               : null;
+        await guardPlayoffCover(tx, match, winnerTeamId);
         const wasCancelled = cancelledBeforeKickoff({ ...match, _count: { games: match.games.length } });
         // A later correction to a forfeit score keeps the date it was cancelled.
         const completedAt = wasCancelled && forfeit ? match.completedAt : new Date();
@@ -1667,6 +1710,7 @@ export async function reopenMatch(
             scheduledAt: true,
             bracketSlot: true,
             status: true,
+            winnerTeamId: true,
             completedAt: true,
             forfeit: true,
             _count: { select: { games: true } },
@@ -1764,6 +1808,7 @@ export async function reopenMatch(
           }
         }
 
+        await guardPlayoffCover(tx, match, null);
         await raceHook("admin.reopenMatch.beforeWrite");
 
         // Keep the write predicates even though they were just read. They make
@@ -1980,6 +2025,7 @@ export async function removeGame(
                 phase: true,
                 bracketSlot: true,
                 status: true,
+                winnerTeamId: true,
                 homeScore: true,
                 awayScore: true,
                 bestOf: true,
@@ -2067,6 +2113,7 @@ export async function removeGame(
           match,
           match.games.filter((row) => row.id !== fresh.id),
         );
+        await guardPlayoffCover(tx, match, projection.winnerTeamId);
         // Backfill the durable Fantasy lock for seasons whose games predate
         // the marker. Removing the last imported game is a correction, not a
         // way to reopen roster selection after its stats were already public.

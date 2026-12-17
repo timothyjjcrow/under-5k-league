@@ -110,7 +110,7 @@ export async function changeFollow(userId: string, input: FollowChange): Promise
 
 export type InboxItem = {
   key: string; title: string; href: string; at: number; category: FollowCategory;
-  read: boolean; outcome: string | null;
+  followedPlayers: string[]; read: boolean; outcome: string | null;
 };
 
 export async function followInbox(userId: string, now = Date.now()): Promise<InboxItem[]> {
@@ -128,8 +128,15 @@ export async function followingFeed(userId: string, now = Date.now()): Promise<{
   const items = events.flatMap(event => {
     const matches = matchingFollowRules(rows, event);
     if (!matches.length) return [];
-    return [{ key: event.key, category: event.category, at: event.at,
-      title: matches.some(rule => rule.hideScores) ? event.safeTitle : event.title, href: event.href }];
+    // Name the followed players in a series, but keep record holders and
+    // highlight subjects out of the metadata of spoiler-safe alerts.
+    const followedPlayers = event.category === "start" || event.category === "live" || event.category === "result"
+      ? matches.filter(rule => rule.kind === "player").map(rule => rule.label)
+      : [];
+    return [{
+      key: event.key, category: event.category, at: event.at, href: event.href, followedPlayers,
+      title: matches.some(rule => rule.hideScores) ? event.safeTitle : event.title,
+    }];
   }).sort((a, b) => b.at - a.at || a.key.localeCompare(b.key)).slice(0, 60);
   if (!items.length) return { items: [], liveChannels };
   const receipts = await prisma.followReceipt.findMany({ where: { userId, eventKey: { in: items.map(i => i.key) } },

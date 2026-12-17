@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { DateTimeInput } from "@/components/date-time-input";
 import { offerLinkCopy } from "@/components/manual-link";
 import { pushToast } from "@/components/toaster";
 import { buttonClasses } from "@/components/ui";
@@ -157,7 +158,7 @@ export function InhouseTimePicker({
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <input
+        <DateTimeInput
           ref={inputRef}
           id={id}
           type="time"

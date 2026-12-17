@@ -62,6 +62,7 @@
   border-color: var(--color-accent);
   color: var(--color-accent);
 }
+/* Match the responsive image hints in preloadLandscape. */
 @media (width < 48rem) {
   .scene {
     --vista: var(--small-painting);

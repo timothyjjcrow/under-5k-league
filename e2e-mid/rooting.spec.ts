@@ -55,7 +55,7 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
     await teamEntry.click();
     await openLive();
     const watch = live.locator("[data-rooting-watch]");
-    await expect(watch).toHaveAttribute("href", "/watch?channel=" + login);
+    await expect(watch).toHaveAttribute("href", "/watch?match=" + active.id + "&channel=" + login);
     await watch.click();
     await expect(main.locator('[data-tv-channel="' + login + '"]')).toBeVisible();
     await page.goBack();

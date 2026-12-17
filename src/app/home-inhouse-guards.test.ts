@@ -24,6 +24,12 @@ describe("Home's leading inhouse queue line", () => {
     expect(page?.text).toContain("inhouseQueueLeadsHome(inhouseLine)");
   });
 
+  it("uses the same planned night and queue count for the bar and strip", () => {
+    expect(page?.text).not.toContain("loadCurrentInhouseNight(");
+    expect(page?.text).toContain("const { night, nowMs } = inhouseLine;");
+    expect(page?.text).toMatch(/<InhouseNightBar[^>]*queued=\{inhouseLine\.queued\}/);
+  });
+
   const strips = files.flatMap((f) =>
     [...f.text.matchAll(/<InhouseStrip\b/g)].map((m) => ({
       path: f.path,

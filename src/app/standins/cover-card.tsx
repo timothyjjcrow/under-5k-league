@@ -1,3 +1,4 @@
+import { loadMatchStandinPool } from "@/lib/standin-pool";
 import { prisma } from "@/lib/prisma";
 import { MATCH_STATUS } from "@/lib/constants";
 import {
@@ -68,7 +69,7 @@ export function coverCardId(matchId: string): string {
 // standin-service. In the order a captain needs it: what needs cover, who
 // said they can play (one tap books each), the share link while nobody has,
 // requests waiting on a captain, the bookings (remove for your own team),
-// then the full assign form, scoped to your roster + the season's unrostered
+// then the full assign form, scoped to your roster + the match's eligible
 // ACTIVE signups, folded away once someone has offered. A standin over the
 // MMR allowance waits for the other captain: their requests show here, with
 // Agree and Decline for the other captain and Withdraw for the asking one.
@@ -131,32 +132,10 @@ export async function StandinCoverCard({
   const teamNameOf = (teamId: string) =>
     teamId === match.homeTeamId ? match.homeTeam.name : match.awayTeam.name;
   const opponentName = teamNameOf(otherTeamId);
-  const [members, registrations, rostered, outIds, declinedIds, offerRows] =
+  const [members, { registrations, pool, mmrOf }, outIds, declinedIds, offerRows] =
     await Promise.all([
       loadRosters(match),
-      prisma.registration.findMany({
-        where: { seasonId: match.seasonId, status: "ACTIVE" },
-        // roles + Discord fields feed the picker's option text: a captain
-        // choosing cover at 9pm needs "who fits the seat AND will answer a
-        // ping" without opening five profiles. Contact-adjacent, but this
-        // card only renders for the two captains, so the signed-in gate
-        // contact info requires is already satisfied.
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              discordId: true,
-              discordName: true,
-            },
-          },
-        },
-        orderBy: { mmr: "desc" },
-      }),
-      prisma.teamMember.findMany({
-        where: { seasonId: match.seasonId },
-        select: { userId: true },
-      }),
+      loadMatchStandinPool(match),
       // OUT RSVPs on this match — the captain-facing uncovered-OUT alert.
       // The admin panel has always had this list; the captain, who owns the
       // fix (the assign form right below), had to notice a small ✗ in the
@@ -172,8 +151,6 @@ export async function StandinCoverCard({
       }),
     ]);
   const roster = members.filter((m) => m.teamId === myTeamId);
-  const rosteredIds = new Set(rostered.map((m) => m.userId));
-  const pool = registrations.filter((r) => !rosteredIds.has(r.userId));
   // The pool's bookings on unplayed fixtures (this one included): the server
   // refuses a standin already booked in this match or on another fixture the
   // same night, so those are listed last, disabled, with the reason.
@@ -274,7 +251,6 @@ export async function StandinCoverCard({
   );
   // Signup MMRs for the Covers list: the number the MMR rule measures a
   // standin against (an empty seat: the roster's lowest).
-  const mmrOf = new Map(registrations.map((r) => [r.userId, r.mmr]));
   const signupOf = new Map(registrations.map((r) => [r.userId, r]));
   const seatBaseline = coverBaselineMmr({
     rosterMmrs: roster.map((m) => mmrOf.get(m.userId) ?? 0),

@@ -12,6 +12,7 @@
 import Link from "@/components/app-link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ActionForm, SubmitButton } from "./action-form";
+import { DateTimeInput } from "@/components/date-time-input";
 import { LocalTime } from "./local-time";
 import { Badge, Card, CardBody, CardHeader } from "./ui";
 import { markAwayDates } from "@/app/actions/availability";
@@ -134,32 +135,33 @@ export function AwayDatesCard({
           <input type="hidden" name="awayBackTs" value={backMs ?? ""} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="min-w-0">
-              <label htmlFor={fromId} className="mb-1.5 block text-sm font-medium">
+              <label id={fromId + "-label"} htmlFor={fromId} className="mb-1.5 block text-sm font-medium">
                 Away from
               </label>
-              <input
+              <DateTimeInput
                 ref={fromRef}
                 id={fromId}
                 name="awayFrom"
+                aria-describedby={fromId + "-label"}
                 type="date"
                 required
-                onChange={(e) => setFromValue(e.currentTarget.value)}
+                onInput={(e) => setFromValue(e.currentTarget.value)}
                 className={FIELD}
               />
             </div>
             <div className="min-w-0">
-              <label htmlFor={backId} className="mb-1.5 block text-sm font-medium">
+              <label id={backId + "-label"} htmlFor={backId} className="mb-1.5 block text-sm font-medium">
                 Back on
               </label>
-              <input
+              <DateTimeInput
                 ref={backRef}
                 id={backId}
                 name="awayBack"
                 type="date"
                 required
                 min={fromValue ? dayAfter(fromValue) : undefined}
-                aria-describedby={backHintId}
-                onChange={(e) => setBackValue(e.currentTarget.value)}
+                aria-describedby={backId + "-label " + backHintId}
+                onInput={(e) => setBackValue(e.currentTarget.value)}
                 className={FIELD}
               />
               <p id={backHintId} className="mt-1 text-xs text-muted">

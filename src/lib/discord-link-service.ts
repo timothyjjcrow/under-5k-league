@@ -26,7 +26,7 @@ import { discordMutationsAllowed } from "./discord-mutation-policy";
 import { refreshLeagueRoles } from "./discord-league-roles";
 import { isUniqueViolation } from "./prisma-errors";
 
-type Db = Pick<PrismaClient, "user">;
+type Db = Pick<PrismaClient, "user" | "castPlan" | "$transaction">;
 
 export type LinkResult =
   | {
@@ -65,7 +65,7 @@ export async function linkDiscordAccount(
   ]);
   if (holder && holder.id !== userId) return { ok: false, error: "taken" };
   try {
-    await db.user.update({
+    await db.$transaction([db.user.update({
       where: { id: userId },
       data: {
         discordId: profile.discordId,
@@ -79,13 +79,16 @@ export async function linkDiscordAccount(
           },
         },
         castInterests: {
-          updateMany: {
-            where: { reminderDiscordId: { not: profile.discordId } },
-            data: { reminderDiscordId: null },
-          },
+          updateMany: [
+            { where: { reminderDiscordId: { not: profile.discordId } }, data: { reminderDiscordId: null } },
+            { where: { liveDiscordId: { not: profile.discordId } }, data: { liveDiscordId: null } },
+          ],
         },
       },
-    });
+    }), db.castPlan.updateMany({
+      where: { channel: { userId }, openingDiscordId: { not: profile.discordId } },
+      data: { openingDiscordId: null },
+    })]);
     // KNOWN LIMIT: `prior` is a pre-update read, so two of the SAME user's
     // callbacks racing with different new accounts can each miss the other's
     // id and leave one replaced account holding the ping role. Accepted: the
@@ -112,7 +115,7 @@ export async function unlinkDiscordAccount(
   db: Db,
   userId: string,
 ): Promise<void> {
-  await db.user.update({
+  await db.$transaction([db.user.update({
     where: { id: userId },
     data: {
       discordId: null,
@@ -121,10 +124,15 @@ export async function unlinkDiscordAccount(
         updateMany: { where: { discordId: { not: null } }, data: { discordId: null, revision: randomUUID() } },
       },
       castInterests: {
-        updateMany: { where: { reminderDiscordId: { not: null } }, data: { reminderDiscordId: null } },
+        updateMany: {
+          where: { OR: [{ reminderDiscordId: { not: null } }, { liveDiscordId: { not: null } }] },
+          data: { reminderDiscordId: null, liveDiscordId: null },
+        },
       },
     },
-  });
+  }), db.castPlan.updateMany({
+    where: { channel: { userId }, openingDiscordId: { not: null } }, data: { openingDiscordId: null },
+  })]);
 }
 
 // ---------- Callback core ----------

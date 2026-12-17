@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "@/components/app-link";
+import { useSpoilers } from "./tv-spoilers";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, LinkArrow, TeamCrest, textLink } from "@/components/ui";
 import { useTeamPins } from "@/components/team-pins";
@@ -134,6 +135,18 @@ const statusFilters = [
     label: "Live now",
     empty: "No live matches",
     test: (m: MatchView) => m.live,
+  },
+  {
+    value: "watch",
+    label: "On TV",
+    empty: "No matches are streaming",
+    test: (m: MatchView) => !!m.liveStream,
+  },
+  {
+    value: "cast",
+    label: "Needs a streamer",
+    empty: "No upcoming matches need a streamer",
+    test: (m: MatchView) => !m.liveStream && m.castPlan?.count === 0,
   },
   {
     value: "open",
@@ -518,6 +531,7 @@ export function ScheduleWeeks({
   // The regular season picker never hides tiebreaker or playoff rounds.
   const regular = weekParam === "weeks";
   const requested = regular ? params.get("week") : null;
+  const { hidden } = useSpoilers();
   const statusFilter = statusFilters.find((s) => s.value === requested);
   const period = requested && (statusFilter || weeks.some((w) => String(w.week) === requested))
     ? requested
@@ -777,10 +791,12 @@ export function ScheduleWeeks({
                             <li key={m.id} className="flex min-w-0 flex-wrap items-center bg-surface">
                               <ResultLine
                                 match={m}
+                                hideScore={hidden && !!m.liveStream}
                                 mine={isViewerSeries(m, viewerTeamId)}
                                 teamSelected={!!filterTeam}
                                 showWhen={sharedTs == null}
                               />
+                              {m.liveStream && <WatchCastLink match={m} />}
                               {m.castPlan && <CastPlanLink match={m} compact />}
                             </li>
                           ))}
@@ -802,6 +818,7 @@ export function ScheduleWeeks({
                       {w.matches.map((m) => (
                         <MatchRow
                           key={m.id}
+                          hideScore={hidden && !!m.liveStream}
                           match={m}
                           mine={isViewerSeries(m, viewerTeamId)}
                           showWhen={sharedTs == null}
@@ -1018,16 +1035,18 @@ function isViewerSeries(m: MatchView, viewerTeamId: string | undefined) {
  */
 function ResultLine({
   match: m,
+  hideScore,
   mine,
   teamSelected,
   showWhen,
 }: {
   match: MatchView;
+  hideScore: boolean;
   mine: boolean;
   teamSelected: boolean;
   showWhen: boolean;
 }) {
-  const scored = m.done || m.live || m.unfinished;
+  const scored = !hideScore && (m.done || m.live || m.unfinished);
   const outcome = teamSelected && m.done ? (m.homeWin ? "Win" : m.awayWin ? "Loss" : "Draw") : null;
   const name = (winner: boolean) =>
     m.done ? (winner ? "font-semibold text-fg" : "text-muted") : "text-fg";
@@ -1148,12 +1167,25 @@ function CastPlanLink({ match: m, compact = false }: { match: MatchView; compact
   );
 }
 
+function WatchCastLink({ match: m }: { match: MatchView }) {
+  if (!m.liveStream) return null;
+  return (
+    <Link href={m.liveStream.href}
+      className={textLink("relative z-10 my-0 inline-flex min-h-11 max-w-full items-center px-2 text-xs font-semibold text-danger-soft [overflow-wrap:anywhere]")}>
+      Watch live · {m.liveStream.name}{m.liveStream.more ? ` +${m.liveStream.more}` : ""}
+      <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
+    </Link>
+  );
+}
+
 function MatchRow({
   match: m,
+  hideScore,
   mine,
   showWhen,
 }: {
   match: MatchView;
+  hideScore: boolean;
   /** The reader's own series: marked, and listed first by the caller. */
   mine: boolean;
   /** False when the week's header already states this kickoff. */
@@ -1260,7 +1292,7 @@ function MatchRow({
               role={m.live ? "img" : undefined}
               aria-label={
                 m.live
-                  ? `Live — series at ${m.homeScore}–${m.awayScore}`
+                  ? hideScore ? "Live" : `Live — series at ${m.homeScore}–${m.awayScore}`
                   : undefined
               }
               title={
@@ -1372,7 +1404,7 @@ function MatchRow({
                 ) : null}
               </div>
               {side.rsvp ? <RsvpBadge side={side.rsvp} /> : null}
-              {m.done || m.live || m.unfinished ? (
+              {!hideScore && (m.done || m.live || m.unfinished) ? (
                 <span
                   className={cn(
                     "ml-1 w-7 shrink-0 text-center font-display text-2xl tabular-nums",
@@ -1432,15 +1464,7 @@ function MatchRow({
             </Link>
           ) : null}
           {m.castPlan && <CastPlanLink match={m} />}
-          {m.liveStream ? (
-            <Link
-              href={m.liveStream.href}
-              className={textLink("relative z-10 my-0 inline-flex min-h-11 items-center px-1 text-xs font-semibold text-danger-soft [overflow-wrap:anywhere]")}
-            >
-              Watch live · {m.liveStream.name}{m.liveStream.more ? ` +${m.liveStream.more}` : ""}
-              <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
-            </Link>
-          ) : null}
+          {m.liveStream && <WatchCastLink match={m} />}
         </div>
       ) : null}
       {m.standins.length > 0 ? (

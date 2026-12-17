@@ -138,6 +138,7 @@ describe("site navigation", () => {
 
   it("offers the broadcast guide when league matches can be streamed", () => {
     for (const phase of PHASES) {
+      expect(exploreHrefs(state(phase, null, { playerStreams: true }))).toContain("/watch");
       expect(exploreHrefs(state(phase)).includes("/watch")).toBe(
         phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
       );

@@ -6,10 +6,12 @@ import Link from "@/components/app-link";
 import { Suspense } from "react";
 import { hasText } from "@/lib/utils";
 import { getActiveSeason } from "@/lib/season";
+import { getSeasonDraftStatus, getViewerRegistration } from "@/lib/queries";
 import { getSessionUser } from "@/lib/auth";
 import { getPublicLeagueContent } from "@/lib/public-navigation";
 import { getCompareDirectory } from "@/lib/cached-queries";
 import { prisma } from "@/lib/prisma";
+import { loadEliminatedTeamIds } from "@/lib/standin-elimination";
 import { effectiveDotaAccountId } from "@/lib/dota-account";
 import { PlayerPool, type PoolDraftInfo } from "@/components/player-pool";
 import { averageMmr } from "@/lib/pool-stats";
@@ -46,9 +48,10 @@ export function generateMetadata() {
 export default async function PlayersPage() {
   // Compare players fills from imported games; before the league's first one
   // it would only open onto "No player careers yet".
-  const [season, { hasGames }] = await Promise.all([
+  const [season, { hasGames }, viewer] = await Promise.all([
     getActiveSeason(),
     getPublicLeagueContent(null),
+    getSessionUser(),
   ]);
   if (!season) {
     return (
@@ -80,18 +83,21 @@ export default async function PlayersPage() {
     );
   }
 
-  const viewer = await getSessionUser();
-
-  const [players, standins, teams, viewerReg, draft, ladder, careers] =
+  const [registrations, teams, viewerReg, draftStatus, ladder, careers, eliminated] =
     await Promise.all([
       prisma.registration.findMany({
-        where: { seasonId: season.id, status: "ACTIVE", type: "PLAYER" },
-        include: { user: true },
-        orderBy: { mmr: "desc" },
-      }),
-      prisma.registration.findMany({
-        where: { seasonId: season.id, status: "ACTIVE", type: "STANDIN" },
-        include: { user: true },
+        where: { seasonId: season.id, status: "ACTIVE" },
+        select: {
+          type: true, userId: true, mmr: true, roles: true, createdAt: true,
+          wantsCaptain: true, favoriteHeroes: true, captainNote: true, statement: true,
+          user: {
+            select: {
+              name: true, avatar: true, rankTier: true,
+              steamId: true, legacyDotaAccountId: true, dotaAccountIdV2: true,
+              discordName: true, discordId: true, pubStats: true, pubStatsAt: true,
+            },
+          },
+        },
         orderBy: { mmr: "desc" },
       }),
       prisma.team.findMany({
@@ -102,30 +108,28 @@ export default async function PlayersPage() {
           name: true,
           logoUrl: true,
           captain: { select: { name: true } },
-          members: { select: { userId: true, price: true, isCaptain: true } },
+          members: {
+            select: { userId: true, price: true, isCaptain: true, playoffStandin: true },
+          },
         },
       }),
-      viewer
-        ? prisma.registration.findUnique({
-            where: {
-              seasonId_userId: { seasonId: season.id, userId: viewer.id },
-            },
-          })
-        : Promise.resolve(null),
-      prisma.draft.findUnique({
-        where: { seasonId: season.id },
-        select: { status: true },
-      }),
+      viewer ? getViewerRegistration(season.id, viewer.id) : null,
+      season.status === "DRAFT" || season.status === "SIGNUPS"
+        ? getSeasonDraftStatus(season.id)
+        : null,
       // Full-history inhouse ladder — memoised in-process (60s TTL), so this is
       // one indexed scan per cold minute, not per view.
       loadInhouseLadder(),
       // Use the exact same public, attributed careers as the comparison picker.
       hasGames ? getCompareDirectory() : null,
+      loadEliminatedTeamIds(prisma, season),
     ]);
 
+  const players = registrations.filter((r) => r.type === "PLAYER");
+  const standins = registrations.filter((r) => r.type === "STANDIN");
   const directory = playerDirectoryPresentation(
     season.status,
-    draft?.status,
+    draftStatus,
     standins.length > 0,
   );
   const draftedUserIds = new Set(
@@ -134,8 +138,10 @@ export default async function PlayersPage() {
   // Who drafted each rostered player, so the pool list can chip the team
   // (captains have no draft price → null suppresses the "$0").
   const draftInfo: PoolDraftInfo = {};
+  const playoffOptIns = new Map<string, boolean>();
   for (const t of teams) {
     for (const m of t.members) {
+      if (eliminated.has(t.id)) playoffOptIns.set(m.userId, m.playoffStandin);
       draftInfo[m.userId] = {
         teamId: t.id,
         teamName: t.name,
@@ -159,9 +165,14 @@ export default async function PlayersPage() {
     viewer,
     viewerHasActiveRegistration,
   );
-  // Standins share the pool table (one list, so search, roles, sort and the
-  // scouting line work for everyone); the parallel id list marks them.
+  const viewerOptIn = viewerHasActiveRegistration
+    ? playoffOptIns.get(viewerReg.userId)
+    : undefined;
+  // Keep a volunteer's one full-player row, with its team and scouting data.
   const poolRegistrations = [...players, ...standins];
+  const standinIds = poolRegistrations
+    .filter((p) => p.type === "STANDIN" || playoffOptIns.get(p.userId))
+    .map((p) => p.userId);
   const poolPlayers = poolRegistrations.map((p) => ({
     userId: p.userId,
     name: p.user.name,
@@ -236,7 +247,8 @@ export default async function PlayersPage() {
         subtitle={poolSubtitle({
           seasonName: season.name,
           players: players.length,
-          standins: standins.length,
+          standins: standinIds.length,
+          playoffVolunteers: standinIds.length - standins.length,
           averageMmr: averageMmr(players),
         })}
         action={
@@ -253,6 +265,11 @@ export default async function PlayersPage() {
             ) : canSignUp ? (
               <Link href="/me" className={buttonClasses("primary", "sm")}>
                 Join the season <LinkArrow />
+              </Link>
+            ) : null}
+            {viewerOptIn !== undefined ? (
+              <Link href="/me#playoff-standins" className={buttonClasses("secondary", "sm", "min-h-10")}>
+                {viewerOptIn ? "Manage standin availability" : "Join the standin pool"} <LinkArrow />
               </Link>
             ) : null}
             {hasGames ? (
@@ -289,7 +306,7 @@ export default async function PlayersPage() {
             seasonId={season.id}
             players={poolPlayers}
             comparableIds={poolUserIds.filter((id) => careerIds.has(id))}
-            standinIds={standins.map((s) => s.userId)}
+            standinIds={standinIds}
             showDraftStatus={directory.showDraftStatus}
             captainSelectionOpen={directory.captainSelectionOpen}
             draftInfo={draftInfo}

@@ -2,10 +2,11 @@
 
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 
-import Link from "@/components/app-link";
+import Link, { useLinkStatus } from "@/components/app-link";
 import { usePathname, useRouter } from "next/navigation";
 import { readingPath, SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import { useEffect, useRef, useState } from "react";
+import { LivePlayerRings, useTvListings } from "@/components/tv-listings";
 import { Avatar, Badge } from "@/components/ui";
 import { PageJumps } from "@/components/page-jumps";
 import { PageSymbol } from "@/components/page-symbol";
@@ -25,6 +26,18 @@ import {
   type NavSection,
 } from "@/lib/site-nav";
 import { cn } from "@/lib/utils";
+
+// A click can wait for the server before the page skeleton appears.
+// Acknowledge it without prefetching every destination in the header.
+function NavigationHint() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 rounded-[inherit] bg-accent/10 ring-1 ring-inset ring-accent motion-safe:animate-pulse"
+    />
+  ) : null;
+}
 
 type HeaderUser = {
   /** For the "My profile" link (user ids are already public in profile URLs). */
@@ -101,6 +114,10 @@ export function SiteHeader({
   const desktopItems = items.filter((item) => item.href !== "/");
   const exploreSections = exploreNav(navState);
   const status = headerStatus({ phase, draftStatus, seriesLive });
+  // A series can be in progress without a broadcast, or a player can
+  // stream between seasons. Only verified public channels count here.
+  const listings = useTvListings();
+  const onAir = streaming && !!listings?.length;
   const compactPhase = status?.live ? "Live"
     : phase === "REGULAR_SEASON" ? "Season"
     : phase === "SIGNUPS" ? "Signups"
@@ -256,21 +273,25 @@ export function SiteHeader({
           <Link
             href="/"
             aria-label={`${LEAGUE_CONFIG.name} — home`}
-            className="flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className={cn(
+              "relative flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+              pathname === "/" && !status?.live && !onAir ? "min-w-0 lg:shrink-0" : "shrink-0",
+            )}
           >
+            <NavigationHint />
             {/* Regional emblem sized to fit the 64px header. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={LEAGUE_CONFIG.branding.navLogo}
               style={{ mixBlendMode: LEAGUE_CONFIG.branding.blendMode }}
               alt={LEAGUE_CONFIG.name}
-              aria-hidden={pathname === "/" && !status?.live ? true : undefined}
+              aria-hidden={pathname === "/" && !status?.live && !onAir ? true : undefined}
               width={LEAGUE_CONFIG.branding.navWidth}
               height={LEAGUE_CONFIG.branding.navHeight}
               className="h-11 w-auto shrink-0 brightness-125 min-[360px]:h-12 sm:h-13"
             />
-            {pathname === "/" && !status?.live ? (
-              <span className="ml-1.5 max-w-[34vw] truncate font-display text-base font-bold tracking-wide min-[378px]:text-xl sm:max-w-48 lg:hidden xl:block">
+            {pathname === "/" && !status?.live && !onAir ? (
+              <span className="ml-1.5 max-w-[34vw] truncate font-display text-base font-bold tracking-wide min-[378px]:text-xl max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:leading-tight sm:max-w-48 lg:hidden xl:block">
                 {LEAGUE_CONFIG.name}
               </span>
             ) : null}
@@ -287,7 +308,8 @@ export function SiteHeader({
               href={status.href}
               aria-label={`League status: ${seasonName} — ${status.label}`}
               aria-current={pathname === statusPath ? "page" : undefined}
-              className="flex min-h-11 min-w-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:shrink-0"
+              className={cn("flex min-h-11 min-w-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:shrink-0",
+                onAir && "max-[480px]:hidden lg:max-[1180px]:hidden")}
               title={`${seasonName} · ${status.label}`}
             >
               <Badge
@@ -313,6 +335,18 @@ export function SiteHeader({
             </Link>
           ) : null}
 
+          {onAir && (
+            <Link href="/watch" data-tv-live={listings.length}
+              aria-label={`Watch live · ${listings.length} ${listings.length === 1 ? "channel" : "channels"} on ${LEAGUE_CONFIG.name} TV`}
+              aria-current={pathname === "/watch" ? "page" : undefined}
+              className="inline-flex min-h-11 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-danger/50 bg-danger/15 px-2 py-1 text-xs font-semibold tabular-nums text-danger-soft hover:bg-danger/25">
+                <span aria-hidden className="size-1.5 rounded-full bg-current" />
+                <span>TV<span className="hidden min-[390px]:inline lg:max-xl:hidden"> live</span> · {listings.length}</span>
+              </span>
+            </Link>
+          )}
+
           {/* The desktop row fits from 1024px, including a rostered admin in
             draft or postseason. Keep Explore beside its sibling links and
             reserve the right edge for merch and the account menu. */}
@@ -330,13 +364,14 @@ export function SiteHeader({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
+                      "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
                       active
                         ? "bg-accent/15 text-fg"
                         : "text-muted hover:bg-surface-2/60 hover:text-fg",
                     )}
                   >
                     {item.label}
+                    <NavigationHint />
                   </Link>
                 );
               })}
@@ -439,7 +474,9 @@ export function SiteHeader({
             </div>
           )}
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="relative flex shrink-0 items-center gap-1 sm:gap-2">
+            {/* Home supplies the private preview for this viewer only. */}
+            {user && <div id={`home-following-${user.id}`} className="empty:hidden" />}
             {user ? (
               <div ref={accountRef} className="relative">
                 {/* One account menu at every width. On phones the avatar alone
@@ -459,12 +496,12 @@ export function SiteHeader({
                   }}
                   className={cn(
                     "league-menu-trigger flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
-                    accountOpen || adminActive || pathname === "/me"
+                    accountOpen || adminActive || pathname === "/me" || pathname === "/me/following"
                       ? "border-accent/40 bg-accent/5"
                       : "border-line",
                   )}
                 >
-                  <Avatar name={user.name} src={user.avatar} size={28} />
+                  <Avatar userId={user.id} name={user.name} src={user.avatar} size={28} />
                   <span className="hidden max-w-28 truncate xl:block">
                     {user.name}
                   </span>
@@ -503,6 +540,21 @@ export function SiteHeader({
                     >
                       My profile
                     </Link>
+                    <Link
+                      href="/me/following"
+                      onClick={() => setAccountOpen(false)}
+                      aria-current={pathname === "/me/following" ? "page" : undefined}
+                      className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                    >
+                      Following
+                    </Link>
+                    {streaming && (
+                      <Link href="/watch/studio" onClick={() => setAccountOpen(false)}
+                        aria-current={pathname === "/watch/studio" ? "page" : undefined}
+                        className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60">
+                        Streaming studio
+                      </Link>
+                    )}
                     {user.role === "ADMIN" ? (
                       <Link
                         href="/admin"
@@ -556,6 +608,7 @@ export function SiteHeader({
           </div>
         </div>
       </header>
+      {onAir && <LivePlayerRings listings={listings} />}
       {searchLogin ? (
         <LeagueSearch
           seasonId={seasonId ?? null}
@@ -593,7 +646,7 @@ export function SiteHeader({
                 aria-current={active ? "page" : undefined}
                 onClick={() => setSheetOpen(false)}
                 className={cn(
-                  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   active
                     ? "bg-accent/10 text-accent"
                     : "text-muted hover:bg-surface-2 hover:text-fg",
@@ -601,6 +654,7 @@ export function SiteHeader({
               >
                 <DockIcon name={item.icon} />
                 <span>{item.label}</span>
+                <NavigationHint />
               </Link>
             );
           })}

@@ -27,7 +27,7 @@ import {
 import { updateDiscordName, unlinkDiscord } from "@/app/actions/registration";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { makeUser, sessionFor } from "./factories";
+import { makeSeason, makeTeam, makeUser, sessionFor } from "./factories";
 
 const mockRequireUser = vi.mocked(requireUser);
 
@@ -75,6 +75,51 @@ async function discordOf(userId: string) {
   const u = await prisma.user.findUnique({ where: { id: userId } });
   return { discordId: u?.discordId ?? null, discordName: u?.discordName ?? "" };
 }
+
+describe("caster reminder consent is scoped to the linked identity", () => {
+  async function bookedPair() {
+    const season = await makeSeason({ status: "REGULAR_SEASON" });
+    const home = await makeTeam(season.id, "Home", 1);
+    const away = await makeTeam(season.id, "Away", 2);
+    const match = await prisma.match.create({ data: {
+      seasonId: season.id, homeTeamId: home.id, awayTeamId: away.id,
+      week: 1, scheduledAt: new Date(Date.now() + 2 * 3_600_000),
+    } });
+    async function book(login: string, twitchUserId: string, discordId: string) {
+      const user = await makeUser(login);
+      await prisma.user.update({ where: { id: user.id }, data: { discordId } });
+      const channel = await prisma.streamChannel.create({ data: {
+        userId: user.id, twitchUserId, login, displayName: login,
+      } });
+      const key = { matchId: match.id, channelId: channel.id };
+      await prisma.castPlan.create({ data: { ...key, kind: "commentary", openingDiscordId: discordId } });
+      const reminder = async () => (await prisma.castPlan.findUniqueOrThrow({
+        where: { matchId_channelId: key },
+      })).openingDiscordId;
+      return { id: user.id, discordId, reminder };
+    }
+    const caster = await book("booked_cast", "661239", PROFILE.discordId);
+    const other = await book("other_cast", "661240", "80351110224678913");
+    return { caster, other };
+  }
+
+  it("preserves consent on a rename and revokes only the replaced Discord account", async () => {
+    const { caster, other } = await bookedPair();
+    expect(await linkDiscordAccount(prisma, caster.id, PROFILE)).toMatchObject({ ok: true });
+    expect(await caster.reminder()).toBe(caster.discordId);
+    expect(await linkDiscordAccount(prisma, caster.id, { ...PROFILE, discordId: "80351110224678914" }))
+      .toMatchObject({ ok: true });
+    expect(await caster.reminder()).toBeNull();
+    expect(await other.reminder()).toBe(other.discordId);
+  });
+
+  it("unlinking does not revoke the other caster’s reminder for the same series", async () => {
+    const { caster, other } = await bookedPair();
+    await unlinkDiscordAccount(prisma, caster.id);
+    expect(await caster.reminder()).toBeNull();
+    expect(await other.reminder()).toBe(other.discordId);
+  });
+});
 
 describe("linkDiscordAccount", () => {
   it("persists the proven id + handle", async () => {
@@ -323,6 +368,8 @@ describe("linkDiscordAccount — the P2002 unique race (the pre-check missed)", 
   // real interleaving can't be scheduled deterministically.
   function stubDb(updateError: Error) {
     return {
+      $transaction: (queries: Promise<unknown>[]) => Promise.all(queries),
+      castPlan: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       user: {
         findUnique: vi.fn().mockResolvedValue(null),
         update: vi.fn().mockRejectedValue(updateError),

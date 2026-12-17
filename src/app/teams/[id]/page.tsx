@@ -1,3 +1,4 @@
+import { twitchConfigured } from "@/lib/twitch";
 import { FollowLink } from "@/components/follow-links";
 import { AddToCalendar } from "@/components/add-to-calendar";
 import { resolveSiteUrl } from "@/lib/site-url";
@@ -7,6 +8,7 @@ import {
   settledPlayoffStatus,
 } from "@/components/playoff-outlook";
 import Link from "@/components/app-link";
+import { LiveWatchLink } from "@/components/live-watch-link";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { TeamScrims } from "./team-scrims";
 import { TeamRoomLinks } from "@/components/team-room-links";
@@ -177,6 +179,7 @@ export default async function TeamPage({
     seasonGames,
     captainRegs,
     viewerRegistration,
+    broadcast,
   ] = await Promise.all([
     prisma.team.findMany({ where: { seasonId: team.seasonId } }),
     prisma.match.findMany({ where: { seasonId: team.seasonId } }),
@@ -210,6 +213,10 @@ export default async function TeamPage({
           select: { status: true },
         })
       : null,
+    twitchConfigured() ? prisma.broadcast.findFirst({
+      where: { match: { OR: [{ homeTeamId: id }, { awayTeamId: id }] } },
+      select: { id: true },
+    }) : null,
   ]);
   // This team's fixtures are a filter of the season's, so derive them here
   // rather than paying a second query. Same order the old query asked for:
@@ -486,6 +493,9 @@ export default async function TeamPage({
                   <Link href={comparisonPath(team.id)} aria-label="Compare teams" className={textLink("inline-flex min-h-11 items-center text-sm")}>
                     <span>Compare<span className="hidden sm:inline"> teams</span></span>
                   </Link>
+                )}
+                {team.season.isActive && !team.withdrawn && (
+                  <LiveWatchLink matchIds={myMatches.filter(m => m.status !== "COMPLETED").map(m => m.id)} />
                 )}
                 {team.season.isActive && !team.withdrawn && (
                   <TeamRoomLinks userId={viewer?.id} seasonId={team.seasonId} teamIds={[team.id]} />
@@ -993,16 +1003,20 @@ export default async function TeamPage({
                 title="Matches"
                 headingLevel={2}
                 action={
-                  team.season.isActive ? (
+                  team.season.isActive || broadcast ? (
                     // Full width on phones so the calendar button, and the menu
                     // under it, keep to the card's right edge.
                     <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:w-auto">
-                      <Link
-                        href={`/schedule?team=${team.id}#fixtures`}
-                        className={textLink("text-sm")}
-                      >
-                        Team schedule <LinkArrow />
-                      </Link>
+                      {team.season.isActive && (
+                        <Link href={`/schedule?team=${team.id}#fixtures`} className={textLink("text-sm")}>
+                          Team schedule <LinkArrow />
+                        </Link>
+                      )}
+                      {broadcast && (
+                        <Link href={"/watch/archive?team=" + encodeURIComponent(team.id)} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+                          Team broadcasts <LinkArrow />
+                        </Link>
+                      )}
                       {showCalendar ? (
                         <div className="ml-auto">
                           <AddToCalendar

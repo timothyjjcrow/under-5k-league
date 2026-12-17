@@ -5,7 +5,7 @@
 
 import { achievementsFor, type Achievement } from "./achievements";
 import { fantasyPoints } from "./fantasy";
-import { profileGameRows } from "./profile-games";
+import { achievementLine, profileGameRows } from "./profile-games";
 
 /** How long after a series its recap stays on Home. */
 export const MY_MATCH_NIGHT_HOURS = 72;
@@ -126,22 +126,13 @@ export function myMatchNight(input: {
 
   // A badge is new when the career before this series didn't have it.
   // Counted badges (Match MVP ×N) already show as this night's MVPs.
-  const line = (row: (typeof rows)[number]) => ({
-    kills: row.stat.kills,
-    deaths: row.stat.deaths,
-    assists: row.stat.assists,
-    gpm: row.stat.gpm,
-    lastHits: row.stat.lastHits,
-    won: row.won,
-    mvp: row.mvp,
-  });
   const seriesIds = new Set(series.map((row) => row.game.id));
   const before = new Set(
     achievementsFor(
-      rows.filter((row) => !seriesIds.has(row.game.id)).map(line),
+      rows.filter((row) => !seriesIds.has(row.game.id)).map(achievementLine),
     ).map((badge) => badge.key),
   );
-  const newBadges = achievementsFor(rows.map(line)).filter(
+  const newBadges = achievementsFor(rows.map(achievementLine)).filter(
     (badge) => !before.has(badge.key),
   );
 

@@ -82,13 +82,18 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled }: {
   const saved = (id: string) => plans[id]?.watching || plans[id]?.ownKind;
   const upcoming = fixtures.filter(({ id }) => !liveIds.has(id) || saved(id));
   if (!upcoming.length && !personal) return null;
+  const open = upcoming.filter(({ id }) => !liveIds.has(id) && plans[id] &&
+    !plans[id].casters.some(c => !c.backup));
+  const wanted = open.filter(({ id }) => plans[id].interested > 0)
+    .sort((a, b) => plans[b.id].interested - plans[a.id].interested);
   // Filter the whole loaded schedule before paging. A saved match may be
   // weeks away, and switching filters must not reload a playing stream.
   const tabs = [
     { value: "", label: "All", rows: upcoming },
     { value: "mine", label: "My plans", rows: upcoming.filter(({ id }) => saved(id)) },
     { value: "planned", label: "Planned casts", rows: upcoming.filter(({ id }) => plans[id]?.casters.length) },
-    { value: "open", label: "Open for casting", rows: upcoming.filter(({ id }) => !liveIds.has(id) && plans[id]?.casters.length === 0) },
+    { value: "open", label: "Open for casting", rows: open },
+    { value: "requested", label: "Most requested", rows: wanted },
   ].filter(tab => tab.rows.length || (personal && tab.value === "mine"));
   const current = tabs.find((tab) => tab.value === filter) ?? tabs[0];
   return (
@@ -96,10 +101,17 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled }: {
       <SectionTitle aside={<Link className={textLink()} href="/schedule">Full schedule <LinkArrow /></Link>}>
         On the schedule
       </SectionTitle>
+      {upcoming.some(({ id }) => plans[id]) && (
+        <p className="text-sm text-muted">
+          Players provide the streams. Choose <strong className="text-fg">Cast or follow</strong> to volunteer
+          or select <strong className="text-fg">I’m interested</strong> to request coverage.
+          {current.value === "requested" && " Showing games without a primary caster, most requests first."}
+        </p>
+      )}
       {tabs.length > 1 && (
         <div role="group" aria-label="Filter broadcasts" className="flex flex-wrap gap-2">
           {tabs.map((tab) => (
-            <Button key={tab.label} size="sm" variant={current === tab ? "primary" : "secondary"}
+            <Button key={tab.label} size="sm" className="min-h-11" variant={current === tab ? "primary" : "secondary"}
               aria-pressed={current === tab} onClick={() => selectFilter(tab.value)}>
               {tab.label} ({tab.rows.length})
             </Button>
@@ -147,12 +159,12 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled }: {
                   className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 text-xs text-muted [overflow-wrap:anywhere]">
                   <span className="min-w-0">
                     {liveIds.has(id) ? "Live coverage started" : plan.casters.length
-                      ? "Planned · " + plan.casters.map((caster) => caster.name + " (" + streamKindLabel(caster.kind) + ")").join(", ")
+                      ? "Planned · " + plan.casters.map((caster) => caster.name + " (" + streamKindLabel(caster.kind) + (caster.backup ? ", backup" : "") + ")").join(", ")
                       : "Open for casting"}
                     {plan.interested > 0 && " · " + plan.interested + " interested"}
                   </span>
                   <span className={textLink("inline-flex items-center gap-1")}>
-                    {[plan.ownKind && "My cast", plan.reminder && "Reminder on"].filter(Boolean).join(" · ") ||
+                    {[plan.ownKind && (plan.ownBackup ? "My backup cast" : "My cast"), (plan.reminder || plan.liveReminder || plan.openingReminder) && "Reminder on"].filter(Boolean).join(" · ") ||
                       (plan.watching ? "Following" : "Cast or follow")}
                     <LinkArrow />
                   </span>

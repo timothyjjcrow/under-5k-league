@@ -1,4 +1,5 @@
 import Link from "@/components/app-link";
+import { tvPath } from "@/lib/tv-discovery";
 import { LocalTime } from "@/components/local-time";
 import { Badge, Card, LinkArrow, TeamCrest, textLink } from "@/components/ui";
 import { MATCH_STATUS } from "@/lib/constants";
@@ -131,7 +132,7 @@ function Fixture({ match, home, away, channels, impact, groupKey }: {
       {channels.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {channels.map((stream) => (
-            <Link key={stream.login} data-rooting-watch href={"/watch?channel=" + encodeURIComponent(stream.login)}
+            <Link key={stream.login} data-rooting-watch href={tvPath(match.id, stream.login)}
               className={textLink("my-0 inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg bg-danger/10 px-3 text-sm text-danger-soft")}>
               <span className="size-2 shrink-0 rounded-full bg-danger-soft" aria-hidden />
               <span>Watch {stream.name} · {streamKindLabel(stream.kind)}</span>

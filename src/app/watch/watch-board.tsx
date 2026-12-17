@@ -1,285 +1,212 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import Link from "@/components/app-link";
-import { CopyPostLink } from "@/components/copy-post-link";
-import { TwitchFrame, usePlayerWidth } from "@/components/stream-player";
-import { Badge, Button, buttonClasses, Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
+import { LocalTime } from "@/components/local-time";
+import { usePlayerWidth } from "@/components/stream-player";
+import { useTvPlayer } from "@/components/tv-player";
+import { SpoilerToggle, useSpoilers } from "@/components/tv-spoilers";
+import { Button, Card, LinkArrow, buttonClasses, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
-import type { StreamMatch } from "@/lib/match-stream";
-import type { TvFixture, TvGuide } from "@/lib/tv-guide";
-import {
-  channelGroups, MAX_SCREENS, multiviewPath, playingScreens, replaceScreen, screenId, sharedView, tune,
-  type Screen, type TvStream,
-} from "@/lib/tv-selection";
+import { formatLeagueMatchTime } from "@/lib/match-time";
+import { signInHref } from "@/lib/sign-in";
+import { tvPath } from "@/lib/tv-discovery";
+import type { TvGuide } from "@/lib/tv-guide";
+import { playingScreens, screenId, sharedView, type TvStream } from "@/lib/tv-selection";
+import { ChannelGuide } from "./channel-guide";
 import { Fixtures, Standings } from "./guide";
+import { SeriesLinks } from "./series-details";
+import type { SeriesContext } from "./series-context";
 
-const HIDE = "league.tv.hideScores";
+const resumeKey = "league.tv.previous.v1";
+function previous() {
+  try { return sessionStorage.getItem(resumeKey); } catch { return null; }
+}
 function subscribe(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
+  window.addEventListener("tv-selection", onChange);
+  return () => window.removeEventListener("tv-selection", onChange);
 }
-function scoresHidden() {
-  try { return localStorage.getItem(HIDE) === "1"; } catch { return false; }
-}
-function useSpoilers() {
-  // Withhold the initial score until this browser's preference is known.
-  const saved = useSyncExternalStore(subscribe, scoresHidden, () => true);
-  const [override, setOverride] = useState<boolean | null>(null);
-  const hidden = override ?? saved;
-  function toggle() {
-    try {
-      localStorage.setItem(HIDE, hidden ? "0" : "1");
-      window.dispatchEvent(new Event("storage"));
-    } catch { setOverride(!hidden); }
-  }
-  return { hidden, toggle };
+function remember(stream: TvStream) {
+  try {
+    sessionStorage.setItem(resumeKey, screenId(stream));
+    window.dispatchEvent(new Event("tv-selection"));
+  } catch { /* Session storage is optional. */ }
 }
 
-function Versus({ match, hidden }: { match: StreamMatch; hidden: boolean }) {
-  return hidden ? <span className="text-muted">vs</span> : (
-    <span data-tv-score className="whitespace-nowrap font-bold tabular-nums text-accent">{match.homeScore} – {match.awayScore}</span>
-  );
-}
+const link = textLink("inline-flex min-h-11 items-center gap-1 text-sm");
+const quick = buttonClasses("secondary", "sm", "min-h-11");
+type Props = {
+  streams: TvStream[];
+  plans: Record<string, CastListing>;
+  context: Record<string, SeriesContext>;
+  guide: TvGuide;
+  follows: Record<string, ReactNode>;
+  following: string[];
+  requested?: string;
+  match?: string | null;
+  view?: string | string[];
+  enabled: boolean;
+  signedIn: boolean;
+  clip: string | null;
+  form: ReactNode;
+  shareHref?: string;
+  matchHref?: string;
+};
 
-function TwitchLink({ stream, compact }: { stream: TvStream; compact: boolean }) {
-  return (
-    <a href={stream.url} target="_blank" rel="noreferrer" aria-label={`Open @${stream.login} on Twitch`}
-      className={compact ? textLink("inline-flex min-h-10 items-center gap-1 text-sm") : buttonClasses("primary", "sm")}>
-      {compact ? "Twitch" : "Watch on Twitch"} <LinkArrow out />
-    </a>
-  );
-}
-
-function Spotlight({ stream, fixture, hidden, fits, watch }: {
-  stream: TvStream; fixture?: TvFixture; hidden: boolean; fits: boolean; watch: () => void;
+function OffAir({ id, guide, plans, hidden }: {
+  id: string; guide: TvGuide; plans: Props["plans"]; hidden: boolean;
 }) {
-  const { match } = stream;
+  const fixture = guide.fixtures.find(f => f.id === id);
   return (
-    <Card className="flex min-h-72 flex-col items-center justify-center gap-6 overflow-hidden bg-gradient-to-br from-surface-2 via-bg to-surface p-4 text-center sm:p-8">
-      <div className="flex items-center gap-2 text-xs text-muted">
-        <Badge tone="danger">Live</Badge>
-        {fixture?.round} · Best of {match.bestOf}
-      </div>
-      <div className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-3 font-display text-xl font-bold sm:text-3xl">
-        <div className="flex min-w-0 flex-col items-center gap-3 [overflow-wrap:anywhere]">
-          <TeamCrest name={match.home} seed={fixture?.home.id ?? match.home} logoUrl={fixture?.home.logoUrl} size={78} />
-          {match.home}
-        </div>
-        <Versus match={match} hidden={hidden} />
-        <div className="flex min-w-0 flex-col items-center gap-3 [overflow-wrap:anywhere]">
-          <TeamCrest name={match.away} seed={fixture?.away.id ?? match.away} logoUrl={fixture?.away.logoUrl} size={78} />
-          {match.away}
-        </div>
-      </div>
-      <div className="space-y-2">
-        <p className="text-sm text-muted [overflow-wrap:anywhere]">{stream.name} · {stream.label}</p>
-        {fits ? (
-          <Button variant="danger" onClick={watch}>▶ Watch live</Button>
-        ) : (
-          <a className={buttonClasses("danger")} target="_blank" rel="noreferrer" href={stream.url}>Watch on Twitch <LinkArrow out /></a>
-        )}
-      </div>
+    <Card className="space-y-1 px-4 py-3 text-sm" data-tv-off-air>
+      <h2 className="font-semibold" role="status">
+        {fixture ? fixture.home.name + " vs " + fixture.away.name + " · " : ""}No live coverage for this series
+      </h2>
+      {fixture && plans[id] && (
+        <Link className={link} href={"/matches/" + id + "#cast-plans"}>Cast or follow →</Link>
+      )}
+      <SeriesLinks id={id} hidden={hidden} />
     </Card>
   );
 }
 
-export function WatchBoard({ streams, guide, requested, view, enabled, shareHref, plans, follows, signedIn }: {
-  signedIn: boolean;
-  follows?: Record<string, React.ReactNode>;
-  view?: string | string[];
-  plans: Record<string, CastListing>;
-  streams: TvStream[]; guide: TvGuide; requested?: string; enabled: boolean; shareHref?: string;
-}) {
-  const { hidden, toggle } = useSpoilers();
-  const [screens, setScreens] = useState<Screen[]>([]);
-  // Each screen has a one-pixel border on both sides.
+export function WatchBoard({ streams, context, requested, match, view, enabled, matchHref, shareHref,
+  plans, guide, follows, following, signedIn, form, clip }: Props) {
+  const { hidden } = useSpoilers();
+  const player = useTvPlayer();
+  const refresh = player?.refresh;
+  useEffect(() => { refresh?.(streams); }, [refresh, streams]);
   const { ref, fits } = usePlayerWidth(2);
-  const stage = useRef<HTMLDivElement>(null);
-  const active = playingScreens(screens, streams);
-  if (active.length !== screens.length) {
-    setScreens(active.map(({ id, src }) => ({ id, src })));
-  }
-  const shared = sharedView(view, streams);
-  const groups = channelGroups(streams, shared[0]?.login ?? requested);
-  const first = groups[0]?.[0];
-  const liveIds = new Set(streams.map((s) => s.match.id));
-  const multi = active.length > 1;
-  const available = multi ? streams.filter(s => !active.some(screen => screen.id === screenId(s))) : [];
-  const shareView = multi ? multiviewPath(active) : null;
+  const active = playingScreens(player?.screens ?? [], streams);
+  const last = useSyncExternalStore(subscribe, previous, () => null);
+  const resume = !active.length && !requested && !view && match === undefined &&
+    streams.find(s => screenId(s) === last);
+  const liveIds = new Set(streams.flatMap(s => s.match ? [s.match.id] : []));
+  const selected = active.flatMap(s => s.stream.match ?? [])
+    .filter((m, index, list) => list.findIndex(item => item.id === m.id) === index);
+  const previousStream = player?.ended;
+  const ended = previousStream && !streams.some(s => screenId(s) === screenId(previousStream))
+    ? previousStream : undefined;
+  const endedMatch = ended?.match?.id;
+  const target = match ?? endedMatch;
+  const invite = sharedView(view, streams);
+  const unavailable = requested && !streams.some(s => s.login === requested && (match === undefined || s.match?.id === match));
   const showStandings = !hidden && !!guide.groups.length;
+  const next = guide.fixtures.find(f => plans[f.id]?.casters.length);
+  const clipMatch = clip ? streams.find(s => s.match?.id === clip)?.match : null;
   function watch(stream: TvStream | TvStream[], add = false) {
-    if (!fits) return;
-    const host = window.location.hostname;
-    setScreens((previous) => Array.isArray(stream)
-      ? stream.reduce<Screen[]>((screens, s) => tune(screens, s, host, true), [])
-      : tune(previous, stream, host, add));
-    if (stage.current && stage.current.getBoundingClientRect().top < 0) {
-      stage.current.scrollIntoView({ block: "start" });
-    }
+    if (!fits || !player) return;
+    if (!add) remember(Array.isArray(stream) ? stream[0] : stream);
+    player.watch(stream, streams, add);
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SectionTitle aside={first ? `${streams.length} channel${streams.length === 1 ? "" : "s"}` : undefined}>
-          {first ? "Now live" : "No live streams"}
-        </SectionTitle>
+    <div ref={ref} className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+      {selected.length > 0 && (
+        <div className="divide-y divide-line-soft rounded-xl border border-line-soft bg-surface px-4">
+          {selected.map(m => (
+            <div key={m.id} className="flex flex-wrap items-center justify-between gap-x-4 py-1 text-sm">
+              <strong>{m.home} vs {m.away}</strong>
+              <SeriesLinks id={m.id} submit hidden={hidden} />
+            </div>
+          ))}
+        </div>
+      )}
+      {clip && clipMatch && (
+        <Card id="tv-clip" className="scroll-mt-28 space-y-3 p-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <h2 className="font-semibold">Submit a clip · {clipMatch.home} vs {clipMatch.away}</h2>
+            <Link href={tvPath(clip)} className={link} scroll={false}>Close form</Link>
+          </div>
+          {form || (signedIn ? <p>Clip submissions open when this series starts.</p> : (
+            <Link className={link} href={signInHref(tvPath(clip) + "&clip=1#tv-clip")}>Sign in to submit a clip →</Link>
+          ))}
+        </Card>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <nav aria-label="TV guide" className="flex flex-wrap items-center gap-x-4">
+          {!!guide.fixtures.length && <a href="#tv-schedule" className={link}>Schedule ↓</a>}
+          <Link href="/watch/archive" className={link}>Archive</Link>
+          <Link href="/highlights" className={link}>Highlights</Link>
+          <Link href="/watch/casters" className={link}>Casters</Link>
+        </nav>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" aria-pressed={hidden} onClick={toggle}>
-            {hidden ? "Show scores" : "Hide scores"}
-          </Button>
-          {shareHref && <Link className={buttonClasses("primary", "sm")} href={shareHref}>Stream a match</Link>}
+          <SpoilerToggle />
+          {shareHref && <Link className={quick} href={shareHref}>Share my stream</Link>}
+          {matchHref && <Link className={buttonClasses("primary", "sm", "min-h-11")} href={matchHref}>Stream a match</Link>}
         </div>
       </div>
-      {hidden && <p className="text-sm text-muted">Scores and standings are hidden here. The broadcast may still show results.</p>}
-      {requested && !streams.some((s) => s.login === requested) && (
-        <p role="status" className="text-sm text-muted">That channel isn’t covering a match right now.</p>
+      {hidden && <p className="text-sm text-muted">Scores and standings are hidden here. Broadcasts, match pages and clips may show results.</p>}
+      {match === null && <p role="status">This series link is invalid. Choose a live game below.</p>}
+      {ended && (
+        <p role="status" className="text-sm text-muted">
+          @{ended.login} is no longer sharing {ended.match ? ended.match.home + " vs " + ended.match.away : "this player stream"}.
+          {endedMatch && liveIds.has(endedMatch) && " Pick another angle of this series below."}{" "}
+          <button type="button" className={link} onClick={player?.dismissEnded}>Dismiss</button>
+        </p>
       )}
-      <div ref={stage} className="scroll-mt-24">
-        {view && (!fits || !active.length) && (
-          <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
-            <div className="min-w-0 [overflow-wrap:anywhere]">
-              <h3 className="font-semibold">Shared multiview</h3>
-              {!shared.length ? <p role="status">None of the shared streams are still covering those matches.</p> : (
-                <>
-                  {fits ? <p className="text-muted">{shared.map((s) => "@" + s.login).join(" · ")}</p> : (
-                    <div className="flex flex-wrap gap-x-4">
-                      {shared.map((s) => <a key={s.login} href={s.url} target="_blank" rel="noreferrer"
-                        className={textLink("inline-flex min-h-11 items-center gap-1")}>@{s.login} on Twitch <LinkArrow out /></a>)}
-                    </div>
-                  )}
-                  {Array.isArray(view) && shared.length < view.length && <p role="status">Some streams are no longer available.</p>}
-                </>
-              )}
-            </div>
-            {fits && shared.length > 0 && (
-              <Button size="sm" onClick={() => watch(shared)}>
-                {shared.length === 1 ? "Watch remaining stream" : `Watch ${shared.length} streams together`}
-              </Button>
+      {target && !liveIds.has(target) && <OffAir id={target} guide={guide} plans={plans} hidden={hidden} />}
+      {!ended && unavailable && (!match || liveIds.has(match)) && (
+        <p role="status" className="text-sm text-muted">
+          {match ? "That angle is unavailable. Another stream is covering the same series." : "That channel isn’t listed here right now."}
+        </p>
+      )}
+      {view && !active.length && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+          <div className="min-w-0">
+            <h3 className="font-semibold">Shared multiview</h3>
+            {!invite.length ? <p role="status">None of these streams are still available.</p> : (
+              <>
+                {fits ? <p className="text-muted">{invite.map(s => "@" + s.login).join(" · ")}</p> : (
+                  <div className="flex flex-wrap gap-x-4">
+                    {invite.map(s => <a key={s.login} href={s.url} target="_blank" rel="noreferrer"
+                      className={link}>@{s.login} on Twitch <LinkArrow out /></a>)}
+                  </div>
+                )}
+                {Array.isArray(view) && invite.length < view.length && <p role="status">Some streams are no longer available.</p>}
+              </>
             )}
-          </Card>
-        )}
-        <div ref={ref} className="min-w-0">
-          {first ? (
-            <div className={multi ? "space-y-5" : "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]"}>
-              <div className="min-w-0 space-y-4">
-                {fits && active.length ? (
-                  <div className={multi ? "grid gap-4 lg:grid-cols-2" : ""}>
-                    {active.map(({ id, stream, src }) => (
-                      <Card key={id} className="min-w-0 overflow-hidden">
-                        <div className="relative aspect-video min-h-[300px] w-full bg-black">
-                          <TwitchFrame src={src} title={`Twitch stream by ${stream.name} · ${stream.match.home} vs ${stream.match.away}`} />
-                        </div>
-                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
-                          <div className="min-w-0 [overflow-wrap:anywhere]">
-                            <p className="font-semibold">{stream.match.home} <Versus match={stream.match} hidden={hidden} /> {stream.match.away}</p>
-                            <p className="text-muted">@{stream.login} · {stream.label}</p>
-                          </div>
-                          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-                            {available.length > 0 && (
-                              <select aria-label={`Replace @${stream.login}`} value=""
-                                className="h-11 w-44 max-w-full rounded-lg border border-line bg-surface-2 px-2 text-base sm:text-sm"
-                                onChange={event => {
-                                  const next = available.find(s => screenId(s) === event.target.value);
-                                  if (next) setScreens(current => replaceScreen(current, id, next, window.location.hostname));
-                                }}>
-                                <option disabled value="">Change channel</option>
-                                {available.map(s => (
-                                  <option key={screenId(s)} value={screenId(s)}>
-                                    @{s.login} · {s.label} · {s.match.home} vs {s.match.away}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                            <CopyPostLink path={`/watch?channel=${encodeURIComponent(stream.login)}`} title={stream.name} />
-                            <Button variant="secondary" size="sm" aria-label={`Remove @${stream.login}`}
-                              onClick={() => setScreens(screens.filter((s) => s.id !== id))}>Close</Button>
-                          </div>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                ) : (
-                  <Spotlight stream={first} fixture={guide.fixtures.find((f) => f.id === first.match.id)}
-                    fits={fits} hidden={hidden} watch={() => watch(first)} />
-                )}
-                {fits && active.length > 0 && streams.length > 1 && (
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm">
-                    <p className="text-muted">
-                      {multi ? `Multiview · ${active.length} of ${MAX_SCREENS} screens. Added and replacement streams start muted. Use each player’s volume control.` :
-                        "Choose Add to watch up to four streams together."}
-                    </p>
-                    {shareView && (
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="shrink-0 font-semibold">Share multiview</span>
-                        <CopyPostLink key={shareView} path={shareView} title="Multiview" />
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              <section className="min-w-0 space-y-3" aria-label="Live channels">
-                <div className={multi ? "grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3" : "space-y-3"}>
-                  {groups.map((members) => {
-                    const { match } = members[0];
-                    return (
-                      <Card key={match.id} className="divide-y divide-line-soft overflow-hidden">
-                        <h3 className="bg-surface-2 px-4">
-                          <Link className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold hover:text-accent [overflow-wrap:anywhere]"
-                            href={`/matches/${match.id}#streams`}>
-                            <span>{match.home} <Versus match={match} hidden={hidden} /> {match.away}</span>
-                            <span className="shrink-0 text-xs text-muted">Bo{match.bestOf} <LinkArrow /></span>
-                          </Link>
-                        </h3>
-                        {members.map((stream) => {
-                          const playing = active.some((s) => s.id === screenId(stream));
-                          return (
-                            <div key={stream.login} data-tv-channel={stream.login}
-                              className={`space-y-1 px-4 py-2 ${playing && fits ? "bg-accent/5" : ""}`}>
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                                <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{stream.name}</span>
-                                <Badge>{stream.label}</Badge>
-                              </div>
-                              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                                <span className="text-xs text-muted [overflow-wrap:anywhere]">@{stream.login}</span>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <TwitchLink stream={stream} compact={fits} />
-                                  {follows && Object.hasOwn(follows, stream.login) && follows[stream.login]}
-                                  {fits && playing && !multi && <span className="text-xs font-semibold text-accent">Watching</span>}
-                                  {fits && (!playing || multi) && (
-                                    <Button size="sm" variant="secondary" aria-label={multi ? `Watch @${stream.login} alone` : `Watch @${stream.login}`}
-                                      onClick={() => watch(stream)}>
-                                      {multi ? "Watch alone" : "Watch"}
-                                    </Button>
-                                  )}
-                                  {fits && !playing && active.length > 0 && active.length < MAX_SCREENS && (
-                                    <Button variant="accent" size="sm" aria-label={`Add @${stream.login} to multiview`} onClick={() => watch(stream, true)}>+ Add</Button>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </Card>
-                    );
-                  })}
-                </div>
-              </section>
+          </div>
+          {fits && invite.length > 0 && (
+            <Button size="sm" onClick={() => watch(invite)}>
+              {invite.length === 1 ? "Watch remaining stream" : "Watch " + invite.length + " streams together"}
+            </Button>
+          )}
+        </Card>
+      )}
+      {resume && fits && (
+        <Button size="sm" variant="secondary" className="min-h-11"
+          onClick={() => watch(resume)}>Resume @{resume.login}</Button>
+      )}
+      {streams.length ? (
+        <ChannelGuide {...{ streams, guide, context, hidden, fits, following, follows, watch }}
+          match={match === undefined ? endedMatch : match} requested={invite[0]?.login ?? requested}
+          playing={active.map(s => s.id)} />
+      ) : (
+        <Card className="space-y-3 bg-gradient-to-br from-surface-2 to-bg p-5">
+          <h2 className="font-display text-2xl font-semibold">No live streams</h2>
+          {next ? (
+            <div className="space-y-1 text-sm">
+              <p className="font-semibold">Next planned broadcast · {next.home.name} vs {next.away.name}</p>
+              <p className="text-muted">
+                <LocalTime ts={Date.parse(next.scheduledAt)} variant="full"
+                  initial={formatLeagueMatchTime(new Date(next.scheduledAt), "full")} />
+                {" · "}{plans[next.id].casters.map(c => c.name + (c.backup ? " (backup)" : "")).join(", ")}
+              </p>
+              <Link href={"/matches/" + next.id + "#cast-plans"} className={link}>Cast or follow →</Link>
             </div>
           ) : (
-            <Card className="space-y-3 px-5 py-6">
-              <p className="text-sm">
-                {enabled ? "Live channels appear here automatically. To share your own, select a series on the schedule from one hour before kickoff and broadcast Dota 2 on Twitch." : "Check the schedule for upcoming matches."}
-              </p>
-              <div className="flex flex-wrap gap-x-5 text-sm">
-                <Link className={textLink("inline-flex min-h-11 items-center")} href="/schedule">View schedule <LinkArrow /></Link>
-                {enabled && <Link className={textLink("inline-flex min-h-11 items-center")} href="/me#profile-streaming">Twitch and live alerts <LinkArrow /></Link>}
-              </div>
-            </Card>
+            <p className="max-w-2xl text-sm text-muted">
+              {shareHref ? "League members run the broadcasts. Volunteer for a game or request coverage on the schedule. Playing pubs? Choose Share my stream to show your Dota 2 stream here."
+                : "Check the schedule for upcoming games or catch up on recent highlights."}
+            </p>
           )}
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link className={quick} href="/schedule">View schedule <LinkArrow /></Link>
+            <Link className={link} href="/highlights">Browse highlights →</Link>
+          </div>
+        </Card>
+      )}
       <div className={showStandings ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""}>
         <Fixtures signedIn={signedIn} enabled={enabled} plans={plans} fixtures={guide.fixtures} liveIds={liveIds} />
         {showStandings && <Standings groups={guide.groups} rootingHref={guide.rootingHref} />}

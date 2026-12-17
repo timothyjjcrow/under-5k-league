@@ -1,9 +1,12 @@
 import { expect, it } from "vitest";
-import { channelGroups, multiviewPath, playingScreens, replaceScreen, sharedView, tune, type TvStream } from "./tv-selection";
+import {
+  channelGroups, focusSound, liveGuide, multiviewPath, playingScreens, replaceScreen, requestedSeries,
+  screenId, selectAngle, sharedView, tune, watchPath, type TvStream,
+} from "./tv-selection";
 
-function feed(login: string, id = "final"): TvStream {
+function feed(login: string, id = "final") {
   return { login, url: `https://twitch.tv/${login}`, label: "Spectator", name: login,
-    match: { id, home: "Sun", away: "Moon", homeScore: 1, awayScore: 0, bestOf: 3 } };
+    match: { id, home: "Sun", away: "Moon", homeScore: 1, awayScore: 0, bestOf: 3 } } satisfies TvStream;
 }
 const cast = feed("caster");
 const pov = feed("player");
@@ -59,4 +62,76 @@ it("adds muted screens only once up to four, or replaces the entire selection", 
   expect(tune(screens, feed("extra"), host, true)).toBe(screens);
   expect(screens.map((s) => new URL(s.src).searchParams.get("muted"))).toEqual([null, "true", "true", "true"]);
   expect(tune(screens, pov, host, false)).toEqual(tune([], pov, host, false));
+});
+
+function player(login: string): TvStream {
+  return {
+    login, name: login, userId: "user-" + login, avatarUrl: null,
+    url: `https://twitch.tv/${login}`, label: "Dota 2", match: null,
+  };
+}
+
+it("groups player streams separately after series unless a player link was requested", () => {
+  const one = player("one");
+  const two = player("two");
+  const live = [one, cast, two, other, pov];
+  expect(channelGroups(live)).toEqual([[cast, pov], [other], [one, two]]);
+  expect(channelGroups(live, "two")).toEqual([[two, one], [cast, pov], [other]]);
+  expect(channelGroups([one, two], "unlisted")).toEqual([[one, two]]);
+});
+
+it("can mix player and match streams but never follows a switch between them", () => {
+  const pub = player("one");
+  const pair = tune(tune([], cast, host, false), pub, host, true);
+  expect(new URL(pair[1].src).searchParams.get("muted")).toBe("true");
+  expect(playingScreens(pair, [pub, cast]).map(s => s.stream)).toEqual([cast, pub]);
+  expect(playingScreens(pair, [feed("one"), cast]).map(s => s.stream)).toEqual([cast]);
+  expect(playingScreens(pair, [pub, player(cast.login)]).map(s => s.stream)).toEqual([pub]);
+});
+
+it("preserves the series across switched channels and cannot promote an unverified match", () => {
+  const first = { ...pov, kind: "pov" as const };
+  const final = { ...cast, kind: "commentary" as const };
+  const pub = player("pub");
+  expect(watchPath(first)).toBe("/watch?match=final&channel=player");
+  expect(watchPath(pub)).toBe("/watch?channel=pub");
+  expect(liveGuide([other, pub, first, final], "final", "other", "auto")).toMatchObject({
+    spotlight: final, unavailable: true,
+  });
+  expect(liveGuide([pub, other], "final", "pub", "pov").spotlight).toBeUndefined();
+  expect(liveGuide([pub, other], "final", undefined, "auto").spotlight).toBeUndefined();
+  expect(liveGuide([pub, other], undefined, "pub", "auto").spotlight).toBe(pub);
+  expect(liveGuide([first, other], "final", "player", "auto").spotlight).toBe(first);
+  expect(requestedSeries("a-b_233")).toBe("a-b_233");
+  for (const invalid of ["", ["id", "id"], "//phish", "../other", "x".repeat(129)]) {
+    expect(requestedSeries(invalid)).toBeNull();
+    expect(liveGuide([first, pub], requestedSeries(invalid), "pub", "auto").spotlight).toBeUndefined();
+  }
+});
+
+it("honors the chosen angle before automatic ranking but never overrides a direct channel invitation", () => {
+  const first = { ...pov, kind: "pov" as const };
+  const final = { ...cast, kind: "commentary" as const };
+  const observer = { ...other, kind: "spectator" as const };
+  expect(selectAngle([first, observer, final], "auto")).toBe(final);
+  expect(selectAngle([first, observer], "commentary")).toBe(observer);
+  expect(selectAngle([first, observer, final], "pov")).toBe(first);
+  expect(selectAngle([first, observer, final], "pov", "caster")).toBe(final);
+  expect(selectAngle([], "pov")).toBeUndefined();
+});
+
+it("shares mixed TV grids and changes audio without rebuilding unaffected Twitch URLs", () => {
+  const pub = player("pub");
+  const live = [cast, pov, pub];
+  const original = live.reduce<ReturnType<typeof tune>>((s, f) => tune(s, f, host, true), []);
+  const shared = new URL(multiviewPath(original), "https://" + host).searchParams.getAll("view");
+  expect(sharedView(shared, live)).toEqual(live);
+  const next = focusSound(original, screenId(pub), live, host);
+  expect(next.map(s => new URL(s.src).searchParams.get("muted"))).toEqual(["true", "true", null]);
+  expect(next[1]).toEqual(original[1]);
+  expect(next.map(s => s.id)).toEqual(original.map(s => s.id));
+  expect(focusSound(next, "invalid", live, host)).toBe(next);
+  const muted = focusSound(next, null, [cast, pov], host);
+  expect(muted).toHaveLength(2);
+  expect(muted.every(item => item.src.includes("muted=true"))).toBe(true);
 });

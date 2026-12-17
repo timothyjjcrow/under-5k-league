@@ -132,3 +132,17 @@ describe("fetchVerifiedClip", () => {
     expect(await fetchVerifiedClip(url)).toBeNull();
   });
 });
+
+it("keeps only public full VODs from the requested broadcaster with a Twitch stream ID", async () => {
+  const { fetchArchiveVideos } = await import("./twitch-api");
+  const video = { user_id: "123", id: "765", type: "archive", viewable: "public", duration: "3h12m45s", stream_id: "543" };
+  http.mockResolvedValueOnce(Response.json({ data: [
+    video, { ...video, id: "321", type: "highlight" }, { ...video, viewable: "private", stream_id: "616" },
+    { ...video, id: "555", user_id: "456" }, { ...video, stream_id: "" }, { ...video, id: "../bad" },
+    { ...video, stream_id: "12", duration: "" },
+  ] }));
+  expect(await fetchArchiveVideos("123")).toEqual(new Map([["543", { videoId: "765", durationSecs: 11565 }]]));
+  expect(http).toHaveBeenCalledTimes(2);
+  http.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  expect(await fetchArchiveVideos("123")).toBeNull();
+});

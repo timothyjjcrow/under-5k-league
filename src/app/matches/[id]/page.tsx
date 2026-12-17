@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { signInHref } from "@/lib/sign-in";
-import { canPlanCast, getCastPlans } from "@/lib/cast-planning";
-import { CastPlans } from "@/components/cast-plans";
+import { canPlanCast, getCastPlans, getMatchLiveAlert } from "@/lib/cast-planning";
+import { CastPlans, MatchLiveAlert } from "@/components/cast-plans";
 import { getMatchStreams } from "@/lib/match-stream-service";
 import { streamListingCursor } from "@/lib/result-sync-status";
 import { rivalPath } from "@/lib/rivalries";
@@ -32,6 +32,8 @@ import {
   loadPostseason,
   loadRecordWatchBook,
   parseMatchGames,
+  type MatchPageMatch,
+  type MatchPostseason,
 } from "./load";
 import { PlayerLobbyPanel } from "./lobby-panel";
 import { MatchGames } from "./match-games";
@@ -41,20 +43,25 @@ import { PlayoffContextLine, TiebreakerNote } from "./round-context";
 import { MatchScoreboard } from "./scoreboard";
 import { StreamOverlayLinks } from "./stream-overlay-links";
 
+function roundLabel(match: MatchPageMatch, postseason: MatchPostseason) {
+  return matchRoundLabel(match, groupPlayoffRounds(postseason).totalRounds);
+}
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  // The round and teams, then the kickoff, live score or result.
-  const metadata = await matchMetadata(id);
+  // Both reads share the page's request cache, including the match object
+  // that keys the postseason lookup.
+  const match = await loadMatch(id);
   // notFound() in metadata: crawlers wait for metadata, so they get a real
   // 404 status. Browsers get streamed metadata, so the not-found page
   // arrives with a 200 and Next's noindex tag (its documented streaming
   // behaviour).
-  if (!metadata) notFound();
-  return metadata;
+  if (!match) notFound();
+  return matchMetadata({ match, round: roundLabel(match, await loadPostseason(match)) });
 }
 
 /**
@@ -71,42 +78,39 @@ export default async function MatchDetailPage({
   searchParams: Promise<{ stream?: string | string[]; angle?: string | string[] }>;
 }) {
   const { id } = await params;
-  const match = await loadMatch(id);
+  const [match, viewer, query] = await Promise.all([
+    loadMatch(id),
+    getSessionUser(),
+    searchParams,
+  ]);
   if (!match) notFound();
 
   const games = parseMatchGames(match);
-  // Three reads that don't wait on each other. Record watch reads the whole
-  // record book, so only an upcoming fixture's preview asks for it, here in
-  // the page body: inside a card's Suspense the cached read once hung the
-  // stream.
-  const [recordBook, postseason, viewer] = await Promise.all([
-    games.length === 0 && match.status !== "COMPLETED" && match.season.isActive
-      ? loadRecordWatchBook()
-      : null,
-    loadPostseason(match),
-    getSessionUser(),
-  ]);
-  const query = await searchParams;
   const requested = singleSearchParam(query.stream);
   // Async server component: capture request time once for the overdue-result
   // explanation; this is not client render state.
   // eslint-disable-next-line react-hooks/purity
   const renderedAt = Date.now();
-  const [coverage, highlights, plans] = await Promise.all([
+  // Start the match panels alongside the record book. Only an upcoming
+  // fixture's preview needs the book. Await it here because that cached
+  // read once hung the stream inside a card's Suspense.
+  const [recordBook, postseason, coverage, highlights, plans, alert] = await Promise.all([
+    games.length === 0 && match.status !== "COMPLETED" && match.season.isActive
+      ? loadRecordWatchBook()
+      : null,
+    loadPostseason(match),
     (match.season.isActive && match.status !== "COMPLETED") || requested
       ? getMatchStreams(viewer?.id)
       : null,
     loadMatchHighlights(match, viewer, renderedAt, singleSearchParam(query.angle)),
     getCastPlans(canPlanCast(match, renderedAt) ? [id] : [], viewer?.id, renderedAt),
+    getMatchLiveAlert(match, viewer?.id, renderedAt),
   ]);
   const championPresentation = resolveChampionPresentation(
     match.season,
     postseason,
   );
-  const postseasonLabel = matchRoundLabel(
-    match,
-    groupPlayoffRounds(postseason).totalRounds,
-  );
+  const postseasonLabel = roundLabel(match, postseason);
   const isCaptain =
     !!viewer &&
     (match.homeTeam.captainId === viewer.id ||
@@ -236,10 +240,19 @@ export default async function MatchDetailPage({
         <MatchStreamPanel coverage={coverage} matchId={id} requested={requested} signedIn={!!viewer} />
       ) : null}
 
+      {!!match._count?.broadcasts && <Link href={"/watch/archive?match=" + id}
+        className={textLink("inline-flex min-h-11 items-center text-sm")}>
+        Broadcast history and replays ({match._count.broadcasts}) →
+      </Link>}
+
       {plans[id] && (
         <CastPlans listing={plans[id]} viewerId={viewer?.id}
           shareOpen={!!coverage?.choices.some((choice) => choice.id === id)}
           sharing={coverage?.mine?.matchId === id} />
+      )}
+
+      {viewer && alert && (alert.enabled || !coverage?.streams.some(s => s.match.id === id)) && (
+        <MatchLiveAlert alert={alert} viewerId={viewer.id} />
       )}
 
       {/* Between games, being ready for the next one is the only thing a

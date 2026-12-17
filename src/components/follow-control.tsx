@@ -131,6 +131,7 @@ function Editor({ viewerId, kind, subjectId, label, initial, allowDiscord }: Pro
           </div>
           <p className="text-xs leading-relaxed text-muted">
             {discord ? "New alerts go to your feed and linked Discord account." : "New alerts go to your private feed only."}
+            {saved && " Saving changes starts a fresh feed for this follow."}
           </p>
         </fieldset>
         {error && <div role="alert" className="text-sm text-accent">

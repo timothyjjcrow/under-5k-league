@@ -61,6 +61,8 @@ import {
   effectiveDotaAccountId,
   storedDotaAccountId,
 } from "@/lib/dota-account";
+import { changePlayoffStandin } from "@/app/actions/standins";
+import { loadEliminatedTeamIds } from "@/lib/standin-elimination";
 import { pendingCoverWhere } from "@/lib/standin";
 import { peekStandinGame } from "@/lib/standin-game-cookie";
 import { standinNeedLabel } from "@/lib/standin-offer";
@@ -111,6 +113,7 @@ import { getOverlaySource } from "@/lib/overlay-source";
 import { saveOverlayDelay, rotateOverlaySource } from "@/app/actions/overlay-source";
 import {
   disconnectTwitch,
+  setPlayerStreamSharing,
   setLivePingOptIn,
   setStreamAnnounceOptIn,
 } from "@/app/actions/streaming";
@@ -216,6 +219,7 @@ export default async function MePage({
     nextTeamMatch,
     seasonFixtures,
     pollOpen,
+    eliminated,
   ] = await Promise.all([
     season && !reg
       ? prisma.registration.findFirst({
@@ -233,7 +237,7 @@ export default async function MePage({
       : null,
     // Once the season is over, the standin card thanks them for the cover
     // they gave instead of saying "no assignments yet".
-    season && seasonComplete && reg?.status === "ACTIVE" && !member
+    season && seasonComplete && reg?.status === "ACTIVE"
       ? prisma.standinAssignment.count({
           where: {
             standinUserId: user.id,
@@ -284,6 +288,9 @@ export default async function MePage({
         })
       : [],
     pollCanDecideMatchNight(season) ? matchNightPollOpen() : false,
+    season && member && reg?.status === REGISTRATION_STATUS.ACTIVE
+      ? loadEliminatedTeamIds(prisma, season)
+      : null,
   ]);
   // During signups an open match-night poll means the night isn't settled,
   // so the callout says so (as Home does); fixtures, once they have
@@ -362,13 +369,7 @@ export default async function MePage({
     !!season && !!reg && mmrSelfEditLocked(season.status, draft?.status);
   const mmrBoxLocked = mmrLocked || approvedMmr !== null;
 
-  // Your-season context: the roster seat (from DRAFT on) or, for standins,
-  // the matches they've been assigned to cover.
-  // Gated on "ACTIVE and not rostered" — the SAME predicate the assign pools
-  // use — never on type: both assign forms deliberately offer undrafted
-  // PLAYER-type free agents as cover ("anyone registered but undrafted"), and
-  // the type gate hid this card from exactly those people. The member check
-  // rides below (isRostered), so a rostered player never sees a stray card.
+  const canVolunteer = member && eliminated?.has(member.teamId);
   const isRostered = !!member;
   const isCaptain = !!member?.isCaptain;
 
@@ -781,14 +782,36 @@ export default async function MePage({
               </Suspense>
             ) : null}
 
-            {/* Renders for a STANDIN signup (empty state included) and for ANY
-                unrostered signup that actually holds a booking — undrafted
-                PLAYER-type free agents are legal cover in both assign forms,
-                and the old type gate hid their own bookings from them. The
-                bare card stays standin-only: during SIGNUPS every registrant
-                is unrostered, and an empty "your assignments" box for the
-                whole pool would be noise. */}
-            {isRegistered && !member && seasonComplete ? (
+            {member && canVolunteer ? (
+              <section
+                id="playoff-standins"
+                aria-labelledby="playoff-standins-title"
+                className="scroll-mt-24 space-y-2 rounded-lg border border-accent/40 bg-accent/5 px-3 py-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 id="playoff-standins-title" className="font-semibold">
+                    Playoff standin pool
+                  </h3>
+                  {member.playoffStandin ? <Badge tone="success">Available</Badge> : null}
+                </div>
+                <p className="text-muted">
+                  {member.playoffStandin
+                    ? "Captains can book you for playoff matches. Leaving withdraws your offers and cancels pending requests. Confirmed bookings stay on your schedule."
+                    : "Your team is out of the playoffs. You can fill in for teams still competing and keep your place on your original roster."}
+                </p>
+                <ActionForm
+                  action={changePlayoffStandin}
+                  hidden={{ memberId: member.id, choice: member.playoffStandin ? "leave" : "join" }}
+                >
+                  <SubmitButton variant={member.playoffStandin ? "secondary" : "primary"} size="sm">
+                    {member.playoffStandin ? "Leave standin pool" : "Join standin pool"}
+                  </SubmitButton>
+                </ActionForm>
+              </section>
+            ) : null}
+
+            {/* A booking stays visible even after the player leaves the pool. */}
+            {isRegistered && seasonComplete ? (
               // A finished season has nothing left to book: thank the ones
               // who covered, and say nothing to the ones who were never
               // needed.
@@ -804,9 +827,8 @@ export default async function MePage({
                 </div>
               ) : null
             ) : isRegistered &&
-              !member &&
               standinAssignments &&
-              (reg?.type === "STANDIN" || standinAssignments.length > 0) ? (
+              (reg?.type === "STANDIN" || (canVolunteer && member?.playoffStandin) || standinAssignments.length > 0) ? (
               // The games themselves (check-in, "can't make it") are on the
               // Standins page, the one place standins are coordinated; this
               // says how many and links there.
@@ -971,7 +993,10 @@ export default async function MePage({
                   {/* The one-tap card above already says it. */}
                   {returningPlan ? null : <SignupPublicNotice />}
 
-                  {playerLocked ? (
+                  {member && season.status === SEASON_STATUS.PLAYOFFS ? (
+                    // Volunteering keeps the full-player signup and roster seat.
+                    <input type="hidden" name="type" value={reg?.type} />
+                  ) : playerLocked ? (
                     /* Only a standin signup is possible here (signups closed,
                        and this viewer was never a full player), so there is
                        no choice to make: no greyed-out Full player tile, no
@@ -1690,6 +1715,7 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
         dotaOnly={parseLiveGames(gamesRaw) === LIVE_GAMES.DOTA}
         postsOn={!!liveWebhook}
         livePing={livePing}
+        playerAction={setPlayerStreamSharing}
         announceAction={setStreamAnnounceOptIn}
         disconnectAction={disconnectTwitch}
         pingAction={setLivePingOptIn}
