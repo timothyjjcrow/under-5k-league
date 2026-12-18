@@ -1,6 +1,7 @@
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
 import { PlayoffStatusLine } from "@/components/playoff-status-line";
+import { SiteResult } from "@/components/tv-spoilers";
 import { LinkArrow, TeamCrest } from "@/components/ui";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { TeamPlayoffStatus } from "@/lib/playoff-status";
@@ -66,7 +67,7 @@ export function TeamSeries({
           ) : null}
         </span>
         <span className="block text-sm font-semibold leading-snug group-hover:underline [overflow-wrap:anywhere]">
-          {score ? <span className="tabular-nums">{score} </span> : null}
+          {score ? <SiteResult><span className="tabular-nums">{score} </span></SiteResult> : null}
           <span className="font-normal text-muted">vs</span> {opponent.name}
         </span>
       </span>

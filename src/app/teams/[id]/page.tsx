@@ -571,41 +571,43 @@ export default async function TeamPage({
               </div>
               <div className={styles.detail}>
                 <div className="flex flex-wrap items-center gap-2 empty:hidden">
-                  {seed ? (
-                    <StandingBadge
-                      href={
-                        team.season.isActive
-                          ? "/schedule#playoff-bracket"
-                          : `${archive}#playoffs`
-                      }
-                      where="in the playoff bracket"
-                    >
-                      {seedText}
-                    </StandingBadge>
-                  ) : played && place ? (
-                    <StandingBadge
-                      href={
-                        team.season.isActive ? "/schedule#standings" : `${archive}#standings`
-                      }
-                      where="in the standings"
-                    >
-                      {rankOfLabel(place)}
-                    </StandingBadge>
-                  ) : null}
-                  {!showOutlookCard && rootingLink}
-                  {settledStatus ? (
-                    <Badge tone={settledStatus.tone}>{settledStatus.text}</Badge>
-                  ) : null}
-                  {championPresentation.championTeamId === team.id ? (
-                    <Badge tone="accent">🏆 Champion</Badge>
-                  ) : null}
+                  <SiteResult>
+                    {seed ? (
+                      <StandingBadge
+                        href={
+                          team.season.isActive
+                            ? "/schedule#playoff-bracket"
+                            : `${archive}#playoffs`
+                        }
+                        where="in the playoff bracket"
+                      >
+                        {seedText}
+                      </StandingBadge>
+                    ) : played && place ? (
+                      <StandingBadge
+                        href={
+                          team.season.isActive ? "/schedule#standings" : `${archive}#standings`
+                        }
+                        where="in the standings"
+                      >
+                        {rankOfLabel(place)}
+                      </StandingBadge>
+                    ) : null}
+                    {!showOutlookCard && rootingLink}
+                    {settledStatus ? (
+                      <Badge tone={settledStatus.tone}>{settledStatus.text}</Badge>
+                    ) : null}
+                    {championPresentation.championTeamId === team.id ? (
+                      <Badge tone="accent">🏆 Champion</Badge>
+                    ) : null}
+                  </SiteResult>
                   {team.withdrawn ? <Badge tone="danger">Withdrawn</Badge> : null}
                 </div>
                 {playoffStatus && playoffStatus.kind !== "champion" ? (
                   <PlayoffStatusLine status={playoffStatus} teamName={teamName} className="text-sm" />
                 ) : null}
                 {seed && place ? (
-                  <p className="text-sm text-muted">Regular season · {rankOfLabel(place)}</p>
+                  <SiteResult><p className="text-sm text-muted">Regular season · {rankOfLabel(place)}</p></SiteResult>
                 ) : null}
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm sm:gap-x-5">
                   <span className="flex min-w-0 items-center gap-1.5 text-muted">
@@ -642,7 +644,7 @@ export default async function TeamPage({
               </div>
             </div>
           </div>
-          {played && row ? (
+          {played && row ? <SiteResult>
             <dl aria-label="Regular season record and roster average" className={cn(styles.stats, "rounded-2xl border border-line bg-surface shadow-sm")}>
               <div className={styles.record}>
                 <dt>{postseason ? "Regular series" : "Series"}</dt>
@@ -679,7 +681,7 @@ export default async function TeamPage({
                 </>
               )}
             </dl>
-          ) : null}
+          </SiteResult> : null}
         </div>
         {canEditTeam ? (
           // A quiet line, not a full-width bar: it is a once-a-season job,

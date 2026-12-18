@@ -121,7 +121,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                   ? <SiteResult fallback={`Week ${item.edition.week} newsletter`}>{item.title}</SiteResult>
                   : item.title}
               </span>
-              <span className="text-xs text-muted">
+              <span aria-hidden className="text-xs text-muted">
                 <LocalTime ts={item.createdAt.getTime()} variant="full" initial={formatLeagueMatchTime(item.createdAt, "full")} />
               </span>
             </span>

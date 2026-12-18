@@ -31,6 +31,7 @@ import { RosterDirectory } from "@/components/roster-directory";
 import { rosterOrder } from "@/lib/team-roster";
 import { rosterAverageMmr } from "@/lib/pool-stats";
 import { SeriesRecord } from "@/components/series-record";
+import { SiteResult } from "@/components/tv-spoilers";
 import {
   MATCH_PHASE,
   REGISTRATION_STATUS,
@@ -388,7 +389,7 @@ export default async function TeamsPage({
                 className={cn(
                   "flex min-w-0 flex-col overflow-hidden transition-colors focus-within:border-info/60",
                   "group-data-[view=list]/directory:lg:flex-row group-data-[view=list]/directory:lg:flex-wrap",
-                  isChampion && "border-accent/60 ring-1 ring-accent/30",
+                  "has-[.team-champion]:border-accent/60 has-[.team-champion]:ring-1 has-[.team-champion]:ring-accent/30",
                   t.id === viewerTeamId && "border-info/60",
                 )}
               >
@@ -434,21 +435,23 @@ export default async function TeamsPage({
                         className="font-display text-[1.375rem] font-semibold leading-tight group-hover:text-info [overflow-wrap:anywhere] group-data-[view=list]/directory:text-lg"
                       >
                         {t.name}
-                        {isChampion ? <span role="img" aria-label="Champion"> 🏆</span> : null}
+                        {isChampion ? <SiteResult><span className="team-champion" role="img" aria-label="Champion"> 🏆</span></SiteResult> : null}
                       </h3>
                       <div id={`team-place-${t.id}`} className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium">
-                        {seed ? (
-                          <span>Seed {seedLabelOf.get(t.id) ?? seed}</span>
-                        ) : row && place ? (
-                          <span>{place.groupKey ? placeLabel(place) : `Rank ${place.place}`}</span>
-                        ) : place?.groupKey ? (
-                          <span>Group {place.groupKey}</span>
-                        ) : null}
-                        {row?.idDecided &&
-                        !seed &&
-                        !(tiebreakerPending.has(t.id) && !t.withdrawn) ? (
-                          <TiedChip className="font-medium" />
-                        ) : null}
+                        <SiteResult fallback={place?.groupKey ? <span>Group {place.groupKey}</span> : null}>
+                          {seed ? (
+                            <span>Seed {seedLabelOf.get(t.id) ?? seed}</span>
+                          ) : row && place ? (
+                            <span>{place.groupKey ? placeLabel(place) : `Rank ${place.place}`}</span>
+                          ) : place?.groupKey ? (
+                            <span>Group {place.groupKey}</span>
+                          ) : null}
+                          {row?.idDecided &&
+                          !seed &&
+                          !(tiebreakerPending.has(t.id) && !t.withdrawn) ? (
+                            <TiedChip className="font-medium" />
+                          ) : null}
+                        </SiteResult>
                         {!row || short ? (
                           <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
                             <span>{members.length}/{season.teamSize} players</span>
@@ -483,12 +486,12 @@ export default async function TeamsPage({
                           : "Remaining auction budget") : "Regular season points"}
                       >
                         <span className="font-display text-2xl font-semibold leading-none tabular-nums text-accent">
-                          {showBudget ? `$${budget}` : row?.points}
+                          {showBudget ? `$${budget}` : <SiteResult>{row?.points}</SiteResult>}
                         </span>
                         <span className="mt-0.5 block text-xs font-medium">
                           {showBudget
                             ? displayBudgets.isProjected ? "projected" : "left"
-                            : row?.points === 1 ? "pt" : "pts"}
+                            : <SiteResult>{row?.points === 1 ? "pt" : "pts"}</SiteResult>}
                         </span>
                       </div>
                     ) : null}
@@ -501,12 +504,12 @@ export default async function TeamsPage({
                     "group-data-[view=list]/directory:lg:w-[33%] group-data-[view=list]/directory:lg:border-x group-data-[view=list]/directory:lg:border-y-0",
                     (fixture || status) && "group-data-[view=list]/directory:max-lg:hidden",
                   )}>
-                    {row ? (
+                    {row ? <SiteResult>
                       <span className="font-semibold">
                         {seed ? <span className="font-normal text-muted">Regular season </span> : null}
                         <SeriesRecord record={row} />
                       </span>
-                    ) : null}
+                    </SiteResult> : null}
                     {captainRoles.length ? (
                       <span className="text-muted">
                         Captain plays <span className="text-fg">{captainRoles.join(", ")}</span>
@@ -517,12 +520,12 @@ export default async function TeamsPage({
                         <span className="font-semibold text-fg">{avgMmr}</span> avg MMR
                       </span>
                     ) : null}
-                    {form.length ? (
+                    {form.length ? <SiteResult>
                       <span className="inline-flex items-center gap-1.5" title="Recent series, newest first">
                         <span className="text-muted">Form</span>
                         <FormStrip form={form} size={4.5} />
                       </span>
-                    ) : null}
+                    </SiteResult> : null}
                   </div>
                 ) : null}
                 <CardBody className="p-3.5 group-data-[hide-rosters]/directory:hidden group-data-[view=list]/directory:lg:order-last group-data-[view=list]/directory:lg:w-full">

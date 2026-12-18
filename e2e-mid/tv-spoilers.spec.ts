@@ -28,6 +28,14 @@ test("sitewide spoiler protection keeps links, masks scores and follows the view
   await expect(scoreboard).not.toContainText("Series winner");
   await expect(match.locator("#game-index")).toHaveCount(0);
 
+  await page.goto("/teams");
+  const teams = page.getByRole("region", { name: "Team rosters" });
+  await expect(teams).toBeVisible();
+  await expect(teams.locator('[title="Recent series, newest first"]')).toHaveCount(0);
+  await teams.locator('a[href^="/teams/"]:not([href*="#"])').first().click();
+  await expect(page.locator("#team-overview")).toBeVisible();
+  await expect(page.locator('[aria-label="Regular season record and roster average"]')).toHaveCount(0);
+
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/schedule");
   await expect(reveal).toBeVisible();
