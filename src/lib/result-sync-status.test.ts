@@ -42,10 +42,13 @@ vi.mock("next/cache", () => ({
 }));
 
 vi.mock("./prisma", () => ({ prisma: prismaMocks }));
+vi.mock("./match-stream-service", () => ({ loadTvCoverage: vi.fn() }));
 
 import { AUTOMATION_GATE_TAG } from "./automation-gate-constants";
 import { invalidateAutomationGateBestEffort } from "./automation-gate-invalidation";
 import { SEASON_STATUS } from "./constants";
+import { STREAM_RECONNECT_MS } from "./match-stream";
+import { loadTvCoverage } from "./match-stream-service";
 import {
   streamListingCursor,
   getResultSyncSnapshot,
@@ -90,6 +93,7 @@ describe("result sync status cache", () => {
     vi.clearAllMocks();
     cacheMocks.stored = undefined;
     mockQuietLeague();
+    vi.mocked(loadTvCoverage).mockResolvedValue({ coverage: null, creators: [], verifiedAtMs: {} });
     cacheMocks.cached.mockImplementation(
       () => (cacheMocks.stored ??= cacheMocks.source!()),
     );
@@ -137,6 +141,38 @@ describe("result sync status cache", () => {
     expect(readsAfterHit).toBe(readsAfterFill);
     expect(cacheMocks.cached).toHaveBeenCalledTimes(2);
     expect(cacheMocks.cached).toHaveBeenCalledWith();
+  });
+
+  it("ages each cached listing out at its own TV cutoff while the worker is paused", async () => {
+    const player = { userId: "player", name: "Player", login: "pub", avatarUrl: null };
+    const match = { id: "m", home: "A", away: "B", homeScore: 0, awayScore: 0, bestOf: 3 };
+    const cast = { userId: "caster", name: "Caster", login: "cast", match };
+    const coverage = { streams: [cast], players: [player], choices: [match], mine: null, discord: false };
+    vi.mocked(loadTvCoverage).mockResolvedValue({
+      coverage, creators: [],
+      verifiedAtMs: { player: NOW - STREAM_RECONNECT_MS + 1, caster: NOW },
+    });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
+    try {
+      const both = await getResultSyncSnapshot();
+      expect(both.streamCursor).toBe(streamListingCursor(coverage));
+      expect(both.tv).toHaveLength(2);
+      clock.mockReturnValue(NOW + 1);
+      expect(await getResultSyncSnapshot()).toEqual({
+        watch: true, cursor: both.cursor,
+        streamCursor: streamListingCursor({ ...coverage, players: [] }),
+        tv: [{ userId: "caster", login: "cast", matchId: "m" }],
+      });
+      clock.mockReturnValue(NOW + STREAM_RECONNECT_MS);
+      expect(await getResultSyncSnapshot()).toEqual({
+        watch: true, cursor: both.cursor,
+        streamCursor: streamListingCursor({ ...coverage, players: [], streams: [] }),
+      });
+      expect(loadTvCoverage).toHaveBeenCalledOnce();
+      expect(totalPrismaReads()).toBe(7);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("reveals fresh state after the shared mutation signal, then caches it again", async () => {

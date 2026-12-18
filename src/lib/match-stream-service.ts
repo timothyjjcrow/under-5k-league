@@ -41,7 +41,9 @@ export async function loadMatchStreams(
 // Logins can be reassigned. Never look up a Twitch identity by login alone.
 export async function loadTvCoverage(userId?: string, nowMs = Date.now()) {
   const creators: { kind: "streamer"; subjectId: string; label: string }[] = [];
-  if (!twitchConfigured()) return { coverage: null, creators };
+  // Keep verification times out of the public rows and their change cursor.
+  const verifiedAtMs: Record<string, number> = {};
+  if (!twitchConfigured()) return { coverage: null, creators, verifiedAtMs };
   const [channels, fixtures, webhook] = await Promise.all([
     prisma.streamChannel.findMany({
       where: { OR: [
@@ -80,13 +82,15 @@ export async function loadTvCoverage(userId?: string, nowMs = Date.now()) {
     const state = !match ? "idle" : !fresh || !latest.gameId ? "waiting"
       : latest.gameId === TWITCH_DOTA_GAME_ID ? "live" : "category";
     const kind = match ? readStreamKind(channel.matchKind) : undefined;
-    if (fresh && latest.gameId === TWITCH_DOTA_GAME_ID && isTwitchId(channel.twitchUserId) && isTwitchLogin(login)) {
+    if ((match || channel.shareDota) && fresh && latest.verifiedAt &&
+        latest.gameId === TWITCH_DOTA_GAME_ID && isTwitchId(channel.twitchUserId) && isTwitchLogin(login)) {
+      verifiedAtMs[channel.userId] = latest.verifiedAt.getTime();
       const name = channel.user.name || login;
       if (match) {
         // Following a caster is about league fixtures, not personal sessions.
         creators.push({ kind: "streamer", subjectId: channel.twitchUserId, label: login });
         result.streams.push({ login, name, match, kind, userId: channel.userId, avatarUrl: channel.user.avatar });
-      } else if (channel.shareDota) {
+      } else {
         result.players.push({ login, name, userId: channel.userId, avatarUrl: channel.user.avatar });
       }
     }
@@ -94,7 +98,7 @@ export async function loadTvCoverage(userId?: string, nowMs = Date.now()) {
       result.mine = { login, matchId: match?.id ?? null, state, kind, shareDota: channel.shareDota };
     }
   }
-  return { coverage: result, creators };
+  return { coverage: result, creators, verifiedAtMs };
 }
 
 export const getMatchStreams = cache(async (userId?: string) => loadMatchStreams(userId));

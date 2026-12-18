@@ -2,6 +2,7 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
+import { STREAM_RECONNECT_MS } from "../src/lib/match-stream";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
@@ -108,6 +109,58 @@ test("a player can share Dota 2 on Home and TV independently of #live and match 
     checkViewer();
   } finally {
     await owner.close();
+    await db.streamChannel.delete({ where: { id } });
+    expect((await request.post("/api/test/cache")).ok()).toBe(true);
+  }
+});
+
+test("the TV badge and player expire together while Twitch checks are paused", async ({ page, request }) => {
+  test.slow();
+  expect(MID_DB_URL).toBe(`file:${path.resolve(__dirname, "../prisma/e2e-fixture.db")}`);
+  const player = await db.user.findUniqueOrThrow({ where: { steamId: "76561190000991003" } });
+  const login = "paused_streamer";
+  const twitchStreamId = "765412308";
+  const badge = page.locator("header [data-tv-live]");
+  const frame = page.locator("#main iframe");
+  const guide = page.locator("[data-tv-cursor]");
+  const sync = async () => (await request.get("/api/sync")).json();
+  await page.route("https://player.twitch.tv/**", route =>
+    route.fulfill({ contentType: "text/html", body: "<p>Test player</p>" }));
+  const { id } = await db.streamChannel.create({
+    data: {
+      userId: player.id, login, displayName: login, twitchUserId: "765412307", shareDota: true,
+      streams: { create: {
+        twitchStreamId, startedAt: new Date(Date.now() - 600_000),
+        gameId: "29595", gameName: "Dota 2", verifiedAt: new Date(),
+      } },
+    },
+  });
+  try {
+    expect((await request.post("/api/test/cache")).ok()).toBe(true);
+    await page.goto("/watch");
+    await expect(badge).toHaveAttribute("data-tv-live", "1");
+    await page.locator(`[data-tv-channel="${login}"]`).getByRole("button", { name: `Watch @${login}` }).click();
+    await expect(frame).toBeVisible();
+
+    // Leave a few seconds on the verification only after the player loads.
+    // Prime the cache once, then let time alone retire the listing.
+    await db.liveStream.update({
+      where: { twitchStreamId },
+      data: { verifiedAt: new Date(Date.now() - STREAM_RECONNECT_MS + 4_000) },
+    });
+    expect((await request.post("/api/test/cache")).ok()).toBe(true);
+    const live = await sync();
+    expect(live.tv).toEqual([{ login, userId: player.id, matchId: null }]);
+    await expect(guide).toHaveAttribute("data-tv-cursor", live.streamCursor);
+    await expect.poll(async () => (await sync()).tv).toBeUndefined();
+    const expired = await sync();
+    expect(expired.streamCursor).not.toBe(live.streamCursor);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(badge).toHaveCount(0);
+    await expect(frame).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "No live streams" })).toBeVisible();
+    await expect(guide).toHaveAttribute("data-tv-cursor", expired.streamCursor);
+  } finally {
     await db.streamChannel.delete({ where: { id } });
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
   }

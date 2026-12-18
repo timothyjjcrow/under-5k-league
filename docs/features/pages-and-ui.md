@@ -1572,7 +1572,10 @@ saved on this device. A broadcast can still show results.
 ### Watching a series
 
 The live count, profile rings and team and playoff links reuse the existing
-status heartbeat. Where several people cover a series, the homepage and TV
+status heartbeat. Each response checks the age of each cached Twitch
+verification against TV’s five-minute limit. If the worker pauses, expired
+channels disappear on the next poll even without a cache invalidation.
+Where several people cover a series, the homepage and TV
 group the perspectives together. Use `/watch?match=ID` to share a series.
 An optional `&channel=login` prefers one camera. If that caster changes
 games, the link keeps the original series. Personal streams are separate.

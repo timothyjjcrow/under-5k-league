@@ -93,6 +93,7 @@ describe("personal Dota broadcasts", () => {
     const expected = { name: user.name, login: "caster12345", userId: user.id, avatarUrl: user.avatar };
     expect(await loadTvCoverage()).toEqual({
       creators: [], coverage: { choices: [], mine: null, streams: [], players: [expected], discord: false },
+      verifiedAtMs: { [user.id]: expect.any(Number) },
     });
     expect(await prisma.streamChannel.findUnique({ where: { id: channel.id } }))
       .toMatchObject({ announce: false, shareDota: true, matchId: null });
