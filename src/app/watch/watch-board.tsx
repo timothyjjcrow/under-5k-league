@@ -8,7 +8,6 @@ import { useTvPlayer } from "@/components/tv-player";
 import { SpoilerToggle, useSpoilers } from "@/components/tv-spoilers";
 import { Button, Card, LinkArrow, buttonClasses, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
-import { formatLeagueMatchTime } from "@/lib/match-time";
 import { signInHref } from "@/lib/sign-in";
 import { tvPath } from "@/lib/tv-discovery";
 import type { TvGuide } from "@/lib/tv-guide";
@@ -190,7 +189,7 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
               <p className="font-semibold">Next planned broadcast · {next.home.name} vs {next.away.name}</p>
               <p className="text-muted">
                 <LocalTime ts={Date.parse(next.scheduledAt)} variant="full"
-                  initial={formatLeagueMatchTime(new Date(next.scheduledAt), "full")} />
+                  initial={next.scheduledLabel} />
                 {" · "}{plans[next.id].casters.map(c => c.name + (c.backup ? " (backup)" : "")).join(", ")}
               </p>
               <Link href={"/matches/" + next.id + "#cast-plans"} className={link}>Cast or follow →</Link>

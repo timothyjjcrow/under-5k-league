@@ -137,6 +137,13 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await untilHydrated(guest, planned);
     await planned.click();
     await expect(planned).toHaveAttribute("aria-pressed", "true");
+    // The next-broadcast card and the guide must agree on the viewer's clock.
+    const kickoffTime = `time[datetime="${kickoff.toISOString()}"]`;
+    const localKickoff = await guest.evaluate(ts => new Date(ts).toLocaleString(undefined, {
+      weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    }), kickoff.getTime());
+    await expect(guest.locator("#tv-schedule").locator(kickoffTime)).toHaveText(localKickoff);
+    await expect(guest.getByText(/^Next planned broadcast/).locator("..").locator(kickoffTime)).toHaveText(localKickoff);
     await guest.setViewportSize({ width: 375, height: 812 });
     await guest.goto("/");
     await expect(homeCast).toContainText(caster.name + " · Commentary");

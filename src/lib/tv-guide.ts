@@ -2,6 +2,7 @@ import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "./constants";
 import { tablePlace } from "./home-slate";
 import { matchResultsOpen } from "./league-lifecycle";
 import { STREAM_NIGHT_MS } from "./match-stream";
+import { formatLeagueMatchTime } from "./match-time";
 import { projectPlayoffField } from "./playoff-field";
 import { prisma } from "./prisma";
 import { rootingGuideHref } from "./rooting-link";
@@ -25,6 +26,7 @@ export type TvFixture = {
   home: TvTeam;
   away: TvTeam;
   scheduledAt: string;
+  scheduledLabel: string;
   bestOf: number;
   round: string;
 };
@@ -80,6 +82,9 @@ export async function getTvGuide(nowMs = Date.now()): Promise<TvGuide> {
     if (!home || !away) return [];
     return [{
       id: m.id, home, away, scheduledAt: m.scheduledAt.toISOString(),
+      // Use the same initial text during hydration. WebKit and Node can
+      // choose different separators even for the same locale and zone.
+      scheduledLabel: formatLeagueMatchTime(m.scheduledAt, "full"),
       bestOf: m.bestOf, round: matchRoundLabel(m, totalRounds),
     }];
   }).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id));

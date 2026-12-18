@@ -7,7 +7,6 @@ import { TV_PLANS_PATH } from "@/lib/tv-selection";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
 import { Button, Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
-import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { CastListing } from "@/lib/cast-planning";
 import { streamKindLabel } from "@/lib/match-stream";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
@@ -135,13 +134,13 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled }: {
         </Card>
       )}
       {current.rows.length > 0 && <Card className="divide-y divide-line-soft overflow-hidden">
-        {current.rows.slice(0, limit).map(({ home, away, scheduledAt, round, id, bestOf }) => {
+        {current.rows.slice(0, limit).map(({ home, away, scheduledAt, scheduledLabel, round, id, bestOf }) => {
           const plan = plans[id];
           return (
             <div key={id} className="px-3 py-2 hover:bg-surface-2 sm:px-4">
               <Link href={`/matches/${id}` + (liveIds.has(id) ? "#streams" : "")} className="block space-y-2 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
-                  <LocalTime ts={Date.parse(scheduledAt)} variant="full" initial={formatLeagueMatchTime(new Date(scheduledAt), "full")} />
+                  <LocalTime ts={Date.parse(scheduledAt)} variant="full" initial={scheduledLabel} />
                   <span>{round} · Bo{bestOf}</span>
                 </div>
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">

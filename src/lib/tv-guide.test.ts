@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { STREAM_NIGHT_MS } from "./match-stream";
+import { formatLeagueMatchTime } from "./match-time";
 import { getTvGuide } from "./tv-guide";
 
 const reads = vi.hoisted(() => ({
@@ -60,6 +61,7 @@ describe("TV guide", () => {
     expect(result.fixtures.map((m) => m.id)).toEqual(["started", "m1", "later"]);
     expect(result.fixtures[0]).toEqual({
       id: "started", round: "Week 2", bestOf: 2, scheduledAt: earlier.toISOString(),
+      scheduledLabel: formatLeagueMatchTime(earlier, "full"),
       home: { id: "a", name: "Team a", logoUrl: "/team-logos/a" },
       away: { id: "b", name: "Team b", logoUrl: "/team-logos/b" },
     });
