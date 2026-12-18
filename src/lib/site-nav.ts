@@ -523,6 +523,8 @@ export function searchPages(
     pages.push(
       { href: `/players/${userId}`, label: "My profile" },
       { href: "/me/following", label: "Following" },
+      { href: "/me/notifications", label: "Notifications" },
+      { href: "/me/notifications/settings", label: "Notification settings" },
       { href: "/me/availability", label: "My availability" },
       { href: "/me/coach", label: "My coach" },
     );

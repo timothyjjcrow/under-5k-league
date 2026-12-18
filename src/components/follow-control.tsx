@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { refreshBell } from "@/components/notification-bell";
 import { setFollow } from "@/app/actions/follows";
 import Link from "@/components/app-link";
 import { pushToast } from "@/components/toaster";
@@ -68,6 +69,7 @@ function Editor({ viewerId, kind, subjectId, label, initial, allowDiscord }: Pro
         setSaved(result.rule);
         display(result.rule, false);
         pushToast("success", !result.rule ? "Unfollowed " + label : saved ? "Follow settings saved" : "Following " + label);
+        refreshBell();
         router.refresh();
       } catch {
         setError("Couldn’t confirm your changes. Refresh to check your settings.");

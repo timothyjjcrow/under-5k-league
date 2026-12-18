@@ -21,6 +21,8 @@ const aliases: Record<string, string> = {
   "/me/availability": "availability hours weekly timezone time zone play times",
   "/me/coach": "performance coach benchmarks drills feedback replay review",
   "/me/following": "my follows followed players teams channels updates alerts feed notifications inbox discord dms mute unread",
+  "/me/notifications": "inbox bell alerts reminders updates",
+  "/me/notifications/settings": "preferences notifications mute alerts",
   "/watch/archive": "past broadcasts vods replay watch again",
   "/watch/casters": "commentators streamer directory find a caster",
   "/watch/studio": "caster dashboard stream setup check live broadcast plan a stream",

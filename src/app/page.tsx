@@ -1,4 +1,3 @@
-import { FollowingPreview } from "@/components/follow-links";
 import { Suspense, type ReactNode } from "react";
 import { DiscordSetupPrompt } from "@/components/discord-setup";
 import { AdminStrip } from "@/components/home/admin-strip";
@@ -141,25 +140,16 @@ export default async function Home() {
       </div>
     ) : null;
 
-  const following = user && (
-    <Suspense fallback={null}>
-      <FollowingPreview userId={user.id} />
-    </Suspense>
-  );
-
   if (!snapshot) {
     return (
-      <>
-        {following}
-        <OffseasonView
-          tvCursor={coverage ? streamListingCursor(coverage) : undefined}
-          user={user}
-          latestSeason={latestSeason}
-          defending={defending}
-          top={top}
-          inhouseInTop={inhouseLeads}
-        />
-      </>
+      <OffseasonView
+        tvCursor={coverage ? streamListingCursor(coverage) : undefined}
+        user={user}
+        latestSeason={latestSeason}
+        defending={defending}
+        top={top}
+        inhouseInTop={inhouseLeads}
+      />
     );
   }
 
@@ -360,7 +350,6 @@ export default async function Home() {
     <div className="space-y-5" data-home-top={top ? "notices" : "season"}
       data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       {top}
-      {following}
       {season.status === "REGULAR_SEASON" && matches.length > 0 && (
         <DashboardNav matches={matches} />
       )}

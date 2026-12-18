@@ -1,4 +1,5 @@
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
@@ -15,8 +16,8 @@ test("following a player and team delivers one private spoiler-safe result", asy
   const check = trackPageErrors(page);
   const main = page.locator("#main");
   const header = page.getByRole("banner");
-  const bell = header.getByRole("button", { name: /^Following/ });
-  const menu = page.getByRole("navigation", { name: "Following", exact: true });
+  const bell = header.getByRole("button", { name: /^Notifications/ });
+  const menu = page.getByRole("navigation", { name: "Notifications", exact: true });
   const inbox = main.locator("[data-following]");
   const result = inbox.locator('[data-follow-event="result"]');
   const settings = inbox.locator("#settings");
@@ -28,7 +29,7 @@ test("following a player and team delivers one private spoiler-safe result", asy
   await expect(inbox).toHaveCount(0);
 
   // Only use previously empty accounts. No Discord links or DM opt-ins are needed.
-  const empty = { followRules: { none: {} }, followReceipts: { none: {} }, discordId: null };
+  const empty = { followRules: { none: {} }, followReceipts: { none: {} }, notificationPreference: null, discordId: null };
   const member = await db.teamMember.findFirstOrThrow({
     where: { isCaptain: false, season: { isActive: true }, user: empty }, include: { user: true },
   });
@@ -50,6 +51,8 @@ test("following a player and team delivers one private spoiler-safe result", asy
   const match = "/matches/" + fixture.id;
   const score = fixture.homeScore + "–" + fixture.awayScore;
   try {
+    // Isolate the shared follow receipt from the player's own team notices.
+    await db.notificationPreference.create({ data: { ...where, enabled: "following", revision: randomUUID() } });
     await page.setViewportSize({ width: 375, height: 812 });
     await login(viewer, profile);
     for (const kind of ["player", "team"] as const) {
@@ -109,9 +112,13 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await expect(bell).toBeFocused();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
-    const allUpdates = menu.getByRole("link", { name: "All updates" });
+    const allUpdates = menu.getByRole("link", { name: "View all notifications" });
     await expect(allUpdates).toBeFocused();
     await allUpdates.press("Enter");
+    await expect(page).toHaveURL("/me/notifications");
+    await expect(main.locator('[data-notification="following"]')).toHaveAttribute("data-read", "false");
+    await expect(main.locator('[data-notification="following"]')).not.toContainText(score);
+    await main.getByRole("link", { name: "My follows (2)" }).click();
     await expect(page).toHaveURL("/me/following");
     await expect(menu).toBeHidden();
     await expect(result).toHaveCount(1);
@@ -159,7 +166,7 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     await untilHydrated(page, bell);
-    await expect(bell).toHaveAccessibleName("Following");
+    await expect(bell).toHaveAccessibleName("Notifications");
     await bell.click();
     await expect(menu.locator('a[href="' + profile + '"]')).toBeVisible();
     await main.locator("h1").click();
@@ -169,11 +176,14 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await expect(page).toHaveURL("/me/following#settings");
     await expect(settings).toBeInViewport();
 
-    // Changing accounts hides the shortcut, but the empty feed stays reachable.
+    // The bell remains available without follows. Private shortcuts never transfer.
     await login(member.user, "/");
     const account = header.getByRole("button", { name: /^Account —/ });
     await untilHydrated(page, account);
-    await expect(bell).toHaveCount(0);
+    await expect(bell).toBeVisible();
+    await bell.click();
+    await expect(menu.getByRole("link", { name: /My follows.*0/ })).toBeVisible();
+    await expect(menu.locator('a[href="' + profile + '"]')).toHaveCount(0);
     await account.click();
     await page.getByRole("navigation", { name: "Account", exact: true })
       .getByRole("link", { name: "Following", exact: true }).click();
@@ -206,6 +216,79 @@ test("following a player and team delivers one private spoiler-safe result", asy
       db.match.update({ where: { id: fixture.id }, data: { completedAt: fixture.completedAt } }),
       db.followReceipt.deleteMany({ where }),
       db.followRule.deleteMany({ where }),
+      db.notificationPreference.deleteMany({ where }),
+    ]);
+  }
+});
+
+test("the sitewide bell works without follows and saves each account’s preferences", async ({ page }) => {
+  test.setTimeout(90_000);
+  const check = trackPageErrors(page);
+  const bell = page.getByRole("banner").getByRole("button", { name: /^Notifications/ });
+  const menu = page.getByRole("navigation", { name: "Notifications", exact: true });
+  const main = page.locator("#main");
+  await page.goto("/me/notifications");
+  await expect(page).toHaveURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/me/notifications");
+  await expect(bell).toHaveCount(0);
+  expect((await page.request.get("/api/notifications")).status()).toBe(401);
+
+  const user = await db.user.findFirstOrThrow({
+    where: { followRules: { none: {} }, notificationPreference: null, followReceipts: { none: {} } },
+  });
+  const where = { userId: user.id };
+  const post = await db.newsPost.create({ data: { title: "Match night update", body: "Fixture news", pinned: true } });
+  try {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto("/api/auth/dev?" + new URLSearchParams({ steamId: user.steamId, name: user.name, redirect: "/schedule" }));
+    await untilHydrated(page, bell);
+    await expect(bell).toHaveAccessibleName(/unread/);
+    await bell.click();
+    await expect(menu).toBeInViewport();
+    await expectNoHorizontalOverflow(page, "inner page notifications");
+    await menu.getByRole("link", { name: "Notification settings" }).click();
+    await expect(page).toHaveURL("/me/notifications/settings");
+    const mute = main.getByRole("button", { name: "Mute all" });
+    const save = main.getByRole("button", { name: "Save changes" });
+    await untilHydrated(page, mute);
+    await main.locator("summary").filter({ hasText: "League & account" }).click();
+    const news = main.getByLabel("Pinned league announcements");
+    await expect(news).toBeChecked();
+    await mute.click();
+    await expect(news).not.toBeChecked();
+    await save.click();
+    await expect.poll(async () => (await db.notificationPreference.findUnique({ where }))?.enabled).toBe("");
+    await expect(bell).toHaveAccessibleName("Notifications");
+    await page.reload();
+    await untilHydrated(page, mute);
+    await expect(main.locator('input[type="checkbox"]:checked')).toHaveCount(0);
+    await main.locator("summary").filter({ hasText: "League & account" }).click();
+    await news.check();
+    await expectNoHorizontalOverflow(page, "notification settings");
+    await save.click();
+    await expect(bell).toHaveAccessibleName("Notifications · 1 unread");
+    await bell.click();
+    await expect(menu.getByRole("link", { name: /Match night update/ })).toBeVisible();
+    await menu.getByRole("link", { name: "View all notifications" }).click();
+    const row = main.locator('[data-notification="announcement"]');
+    await expect(row).toHaveAttribute("data-read", "false");
+    await expectNoHorizontalOverflow(page, "notification inbox");
+    await row.getByRole("button", { name: "Mark read" }).click();
+    await expect(row).toHaveAttribute("data-read", "true");
+    await expect(bell).toHaveAccessibleName("Notifications");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/players");
+    await untilHydrated(page, bell);
+    await bell.press("Enter");
+    await expect(menu.getByRole("link", { name: /Match night update/ })).toBeVisible();
+    await expect(bell).toHaveAccessibleName("Notifications");
+    await page.keyboard.press("Escape");
+    await expect(bell).toBeFocused();
+    check();
+  } finally {
+    await db.$transaction([
+      db.newsPost.delete({ where: { id: post.id } }),
+      db.notificationPreference.deleteMany({ where }),
+      db.followReceipt.deleteMany({ where }),
     ]);
   }
 });

@@ -28,7 +28,7 @@ export const categoryKeys = Object.keys(followLabels) as FollowCategory[];
 export function allowedCategories(kind: FollowKind): FollowCategory[] {
   return kind === "streamer" ? ["live"] : [...categoryKeys];
 }
-export function matchingFollowRules(rows: FollowRow[], event: FollowEvent, discord = false) {
+export function matchingFollowRules(rows: readonly FollowRow[], event: FollowEvent, discord = false) {
   return rows.filter(row => (!discord || !!row.discordId) && row.updatedAt.getTime() <= event.at &&
     row.categories.split(",").includes(event.category) && event.targets.some(t => t.kind === row.kind && t.subjectId === row.subjectId));
 }

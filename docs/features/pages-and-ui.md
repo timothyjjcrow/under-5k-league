@@ -2060,13 +2060,11 @@ do not trigger match alerts. Choose the updates you want
 for each follow. Stars pin teams on the current browser only. Existing pins
 stay local and never opt a user into alerts.
 
-On Home, a bell beside your avatar appears once you follow someone. A gold
-dot means you have unread updates. Open the bell to see up to three unread
-updates (or recent updates when you're caught up) and your four most recently
-saved follows. Series starts, live broadcasts and results name the players
-whose follows matched that update. Opening the menu leaves read status
-unchanged. Home loads the preview into the header so other pages don't need
-to query the feed.
+The notifications bell includes shortcuts to your four most recently saved
+follows. Series starts, live broadcasts and results name the followed players
+whose rules matched that update. Read status is shared with Following.
+Muting follow alerts in the bell keeps this feed, your follows and your
+Discord delivery choices intact.
 
 Open Following from your account menu or league search on any page. The
 private feed and your follows sit side by side on desktop. On phones, use
@@ -2081,6 +2079,45 @@ and edit or remove them here, even after a broadcaster goes offline.
 When a followed Twitch account has verified live coverage, the settings
 link directly to that channel on TV. Following midstream gives immediate
 access without sending the earlier live notification.
+
+### Notifications (`/me/notifications`)
+
+Every signed-in page has a bell beside the avatar, even before you follow
+anyone. A gold dot means there are unread items. The bell previews up to
+four items, prioritizing unread ones and leaving room for both pending tasks
+and recent updates. Opening it leaves read status unchanged. Each item links
+to the relevant page. **View all** opens the private inbox with up to 60
+items. Mark one or all as read, or refresh to check for changes. A task
+stays visible until it is resolved or expires. Most news expires after a week.
+
+Use the sliders in the bell or find **Notification settings** in league
+search to open `/me/notifications/settings`. Save individual choices, mute
+everything or restore the defaults. Preferences apply to this account on
+this league across devices. They control the website only.
+
+- Match and team updates include check-in during the last day, kickoff
+  during the last hour, rescheduling, roster additions and stand-in bookings.
+  If check-in is still due in the last hour, the two reminders appear together.
+  Eligible stand-in openings are optional.
+- Captain duties include unavailable players, stand-in offers and approvals,
+  overdue results and a fully checked-in team. Only the relevant captain
+  receives them.
+- League and account updates cover registration, roll call, draft picks,
+  the playoff bracket, match night voting, pinned news and medal reviews.
+  Follow updates respect each rule's categories and spoiler choices.
+- Personal highlights, inhouses, fantasy and Pick’em start off. Players
+  can opt into awards, records, the top five in the MVP race, playoff
+  qualification, achievements, clips and Season Wrapped. Inhouse alerts
+  cover a nearly full queue, followed players queuing and an upcoming
+  night you joined. Side games offer lineup and pick reminders and weekly
+  fantasy wins.
+
+The header loads a private, uncached preview from `/api/notifications`
+and checks again every two minutes while visible. The inbox reuses its
+server-rendered data to refresh the bell. The service derives notifications
+from current league data and reads `NotificationPreference` for the viewer.
+Website-only items use distinct keys in `FollowReceipt` for read status.
+They never enqueue a Discord message.
 
 ## Checking UI against a fixture
 

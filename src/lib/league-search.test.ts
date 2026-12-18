@@ -93,7 +93,7 @@ describe("search destinations", () => {
     const guest = searchPages(pages, [], null, null, context);
     const noTeam = searchPages(pages, [], "p", null);
     for (const [query, href] of [
-      ["notifications", "/me/following"], ["weekly hours", "/me/availability"], ["drills", "/me/coach"],
+      ["notifications", "/me/notifications"], ["discord dms", "/me/following"], ["weekly hours", "/me/availability"], ["drills", "/me/coach"],
       ["browser source", "/me#profile-obs"], ["link twitch", "/me#profile-streaming"],
       ["career", "/players/p/career"], ["rivals", "/players/p/rivals"], ["wrapped", "/players/p/wrapped"],
       ["team room", "/teams/t/room"],
@@ -122,7 +122,10 @@ describe("search destinations", () => {
     const { searchPages } = await import("./site-nav");
     const signedIn = searchPages(pages, [], "player", null);
     expect(leagueSearch(signedIn, null, "followed players")[0]?.href).toBe("/me/following");
-    expect(searchPages(pages, [], null, null).some(p => p.href === "/me/following")).toBe(false);
+    expect(leagueSearch(signedIn, null, "bell")[0]?.href).toBe("/me/notifications");
+    expect(leagueSearch(signedIn, null, "notification settings")[0]?.href).toBe("/me/notifications/settings");
+    expect(searchPages(pages, [], null, null).some(p =>
+      p.href === "/me/following" || p.href.startsWith("/me/notifications"))).toBe(false);
   });
   it("keeps login context and restricts the admin shortcuts", async () => {
     const { searchPages } = await import("./site-nav");

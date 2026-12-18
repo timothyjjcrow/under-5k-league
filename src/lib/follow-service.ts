@@ -121,6 +121,18 @@ export async function followingFeed(userId: string, now = Date.now()): Promise<{
   items: InboxItem[]; liveChannels: Map<string, string>;
 }> {
   const { rows } = await followSettings(userId);
+  const { items, liveChannels } = await followItems(rows, now);
+  if (!items.length) return { items: [], liveChannels };
+  const receipts = await prisma.followReceipt.findMany({ where: { userId, eventKey: { in: items.map(i => i.key) } },
+    select: { eventKey: true, readAt: true, outcome: true } });
+  const byKey = new Map(receipts.map(r => [r.eventKey, r]));
+  return {
+    items: items.map(i => ({ ...i, read: !!byKey.get(i.key)?.readAt, outcome: byKey.get(i.key)?.outcome ?? null })),
+    liveChannels,
+  };
+}
+
+export async function followItems(rows: FollowRow[], now: number) {
   if (!rows.length) return { items: [], liveChannels: new Map() };
   const since = Math.max(now - 7 * 86_400_000, Math.min(...rows.map(r => r.updatedAt.getTime())));
   const categories = categoryKeys.filter(k => rows.some(r => r.categories.split(",").includes(k)));
@@ -138,12 +150,5 @@ export async function followingFeed(userId: string, now = Date.now()): Promise<{
       title: matches.some(rule => rule.hideScores) ? event.safeTitle : event.title,
     }];
   }).sort((a, b) => b.at - a.at || a.key.localeCompare(b.key)).slice(0, 60);
-  if (!items.length) return { items: [], liveChannels };
-  const receipts = await prisma.followReceipt.findMany({ where: { userId, eventKey: { in: items.map(i => i.key) } },
-    select: { eventKey: true, readAt: true, outcome: true } });
-  const byKey = new Map(receipts.map(r => [r.eventKey, r]));
-  return {
-    items: items.map(i => ({ ...i, read: !!byKey.get(i.key)?.readAt, outcome: byKey.get(i.key)?.outcome ?? null })),
-    liveChannels,
-  };
+  return { items, liveChannels };
 }

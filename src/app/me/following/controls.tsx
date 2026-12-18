@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { markFollowRead, muteFollowMessages } from "@/app/actions/follows";
+import { readNotifications } from "@/app/actions/notifications";
+import { refreshBell } from "@/components/notification-bell";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
 import { followLabels, categoryKeys } from "@/lib/follow-types";
@@ -10,38 +12,56 @@ import type { InboxItem } from "@/lib/follow-service";
 import { Badge, Button, Card, textLink } from "@/components/ui";
 import { pushToast } from "@/components/toaster";
 
-export function InboxAction({ viewerId, keys, all = false, filtered }: { viewerId: string; keys?: string[]; all?: boolean; filtered?: boolean }) {
+export function InboxAction({ viewerId, keys, all = false, filtered, notifications = false }: {
+  viewerId: string; notifications?: boolean; keys?: string[]; all?: boolean; filtered?: boolean;
+}) {
   const [pending, start] = useTransition();
   const router = useRouter();
   const [error, setError] = useState("");
+  const compact = notifications && !!keys && !all;
   return (
     <div className="min-w-0">
       <Button type="button" data-inbox-action={keys ? all ? "all" : "read" : "mute"}
-        className="min-h-11" size="sm" variant="secondary" disabled={pending}
+        title={compact ? "Mark read" : undefined}
+        className={compact ? "min-h-11 max-sm:size-11 max-sm:px-0" : "min-h-11"}
+        size="sm" variant={compact ? "ghost" : "secondary"} disabled={pending}
         onClick={() => {
           if (!keys && !window.confirm("Turn off all follow DMs? Website updates and individual match reminders will stay on.")) return;
           setError("");
           start(async () => {
             try {
-              const result = keys ? await markFollowRead(viewerId, keys) : await muteFollowMessages(viewerId);
-              if (!result.ok) { setError(result.message); return; }
-              pushToast("success", result.message);
+              if (notifications && keys) {
+                if (!await readNotifications(viewerId, keys)) {
+                  setError("Couldn’t mark as read. Refresh and try again.");
+                  return;
+                }
+                pushToast("success", "Marked as read.");
+              } else {
+                const result = keys ? await markFollowRead(viewerId, keys) : await muteFollowMessages(viewerId);
+                if (!result.ok) { setError(result.message); return; }
+                pushToast("success", result.message);
+              }
+              if (!notifications) refreshBell();
               router.refresh();
             } catch { setError("Couldn’t confirm the change. Please refresh."); }
           });
         }}>
-        {pending ? "Updating…" : keys ? all ? filtered ? "Mark shown read" : "Mark all read" : "Mark read" : "Turn off follow DMs"}
+        {compact && <svg aria-hidden width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+          strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7"><path d="m3 10 4.5 4.5L17 5" /></svg>}
+        <span className={compact ? "max-sm:sr-only" : undefined}>
+          {pending ? "Updating…" : keys ? all ? filtered ? "Mark shown read" : "Mark all read" : "Mark read" : "Turn off follow DMs"}
+        </span>
       </Button>
       {error && <p className="mt-1 text-xs text-accent" role="alert">{error}</p>}
     </div>
   );
 }
 
-function RefreshInbox() {
+export function RefreshInbox({ syncsBell = false }: { syncsBell?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   return <Button className="min-h-11" type="button" variant="secondary" size="sm" disabled={pending}
-    onClick={() => start(() => router.refresh())}>{pending ? "Refreshing…" : "Refresh"}</Button>;
+    onClick={() => start(() => { if (!syncsBell) refreshBell(); router.refresh(); })}>{pending ? "Refreshing…" : "Refresh"}</Button>;
 }
 
 export function Inbox({ viewerId, events }: { viewerId: string; events: (InboxItem & { initial: string })[] }) {

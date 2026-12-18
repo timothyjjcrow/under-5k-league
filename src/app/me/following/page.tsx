@@ -48,7 +48,7 @@ export default async function Following() {
             My follows ({rules.length})
           </Link>}
           {twitchConfigured() && <Link className={link} href={TV_PLANS_PATH}>My casts and reminders <LinkArrow /></Link>}
-          <Link href="/me" className={link}>My account <LinkArrow /></Link>
+          <Link href="/me/notifications" className={link}>All notifications <LinkArrow /></Link>
         </div>
       </header>
       {!rules.length ? (

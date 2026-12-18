@@ -8,6 +8,7 @@ import { readingPath, SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import { useEffect, useRef, useState } from "react";
 import { LivePlayerRings, useTvListings } from "@/components/tv-listings";
 import { Avatar, Badge } from "@/components/ui";
+import { NotificationBell } from "@/components/notification-bell";
 import { PageJumps } from "@/components/page-jumps";
 import { PageSymbol } from "@/components/page-symbol";
 import { LeagueSearch, SearchTrigger } from "@/components/league-search";
@@ -475,8 +476,7 @@ export function SiteHeader({
           )}
 
           <div className="relative flex shrink-0 items-center gap-1 sm:gap-2">
-            {/* Home supplies the private preview for this viewer only. */}
-            {user && <div id={`home-following-${user.id}`} className="empty:hidden" />}
+            {user && <NotificationBell key={user.id} userId={user.id} />}
             {user ? (
               <div ref={accountRef} className="relative">
                 {/* One account menu at every width. On phones the avatar alone
@@ -496,7 +496,7 @@ export function SiteHeader({
                   }}
                   className={cn(
                     "league-menu-trigger flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
-                    accountOpen || adminActive || pathname === "/me" || pathname === "/me/following"
+                    accountOpen || adminActive || pathname === "/me" || pathname === "/me/following" || pathname.startsWith("/me/notifications")
                       ? "border-accent/40 bg-accent/5"
                       : "border-line",
                   )}
