@@ -406,6 +406,7 @@ const FILES = [
   "src/lib/cast-reminders.ts",
   "src/lib/discord-link-service.ts",
   "src/lib/follow-delivery.ts",
+  "src/lib/notification-service.ts",
 ];
 
 /** Every guarded claim in one source file, plus its source text. */
