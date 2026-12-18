@@ -404,15 +404,12 @@ const PLAYOFF_STATUS =
   /^(Through to the (grand final|semifinals)|(Quarterfinal|Semifinal|Grand final) vs .+|Out in the (quarterfinal|semifinal|grand final) \(lost .+\)|Champion|Runner-up \(lost the grand final .+\)|Missed the playoffs)$/;
 
 async function playoffStatusLines(page: Page): Promise<string[]> {
-  // allTextContents() does not wait. After goto the rosters can still sit in
-  // React's hidden streaming container (<div hidden id="S:…">) until the
-  // Suspense reveal runs, where the role query finds no region at all. Wait
-  // for the region to be revealed; the boundary swaps in whole, so every
-  // card's status line is there once it is.
+  // The rosters can appear before the browser reads its spoiler preference.
+  // Wait for all ten teams' statuses before checking their order.
   const rosters = page.getByRole("region", { name: "Team rosters" });
-  await expect(rosters).toBeVisible();
-  const texts = await rosters.locator("p").allTextContents();
-  return texts.map((text) => text.trim()).filter((text) => PLAYOFF_STATUS.test(text));
+  const lines = rosters.locator("p", { hasText: PLAYOFF_STATUS });
+  await expect(lines).toHaveCount(10);
+  return (await lines.allTextContents()).map((text) => text.trim());
 }
 
 test("teams say where each one stands in the playoffs", async ({ page }) => {
@@ -423,7 +420,6 @@ test("teams say where each one stands in the playoffs", async ({ page }) => {
 
   // Ten teams in two groups of five: eight make the crossover bracket.
   const statuses = await playoffStatusLines(page);
-  expect(statuses).toHaveLength(10);
   // Alive first (the grand finalist and both teams in the open semifinal),
   // then the semifinal loser, then the four quarterfinal losers, then the
   // two teams the group stage left out.

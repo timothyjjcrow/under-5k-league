@@ -533,6 +533,7 @@ export function ScheduleWeeks({
   const regular = weekParam === "weeks";
   const requested = regular ? params.get("week") : null;
   const { hidden, sitewide } = useSpoilers();
+  const interactive = useInteractive();
   const statusFilter = statusFilters.find((s) => s.value === requested);
   const period = requested && (statusFilter || weeks.some((w) => String(w.week) === requested))
     ? requested
@@ -690,6 +691,7 @@ export function ScheduleWeeks({
                         type="button"
                         aria-label={w.label ?? `Week ${w.week}`}
                         aria-expanded={!collapsed}
+                        disabled={!interactive}
                         onClick={() => setWeekCollapsed(key, !collapsed)}
                         className="flex min-h-11 items-center gap-2 rounded text-left text-base font-semibold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
                       >

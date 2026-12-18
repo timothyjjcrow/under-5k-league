@@ -531,7 +531,9 @@ function TeamRow({
       onFocus={() => trace.onFocus(side.teamId)}
       onBlur={() => trace.onFocus(null)}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm",
+        // Reserve two lines even while scores are hidden. Adding the score
+        // and winner emphasis can wrap team names and move a link mid-click.
+        "flex min-h-11 w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60",
         traced && "bg-info/15",
         completed && !won && "text-muted",

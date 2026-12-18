@@ -176,7 +176,10 @@ test("players check in and captains bring in standins without any lineup confirm
     await noLineupCard(page);
 
     await login(page, f.users[f.teamSize * 2], path);
-    await page.getByRole("button", { name: "✓ Ready for the next game", exact: true }).click();
+    const ready = page.getByRole("button", { name: "✓ Ready for the next game", exact: true });
+    await untilHydrated(page, ready);
+    await expect(page.locator("#game-index")).toBeVisible();
+    await ready.click();
     await expect(page.getByText("You're ready for the remaining games ✓ — change it here if plans shift.", { exact: true })).toBeVisible();
     // The covered player is out of the series, so they get no readiness prompt.
     await login(page, f.users[1], path);

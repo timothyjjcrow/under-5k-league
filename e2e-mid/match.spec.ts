@@ -14,7 +14,12 @@ test("a completed match page renders the box score with an MVP chip", async ({
   // Past completed weeks start collapsed — expand the first (#fixtures scope:
   // the header hamburger and "Add to calendar" also have aria-expanded) and
   // open its first match.
-  await page.locator('#fixtures button[aria-expanded="false"]').first().click();
+  const fixtures = page.locator("#fixtures");
+  const collapsed = fixtures.getByRole("button", { name: /^Week \d+$/, expanded: false }).first();
+  await expect(collapsed).toBeEnabled();
+  const weekName = (await collapsed.getAttribute("aria-label"))!;
+  await collapsed.click();
+  await expect(fixtures.getByRole("button", { name: weekName, exact: true })).toHaveAttribute("aria-expanded", "true");
   // Chrome's accessible name puts a space before the card link's sr-only
   // ": Home vs Away" suffix, so the name reads "Match page : …".
   await page

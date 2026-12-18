@@ -1,4 +1,4 @@
-import { SiteResult, SiteSpoilerToggle } from "@/components/tv-spoilers";
+import { SiteResult } from "@/components/tv-spoilers";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
@@ -382,7 +382,7 @@ export default async function MatchDetailPage({
             />
           </SiteResult>
         ) : (
-          <SiteResult fallback={<SiteSpoilerToggle />}>
+          <SiteResult>
             <MatchGames match={match} games={games} viewer={viewer} />
           </SiteResult>
         )}

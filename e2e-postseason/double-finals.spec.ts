@@ -72,9 +72,11 @@ test("a first-round loser survives the lower bracket and wins the title only aft
   const champion = page.getByText(`${season.name} Champion`, { exact: true });
   await expect(bracket.getByRole("heading", { name: "Upper bracket" })).toBeVisible();
   await expect(bracket.getByRole("heading", { name: "Lower bracket" })).toBeVisible();
-  await expect(series(opener.id).getByRole("button", { name: /seed B4/ })).toBeVisible();
+  const openerResult = series(opener.id).getByRole("button", { name: /seed B4, score / });
+  await expect(openerResult).toBeVisible();
   await expect(series((await match("R1M2:LR1!")).id)).toContainText(b4.name);
   await series(opener.id).getByRole("link").click();
+  await expect(page).toHaveURL(`/matches/${opener.id}`);
   await expect(page.locator("#main")).toContainText(`${b4.name} moved to the lower round 1`);
 
   // The seed leaves one upper semifinal decided. All eight teams are alive.
@@ -90,7 +92,9 @@ test("a first-round loser survives the lower bracket and wins the title only aft
   await page.goto("/schedule");
   await expect(series(firstFinal.id).getByRole("link")).toHaveAccessibleName(/^Grand final: /);
   await expect(bracket).toContainText("Same finalists, if needed");
+  await expect(openerResult).toBeVisible();
   await series(firstFinal.id).getByRole("link").click();
+  await expect(page).toHaveURL(`/matches/${firstFinal.id}`);
   await expect(page.locator("#main")).toContainText(`If ${b4.name} win, both teams play a deciding series.`);
 
   await playRounds(page, b4.id, 1);

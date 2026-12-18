@@ -1,4 +1,4 @@
-import { SiteResult } from "@/components/tv-spoilers";
+import { SiteResult, SiteSpoilerToggle } from "@/components/tv-spoilers";
 import { Landscape } from "@/components/landscape/landscape";
 import styles from "./scoreboard.module.css";
 import Link from "@/components/app-link";
@@ -397,7 +397,16 @@ export async function MatchScoreboard({
           ) : null}
         </div>
         {games.length > 0 ? (
-          <SiteResult>
+          // Keep a row here while the browser reads its spoiler preference.
+          // Otherwise the game links push the live check-in out from under a tap.
+          <SiteResult fallback={
+            <div className="flex justify-center border-t border-line bg-bg/30 px-3 py-3">
+              <div className="flex min-h-12 items-center gap-3">
+                <span className="text-sm text-muted">Game box scores</span>
+                <SiteSpoilerToggle />
+              </div>
+            </div>
+          }>
             <nav
               id="game-index"
               aria-label="Game box scores"
