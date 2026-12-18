@@ -506,10 +506,14 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
 
 test("TV feedback reaches the local system counters without sending account or channel data", async ({ page }) => {
   await page.goto("/watch?channel=private_example");
-  await page.getByText("How was your viewing experience?").click();
+  const survey = page.getByText("How was your viewing experience?", { exact: true });
+  await untilHydrated(page, survey);
+  await survey.click();
+  const answer = page.getByRole("button", { name: "Hard to find a stream" });
+  await expect(answer).toBeVisible();
   const response = page.waitForResponse(r => r.url().endsWith("/api/tv/events") &&
     r.request().headers()["x-tv-event"] === "difficult");
-  await page.getByRole("button", { name: "Hard to find a stream" }).click();
+  await answer.click();
   const result = await response;
   expect(result.status()).toBe(204);
   const headers = await result.request().allHeaders();
@@ -518,6 +522,7 @@ test("TV feedback reaches the local system counters without sending account or c
   expect(result.request().postData()).toBeNull();
   await page.goto("/api/auth/dev?admin=1&name=TV+Admin&steamId=76561190000994080&redirect=/admin/system");
   const report = page.locator("details").filter({ hasText: "TV and spectator feedback" });
+  await untilHydrated(page, report.locator("summary"));
   await report.locator("summary").click();
   await expect(report.locator('dt:has-text("Hard to find a stream") + dd')).toHaveText(/[1-9]/);
   await expect(report).not.toContainText("private_example");
