@@ -1,6 +1,4 @@
 import { FollowLink } from "@/components/follow-links";
-import Link from "@/components/app-link";
-import { buttonClasses } from "@/components/ui";
 import type { Metadata } from "next";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { getCastPlans } from "@/lib/cast-planning";
@@ -12,6 +10,7 @@ import { loadTvCoverage } from "@/lib/match-stream-service";
 import { streamListingCursor } from "@/lib/result-sync-status";
 import { singleSearchParam } from "@/lib/search-params";
 import { getTvGuide } from "@/lib/tv-guide";
+import { latestReplayPath } from "@/lib/tv-replay";
 import { twitchChannelUrl } from "@/lib/twitch";
 import { requestedSeries } from "@/lib/tv-selection";
 import { followSettings } from "@/lib/follow-service";
@@ -36,11 +35,12 @@ export default async function WatchPage({
   const live = new Set(coverage?.streams.map(s => s.match.id));
   const match = requestedSeries(params.match);
   const clip = match && singleSearchParam(params.clip) === "1" && live.has(match) ? match : null;
-  const [plans, context, settings, options] = await Promise.all([
+  const [plans, context, settings, options, replay] = await Promise.all([
     getCastPlans(guide.fixtures.map((fixture) => fixture.id), viewer?.id),
     seriesContext(guide.fixtures.filter(f => live.has(f.id))),
     viewer && creators.length ? followSettings(viewer.id) : null,
     viewer && clip ? getSubmissionOptions(clip) : [],
+    live.size || coverage?.players.length ? null : latestReplayPath(),
   ]);
   const following = creators.filter(c => settings?.rules.some(r =>
     r.kind === "streamer" && r.subjectId === c.subjectId)).map(c => c.label);
@@ -54,14 +54,14 @@ export default async function WatchPage({
   const sharePage = (href: string) => viewer ? href : signInHref(href);
   return (
     <div className="space-y-5" data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
-      <LandscapeHeader scene="match" compact title={title} subtitle={guide.seasonName ?? undefined}
-        action={<Link href="/watch/studio" className={buttonClasses("accent", "sm", "min-h-11")}>Stream studio</Link>} />
+      <LandscapeHeader scene="match" detail compact title={title} subtitle={guide.seasonName ?? undefined} />
       <WatchBoard
         streams={[...matches, ...players]}
         follows={Object.fromEntries(creators.map(c => [c.label,
           <FollowLink key={c.subjectId} userId={viewer?.id} {...c} />,
         ]))}
         plans={plans}
+        replay={replay}
         signedIn={!!viewer}
         guide={guide}
         requested={requested}

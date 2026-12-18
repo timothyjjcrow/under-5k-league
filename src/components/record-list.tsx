@@ -5,6 +5,7 @@
 // how close the chasers are. The server maps every mark to plain display
 // values (records/page.tsx); this component only opens and closes rows.
 
+import { SiteResult } from "@/components/tv-spoilers";
 import { useId, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/app-link";
@@ -291,7 +292,9 @@ function MarkWho({ mark }: { mark: RecordListMark }) {
       ) : (
         <span className="min-w-0 truncate text-fg">League match</span>
       )}
-      {mark.score ? <span className="shrink-0 tabular-nums">· {mark.score}</span> : null}
+      <SiteResult>
+        {mark.score ? <span className="shrink-0 tabular-nums">· {mark.score}</span> : null}
+      </SiteResult>
     </span>
   );
 }

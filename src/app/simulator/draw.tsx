@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { SectionLink } from "@/components/section-nav";
 import { Badge, Card, SectionTitle, TeamCrest, buttonClasses, textLink } from "@/components/ui";
@@ -72,13 +73,20 @@ function Series({ row, context }: { row: SimBracketRow; context: DrawContext }) 
         <span className="text-muted">Bo{row.bestOf}</span>
       </div>
       <div className="space-y-1 border-y border-line-soft py-1">
-        <TeamLine side={row.home} score={result?.homeScore} winner={!!row.winnerId && row.winnerId === row.home.teamId} context={context} />
-        <TeamLine side={row.away} score={result?.awayScore} winner={!!row.winnerId && row.winnerId === row.away.teamId} context={context} />
+        <SiteResult fallback={<>
+          <TeamLine side={row.home} winner={false} context={context} />
+          <TeamLine side={row.away} winner={false} context={context} />
+        </>}>
+          <TeamLine side={row.home} score={result?.homeScore} winner={!!row.winnerId && row.winnerId === row.home.teamId} context={context} />
+          <TeamLine side={row.away} score={result?.awayScore} winner={!!row.winnerId && row.winnerId === row.away.teamId} context={context} />
+        </SiteResult>
       </div>
       <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         {row.matchId && (
           <Link href={"/matches/" + encodeURIComponent(row.matchId)} className={textLink("inline-flex min-h-10 items-center")}>
-            {official ? "Official result" : live ? "Live " + scoreText(live) : "Scheduled series"}
+            <SiteResult fallback={live ? "Live" : "Match details"}>
+              {official ? "Official result" : live ? "Live " + scoreText(live) : "Scheduled series"}
+            </SiteResult>
             <span className="sr-only"> · {home} vs {away}</span>
           </Link>
         )}

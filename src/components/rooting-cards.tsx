@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { tvPath } from "@/lib/tv-discovery";
 import { LocalTime } from "@/components/local-time";
@@ -114,9 +115,11 @@ function Fixture({ match, home, away, channels, impact, groupKey }: {
         <Team team={home} side={impact === "table" ? "Home" : undefined} />
         <div className="text-center text-xs font-medium text-muted">
           {live && <span className="block text-danger-soft">Live</span>}
-          {live || match.homeScore > 0 || match.awayScore > 0
-            ? <strong className="font-display text-xl tabular-nums text-fg">{match.homeScore}–{match.awayScore}</strong>
-            : "vs"}
+          <SiteResult fallback="vs">
+            {live || match.homeScore > 0 || match.awayScore > 0
+              ? <strong className="font-display text-xl tabular-nums text-fg">{match.homeScore}–{match.awayScore}</strong>
+              : "vs"}
+          </SiteResult>
         </div>
         <Team team={away} side={impact === "table" ? "Away" : undefined} />
       </div>

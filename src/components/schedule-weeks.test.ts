@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ScheduleWeeks, type MatchView, type WeekView } from "./schedule-weeks";
+import { castPlanSummary } from "@/lib/tv-plans";
 import { sourceFile, stripLineComments } from "../../test/support/source-files";
 
 const baseMatch: MatchView = {
@@ -133,6 +134,18 @@ describe("ScheduleWeeks match cards", () => {
     expect(hrefs(html)).toEqual(["/matches/m1", "/matches/m1#cast-plans", "/matches/m1?stream=bob#streams"]);
     expect(html).toContain("Watch live · Bob");
     expect(html).not.toContain("Watch live · Ann");
+  });
+
+  it("keeps a backup-only cast open and counts primary casters separately", () => {
+    const backup = { name: "A", kind: "commentary" as const, backup: true };
+    const castPlan = castPlanSummary({ casters: [backup], interested: 2 });
+    const html = render({ castPlan });
+    expect(castPlan.count).toBe(0);
+    expect(html).toContain("Cast or follow");
+    expect(html).toContain("Backup only");
+    expect(html).not.toContain("Planned cast");
+    expect(castPlanSummary({ casters: [backup, { ...backup, name: "B", backup: false }], interested: 1 }))
+      .toEqual({ caster: "B", count: 1, backup: "A", backupCount: 1, interested: 1 });
   });
 
   it("asks the captain of an overdue fixture to report it", () => {

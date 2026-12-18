@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "@/components/app-link";
-import { useSpoilers } from "./tv-spoilers";
+import { useHideResults, useSpoilers } from "./tv-spoilers";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, LinkArrow, TeamCrest, textLink } from "@/components/ui";
 import { useTeamPins } from "@/components/team-pins";
@@ -91,7 +91,7 @@ export type MatchView = {
   standins: string[];
   rsvp?: { home: RsvpSide; away: RsvpSide };
   /** Public advance signup summary. Even an empty plan means a series is open. */
-  castPlan?: { caster?: string; count: number; interested: number };
+  castPlan?: { caster?: string; count: number; interested: number; backup?: string; backupCount?: number };
   liveStream?: { href: string; name: string; more: number } | null;
   /** Pending reschedule: proposer + epoch so the tooltip renders viewer-local. */
   reschedulePending: {
@@ -258,6 +258,7 @@ function ScheduleFilters({
   setPeriod: (value: string) => void;
   shown: number;
 }) {
+  const hideResults = useHideResults();
   const viewerTeam = teams.find((t) => t.id === viewerTeamId);
   const interactive = useInteractive();
   const { pinned } = useTeamPins(seasonId ?? "");
@@ -403,7 +404,7 @@ function ScheduleFilters({
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
             <span className="text-muted">Season · {played.length} of {matches.length} played</span>
-            {!!played.length && (
+            {!hideResults && !!played.length && (
               <span role="img" aria-label={`${wins} wins, ${draws} draws, ${losses} losses`} className="flex gap-2 font-semibold">
                 <span className="text-success">{wins}W</span>
                 <span className="text-accent">{draws}D</span>
@@ -429,7 +430,7 @@ function ScheduleFilters({
             All<span className="hidden sm:inline"> weeks</span>
           </button>
           {ordered.map((week) => {
-            const summary = weekSummary(week, team);
+            const summary = weekSummary(week, hideResults ? "all" : team);
             const active = period === String(week.week);
             const label = `W${week.week}${week.isCurrent ? " · current week" : ""} · ${summary.detail}`;
             return (
@@ -531,7 +532,7 @@ export function ScheduleWeeks({
   // The regular season picker never hides tiebreaker or playoff rounds.
   const regular = weekParam === "weeks";
   const requested = regular ? params.get("week") : null;
-  const { hidden } = useSpoilers();
+  const { hidden, sitewide } = useSpoilers();
   const statusFilter = statusFilters.find((s) => s.value === requested);
   const period = requested && (statusFilter || weeks.some((w) => String(w.week) === requested))
     ? requested
@@ -791,7 +792,7 @@ export function ScheduleWeeks({
                             <li key={m.id} className="flex min-w-0 flex-wrap items-center bg-surface">
                               <ResultLine
                                 match={m}
-                                hideScore={hidden && !!m.liveStream}
+                                hideScore={sitewide || (hidden && !!m.liveStream)}
                                 mine={isViewerSeries(m, viewerTeamId)}
                                 teamSelected={!!filterTeam}
                                 showWhen={sharedTs == null}
@@ -818,7 +819,7 @@ export function ScheduleWeeks({
                       {w.matches.map((m) => (
                         <MatchRow
                           key={m.id}
-                          hideScore={hidden && !!m.liveStream}
+                          hideScore={sitewide || (hidden && !!m.liveStream)}
                           match={m}
                           mine={isViewerSeries(m, viewerTeamId)}
                           showWhen={sharedTs == null}
@@ -1047,9 +1048,9 @@ function ResultLine({
   showWhen: boolean;
 }) {
   const scored = !hideScore && (m.done || m.live || m.unfinished);
-  const outcome = teamSelected && m.done ? (m.homeWin ? "Win" : m.awayWin ? "Loss" : "Draw") : null;
+  const outcome = !hideScore && teamSelected && m.done ? (m.homeWin ? "Win" : m.awayWin ? "Loss" : "Draw") : null;
   const name = (winner: boolean) =>
-    m.done ? (winner ? "font-semibold text-fg" : "text-muted") : "text-fg";
+    !hideScore && m.done ? (winner ? "font-semibold text-fg" : "text-muted") : "text-fg";
   return (
     <Link
       href={`/matches/${m.id}`}
@@ -1081,7 +1082,7 @@ function ResultLine({
         {m.live ? <span className="block font-sans text-xs">Live</span> : null}
         {m.unfinished ? <span className="block font-sans text-xs">Unfinished</span> : null}
         {scored ? `${m.homeScore}–${m.awayScore}` : "vs"}
-        {m.done && m.forfeit ? (
+        {!hideScore && m.done && m.forfeit ? (
           <span
             aria-hidden
             title="Forfeit: this score was ruled, not played"
@@ -1101,7 +1102,7 @@ function ResultLine({
       </span>{" "}
       <span className={cn("[overflow-wrap:anywhere]", name(m.awayWin))}>
         {m.awayName}
-        {m.done && m.forfeit ? (
+        {!hideScore && m.done && m.forfeit ? (
           <span className="sr-only"> (forfeit)</span>
         ) : null}
       </span>
@@ -1161,6 +1162,13 @@ function CastPlanLink({ match: m, compact = false }: { match: MatchView; compact
           {plan.count > 1 && <span className="shrink-0">+{plan.count - 1}</span>}
         </span>
       ) : <span>Cast or follow</span>}
+      {plan.backup && (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+          <span className="shrink-0">{plan.count ? "Backup" : "Backup only"} · </span>
+          <span className={cn("truncate", compact ? "max-w-20" : "max-w-32")}>{plan.backup}</span>
+          {plan.backupCount && plan.backupCount > 1 && <span className="shrink-0">+{plan.backupCount - 1}</span>}
+        </span>
+      )}
       {plan.interested > 0 && <span className="font-normal text-muted"> {plan.interested} interested</span>}
       <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
     </Link>
@@ -1193,7 +1201,7 @@ function MatchRow({
 }) {
   const fullTime = useLocalTimeText(m.whenTs ?? 0, "full", m.whenFull ?? "");
   const status = m.done
-    ? m.forfeit
+    ? hideScore ? "Final" : m.forfeit
       ? "Forfeit"
       : "Final score"
     : m.live
@@ -1296,7 +1304,7 @@ function MatchRow({
                   : undefined
               }
               title={
-                m.forfeit
+                !hideScore && m.forfeit
                   ? "Forfeit — this score was ruled, not played"
                   : undefined
               }
@@ -1325,7 +1333,7 @@ function MatchRow({
           {m.groupLabel ? (
             <span className="ml-auto rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">{m.groupLabel}</span>
           ) : null}
-          {m.forfeit ? (
+          {!hideScore && m.forfeit ? (
             <span
               className={cn("text-xs text-muted", !m.groupLabel && "ml-auto")}
             >
@@ -1341,7 +1349,7 @@ function MatchRow({
               key={side.id}
               className={cn(
                 "flex min-w-0 items-start gap-2.5 rounded-lg border border-transparent px-1.5 py-1",
-                m.done && side.winner && "border-success/10 bg-success/[0.05]",
+                !hideScore && m.done && side.winner && "border-success/10 bg-success/[0.05]",
               )}
             >
               {!m.done && side.rank != null ? (
@@ -1363,7 +1371,7 @@ function MatchRow({
                 <span
                   className={cn(
                     "flex min-h-7 min-w-0 items-center py-0.5 text-[15px] leading-tight [overflow-wrap:anywhere]",
-                    m.done
+                    !hideScore && m.done
                       ? side.winner
                         ? "font-semibold text-fg"
                         : "text-muted"
@@ -1372,7 +1380,7 @@ function MatchRow({
                 >
                   {side.name}
                 </span>
-                {side.settled ? (
+                {!hideScore && side.settled ? (
                   <p
                     className={cn(
                       "pb-0.5 text-xs font-medium leading-snug",
@@ -1385,7 +1393,7 @@ function MatchRow({
                   >
                     {side.settled.text}
                   </p>
-                ) : side.paths && side.paths.length > 0 ? (
+                ) : !hideScore && side.paths && side.paths.length > 0 ? (
                   // The outcomes flow as one wrapping line of pairs instead
                   // of a row each: three rows per side made a two-team card
                   // about 350px tall on a phone.

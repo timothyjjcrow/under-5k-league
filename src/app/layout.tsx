@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from "next";
 // system sans for readability.
 import { oswaldVariables } from "./fonts/oswald";
 import "./globals.css";
+import { SiteResultsProvider } from "@/components/tv-spoilers";
 import { TvPlayerProvider } from "@/components/tv-player";
 import { SiteHeader } from "@/components/site-header";
 import { InviteRefCapture } from "@/components/invite-ref-capture";
@@ -206,38 +207,40 @@ export default async function RootLayout({
         </a>
         {/* Remembers whose invite link opened this browser (invite-credit.ts). */}
         <InviteRefCapture />
-        <SiteHeader
-          // Display fields only: the header is a client component, so the
-          // whole session user (Steam id included) would ship in its props.
-          user={
-            user
-              ? { id: user.id, name: user.name, avatar: user.avatar, role: user.role }
-              : null
-          }
-          phase={season?.status ?? null}
-          seasonName={season?.name ?? null}
-          myTeamId={myTeam?.teamId ?? null}
-          rostered={!!myTeam && !myTeam.team.withdrawn}
-          streaming={twitchConfigured()}
-          captaining={
-            !!user &&
-            !!season &&
-            myTeam?.team.captainId === user.id &&
-            captainsPageOpen(season, myTeam.team)
-          }
-          draftStatus={draftStatus}
-          content={navContent}
-          join={join}
-          seriesLive={seriesLive}
-          draftRoomSoon={draftRoomSoon}
-          seasonId={season?.id ?? null}
-        />
-        <main
-          id="main"
-          className="mx-auto w-full max-w-7xl flex-1 px-4 pb-10 pt-5 sm:px-6 sm:pt-6 lg:px-8"
-        >
-          <TvPlayerProvider>{children}</TvPlayerProvider>
-        </main>
+        <SiteResultsProvider>
+          <SiteHeader
+            // Display fields only: the header is a client component, so the
+            // whole session user (Steam id included) would ship in its props.
+            user={
+              user
+                ? { id: user.id, name: user.name, avatar: user.avatar, role: user.role }
+                : null
+            }
+            phase={season?.status ?? null}
+            seasonName={season?.name ?? null}
+            myTeamId={myTeam?.teamId ?? null}
+            rostered={!!myTeam && !myTeam.team.withdrawn}
+            streaming={twitchConfigured()}
+            captaining={
+              !!user &&
+              !!season &&
+              myTeam?.team.captainId === user.id &&
+              captainsPageOpen(season, myTeam.team)
+            }
+            draftStatus={draftStatus}
+            content={navContent}
+            join={join}
+            seriesLive={seriesLive}
+            draftRoomSoon={draftRoomSoon}
+            seasonId={season?.id ?? null}
+          />
+          <main
+            id="main"
+            className="mx-auto w-full max-w-7xl flex-1 px-4 pb-10 pt-5 sm:px-6 sm:pt-6 lg:px-8"
+          >
+            <TvPlayerProvider>{children}</TvPlayerProvider>
+          </main>
+        </SiteResultsProvider>
         <SiteFooter
           seasonName={season?.name ?? null}
           phase={season?.status ?? null}

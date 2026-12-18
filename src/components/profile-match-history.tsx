@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
 import { ShowMore } from "@/components/show-more";
@@ -181,27 +182,29 @@ function SeriesList({
                     "vs <team>" and every game line share one left edge
                     whether the badge reads W, L or D (a bare badge's width
                     followed its letter and the column went jagged). */}
-                <Badge
-                  className="min-w-7 justify-center px-1"
-                  tone={
-                    entry.outcome.result === "W"
-                      ? "success"
-                      : entry.outcome.result === "L"
-                        ? "danger"
-                        : entry.outcome.result === "D"
-                          ? "neutral"
-                          : "info"
-                  }
-                >
-                  {entry.outcome.result ?? "Live"}
-                </Badge>
+                <SiteResult>
+                  <Badge
+                    className="min-w-7 justify-center px-1"
+                    tone={
+                      entry.outcome.result === "W"
+                        ? "success"
+                        : entry.outcome.result === "L"
+                          ? "danger"
+                          : entry.outcome.result === "D"
+                            ? "neutral"
+                            : "info"
+                    }
+                  >
+                    {entry.outcome.result ?? "Live"}
+                  </Badge>
+                </SiteResult>
                 <span className="min-w-0 flex-1 @4xl:contents">
                   <span className="block font-medium leading-snug [overflow-wrap:anywhere]">
                     <span className="font-normal text-muted">vs </span>
                     {entry.opponentName}
                   </span>
                   <span className="mt-1 block text-xs text-muted @4xl:mt-0">
-                    {entry.outcome.label} · {entry.round}
+                    <SiteResult>{entry.outcome.label} · </SiteResult>{entry.round}
                     {entry.playedAt ? (
                       <>
                         {" · "}
@@ -215,43 +218,45 @@ function SeriesList({
                   </span>
                 </span>
               </Link>
-              <div className="mt-1 grid gap-1 pl-10 @2xl:mt-0 @2xl:w-72 @2xl:shrink-0 @2xl:pl-0 @4xl:w-2/5">
-                {/* Only the games THEY played, so no "Game 2" numbering: a
-                    standin who covered one game of three has one line. */}
-                {entry.games.map(({ game, stat, won }) => {
-                  const hero = heroById(stat.heroId);
-                  return (
-                    <Link
-                      key={game.id}
-                      href={`/matches/${entry.matchId}#game-${game.id}`}
-                      title="Open game box score"
-                      className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-line-soft bg-surface-2/50 px-2 text-xs hover:border-info/60 @2xl:min-h-9"
-                    >
-                      {hero ? <span aria-hidden><HeroIcon hero={hero} size={22} /></span> : null}
-                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        {hero?.name ?? `Hero ${stat.heroId}`}
-                      </span>
-                      <KDA
-                        kills={stat.kills}
-                        deaths={stat.deaths}
-                        assists={stat.assists}
-                        className="shrink-0"
-                      />
-                      <span
-                        className={cn(
-                          "w-3 shrink-0 text-right font-semibold",
-                          won ? "text-success" : "text-danger",
-                        )}
+              <SiteResult>
+                <div className="mt-1 grid gap-1 pl-10 @2xl:mt-0 @2xl:w-72 @2xl:shrink-0 @2xl:pl-0 @4xl:w-2/5">
+                  {/* Only the games THEY played, so no "Game 2" numbering: a
+                      standin who covered one game of three has one line. */}
+                  {entry.games.map(({ game, stat, won }) => {
+                    const hero = heroById(stat.heroId);
+                    return (
+                      <Link
+                        key={game.id}
+                        href={`/matches/${entry.matchId}#game-${game.id}`}
+                        title="Open game box score"
+                        className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-line-soft bg-surface-2/50 px-2 text-xs hover:border-info/60 @2xl:min-h-9"
                       >
-                        <span aria-hidden>{won ? "W" : "L"}</span>
-                        <span className="sr-only">{won ? "won" : "lost"}</span>
-                      </span>
-                      <span aria-hidden className="text-info">→</span>
-                      <span className="sr-only">Open box score</span>
-                    </Link>
-                  );
-                })}
-              </div>
+                        {hero ? <span aria-hidden><HeroIcon hero={hero} size={22} /></span> : null}
+                        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                          {hero?.name ?? `Hero ${stat.heroId}`}
+                        </span>
+                        <KDA
+                          kills={stat.kills}
+                          deaths={stat.deaths}
+                          assists={stat.assists}
+                          className="shrink-0"
+                        />
+                        <span
+                          className={cn(
+                            "w-3 shrink-0 text-right font-semibold",
+                            won ? "text-success" : "text-danger",
+                          )}
+                        >
+                          <span aria-hidden>{won ? "W" : "L"}</span>
+                          <span className="sr-only">{won ? "won" : "lost"}</span>
+                        </span>
+                        <span aria-hidden className="text-info">→</span>
+                        <span className="sr-only">Open box score</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </SiteResult>
             </div>
           </li>
         );

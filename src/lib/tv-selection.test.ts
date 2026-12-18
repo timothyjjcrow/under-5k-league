@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import {
-  channelGroups, focusSound, liveGuide, multiviewPath, playingScreens, replaceScreen, requestedSeries,
-  screenId, selectAngle, sharedView, tune, watchPath, type TvStream,
+  channelGroups, featuredFirst, focusSound, liveGuide, multiviewPath, playingScreens, replaceScreen, requestedSeries,
+  screenId, selectAngle, sharedView, swapScreens, tune, watchPath, type TvStream,
 } from "./tv-selection";
 
 function feed(login: string, id = "final") {
@@ -12,6 +12,26 @@ const cast = feed("caster");
 const pov = feed("player");
 const other = feed("other", "second");
 const host = "eu.ggd2l.com";
+
+it("shares visual positions while keeping the same players and DOM slots across moves", () => {
+  const pair = tune(tune([], cast, host, false), pov, host, true);
+  const swapped = swapScreens(pair, pair[0].id, pair[1].id);
+  expect(swapped[0]).toBe(pair[1]);
+  expect(swapped[1]).toBe(pair[0]);
+  expect(swapScreens(swapped, "ended", pair[0].id)).toBe(swapped);
+  const ids = new URL(multiviewPath(swapped), "https://" + host).searchParams.getAll("view");
+  expect(sharedView(ids, [cast, pov])).toEqual([pov, cast]);
+  const replaced = replaceScreen(swapped, pair[0].id, other, host);
+  const audio = focusSound(replaced, screenId(other), [pov, other], host);
+  expect(audio.map(s => s.slot)).toEqual([1, 0]);
+  const added = tune([audio[0]], cast, host, true);
+  expect(added.map(s => s.slot)).toEqual([1, 2]);
+  const three = tune(added, other, host, true);
+  const featured = featuredFirst(three, screenId(other));
+  expect(featured.map(s => s.slot)).toEqual([3, 1, 2]);
+  expect(swapScreens(featured, screenId(other), screenId(cast)).map(s => s.slot)).toEqual([2, 1, 3]);
+  expect(featuredFirst(three, "stale")).toBe(three);
+});
 
 it("changes just the chosen tile and ignores duplicate channels and retired tiles", () => {
   const initial = tune(tune([], cast, host, false), pov, host, true);

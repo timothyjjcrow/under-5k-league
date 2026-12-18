@@ -4,7 +4,8 @@ import {
 } from "@/lib/match-stream";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { signInHref } from "@/lib/sign-in";
-import { groupBroadcasts, tvPath } from "@/lib/tv-discovery";
+import { groupBroadcasts, tvAngleRank, tvPath } from "@/lib/tv-discovery";
+import { MAX_SCREENS, multiviewPath, screenId } from "@/lib/tv-selection";
 import { SpoilerGuard, SpoilerToggle } from "./tv-spoilers";
 import { twitchChannelUrl } from "@/lib/twitch";
 import { ActionForm, SubmitButton } from "./action-form";
@@ -15,6 +16,19 @@ import { Avatar, Badge, Card, LinkArrow, buttonClasses, textLink } from "./ui";
 
 export function streamPath({ match, login }: MatchStream) {
   return `/matches/${match.id}?stream=${encodeURIComponent(login)}#streams`;
+}
+
+function MultiviewLink({ channels }: { channels: MatchStream[] }) {
+  if (channels.length < 2) return null;
+  const { match } = channels[0];
+  const screens = channels.slice(0, MAX_SCREENS).map(channel => ({ id: screenId(channel) }));
+  return (
+    <Link href={multiviewPath(screens)} className={buttonClasses("secondary", "sm", "min-h-11 sm:min-h-9")}>
+      Watch {screens.length === 2 ? "both" : screens.length} angles
+      <span className="sr-only"> of {match.home} vs {match.away} on TV</span>
+      <LinkArrow />
+    </Link>
+  );
 }
 
 function Score({ match }: { match: StreamMatch }) {
@@ -207,6 +221,7 @@ export function StreamDirectory({
           </Link>
           {angles.length > 0 && (
             <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-soft py-2 text-xs">
+              <MultiviewLink channels={[lead, ...angles]} />
               <span className="text-muted">Other angles</span>
               {angles.map(angle => (
                 <Link key={angle.login} href={tvPath(angle.match.id, angle.login)}
@@ -290,7 +305,8 @@ export function MatchStreamPanel({
   const { mine, choices, streams } = coverage;
   const match = choices.find(({ id }) => id === matchId);
   const preferred = streams.find(({ login }) => login === requested);
-  const channels = streams.filter((s) => s.match.id === matchId);
+  const rank = (stream: MatchStream) => stream === preferred ? 0 : tvAngleRank(stream.kind);
+  const channels = streams.filter((s) => s.match.id === matchId).sort((a, b) => rank(a) - rank(b));
   const current = mine?.matchId === matchId;
   if (!match && !channels.length && !requested) return null;
   return (
@@ -311,6 +327,7 @@ export function MatchStreamPanel({
               <Badge tone="danger">Live</Badge>
               <Score match={channels[0].match} />
             </h2>
+            <MultiviewLink channels={channels} />
             <SpoilerToggle />
             {signedIn ? (
               <Link href="/watch/studio" className={textLink("text-xs")}>
@@ -320,12 +337,10 @@ export function MatchStreamPanel({
           </div>
           <MatchStreamPlayer
             matchLabel={`${channels[0].match.home} vs ${channels[0].match.away}`}
-            channels={channels
-              .sort((a, b) => Number(b === preferred) - Number(a === preferred))
-              .map(({ login, name, kind, userId }) => ({
-                login, name, userId, url: twitchChannelUrl(login), label: streamKindLabel(kind),
-                tvHref: tvPath(matchId, login),
-              }))}
+            channels={channels.map(({ login, name, kind, userId }) => ({
+              login, name, userId, url: twitchChannelUrl(login), label: streamKindLabel(kind),
+              tvHref: tvPath(matchId, login),
+            }))}
           />
         </>
       ) : null}

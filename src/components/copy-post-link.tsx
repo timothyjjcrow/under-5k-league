@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { textLink } from "@/components/ui";
 
-export function CopyPostLink({ path, title }: { path: string; title: string }) {
+export function CopyPostLink({ path, title, label = "Copy link" }: { path: string; title: string; label?: string }) {
   const [fallback, setFallback] = useState("");
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -20,7 +20,7 @@ export function CopyPostLink({ path, title }: { path: string; title: string }) {
   return (
     <div className="min-w-0 text-sm">
       <button type="button" className={textLink("min-h-11")} aria-label={`Copy link to “${title}”`} onClick={copy}>
-        <span role="status">{copied ? "Link copied" : "Copy link"}</span>
+        <span role="status">{copied ? "Link copied" : label}</span>
       </button>
       {fallback ? (
         <label className="block space-y-1 text-sm text-muted">

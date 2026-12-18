@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { LiveWatchLink } from "./live-watch-link";
 import { LocalTime } from "@/components/local-time";
@@ -72,9 +73,14 @@ function BracketGame({ game, doubleElimination, admin }: { game: TiebreakerBrack
       </div>
       <div className="p-2">
         <p className="px-2 pt-1 text-xs text-muted">{game.title} · BO{game.bestOf}</p>
-        <BracketSide side={game.home} score={game.homeScore} winner={game.winnerTeamId != null && game.winnerTeamId === game.home.teamId} />
-        <div className="mx-2 border-t border-line-soft" />
-        <BracketSide side={game.away} score={game.awayScore} winner={game.winnerTeamId != null && game.winnerTeamId === game.away.teamId} />
+        <SiteResult fallback={<>
+          <BracketSide side={game.home} score={null} winner={false} />
+          <BracketSide side={game.away} score={null} winner={false} />
+        </>}>
+          <BracketSide side={game.home} score={game.homeScore} winner={game.winnerTeamId != null && game.winnerTeamId === game.home.teamId} />
+          <div className="mx-2 border-t border-line-soft" />
+          <BracketSide side={game.away} score={game.awayScore} winner={game.winnerTeamId != null && game.winnerTeamId === game.away.teamId} />
+        </SiteResult>
       </div>
       <div className="space-y-2 border-t border-line-soft px-3 py-3 text-xs">
         {game.scheduledAt ? (

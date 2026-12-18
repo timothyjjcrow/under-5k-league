@@ -1,5 +1,7 @@
 "use client";
 
+import { SiteResult } from "@/components/tv-spoilers";
+
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { markFollowRead, muteFollowMessages } from "@/app/actions/follows";
@@ -105,7 +107,9 @@ export function Inbox({ viewerId, events }: { viewerId: string; events: (InboxIt
                 <LocalTime ts={item.at} variant="full" initial={item.initial} />
               </div>
               {item.followedPlayers.length > 0 && <p className="mt-1 text-sm font-medium">{item.followedPlayers.join(", ")}</p>}
-              <Link href={item.href} className={link}>{item.title} →</Link>
+              <Link href={item.href} className={link}>
+                <SiteResult fallback={item.safeTitle}>{item.title}</SiteResult> →
+              </Link>
               {item.outcome === "closed" && <p className="text-xs text-accent">Discord couldn’t deliver this DM. Check server privacy settings.</p>}
               {item.outcome === "failed" && <p className="text-xs text-accent">Discord delivery unconfirmed.</p>}
             </div>

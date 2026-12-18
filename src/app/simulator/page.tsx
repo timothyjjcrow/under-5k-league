@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { LocalTime } from "@/components/local-time";
@@ -188,7 +189,10 @@ function ResultChoice({ item, state, href, home, away }: {
         <Link className={textLink("flex flex-wrap justify-between gap-x-3 text-xs")} href={"/matches/" + match.id}>
           {match.scheduledAt ? <LocalTime ts={match.scheduledAt.getTime()} variant="full"
             initial={formatLeagueMatchTime(match.scheduledAt, "full")} /> : "Time pending"}
-          <span>{match.status === "LIVE" ? "Live · " + match.homeScore + "–" + match.awayScore + " · " : ""}Bo{match.bestOf} →</span>
+          <span>
+            {match.status === "LIVE" && <>Live · <SiteResult>{match.homeScore}–{match.awayScore} · </SiteResult></>}
+            Bo{match.bestOf} →
+          </span>
         </Link>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">
           <span className={cn("min-w-0", home.id === state.focus && "text-accent")}>{home.name}</span>

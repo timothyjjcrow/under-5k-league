@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import { twitchConfigured } from "@/lib/twitch";
 import { FollowLink } from "@/components/follow-links";
 import { AddToCalendar } from "@/components/add-to-calendar";
@@ -1083,50 +1084,54 @@ export default async function TeamPage({
                               ) : matchState === "Time TBD" ? null : (
                                 "Time TBD"
                               )}
-                              {done && m.forfeit ? <span>Forfeit</span> : null}
+                              <SiteResult>
+                                {done && m.forfeit ? <span>Forfeit</span> : null}
+                              </SiteResult>
                             </span>
                           </span>
-                          {done || live || unfinished ? (
-                            <span className="shrink-0 font-display text-lg font-semibold tabular-nums">
-                              {myScore}–{oppScore}
-                            </span>
-                          ) : null}
-                          {done ? (
-                            <Badge
-                              tone={
-                                result === "W"
-                                  ? "success"
-                                  : result === "L"
-                                    ? "danger"
-                                    : "neutral"
-                              }
-                              className="w-7 shrink-0 justify-center px-0"
-                            >
-                              <span aria-hidden>{result}</span>
-                              <span className="sr-only">
-                                {result === "W"
-                                  ? "Won"
-                                  : result === "L"
-                                    ? "Lost"
-                                    : "Draw"}
+                          <SiteResult fallback={<Badge tone={live ? "danger" : "neutral"}>{done ? "Final" : matchState}</Badge>}>
+                            {done || live || unfinished ? (
+                              <span className="shrink-0 font-display text-lg font-semibold tabular-nums">
+                                {myScore}–{oppScore}
                               </span>
-                            </Badge>
-                          ) : (
-                            <Badge
-                              tone={live ? "danger" : "neutral"}
-                              className="max-w-24 shrink-0 justify-center text-center whitespace-normal sm:max-w-none"
-                            >
-                              {live
-                                ? "Live"
-                                : unfinished
-                                  ? "Unfinished"
-                                  : matchState === "Awaiting result"
-                                    ? "Awaiting result"
-                                    : matchState === "Time TBD"
-                                      ? "Time TBD"
-                                      : "Upcoming"}
-                            </Badge>
-                          )}
+                            ) : null}
+                            {done ? (
+                              <Badge
+                                tone={
+                                  result === "W"
+                                    ? "success"
+                                    : result === "L"
+                                      ? "danger"
+                                      : "neutral"
+                                }
+                                className="w-7 shrink-0 justify-center px-0"
+                              >
+                                <span aria-hidden>{result}</span>
+                                <span className="sr-only">
+                                  {result === "W"
+                                    ? "Won"
+                                    : result === "L"
+                                      ? "Lost"
+                                      : "Draw"}
+                                </span>
+                              </Badge>
+                            ) : (
+                              <Badge
+                                tone={live ? "danger" : "neutral"}
+                                className="max-w-24 shrink-0 justify-center text-center whitespace-normal sm:max-w-none"
+                              >
+                                {live
+                                  ? "Live"
+                                  : unfinished
+                                    ? "Unfinished"
+                                    : matchState === "Awaiting result"
+                                      ? "Awaiting result"
+                                      : matchState === "Time TBD"
+                                        ? "Time TBD"
+                                        : "Upcoming"}
+                              </Badge>
+                            )}
+                          </SiteResult>
                         </Link>
                       </li>
                     );

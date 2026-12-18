@@ -7,6 +7,32 @@ import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./he
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(async () => { await db.$disconnect(); });
 
+// Stand in for Twitch's interactive browser API. An iframe navigation
+// increments the network count, while a real mute command never does.
+const playerScript = `
+  window.Twitch = { Player: class {
+    static READY = "ready"; static PLAYING = "playing";
+    static PLAYBACK_BLOCKED = "blocked"; static OFFLINE = "offline";
+    constructor(id, {channel, parent, muted, width, height}) {
+      const frame = this.frame = document.createElement("iframe");
+      const params = new URLSearchParams({channel, parent: parent[0], autoplay: true});
+      if (muted) params.set("muted", "true");
+      frame.src = "https://player.twitch.tv/?" + params;
+      frame.style.width = width;
+      frame.style.height = height;
+      document.getElementById(id).appendChild(frame);
+      this.setMuted(muted);
+    }
+    addEventListener(event, fn) {
+      const blocked = this.frame.src.includes("channel=tv_cast");
+      if (event === "ready" || event === (blocked ? "blocked" : "playing")) queueMicrotask(fn);
+      this.frame.addEventListener(event, fn);
+    }
+    getMuted() { return this.frame.dataset.muted === "true"; }
+    setMuted(value) { this.frame.dataset.muted = String(value); }
+  }};
+`;
+
 test("GGD2L TV lets a guest switch perspectives and watch several series without spoilers", async ({
   page, browser, baseURL, request,
 }) => {
@@ -16,9 +42,23 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
   const checkViewer = trackPageErrors(page);
   // Playback requests stay local. The actual query string matters to Twitch.
   const requests: URL[] = [];
+  const chatRequests: URL[] = [];
+  const events: string[] = [];
+  let scripts = 0;
+  page.on("request", req => {
+    if (req.url().endsWith("/api/tv/events")) events.push(req.headers()["x-tv-event"]);
+  });
   await page.route("https://player.twitch.tv/**", route => {
+    if (route.request().resourceType() === "script") {
+      scripts++;
+      return route.fulfill({ contentType: "application/javascript", body: playerScript });
+    }
     requests.push(new URL(route.request().url()));
     return route.fulfill({ contentType: "text/html", body: "<p>Test player</p>" });
+  });
+  await page.route("https://www.twitch.tv/embed/**", route => {
+    chatRequests.push(new URL(route.request().url()));
+    return route.fulfill({ contentType: "text/html", body: "<p>Test chat</p>" });
   });
   const tv = page.locator("#main");
   const frames = tv.locator("iframe");
@@ -91,6 +131,22 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(row("tv_carry")).toContainText("Player POV");
     await expect(row("tv_obs")).toContainText("Spectator");
     await expect(row("tv_stale")).toHaveCount(0);
+    await expect(tv.locator('[data-tv-preset="cast-pov"]')).toContainText("@tv_cast + @tv_carry");
+    await expect(tv.locator('[data-tv-preset="two-povs"]')).toContainText("@tv_mid");
+    await expect(tv.locator('a[href*="twitch.tv/tv_stale"]')).toHaveCount(0);
+    await page.goto("/watch");
+    await untilHydrated(page, button("My teams first"));
+    const favorite = [second.homeTeamId, second.awayTeamId].find(id => id !== first.homeTeamId && id !== first.awayTeamId);
+    expect(favorite).toBeTruthy();
+    await page.evaluate(({ key, id }) => {
+      localStorage.setItem(key, JSON.stringify([id]));
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    }, { key: "ggd2l:team-pins:" + first.seasonId, id: favorite });
+    await button("My teams first").click();
+    await expect(button("My teams first")).toHaveAttribute("aria-pressed", "true");
+    await expect(tv.locator("[data-tv-series]").first()).toHaveAttribute("data-tv-series", second.id);
+    await button("My teams first").click();
+    await expect(tv.locator("[data-tv-series]").first()).toHaveAttribute("data-tv-series", first.id);
     await expect(tv.locator('a[href*="twitch.tv/tv_stale"]')).toHaveCount(0);
     for (const match of [first, second]) {
       await expect(tv).toContainText(match.homeTeam.name);
@@ -119,6 +175,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(standings.first()).toBeHidden();
     await expect(frames).toHaveCount(0);
     expect(requests).toEqual([]);
+    expect(scripts).toBe(0);
     await button("Show scores").click();
     await expect(scores.first()).toBeVisible();
     await expect(standings.first()).toBeVisible();
@@ -126,12 +183,20 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     const search = tv.getByRole("searchbox", { name: "Search live channels" });
     await search.fill("tv_carry");
     await expect(tv.locator("[data-tv-channel]")).toHaveCount(1);
-    await search.clear();
+    await page.getByRole("banner").getByRole("button", { name: "Who's live" }).click();
+    await page.getByRole("navigation", { name: "Live channels" }).getByRole("link", { name: "@tv_mid" }).click();
+    await expect(page).toHaveURL(/channel=tv_mid#tv-live$/);
+    await expect(tv.locator("[data-tv-channel]").first()).toHaveAttribute("data-tv-channel", "tv_mid");
+    await expect(search).toHaveValue("");
+    await expect(frames).toHaveCount(0);
     await tv.getByRole("combobox", { name: "Preferred angle" }).selectOption("pov");
     const series = tv.locator('[data-tv-series="' + first.id + '"]');
     await expect(series.locator("[data-tv-channel]").first()).toHaveAttribute("data-tv-channel", "tv_carry");
     await button("Watch @tv_cast").click();
     await expect(player("tv_cast")).toBeVisible();
+    await expect(tv.getByText("Press play in Twitch to start @tv_cast.")).toBeVisible();
+    await player("tv_cast").dispatchEvent("playing");
+    await expect(tv.getByText("Press play in Twitch to start @tv_cast.")).toHaveCount(0);
     await expect.poll(() => requests.length).toBe(1);
     expect(requests[0].searchParams.get("channel")).toBe("tv_cast");
     expect(requests[0].searchParams.get("parent")).toBe("localhost");
@@ -151,8 +216,94 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await button("Watch @tv_carry").click();
     await expect(player("tv_carry")).toBeVisible();
     await expect(frames).toHaveCount(1);
-    // Mix another angle on the same game with two feeds for the other series.
-    for (const login of ["tv_cast", "tv_obs", "tv_mid"]) {
+    // Add an angle from inside the player without leaving theater.
+    await button("Theater").click();
+    await button("Add stream").click();
+    const picker = tv.getByRole("dialog", { name: "Choose a live stream" });
+    await picker.getByRole("searchbox").fill("@tv_cast");
+    await expect(picker.getByRole("button", { name: /^Add @/ })).toHaveCount(1);
+    await picker.getByRole("button", { name: "Add @tv_cast" }).click();
+    await expect(player("tv_cast")).toHaveAttribute("src", /[?&]muted=true/);
+    await player("tv_cast").dispatchEvent("playing");
+    await expect.poll(() => requests.length).toBe(3);
+    await expect(tv.locator('[data-tv-mode="theater"]')).toBeVisible();
+    const carry = player("tv_carry");
+    const cast = player("tv_cast");
+    const positions = () => frames.evaluateAll(nodes =>
+      nodes.map(node => { const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height }; }));
+    const [left, right] = await positions();
+    expect(left.width).toBeGreaterThan(740);
+    expect(left.height).toBeGreaterThan(750);
+    expect(left.width).toBeCloseTo(right.width);
+    expect(left.y).toBe(right.y);
+    await button("Swap sides").click();
+    await expect.poll(async () => (await positions())[0].x).toBe(right.x);
+    // Drag back by the handle. Moving the iframe DOM nodes would cause
+    // Twitch to request both players again, even if the URLs were stable.
+    const grip = button("Move @tv_carry to position 1");
+    await grip.dragTo(cast);
+    await expect.poll(async () => (await positions())[0].x).toBe(left.x);
+    const divider = tv.getByRole("separator", { name: "Resize streams" });
+    const gripBounds = (await divider.boundingBox())!;
+    await page.mouse.move(gripBounds.x + gripBounds.width / 2, gripBounds.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(left.x + left.width * 0.8, gripBounds.y + 100, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await positions())[0].width).toBeLessThan(left.width * 0.9);
+    await divider.dblclick();
+    await expect(divider).toHaveAttribute("aria-valuenow", "50");
+    await divider.press("ArrowRight");
+    await expect(divider).toHaveAttribute("aria-valuenow", "55");
+    expect((await positions())[0].width).toBeGreaterThan(left.width);
+    await button("Equal split").click();
+    await expect(divider).toHaveAttribute("aria-valuenow", "50");
+    await button("Stack").click();
+    await expect.poll(async () => (await positions())[1].y).toBeGreaterThan(left.y + 300);
+    await button("Side by side").click();
+    await button("Exit theater").click();
+    await expect(tv.locator('[data-tv-mode="inline"]')).toBeVisible();
+    await expect(carry).toBeInViewport({ ratio: 0.95 });
+    await expect.poll(async () => (await positions())[0].width).toBeGreaterThan(740);
+    await button("Fullscreen").click();
+    await expect(button("Exit fullscreen")).toBeVisible();
+    await button("Exit fullscreen").click();
+    await expect(tv.locator('[data-tv-mode="inline"]')).toBeVisible();
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await expect.poll(async () => {
+      const [top, bottom] = await positions();
+      return bottom.y - top.y;
+    }).toBeGreaterThan(400);
+    await expectNoHorizontalOverflow(page, "TV stacked tablet");
+    await page.setViewportSize({ width: 412, height: 915 });
+    await expect.poll(async () => (await positions())[0].width).toBeGreaterThanOrEqual(400);
+    await expectNoHorizontalOverflow(page, "TV on a wide phone");
+    await page.setViewportSize({ width: 1536, height: 975 });
+    await expect(button("Swap sides")).toBeVisible();
+    await expect(carry).not.toHaveAttribute("src", /[?&]muted=true/);
+    expect(requests).toHaveLength(3);
+    expect(chatRequests).toHaveLength(0);
+    expect(scripts).toBe(1);
+    const chat = tv.getByRole("combobox", { name: "Twitch chat" });
+    await chat.selectOption("match/" + first.id + "/tv_cast");
+    await expect(tv.locator('iframe[title="Twitch chat for @tv_cast"]')).toBeVisible();
+    expect((await positions()).slice(0, 2).every(p => p.width >= 400 && p.height >= 300)).toBe(true);
+    await expect.poll(() => chatRequests.length).toBe(1);
+    expect(chatRequests[0].searchParams.get("parent")).toBe("localhost");
+    await chat.selectOption("match/" + first.id + "/tv_carry");
+    await expect(tv.locator('iframe[title^="Twitch chat"]')).toHaveCount(1);
+    await expect(tv.locator('iframe[title="Twitch chat for @tv_carry"]')).toBeVisible();
+    await button("Close chat").click();
+    await expect(frames).toHaveCount(2);
+    await cast.evaluate(el => el.setAttribute("data-muted", "false"));
+    await expect(button("Focus audio on @tv_cast")).toHaveAttribute("aria-pressed", "true");
+    await expect(carry).toHaveAttribute("data-muted", "true");
+    await button("Mute all streams").click();
+    await expect(cast).toHaveAttribute("data-muted", "true");
+    await button("Focus audio on @tv_carry").click();
+    await expect(carry).toHaveAttribute("data-muted", "false");
+    expect(requests).toHaveLength(3);
+    // Mix another two feeds for the other series.
+    for (const login of ["tv_obs", "tv_mid"]) {
       await add(login).click();
       await expect(player(login)).toHaveAttribute("src", /[?&]muted=true(?:&|$)/);
     }
@@ -175,10 +326,22 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(button("Watch @tv_mid")).toBeEnabled();
     await button("Enlarge @tv_obs").click();
     await expect(button("Enlarge @tv_obs")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("Move @tv_obs to position 2")).toBeVisible();
     await button("Enlarge @tv_obs").click();
     await button("Focus audio on @tv_support").click();
-    await expect(player("tv_support")).not.toHaveAttribute("src", /[?&]muted=true/);
-    await expect(player("tv_carry")).toHaveAttribute("src", /[?&]muted=true/);
+    await expect(player("tv_support")).toHaveAttribute("data-muted", "false");
+    await expect(player("tv_carry")).toHaveAttribute("data-muted", "true");
+    expect(requests).toHaveLength(6);
+    await button("One video").click();
+    await expect(frames).toHaveCount(1);
+    await expect(player("tv_support")).toBeVisible();
+    expect(requests).toHaveLength(6);
+    await button("@tv_carry").click();
+    await expect(carry).toBeVisible();
+    await expect(carry).toHaveAttribute("data-muted", "false");
+    await expect(frames).toHaveCount(1);
+    await button("Restore multiview").click();
+    await expect(frames).toHaveCount(4);
     await button("Focus audio on @tv_carry").click();
     await expectNoHorizontalOverflow(page, "TV multiview");
     await button("Remove @tv_support").click();
@@ -197,9 +360,20 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       `match/${first.id}/tv_carry`, `match/${first.id}/tv_cast`, `match/${second.id}/tv_obs`,
     ]);
     invite.searchParams.append("view", `match/${second.id}/tv_stale`);
+    await page.goto("/watch");
+    await expect(frames).toHaveCount(0);
+    await button("Resume multiview · 3 streams").click();
+    await expect(frames).toHaveCount(3);
+    await button("Close all").click();
+    await button("Watch two series").click();
+    await expect(frames).toHaveCount(2);
+    await expect(player("tv_carry")).toBeVisible();
+    await expect(player("tv_mid")).toBeVisible();
     await page.goto(invite.href);
     const together = button("Watch 3 streams together");
     await untilHydrated(page, together);
+    await expect(tv.locator("[data-tv-invitation]")).toContainText("@tv_carry");
+    await expect(tv.locator("[data-tv-invitation] time").first()).toBeVisible();
     await expect(tv).toContainText("Some streams are no longer available");
     await expect(frames).toHaveCount(0);
     await together.click();
@@ -253,6 +427,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       await expect(broadcaster.locator('[data-follow-event="live"]')).toHaveCount(0);
       await watchFollow.click();
       await expect(broadcaster).toHaveURL(/watch\?channel=tv_carry$/);
+      await expect(broadcaster.getByRole("navigation", { name: "Followed broadcasters" })).toContainText("@tv_carry");
       await expect(broadcaster.locator('[data-tv-channel="tv_carry"]')).toBeVisible();
       await broadcaster.goto("/me/following");
       const rule = broadcaster.locator('[data-follow-control="streamer"]');
@@ -287,6 +462,36 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(tv.getByRole("link", { name: "Open @tv_carry on Twitch" }).first())
       .toHaveAttribute("href", "https://twitch.tv/tv_carry");
     await expectNoHorizontalOverflow(page, "TV on a phone");
+    await page.goto("/watch?match=" + first.id + "&channel=tv_carry");
+    await expect(tv.locator("[data-tv-handoff] a")).toHaveCount(2);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await button("Resume multiview · 2 streams").click();
+    await expect(frames).toHaveCount(2);
+    await expectNoHorizontalOverflow(page, "TV rotated to landscape");
+    await button("Close all").click();
+    await tv.getByText("How was your viewing experience?").click();
+    await button("Easy to find a stream").click();
+    await expect(tv.getByText("Thanks for the feedback.")).toBeVisible();
+    expect(events).toEqual(expect.arrayContaining(["visit", "start", "playing", "blocked", "second", "back", "easy"]));
+
+    // Let the last player expire inside fullscreen. A different channel
+    // on the same series must still wait for the viewer to choose it.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await button("Watch @tv_obs").click();
+    await button("Fullscreen").click();
+    await expect(button("Exit fullscreen")).toBeVisible();
+    await db.streamChannel.updateMany({ where: { userId: owners[2].id, login: "tv_obs" }, data: { matchId: null } });
+    expect((await request.post("/api/test/cache")).ok()).toBe(true);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const theater = tv.locator('[data-tv-mode="theater"]');
+    const alternate = theater.getByRole("button", { name: /^Continue with @tv_(mid|support)$/ });
+    await expect(alternate).toBeVisible({ timeout: 20_000 });
+    await expect(frames).toHaveCount(0);
+    await expect(theater.getByRole("link", { name: "Replay archive" })).toHaveAttribute("href", "/watch/archive?match=" + second.id);
+    await expect(theater.getByRole("link", { name: "Series highlights" })).toHaveAttribute("href", "/highlights?match=" + second.id);
+    await alternate.click();
+    await expect(theater.locator("iframe")).toHaveCount(1);
+    await button("Exit fullscreen").click();
     checkViewer();
   } finally {
     await db.$transaction([
@@ -297,4 +502,23 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     ]);
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
   }
+});
+
+test("TV feedback reaches the local system counters without sending account or channel data", async ({ page }) => {
+  await page.goto("/watch?channel=private_example");
+  await page.getByText("How was your viewing experience?").click();
+  const response = page.waitForResponse(r => r.url().endsWith("/api/tv/events") &&
+    r.request().headers()["x-tv-event"] === "difficult");
+  await page.getByRole("button", { name: "Hard to find a stream" }).click();
+  const result = await response;
+  expect(result.status()).toBe(204);
+  const headers = await result.request().allHeaders();
+  expect(headers.cookie).toBeUndefined();
+  expect(headers.referer).toBeUndefined();
+  expect(result.request().postData()).toBeNull();
+  await page.goto("/api/auth/dev?admin=1&name=TV+Admin&steamId=76561190000994080&redirect=/admin/system");
+  const report = page.locator("details").filter({ hasText: "TV and spectator feedback" });
+  await report.locator("summary").click();
+  await expect(report.locator('dt:has-text("Hard to find a stream") + dd')).toHaveText(/[1-9]/);
+  await expect(report).not.toContainText("private_example");
 });

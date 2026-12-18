@@ -88,6 +88,16 @@ export function MatchStreamPlayer({
   );
 }
 
+// Render only for a viewer-selected, currently verified channel. Chat
+// stays inside Twitch, including sign-in and channel moderation.
+export function TwitchChat({ login }: { login: string }) {
+  const query = new URLSearchParams({ parent: window.location.hostname });
+  return <iframe title={"Twitch chat for @" + login}
+    src={"https://www.twitch.tv/embed/" + encodeURIComponent(login) + "/chat?" + query + "&darkpopout"}
+    className="min-h-[300px] w-full flex-1 border-0"
+    referrerPolicy="strict-origin-when-cross-origin" />;
+}
+
 // Sources are built from verified Twitch stream or clip IDs. Callers
 // measure available width and reserve at least 300px vertically.
 export function TwitchFrame({ src, title }: { src: string; title: string }) {

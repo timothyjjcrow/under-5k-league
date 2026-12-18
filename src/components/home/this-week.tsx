@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
 import { Fragment } from "react";
@@ -345,14 +346,16 @@ export async function ThisWeek({
                           ) : null}
                           {c ? <CheckinCount checkins={c} /> : null}
                           {live ? (
-                            <span
-                              aria-hidden
-                              className="w-7 shrink-0 rounded bg-surface-2 text-center font-display text-base leading-6 tabular-nums text-fg"
-                            >
-                              {teamId === m.homeTeamId
-                                ? m.homeScore
-                                : m.awayScore}
-                            </span>
+                            <SiteResult>
+                              <span
+                                aria-hidden
+                                className="w-7 shrink-0 rounded bg-surface-2 text-center font-display text-base leading-6 tabular-nums text-fg"
+                              >
+                                {teamId === m.homeTeamId
+                                  ? m.homeScore
+                                  : m.awayScore}
+                              </span>
+                            </SiteResult>
                           ) : null}
                         </div>
                       );
@@ -499,13 +502,15 @@ export async function ThisWeek({
                         </span>
                       ) : null}
                       {m.status === "LIVE" ? (
-                        <span
-                          aria-hidden
-                          // From sm the score sits between the sides.
-                          className="ml-1 font-display text-3xl tabular-nums text-fg sm:hidden"
-                        >
-                          {teamId === m.homeTeamId ? m.homeScore : m.awayScore}
-                        </span>
+                        <SiteResult>
+                          <span
+                            aria-hidden
+                            // From sm the score sits between the sides.
+                            className="ml-1 font-display text-3xl tabular-nums text-fg sm:hidden"
+                          >
+                            {teamId === m.homeTeamId ? m.homeScore : m.awayScore}
+                          </span>
+                        </SiteResult>
                       ) : null}
                     </div>
                     {outlook ? (
@@ -536,11 +541,13 @@ export async function ThisWeek({
                       className="hidden text-center font-display text-2xl tabular-nums text-muted sm:block"
                     >
                       {m.status === "LIVE" ? (
-                        <span className="text-fg">
-                          {m.homeScore}
-                          <span className="mx-1.5 text-muted">–</span>
-                          {m.awayScore}
-                        </span>
+                        <SiteResult fallback="vs">
+                          <span className="text-fg">
+                            {m.homeScore}
+                            <span className="mx-1.5 text-muted">–</span>
+                            {m.awayScore}
+                          </span>
+                        </SiteResult>
                       ) : (
                         "vs"
                       )}
@@ -588,17 +595,19 @@ export async function ThisWeek({
 /** "LIVE" with the series score spoken: the e2e and screen readers read it. */
 function LiveChip({ home, away }: { home: number; away: number }) {
   return (
-    <span
-      role="img"
-      aria-label={`Live — series at ${home}–${away}`}
-      className="inline-flex items-center gap-1.5 rounded-md bg-danger/10 px-1.5 py-0.5 font-mono text-xs tabular-nums text-danger-soft"
-    >
-      <span aria-hidden className="relative flex h-1.5 w-1.5">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-75 motion-reduce:animate-none" />
-        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-danger" />
+    <SiteResult fallback={<span role="img" aria-label="Live" className="text-xs font-semibold text-danger-soft">LIVE</span>}>
+      <span
+        role="img"
+        aria-label={`Live — series at ${home}–${away}`}
+        className="inline-flex items-center gap-1.5 rounded-md bg-danger/10 px-1.5 py-0.5 font-mono text-xs tabular-nums text-danger-soft"
+      >
+        <span aria-hidden className="relative flex h-1.5 w-1.5">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-75 motion-reduce:animate-none" />
+          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-danger" />
+        </span>
+        <span aria-hidden>LIVE</span>
       </span>
-      <span aria-hidden>LIVE</span>
-    </span>
+    </SiteResult>
   );
 }
 

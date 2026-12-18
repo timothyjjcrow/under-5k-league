@@ -4,6 +4,7 @@
 // the caller asked for are the group's (`standingsSections`). Without groups it
 // renders exactly the one table it was given.
 
+import { SiteResult } from "@/components/tv-spoilers";
 import { StandingsTable } from "./standings-table-server";
 import { StandingsKey } from "./standings-table";
 import { cn } from "@/lib/utils";
@@ -23,10 +24,9 @@ export function SeasonStandings({
    */
   sideBySide?: boolean;
 }) {
-  if (!groups) return <StandingsTable {...table} />;
   // A container query keeps the same card usable in a rail, a full-width
   // dashboard or the schedule. A group never shares a row below 35rem.
-  return (
+  const standings = !groups ? <StandingsTable {...table} /> : (
     <div className="@container">
       <div
         className={
@@ -64,5 +64,10 @@ export function SeasonStandings({
         </div>
       ) : null}
     </div>
+  );
+  return (
+    <SiteResult fallback={<p className="p-4 text-sm text-muted">Standings hidden with match results</p>}>
+      {standings}
+    </SiteResult>
   );
 }

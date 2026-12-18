@@ -1,5 +1,6 @@
 "use client";
 
+import { SiteResult } from "@/components/tv-spoilers";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/app-link";
 import { HeroIcon, LinkArrow, Sparkline } from "@/components/ui";
@@ -46,7 +47,7 @@ export function ProfileGameTrend({ games }: { games: Game[] }) {
     history.replaceState(null, "", url);
   }
   const showArrows = games.length > size;
-  return (
+  const chart = (
     <section aria-label="Game trends" className="rounded-xl border border-line bg-bg/40 p-3">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h4 className="font-semibold text-sm">{label} by game</h4>
@@ -117,4 +118,5 @@ export function ProfileGameTrend({ games }: { games: Game[] }) {
       )}
     </section>
   );
+  return <SiteResult>{chart}</SiteResult>;
 }

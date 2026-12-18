@@ -7,7 +7,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { readingPath, SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import { useEffect, useRef, useState } from "react";
 import { LivePlayerRings, useTvListings } from "@/components/tv-listings";
+import { tvPath, type TvListing } from "@/lib/tv-discovery";
 import { Avatar, Badge } from "@/components/ui";
+import { SiteResultsNotice, SiteSpoilerToggle } from "@/components/tv-spoilers";
 import { NotificationBell } from "@/components/notification-bell";
 import { PageJumps } from "@/components/page-jumps";
 import { PageSymbol } from "@/components/page-symbol";
@@ -126,15 +128,16 @@ export function SiteHeader({
     : status?.label;
   const statusPath = status?.href.split("#")[0];
   const myTeamHref = myTeamId ? `/teams/${myTeamId}` : null;
-  // Four disclosures: the desktop Explore dropdown, the desktop Merch menu
-  // (one link per shop), the account menu (every width) and the phone tab
-  // bar's sheet. Phones used to add a ☰ menu and an Explore section inside
-  // it, which listed the same pages again.
+  // Explore and Merch have desktop menus and share the phone sheet.
+  // The account and live channels menus work the same at every width.
   const [searchLogin, setSearchLogin] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [desktopExploreOpen, setDesktopExploreOpen] = useState(false);
   const [merchOpen, setMerchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [tvOpen, setTvOpen] = useState(false);
+  const tvButtonRef = useRef<HTMLButtonElement>(null);
+  const tvRef = useRef<HTMLDivElement>(null);
   const exploreButtonRef = useRef<HTMLButtonElement>(null);
   const merchButtonRef = useRef<HTMLButtonElement>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
@@ -151,6 +154,7 @@ export function SiteHeader({
   // reset state when an input changes, and it avoids the extra committed frame
   // where the menu is still open on the new route.
   const [menuPath, setMenuPath] = useState(pathname);
+  if (tvOpen && (!onAir || menuPath !== pathname)) setTvOpen(false);
   if (menuPath !== pathname) {
     setMenuPath(pathname);
     setSearchLogin(null);
@@ -161,6 +165,7 @@ export function SiteHeader({
   }
 
   function showSearch() {
+    setTvOpen(false);
     setSheetOpen(false);
     setDesktopExploreOpen(false);
     setAccountOpen(false);
@@ -195,6 +200,7 @@ export function SiteHeader({
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 64rem)");
     function closePanels() {
+      setTvOpen(false);
       setSheetOpen(false);
       setDesktopExploreOpen(false);
       setMerchOpen(false);
@@ -207,9 +213,14 @@ export function SiteHeader({
   // Escape returns focus to the open menu's own trigger. A press anywhere
   // outside a menu (and outside the tab bar, for the sheet) closes it.
   useEffect(() => {
-    if (!sheetOpen && !desktopExploreOpen && !merchOpen && !accountOpen) return;
+    if (!sheetOpen && !desktopExploreOpen && !merchOpen && !accountOpen && !tvOpen) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
+      if (tvOpen) {
+        setTvOpen(false);
+        tvButtonRef.current?.focus({ preventScroll: true });
+        return;
+      }
       const returnTo = accountOpen
         ? accountButtonRef.current
         : merchOpen
@@ -225,6 +236,7 @@ export function SiteHeader({
     }
     function closeOutside(e: Event) {
       const target = e.target as Node;
+      if (!tvRef.current?.contains(target)) setTvOpen(false);
       if (!desktopExploreRef.current?.contains(target)) {
         setDesktopExploreOpen(false);
       }
@@ -250,7 +262,7 @@ export function SiteHeader({
       document.removeEventListener("pointerdown", closeOutside);
       document.removeEventListener("focusin", closeOutside);
     };
-  }, [sheetOpen, desktopExploreOpen, merchOpen, accountOpen]);
+  }, [sheetOpen, desktopExploreOpen, merchOpen, accountOpen, tvOpen]);
 
   const adminActive = pathname.startsWith("/admin");
 
@@ -310,7 +322,7 @@ export function SiteHeader({
               aria-label={`League status: ${seasonName} — ${status.label}`}
               aria-current={pathname === statusPath ? "page" : undefined}
               className={cn("flex min-h-11 min-w-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:shrink-0",
-                onAir && "max-[480px]:hidden lg:max-[1180px]:hidden")}
+                onAir && "max-[480px]:hidden lg:max-[1180px]:hidden lg:shrink")}
               title={`${seasonName} · ${status.label}`}
             >
               <Badge
@@ -337,15 +349,38 @@ export function SiteHeader({
           ) : null}
 
           {onAir && (
-            <Link href="/watch" data-tv-live={listings.length}
-              aria-label={`Watch live · ${listings.length} ${listings.length === 1 ? "channel" : "channels"} on ${LEAGUE_CONFIG.name} TV`}
-              aria-current={pathname === "/watch" ? "page" : undefined}
-              className="inline-flex min-h-11 shrink-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-danger/50 bg-danger/15 px-2 py-1 text-xs font-semibold tabular-nums text-danger-soft hover:bg-danger/25">
-                <span aria-hidden className="size-1.5 rounded-full bg-current" />
-                <span>TV<span className="hidden min-[390px]:inline lg:max-xl:hidden"> live</span> · {listings.length}</span>
-              </span>
-            </Link>
+            <div ref={tvRef} className="w-28 min-w-14 lg:relative">
+              {/* Keep the TV shortcut and the channel picker separate. A
+                signed-in phone can also have Jump to, Search and the bell. */}
+              <div className="@container/tv flex items-center text-xs font-semibold text-danger-soft">
+                <Link href="/watch" data-tv-live={listings.length}
+                  aria-label={`Watch live · ${listings.length} ${listings.length === 1 ? "channel" : "channels"} on ${LEAGUE_CONFIG.name} TV`}
+                  aria-current={pathname === "/watch" ? "page" : undefined}
+                  onClick={() => setTvOpen(false)}
+                  className="group flex min-h-11 flex-1 items-center rounded-l-full focus-visible:outline-accent">
+                  <span className="inline-flex h-7 w-full items-center justify-center gap-1 rounded-l-full border border-danger/50 bg-danger/15 group-hover:bg-danger/25">
+                    <span aria-hidden className="hidden size-1.5 rounded-full bg-current @min-[4.5rem]/tv:block" />
+                    <span>TV<span className="hidden @min-[6.75rem]/tv:inline"> live</span></span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  ref={tvButtonRef}
+                  aria-label="Who's live"
+                  title="Who's live"
+                  aria-expanded={tvOpen}
+                  aria-controls={tvOpen ? "live-channels-nav" : undefined}
+                  onClick={() => setTvOpen(value => !value)}
+                  className="group flex min-h-11 w-1/2 max-w-11 items-center rounded-r-full focus-visible:outline-accent"
+                >
+                  <span className="inline-flex h-7 w-full items-center justify-center rounded-r-full border-y border-r border-danger/50 bg-danger/15 tabular-nums group-hover:bg-danger/25 group-aria-expanded:bg-danger/25 @min-[4.5rem]/tv:gap-1">
+                    {listings.length}
+                    <ChevronIcon open={tvOpen} />
+                  </span>
+                </button>
+              </div>
+              {tvOpen && <LiveChannels listings={listings} onNavigate={() => setTvOpen(false)} />}
+            </div>
           )}
 
           {/* The desktop row fits from 1024px, including a rostered admin in
@@ -608,6 +643,7 @@ export function SiteHeader({
           </div>
         </div>
       </header>
+      <SiteResultsNotice />
       {onAir && <LivePlayerRings listings={listings} />}
       {searchLogin ? (
         <LeagueSearch
@@ -745,6 +781,49 @@ export function SiteHeader({
         </nav>
       ) : null}
     </>
+  );
+}
+
+// Only the public identifiers already available from the shared heartbeat.
+// Keep the match in the link if the broadcaster changes games before a click.
+function LiveChannels({ listings, onNavigate }: {
+  listings: readonly TvListing[];
+  onNavigate: () => void;
+}) {
+  const onGuide = usePathname() === "/watch";
+  const groups = [
+    { title: "League matches", rows: listings.filter(row => row.matchId !== null) },
+    { title: "Player streams", rows: listings.filter(row => row.matchId === null) },
+  ];
+  return (
+    <nav id="live-channels-nav" aria-label="Live channels"
+      className="league-popover absolute left-3 top-full z-40 mt-2 max-h-[calc(100dvh-var(--mobile-dock-height)-6rem)] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-line p-2 text-sm lg:left-0 lg:mt-3">
+      <div className="flex items-center justify-between gap-2 px-2">
+        <h2 className="font-display text-xl font-semibold">Who’s live</h2>
+        <Link href="/watch" onClick={onNavigate}
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info hover:underline focus-visible:outline-accent">
+          TV guide <span aria-hidden>→</span>
+        </Link>
+      </div>
+      {groups.map(({ title, rows }) => rows.length > 0 && (
+        <section key={title} className="border-t border-line pt-2">
+          <h3 className="px-2 text-xs font-semibold text-muted">{title}</h3>
+          <ul>
+            {rows.map(({ matchId, login }) => (
+              <li key={login}>
+                <Link href={tvPath(matchId, login) + (onGuide ? "#tv-live" : "")} onClick={onNavigate}
+                  className="league-menu-item flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 font-semibold focus-visible:outline-accent">
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-danger-soft" />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">@{login}</span>
+                  <span aria-hidden className="text-xs font-medium text-info">View →</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <div className="border-t border-line pt-2"><SiteSpoilerToggle /></div>
+    </nav>
   );
 }
 

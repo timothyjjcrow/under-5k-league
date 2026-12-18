@@ -10,6 +10,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/app-link";
 import { LiveWatchLink } from "./live-watch-link";
+import { useHideResults } from "@/components/tv-spoilers";
 import { TeamCrest } from "@/components/ui";
 import { LocalTime, useLocalTimeText } from "@/components/local-time";
 import { MATCH_STATUS } from "@/lib/constants";
@@ -413,10 +414,11 @@ function MatchCard({
   // viewer's zone here too. Called unconditionally (a hook); the server
   // snapshot is m.when.
   const localWhen = useLocalTimeText(m.whenTs ?? 0, "full", m.when ?? "");
+  const hidden = useHideResults();
   const matchState = live
-    ? `live at ${m.homeScore} to ${m.awayScore}`
+    ? hidden ? "live" : `live at ${m.homeScore} to ${m.awayScore}`
     : m.completed
-      ? `final at ${m.homeScore} to ${m.awayScore}`
+      ? hidden ? "final" : `final at ${m.homeScore} to ${m.awayScore}`
       : m.when
         ? `scheduled for ${m.whenTs != null ? localWhen : m.when}`
         : "details available";
@@ -433,22 +435,22 @@ function MatchCard({
       <TeamRow
         side={m.home}
         score={m.homeScore}
-        completed={m.completed}
-        showScore={m.completed || live}
-        won={m.home != null && m.winnerTeamId === m.home.teamId}
+        completed={!hidden && m.completed}
+        showScore={!hidden && (m.completed || live)}
+        won={!hidden && m.home != null && m.winnerTeamId === m.home.teamId}
         isChampion={
-          m.home != null && m.home.teamId === trace.championTeamId && isFinal
+          !hidden && m.home != null && m.home.teamId === trace.championTeamId && isFinal
         }
         trace={trace}
       />
       <TeamRow
         side={m.away}
         score={m.awayScore}
-        completed={m.completed}
-        showScore={m.completed || live}
-        won={m.away != null && m.winnerTeamId === m.away.teamId}
+        completed={!hidden && m.completed}
+        showScore={!hidden && (m.completed || live)}
+        won={!hidden && m.away != null && m.winnerTeamId === m.away.teamId}
         isChampion={
-          m.away != null && m.away.teamId === trace.championTeamId && isFinal
+          !hidden && m.away != null && m.away.teamId === trace.championTeamId && isFinal
         }
         trace={trace}
       />
@@ -462,7 +464,7 @@ function MatchCard({
           {live ? (
             <span
               role="status"
-              aria-label={`Live series — ${m.homeScore}–${m.awayScore}`}
+              aria-label={hidden ? "Live series" : `Live series — ${m.homeScore}–${m.awayScore}`}
               className="inline-flex items-center gap-1.5 font-medium text-danger"
             >
               <span aria-hidden className="relative flex h-1.5 w-1.5">

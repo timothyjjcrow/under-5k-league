@@ -3,19 +3,27 @@ import { tvAngleRank, tvPath } from "./tv-discovery";
 import { twitchPlayerUrl } from "./broadcast";
 
 export type TvStream = (MatchStream | (PlayerStream & { match: null; kind?: never })) & { url: string; label: string };
-export type Screen = { id: string; src: string };
+// The array follows the viewer's order. Render in slot order and position
+// with CSS: even a keyed iframe can reload if React moves its DOM node.
+export type Screen = { id: string; src: string; slot: number };
 export const MAX_SCREENS = 4;
 export const TV_PLANS_PATH = "/watch?plans=mine#tv-schedule";
 
+export function matchesChannel(stream: TvStream, query: string) {
+  const term = query.trim().toLowerCase().replace(/^@/, "");
+  return [stream.name, stream.login, stream.match?.home, stream.match?.away, stream.label]
+    .some(label => label?.toLowerCase().includes(term));
+}
+
 // A caster can switch to another series or back to pubs without going
 // offline. A different listing needs a new click, even on the same channel.
-export function screenId(stream: TvStream) {
+export function screenId(stream: MatchStream | (PlayerStream & { match: null })) {
   return stream.match
     ? `match/${stream.match.id}/${stream.login}`
     : `player/${stream.userId}/${stream.login}`;
 }
 
-export function multiviewPath(screens: Screen[]) {
+export function multiviewPath(screens: readonly { id: string }[]) {
   const query = new URLSearchParams();
   for (const { id } of screens.slice(0, MAX_SCREENS)) query.append("view", id);
   return "/watch?" + query;
@@ -45,7 +53,23 @@ export function tune(screens: Screen[], stream: TvStream, hostname: string, add:
   const id = screenId(stream);
   if (add && (screens.length >= MAX_SCREENS || screens.some((s) => s.id === id))) return screens;
   const src = twitchPlayerUrl(stream.login, hostname, add && screens.length > 0);
-  return [...(add ? screens : []), { id, src }];
+  const existing = add ? screens : [];
+  const slot = Math.max(-1, ...existing.map(s => s.slot)) + 1;
+  return [...existing, { id, src, slot }];
+}
+
+export function featuredFirst<T extends { id: string }>(screens: T[], featured: string | null) {
+  const lead = screens.find(s => s.id === featured);
+  return lead ? [lead, ...screens.filter(s => s !== lead)] : screens;
+}
+
+export function swapScreens(screens: Screen[], first: string, second: string) {
+  const a = screens.findIndex(s => s.id === first);
+  const b = screens.findIndex(s => s.id === second);
+  if (a < 0 || b < 0 || a === b) return screens;
+  const result = screens.slice();
+  [result[a], result[b]] = [result[b], result[a]];
+  return result;
 }
 
 // Replace one tile without reassigning the other iframe URLs. The viewer
@@ -53,7 +77,7 @@ export function tune(screens: Screen[], stream: TvStream, hostname: string, add:
 export function replaceScreen(screens: Screen[], previous: string, stream: TvStream, host: string): Screen[] {
   const id = screenId(stream);
   if (screens.some(s => s.id === id) || !screens.some(s => s.id === previous)) return screens;
-  return screens.map(s => s.id === previous ? { id, src: twitchPlayerUrl(stream.login, host, true) } : s);
+  return screens.map(s => s.id === previous ? { ...s, id, src: twitchPlayerUrl(stream.login, host, true) } : s);
 }
 
 export function channelGroups(streams: TvStream[], requested?: string) {
@@ -102,11 +126,11 @@ export function liveGuide(streams: TvStream[], match: string | null | undefined,
   return { groups, spotlight, unavailable: !!requested && !eligible.some(s => s.login === requested) };
 }
 
-// Twitch's standard iframe accepts its mute state on startup. Only change
-// the two affected URLs on a sound handoff; preserve the rest of the grid.
+// The interactive player applies mute changes in place. Keep the URL in
+// sync for the basic iframe fallback and when restoring a paused screen.
 export function focusSound(screens: Screen[], selected: string | null, streams: TvStream[], host: string) {
   if (selected && !screens.some(s => s.id === selected)) return screens;
-  return playingScreens(screens, streams).map(({ id, stream }) => ({
-    id, src: twitchPlayerUrl(stream.login, host, id !== selected),
+  return playingScreens(screens, streams).map(({ id, slot, stream }) => ({
+    id, slot, src: twitchPlayerUrl(stream.login, host, id !== selected),
   }));
 }

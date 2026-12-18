@@ -76,6 +76,7 @@ export type Notice = {
   key: string;
   kind: NotificationKind;
   title: string;
+  safeTitle?: string;
   detail?: string;
   href: string;
   /** When it became relevant, and optionally the local time of the event. */

@@ -1,3 +1,4 @@
+import { SiteResult, SiteSpoilerToggle } from "@/components/tv-spoilers";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
@@ -268,9 +269,11 @@ export default async function MatchDetailPage({
         </Suspense>
       ) : null}
 
-      <TiebreakerNote match={match} />
+      <SiteResult>
+        <TiebreakerNote match={match} />
 
-      <PlayoffContextLine match={match} postseason={postseason} />
+        <PlayoffContextLine match={match} postseason={postseason} />
+      </SiteResult>
 
       {/* The season lobby bot's name and password for the players, standins
           and admins who join it; the captains' copy, with the controls, is in
@@ -364,20 +367,24 @@ export default async function MatchDetailPage({
             />
           </Suspense>
         ) : games.length === 0 ? (
-          <EmptyState
-            title={
-              match.forfeit
-                ? "Series awarded by forfeit"
-                : "Final score entered manually"
-            }
-            description={
-              match.forfeit
-                ? "This is an administrative ruling; no Dota game was recorded for this series."
-                : "The final result is official, but detailed OpenDota box-score data is unavailable."
-            }
-          />
+          <SiteResult>
+            <EmptyState
+              title={
+                match.forfeit
+                  ? "Series awarded by forfeit"
+                  : "Final score entered manually"
+              }
+              description={
+                match.forfeit
+                  ? "This is an administrative ruling; no Dota game was recorded for this series."
+                  : "The final result is official, but detailed OpenDota box-score data is unavailable."
+              }
+            />
+          </SiteResult>
         ) : (
-          <MatchGames match={match} games={games} viewer={viewer} />
+          <SiteResult fallback={<SiteSpoilerToggle />}>
+            <MatchGames match={match} games={games} viewer={viewer} />
+          </SiteResult>
         )}
       </section>
 

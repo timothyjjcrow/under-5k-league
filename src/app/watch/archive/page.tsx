@@ -7,14 +7,15 @@ import { buttonClasses, Card, CardBody, textLink } from "@/components/ui";
 import { saveBroadcastSettings } from "@/app/actions/broadcasts";
 import { getSessionUser } from "@/lib/auth";
 import { REPLAY_WINDOW } from "@/lib/broadcast-history";
-import { formatTimestamp, readChapters, replayHref } from "@/lib/broadcast-tools";
+import { chapterLinks, formatTimestamp, MAX_GAMES, MAX_MOMENTS, readChapters, replayHref } from "@/lib/broadcast-tools";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { listPage } from "@/lib/list-page";
-import { readStreamKind, streamKindLabel } from "@/lib/match-stream";
+import { readStreamKind, STREAM_KINDS, streamKindLabel } from "@/lib/match-stream";
 import { fetchGamesForPlayers } from "@/lib/game-participants";
 import { prisma } from "@/lib/prisma";
 import { singleSearchParam } from "@/lib/search-params";
 import { tvField, TvNav } from "../tv-nav";
+import { ReplayAngles } from "./replay-angles";
 
 export const metadata = { title: "Broadcast archive", robots: { index: false } };
 const size = 12;
@@ -32,6 +33,8 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
   }
   const season = read("season"), team = read("team"), player = read("player");
   const caster = read("caster"), match = read("match"), onlyReplays = read("replays") === "1";
+  const perspective = read("kind"), kind = readStreamKind(perspective);
+  if (perspective && !kind) notFound();
   const participant = player ? await prisma.user.findUnique({ where: { id: player }, select: { name: true } }) : null;
   if (player && !participant) notFound();
   const playerMatches = player ? [...new Set((await fetchGamesForPlayers([player], season)).map(game => game.matchId))] : undefined;
@@ -50,7 +53,7 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
     }),
     prisma.broadcast.findMany({
       where: {
-        matchId: match, channel: { userId: caster, archiveVods: onlyReplays ? true : undefined },
+        matchId: match, kind, channel: { userId: caster, archiveVods: onlyReplays ? true : undefined },
         ...(onlyReplays && { videoId: { not: null }, airedAt: { gt: cutoff } }),
         match: { seasonId: season, ...(team && { OR: [{ homeTeamId: team }, { awayTeamId: team }] }),
           ...(playerMatches && { id: { in: playerMatches } }) },
@@ -69,6 +72,62 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
     params.set("page", String(p));
     return "/watch/archive?" + params;
   };
+  // Keep the existing bounded broadcast pagination. A series filter brings
+  // together perspectives that may fall on opposite sides of a page break.
+  const series = new Map<string, typeof rows>();
+  for (const row of rows.slice(0, size)) {
+    const current = series.get(row.match.id);
+    if (current) current.push(row);
+    else series.set(row.match.id, [row]);
+  }
+
+  function angle(row: typeof rows[number], group: typeof rows) {
+    const { videoId, channel } = row;
+    const duration = row.durationSecs ?? 0;
+    const offset = Math.max(0, Math.floor((+row.airedAt - +row.startedAt) / 1000));
+    const href = channel.archiveVods && row.airedAt > cutoff && offset < duration && replayHref(videoId, offset);
+    const chapters = readChapters(href ? row.chapters : null);
+    const links = href && videoId ? chapterLinks(chapters, videoId, duration) : [];
+    const pastEnd = [...chapters.games, ...chapters.moments].some(time => time !== null && time >= duration);
+    const perspective = streamKindLabel(readStreamKind(row.kind));
+    const parts = group.filter(r => r.channelId === row.channelId);
+    const part = parts.length > 1 ? " · Part " + (parts.length - parts.indexOf(row)) : "";
+    return {
+      id: "broadcast-" + row.id,
+      label: channel.user.name + " · " + perspective + part,
+      available: !!href,
+      content: <div className="space-y-3">
+        <p><Link className={textLink()} href={"/watch/casters/" + channel.userId}>{channel.user.name}</Link>
+          {" · "}{perspective}{part}</p>
+        {href ? <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <a target="_blank" rel="noreferrer" href={href} className={buttonClasses("primary", "sm")}>Watch replay ↗</a>
+          {links.map(({ time, title, href }) =>
+            <a key={title} href={href} target="_blank" rel="noreferrer" className={textLink("inline-flex min-h-11 items-center tabular-nums")}>
+              {title} · {formatTimestamp(time)}
+            </a>)}
+        </div> : <span className="text-muted">No replay shared</span>}
+        {viewer?.id === channel.userId && href && videoId && <details className="border-t border-line-soft">
+          <summary className="cursor-pointer py-3 font-medium">Edit game timestamps and moments</summary>
+          <ActionForm action={saveBroadcastSettings} key={row.chapters ?? "none"} className="space-y-3"
+            hidden={{ viewerId: viewer.id, channelId: row.channelId, broadcastId: row.id, videoId, intent: "chapters", previous: row.chapters ?? "" }}>
+            <p className="text-xs text-muted">Use time from the start of the full Twitch video ({formatTimestamp(duration)}). Leave games you missed blank.</p>
+            {pastEnd && <p className="text-sm">Some markers are past the current end of this replay. Wait for the full recording or adjust those times before saving.</p>}
+            <div className="flex flex-wrap gap-3">{Array.from({ length: Math.min(row.match.bestOf, MAX_GAMES) }, (_, i) =>
+              <label key={i}>Game {i + 1}<input name={"game" + i} placeholder="0:00:00" className={tvField + " mt-1 w-28"} maxLength={9}
+                defaultValue={chapters.games[i] != null ? formatTimestamp(chapters.games[i]) : ""} /></label>)}</div>
+            <details open={pastEnd || undefined}>
+              <summary className="cursor-pointer py-3 font-medium">Add or edit moments</summary>
+              <p className="mb-3 text-xs text-muted">Enter moments in time order. Clear a field to remove it.</p>
+              <div className="flex flex-wrap gap-3">{Array.from({ length: MAX_MOMENTS }, (_, i) =>
+                <label key={i}>Moment {i + 1}<input name={"moment" + i} placeholder="0:00:00" className={tvField + " mt-1 w-28"} maxLength={9}
+                  defaultValue={chapters.moments[i] != null ? formatTimestamp(chapters.moments[i]) : ""} /></label>)}</div>
+            </details>
+            <SubmitButton size="sm">Save timestamps</SubmitButton>
+          </ActionForm>
+        </details>}
+      </div>,
+    };
+  }
   return <div className="space-y-4">
     <LandscapeHeader scene="match" title="Broadcast archive" compact
       subtitle="Verified league broadcasts. Replays open on Twitch when the caster has shared them."
@@ -92,6 +151,11 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
           <option value="">All casters</option>{casters.map(c => <option key={c.userId} value={c.userId}>{c.user.name}</option>)}
         </select>
       </label>
+      <label className="min-w-0 flex-1 basis-40">Perspective
+        <select className={tvField + " mt-1 w-full"} name="kind" defaultValue={kind ?? ""}>
+          <option value="">All perspectives</option>{STREAM_KINDS.map(k => <option key={k} value={k}>{streamKindLabel(k)}</option>)}
+        </select>
+      </label>
       <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" name="replays" value="1" defaultChecked={onlyReplays} /> Replays only
       </label>
@@ -104,41 +168,20 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
       <h2 className="font-display text-xl font-semibold">No broadcasts here yet</h2>
       <p className="mt-2 text-sm text-muted">Only verified league streams appear here. Try clearing your filters or <Link className={textLink()} href="/watch">check live TV</Link>.</p>
     </CardBody></Card>}
-    <div className="grid items-start gap-4 lg:grid-cols-2">{rows.slice(0, size).map(row => {
-      const m = row.match;
-      const enabled = row.channel.archiveVods && row.airedAt > cutoff && row.durationSecs && row.videoId;
-      const duration = row.durationSecs ?? 0;
-      const chapters = enabled ? readChapters(row.chapters, duration) : [];
-      const offset = Math.max(0, Math.floor((+row.airedAt - +row.startedAt) / 1000));
-      const href = enabled && offset < duration && replayHref(row.videoId, offset);
-      return <Card key={row.id}><CardBody className="space-y-3 text-sm">
-        <p className="text-xs text-muted">{date.format(row.airedAt)} · {m.season.name} · Bo{m.bestOf}</p>
+    <div className="grid items-start gap-4 lg:grid-cols-2">{[...series.values()].map(group => {
+      const { match: m, airedAt } = group[0];
+      return <Card key={m.id}><CardBody className="space-y-3 text-sm">
+        <p className="text-xs text-muted">{date.format(airedAt)} · {m.season.name} · Bo{m.bestOf}</p>
         <h2 className="font-display text-xl font-semibold">
           <Link className="hover:underline" href={"/matches/" + m.id}>{m.homeTeam.name} vs {m.awayTeam.name}</Link>
           <SpoilerGuard><span className="ml-2 inline-block whitespace-nowrap tabular-nums text-muted">{m.homeScore}–{m.awayScore}</span></SpoilerGuard>
         </h2>
-        <p><Link className={textLink()} href={"/watch/casters/" + row.channel.userId}>{row.channel.user.name}</Link>
-          {" · "}{streamKindLabel(readStreamKind(row.kind))}</p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {href ? <a target="_blank" rel="noreferrer" href={href} className={buttonClasses("primary", "sm")}>Watch replay ↗</a>
-            : <span className="text-muted">No replay shared</span>}
-          {chapters.map((time, index) => time !== null &&
-            <a key={index} href={replayHref(row.videoId, time)!} target="_blank" rel="noreferrer" className={textLink("inline-flex min-h-11 items-center")}>
-              Game {index + 1} · {formatTimestamp(time)}
-            </a>)}
+        <ReplayAngles angles={group.map(row => angle(row, group))} />
+        <div className="flex flex-wrap gap-x-4 border-t border-line-soft">
+          {(!match || caster || kind) && <Link className={textLink("inline-flex min-h-11 items-center")}
+            href={"/watch/archive?match=" + encodeURIComponent(m.id)}>All perspectives</Link>}
           <Link className={textLink("inline-flex min-h-11 items-center")} href={"/matches/" + m.id + "#highlights"}>Highlights</Link>
         </div>
-        {viewer?.id === row.channel.userId && href && row.videoId && <details className="border-t border-line-soft">
-          <summary className="cursor-pointer py-3 font-medium">Edit game timestamps</summary>
-          <ActionForm action={saveBroadcastSettings} key={row.chapters ?? "none"} className="space-y-3"
-            hidden={{ viewerId: viewer.id, channelId: row.channelId, broadcastId: row.id, videoId: row.videoId, intent: "chapters", previous: row.chapters ?? "" }}>
-            <p className="text-xs text-muted">Use time from the start of the full Twitch video ({formatTimestamp(duration)}). Leave games you missed blank.</p>
-            <div className="flex flex-wrap gap-3">{Array.from({ length: Math.min(m.bestOf, 7) }, (_, i) =>
-              <label key={i}>Game {i + 1}<input name={"game" + i} placeholder="0:00:00" className={tvField + " mt-1 w-28"} maxLength={9}
-                defaultValue={chapters[i] != null ? formatTimestamp(chapters[i]) : ""} /></label>)}</div>
-            <SubmitButton size="sm">Save timestamps</SubmitButton>
-          </ActionForm>
-        </details>}
       </CardBody></Card>;
     })}</div>
     <nav aria-label="Archive pages" className="flex gap-3">

@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import { isDoubleSlot, doubleRoundName } from "@/lib/double-elimination";
 import { loserNextRound } from "@/lib/playoff-match-context";
 import type { Match } from "@prisma/client";
@@ -1037,58 +1038,65 @@ export async function SeasonView({
                 href={`/matches/${m.id}`}
                 className={cn(ROW_LINK, "px-4 py-2")}
               >
-                <p className="mb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                  <span>
-                    {matchRoundLabel(m, playoffRounds)} ·{" "}
-                    {m.forfeit ? "Forfeit" : "Final score"}
+                <SiteResult fallback={
+                  <span className="block py-2 text-sm">
+                    <span className="mb-1 block text-xs text-muted">{matchRoundLabel(m, playoffRounds)}</span>
+                    {teamName.get(m.homeTeamId)} vs {teamName.get(m.awayTeamId)}
                   </span>
-                  <UpsetChip upset={recentUpsets.get(m.id)} />
-                </p>
-                {[
-                  { id: m.homeTeamId, score: m.homeScore },
-                  { id: m.awayTeamId, score: m.awayScore },
-                ].map((side) => (
-                  <div
-                    key={side.id}
-                    className="flex min-w-0 items-center gap-2 py-0.5"
-                  >
-                    <TeamCrest
-                      name={teamName.get(side.id) ?? "?"}
-                      seed={side.id}
-                      logoUrl={teamLogoUrl.get(side.id)}
-                      size={22}
-                      className="shrink-0 rounded"
-                    />
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 [overflow-wrap:anywhere]",
-                        m.winnerTeamId === side.id
-                          ? "font-semibold"
-                          : "text-muted",
-                      )}
-                    >
-                      {teamName.get(side.id) ?? "?"}
+                }>
+                  <p className="mb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                    <span>
+                      {matchRoundLabel(m, playoffRounds)} ·{" "}
+                      {m.forfeit ? "Forfeit" : "Final score"}
                     </span>
-                    <span
-                      className={cn(
-                        "w-7 shrink-0 rounded text-center font-display text-base leading-6 tabular-nums",
-                        m.winnerTeamId === side.id
-                          ? "bg-success/15 text-success"
-                          : "bg-surface-2 text-muted",
-                      )}
+                    <UpsetChip upset={recentUpsets.get(m.id)} />
+                  </p>
+                  {[
+                    { id: m.homeTeamId, score: m.homeScore },
+                    { id: m.awayTeamId, score: m.awayScore },
+                  ].map((side) => (
+                    <div
+                      key={side.id}
+                      className="flex min-w-0 items-center gap-2 py-0.5"
                     >
-                      {side.score}
-                    </span>
-                  </div>
-                ))}
-                <p className="sr-only">
-                  {recentResultSpoken(
-                    m.winnerTeamId
-                      ? (teamName.get(m.winnerTeamId) ?? "Winning team")
-                      : null,
-                    recentUpsets.has(m.id),
-                  )}
-                </p>
+                      <TeamCrest
+                        name={teamName.get(side.id) ?? "?"}
+                        seed={side.id}
+                        logoUrl={teamLogoUrl.get(side.id)}
+                        size={22}
+                        className="shrink-0 rounded"
+                      />
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 [overflow-wrap:anywhere]",
+                          m.winnerTeamId === side.id
+                            ? "font-semibold"
+                            : "text-muted",
+                        )}
+                      >
+                        {teamName.get(side.id) ?? "?"}
+                      </span>
+                      <span
+                        className={cn(
+                          "w-7 shrink-0 rounded text-center font-display text-base leading-6 tabular-nums",
+                          m.winnerTeamId === side.id
+                            ? "bg-success/15 text-success"
+                            : "bg-surface-2 text-muted",
+                        )}
+                      >
+                        {side.score}
+                      </span>
+                    </div>
+                  ))}
+                  <p className="sr-only">
+                    {recentResultSpoken(
+                      m.winnerTeamId
+                        ? (teamName.get(m.winnerTeamId) ?? "Winning team")
+                        : null,
+                      recentUpsets.has(m.id),
+                    )}
+                  </p>
+                </SiteResult>
               </Link>
             </li>
           ))}
@@ -1137,21 +1145,23 @@ export async function SeasonView({
       ) : null}
       {sideGames}
       <div className="grid items-start gap-5 empty:hidden [grid-template-columns:repeat(auto-fit,minmax(min(23rem,100%),1fr))]">
-        {weekUpset ? (
-          <WeekHighlights
-            label={matchRoundLabel(weekUpset.match, playoffRounds)}
-            match={weekUpset.match}
-            upset={weekUpset.upset}
-            teamName={teamName}
-          />
-        ) : null}
-        <Suspense fallback={null}>
-          <WeeklyHonorsLine
-            seasonId={season.id}
-            teams={teams}
-            teamName={teamName}
-          />
-        </Suspense>
+        <SiteResult>
+          {weekUpset ? (
+            <WeekHighlights
+              label={matchRoundLabel(weekUpset.match, playoffRounds)}
+              match={weekUpset.match}
+              upset={weekUpset.upset}
+              teamName={teamName}
+            />
+          ) : null}
+          <Suspense fallback={null}>
+            <WeeklyHonorsLine
+              seasonId={season.id}
+              teams={teams}
+              teamName={teamName}
+            />
+          </Suspense>
+        </SiteResult>
         {rail}
       </div>
     </div>

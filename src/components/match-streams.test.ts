@@ -26,6 +26,11 @@ function panel(requested?: string, signedIn = false, data = coverage) {
   }));
 }
 
+function multiviews(html: string) {
+  return Array.from(html.matchAll(/href="\/watch\?(view=[^"]+)"/g), ([, query]) =>
+    new URLSearchParams(query.replaceAll("&amp;", "&")).getAll("view"));
+}
+
 describe("match stream surfaces", () => {
   it("shows a bounded player preview on Home without assigning pubs to the schedule or a match", () => {
     const data = {
@@ -61,6 +66,29 @@ describe("match stream surfaces", () => {
     // Hide scores until the viewer's spoiler setting can be read.
     expect(html).not.toContain("1 – 0");
     expect(html).not.toMatch(/<iframe|<form|Connect Twitch/);
+  });
+
+  it("links Home, Schedule and the match to a commentary-first multiview only for the series with two angles", () => {
+    const directory = (schedule: boolean) => renderToStaticMarkup(
+      createElement(StreamDirectory, { coverage, signedIn: false, schedule }),
+    );
+    for (const html of [directory(false), directory(true), panel(), panel("carol")]) {
+      expect(html).toContain("Watch both angles");
+      expect(multiviews(html)).toEqual([["match/a/bob", "match/a/alice"]]);
+      expect(html).not.toMatch(/<iframe|player\.twitch/);
+    }
+    expect(multiviews(panel(undefined, false, { ...coverage, streams: coverage.streams.slice(1) }))).toEqual([]);
+  });
+
+  it("includes the requested live angle before capping the multiview at four", () => {
+    const data = {
+      ...coverage,
+      streams: [...coverage.streams, ...["dan", "eve", "fran"].map(login => ({ match, login, name: login }))],
+    };
+    const html = panel("fran", false, data);
+    expect(html).toContain("Watch 4 angles");
+    expect(multiviews(html)).toEqual([["match/a/fran", "match/a/bob", "match/a/alice", "match/a/dan"]]);
+    expect(html).toContain('href="/watch?match=a&amp;channel=eve"');
   });
 
   it("never borrows a channel from another game or from the link a viewer opened", () => {

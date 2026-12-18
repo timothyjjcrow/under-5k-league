@@ -35,6 +35,7 @@ test("a caster manages their series, public availability and replay permissions 
   const videoId = "765455894";
   const replay = publicView.locator(`a[href*="twitch.tv/videos/${videoId}"]`);
   let channelId: string | undefined;
+  let povChannelId: string | undefined;
   try {
     await guest.goto(studio);
     await expect(guest).toHaveURL("/login?next=" + encodeURIComponent(studio));
@@ -62,11 +63,17 @@ test("a caster manages their series, public availability and replay permissions 
     await page.reload();
     const start = main.locator(`button[name="matchId"][value="${live.id}"]`);
     await untilHydrated(page, start);
+    await expect(main.getByRole("heading", { name: "Broadcast preflight" })).toBeVisible();
+    await main.getByLabel("Overlay visible in OBS").check();
+    await main.getByLabel("0s delay matches the game feed").check();
+    await expect(main.getByRole("link", { name: "Preview overlay and adjust delay" })).toHaveAttribute("href", "#studio-obs");
     await expect(main).toContainText("Live in Dota 2");
     await expect(main).toContainText("Off TV");
     await expect(main.getByRole("link", { name: "Watch my stream" })).toHaveCount(0);
     await start.click();
     await expect(main).toContainText("Showing your series");
+    await expect(main.getByRole("link", { name: "Turn on replay sharing" })).toHaveAttribute("href", "#studio-replays");
+    await expect(main.getByRole("button", { name: "Mark game 1 start" })).toHaveCount(0);
     await expect(main.getByRole("link", { name: "Watch my stream" }))
       .toHaveAttribute("href", "/watch?match=" + live.id + "&channel=" + login);
     await expectNoHorizontalOverflow(page, "Studio with a live selection");
@@ -107,6 +114,17 @@ test("a caster manages their series, public availability and replay permissions 
     await main.getByRole("button", { name: "Share my replays" }).click();
     const hide = main.getByRole("button", { name: "Hide all replay links" });
     await expect(hide).toBeVisible();
+    await start.click();
+    const gameStart = main.getByRole("button", { name: "Mark game 1 start" });
+    await expect(gameStart).toBeVisible();
+    await expect.poll(() => db.broadcast.count({ where: { channelId: channel.id, matchId: live.id } })).toBe(1);
+    await gameStart.click();
+    await expect(main).toContainText(/Game 1 · 00:\d+:\d+/);
+    await main.getByRole("button", { name: /Mark moment/ }).click();
+    await expect(main).toContainText("Mark moment · 1/8");
+    await expectNoHorizontalOverflow(page, "Live markers");
+    await main.getByRole("button", { name: "Stop sharing" }).click();
+    await expect(main).toContainText("Off TV");
     await guest.reload();
     await expect(replay.first()).toBeVisible();
     await expectNoHorizontalOverflow(guest, "Filtered archive");
@@ -118,8 +136,39 @@ test("a caster manages their series, public availability and replay permissions 
     const firstGame = main.locator('input[name="game0"]');
     await untilHydrated(page, firstGame);
     await firstGame.fill("02:15");
+    await main.getByText("Add or edit moments").click();
+    await main.locator('input[name="moment0"]').fill("03:40");
     await main.getByRole("button", { name: "Save timestamps" }).click();
     await expect(main.getByRole("link", { name: /Game 1 · 00:02:15/ })).toBeVisible();
+    await expect(main.getByRole("link", { name: /Moment 1 · 00:03:40/ })).toBeVisible();
+
+    const povOwner = await db.user.findFirstOrThrow({ where: { streamChannel: null } });
+    const povStart = new Date(+airedAt - 60_000);
+    const pov = await db.streamChannel.create({ data: {
+      userId: povOwner.id, login: "fixture_pov", displayName: "fixture_pov",
+      twitchUserId: "765455895", archiveVods: true, announce: false,
+      broadcasts: { create: {
+        matchId: previous.id, twitchStreamId: "765455896", kind: "pov", startedAt: povStart,
+        airedAt: povStart, videoId: "765455897", durationSecs: 7200, chapters: "[90]",
+      } },
+    } });
+    povChannelId = pov.id;
+    const recent = await db.broadcast.findFirstOrThrow({ where: { channelId: channel.id, videoId } });
+    expect((await request.post("/api/test/cache")).ok()).toBe(true);
+    await guest.goto("/watch");
+    const latest = publicView.getByRole("link", { name: /Latest replay/ });
+    await expect(latest).toHaveAttribute("href", `/watch/archive?match=${previous.id}&replays=1#broadcast-${recent.id}`);
+    await latest.click();
+    const angles = publicView.getByRole("group", { name: "Choose a perspective" });
+    await untilHydrated(guest, angles);
+    await expect(publicView.getByRole("link", { name: /Moment 1 · 00:03:40/ }))
+      .toHaveAttribute("href", "https://www.twitch.tv/videos/" + videoId + "?t=00h03m40s");
+    await angles.getByRole("link", { name: /Player POV/ }).click();
+    await expect(publicView.getByRole("link", { name: /Game 1 · 00:01:30/ }))
+      .toHaveAttribute("href", "https://www.twitch.tv/videos/765455897?t=00h01m30s");
+    await expectNoHorizontalOverflow(guest, "Replay angles");
+    await angles.getByRole("link", { name: /Commentary/ }).click();
+    await expect(replay.first()).toBeVisible();
     await page.goto(studio);
     await untilHydrated(page, hide);
     await guest.goto("/teams/" + previous.homeTeamId);
@@ -161,6 +210,7 @@ test("a caster manages their series, public availability and replay permissions 
     checks.forEach(check => check());
   } finally {
     await guest.close();
+    if (povChannelId) await db.streamChannel.delete({ where: { id: povChannelId } });
     if (channelId) await db.streamChannel.delete({ where: { id: channelId } });
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
   }

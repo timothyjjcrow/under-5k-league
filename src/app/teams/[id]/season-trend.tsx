@@ -1,5 +1,6 @@
 "use client";
 
+import { SiteResult } from "@/components/tv-spoilers";
 import { useState } from "react";
 import Link from "@/components/app-link";
 import { Card, CardBody, CardHeader, LinkArrow } from "@/components/ui";
@@ -51,7 +52,9 @@ export function SeasonTrend({ name, names, weeks, benchmark }: Props) {
           {selected.series.length ? selected.series.map(game => (
             <Link key={game.id} href={`/matches/${game.id}`}
               className="flex min-h-11 items-center gap-2 rounded py-1.5 text-sm hover:text-info">
-              <strong className="shrink-0 tabular-nums">{game.score}</strong>
+              <SiteResult>
+                <strong className="shrink-0 tabular-nums">{game.score}</strong>
+              </SiteResult>
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 vs {names.get(game.opponent) ?? "Opponent"}{game.forfeit && " · Forfeit"}
               </span>

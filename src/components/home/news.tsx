@@ -1,6 +1,7 @@
 import Link from "@/components/app-link";
 import { cache } from "react";
 import { LocalTime } from "@/components/local-time";
+import { SiteResult } from "@/components/tv-spoilers";
 import { NewsMedia } from "@/components/news-media";
 import {
   Card,
@@ -58,7 +59,9 @@ export async function PinnedNotices({ className }: { className?: string }) {
           <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" className="shrink-0 text-accent" fill="none" strokeWidth="1.7" strokeLinejoin="round">
             <path d="M3 10v5h5l11 5V4L8 9H3v1ZM7 15l2 6h3l-2-5M8 9v6M22 10v4" />
           </svg>
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="font-semibold text-accent">Pinned notice: </span>{post.title}</span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="font-semibold text-accent">Pinned notice: </span>
+            {parseWeeklyNewsId(post.id) ? <SiteResult fallback="Weekly newsletter">{post.title}</SiteResult> : post.title}
+          </span>
           <LinkArrow />
         </Link>
       ))}
@@ -90,7 +93,7 @@ export async function LeagueNews({ className }: { className?: string }) {
           // /news so three previews stay tidy.
           const media = firstMedia(p.body);
           const weekly = parseWeeklyNewsId(p.id);
-          return (
+          const preview = (
             <div key={p.id} className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 {weekly && (
@@ -140,6 +143,17 @@ export async function LeagueNews({ className }: { className?: string }) {
                 />
               )}
             </div>
+          );
+          if (!weekly) return preview;
+          return (
+            <SiteResult key={p.id} fallback={
+              <Link className={textLink("inline-flex min-h-11 items-center text-sm")}
+                href={`/news?${new URLSearchParams({ post: p.id })}#${p.id}`}>
+                Week {weekly.week} newsletter · Results hidden <LinkArrow />
+              </Link>
+            }>
+              {preview}
+            </SiteResult>
           );
         })}
       </CardBody>

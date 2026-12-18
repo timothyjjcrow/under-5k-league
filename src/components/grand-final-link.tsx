@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { LinkArrow, textLink } from "@/components/ui";
 import { championFinalLine } from "@/lib/champion-moment";
@@ -28,11 +29,13 @@ export function GrandFinalLink({
       href={`/matches/${authoritativeFinalId}`}
       className={textLink("my-0 inline-flex min-h-9 max-w-full items-center gap-1 text-sm [overflow-wrap:anywhere]")}
     >
-      <span>
-        Grand final <strong className="tabular-nums">{line.score}</strong>
-        {opponent ? ` vs ${opponent}` : ""}
-        {line.forfeit ? " (forfeit)" : ""} <LinkArrow />
-      </span>
+      <SiteResult fallback="Grand final →">
+        <span>
+          Grand final <strong className="tabular-nums">{line.score}</strong>
+          {opponent ? ` vs ${opponent}` : ""}
+          {line.forfeit ? " (forfeit)" : ""} <LinkArrow />
+        </span>
+      </SiteResult>
     </Link>
   );
 }

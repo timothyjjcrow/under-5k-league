@@ -6,6 +6,7 @@ import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
 import { listPage } from "@/lib/list-page";
 import { singleSearchParam } from "@/lib/search-params";
+import { SiteResult, SiteSpoilerToggle } from "@/components/tv-spoilers";
 import { NewsHashLink } from "@/components/news-hash-link";
 import { MATCH_PHASE } from "@/lib/constants";
 import { getWeeklyHighlights } from "@/lib/highlights";
@@ -111,11 +112,15 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
     <ul className="divide-y divide-line-soft text-sm">
       {posts.map(item => (
         <li key={item.id}>
-          <a href={`#${item.id}`} aria-label={item.title}
+          <a href={`#${item.id}`}
             className="flex min-h-11 items-center gap-2 rounded-md px-2 py-2 hover:bg-surface-2 hover:text-info">
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", item.pinned ? "bg-accent" : "bg-info")} />
             <span className="min-w-0">
-              <span className="block font-medium [overflow-wrap:anywhere]">{item.title}</span>
+              <span className="block font-medium [overflow-wrap:anywhere]">
+                {item.edition
+                  ? <SiteResult fallback={`Week ${item.edition.week} newsletter`}>{item.title}</SiteResult>
+                  : item.title}
+              </span>
               <span className="text-xs text-muted">
                 <LocalTime ts={item.createdAt.getTime()} variant="full" initial={formatLeagueMatchTime(item.createdAt, "full")} />
               </span>
@@ -170,8 +175,8 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
             />
           ) : (
             <div className="space-y-4">
-              {posts.map((p) => (
-                <article key={p.id} id={p.id} className="scroll-mt-24 rounded-xl target:ring-2 target:ring-info/60">
+              {posts.map((p) => {
+                const content = (
                   <Card className={cn(
                     p.pinned && "border-accent/40 bg-linear-to-br from-accent/10 via-surface to-surface",
                     p.edition && "border-t-2 border-t-accent",
@@ -268,8 +273,22 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                       </div>
                     </CardBody>
                   </Card>
-                </article>
-              ))}
+                );
+                return (
+                  <article key={p.id} id={p.id} className="scroll-mt-24 rounded-xl target:ring-2 target:ring-info/60">
+                    {p.edition ? (
+                      <SiteResult fallback={
+                        <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+                          <h2 className="font-semibold">Week {p.edition.week} newsletter · Results hidden</h2>
+                          <SiteSpoilerToggle />
+                        </Card>
+                      }>
+                        {content}
+                      </SiteResult>
+                    ) : content}
+                  </article>
+                );
+              })}
             </div>
           )}
           {!post && (page > 1 || results.length > 20) ? <nav aria-label="News pages" className="flex flex-wrap gap-3">

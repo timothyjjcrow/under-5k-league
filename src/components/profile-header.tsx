@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { LiveWatchLink } from "./live-watch-link";
 import { Landscape } from "@/components/landscape/landscape";
@@ -241,7 +242,9 @@ export function ProfileHeader({
                 ) : null}
               </div>
               {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} compact />}
-              {recentGames.length > 0 ? <LatestGames games={recentGames} /> : null}
+              <SiteResult>
+                {recentGames.length > 0 ? <LatestGames games={recentGames} /> : null}
+              </SiteResult>
             </div>
           </div>
           {playerCardHasContent(card) ? (

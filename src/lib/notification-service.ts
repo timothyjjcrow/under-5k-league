@@ -69,11 +69,16 @@ export async function notificationFeed(userId: string, now = Date.now()) {
   for (const item of [...matches, ...league, ...awards]) {
     if (!ctx.enabled(item.kind) || (item.kind === "highlight" && clips.has(item.href))) continue;
     const notice = webNotice(item);
+    // Keep the original alert intact. The browser can opt into a neutral
+    // label without changing the viewer's follow or Discord settings.
+    if (["weeklyHonors", "playoffs", "mvp", "personalBest", "achievement", "leaderboard", "fantasyWin"].includes(item.kind))
+      notice.safeTitle = "Match update available";
+    if (item.kind === "announcement") notice.safeTitle = "Pinned league announcement";
     notices.set(notice.key, notice);
   }
   for (const item of feed) {
-    const { key, title, at, href, followedPlayers } = item;
-    notices.set(key, { key, title, at, href, kind: "following", detail: followedPlayers.join(", ") });
+    const { key, title, safeTitle, at, href, followedPlayers } = item;
+    notices.set(key, { key, title, safeTitle, at, href, kind: "following", detail: followedPlayers.join(", ") });
   }
   const sorted = [...notices.values()].sort((a, b) =>
     Number(!!b.action) - Number(!!a.action) || b.at - a.at || a.key.localeCompare(b.key),

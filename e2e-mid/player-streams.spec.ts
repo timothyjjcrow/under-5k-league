@@ -24,6 +24,8 @@ test("a player can share Dota 2 on Home and TV independently of #live and match 
   const checkViewer = trackPageErrors(page);
   const requests: URL[] = [];
   await page.route("https://player.twitch.tv/**", route => {
+    // A blocked SDK still allows the ordinary click-to-play frame.
+    if (route.request().resourceType() === "script") return route.fulfill({ contentType: "application/javascript", body: "" });
     requests.push(new URL(route.request().url()));
     return route.fulfill({ contentType: "text/html", body: "<p>Test player</p>" });
   });
@@ -124,8 +126,9 @@ test("the TV badge and player expire together while Twitch checks are paused", a
   const frame = page.locator("#main iframe");
   const guide = page.locator("[data-tv-cursor]");
   const sync = async () => (await request.get("/api/sync")).json();
-  await page.route("https://player.twitch.tv/**", route =>
-    route.fulfill({ contentType: "text/html", body: "<p>Test player</p>" }));
+  await page.route("https://player.twitch.tv/**", route => route.request().resourceType() === "script"
+    ? route.fulfill({ contentType: "application/javascript", body: "" })
+    : route.fulfill({ contentType: "text/html", body: "<p>Test player</p>" }));
   const { id } = await db.streamChannel.create({
     data: {
       userId: player.id, login, displayName: login, twitchUserId: "765412307", shareDota: true,

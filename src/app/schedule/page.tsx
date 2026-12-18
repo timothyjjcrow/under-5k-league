@@ -95,6 +95,7 @@ import { matchCheckinOpen, postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { adminSeasonCards } from "@/lib/admin-sections";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { getCastPlans } from "@/lib/cast-planning";
+import { castPlanSummary } from "@/lib/tv-plans";
 import { getMatchStreams } from "@/lib/match-stream-service";
 import { streamListingCursor } from "@/lib/result-sync-status";
 import { StreamDirectory } from "@/components/match-streams";
@@ -624,7 +625,7 @@ export default async function SchedulePage() {
       reschedulePending: rescheduleByMatch.get(m.id) ?? null,
       // A reschedule can land between the fixture and planning reads.
       castPlan: plan && plan.scheduledAt === m.scheduledAt?.toISOString()
-        ? { caster: plan.casters[0]?.name, count: plan.casters.length, interested: plan.interested }
+        ? castPlanSummary(plan)
         : undefined,
       liveStream: channels.length
         ? { href: tvPath(m.id, channels[0].login), name: channels[0].name, more: channels.length - 1 }

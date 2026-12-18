@@ -1544,35 +1544,68 @@ of averages.
 
 ## League TV (`/watch`)
 
-Explore, search, live listings, and the Discord schedule card open the regional
-TV guide. Choose a broadcaster to watch, then use **Add** for up to four
-simultaneous Twitch players. Extra screens start muted. **Change channel**
-replaces one feed while the others keep playing, even with four screens.
-**Solo** replaces the grid. You can also close individual screens.
-A phone that cannot fit a 400 by 300 player opens Twitch instead. **Hide scores** also hides standings on TV and is
-saved on this device. A broadcast can still show results.
+Open the regional TV guide from Explore, search, a live listing or the
+Discord schedule card. When channels are live, the header's **TV** link
+opens the guide. The count beside it opens **Who’s live**, grouped by
+league matches and player streams. Choosing a channel puts it first in
+the guide. Playing video always takes a click.
 
+- **Watch two series** opens the preferred angle of each of the first two
+  games in the filtered list. **Watch two streams** also works for player
+  streams. When several people cover one game, Home, Schedule and the
+  match page offer a link to watch their angles together.
+- **My teams first** uses this browser's season pins to bring games forward.
+  Direct match invitations keep priority. Signed-in viewers can jump to
+  followed broadcasters and still see the whole list. **Cast + POV** and
+  **Two POVs** share ready-made pairs. **Rival POVs** requires two verified
+  streams from opposing rosters. A shared invitation lists the games,
+  broadcasters and available kickoff times in the recipient's time zone.
+- **Add stream** searches the current live list without leaving theater or
+  fullscreen. Add up to four streams or choose which one to replace.
+  **Change** on a player switches just that feed. **Solo** in the guide
+  replaces the grid. Extra feeds and replacements start muted.
+- Two players share the full page width equally when they fit. Use
+  **Swap sides** or drag a numbered handle onto another player. Clicking a
+  handle moves it to the next position. Drag the divider or focus it and
+  use the arrow keys to resize. Double-click it or press Enter for equal
+  halves. **Stack** puts one stream above the other. TV stacks them
+  automatically when two 400-pixel players won't fit side by side.
+- The viewer's tab remembers the last selection in session storage.
+  Return to the guide or the original match link to resume verified feeds.
+  If a broadcast ends and someone else is covering the same series,
+  **Continue with** offers another angle without interrupting other feeds.
+  Theater and fullscreen stay open with replay and highlight links.
+  Narrow phones list the last selected channels with direct Twitch links.
+  Rotate to landscape to resume when at least 400 pixels are available.
+- **Hide scores** hides scores and standings on TV. **Hide results sitewide**
+  also conceals results in league pages and notifications in this browser.
+  Use **Reveal results** in the header to turn that off. This preference
+  leaves account-level score settings and Discord messages alone.
 - **Player streams** lists verified Dota 2 broadcasts shared independently
   of a fixture. **Share my stream** opens [Streaming](discord.md#streaming-pubs-and-ranked-games)
   under My account. TV stays in Explore between seasons when Twitch is configured.
 - `getTvGuide` supplies the current league tables, crests, and schedule.
   `loadTvCoverage` supplies live channels. Casters choose Player POV,
   Spectator or Commentary when they share and can update that choice.
-- Share a multiview grid with up to four `view` parameters. Opening a link
+- **Share multiview** copies the current channel order in up to four
+  `view` parameters. Divider size and audio stay local. Opening a link
   checks each match and broadcaster against the current verified listings.
   A shared `?channel=` link can bring a verified channel to the front. Playback
   always requires a click. A switched or expired channel drops out of the
   viewer's selection on the next refresh. A score change leaves players
   running. TV compares the public stream digest rendered on the page with
   the existing read-only heartbeat, including its first response.
-- `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts`,
+- `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts`, `e2e-mid/tv-navigation.spec.ts`,
   `e2e-mid/player-streams.spec.ts` and `e2e-mid/match-stream.spec.ts` cover
   listing, playback and sharing.
 
 ### Watching a series
 
-The live count, profile rings and team and playoff links reuse the existing
-status heartbeat. Each response checks the age of each cached Twitch
+The live count, header menu, profile rings and team and playoff links reuse
+the existing status heartbeat. The in-player picker filters the guide's
+verified channels in memory. Moving and resizing change CSS positions
+while each Twitch iframe stays in the same DOM slot. These controls add
+no polling, database reads or writes. Each heartbeat checks the age of each cached Twitch
 verification against TV’s five-minute limit. If the worker pauses, expired
 channels disappear on the next poll even without a cache invalidation.
 Where several people cover a series, the homepage and TV
@@ -1580,13 +1613,35 @@ group the perspectives together. Use `/watch?match=ID` to share a series.
 An optional `&channel=login` prefers one camera. If that caster changes
 games, the link keeps the original series. Personal streams are separate.
 
-Use **Listen** for audio focus. Switching audio reloads the affected Twitch
-frames. Theater and fullscreen keep the current selection. On screens at
+Use **Listen** for audio focus. After the viewer starts a stream, the
+[Twitch player API](https://dev.twitch.tv/docs/embed/video-and-clips/)
+can switch audio in place and read the local mute state. If the script
+is blocked, the basic embed reloads affected frames to change focus.
+**One video** keeps the listening feed and unloads the other players.
+Switch feeds with the channel buttons or restore the grid.
+**Chat** opens one [Twitch chat](https://dev.twitch.tv/docs/embed/chat/)
+beside the players or below on narrower screens. Chat starts closed
+and the league never receives its messages. On screens at
 least 800 by 535 pixels, the primary feed can continue in a mini player
 during in-app navigation. A reload ends playback. On a smaller screen use
 the Twitch link when the embed would be too narrow. Spoiler preferences
 apply to league controls. Video, player names and Twitch titles can reveal
-results.
+results. Chat messages can also reveal results.
+
+When nobody is live, the guide shows the next primary cast with a local
+countdown and a link to reminders. **Latest replay** uses a cached lookup
+of at most four recent candidates. The archive checks sharing on arrival.
+
+**Admin → System → TV and spectator feedback** shows approximate counts
+since this server process started. Each player open, confirmed playback,
+blocked start, offline or timed-out start, basic embed, multiview start,
+guide visit, close back to the guide and optional survey response uses a
+fixed event name. The same-origin endpoint receives no cookies, page URL,
+channel or account identifiers from the client. It increments counters
+in memory without a database call. Counts reset on restart. These events
+measure actions and can include retries by the same viewer. A browser
+with Do Not Track enabled can still send an explicit survey response
+and skips all automatic TV events.
 
 ### My streaming studio
 
@@ -1599,6 +1654,8 @@ and publishes listings. No streams start automatically.
    matches, your team and a preferred team get priority in the list.
 2. Start streaming in Dota 2 on Twitch. **Check Twitch** refreshes an
    already-running stream. Copy the suggested title if desired.
+   **Broadcast preflight** shows the channel, category and perspective.
+   Confirm the OBS overlay and delay against the actual broadcast.
 3. Use the OBS preview to choose a layout, then copy the private source and
    dimensions into OBS. The same URL follows the selected series.
 4. Switch the series on the site and change the actual game in Dota.
@@ -1624,7 +1681,12 @@ channel’s history, availability and thanks.
 Replay sharing starts off. Enabling it includes matching public broadcasts
 in the previous 90 days and future matches. Each link opens the entire
 Twitch recording. The starting offset reflects when match sharing began.
-Owners can add per-game timestamps measured from the start of the video.
+With sharing enabled, owners can mark game starts and up to eight moments
+from Studio. Live marks use the server clock and an ownership check.
+Only the existing broadcast chapter field changes. Owners can correct
+timestamps from the start of the video in the archive. Choose a perspective
+and a numbered game or moment to jump to the relevant section without a
+description giving away the result.
 Hiding replays removes links from the league site. Twitch controls recording
 and retention.
 
@@ -1639,8 +1701,9 @@ identifiers and timestamps and never downloads recordings.
 ### Planning a broadcast
 
 Select **Plan a stream** on Home to reach the TV schedule.
-On TV, filter upcoming matches by **My plans**, **Planned casts** or
-**Open for casting**. Filters cover the entire loaded schedule. Switching
+On TV, filter upcoming matches by **My plans**, **Planned casts**,
+**Open for casting** or **Most requested**. Backup-only games still need
+a primary caster. Filters cover the entire loaded schedule. Switching
 filters updates the address without interrupting playback. **My casts and
 reminders** on Following and the account's Streaming section opens
 `/watch?plans=mine#tv-schedule`. An early broadcast leaves saved plans

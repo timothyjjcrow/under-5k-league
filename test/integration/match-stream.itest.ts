@@ -7,6 +7,7 @@ import { chooseMatchStream, loadMatchStreams, loadTvCoverage, syncMatchStreams, 
 import { STREAM_EARLY_MS, STREAM_NIGHT_MS, STREAM_RECONNECT_MS } from "@/lib/match-stream";
 import { saveBroadcastSettings, thankCaster } from "@/app/actions/broadcasts";
 import { refreshArchive } from "@/lib/broadcast-history";
+import { readChapters } from "@/lib/broadcast-tools";
 import { afterStreamOnline, recordStreamOnline } from "@/lib/live-stream-service";
 import { fetchArchiveVideos, fetchChannelInfos, fetchLiveStreams } from "@/lib/twitch-api";
 import { TWITCH_DOTA_GAME_ID, type TwitchLiveStream } from "@/lib/twitch";
@@ -361,6 +362,64 @@ it("archives verified series once across switches, respects opt-in and checks th
   await prisma.streamChannel.delete({ where: { id: channel.id } });
   expect(await prisma.broadcast.count({ where: { channelId: channel.id } })).toBe(0);
   expect(await prisma.casterStar.count({ where: { channelId: channel.id } })).toBe(0);
+});
+
+it("marks only the owner's selected live Dota feed and keeps markers through VOD discovery", async () => {
+  const { user, channel, first, second } = await fixture();
+  const other = await makeUser("Viewer");
+  await chooseMatchStream(user.id, first.id, null, now, "commentary");
+  const { id, twitchStreamId } = await prisma.broadcast.findFirstOrThrow({ where: { channelId: channel.id } });
+  const current = () => prisma.broadcast.findUniqueOrThrow({ where: { id } });
+  const data = new FormData();
+  for (const [key, value] of Object.entries({
+    intent: "mark", channelId: channel.id, viewerId: user.id,
+    broadcastId: id, matchId: first.id, twitchStreamId, marker: "1",
+  })) data.set(key, value);
+  const mark = () => saveBroadcastSettings(null, data);
+  vi.mocked(requireUser).mockResolvedValue(sessionFor(user));
+  expect(await mark()).toHaveProperty("error"); // no consent
+  await prisma.streamChannel.update({ where: { id: channel.id }, data: { archiveVods: true } });
+  vi.mocked(requireUser).mockResolvedValueOnce(sessionFor(other));
+  data.set("viewerId", other.id);
+  expect(await mark()).toHaveProperty("error");
+  data.set("viewerId", user.id);
+  data.set("twitchStreamId", "123");
+  expect(await mark()).toHaveProperty("error");
+  data.set("twitchStreamId", twitchStreamId);
+  expect((await current()).chapters).toBeNull();
+  expect(await mark()).toHaveProperty("ok");
+  const start = await current();
+  expect(start.videoId).toBeNull();
+  expect(readChapters(start.chapters).games[0]).toBeGreaterThanOrEqual(60);
+  data.set("marker", "moment");
+  expect(await mark()).toHaveProperty("error"); // stale form
+  data.set("previous", start.chapters!);
+  expect(await mark()).toHaveProperty("ok");
+  const { chapters } = await current();
+  expect(readChapters(chapters).moments).toHaveLength(1);
+  data.set("previous", chapters!);
+  data.set("marker", "2");
+  await chooseMatchStream(user.id, second.id, first.id, now + 10_000, "commentary");
+  expect(await mark()).toHaveProperty("error");
+  vi.mocked(fetchArchiveVideos).mockResolvedValueOnce(new Map([[twitchStreamId, { videoId: "888", durationSecs: 3600 }]]));
+  await refreshArchive(channel.id, now);
+  expect(await current()).toMatchObject({ chapters, videoId: "888" });
+  data.set("intent", "chapters");
+  data.set("videoId", "888");
+  data.set("game0", "00:30");
+  data.set("moment0", "65:00");
+  expect(await mark()).toHaveProperty("error");
+  data.set("moment0", "05:00");
+  expect(await mark()).toHaveProperty("ok");
+  const edited = (await current()).chapters;
+  expect(readChapters(edited)).toEqual({ games: [30, null, null], moments: [300] });
+  // A shortened replay hides markers past its end but the owner can fix them.
+  await prisma.broadcast.update({ where: { id }, data: { durationSecs: 240 } });
+  data.set("previous", edited!);
+  expect(await mark()).toHaveProperty("error");
+  data.set("moment0", "03:00");
+  expect(await mark()).toHaveProperty("ok");
+  expect(readChapters((await current()).chapters).moments).toEqual([180]);
 });
 
 it.each(["outage", "missing", "found"])("honors a caster hiding replays during a Twitch read (%s)", async status => {

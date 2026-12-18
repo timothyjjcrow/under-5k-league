@@ -109,7 +109,7 @@ export async function changeFollow(userId: string, input: FollowChange): Promise
 }
 
 export type InboxItem = {
-  key: string; title: string; href: string; at: number; category: FollowCategory;
+  key: string; title: string; safeTitle: string; href: string; at: number; category: FollowCategory;
   followedPlayers: string[]; read: boolean; outcome: string | null;
 };
 
@@ -147,6 +147,7 @@ export async function followItems(rows: FollowRow[], now: number) {
       : [];
     return [{
       key: event.key, category: event.category, at: event.at, href: event.href, followedPlayers,
+      safeTitle: event.safeTitle,
       title: matches.some(rule => rule.hideScores) ? event.safeTitle : event.title,
     }];
   }).sort((a, b) => b.at - a.at || a.key.localeCompare(b.key)).slice(0, 60);

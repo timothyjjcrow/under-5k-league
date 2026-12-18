@@ -1,5 +1,6 @@
 "use client";
 
+import { SiteResult } from "@/components/tv-spoilers";
 import { PointsChart } from "./points-chart";
 import { Fragment } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -162,7 +163,9 @@ export function TeamComparison({ teams, seasonId, viewerTeamId }: {
                     {record.series.length ? record.series.map(s => (
                       <Link key={s.id} href={`/matches/${s.id}`}
                         className={textLink("flex min-h-11 flex-wrap items-center gap-x-1 text-xs [overflow-wrap:anywhere]")}>
-                        <strong>{s.score}{s.forfeit ? " · Forfeit" : ""}</strong>
+                        <SiteResult>
+                          <strong>{s.score}{s.forfeit ? " · Forfeit" : ""}</strong>
+                        </SiteResult>
                         <span>vs {teams.find(t => t.id === s.opponent)?.name} ↗</span>
                       </Link>
                     )) : <p className="mt-1 text-xs text-muted">No final result</p>}

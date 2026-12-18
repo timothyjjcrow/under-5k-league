@@ -1,0 +1,80 @@
+import { expect, test } from "@playwright/test";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+
+test("sitewide spoiler protection keeps links, masks scores and follows the viewer across tabs", async ({ page, context }) => {
+  const check = trackPageErrors(page);
+  const reveal = page.getByRole("button", { name: "Reveal results", exact: true });
+  const liveScore = page.getByRole("img", { name: /Live — series at 1–0/ });
+  await page.goto("/watch");
+  const hide = page.locator("#main").getByRole("button", { name: "Hide results sitewide", exact: true });
+  await untilHydrated(page, hide);
+  await hide.click();
+  await expect(reveal).toBeVisible();
+
+  await page.goto("/");
+  await expect(reveal).toBeVisible();
+  await expect(liveScore).toHaveCount(0);
+  await expect(page.locator("#results")).not.toContainText(/\d–\d/);
+  const recent = page.locator('#results a[href^="/matches/"]').first();
+  await expect(recent).toBeVisible();
+  const path = await recent.getAttribute("href");
+  expect(path).toBeTruthy();
+
+  const match = await context.newPage();
+  const scoreboard = match.locator("#series-score");
+  await match.goto(path!);
+  await expect(match.getByRole("button", { name: "Reveal results", exact: true })).toBeVisible();
+  await expect(scoreboard).toContainText("VS");
+  await expect(scoreboard).not.toContainText("Series winner");
+  await expect(match.locator("#game-index")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/schedule");
+  await expect(reveal).toBeVisible();
+  await expect(liveScore).toHaveCount(0);
+  await expect(page.locator('#fixtures [aria-label*="series at"]')).toHaveCount(0);
+  await expect(page.locator("#fixtures").getByRole("img", { name: "Live", exact: true }).first()).toBeVisible();
+  await expectNoHorizontalOverflow(page, "Schedule with hidden scores");
+  await reveal.click();
+  await expect(liveScore.first()).toBeVisible();
+  await expect(scoreboard.getByRole("img", { name: / \d+, .* \d+$/ })).toBeVisible();
+  await match.close();
+  check();
+});
+
+test("the bell can reveal an existing alert without refetching or changing the TV preference", async ({ page }) => {
+  const check = trackPageErrors(page);
+  let requests = 0;
+  await page.route("**/api/notifications", async route => {
+    const preview = await (await route.fetch()).json();
+    requests++;
+    await route.fulfill({ json: {
+      ...preview, unread: 1,
+      items: [{
+        key: "sample", kind: "following", title: "Team A 2–0 Team B",
+        safeTitle: "Final score available · Team A vs Team B", at: Date.now(), read: false, href: "/schedule",
+      }],
+    } });
+  });
+  await page.goto("/api/auth/dev?" + new URLSearchParams({
+    name: "Player", steamId: "76561190000991003", redirect: "/watch",
+  }));
+  const guide = page.locator("#main");
+  const hide = guide.getByRole("button", { name: "Hide scores", exact: true });
+  await untilHydrated(page, hide);
+  await hide.click();
+  await guide.getByRole("button", { name: "Hide results sitewide", exact: true }).click();
+  const bell = page.getByRole("button", { name: /Notifications · 1 unread/ });
+  await bell.click();
+  const alerts = page.getByRole("navigation", { name: "Notifications", exact: true });
+  await expect(alerts).toContainText("Team A vs Team B");
+  await expect(alerts).not.toContainText("2–0");
+  const initial = requests;
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Reveal results", exact: true }).click();
+  await expect(guide.getByRole("button", { name: "Show scores", exact: true })).toBeVisible();
+  await bell.click();
+  await expect(alerts).toContainText("Team A 2–0 Team B");
+  expect(requests).toBe(initial);
+  check();
+});

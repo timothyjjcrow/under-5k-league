@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "@/components/app-link";
 import { Card, LinkArrow, textLink } from "@/components/ui";
+import { SiteResult } from "@/components/tv-spoilers";
 import { LocalTime } from "@/components/local-time";
 import { getSessionUser } from "@/lib/auth";
 import { signInHref } from "@/lib/sign-in";
@@ -32,8 +33,14 @@ function Section({ label, items, userId }: { label: string; items: NotificationI
                     <LocalTime ts={date} variant="full" initial={formatLeagueMatchTime(new Date(date), "full")} />
                   )}
                 </div>
-                <p className="mt-1 font-medium group-hover:text-info">{item.title} <LinkArrow /></p>
-                {item.detail && <p className="mt-0.5 text-sm text-muted">{item.detail}</p>}
+                <p className="mt-1 font-medium group-hover:text-info">
+                  <SiteResult fallback={item.safeTitle ?? item.title}>{item.title}</SiteResult> <LinkArrow />
+                </p>
+                {item.detail && (
+                  <SiteResult fallback={item.safeTitle ? null : <p className="mt-0.5 text-sm text-muted">{item.detail}</p>}>
+                    <p className="mt-0.5 text-sm text-muted">{item.detail}</p>
+                  </SiteResult>
+                )}
               </Link>
               {!item.read && <InboxAction keys={[item.key]} notifications viewerId={userId} />}
             </li>

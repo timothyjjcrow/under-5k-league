@@ -53,6 +53,7 @@ describe("TV guide", () => {
       { ...match, id: "ruled", forfeit: true },
     ]);
     const result = await getTvGuide(now);
+    expect(result.seasonId).toBe(season.id);
     expect(reads.matches).toHaveBeenCalledWith(season.id);
     expect(reads.teams).toHaveBeenCalledWith({
       where: { seasonId: season.id },

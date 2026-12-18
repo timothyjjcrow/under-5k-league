@@ -7,10 +7,12 @@ import { CopyPostLink } from "@/components/copy-post-link";
 import { tvPath } from "@/lib/tv-discovery";
 import type { TvGuide } from "@/lib/tv-guide";
 import {
-  MAX_SCREENS, liveGuide, screenId, selectAngle, type Angle, type TvStream,
+  MAX_SCREENS, liveGuide, matchesChannel, screenId, selectAngle, type Angle, type TvStream,
 } from "@/lib/tv-selection";
 import type { SeriesContext } from "./series-context";
 import { SeriesDetails } from "./series-details";
+import { TeamOrder, type GuideOrder } from "./guide-order";
+import { PairedViews, seriesPresets } from "./multiview";
 
 const preference = "league.tv.angle";
 function getAngle(): Angle {
@@ -28,6 +30,7 @@ function subscribe(onChange: () => void) {
 type Props = {
   streams: TvStream[];
   guide: TvGuide;
+  teamOrder: GuideOrder;
   context: Record<string, SeriesContext>;
   requested?: string;
   match?: string | null;
@@ -58,7 +61,8 @@ function Channel({ stream, preferred, fits, playing, watch, follows, following }
     </>
   );
   return (
-    <div data-tv-channel={login} className={"flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 sm:px-4 " +
+    <div id={"tv-channel-" + login} tabIndex={-1} data-tv-channel={login}
+      className={"flex scroll-mt-28 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 target:bg-accent/10 sm:px-4 " +
       (active ? "bg-accent/5" : "")}>
       <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-center gap-2 text-sm">
         {userId && stream.match ? (
@@ -97,13 +101,12 @@ function Channel({ stream, preferred, fits, playing, watch, follows, following }
 }
 
 export function ChannelGuide(props: Props) {
-  const { streams, context, guide, requested, match: target, hidden, fits, following, watch, playing } = props;
+  const { streams, context, guide, teamOrder, requested, match: target, hidden, fits, following, watch, playing } = props;
   const saved = useSyncExternalStore<Angle>(subscribe, getAngle, () => "auto");
   const [temporary, override] = useState<Angle | null>(null);
   const angle = temporary ?? saved;
   const [query, search] = useState("");
   const [filter, choose] = useState("all");
-  const term = query.toLowerCase().trim();
   const matches = streams.filter(s => s.match);
   const players = streams.filter(s => !s.match);
   const series = new Set(matches.map(s => s.match!.id));
@@ -114,18 +117,45 @@ export function ChannelGuide(props: Props) {
     { value: "following", label: "Following", rows: streams.filter(s => following.includes(s.login)) },
   ].filter(tab => tab.value === "all" || (tab.rows.length && tab.rows.length !== streams.length));
   const current = tabs.find(t => t.value === filter) ?? tabs[0];
-  const visible = current.rows.filter(s =>
-    [s.name, s.login, s.match?.home, s.match?.away, s.label].some(label => label?.toLowerCase().includes(term)));
+  const visible = current.rows.filter(s => matchesChannel(s, query));
+  // Sort before liveGuide so an explicit series or channel still wins.
+  if (teamOrder.enabled) {
+    const priority = (s: TvStream) => s.match && teamOrder.matches.has(s.match.id) ? 0 : 1;
+    visible.sort((a, b) => priority(a) - priority(b));
+  }
+  const followed = visible.filter(s => following.includes(s.login));
   const { groups, spotlight } = liveGuide(visible, target, requested, angle);
+  // Start with one preferred perspective per game or a player stream.
+  // Each series card already offers all angles of the same game.
+  const choices = groups.flatMap(group => group[0].match
+    ? [selectAngle(group, angle, spotlight && group.includes(spotlight) ? requested : undefined) ?? group[0]]
+    : group);
+  const pair = choices.slice(0, 2);
   return (
     <section aria-label="Live channels" id="tv-live" className="min-w-0 scroll-mt-24 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-2xl font-semibold">Now live</h2>
-        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="flex items-center gap-2.5 font-display text-2xl font-semibold">
+          <span aria-hidden className="size-2.5 rounded-full bg-danger ring-4 ring-danger/15" />
+          Now live
+        </h2>
+        <p className="mr-auto flex flex-wrap items-center gap-x-2 text-sm text-muted">
           {!!matches.length && <span>{series.size} series · {matches.length} {matches.length === 1 ? "angle" : "angles"}</span>}
           {!!players.length && <span>{matches.length > 0 && "· "}{players.length} player {players.length === 1 ? "stream" : "streams"}</span>}
         </p>
+        {fits && !playing.length && pair.length === 2 && (
+          <Button variant="accent" size="sm" className={compact}
+            title={pair.map(s => "@" + s.login).join(" + ")} onClick={() => watch(pair)}>
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6">
+              <rect x="1" y="3" width="18" height="14" rx="2" /><path d="M10 3v14" />
+            </svg>
+            {pair.every(s => s.match) ? "Watch two series" : "Watch two streams"}
+          </Button>
+        )}
+        {playing.length > 0 && <a href="#tv-stage" className={jump}>Back to player ↑</a>}
       </div>
+      {!fits && <p className="hidden text-sm text-muted max-[399px]:block">
+        Rotate your phone to watch here or open a channel on Twitch.
+      </p>}
       {(streams.length > 1 || query) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {tabs.length > 1 && (
@@ -138,9 +168,10 @@ export function ChannelGuide(props: Props) {
           )}
           <input type="search" aria-label="Search live channels" value={query} placeholder="Team, player or caster"
             className={field + " flex-1 basis-48 sm:max-w-72"} onChange={e => search(e.target.value)} />
+          {series.size > 1 && <TeamOrder order={teamOrder} />}
           {matches.length > series.size && (
             <label className="inline-flex max-w-full flex-wrap items-center gap-x-2 text-sm text-muted">
-              First choice
+              Preferred angle
               <select className={field + " text-fg"} aria-label="Preferred angle" value={angle} onChange={e => {
                 const next = e.target.value as Angle;
                 try {
@@ -158,6 +189,14 @@ export function ChannelGuide(props: Props) {
           )}
         </div>
       )}
+      {followed.length > 0 && current.value === "all" && (
+        <nav aria-label="Followed broadcasters" className="flex flex-wrap items-center gap-x-4 rounded-xl border border-line-soft bg-surface px-3 text-sm">
+          <strong className="inline-flex min-h-11 items-center">Followed broadcasters</strong>
+          {followed.map(stream => (
+            <a key={stream.login} className={jump} href={"#tv-channel-" + stream.login}>@{stream.login} ↓</a>
+          ))}
+        </nav>
+      )}
       {!groups.length && (
         <p role="status" className="text-sm text-muted">
           No channels match.{" "}
@@ -173,6 +212,7 @@ export function ChannelGuide(props: Props) {
           const count = Math.min(members.length, MAX_SCREENS);
           const active = members.some(s => playing.includes(screenId(s)));
           const order = match && choice ? [choice, ...members.filter(m => m !== choice)] : members;
+          const presets = match ? seriesPresets(order, context[match.id]) : [];
           return (
             <Card key={match ? "match/" + match.id : "players"} data-tv-series={match?.id}
               className={"min-w-0 divide-y divide-line-soft overflow-hidden " + (focus && target ? "border-accent/60" : "")}>
@@ -181,6 +221,7 @@ export function ChannelGuide(props: Props) {
                   <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone="danger">Live</Badge>
+                      {teamOrder.matches.has(match.id) && <span className="text-accent">★ Pinned</span>}
                       {fixture && <span>{fixture.round} · </span>}Best of {match.bestOf}
                     </div>
                     <CopyPostLink path={tvPath(match.id)} title={match.home + " vs " + match.away} />
@@ -205,10 +246,13 @@ export function ChannelGuide(props: Props) {
                     <div className="flex flex-wrap justify-center gap-2">
                       <Button size="sm" className={compact + " min-w-0 max-w-full truncate"} variant="danger"
                         onClick={() => watch(choice)}>▶ Watch {choice.label}</Button>
-                      <Button size="sm" className={compact} variant="secondary"
-                        onClick={() => watch(order.slice(0, count))}>Watch {count} angles</Button>
+                      {(count > 2 || !presets.length) && (
+                        <Button size="sm" className={compact} variant="secondary"
+                          onClick={() => watch(order.slice(0, count))}>Watch {count} angles</Button>
+                      )}
                     </div>
                   )}
+                  <PairedViews presets={presets} watch={watch} fits={fits} playing={playing} />
                 </div>
               ) : (
                 <div className="space-y-1 bg-surface-2 px-4 py-3">

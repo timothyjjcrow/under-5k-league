@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { MATCH_LIST_ORDER, seriesStalled } from "@/lib/schedule";
 import { RosterDirectory } from "@/components/roster-directory";
@@ -118,7 +119,7 @@ function ResultRow({
             ? "Scheduled"
             : "Time TBD";
   const matchLabel = `View ${teamName.get(m.homeTeamId) ?? "unknown home team"} vs ${teamName.get(m.awayTeamId) ?? "unknown away team"}: ${done || live || unfinished ? `${live ? "live, " : unfinished ? "unfinished, " : ""}${m.homeScore} to ${m.awayScore}${m.forfeit ? " by forfeit" : ""}` : label.toLowerCase()}`;
-  return (
+  const fixture = (
     <div className="min-w-0 px-3 py-2 sm:px-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted">
         <span
@@ -201,6 +202,9 @@ function ResultRow({
       })}
     </div>
   );
+  return <SiteResult fallback={<Link href={`/matches/${m.id}`} className={textLink("inline-flex min-h-11 items-center px-3 text-sm")}>
+    {teamName.get(m.homeTeamId)} vs {teamName.get(m.awayTeamId)} <LinkArrow />
+  </Link>}>{fixture}</SiteResult>;
 }
 
 async function YourSeasonStory({ userId, seasonId, fixtures }: {

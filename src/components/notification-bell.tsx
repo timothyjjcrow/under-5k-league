@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "@/components/app-link";
 import { Avatar, LinkArrow, textLink } from "@/components/ui";
+import { SiteResult } from "@/components/tv-spoilers";
 import { LocalTime } from "@/components/local-time";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { BellPreview, NotificationItem } from "@/lib/notification-types";
@@ -40,9 +41,15 @@ function PreviewSection({ label, items }: { label: string; items: NotificationIt
                   {!item.read && <span className="sr-only">Unread</span>}
                 </span>
                 <span className="min-w-0">
-                  <span className="line-clamp-2 font-medium">{item.title}</span>
+                  <span className="line-clamp-2 font-medium">
+                    <SiteResult fallback={item.safeTitle ?? item.title}>{item.title}</SiteResult>
+                  </span>
                   <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted">
-                    {item.detail && <span className="line-clamp-2 text-info">{item.detail}</span>}
+                    {item.detail && (
+                      <span className="line-clamp-2 text-info">
+                        <SiteResult fallback={item.safeTitle ? null : item.detail}>{item.detail}</SiteResult>
+                      </span>
+                    )}
                     {date != null && <LocalTime ts={date} variant="short" initial={formatLeagueMatchTime(new Date(date), "short")} />}
                   </span>
                 </span>

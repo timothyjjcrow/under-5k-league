@@ -8,6 +8,7 @@ import { streamKindLabel, type MatchStream } from "@/lib/match-stream";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { byKickoff } from "@/lib/schedule";
 import type { TvTeam } from "@/lib/tv-guide";
+import { hasPrimary } from "@/lib/tv-plans";
 import { cn } from "@/lib/utils";
 
 const PREVIEW_SIZE = 3;
@@ -45,9 +46,9 @@ function BroadcastList({ rows }: { rows: Broadcast[] }) {
                 {home.name} <span className="font-normal text-muted">vs</span> {away.name}
               </span>
               <span className="text-muted">
-                {plan.casters.map(({ name, kind }, index) => (
+                {plan.casters.map(({ name, kind, backup }, index) => (
                   <span key={index} className="block">
-                    <strong className="font-semibold text-accent">{name}</strong> · {streamKindLabel(kind)}
+                    <strong className="font-semibold text-accent">{name}</strong> · {streamKindLabel(kind)}{backup && " · Backup"}
                   </span>
                 ))}
               </span>
@@ -85,11 +86,11 @@ export async function UpcomingStreams({ matches, teams, streams, nowMs }: {
     return [{ home, away, kickoff, plan }];
   });
   if (!eligible.length) return null;
-  const planned = eligible.filter(({ plan }) => plan.casters.length);
+  const planned = eligible.filter(({ plan }) => hasPrimary(plan));
   // Only an actual request earns a featured open spot. Kickoff order
   // resolves ties, and no viewer identities leave the planning service.
   const requested = eligible.reduce<Broadcast | null>((best, row) =>
-    !row.plan.casters.length && row.plan.interested > (best?.plan.interested ?? 0)
+    !hasPrimary(row.plan) && row.plan.interested > (best?.plan.interested ?? 0)
       ? row : best, null);
   const more = planned.length - PREVIEW_SIZE;
   return (
@@ -123,6 +124,7 @@ export async function UpcomingStreams({ matches, teams, streams, nowMs }: {
             <strong className="block">{requested.home.name} vs {requested.away.name}</strong>
             <span className="text-xs text-muted">
               <LocalTime ts={requested.kickoff.getTime()} variant="full" initial={formatLeagueMatchTime(requested.kickoff, "full")} />
+              {requested.plan.casters.length > 0 && " · Backup coverage from " + requested.plan.casters.map(c => c.name).join(", ")}
             </span>
           </span>
           <span className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-info group-hover:underline">

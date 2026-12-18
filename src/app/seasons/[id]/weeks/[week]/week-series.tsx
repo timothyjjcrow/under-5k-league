@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { UpsetChip } from "@/components/home/week-highlights";
 import { LocalTime } from "@/components/local-time";
@@ -61,23 +62,29 @@ export function WeekSeries({
               prefetch={false}
               className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm transition-colors [overflow-wrap:anywhere] hover:bg-surface-2/50 sm:px-4"
             >
-              {side(m.homeTeamId, true, m.winnerTeamId)}
-              <span className="flex min-w-12 flex-col items-center gap-0.5 rounded-lg border border-line-soft bg-bg/65 px-1 py-1 tabular-nums">
-                <span className={cn(scored ? "font-display text-lg font-semibold leading-tight" : "text-muted")}>
-                  {scored ? `${m.homeScore}–${m.awayScore}` : "vs"}
-                </span>
-                {final ? (
-                  <span className="text-xs text-muted">
-                    {upset ? (
-                      <>
-                        <UpsetChip upset={upset} />
-                        <span className="sr-only">Upset</span>
-                      </>
-                    ) : m.forfeit ? "Ruling" : "Final"}
+              <SiteResult fallback={<>
+                {side(m.homeTeamId, true, null)}
+                <span className="text-center text-muted">vs</span>
+                {side(m.awayTeamId, false, null)}
+              </>}>
+                {side(m.homeTeamId, true, m.winnerTeamId)}
+                <span className="flex min-w-12 flex-col items-center gap-0.5 rounded-lg border border-line-soft bg-bg/65 px-1 py-1 tabular-nums">
+                  <span className={cn(scored ? "font-display text-lg font-semibold leading-tight" : "text-muted")}>
+                    {scored ? `${m.homeScore}–${m.awayScore}` : "vs"}
                   </span>
-                ) : null}
-              </span>
-              {side(m.awayTeamId, false, m.winnerTeamId)}
+                  {final ? (
+                    <span className="text-xs text-muted">
+                      {upset ? (
+                        <>
+                          <UpsetChip upset={upset} />
+                          <span className="sr-only">Upset</span>
+                        </>
+                      ) : m.forfeit ? "Ruling" : "Final"}
+                    </span>
+                  ) : null}
+                </span>
+                {side(m.awayTeamId, false, m.winnerTeamId)}
+              </SiteResult>
               {!final ? (
                 <span className="col-span-full flex flex-wrap items-center justify-center gap-x-2 text-xs text-muted">
                   {state !== "Next series" ? (

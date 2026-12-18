@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { SeasonGridFocus } from "./season-grid-focus";
 import { TeamCrest } from "@/components/ui";
@@ -94,7 +95,7 @@ export function SeasonGrid({
     );
   };
 
-  return (
+  const grid = (
     // overflow-hidden on the box around the scroller is load-bearing: Chrome
     // otherwise adds the table's full width to the page's scroll area,
     // giving every phone a horizontal page scroll (caught by the mid-season
@@ -227,6 +228,7 @@ export function SeasonGrid({
       </SeasonGridFocus>
     </div>
   );
+  return <SiteResult fallback={<p className="py-3 text-sm text-muted">Head-to-head results hidden</p>}>{grid}</SiteResult>;
 }
 
 /**

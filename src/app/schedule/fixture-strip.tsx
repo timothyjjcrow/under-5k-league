@@ -1,5 +1,7 @@
 "use client";
 
+import { useSpoilers } from "@/components/tv-spoilers";
+
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
@@ -168,9 +170,11 @@ function WeekStep({ direction, target, browse }: {
 }
 
 function FeaturedMatch({ match: m, showTime }: { match: MatchView; showTime: boolean }) {
-  const scored = m.live || m.done || m.unfinished;
+  const { hidden, sitewide } = useSpoilers();
+  const hideScore = sitewide || (hidden && !!m.liveStream);
+  const scored = !hideScore && (m.live || m.done || m.unfinished);
   const score = scored ? `${m.homeScore}–${m.awayScore}` : "vs";
-  const qualifier = m.forfeit ? "Forfeit" : m.unfinished ? "Unfinished" : m.live ? "Live" : m.awaitingResult ? "Awaiting result" : "";
+  const qualifier = !hideScore && m.forfeit ? "Forfeit" : m.unfinished ? "Unfinished" : m.live ? "Live" : m.awaitingResult ? "Awaiting result" : "";
   const sides = [
     { id: m.homeTeamId, name: m.homeName, logo: m.homeLogoUrl, score: m.homeScore, won: m.homeWin },
     { id: m.awayTeamId, name: m.awayName, logo: m.awayLogoUrl, score: m.awayScore, won: m.awayWin },
@@ -183,7 +187,7 @@ function FeaturedMatch({ match: m, showTime }: { match: MatchView; showTime: boo
     >
       <span className="grid min-w-0 flex-1 gap-1">
         {sides.map((s) => (
-          <span key={s.id} className={cn("flex items-center gap-2", m.done && !s.won && (m.homeWin || m.awayWin) && "text-muted")}>
+          <span key={s.id} className={cn("flex items-center gap-2", scored && m.done && !s.won && (m.homeWin || m.awayWin) && "text-muted")}>
             <TeamCrest name={s.name} seed={s.id} logoUrl={s.logo} size={24} className="shrink-0 rounded-md" />
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{s.name}</span>
             {scored && <span className={cn("font-mono text-base font-bold tabular-nums", s.won && "text-success", m.live && "text-danger-soft")}>{s.score}</span>}

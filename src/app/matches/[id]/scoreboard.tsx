@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import { Landscape } from "@/components/landscape/landscape";
 import styles from "./scoreboard.module.css";
 import Link from "@/components/app-link";
@@ -180,20 +181,22 @@ export async function MatchScoreboard({
           {match.status === "COMPLETED" ? (
             <>
               <Badge tone="success">Series complete</Badge>
-              {match.phase === "FINAL" &&
-              match.id === championPresentation.authoritativeFinalId &&
-              match.winnerTeamId === championPresentation.championTeamId ? (
-                <Badge tone="accent">🏆 League champion crowned</Badge>
-              ) : null}
-              {!match.winnerTeamId ? <Badge tone="accent">Draw</Badge> : null}
-              {match.forfeit ? (
-                <Badge
-                  tone="accent"
-                  title="This score includes an admin ruling (forfeit / default); its recorded score counts in the standings and game-diff tiebreak."
-                >
-                  forfeit
-                </Badge>
-              ) : null}
+              <SiteResult>
+                {match.phase === "FINAL" &&
+                match.id === championPresentation.authoritativeFinalId &&
+                match.winnerTeamId === championPresentation.championTeamId ? (
+                  <Badge tone="accent">🏆 League champion crowned</Badge>
+                ) : null}
+                {!match.winnerTeamId ? <Badge tone="accent">Draw</Badge> : null}
+                {match.forfeit ? (
+                  <Badge
+                    tone="accent"
+                    title="This score includes an admin ruling (forfeit / default); its recorded score counts in the standings and game-diff tiebreak."
+                  >
+                    forfeit
+                  </Badge>
+                ) : null}
+              </SiteResult>
             </>
           ) : seriesStalled(match, renderedAt) ? (
             // Stopped partway, its kickoff past the result window: not live.
@@ -222,51 +225,53 @@ export async function MatchScoreboard({
               hasSeriesScore && styles.plate,
             )}
           >
-            <div
-              role="img"
-              aria-label={
-                hasSeriesScore
-                  ? `${match.homeTeam.name} ${match.homeScore}, ${match.awayTeam.name} ${match.awayScore}`
-                  : "Series score not recorded"
-              }
-              className="flex items-center justify-center gap-2 font-display text-4xl font-bold tabular-nums tracking-tight sm:gap-4 sm:text-7xl"
-            >
-              {hasSeriesScore ? (
-                <>
-                  <span
-                    className={
-                      match.winnerTeamId === match.homeTeamId
-                        ? "text-accent"
-                        : "text-fg"
-                    }
-                  >
-                    {match.homeScore}
-                  </span>
-                  <span
-                    aria-hidden
-                    className="text-xl font-normal text-muted/75 sm:text-3xl"
-                  >
-                    –
-                  </span>
-                  <span
-                    className={
-                      match.winnerTeamId === match.awayTeamId
-                        ? "text-accent"
-                        : "text-fg"
-                    }
-                  >
-                    {match.awayScore}
-                  </span>
-                </>
-              ) : (
-                <span className={styles.versus}>VS</span>
+            <SiteResult fallback={<span className={styles.versus}>VS</span>}>
+              <div
+                role="img"
+                aria-label={
+                  hasSeriesScore
+                    ? `${match.homeTeam.name} ${match.homeScore}, ${match.awayTeam.name} ${match.awayScore}`
+                    : "Series score not recorded"
+                }
+                className="flex items-center justify-center gap-2 font-display text-4xl font-bold tabular-nums tracking-tight sm:gap-4 sm:text-7xl"
+              >
+                {hasSeriesScore ? (
+                  <>
+                    <span
+                      className={
+                        match.winnerTeamId === match.homeTeamId
+                          ? "text-accent"
+                          : "text-fg"
+                      }
+                    >
+                      {match.homeScore}
+                    </span>
+                    <span
+                      aria-hidden
+                      className="text-xl font-normal text-muted/75 sm:text-3xl"
+                    >
+                      –
+                    </span>
+                    <span
+                      className={
+                        match.winnerTeamId === match.awayTeamId
+                          ? "text-accent"
+                          : "text-fg"
+                      }
+                    >
+                      {match.awayScore}
+                    </span>
+                  </>
+                ) : (
+                  <span className={styles.versus}>VS</span>
+                )}
+              </div>
+              {hasSeriesScore && (
+                <span className="mt-2 block text-xs font-medium uppercase tracking-[0.2em] text-muted">
+                  series
+                </span>
               )}
-            </div>
-            {hasSeriesScore && (
-              <span className="mt-2 block text-xs font-medium uppercase tracking-[0.2em] text-muted">
-                series
-              </span>
-            )}
+            </SiteResult>
           </div>
           <TeamSide
             name={match.awayTeam.name}
@@ -334,23 +339,25 @@ export async function MatchScoreboard({
             {lobbyHosts ? <LobbyHostLine {...lobbyHosts} /> : null}
           </div>
           {pickVerdict ? (
-            <PickemTray
-              control={pickVerdict}
-              matchId={match.id}
-              roundLabel={roundLabel}
-              home={{
-                id: match.homeTeamId,
-                name: match.homeTeam.name,
-                logoUrl: match.homeTeam.logoUrl,
-              }}
-              away={{
-                id: match.awayTeamId,
-                name: match.awayTeam.name,
-                logoUrl: match.awayTeam.logoUrl,
-              }}
-              locksAt={null}
-              called={calledItCount(pickemCalls, match)}
-            />
+            <SiteResult>
+              <PickemTray
+                control={pickVerdict}
+                matchId={match.id}
+                roundLabel={roundLabel}
+                home={{
+                  id: match.homeTeamId,
+                  name: match.homeTeam.name,
+                  logoUrl: match.homeTeam.logoUrl,
+                }}
+                away={{
+                  id: match.awayTeamId,
+                  name: match.awayTeam.name,
+                  logoUrl: match.awayTeam.logoUrl,
+                }}
+                locksAt={null}
+                called={calledItCount(pickemCalls, match)}
+              />
+            </SiteResult>
           ) : null}
           {captainLinks.length > 0 ? (
             // The captain's cards sit below the preview and every box
@@ -390,54 +397,56 @@ export async function MatchScoreboard({
           ) : null}
         </div>
         {games.length > 0 ? (
-          <nav
-            id="game-index"
-            aria-label="Game box scores"
-            className="relative flex scroll-mt-24 flex-wrap justify-center gap-2 border-t border-line bg-bg/30 px-3 py-3"
-          >
-            {games.map((game, index) => {
-              const duration = gameDuration(game.durationSecs);
-              const winner =
-                game.winnerTeamId === match.homeTeamId
-                  ? match.homeTeam
-                  : game.winnerTeamId === match.awayTeamId
-                    ? match.awayTeam
-                    : null;
-              return (
-                <a
-                  key={game.id}
-                  href={`#game-${game.id}`}
-                  className="flex min-h-12 w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-surface/80 px-2 py-2 text-sm transition-colors hover:border-muted hover:bg-surface-2 sm:w-auto sm:max-w-full sm:px-4"
-                >
-                  <span className="shrink-0 font-semibold">Game {index + 1}</span>
-                  {winner ? (
-                    <>
-                      <TeamCrest
-                        name={winner.name}
-                        seed={winner.id}
-                        logoUrl={winner.logoUrl}
-                        size={20}
-                      />
-                      <span className="min-w-0 text-muted [overflow-wrap:anywhere]">
-                        {winner.name} won
+          <SiteResult>
+            <nav
+              id="game-index"
+              aria-label="Game box scores"
+              className="relative flex scroll-mt-24 flex-wrap justify-center gap-2 border-t border-line bg-bg/30 px-3 py-3"
+            >
+              {games.map((game, index) => {
+                const duration = gameDuration(game.durationSecs);
+                const winner =
+                  game.winnerTeamId === match.homeTeamId
+                    ? match.homeTeam
+                    : game.winnerTeamId === match.awayTeamId
+                      ? match.awayTeam
+                      : null;
+                return (
+                  <a
+                    key={game.id}
+                    href={`#game-${game.id}`}
+                    className="flex min-h-12 w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-surface/80 px-2 py-2 text-sm transition-colors hover:border-muted hover:bg-surface-2 sm:w-auto sm:max-w-full sm:px-4"
+                  >
+                    <span className="shrink-0 font-semibold">Game {index + 1}</span>
+                    {winner ? (
+                      <>
+                        <TeamCrest
+                          name={winner.name}
+                          seed={winner.id}
+                          logoUrl={winner.logoUrl}
+                          size={20}
+                        />
+                        <span className="min-w-0 text-muted [overflow-wrap:anywhere]">
+                          {winner.name} won
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted">Box score</span>
+                    )}
+                    {duration ? (
+                      <span className="ml-auto shrink-0 text-xs tabular-nums text-muted">
+                        <span className="sr-only">Duration </span>
+                        {duration}
                       </span>
-                    </>
-                  ) : (
-                    <span className="text-muted">Box score</span>
-                  )}
-                  {duration ? (
-                    <span className="ml-auto shrink-0 text-xs tabular-nums text-muted">
-                      <span className="sr-only">Duration </span>
-                      {duration}
+                    ) : null}
+                    <span aria-hidden className="shrink-0 text-info">
+                      ↓
                     </span>
-                  ) : null}
-                  <span aria-hidden className="shrink-0 text-info">
-                    ↓
-                  </span>
-                </a>
-              );
-            })}
-          </nav>
+                  </a>
+                );
+              })}
+            </nav>
+          </SiteResult>
         ) : null}
       </Card>
     </div>
@@ -469,7 +478,6 @@ function TeamSide({
         className={cn(
           "w-full max-w-32 self-center sm:max-w-40 lg:max-w-52",
           styles.crest,
-          win && styles.winner,
         )}
       >
         <TeamCrest
@@ -489,7 +497,7 @@ function TeamSide({
         )}
       >
         {name}
-        {win && <span className={styles.victory}>Series winner</span>}
+        {win && <SiteResult><span className={styles.victory}>Series winner</span></SiteResult>}
       </span>
     </Link>
   );

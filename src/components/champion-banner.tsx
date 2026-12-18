@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { TeamCrest } from "./ui";
 
@@ -17,7 +18,7 @@ export function ChampionBanner({
   teamLogoUrl?: string | null;
   seasonName: string;
 }) {
-  return (
+  const banner = (
     <Link
       href={`/teams/${teamId}`}
       className="flex items-center gap-3 rounded-[var(--radius)] border border-amber-400/40 bg-amber-400/10 px-5 py-4 transition-colors hover:border-amber-400/60"
@@ -45,4 +46,5 @@ export function ChampionBanner({
       </div>
     </Link>
   );
+  return <SiteResult>{banner}</SiteResult>;
 }

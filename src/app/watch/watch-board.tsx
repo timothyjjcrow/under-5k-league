@@ -1,19 +1,24 @@
 "use client";
 
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "@/components/app-link";
+import { Countdown } from "@/components/countdown";
 import { LocalTime } from "@/components/local-time";
 import { usePlayerWidth } from "@/components/stream-player";
 import { useTvPlayer } from "@/components/tv-player";
-import { SpoilerToggle, useSpoilers } from "@/components/tv-spoilers";
+import { SiteSpoilerToggle, SpoilerToggle, useSpoilers } from "@/components/tv-spoilers";
+import { countTvEvent } from "@/lib/tv-events";
 import { Button, Card, LinkArrow, buttonClasses, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
 import { signInHref } from "@/lib/sign-in";
 import { tvPath } from "@/lib/tv-discovery";
 import type { TvGuide } from "@/lib/tv-guide";
-import { playingScreens, screenId, sharedView, type TvStream } from "@/lib/tv-selection";
+import { playingScreens, screenId, selectAngle, sharedView, type TvStream } from "@/lib/tv-selection";
 import { ChannelGuide } from "./channel-guide";
+import { hasPrimary } from "@/lib/tv-plans";
 import { Fixtures, Standings } from "./guide";
+import { useGuideOrder } from "./guide-order";
+import { InvitationDetails } from "./multiview";
 import { SeriesLinks } from "./series-details";
 import type { SeriesContext } from "./series-context";
 
@@ -25,20 +30,42 @@ function subscribe(onChange: () => void) {
   window.addEventListener("tv-selection", onChange);
   return () => window.removeEventListener("tv-selection", onChange);
 }
-function remember(stream: TvStream) {
+function remember(selection: string) {
   try {
-    sessionStorage.setItem(resumeKey, screenId(stream));
+    sessionStorage.setItem(resumeKey, selection);
     window.dispatchEvent(new Event("tv-selection"));
   } catch { /* Session storage is optional. */ }
 }
 
 const link = textLink("inline-flex min-h-11 items-center gap-1 text-sm");
 const quick = buttonClasses("secondary", "sm", "min-h-11");
+
+function SpectatorSurvey() {
+  const [status, setStatus] = useState<"open" | "pending" | "sent" | "error">("open");
+  async function vote(answer: "easy" | "difficult" | "trouble") {
+    setStatus("pending");
+    setStatus(await countTvEvent(answer) ? "sent" : "error");
+  }
+  if (status === "sent") return <p role="status" className="text-sm text-muted">Thanks for the feedback.</p>;
+  return (
+    <details className="text-sm text-muted">
+      <summary className="w-fit cursor-pointer py-3 hover:text-fg">How was your viewing experience?</summary>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={status === "pending"} className={quick} onClick={() => vote("easy")}>Easy to find a stream</button>
+        <button type="button" disabled={status === "pending"} className={quick} onClick={() => vote("difficult")}>Hard to find a stream</button>
+        <button type="button" disabled={status === "pending"} className={quick} onClick={() => vote("trouble")}>Playback problems</button>
+        {status === "error" && <span role="status">Couldn’t send your answer. Try again.</span>}
+      </div>
+    </details>
+  );
+}
+
 type Props = {
   streams: TvStream[];
   plans: Record<string, CastListing>;
   context: Record<string, SeriesContext>;
   guide: TvGuide;
+  replay: string | null;
   follows: Record<string, ReactNode>;
   following: string[];
   requested?: string;
@@ -70,16 +97,26 @@ function OffAir({ id, guide, plans, hidden }: {
 }
 
 export function WatchBoard({ streams, context, requested, match, view, enabled, matchHref, shareHref,
-  plans, guide, follows, following, signedIn, form, clip }: Props) {
-  const { hidden } = useSpoilers();
+  plans, guide, replay, follows, following, signedIn, form, clip }: Props) {
+  const teamOrder = useGuideOrder(guide);
+  const { hidden, sitewide } = useSpoilers();
+  const visited = useRef(false);
+  useEffect(() => {
+    if (!visited.current) void countTvEvent("visit");
+    visited.current = true;
+  }, []);
   const player = useTvPlayer();
   const refresh = player?.refresh;
   useEffect(() => { refresh?.(streams); }, [refresh, streams]);
-  const { ref, fits } = usePlayerWidth(2);
+  const { ref, fits } = usePlayerWidth();
   const active = playingScreens(player?.screens ?? [], streams);
   const last = useSyncExternalStore(subscribe, previous, () => null);
-  const resume = !active.length && !requested && !view && match === undefined &&
-    streams.find(s => screenId(s) === last);
+  // Only verified listing IDs go in this tab's history. The original
+  // single-channel value is also a valid one-item list.
+  const selection = active.map(s => s.id).join(",");
+  useEffect(() => { if (selection) remember(selection); }, [selection]);
+  const saved = !active.length && !view && match !== null ? sharedView(last?.split(","), streams) : [];
+  const resume = saved.some(s => match ? s.match?.id === match : !requested || s.login === requested) ? saved : [];
   const liveIds = new Set(streams.flatMap(s => s.match ? [s.match.id] : []));
   const selected = active.flatMap(s => s.stream.match ?? [])
     .filter((m, index, list) => list.findIndex(item => item.id === m.id) === index);
@@ -87,20 +124,23 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
   const ended = previousStream && !streams.some(s => screenId(s) === screenId(previousStream))
     ? previousStream : undefined;
   const endedMatch = ended?.match?.id;
+  const alternate = endedMatch && selectAngle(streams.filter(s =>
+    s.match?.id === endedMatch && !active.some(item => item.id === screenId(s))), "auto");
   const target = match ?? endedMatch;
   const invite = sharedView(view, streams);
   const unavailable = requested && !streams.some(s => s.login === requested && (match === undefined || s.match?.id === match));
   const showStandings = !hidden && !!guide.groups.length;
-  const next = guide.fixtures.find(f => plans[f.id]?.casters.length);
+  const next = guide.fixtures.find(f => hasPrimary(plans[f.id]));
   const clipMatch = clip ? streams.find(s => s.match?.id === clip)?.match : null;
   function watch(stream: TvStream | TvStream[], add = false) {
     if (!fits || !player) return;
-    if (!add) remember(Array.isArray(stream) ? stream[0] : stream);
     player.watch(stream, streams, add);
   }
 
   return (
-    <div ref={ref} className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+    <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+      {/* Match the full-width player, even on a phone just over 400px. */}
+      <div ref={ref} aria-hidden className="h-0 [margin-inline:calc(50%-50cqi)] !mb-0" />
       {selected.length > 0 && (
         <div className="divide-y divide-line-soft rounded-xl border border-line-soft bg-surface px-4">
           {selected.map(m => (
@@ -131,16 +171,23 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
         </nav>
         <div className="flex flex-wrap items-center gap-2">
           <SpoilerToggle />
-          {shareHref && <Link className={quick} href={shareHref}>Share my stream</Link>}
-          {matchHref && <Link className={buttonClasses("primary", "sm", "min-h-11")} href={matchHref}>Stream a match</Link>}
+          <SiteSpoilerToggle />
+          <Link href="/watch/studio" className={quick}>Stream studio</Link>
         </div>
       </div>
-      {hidden && <p className="text-sm text-muted">Scores and standings are hidden here. Broadcasts, match pages and clips may show results.</p>}
+      {hidden && <p className="text-sm text-muted">{sitewide ? "League results are hidden across the site. Broadcasts, chat and clips may show results."
+        : "Scores and standings are hidden here. Broadcasts, match pages and clips may show results."}</p>}
       {match === null && <p role="status">This series link is invalid. Choose a live game below.</p>}
       {ended && (
         <p role="status" className="text-sm text-muted">
           @{ended.login} is no longer sharing {ended.match ? ended.match.home + " vs " + ended.match.away : "this player stream"}.
-          {endedMatch && liveIds.has(endedMatch) && " Pick another angle of this series below."}{" "}
+          {alternate && (fits
+            ? <button type="button" className={link + " mx-2"} onClick={() => watch(alternate, active.length > 0)}>
+                Continue with @{alternate.login}
+              </button>
+            : <a href={alternate.url} target="_blank" rel="noreferrer" className={link + " mx-2"}>
+                Continue on Twitch <LinkArrow out />
+              </a>)}{" "}
           <button type="button" className={link} onClick={player?.dismissEnded}>Dismiss</button>
         </p>
       )}
@@ -150,18 +197,13 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
           {match ? "That angle is unavailable. Another stream is covering the same series." : "That channel isn’t listed here right now."}
         </p>
       )}
-      {view && !active.length && (
+      {view && (!active.length || invite.some(s => !active.some(item => item.id === screenId(s)))) && (
         <Card className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
           <div className="min-w-0">
             <h3 className="font-semibold">Shared multiview</h3>
             {!invite.length ? <p role="status">None of these streams are still available.</p> : (
               <>
-                {fits ? <p className="text-muted">{invite.map(s => "@" + s.login).join(" · ")}</p> : (
-                  <div className="flex flex-wrap gap-x-4">
-                    {invite.map(s => <a key={s.login} href={s.url} target="_blank" rel="noreferrer"
-                      className={link}>@{s.login} on Twitch <LinkArrow out /></a>)}
-                  </div>
-                )}
+                <InvitationDetails streams={invite} guide={guide} fits={fits} />
                 {Array.isArray(view) && invite.length < view.length && <p role="status">Some streams are no longer available.</p>}
               </>
             )}
@@ -173,12 +215,24 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
           )}
         </Card>
       )}
-      {resume && fits && (
+      {resume.length > 0 && (fits ? (
         <Button size="sm" variant="secondary" className="min-h-11"
-          onClick={() => watch(resume)}>Resume @{resume.login}</Button>
-      )}
+          title={resume.map(s => "@" + s.login).join(" + ")} onClick={() => watch(resume)}>
+          {resume.length === 1 ? "Resume @" + resume[0].login : "Resume multiview · " + resume.length + " streams"}
+        </Button>
+      ) : (
+        <Card data-tv-handoff className="px-4 py-3 text-sm">
+          <h3 className="font-semibold">Last watched</h3>
+          <p className="text-muted">Your last selection is still live on Twitch.</p>
+          <div className="flex flex-wrap gap-x-4">
+            {resume.map(s => <a key={screenId(s)} href={s.url} className={link} target="_blank" rel="noreferrer">
+              @{s.login} <LinkArrow out />
+            </a>)}
+          </div>
+        </Card>
+      ))}
       {streams.length ? (
-        <ChannelGuide {...{ streams, guide, context, hidden, fits, following, follows, watch }}
+        <ChannelGuide key={[match, requested].join("/")} {...{ streams, guide, teamOrder, context, hidden, fits, following, follows, watch }}
           match={match === undefined ? endedMatch : match} requested={invite[0]?.login ?? requested}
           playing={active.map(s => s.id)} />
       ) : (
@@ -190,9 +244,13 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
               <p className="text-muted">
                 <LocalTime ts={Date.parse(next.scheduledAt)} variant="full"
                   initial={next.scheduledLabel} />
+                <Countdown targetMs={Date.parse(next.scheduledAt)} eventLabel="Kickoff" passesAtTarget passedLabel="Kickoff time passed" />
                 {" · "}{plans[next.id].casters.map(c => c.name + (c.backup ? " (backup)" : "")).join(", ")}
               </p>
-              <Link href={"/matches/" + next.id + "#cast-plans"} className={link}>Cast or follow →</Link>
+              <Link href={"/matches/" + next.id + "#cast-plans"} className={link}>
+                {plans[next.id].reminder || plans[next.id].liveReminder ? "Manage reminders" :
+                  plans[next.id].remindersEnabled ? "Reminder options" : "Cast or follow"} →
+              </Link>
             </div>
           ) : (
             <p className="max-w-2xl text-sm text-muted">
@@ -201,13 +259,22 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">
+            {replay && <Link className={quick} href={replay}>Latest replay <LinkArrow /></Link>}
             <Link className={quick} href="/schedule">View schedule <LinkArrow /></Link>
             <Link className={link} href="/highlights">Browse highlights →</Link>
           </div>
         </Card>
       )}
+      <SpectatorSurvey />
+      {(shareHref || matchHref) && (
+        <div className="flex flex-wrap items-center gap-3 border-y border-line-soft py-3 text-sm">
+          <span className="mr-auto font-semibold">Want to go live?</span>
+          {shareHref && <Link className={quick} href={shareHref}>Share my stream</Link>}
+          {matchHref && <Link className={quick} href={matchHref}>Stream a match</Link>}
+        </div>
+      )}
       <div className={showStandings ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""}>
-        <Fixtures signedIn={signedIn} enabled={enabled} plans={plans} fixtures={guide.fixtures} liveIds={liveIds} />
+        <Fixtures signedIn={signedIn} enabled={enabled} plans={plans} fixtures={guide.fixtures} liveIds={liveIds} teamOrder={teamOrder} />
         {showStandings && <Standings groups={guide.groups} rootingHref={guide.rootingHref} />}
       </div>
     </div>

@@ -34,11 +34,11 @@ const empty: Viewing = { streams: [], screens: [], serial: 0 };
 export function TvPlayerProvider({ children }: { children: ReactNode }) {
   const [session, set] = useState<Viewing>(empty);
   const refresh = useCallback((streams: TvStream[]) => set(prev => {
-    if (!prev.screens.length || prev.streams === streams) return prev;
+    if ((!prev.screens.length && !prev.ended) || prev.streams === streams) return prev;
     const active = playingScreens(prev.screens, streams);
     const missing = prev.screens.find(s => !active.some(item => item.id === s.id));
     const ended = missing ? prev.streams.find(s => screenId(s) === missing.id) : prev.ended;
-    return { ...prev, streams, screens: active.map(({ id, src }) => ({ id, src })), ended };
+    return { ...prev, streams, screens: active.map(({ id, src, slot }) => ({ id, src, slot })), ended };
   }), []);
   function watch(selected: TvStream | TvStream[], streams: TvStream[], add = false) {
     const host = window.location.hostname;
@@ -54,7 +54,7 @@ export function TvPlayerProvider({ children }: { children: ReactNode }) {
   const value = { screens: session.screens, ended: session.ended, refresh, watch, stop, dismissEnded };
   return (
     <ViewerContext.Provider value={value}>
-      {session.screens.length > 0 && (
+      {(session.screens.length > 0 || session.ended) && (
         <Suspense fallback={<p role="status">Opening the player…</p>}>
           <Stage session={session} update={set} stop={stop} />
         </Suspense>

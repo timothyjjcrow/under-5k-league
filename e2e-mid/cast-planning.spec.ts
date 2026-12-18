@@ -72,7 +72,25 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await expect(plan).toContainText(caster.name + " · Player POV · Backup");
     await guest.goto(planPath);
     await expect(guestPlan).toContainText("Player POV · Backup");
+    await viewer.goto(login(fan));
+    const ask = watch.getByRole("button", { name: "Request a stream" });
+    await untilHydrated(viewer, ask);
+    await ask.click();
+    await expect(watch).toContainText("1 interested");
+    await guest.goto("/watch");
+    const requested = guest.locator(`[data-tv-requested="${match.id}"]`);
+    await expect(requested).toContainText("Primary caster needed · 1 interested");
+    await expect(requested).toContainText("Backup coverage from " + caster.name);
+    await expect(requested.getByRole("link", { name: /Volunteer to cast/ })).toHaveAttribute("href", planPath);
+    await expect(guest.getByText(/^Next planned broadcast/)).toHaveCount(0);
+    await noTwitch();
     await guest.goto("/");
+    await expect(homeCast).toContainText("Needs a streamer · 1 interested");
+    await expect(homeCast).toContainText("Backup coverage from " + caster.name);
+    await guest.goto("/schedule?week=cast&team=all#fixtures");
+    await expect(guest.locator(`#main a[href="${planPath}"]`).first()).toContainText("Backup only");
+    await watch.getByRole("button", { name: "Remove interest" }).click();
+    await expect(watch).toContainText("0 interested");
     await backup.uncheck();
     await type.selectOption("commentary");
     await plan.getByRole("button", { name: "Update plan" }).click();
@@ -82,6 +100,7 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     const scheduled = await plan.locator("time").first().getAttribute("datetime");
     await expect(plan.locator("time").last()).toHaveAttribute("datetime", new Date(Date.parse(scheduled!) - 3_600_000).toISOString());
 
+    await guest.goto("/");
     await homeCast.click();
     await expect(guest).toHaveURL(planPath);
     await expect(guestPlan).toContainText(caster.name + " · Commentary");
@@ -90,7 +109,9 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await guest.goto("/watch?plans=mine#tv-schedule");
     await expect(guest.locator("[data-tv-no-plans] a")).toHaveAttribute("href",
       "/login?next=" + encodeURIComponent("/watch?plans=mine#tv-schedule"));
-    await viewer.goto(login(fan));
+    // The viewer already has this match open from the backup-only case.
+    // A same-document hash navigation would keep the old planning form.
+    await viewer.reload();
     const interest = watch.getByRole("button", { name: "I’m interested" });
     await untilHydrated(viewer, interest);
     await interest.click();
@@ -144,6 +165,9 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     }), kickoff.getTime());
     await expect(guest.locator("#tv-schedule").locator(kickoffTime)).toHaveText(localKickoff);
     await expect(guest.getByText(/^Next planned broadcast/).locator("..").locator(kickoffTime)).toHaveText(localKickoff);
+    await expect(guest.getByRole("timer", { name: /^Kickoff/ })).toBeVisible();
+    await expect(guest.getByText(/^Next planned broadcast/).locator("..").getByRole("link")).toHaveAttribute("href", planPath);
+    await expect(requested).toHaveCount(0);
     await guest.setViewportSize({ width: 375, height: 812 });
     await guest.goto("/");
     await expect(homeCast).toContainText(caster.name + " · Commentary");

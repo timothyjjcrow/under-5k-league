@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
@@ -464,70 +465,74 @@ export default async function PickemPage({
           )}
 
           {history.length > 0 && (
-            <section id="picks" className="min-w-0 scroll-mt-24">
-              <Card>
-                <CardHeader title="Your picks" subtitle="Newest first" headingLevel={2} prominent />
-                <PickHistory key={season.id} rows={history.map(({ match: m, pickedTeamId: pick, result }) => {
-                  const mark = PICK_MARK[result ?? "locked"];
-                  const home = teamName.get(m.homeTeamId) ?? "?";
-                  const away = teamName.get(m.awayTeamId) ?? "?";
-                  // Closing a phase can make future fixtures read-only before
-                  // kickoff. Only a real match lock reveals the crowd split.
-                  const split = pastLock.has(m.id) ? pickSplit(predictions, m.id, m.homeTeamId) : null;
-                  const splitTotal = split ? split.home + split.away : 0;
-                  const called = calledItCount(predictions, m);
-                  const round = roundLabel(m);
-                  return {
-                    round, result,
-                    content: (
-                      <div key={m.id} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 px-4 py-2.5 text-sm [overflow-wrap:anywhere]">
-                        <span
-                          role="img"
-                          aria-label={mark.label}
-                          title={mark.label}
-                          className={cn("text-center", mark.className)}
-                        >
-                          <span aria-hidden>{mark.glyph}</span>
-                        </span>
-                        <Link href={`/matches/${m.id}`} className="hover:text-info hover:underline">
-                          <span className="text-xs text-muted">{round} · </span>
-                          {home}{" "}
-                          <span className="whitespace-nowrap font-semibold tabular-nums">
-                            {result === null ? "vs" : `${m.homeScore}–${m.awayScore}`}
-                          </span>{" "}
-                          {away}
-                        </Link>
-                        <span className="col-start-2 text-xs text-muted">
-                          You picked{" "}
-                          <Link href={`/teams/${pick}`} className="font-medium text-fg hover:text-info hover:underline">
-                            {teamName.get(pick) ?? "?"}
-                          </Link>
-                          {result === "void" && " · void (draw or no-contest)"}
-                          {called && ` · ${called.called} of ${called.total} called it`}
-                        </span>
-                        {split && splitTotal > 0 && (
-                          <span className="col-start-2 text-xs text-muted">
-                            Crowd · {Math.round((split.home / splitTotal) * 100)}% {home}
-                            {" · "}
-                            {Math.round((split.away / splitTotal) * 100)}% {away}
+            <SiteResult>
+              <section id="picks" className="min-w-0 scroll-mt-24">
+                <Card>
+                  <CardHeader title="Your picks" subtitle="Newest first" headingLevel={2} prominent />
+                  <PickHistory key={season.id} rows={history.map(({ match: m, pickedTeamId: pick, result }) => {
+                    const mark = PICK_MARK[result ?? "locked"];
+                    const home = teamName.get(m.homeTeamId) ?? "?";
+                    const away = teamName.get(m.awayTeamId) ?? "?";
+                    // Closing a phase can make future fixtures read-only before
+                    // kickoff. Only a real match lock reveals the crowd split.
+                    const split = pastLock.has(m.id) ? pickSplit(predictions, m.id, m.homeTeamId) : null;
+                    const splitTotal = split ? split.home + split.away : 0;
+                    const called = calledItCount(predictions, m);
+                    const round = roundLabel(m);
+                    return {
+                      round, result,
+                      content: (
+                        <div key={m.id} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 px-4 py-2.5 text-sm [overflow-wrap:anywhere]">
+                          <span
+                            role="img"
+                            aria-label={mark.label}
+                            title={mark.label}
+                            className={cn("text-center", mark.className)}
+                          >
+                            <span aria-hidden>{mark.glyph}</span>
                           </span>
-                        )}
-                      </div>
-                    ),
-                  };
-                })} />
-              </Card>
-            </section>
+                          <Link href={`/matches/${m.id}`} className="hover:text-info hover:underline">
+                            <span className="text-xs text-muted">{round} · </span>
+                            {home}{" "}
+                            <span className="whitespace-nowrap font-semibold tabular-nums">
+                              {result === null ? "vs" : `${m.homeScore}–${m.awayScore}`}
+                            </span>{" "}
+                            {away}
+                          </Link>
+                          <span className="col-start-2 text-xs text-muted">
+                            You picked{" "}
+                            <Link href={`/teams/${pick}`} className="font-medium text-fg hover:text-info hover:underline">
+                              {teamName.get(pick) ?? "?"}
+                            </Link>
+                            {result === "void" && " · void (draw or no-contest)"}
+                            {called && ` · ${called.called} of ${called.total} called it`}
+                          </span>
+                          {split && splitTotal > 0 && (
+                            <span className="col-start-2 text-xs text-muted">
+                              Crowd · {Math.round((split.home / splitTotal) * 100)}% {home}
+                              {" · "}
+                              {Math.round((split.away / splitTotal) * 100)}% {away}
+                            </span>
+                          )}
+                        </div>
+                      ),
+                    };
+                  })} />
+                </Card>
+              </section>
+            </SiteResult>
           )}
           {crowd.length > 0 && (
-            <Card id="crowd" className={cn("min-w-0 scroll-mt-24 overflow-hidden", history.length && "lg:col-span-2")}>
-              <CardHeader title="Community picks" subtitle="Winner first · percentage of picks for each team and the final score." headingLevel={2} prominent />
-              <CrowdBoard key={season.id} rows={crowd.map(({ match, winner, loser, ...votes }) => ({
-                ...votes, id: match.id, round: roundLabel(match),
-                winner: side(winner, match.homeTeamId === winner ? match.homeScore : match.awayScore),
-                loser: side(loser, match.homeTeamId === loser ? match.homeScore : match.awayScore),
-              }))} />
-            </Card>
+            <SiteResult>
+              <Card id="crowd" className={cn("min-w-0 scroll-mt-24 overflow-hidden", history.length && "lg:col-span-2")}>
+                <CardHeader title="Community picks" subtitle="Winner first · percentage of picks for each team and the final score." headingLevel={2} prominent />
+                <CrowdBoard key={season.id} rows={crowd.map(({ match, winner, loser, ...votes }) => ({
+                  ...votes, id: match.id, round: roundLabel(match),
+                  winner: side(winner, match.homeTeamId === winner ? match.homeScore : match.awayScore),
+                  loser: side(loser, match.homeTeamId === loser ? match.homeScore : match.awayScore),
+                }))} />
+              </Card>
+            </SiteResult>
           )}
         </div>
       )}

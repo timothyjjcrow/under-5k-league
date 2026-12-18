@@ -31,6 +31,7 @@ export type TvFixture = {
   round: string;
 };
 export type TvGuide = {
+  seasonId?: string;
   seasonName: string | null;
   groups: TvGroup[];
   rootingHref?: string;
@@ -89,5 +90,5 @@ export async function getTvGuide(nowMs = Date.now()): Promise<TvGuide> {
     }];
   }).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt) || a.id.localeCompare(b.id));
   const rootingHref = rootingGuideHref(season, field, matches);
-  return { seasonName: season.name, groups, fixtures, ...(rootingHref && { rootingHref }) };
+  return { seasonId: season.id, seasonName: season.name, groups, fixtures, ...(rootingHref && { rootingHref }) };
 }

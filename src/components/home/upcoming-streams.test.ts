@@ -41,6 +41,20 @@ it("hides the section when no fixture is eligible or the kickoff changed between
   expect(await UpcomingStreams(props)).toBeNull();
 });
 
+it("keeps requests with backups open and marks backup names on covered matches", async () => {
+  const matches = [match("open", 1), match("covered", 2)];
+  const backup = { name: "Sky", backup: true, kind: "commentary" };
+  plans.mockResolvedValueOnce(Object.fromEntries(matches.map(({ id, scheduledAt }) => [id, {
+    matchId: id, scheduledAt: scheduledAt.toISOString(), interested: 2,
+    casters: id === "open" ? [backup] : [{ name: "Leaf", kind: "pov" }, backup],
+  }])));
+  const html = renderToStaticMarkup(await UpcomingStreams({ matches, teams, nowMs, streams: [] }));
+  expect(html).toContain('data-requested-stream="open"');
+  expect(html).toContain("Backup coverage from Sky");
+  expect(html).toContain("Commentary · Backup");
+  expect(html.match(/\/matches\/open#cast-plans/g)).toHaveLength(1);
+});
+
 it("features the most requested open match, breaking ties by kickoff and ignoring covered or moved fixtures", async () => {
   const matches = [match("later", 3), match("covered", 1), match("moved", 1), match("next", 2), match("other", 1)];
   plans.mockResolvedValueOnce(Object.fromEntries(matches.map(({ id, scheduledAt }) => [id, {

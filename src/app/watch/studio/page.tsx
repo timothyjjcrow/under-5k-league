@@ -10,6 +10,7 @@ import { saveBroadcastSettings } from "@/app/actions/broadcasts";
 import { saveOverlayDelay, rotateOverlaySource } from "@/app/actions/overlay-source";
 import { setPlayerStreamSharing } from "@/app/actions/streaming";
 import { getSessionUser } from "@/lib/auth";
+import { formatTimestamp, MAX_GAMES, MAX_MOMENTS, readChapters } from "@/lib/broadcast-tools";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { liveBoardMode, onLiveBoard } from "@/lib/live-stream-board";
 import { streamIsFresh, streamKindLabel } from "@/lib/match-stream";
@@ -36,7 +37,7 @@ export default async function Studio() {
         id: true, login: true, availableUntil: true, casterNote: true, favoriteTeamId: true, archiveVods: true,
         shareDota: true, announce: true, streams: {
           orderBy: [{ startedAt: "desc" }, { id: "desc" }], take: 1,
-          select: { gameId: true, gameName: true, endedAt: true, verifiedAt: true, messageId: true },
+          select: { twitchStreamId: true, gameId: true, gameName: true, endedAt: true, verifiedAt: true, messageId: true },
         },
       },
     }),
@@ -60,27 +61,35 @@ export default async function Studio() {
 
   const mine = coverage.mine;
   const current = coverage.choices.find(m => m.id === mine.matchId);
-  const [teams, fixtures, overlay, board] = await Promise.all([
+  const latest = channel.streams[0];
+  const [teams, fixtures, overlay, board, broadcast] = await Promise.all([
     prisma.team.findMany({ where: { season: { isActive: true }, withdrawn: false },
       select: { id: true, name: true, captainId: true, members: { where: { userId }, select: { userId: true } } },
       orderBy: { name: "asc" } }),
     prisma.match.findMany({ where: { id: { in: coverage.choices.map(m => m.id) } },
       select: { id: true, homeTeamId: true, awayTeamId: true, _count: { select: { castInterests: true } } } }),
     getOverlaySource(userId), liveBoardMode(),
+    current && latest && mine.state === "live" && channel.archiveVods ? prisma.broadcast.findUnique({
+      where: { channelId_matchId_twitchStreamId: {
+        channelId: channel.id, matchId: current.id, twitchStreamId: latest.twitchStreamId,
+      } },
+      select: { id: true, chapters: true },
+    }) : null,
   ]);
   const groupedPost = board.grouped && current && await onLiveBoard(current.id);
-  const latest = channel.streams[0];
+  const { games, moments } = readChapters(broadcast?.chapters ?? null);
   const now = new Date();
   const fresh = latest && !latest.endedAt && streamIsFresh(latest.verifiedAt, +now);
   const listed = coverage.players.some(p => p.userId === userId) || coverage.streams.some(s => s.userId === userId);
   const statuses = [
-    ["Twitch", "@" + channel.login],
-    ["Broadcast", !fresh ? "Waiting for live video" : latest.gameId === TWITCH_DOTA_GAME_ID ? "Live in Dota 2" : "Change " + (latest.gameName || "category") + " to Dota 2"],
+    ["Twitch channel", "@" + channel.login],
+    ["Category", !fresh ? "Go live in Dota 2" : latest.gameId === TWITCH_DOTA_GAME_ID ? "Live in Dota 2" : "Change " + (latest.gameName || "category") + " to Dota 2"],
+    ["Perspective", <a key="series" className={textLink()} href="#studio-series">{current ? streamKindLabel(mine.kind) : "Choose a series"}</a>],
     ["League TV", listed ? current ? "Showing your series" : "Player streams" : "Off TV"],
     ["Discord", !coverage.discord ? "Unavailable" : !fresh ? "Waiting for stream" :
       current && board.grouped ? groupedPost ? "Series on live board" : "Awaiting board update" :
       latest.messageId ? "Channel post sent" : current || channel.announce ? "No post confirmed" : "Alerts off"],
-  ];
+  ] as const;
   const activeTeams = new Map(fixtures.map(row => [row.id, row]));
   const liveIds = new Set(coverage.streams.map(s => s.match.id));
   const owned = new Set(teams.filter(t => t.captainId === userId || t.members.length).map(t => t.id));
@@ -97,9 +106,16 @@ export default async function Studio() {
   const available = channel.availableUntil && channel.availableUntil > now;
   return <div className="space-y-4" data-tv-cursor={streamListingCursor(coverage)}>{header}
     <Card><CardBody className="space-y-4">
-      <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">{statuses.map(([title, value]) =>
+      <h2 className={heading}>Broadcast preflight</h2>
+      <dl className="grid grid-cols-2 gap-4 md:grid-cols-5">{statuses.map(([title, value]) =>
         <div key={title}><dt className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</dt>
           <dd className="break-words font-semibold">{value}</dd></div>)}</dl>
+      {overlay ? <fieldset key={current?.id + "-" + overlay.delaySeconds} className="flex flex-wrap items-center gap-x-5 rounded-lg bg-surface-2 px-3 text-sm">
+        <legend className="sr-only">Confirm in OBS before going live</legend>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" /> Overlay visible in OBS</label>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" /> {overlay.delaySeconds}s delay matches the game feed</label>
+        <a href="#studio-obs" className={textLink("inline-flex min-h-11 items-center")}>Preview overlay and adjust delay</a>
+      </fieldset> : <p className="text-sm text-muted">Overlay and delay controls are unavailable.</p>}
       <div className="flex flex-wrap items-center gap-3">
         <ActionForm action={setPlayerStreamSharing} hidden={{ channelId: channel.id, intent: "check" }}>
           <SubmitButton size="sm" variant="secondary">Check Twitch</SubmitButton>
@@ -109,11 +125,35 @@ export default async function Studio() {
         })}>Watch my stream</Link>}
         <Link className={textLink("inline-flex min-h-11 items-center text-sm")} href="/me#profile-streaming">Discord and account settings</Link>
       </div>
-      {current && <div className="space-y-3 border-t border-line pt-4">
+      {current && <div id="studio-series" className="scroll-mt-36 space-y-3 border-t border-line pt-4">
         <h2 className={heading}>Selected series</h2>
         <MyMatchStream coverage={coverage} />
         <p className="text-xs text-muted">Copy this title into Twitch. Switching series updates your league listing and overlay. Change what you’re showing in Dota too.</p>
         <CopyChip label="stream title" value={[LEAGUE_CONFIG.name, current.home + " vs " + current.away, "Bo" + current.bestOf, streamKindLabel(mine.kind)].join(" · ")} />
+      </div>}
+      {current && <div className="space-y-2 border-t border-line pt-3">
+        <h3 className="font-semibold">Replay markers</h3>
+        {!channel.archiveVods
+          ? <p className="text-sm text-muted"><a href="#studio-replays" className={textLink()}>Turn on replay sharing</a> to mark game starts and moments while live.</p>
+          : mine.state !== "live" || !latest
+            ? <p className="text-sm text-muted">Markers appear when Twitch confirms your Dota 2 broadcast. Use Check Twitch if you’re already live.</p>
+            : <>
+              <p className="text-sm text-muted">Mark what’s on your Twitch feed now. You can adjust these times in the archive after the replay is available.</p>
+              <ActionForm action={saveBroadcastSettings} className="flex flex-wrap items-center gap-2"
+                key={latest.twitchStreamId + (broadcast?.chapters ?? "")}
+                hidden={{ ...hidden, intent: "mark", matchId: current.id,
+                  twitchStreamId: latest.twitchStreamId, previous: broadcast?.chapters ?? "" }}>
+                {Array.from({ length: Math.min(current.bestOf, MAX_GAMES) }, (_, i) => games[i] != null
+                  ? <span key={i} className="text-sm tabular-nums">Game {i + 1} · {formatTimestamp(games[i])}</span>
+                  : <SubmitButton key={i} name="marker" value={String(i + 1)} size="sm" disabled={games.slice(i).some(t => t !== null)}>
+                    Mark game {i + 1} start
+                  </SubmitButton>)}
+                <SubmitButton name="marker" value="moment" variant="secondary" size="sm" disabled={moments.length >= MAX_MOMENTS}>
+                  Mark moment · {moments.length}/{MAX_MOMENTS}
+                </SubmitButton>
+              </ActionForm>
+              {moments.length > 0 && <p className="text-xs tabular-nums text-muted">Moments · {moments.map(formatTimestamp).join(" · ")}</p>}
+            </>}
       </div>}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
         <p className="max-w-prose text-sm text-muted">{channel.shareDota
@@ -125,7 +165,7 @@ export default async function Studio() {
       </div>
     </CardBody></Card>
     <Card><CardBody className="space-y-3">
-      <h2 className={heading}>{current ? "Switch series" : "Choose a series"}</h2>
+      <h2 id={current ? undefined : "studio-series"} className={heading + " scroll-mt-36"}>{current ? "Switch series" : "Choose a series"}</h2>
       <p className="text-sm text-muted">Sharing opens an hour before kickoff. When Twitch confirms you’re live in Dota 2, the series appears on TV and in your public broadcast history.</p>
       {choices.map(({ m, rank, interest }) => <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3">
         <div><Link href={"/matches/" + m.id + "#streams"} className={textLink()}>{m.home} vs {m.away}</Link>
@@ -137,7 +177,7 @@ export default async function Studio() {
       <Link className={textLink("inline-flex min-h-11 items-center text-sm")} href="/watch#tv-schedule">Plan a future cast →</Link>
     </CardBody></Card>
     {overlay && <Card><CardBody className="space-y-3">
-      <h2 className={heading}>Set up OBS</h2>
+      <h2 id="studio-obs" className={heading + " scroll-mt-36"}>Set up OBS</h2>
       <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
         <li>Pick a layout below and open the preview to check the colors and size.</li>
         <li>Add a Browser source in OBS. Paste your private URL and enter the width and height shown.</li>
@@ -174,7 +214,7 @@ export default async function Studio() {
         </div>
       </CardBody></Card>
       <Card><CardBody className="space-y-3 text-sm">
-        <h2 className={heading}>Twitch replays · {channel.archiveVods ? "On" : "Off"}</h2>
+        <h2 id="studio-replays" className={heading + " scroll-mt-36"}>Twitch replays · {channel.archiveVods ? "On" : "Off"}</h2>
         <p className="text-muted">Share matching public Twitch replays from the past 90 days and future series. A link opens the entire video, including anything before and after the match. Enable saved broadcasts on Twitch first.</p>
         <ActionForm action={saveBroadcastSettings} hidden={{ ...hidden, intent: channel.archiveVods ? "disable" : "enable" }}>
           <SubmitButton size="sm" variant="secondary">{channel.archiveVods ? "Hide all replay links" : "Share my replays"}</SubmitButton>

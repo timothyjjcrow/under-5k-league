@@ -47,7 +47,7 @@
   );
   font-size: clamp(2rem, 8cqi, 3.875rem);
 }
-.winner {
+.team:has(.victory) .crest {
   background: linear-gradient(
     145deg,
     #fff3bc 5%,
