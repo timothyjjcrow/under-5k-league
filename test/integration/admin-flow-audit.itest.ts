@@ -29,6 +29,7 @@ vi.mock("@/lib/discord", async (importOriginal) => ({
 }));
 
 import { prisma } from "@/lib/prisma";
+import { scoreRevision } from "@/lib/admin-fixture-review";
 import { formatLeagueTime } from "@/lib/zoned-time";
 import { matchNightForWeek } from "@/lib/schedule";
 import { setLeagueId, setSeasonPhase } from "@/app/actions/admin-season";
@@ -2306,6 +2307,123 @@ describe("recordResult — lifecycle and imported-game authority", () => {
       winnerTeamId: null,
       forfeit: false,
     });
+  });
+});
+
+describe("regular Bo2 with one missing box score", () => {
+  const read = (id: string) => prisma.match.findUniqueOrThrow({
+    where: { id }, include: { games: true },
+  });
+
+  async function setup(homeWon = true) {
+    const { season, matches: [target] } = await seasonWithSchedule();
+    const winner = homeWon ? target.homeTeamId : target.awayTeamId;
+    const game = await addGameToMatch(target.id, "889011", winner);
+    await prisma.game.update({
+      where: { id: game.id },
+      data: { durationSecs: 2134, players: JSON.stringify([{ kills: 7 }]) },
+    });
+    await recomputeSeries(target.id);
+    const live = await read(target.id);
+    const fields = {
+      matchId: target.id, expectedActiveSeasonId: season.id,
+      expectedScore: scoreRevision(live), missingBoxScore: "on",
+      homeScore: "2", awayScore: "0",
+    };
+    return { live, fields };
+  }
+
+  it.each([
+    { homeWon: true, home: 2, away: 0 },
+    { homeWon: false, home: 0, away: 2 },
+    { homeWon: true, home: 1, away: 1 },
+    { homeWon: false, home: 1, away: 1 },
+  ])("saves a played $home–$away, then reopens to the original win (home won $homeWon)",
+    async ({ homeWon, home, away }) => {
+      const { live, fields } = await setup(homeWon);
+      await setSetting(SETTING_KEYS.PUBLIC_GAME_REVISION, "before");
+      const saved = await recordResult(empty, fd({
+        ...fields, homeScore: String(home), awayScore: String(away),
+      }));
+      expect(saved?.message).toMatch(/one box score missing/i);
+      const final = await read(live.id);
+      expect(final).toMatchObject({
+        status: MATCH_STATUS.COMPLETED, homeScore: home, awayScore: away,
+        winnerTeamId: home === away ? null : live.games[0].winnerTeamId,
+        completedAt: expect.any(Date), forfeit: false,
+      });
+      expect(final.games).toEqual(live.games);
+      const revision = await getSetting(SETTING_KEYS.PUBLIC_GAME_REVISION);
+      expect(revision).not.toBe("before");
+      const audit = await prisma.adminAction.findFirstOrThrow({ where: { action: "recordResult" } });
+      expect(audit.summary).toMatch(/one box score missing/i);
+      await setSetting(resultAnnouncedKey(live.id), "sent");
+      const reopen = { matchId: live.id, expectedActiveSeasonId: live.seasonId };
+      expect((await reopenMatch(empty, fd(reopen)))?.error).toMatch(/reload/i);
+      expect((await reopenMatch(empty, fd({ ...reopen, expectedScore: fields.expectedScore })))?.error).toMatch(/reload/i);
+      expect(await read(live.id)).toEqual(final);
+      const reopened = await reopenMatch(empty, fd({ ...reopen, expectedScore: scoreRevision(final) }));
+      expect(reopened?.message).toMatch(/imported game kept/i);
+      const restored = await read(live.id);
+      expect(restored).toMatchObject({
+        status: MATCH_STATUS.LIVE, homeScore: live.homeScore, awayScore: live.awayScore,
+        winnerTeamId: null, forfeit: false, completedAt: null, autoSyncedAt: null, autoSyncAttempts: 0,
+      });
+      expect(restored.games).toEqual(live.games);
+      expect(await getSetting(SETTING_KEYS.PUBLIC_GAME_REVISION)).not.toBe(revision);
+      expect(await getSetting(resultAnnouncedKey(live.id))).toBeNull();
+      expect(await loadImportSkips(live.seasonId)).toEqual(new Set());
+    },
+  );
+
+  it("requires explicit intent, a current revision and a played score that includes the imported win", async () => {
+    const { live, fields } = await setup();
+    const missingRevision = fd(fields);
+    missingRevision.delete("expectedScore");
+    expect((await recordResult(empty, missingRevision))?.error).toMatch(/reload/i);
+    const invalid: Record<string, string>[] = [
+      { missingBoxScore: "false" }, { forfeit: "on" }, { expectedScore: "stale" },
+      { homeScore: "0", awayScore: "2" }, { homeScore: "1" }, { awayScore: "" },
+    ];
+    for (const change of invalid) {
+      expect((await recordResult(empty, fd({ ...fields, ...change })))?.error).toBeTruthy();
+    }
+    expect(await read(live.id)).toEqual(live);
+    expect(await prisma.adminAction.count({ where: { action: "recordResult" } })).toBe(0);
+  });
+
+  it("rejects no game, non-live, other formats and unassigned winners even with a current revision", async () => {
+    const { live, fields } = await setup();
+    const refuse = async () => {
+      const match = await read(live.id);
+      const result = await recordResult(empty, fd({ ...fields, expectedScore: scoreRevision(match) }));
+      expect(result?.error).toBeTruthy();
+      expect(await read(live.id)).toEqual(match);
+    };
+    await prisma.match.update({ where: { id: live.id }, data: { bestOf: 3 } });
+    await refuse();
+    await prisma.match.update({ where: { id: live.id }, data: { bestOf: 2, status: MATCH_STATUS.SCHEDULED } });
+    await refuse();
+    await prisma.match.update({ where: { id: live.id }, data: { status: MATCH_STATUS.LIVE } });
+    await prisma.game.update({ where: { id: live.games[0].id }, data: { winnerTeamId: null } });
+    await refuse();
+    await prisma.game.delete({ where: { id: live.games[0].id } });
+    await refuse();
+  });
+
+  it("lets a second import win the race and refuses to reopen a fully imported final", async () => {
+    const { live, fields } = await setup();
+    setRaceHook(onceAt("recordResult.beforeSwap", async () => {
+      await addGameToMatch(live.id, "889012", live.awayTeamId);
+      await recomputeSeries(live.id);
+    }));
+    expect((await recordResult(empty, fd(fields)))?.error).toMatch(/reload/i);
+    const final = await read(live.id);
+    expect(final).toMatchObject({ status: MATCH_STATUS.COMPLETED, homeScore: 1, awayScore: 1 });
+    expect(final.games).toHaveLength(2);
+    const res = await reopenMatch(empty, fd({ matchId: live.id, expectedScore: scoreRevision(final) }));
+    expect(res?.error).toMatch(/imported games/i);
+    expect(await read(live.id)).toEqual(final);
   });
 });
 

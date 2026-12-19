@@ -309,6 +309,17 @@ export function MatchResultRow({
   const resultCorrectionOpen = resultOpen && !correctionBlockedByLaterRound;
   const importedFinal =
     m.games.length > 0 && m.status === MATCH_STATUS.COMPLETED && !m.forfeit;
+  const playedHome = m.games.filter(game => game.winnerTeamId === m.homeTeamId).length;
+  const playedAway = m.games.filter(game => game.winnerTeamId === m.awayTeamId).length;
+  const singleBo2Win =
+    m.phase === MATCH_PHASE.REGULAR && m.bestOf === 2 && !m.forfeit &&
+    m.games.length === 1 && playedHome + playedAway === 1;
+  const canFinishWithoutStats =
+    singleBo2Win && m.status === MATCH_STATUS.LIVE && m.winnerTeamId === null &&
+    m.homeScore === playedHome && m.awayScore === playedAway;
+  const partialFinal =
+    singleBo2Win && importedFinal && m.homeScore + m.awayScore === 2 &&
+    m.homeScore >= playedHome && m.awayScore >= playedAway;
   const championIsFinalParticipant =
     seasonStatus === SEASON_STATUS.COMPLETE &&
     m.phase === MATCH_PHASE.FINAL &&
@@ -327,7 +338,7 @@ export function MatchResultRow({
     m.status === MATCH_STATUS.COMPLETED &&
     !championshipFinalCorrection;
   const canReopenManual =
-    m.games.length === 0 &&
+    (m.games.length === 0 || partialFinal) &&
     (resultCorrectionOpen || championshipFinalCorrection);
   const canCorrectImported =
     resultCorrectionOpen || championshipFinalCorrection;
@@ -371,7 +382,9 @@ export function MatchResultRow({
                   ? "The recorded champion is not a participant in this completed grand final. Use the dedicated playoff recovery controls to restore a consistent bracket and title; targeted title-retraction controls stay hidden because this final cannot safely retract that team."
                   : "The bracket does not have one sole authoritative latest final. Use the dedicated playoff recovery controls to restore a single consistent final before targeted title correction is available."
               : null
-      : `Score derived from ${m.games.length} imported game${m.games.length === 1 ? "" : "s"}. Remove the incorrect game below; the series recomputes automatically.`;
+      : partialFinal
+        ? "One game was entered by hand. The imported game still has its box score."
+        : `Score derived from ${m.games.length} imported game${m.games.length === 1 ? "" : "s"}. Remove the incorrect game below; the series recomputes automatically.`;
   return (
     <div
       id={id}
@@ -425,9 +438,10 @@ export function MatchResultRow({
             bestOf={m.bestOf}
             homeScore={m.homeScore}
             awayScore={m.awayScore}
-            playedHome={m.games.filter(game => game.winnerTeamId === m.homeTeamId).length}
-            playedAway={m.games.filter(game => game.winnerTeamId === m.awayTeamId).length}
+            playedHome={playedHome}
+            playedAway={playedAway}
             imported={m.games.length > 0}
+            canFinishWithoutStats={canFinishWithoutStats}
             completed={m.status === MATCH_STATUS.COMPLETED}
             forfeit={m.forfeit}
             winnerRequired={m.phase !== MATCH_PHASE.REGULAR}
@@ -442,30 +456,32 @@ export function MatchResultRow({
         </ActionForm>
       )}
 
-      {/* A hand-entered score marks the match COMPLETED with zero games, and
-          every import path then refuses it forever — so a stray Save (these
-          boxes default to 0 and Enter submits) used to cost the series its box
-          score permanently. This is the way back. */}
+      {/* A final score closes imports. Reopen only the manual part, keeping
+          any imported game and its box score. */}
       {canReopenManual && m.status === "COMPLETED" ? (
         <ActionForm
           action={reopenMatch}
           className="flex flex-wrap items-center gap-2 text-xs text-muted"
-          hidden={{ matchId: m.id, expectedActiveSeasonId }}
+          hidden={{ matchId: m.id, expectedActiveSeasonId, expectedScore: resultKey }}
         >
           <span>
-            {championshipFinalCorrection
-              ? conflictingChampionFinal
-                ? "Recorded by hand — the stored champion conflicts with this winner."
-                : "Recorded by hand — this result crowned the champion."
-              : "Recorded by hand — no games imported."}
+            {partialFinal
+              ? "If the missing game becomes available, reopen the series to import it."
+              : championshipFinalCorrection
+                ? conflictingChampionFinal
+                  ? "Recorded by hand — the stored champion conflicts with this winner."
+                  : "Recorded by hand — this result crowned the champion."
+                : "Recorded by hand — no games imported."}
           </span>
           <SubmitButton
             variant="ghost"
             size="sm"
             confirm={
-              championshipFinalCorrection
-                ? `${conflictingChampionFinal ? "Retract the inconsistent champion" : "Retract the champion"} and reopen only the grand final? The hand-entered score is cleared; earlier playoff rounds stay intact.`
-                : "Reopen this match so its real games can be imported? The hand-entered score is cleared."
+              partialFinal
+                ? "Reopen this series for import? This clears the manually entered win and keeps the imported win and all its stats."
+                : championshipFinalCorrection
+                  ? `${conflictingChampionFinal ? "Retract the inconsistent champion" : "Retract the champion"} and reopen only the grand final? The hand-entered score is cleared; earlier playoff rounds stay intact.`
+                  : "Reopen this match so its real games can be imported? The hand-entered score is cleared."
             }
           >
             {championshipFinalCorrection

@@ -87,6 +87,10 @@ export default async function MatchDetailPage({
   if (!match) notFound();
 
   const games = parseMatchGames(match);
+  // The sole imported game could be either game of the completed series.
+  const partialStats = match.status === "COMPLETED" && !match.forfeit &&
+    match.phase === "REGULAR" && match.bestOf === 2 &&
+    match.homeScore + match.awayScore === 2 && games.length === 1;
   const requested = singleSearchParam(query.stream);
   // Async server component: capture request time once for the overdue-result
   // explanation; this is not client render state.
@@ -230,6 +234,7 @@ export default async function MatchDetailPage({
         navigation={navigation}
         match={match}
         games={games}
+        partialStats={partialStats}
         viewer={viewer}
         roundLabel={postseasonLabel}
         championPresentation={championPresentation}
@@ -382,7 +387,7 @@ export default async function MatchDetailPage({
           </SiteResult>
         ) : (
           <SiteResult>
-            <MatchGames match={match} games={games} viewer={viewer} />
+            <MatchGames match={match} games={games} viewer={viewer} partialStats={partialStats} />
           </SiteResult>
         )}
       </section>

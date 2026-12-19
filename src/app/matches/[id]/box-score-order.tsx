@@ -34,11 +34,11 @@ export function playerIndices(stats: SortStats[], by: Metric) {
 }
 
 export function BoxScoreOrder({
-  game,
+  gameLabel,
   metrics,
   children,
 }: {
-  game: number;
+  gameLabel: string;
   metrics: Metric[];
   children: ReactNode;
 }) {
@@ -51,7 +51,7 @@ export function BoxScoreOrder({
           <label className="flex flex-wrap items-center gap-2 text-sm">
             Sort players
             <select
-              aria-label={`Game ${game} sort players`}
+              aria-label={`${gameLabel} sort players`}
               value={sort}
               onChange={(event) => setBy(event.target.value as Metric)}
               className="min-h-11 max-w-full rounded-lg border border-line bg-surface-2 px-2 text-base text-fg sm:text-sm"

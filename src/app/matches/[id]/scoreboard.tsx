@@ -50,6 +50,7 @@ export async function MatchScoreboard({
   navigation,
   match,
   games,
+  partialStats,
   viewer,
   roundLabel,
   championPresentation,
@@ -60,6 +61,7 @@ export async function MatchScoreboard({
   navigation: React.ReactNode;
   match: MatchPageMatch;
   games: MatchPageGame[];
+  partialStats: boolean;
   viewer: MatchViewer;
   /** matchRoundLabel of this fixture ("Week 3", "Semifinal"). */
   roundLabel: string;
@@ -426,7 +428,9 @@ export async function MatchScoreboard({
                     href={`#game-${game.id}`}
                     className="flex min-h-12 w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-surface/80 px-2 py-2 text-sm transition-colors hover:border-muted hover:bg-surface-2 sm:w-auto sm:max-w-full sm:px-4"
                   >
-                    <span className="shrink-0 font-semibold">Game {index + 1}</span>
+                    <span className="shrink-0 font-semibold">
+                      {partialStats ? "Imported game" : `Game ${index + 1}`}
+                    </span>
                     {winner ? (
                       <>
                         <TeamCrest

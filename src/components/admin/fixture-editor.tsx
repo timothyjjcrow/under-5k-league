@@ -10,7 +10,7 @@ import { formatLeagueTime } from "@/lib/zoned-time";
 
 export function ScoreEditor({
   id, prefix, home, away, bestOf, homeScore, awayScore, playedHome, playedAway,
-  imported, completed, forfeit, consequence, winnerRequired,
+  imported, completed, forfeit, consequence, winnerRequired, canFinishWithoutStats,
 }: {
   id: string;
   prefix: string;
@@ -26,21 +26,26 @@ export function ScoreEditor({
   forfeit: boolean;
   consequence: string;
   winnerRequired: boolean;
+  canFinishWithoutStats: boolean;
 }) {
   const saving = useContext(PendingContext);
   const [left, setLeft] = useState(String(homeScore));
   const [right, setRight] = useState(String(awayScore));
-  const [ruling, setRuling] = useState(forfeit);
-  const changed = left !== String(homeScore) || right !== String(awayScore) || ruling !== forfeit;
-  const error = scorePreviewError(bestOf, left === "" ? NaN : Number(left), right === "" ? NaN : Number(right),
-    ruling, winnerRequired, playedHome, playedAway);
+  const [mode, setMode] = useState<"ruling" | "played" | null>(forfeit ? "ruling" : null);
+  const ruling = mode === "ruling";
+  const missingBoxScore = canFinishWithoutStats && mode === "played";
+  const changed = left !== String(homeScore) || right !== String(awayScore) || ruling !== forfeit || missingBoxScore;
+  const error = missingBoxScore && (Number(left) < playedHome || Number(right) < playedAway)
+    ? "Keep the imported win in the final score."
+    : scorePreviewError(bestOf, left === "" ? NaN : Number(left), right === "" ? NaN : Number(right),
+        ruling, winnerRequired, playedHome, playedAway);
   const summary = `${home} ${left}–${right} ${away}${ruling ? " (ruling)" : ""}`;
   const fields = [
     { team: home, side: "home", score: left, set: setLeft },
     { team: away, side: "away", score: right, set: setRight },
   ];
-  const options = !imported && bestOf <= 5 ? finalScoreChoices(bestOf)
-    .filter(([a, b]) => !winnerRequired || a !== b) : [];
+  const options = (!imported || missingBoxScore) && bestOf <= 5 ? finalScoreChoices(bestOf)
+    .filter(([a, b]) => (!winnerRequired || a !== b) && a >= playedHome && b >= playedAway) : [];
   return (
     <>
       <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 max-sm:basis-full sm:min-w-64">
@@ -84,22 +89,35 @@ export function ScoreEditor({
             ))}
           </div>
         ) : <span className="text-xs text-muted">Bo{bestOf}</span>}
+        {canFinishWithoutStats ? (
+          <label className="flex min-h-11 items-center gap-1.5 text-xs text-fg">
+            <input type="checkbox" name="missingBoxScore" disabled={saving} checked={missingBoxScore}
+              onChange={e => setMode(e.target.checked ? "played" : null)} className="size-4 accent-[var(--color-brand)]" />
+            Played game without stats
+          </label>
+        ) : null}
         <label className="flex min-h-11 items-center gap-1.5 text-xs text-muted">
-          <input type="checkbox" name="forfeit" disabled={saving} checked={ruling} required={imported}
-            onChange={e => setRuling(e.target.checked)} className="size-4 accent-[var(--color-brand)]" />
+          <input type="checkbox" name="forfeit" disabled={saving} checked={ruling} required={imported && !missingBoxScore}
+            onChange={e => setMode(e.target.checked ? "ruling" : null)} className="size-4 accent-[var(--color-brand)]" />
           forfeit / ruling
         </label>
         <SubmitButton
           className="min-h-11 grow sm:ml-auto sm:grow-0"
           variant={changed && !error ? "primary" : "secondary"}
-          confirm={`Record this final score?\n\n${summary}\n\n${error ?? "Automatic result imports stop for this series. Discord can announce the result."} ${consequence}${ruling && !imported ? " Booked standins will be told to stand down." : ""}`}
+          disabled={missingBoxScore && !!error}
+          confirm={missingBoxScore
+            ? `Save this played result?\n\n${summary}\n\nThe imported game and its stats stay intact. Automatic imports stop for this series. Discord can announce the normal series result.`
+            : `Record this final score?\n\n${summary}\n\n${error ?? "Automatic result imports stop for this series. Discord can announce the result."} ${consequence}${ruling && !imported ? " Booked standins will be told to stand down." : ""}`}
         >
-          {imported ? "Save ruling" : "Save as final"}
+          {missingBoxScore ? "Save played result" : imported ? "Save ruling" : "Save as final"}
         </SubmitButton>
       </div>
       {imported ? (
         <span className="w-full text-xs text-muted">
-          The imported games currently account for {playedHome}–{playedAway}. A ruling may add awarded wins, but cannot erase a played win.
+          The imported games currently account for {playedHome}–{playedAway}.{" "}
+          {canFinishWithoutStats && !ruling
+            ? "If both games were played, verify the missing result before saving. The imported game keeps its stats."
+            : "A ruling may add awarded wins, but cannot erase a played win."}
         </span>
       ) : null}
       {saving ? (

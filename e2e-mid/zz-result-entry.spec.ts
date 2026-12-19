@@ -1,17 +1,20 @@
 import { test, expect, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 async function acceptNextDialog(page: Page) {
   page.once("dialog", (dialog) => dialog.accept());
 }
 
 function resultRowForHref(page: Page, matchHref: string) {
-  return page
-    .locator(`#main a[href="${matchHref}"]`)
-    .locator('xpath=ancestor::div[contains(@class, "space-y-2")][1]');
+  // The active game is also linked from the auto-sync panel.
+  return page.locator(`#adm-match-${matchHref.split("/").pop()}`);
 }
 
-async function reopenRecordedFixture(page: Page, matchHref: string) {
+async function reopenRecordedFixture(
+  page: Page,
+  matchHref: string,
+  message = "Match reopened — its games can be imported now",
+) {
   if (!page.url().endsWith("/admin/matches")) await page.goto("/admin/matches");
   const row = resultRowForHref(page, matchHref);
   const reopen = row.getByRole("button", { name: "Reopen for import" });
@@ -19,9 +22,7 @@ async function reopenRecordedFixture(page: Page, matchHref: string) {
   await acceptNextDialog(page);
   await reopen.click();
   await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: "Match reopened — its games can be imported now" }),
+    page.getByRole("status").filter({ hasText: message }),
   ).toBeVisible();
   return true;
 }
@@ -38,8 +39,7 @@ test("admin result entry rejects partial play and supports a reversible no-game 
   ).toBeVisible();
 
   // stage.ts makes the first open fixture a LIVE 1–0 Bo2 with one imported
-  // game. Imported scores are read-only unless the admin explicitly records a
-  // ruling, so the form must name that exceptional action and require its box.
+  // game. By default a ruling still requires an explicit opt-in.
   const liveSave = page.getByRole("button", { name: "Save ruling" }).first();
   const liveForm = liveSave.locator("xpath=ancestor::form[1]");
   const liveScores = liveForm.getByRole("spinbutton");
@@ -151,6 +151,76 @@ test("admin result entry rejects partial play and supports a reversible no-game 
     }
   }
 
+  assertNoErrors();
+});
+
+test("a played Bo2 missing one box score keeps its imported game through finalization and reopening", async ({
+  page,
+}) => {
+  test.slow();
+  const assertNoErrors = trackPageErrors(page);
+  await page.goto("/api/auth/dev?name=Result%20Admin&admin=1&redirect=/admin/matches");
+  const missing = page.getByRole("checkbox", { name: "Played game without stats" });
+  await expect(missing).toBeVisible();
+  await untilHydrated(page, missing);
+  const form = missing.locator("xpath=ancestor::form[1]");
+  const href = (await form.getByRole("link", { name: "Wk 5" }).getAttribute("href"))!;
+  expect(href).toMatch(/^\/matches\//);
+  const row = resultRowForHref(page, href);
+  const game = row.getByRole("link", { name: /Game e2e-mid-partial-live/ });
+  await expect(game).toBeVisible();
+  const ruling = form.getByRole("checkbox", { name: "forfeit / ruling" });
+  await ruling.check();
+  await missing.check();
+  await expect(ruling).not.toBeChecked();
+  await expect(ruling).not.toHaveAttribute("required", "");
+  await expect(form.getByRole("button", { name: /^Fill .+ 0–2 / })).toHaveCount(0);
+  await form.getByRole("button", { name: /^Fill .+ 2–0 / }).click();
+  const save = form.getByRole("button", { name: "Save played result" });
+  await expect(save).toBeEnabled();
+  await expectNoHorizontalOverflow(page, "desktop played result controls");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectNoHorizontalOverflow(page, "mobile played result controls");
+
+  const reopened = "Match reopened · imported game kept";
+  let restored = false;
+  try {
+    await acceptNextDialog(page);
+    await save.click();
+    await expect(page.getByRole("status").filter({ hasText: "Result saved · 2–0" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "Reopen for import" })).toBeVisible();
+    await expect(game).toBeVisible();
+
+    const detail = await page.context().newPage();
+    const assertNoDetailErrors = trackPageErrors(detail);
+    try {
+      await detail.setViewportSize({ width: 390, height: 844 });
+      await detail.goto(href);
+      const score = detail.locator("#series-score");
+      await expect(score.getByText("Series complete", { exact: true })).toBeVisible();
+      await expect(score.getByRole("img", { name: / 2, .+ 0$/ })).toBeVisible();
+      await expect(score).not.toContainText(/forfeit/i);
+      const games = detail.locator("#match-games");
+      await expect(games).toContainText("Stats are available for one of the two games.");
+      await expect(games.getByRole("link", { name: /OpenDota/ })).toHaveAttribute(
+        "href", "https://www.opendota.com/matches/e2e-mid-partial-live",
+      );
+      await expect(games).toContainText("34m 0s · 34-19 kills");
+      await expect(games.locator('a[href^="/players/"]')).toHaveCount(10);
+      await expectNoHorizontalOverflow(detail, "mobile result with one box score");
+      assertNoDetailErrors();
+    } finally {
+      await detail.close();
+    }
+    restored = await reopenRecordedFixture(page, href, reopened);
+    expect(restored).toBe(true);
+    await expect(form.getByRole("spinbutton").nth(0)).toHaveValue("1");
+    await expect(form.getByRole("spinbutton").nth(1)).toHaveValue("0");
+    await expect(missing).not.toBeChecked();
+    await expect(game).toBeVisible();
+  } finally {
+    if (!restored) await reopenRecordedFixture(page, href, reopened).catch(() => false);
+  }
   assertNoErrors();
 });
 

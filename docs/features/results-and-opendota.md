@@ -78,6 +78,17 @@ Captain report, admin import, league feed and roster scan all end in
 
 ## Manual import controls
 
+- **A played Bo2 can finish with one box score.** If one game of a regular
+  season Bo2 has imported and the other was played without accessible stats,
+  verify the missing result first. In Admin tools select **Played game without
+  stats**, enter the final score and use **Save played result**. The final
+  must include the imported win. It counts as played for standings, Elo and
+  the result announcement. The imported stats stay intact. The missing game
+  has no fabricated player lines or Dota match claim. Weekly honors still
+  require complete box scores.
+  **Reopen for import** restores the score from the one imported game and
+  resumes sync. If the missing box score becomes available, add it by ID.
+  Use **forfeit / ruling** only for an actual awarded result.
 - **One control, two callers.** `MatchImportControls`
   (`src/components/match-import-controls.tsx`) takes its server actions as
   props: the admin's `importGameAction`/`autoDetectAction`

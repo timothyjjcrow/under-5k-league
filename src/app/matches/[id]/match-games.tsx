@@ -24,10 +24,12 @@ import type { MatchPageGame, MatchPageMatch, MatchViewer } from "./load";
 export async function MatchGames({
   match,
   games,
+  partialStats,
   viewer,
 }: {
   match: MatchPageMatch;
   games: MatchPageGame[];
+  partialStats: boolean;
   viewer: MatchViewer;
 }) {
   const userIds = [
@@ -52,6 +54,11 @@ export async function MatchGames({
     : [];
   return (
     <>
+      {partialStats ? (
+        <p className="text-sm text-muted">
+          Stats are available for one of the two games. An admin recorded the other result by hand.
+        </p>
+      ) : null}
       {totals.some((team) => team.rows.length) ? (
         <Card>
           <AutoOpenDetails id="series-totals" className="group/totals scroll-mt-24">
@@ -85,6 +92,7 @@ export async function MatchGames({
         </Card>
       ) : null}
       {games.map((g, i) => {
+        const gameLabel = partialStats ? "Imported game" : `Game ${i + 1}`;
         const radiant = g.parsed.filter((p) => p.isRadiant);
         const dire = g.parsed.filter((p) => !p.isRadiant);
         const winnerName = g.winnerTeamId
@@ -138,7 +146,7 @@ export async function MatchGames({
         const boxScore = (
           <>
             <CardBody className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
-              <nav aria-label={`Game ${i + 1} team stats`} className="grid grid-cols-2 gap-2 md:hidden">
+              <nav aria-label={`${gameLabel} team stats`} className="grid grid-cols-2 gap-2 md:hidden">
                 <a href={`#${radiantId}`} className="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-emerald-400/20 bg-emerald-400/5 text-sm font-medium text-emerald-300">
                   Radiant{hasKills ? ` · ${g.radiantScore}` : ""}<span aria-hidden>↓</span>
                 </a>
@@ -154,7 +162,7 @@ export async function MatchGames({
                   direNet={net.dire}
                 />
               ) : null}
-              <BoxScoreOrder game={i + 1} metrics={metrics}>
+              <BoxScoreOrder gameLabel={gameLabel} metrics={metrics}>
                 <SidePlayers
                   label={radiantName}
                   side="Radiant"
@@ -181,7 +189,7 @@ export async function MatchGames({
                 />
               </BoxScoreOrder>
             </CardBody>
-            <nav aria-label={`Game ${i + 1} navigation`} className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft px-4 text-sm">
+            <nav aria-label={`${gameLabel} navigation`} className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft px-4 text-sm">
               {games[i - 1] ? (
                 <a href={`#game-${games[i - 1].id}`} className={textLink("inline-flex min-h-11 items-center")}>
                   ← Previous game
@@ -207,7 +215,7 @@ export async function MatchGames({
               className="scroll-mt-24 overflow-hidden"
             >
               <CardHeader
-                title={`Game ${i + 1}`}
+                title={gameLabel}
                 headingLevel={2}
                 subtitle={gameLine}
                 action={
@@ -237,7 +245,7 @@ export async function MatchGames({
                 <div className="min-w-0 flex-1 basis-48">
                   {/* Sized like a CardHeader title, as Game 1's is. */}
                   <h2 className="text-[0.9375rem] font-semibold leading-snug text-fg">
-                    Game {i + 1}
+                    {gameLabel}
                   </h2>
                   {gameLine ? (
                     <p className="mt-0.5 text-[13px] text-muted">{gameLine}</p>
