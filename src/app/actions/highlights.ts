@@ -36,6 +36,7 @@ async function run(
     if (kind !== "submit") {
       revalidatePath("/");
       revalidatePath("/watch");
+      revalidatePath("/watch/archive");
       revalidatePath("/highlights");
       revalidatePath("/news");
       const season = `/seasons/${clip.match.seasonId}`;

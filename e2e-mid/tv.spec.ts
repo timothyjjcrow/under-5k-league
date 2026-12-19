@@ -157,6 +157,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     const standings = tv.locator("[data-tv-standings]");
     await untilHydrated(page, button("Hide scores"));
     await expect(scores.first()).toBeVisible();
+    await tv.locator("summary").filter({ hasText: "League standings" }).click();
     await expect(standings.first()).toBeVisible();
     await button("Hide scores").click();
     await expect(scores.first()).toBeHidden();
@@ -178,6 +179,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     expect(scripts).toBe(0);
     await button("Show scores").click();
     await expect(scores.first()).toBeVisible();
+    await tv.locator("summary").filter({ hasText: "League standings" }).click();
     await expect(standings.first()).toBeVisible();
 
     const search = tv.getByRole("searchbox", { name: "Search live channels" });
@@ -188,7 +190,18 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(page).toHaveURL(/channel=tv_mid#tv-live$/);
     await expect(tv.locator("[data-tv-channel]").first()).toHaveAttribute("data-tv-channel", "tv_mid");
     await expect(search).toHaveValue("");
+    await expect(player("tv_mid")).toBeVisible();
+    await expect.poll(() => requests.length).toBe(1);
+    await button("Remove @tv_mid").click();
     await expect(frames).toHaveCount(0);
+    requests.length = 0;
+    const star = button("Favorite @tv_carry");
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+    await button("Favorites").click();
+    await expect(tv.locator("[data-tv-channel]")).toHaveCount(4);
+    await button("All live").click();
+    await star.click();
     await tv.getByRole("combobox", { name: "Preferred angle" }).selectOption("pov");
     const series = tv.locator('[data-tv-series="' + first.id + '"]');
     await expect(series.locator("[data-tv-channel]").first()).toHaveAttribute("data-tv-channel", "tv_carry");
@@ -206,8 +219,11 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(tv.locator('[data-tv-mode="theater"]')).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(tv.locator('[data-tv-mode="inline"]')).toBeVisible();
-    await tv.getByRole("navigation", { name: "TV guide" }).getByText("Highlights").click();
-    await expect(page).toHaveURL(/\/highlights$/);
+    const nav = tv.getByRole("navigation", { name: "TV guide" });
+    await nav.getByText("Upcoming").click();
+    await expect(nav.getByText("Upcoming")).toHaveAttribute("aria-current", "page");
+    await tv.getByRole("link", { name: /Full schedule/ }).click();
+    await expect(page).toHaveURL(/\/schedule$/);
     await expect(tv.locator('[data-tv-mode="mini"]')).toBeVisible();
     await expect(player("tv_cast")).toHaveAttribute("data-playing", "yes");
     await tv.getByRole("link", { name: "Back to TV" }).click();
@@ -263,6 +279,19 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await button("Exit theater").click();
     await expect(tv.locator('[data-tv-mode="inline"]')).toBeVisible();
     await expect(carry).toBeInViewport({ ratio: 0.95 });
+    await carry.evaluate(el => el.setAttribute("data-playing", "still-here"));
+    await nav.getByText("Upcoming").click();
+    await expect(nav.getByText("Upcoming")).toHaveAttribute("aria-current", "page");
+    await nav.getByText("Replays").click();
+    await expect(page).toHaveURL(/\/watch\/archive$/);
+    await tv.getByRole("navigation", { name: "Replay format" }).getByText("Clips").click();
+    await expect(page).toHaveURL(/\/watch\/archive\?type=clips$/);
+    await expect(frames).toHaveCount(2);
+    await expect(carry).toHaveAttribute("data-playing", "still-here");
+    await nav.getByText("Live", { exact: true }).click();
+    await expect(nav.getByText("Live", { exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(carry).toHaveAttribute("data-playing", "still-here");
+    await tv.locator("#tv-stage").scrollIntoViewIfNeeded();
     await expect.poll(async () => (await positions())[0].width).toBeGreaterThan(740);
     await button("Fullscreen").click();
     await expect(button("Exit fullscreen")).toBeVisible();
@@ -385,9 +414,14 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     // A real Stop sharing changes the stream digest without changing any
     // result. Tabbing back should close only that feed on the guest's page.
     const broadcaster = await browser.newPage({ baseURL });
+    await broadcaster.route("https://player.twitch.tv/**", route => route.fulfill(
+      route.request().resourceType() === "script"
+        ? { contentType: "application/javascript", body: playerScript }
+        : { contentType: "text/html", body: "<p>Test player</p>" },
+    ));
     const checkBroadcaster = trackPageErrors(broadcaster);
     try {
-      const redirect = "/watch";
+      const redirect = "/watch?tab=upcoming";
       await expect(row("tv_carry").getByText("Sign in to follow")).toHaveAttribute("href",
         "/login?next=" + encodeURIComponent("/watch?channel=tv_carry"));
       await broadcaster.goto("/api/auth/dev?" + new URLSearchParams({
@@ -396,12 +430,13 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       const plans = broadcaster.getByRole("button", { name: /^My plans/ });
       await untilHydrated(broadcaster, plans);
       await plans.click();
-      await expect(broadcaster).toHaveURL(/\/watch\?plans=mine$/);
+      await expect(broadcaster).toHaveURL(/\/watch\?tab=upcoming&plans=mine$/);
       const saved = broadcaster.locator(`[data-tv-plan="${second.id}"]`);
-      await expect(saved).toHaveAttribute("href", `/matches/${second.id}#cast-plans`);
+      await expect(saved.getByRole("link", { name: "Watch live" })).toHaveAttribute("href", "/watch?match=" + second.id);
       await expect(saved).toContainText("Live coverage started");
       await expect(saved).toContainText("Following");
       await expect(tv.locator(`[data-tv-plan="${second.id}"]`)).toHaveCount(0);
+      await broadcaster.getByRole("navigation", { name: "TV guide" }).getByText("Live", { exact: true }).click();
       const follow = broadcaster.locator('[data-tv-channel="tv_carry"] [data-follow-control="streamer"]');
       await expect(broadcaster.locator('[data-follow-control="streamer"]')).toHaveCount(5);
       const toggle = follow.locator("[data-follow-toggle]");
@@ -423,10 +458,12 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       await expect(saved).toContainText("Following");
       await broadcaster.goto("/me/following");
       const watchFollow = broadcaster.locator("[data-follow-watch]");
-      await expect(watchFollow).toHaveAttribute("href", "/watch?channel=tv_carry");
+      const channelPath = "/watch?match=" + first.id + "&channel=tv_carry";
+      await expect(watchFollow).toHaveAttribute("href", channelPath);
       await expect(broadcaster.locator('[data-follow-event="live"]')).toHaveCount(0);
       await watchFollow.click();
-      await expect(broadcaster).toHaveURL(/watch\?channel=tv_carry$/);
+      await expect(broadcaster).toHaveURL(channelPath);
+      await expect(broadcaster.locator('iframe[src*="channel=tv_carry"]')).toBeVisible();
       await expect(broadcaster.getByRole("navigation", { name: "Followed broadcasters" })).toContainText("@tv_carry");
       await expect(broadcaster.locator('[data-tv-channel="tv_carry"]')).toBeVisible();
       await broadcaster.goto("/me/following");
@@ -488,7 +525,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(alternate).toBeVisible({ timeout: 20_000 });
     await expect(frames).toHaveCount(0);
     await expect(theater.getByRole("link", { name: "Replay archive" })).toHaveAttribute("href", "/watch/archive?match=" + second.id);
-    await expect(theater.getByRole("link", { name: "Series highlights" })).toHaveAttribute("href", "/highlights?match=" + second.id);
+    await expect(theater.getByRole("link", { name: "Series highlights" })).toHaveAttribute("href", "/watch/archive?type=clips&match=" + second.id);
     await alternate.click();
     await expect(theater.locator("iframe")).toHaveCount(1);
     await button("Exit fullscreen").click();

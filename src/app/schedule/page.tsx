@@ -275,7 +275,8 @@ export default async function SchedulePage() {
         select: { status: true },
       }),
       pollCanDecideMatchNight(season) ? matchNightPollOpen() : false,
-      getMatchStreams(viewer?.id),
+      // Private channel settings and sharing choices now belong to Studio.
+      getMatchStreams(),
       prisma.rescheduleRequest.findMany({
         where: {
           match: { seasonId: season.id, status: { not: "COMPLETED" } },
@@ -304,8 +305,8 @@ export default async function SchedulePage() {
           select: { matchId: true, userId: true, status: true, scheduleRevision: true },
         })
       : [],
-    // Public plans only. Each match's own page handles personal choices.
-    getCastPlans(matches.filter((m) => m.status === "SCHEDULED" && m.scheduledAt).map((m) => m.id)),
+    // One batch for the whole schedule, including this viewer’s alert state.
+    getCastPlans(matches.filter((m) => m.status === "SCHEDULED" && m.scheduledAt).map((m) => m.id), viewer?.id),
   ]);
   // Structured, not preformatted: the chip's tooltip must render the proposed
   // time in the viewer's timezone (the client formats from the epoch).
@@ -625,7 +626,7 @@ export default async function SchedulePage() {
       reschedulePending: rescheduleByMatch.get(m.id) ?? null,
       // A reschedule can land between the fixture and planning reads.
       castPlan: plan && plan.scheduledAt === m.scheduledAt?.toISOString()
-        ? castPlanSummary(plan)
+        ? { ...castPlanSummary(plan), controls: viewer ? { listing: plan, viewerId: viewer.id } : undefined }
         : undefined,
       liveStream: channels.length
         ? { href: tvPath(m.id, channels[0].login), name: channels[0].name, more: channels.length - 1 }

@@ -56,6 +56,11 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
     await openLive();
     const watch = live.locator("[data-rooting-watch]");
     await expect(watch).toHaveAttribute("href", "/watch?match=" + active.id + "&channel=" + login);
+    // A direct Watch click can start the player. Keep the fixture local.
+    await page.route("https://player.twitch.tv/**", route => route.fulfill({
+      contentType: route.request().resourceType() === "script" ? "application/javascript" : "text/html",
+      body: "",
+    }));
     await watch.click();
     await expect(main.locator('[data-tv-channel="' + login + '"]')).toBeVisible();
     await page.goBack();

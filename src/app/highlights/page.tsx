@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
 import { CopyPostLink } from "@/components/copy-post-link";
 import { HighlightList } from "@/components/highlight-list";
-import { LandscapeHeader } from "@/components/landscape/landscape-header";
-import { SeasonSwitcher } from "@/components/season-scope";
+import { ReplayFilters, ReplayHeader, replayPath } from "@/app/watch/archive/replay-nav";
 import { EmptyState, buttonClasses, textLink } from "@/components/ui";
 import { getSessionUser } from "@/lib/auth";
+import { MAX_GAMES } from "@/lib/broadcast-tools";
 import { MATCH_PHASE } from "@/lib/constants";
 import { getHighlights } from "@/lib/highlights";
 import { highlightWindow, matchAcceptsHighlights } from "@/lib/highlight-eligibility";
@@ -37,6 +37,11 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
   }
   const seasonParam = read("season");
   const playerId = read("player");
+  const teamId = read("team");
+  const caster = read("caster");
+  const game = read("game");
+  if (game && (!/^[1-9]$/.test(game) || +game > MAX_GAMES)) notFound();
+  const gameNumber = game ? Number(game) : undefined;
   const momentId = read("moment");
   const matchId = read("match");
   const highlightId = read("clip");
@@ -50,24 +55,22 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
   const week = rawWeek ? Number(rawWeek) : undefined;
   const focused = Boolean(playerId || momentId || matchId || highlightId);
   const reel = !focused && page === 1 && sort === "top" && read("reel") === "1";
-  const [season, seasons, viewer] = await Promise.all([
-    focused && !seasonParam ? null : resolveSeasonScope(seasonParam),
-    focused ? [] : prisma.season.findMany({
-      where: { OR: [
-        { isActive: true }, ...(seasonParam ? [{ id: seasonParam }] : []),
-        { matches: { some: { highlights: { some: { status: "APPROVED" } } } } },
-      ] },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { id: true, name: true, isActive: true },
-    }),
+  const allSeasons = (focused || teamId || caster) && !seasonParam;
+  const [season, channel, viewer] = await Promise.all([
+    allSeasons ? null : resolveSeasonScope(seasonParam),
+    // Require a public broadcast before resolving a league account to its
+    // Twitch identity, just like the caster profile. Never match by name.
+    caster ? prisma.streamChannel.findFirst({
+      where: { userId: caster, broadcasts: { some: {} } }, select: { twitchUserId: true },
+    }) : null,
     getSessionUser(),
   ]);
   const seasonId = season?.id;
   const offset = (page - 1) * pageSize;
   const now = new Date();
   const [results, rounds, candidates] = await Promise.all([
-    getHighlights({ playerId, momentId, matchId, highlightId, week, phase, seasonId, sort,
-      viewerId: viewer?.id, limit: pageSize + 1, offset }),
+    caster && !channel ? [] : getHighlights({ playerId, momentId, matchId, highlightId, week, phase, seasonId, sort,
+      teamId, gameNumber, broadcasterId: channel?.twitchUserId, viewerId: viewer?.id, limit: pageSize + 1, offset }),
     !focused && seasonId ? prisma.match.groupBy({
       by: ["phase", "week"], where: { seasonId, highlights: { some: { status: "APPROVED" } } },
       orderBy: [{ week: "asc" }, { phase: "asc" }],
@@ -87,17 +90,18 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
   const eligible = candidates.filter((m) => matchAcceptsHighlights(m, now.getTime()));
   const clips = results.slice(0, pageSize);
   const play = (momentId || highlightId) && clips[0] ? clips[0] : null;
-  const gallery = new URLSearchParams();
+  const gallery = new URLSearchParams({ type: "clips" });
   const gallerySeason = seasonId ?? play?.seasonId;
   if (gallerySeason) gallery.set("season", gallerySeason);
   if (sort === "recent") gallery.set("sort", sort);
-  const base = gallery.size ? "/highlights?" + gallery : "/highlights";
-  function link(nextSort: string, nextPage = 1) {
-    const params = new URLSearchParams();
-    const filters = { season: seasonId, player: playerId, moment: momentId, match: matchId,
-      clip: highlightId, phase, week: rawWeek, sort: nextSort, page: String(nextPage) };
+  const base = "/watch/archive?" + gallery;
+  const scope = { season: seasonId, player: playerId, match: matchId ?? play?.matchId, team: teamId, caster };
+  function link(nextSort: string, nextPage = 1, round: { phase?: string; week?: number } = { phase, week }) {
+    const params = new URLSearchParams({ type: "clips" });
+    const filters = { ...scope, moment: momentId, game, clip: highlightId, phase: round.phase,
+      week: round.week === undefined ? undefined : String(round.week), sort: nextSort, page: String(nextPage) };
     for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
-    return "/highlights?" + params;
+    return "/watch/archive?" + params;
   }
   const top = link("top");
   const reelPath = top + "&reel=1#weekly-reel";
@@ -111,9 +115,9 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
     : sort === "top" ? "Top plays" : "Latest plays";
   return (
     <div className="space-y-5">
-      <LandscapeHeader scene="match" compact title="Community highlights"
-        subtitle={season?.name ?? "Plays from across the league"}
-        action={<Link href="/watch" className={buttonClasses("secondary")}>Watch live</Link>} />
+      <ReplayHeader clips scope={scope} />
+      {!highlightId && !momentId && <ReplayFilters scope={scope}
+        format={{ clips: true, game: gameNumber, sort, phase, week: rawWeek }} />}
       {focused ? (
         <nav aria-label="Browse highlights" className="flex flex-wrap items-center gap-x-5 text-sm">
           <Link className={textLink("inline-flex min-h-11 items-center")} href={base}>← All highlights</Link>
@@ -122,8 +126,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
               href={base + "&match=" + encodeURIComponent(play.matchId)}>All clips from this series</Link>
           )}
         </nav>
-      ) :
-        <SeasonSwitcher label="highlights" basePath="/highlights" seasons={seasons} selectedId={seasonId ?? null} />}
+      ) : null}
       {eligible.length > 0 && (
         <details className="rounded-xl border border-line bg-surface px-4 py-2">
           <summary className="cursor-pointer py-2 font-semibold text-info">Submit a clip</summary>
@@ -142,12 +145,11 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
       {rounds.length > 0 && (
         <nav aria-label="Filter highlights by week" className="flex gap-2 overflow-x-auto pb-2">
           <Link className={buttonClasses(!phase ? "primary" : "secondary", "sm", "shrink-0")}
-            aria-current={!phase ? "page" : undefined} href={base}>All weeks</Link>
+            aria-current={!phase ? "page" : undefined} href={link(sort, 1, {})}>All weeks</Link>
           {rounds.map((r) => {
             const current = r.phase === phase && r.week === week;
-            const params = new URLSearchParams({ season: seasonId!, phase: r.phase, week: String(r.week), sort });
             return <Link key={r.phase + r.week} aria-current={current ? "page" : undefined}
-              href={"/highlights?" + params} className={buttonClasses(current ? "primary" : "secondary", "sm", "shrink-0")}>
+              href={link(sort, 1, r)} className={buttonClasses(current ? "primary" : "secondary", "sm", "shrink-0")}>
               {label(r.phase, r.week)}
             </Link>;
           })}
@@ -190,8 +192,8 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
         </>
       ) : <EmptyState title={focused || page > 1 ? "No clips available" : "No clips yet"}
         description={eligible.length ? "Choose a series above to submit a play." : "Approved clips from league matches appear here."}
-        action={<Link href={focused || phase || page > 1 ? base : "/schedule"} className={buttonClasses("secondary")}>
-          {focused || phase || page > 1 ? "All highlights" : "Browse series"}
+        action={<Link href={focused || phase || game || teamId || caster || page > 1 ? base : replayPath(false, scope)} className={buttonClasses("secondary")}>
+          {focused || phase || game || teamId || caster || page > 1 ? "All highlights" : "Browse full games"}
         </Link>} />}
       {!reel && (page > 1 || results.length > pageSize) && <nav aria-label="Highlights pages" className="flex items-center justify-center gap-4 text-sm">
         {page > 1 && <Link className={textLink()} href={link(sort, page - 1)}>← Previous</Link>}

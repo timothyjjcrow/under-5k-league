@@ -10,8 +10,8 @@ import { TvVideo } from "@/components/tv-video";
 import { countTvEvent } from "@/lib/tv-events";
 import { TvChannelPicker } from "@/components/tv-channel-picker";
 import { useSpoilers } from "@/components/tv-spoilers";
-import { useTvListings } from "@/components/tv-listings";
-import type { Update, Viewing } from "@/components/tv-player";
+import { observeTvListings } from "@/components/tv-listings";
+import { refreshViewing, type Update, type Viewing } from "@/components/tv-player";
 import {
   featuredFirst, focusSound, multiviewPath, playingScreens, replaceScreen, screenId, swapScreens,
   selectAngle, tune, watchPath, type TvStream,
@@ -51,8 +51,8 @@ function Icon({ name }: { name: keyof typeof icons }) {
 type StageProps = { session: Viewing; update: Update; stop: () => void };
 
 export default function TvStage({ session, update, stop }: StageProps) {
-  const atTV = usePathname() === "/watch";
-  const listings = useTvListings();
+  const pathname = usePathname();
+  const atTV = pathname === "/watch" || pathname.startsWith("/watch/") || pathname === "/highlights";
   const { hidden, sitewide, toggle } = useSpoilers();
   const [pinnedAt, pin] = useState<number | null>(null);
   const [left, move] = useState(false);
@@ -60,13 +60,33 @@ export default function TvStage({ session, update, stop }: StageProps) {
   const [fullscreen, setFullscreen] = useState(false);
   const [feature, setFeature] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
-  const [stack, setStack] = useState(false);
-  const [split, setSplit] = useState(50);
+  // The stage only mounts on the client after playback was requested.
+  const [stack, setStack] = useState(() => {
+    try { return localStorage.getItem("league.tv.layout") === "stack"; } catch { return false; }
+  });
+  const [split, setSplit] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem("league.tv.split"));
+      return saved > 0 && saved < 100 ? saved : 50;
+    } catch { return 50; }
+  });
+  useEffect(() => {
+    const save = () => {
+      try {
+        localStorage.setItem("league.tv.layout", stack ? "stack" : "columns");
+        localStorage.setItem("league.tv.split", String(split));
+      } catch { /* Private browsing can disable storage. */ }
+    };
+    const timer = setTimeout(save, 200);
+    return () => clearTimeout(timer);
+  }, [stack, split]);
   const [drop, setDrop] = useState<string | null>(null);
   const [chatId, setChat] = useState<string | null>(null);
-  const [soloId, setSolo] = useState<string | null>(null);
+  const [single, setSingle] = useState<{ id: string; serial: number } | null>(null);
   const stage = useRef<HTMLElement>(null);
   const { serial, streams, screens, ended } = session;
+  const soloId = single?.serial === serial ? single.id : null;
+  const setSolo = (id: string | null) => setSingle(id ? { id, serial } : null);
   const dock = !atTV || pinnedAt === serial;
   const active = playingScreens(screens, streams);
   const audible = active.find(s => new URL(s.src).searchParams.get("muted") !== "true");
@@ -93,7 +113,7 @@ export default function TvStage({ session, update, stop }: StageProps) {
 
   // A closed chat should never reopen merely because a listing returns.
   if (chatId && !chat) setChat(null);
-  if (soloId && !multi) setSolo(null);
+  if (single && (!multi || !soloId)) setSingle(null);
 
   const lastCount = useRef(0);
   useEffect(() => {
@@ -146,21 +166,25 @@ export default function TvStage({ session, update, stop }: StageProps) {
     return () => { for (const sibling of behind) sibling.removeAttribute("inert"); };
   }, [wide]);
 
-  // On leaving TV keep only the chosen audio feed. A background tile must
-  // never keep playing offscreen. Reuse the shared guide heartbeat elsewhere.
+  // Away from the live guide we still have the shared listing heartbeat.
+  // Prune stopped channels, including the picker, without refetching the
+  // full guide on archive, caster, or creator pages.
   useEffect(() => {
-    if (!dock || !primary) return;
-    const stream = primary.stream;
-    if (!atTV && listings && !listings.some(item =>
-      item.login === stream.login && item.matchId === (stream.match?.id ?? null) &&
-      item.userId === (stream.userId ?? null))) {
-      stop();
-      return;
-    }
-    if (screens.length > 1) {
-      update(current => ({ ...current, screens: current.screens.filter(s => s.id === primary.id) }));
-    }
-  }, [atTV, dock, primary, screens.length, listings, update, stop]);
+    if (pathname === "/watch") return;
+    return observeTvListings(listings => {
+      const live = streams.filter(stream => listings.some(item =>
+        item.login === stream.login && item.matchId === (stream.match?.id ?? null) &&
+        item.userId === (stream.userId ?? null)));
+      if (live.length === streams.length) return;
+      update(current => current.streams === streams ? refreshViewing(current, live) : current);
+    });
+  }, [pathname, streams, update]);
+
+  // Outside TV keep just the selected feed in the mini player.
+  useEffect(() => {
+    if (!dock || !primary || screens.length < 2) return;
+    update(current => ({ ...current, screens: current.screens.filter(s => s.id === primary.id) }));
+  }, [dock, primary, screens.length, update]);
 
   useEffect(() => {
     const el = stage.current;
@@ -296,7 +320,7 @@ export default function TvStage({ session, update, stop }: StageProps) {
           {alternate && <button className={text} onClick={() => choose(alternate)}>Continue with @{alternate.login}</button>}
           {ended.match && <>
             <Link className={text} href={"/watch/archive?match=" + ended.match.id} onClick={backToGuide}>Replay archive</Link>
-            <Link className={text} href={"/highlights?match=" + ended.match.id} onClick={backToGuide}>Series highlights</Link>
+            <Link className={text} href={"/watch/archive?type=clips&match=" + ended.match.id} onClick={backToGuide}>Series highlights</Link>
           </>}
           {primary
             ? <button className={text} onClick={() => update(current => ({ ...current, ended: undefined }))}>Dismiss</button>

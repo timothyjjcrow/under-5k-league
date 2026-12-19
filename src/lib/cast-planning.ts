@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { castRemindersEnabled } from "./cast-reminders";
+import { discordLinkingConfigured } from "./discord-oauth";
 import { matchResultsOpen } from "./league-lifecycle";
 import { seriesEstimateMinutes } from "./series-lengths";
 import { readStreamKind, STREAM_EARLY_MS, STREAM_NIGHT_MS, streamWindowSelect, type StreamKind } from "./match-stream";
@@ -23,6 +24,7 @@ export type CastListing = {
   attempted: boolean;
   twitchLinked: boolean;
   discordLinked: boolean;
+  canLinkDiscord: boolean;
   remindersEnabled: boolean;
 };
 
@@ -108,6 +110,7 @@ export async function getCastPlans(
     }),
   ]);
   const remindersEnabled = castRemindersEnabled();
+  const canLinkDiscord = !!viewer && !viewer.discordId && remindersEnabled && discordLinkingConfigured();
   const listings: [string, CastListing][] = [];
   for (const row of rows) {
     if (!row.scheduledAt || !canPlanCast(row, nowMs)) continue;
@@ -133,6 +136,7 @@ export async function getCastPlans(
       reminder: !!viewer?.discordId && viewer.discordId === interest?.reminderDiscordId && !interest.attemptedAt,
       twitchLinked: !!viewer?.streamChannel,
       discordLinked: !!viewer?.discordId,
+      canLinkDiscord,
       remindersEnabled,
     }]);
   }

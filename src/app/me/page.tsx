@@ -108,23 +108,10 @@ import { SavedSignupForm } from "@/components/saved-signup-form";
 import { ReturningJoinCard } from "@/components/returning-join-card";
 import { MedalApprovalCard } from "@/components/medal-approval-card";
 import { AccountStreamingCard } from "@/components/account-streaming-card";
-import { OverlaySourceControls } from "@/components/overlay-source-controls";
-import { getOverlaySource } from "@/lib/overlay-source";
-import { saveOverlayDelay, rotateOverlaySource } from "@/app/actions/overlay-source";
-import {
-  disconnectTwitch,
-  setPlayerStreamSharing,
-  setLivePingOptIn,
-  setStreamAnnounceOptIn,
-} from "@/app/actions/streaming";
+import { disconnectTwitch, setLivePingOptIn } from "@/app/actions/streaming";
 import { loadMyStreamChannel } from "@/lib/live-stream-service";
-import { getMatchStreams } from "@/lib/match-stream-service";
-import { streamListingCursor } from "@/lib/result-sync-status";
-import { LIVE_GAMES, parseLiveGames } from "@/lib/live-stream";
 import { twitchConfigured } from "@/lib/twitch";
-import { getLiveWebhookUrl } from "@/lib/discord";
 import { singleSearchParam } from "@/lib/search-params";
-import { getSetting, SETTING_KEYS } from "@/lib/settings";
 import {
   approvalCoversMedal,
   approvedMedalLine,
@@ -1684,14 +1671,10 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
   twitchParam: string | null;
   memberInfo: Promise<GuildMemberInfo>;
 }) {
-  const [channel, liveWebhook, gamesRaw, liveCfg, memberInfo, coverage, overlay] = await Promise.all([
+  const [channel, liveCfg, memberInfo] = await Promise.all([
     loadMyStreamChannel(userId),
-    getLiveWebhookUrl(),
-    getSetting(SETTING_KEYS.LIVE_GAMES),
     getLivePingRoleConfig(),
     memberInfoPromise,
-    getMatchStreams(userId),
-    getOverlaySource(userId),
   ]);
   const livePing = {
     available: !!liveCfg && !!discordId,
@@ -1703,20 +1686,11 @@ async function ProfileStreamingSection({ userId, discordId, twitchParam, memberI
       : false,
   };
   return (
-    <section id="profile-streaming" className="scroll-mt-24"
-      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
+    <section id="profile-streaming" className="scroll-mt-24">
       <AccountStreamingCard
         channel={channel}
-        coverage={coverage}
-        overlayControls={channel && overlay ? (
-          <OverlaySourceControls source={overlay} save={saveOverlayDelay} rotate={rotateOverlaySource} />
-        ) : null}
         param={twitchParam}
-        dotaOnly={parseLiveGames(gamesRaw) === LIVE_GAMES.DOTA}
-        postsOn={!!liveWebhook}
         livePing={livePing}
-        playerAction={setPlayerStreamSharing}
-        announceAction={setStreamAnnounceOptIn}
         disconnectAction={disconnectTwitch}
         pingAction={setLivePingOptIn}
       />

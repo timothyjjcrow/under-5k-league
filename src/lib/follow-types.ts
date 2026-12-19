@@ -9,6 +9,7 @@ export const followLabels = {
 export type FollowKind = typeof followKinds[number];
 export type FollowCategory = keyof typeof followLabels;
 export type FollowTarget = { kind: FollowKind; subjectId: string };
+export type LiveFollow = { login: string; matchId: string };
 export function followHref({ kind, subjectId }: FollowTarget) {
   if (kind === "streamer") return "/watch";
   return (kind === "team" ? "/teams/" : "/players/") + encodeURIComponent(subjectId);

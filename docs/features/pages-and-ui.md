@@ -1549,17 +1549,25 @@ of averages.
 
 ## League TV (`/watch`)
 
-Open the regional TV guide from Explore, search, a live listing or the
-Discord schedule card. When channels are live, the header's **TV** link
-opens the guide. The count beside it opens **Who’s live**, grouped by
-league matches and player streams. Choosing a channel puts it first in
-the guide. Playing video always takes a click.
+Open the regional TV guide from the header, search, a live listing or a
+Discord card. The count beside **TV** opens **Who’s live**, grouped by league
+matches and player streams. A Watch click carries the selection across
+in-app navigation once. TV verifies the match and channel before starting
+the player. Copied links, new tabs and ordinary guide visits wait for a click.
+
+**Live** and **Upcoming** switch between the channels and schedule already
+loaded in the guide. Browser back and forward preserve the selected tab.
+**Replays** opens full games and clips. **Stream or cast** opens the studio.
+Browsing TV, including the channel directory, keeps the live players mounted.
+Starting a replay or gallery clip replaces live playback.
 
 - **Watch two series** opens the preferred angle of each of the first two
   games in the filtered list. **Watch two streams** also works for player
   streams. When several people cover one game, Home, Schedule and the
   match page offer a link to watch their angles together.
-- **My teams first** uses this browser's season pins to bring games forward.
+- A star saves a channel on this device without sending alerts. **Favorites**
+  includes starred channels and season pins for players and teams.
+  **My teams first** uses this browser's season pins to bring games forward.
   Direct match invitations keep priority. Signed-in viewers can jump to
   followed broadcasters and still see the whole list. **Cast + POV** and
   **Two POVs** share ready-made pairs. **Rival POVs** requires two verified
@@ -1574,7 +1582,8 @@ the guide. Playing video always takes a click.
   handle moves it to the next position. Drag the divider or focus it and
   use the arrow keys to resize. Double-click it or press Enter for equal
   halves. **Stack** puts one stream above the other. TV stacks them
-  automatically when two 400-pixel players won't fit side by side.
+  automatically when two 400-pixel players won't fit side by side. Layout,
+  divider position and the interactive player's volume stay in this browser.
 - The viewer's tab remembers the last selection in session storage.
   Return to the guide or the original match link to resume verified feeds.
   If a broadcast ends and someone else is covering the same series,
@@ -1587,8 +1596,8 @@ the guide. Playing video always takes a click.
   Use **Reveal results** in the header to turn that off. This preference
   leaves account-level score settings and Discord messages alone.
 - **Player streams** lists verified Dota 2 broadcasts shared independently
-  of a fixture. **Share my stream** opens [Streaming](discord.md#streaming-pubs-and-ranked-games)
-  under My account. TV stays in Explore between seasons when Twitch is configured.
+  of a fixture. Open **Stream or cast** to manage
+  [personal streams](discord.md#streaming-pubs-and-ranked-games).
 - `getTvGuide` supplies the current league tables, crests, and schedule.
   `loadTvCoverage` supplies live channels. Casters choose Player POV,
   Spectator or Commentary when they share and can update that choice.
@@ -1634,7 +1643,7 @@ apply to league controls. Video, player names and Twitch titles can reveal
 results. Chat messages can also reveal results.
 
 When nobody is live, the guide shows the next primary cast with a local
-countdown and a link to reminders. **Latest replay** uses a cached lookup
+countdown and reminder controls. **Latest replay** uses a cached lookup
 of at most four recent candidates. The archive checks sharing on arrival.
 
 **Admin → System → TV and spectator feedback** shows approximate counts
@@ -1650,23 +1659,27 @@ and skips all automatic TV events.
 
 ### My streaming studio
 
-Open **Stream studio** on TV or **My streaming studio** under Streaming in
-My account. The broadcaster supplies their own stream, audio, in-game camera
-and any stream delay. Twitch delivers all video. The league reads status
-and publishes listings. No streams start automatically.
+Open **Stream or cast** on TV or in My account → Streaming.
+Sign in and connect Twitch once. A link from a match keeps that match
+selected through sign-in and Twitch authorization. The broadcaster supplies
+the video, audio, in-game camera and stream delay. Twitch delivers the video.
 
-1. Choose your match once sharing opens and set your perspective. Planned
-   matches, your team and a preferred team get priority in the list.
-2. Start streaming in Dota 2 on Twitch. **Check Twitch** refreshes an
-   already-running stream. Copy the suggested title if desired.
-   **Broadcast preflight** shows the channel, category and perspective.
-   Confirm the OBS overlay and delay against the actual broadcast.
-3. Use the OBS preview to choose a layout, then copy the private source and
-   dimensions into OBS. The same URL follows the selected series.
-4. Switch the series on the site and change the actual game in Dota.
-   Stopping match sharing leaves Twitch running. **Show personal streams**
-   keeps a verified Dota channel on TV between series. Discord announcements
-   are controlled separately.
+1. **My next cast** shows the next commitment and its perspective. A link
+   from a specific game opens that game instead. **Find a match to cast**
+   lists other fixtures with viewer demand, team preferences and existing
+   coverage. Searching and filtering run locally on one batch of fixtures.
+2. When sharing opens, choose **Share this match** and start your Dota 2
+   broadcast on Twitch. **Check Twitch** refreshes an already-running stream.
+   **Broadcast preflight** shows the channel, category, perspective, TV
+   listing and Discord status. Confirm the overlay and delay against the
+   actual broadcast.
+3. While sharing a match, copy a suggested title into Twitch. When verified,
+   **Watch my stream** opens the listing and **Copy watch link** copies its
+   spectator URL. Switching updates the listing and overlay. Switch the game
+   feed in Dota too. Stopping match sharing leaves Twitch running.
+4. To share personal Dota 2 games, choose **Show on TV** once. A selected
+   match takes priority and personal listings resume when match sharing ends.
+   Set automatic Discord announcements separately.
 
 ### Casters and replays
 
@@ -1677,15 +1690,19 @@ Only the total number of thanks is public. Each account can give or
 withdraw one thanks per other caster. Series milestones count distinct
 fixtures, including when a caster restarts the encoder.
 
-The **Archive** records verified league coverage from rollout onwards.
+**Replays** shows playable full games by default. Select **Clips** to see
+community highlights or include broadcast history for past coverage.
+Existing archive and highlight URLs still open the corresponding view.
+Only the active format loads results, one page at a time.
 Personal broadcasts and plans alone never count. Browse by season, team
 or caster. A player profile links to their recorded appearances and the
 match page links to its coverage. Disconnecting Twitch removes that
 channel’s history, availability and thanks.
 
 Replay sharing starts off. Enabling it includes matching public broadcasts
-in the previous 90 days and future matches. Each link opens the entire
-Twitch recording. The starting offset reflects when match sharing began.
+in the previous 90 days and future matches. Choose **Watch replay** to play
+in the page or open Twitch directly. The starting offset reflects when
+match sharing began.
 With sharing enabled, owners can mark game starts and up to eight moments
 from Studio. Live marks use the server clock and an ownership check.
 Only the existing broadcast chapter field changes. Owners can correct
@@ -1705,31 +1722,29 @@ identifiers and timestamps and never downloads recordings.
 
 ### Planning a broadcast
 
-Select **Plan a stream** on Home to reach the TV schedule.
-On TV, filter upcoming matches by **My plans**, **Planned casts**,
-**Open for casting** or **Most requested**. Backup-only games still need
-a primary caster. Filters cover the entire loaded schedule. Switching
-filters updates the address without interrupting playback. **My casts and
-reminders** on Following and the account's Streaming section opens
-`/watch?plans=mine#tv-schedule`. An early broadcast leaves saved plans
-accessible until the planning window closes.
-Open an upcoming match through **Cast or follow** on TV or the schedule.
-Link Twitch and choose **Plan to stream**. Each caster can reserve one
-perspective per series and edit or cancel it. The public listing shows
-the league name, perspective and backup status. An overlap warning helps
-avoid duplicate commitments. A backup can sign up while the series still
-needs a primary caster. Multiple casters may cover the same series.
-**DM me when sharing opens** is a separate opt-in for a caster.
+On TV, filter **Upcoming** matches by **My plans** or **Planned casts**.
+Switching filters updates the address without interrupting playback.
+**My casts and reminders** on Following opens `/watch?plans=mine#tv-schedule`.
+An early broadcast leaves saved plans accessible until the planning window closes.
 
-Starting one hour before the match, **Stream this match** defaults to the
-planned perspective. It still takes an explicit selection and a verified live
-Dota 2 stream to show a channel. Changing or canceling a plan has no effect
+Select **Volunteer to cast** on an upcoming game or open **Stream or cast**
+and find an available game in Studio. Choose a perspective and confirm
+**Volunteer to cast**. Each caster can reserve one perspective per series
+and edit or cancel it. The public listing shows the league name, perspective
+and backup status. An overlap warning helps avoid duplicate commitments.
+A backup can sign up while the series still needs a primary caster. Multiple
+casters may cover the same series. **DM me when sharing opens** is a
+separate opt-in for a caster.
+
+Starting one hour before the match, **Share this match** defaults to the
+planned perspective. A public listing requires an explicit selection and a
+verified live Dota 2 stream. Changing or canceling a plan has no effect
 on the current live selection or the OBS source.
 
-**Request a stream** or **I’m interested** adds to the public count.
-**Most requested** prioritizes uncovered series. **Notify me when live**
-requests one private Discord alert on verified coverage. Only the viewer can see their
-own selection and reminder status. **Remind me on Discord** also marks
+**Request coverage** or **I’m interested** adds to the public count.
+**Notify me when live** requests one private Discord alert on verified
+coverage. Only the viewer can see their own selection and reminder status.
+**Remind me at kickoff** also marks
 interest and requests one private message at the scheduled start, even if
 nobody streams. Cancel the reminder to keep your interest, or remove interest
 to cancel both types of viewing alerts after confirmation. A reschedule before kickoff moves the
@@ -1778,10 +1793,12 @@ update until the season ends. Withdrawals and moderation can still remove clips.
 
 ### Permanent source for casters
 
-With Twitch connected, open **My account → Streaming → Permanent OBS overlay**.
+With Twitch connected, open **TV → Stream or cast → Permanent OBS overlay**.
 Choose a layout and adjust its display options. Copy the private link and
 add a Browser source with the listed dimensions. Copy the link again after
-changing its appearance. **Stream this match** selects the fixture even during
+changing its appearance. The layout is remembered locally on the device.
+The private link is never saved to local storage.
+**Share this match** selects the fixture even during
 setup before the broadcaster goes live. **Switch to this match** changes the
 graphics. The caster still changes games in Dota. Stopping, disconnecting,
 an expired selection or replacing the link clears the source. No channel goes
@@ -1796,8 +1813,8 @@ delaying the entire feed should leave this at zero.
 - `/overlay/channel` uses the same transparent shell as a fixed overlay.
   A private key in the URL fragment lets the embedded browser resolve
   `/api/overlay-source` with a bearer header and no cookies. Treat the
-  complete OBS URL as private. A caster can replace a leaked link on their
-  account without affecting the Twitch connection. Link signatures bind the
+  complete OBS URL as private. A caster can replace a leaked link in
+  Studio without affecting the Twitch connection. Link signatures bind the
   league, local channel, Twitch user and revision.
 - The source checks the choice every ten seconds while visible. The private
   endpoint is rate limited, never cached, and returns only a selected match
@@ -2071,8 +2088,8 @@ check (`src/lib/captains.test.ts` pins every one of them):
   Steam and Dota). Phones keep the same order. Copy says "the Discord card", never
   "below", because it is below on a phone and beside on a desktop. Short
   inputs keep a short width (MMR `sm:max-w-sm`; the Discord handle grows
-  beside Save up to `max-w-xs`). The Streaming card (Connect Twitch, independent
-  TV and #live controls, Live Pings) renders only where the league has
+  beside Save up to `max-w-xs`). The Streaming card (Connect Twitch,
+  Studio shortcuts, Live Pings) renders only where the league has
   a Twitch app, from the database and the page's one Discord member lookup;
   its `?twitch=` note is scrubbed like `?discord=`
   ([discord](discord.md#live-streams)).

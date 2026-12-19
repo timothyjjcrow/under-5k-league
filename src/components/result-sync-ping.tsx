@@ -78,6 +78,7 @@ export function ResultSyncPing({
       inFlight = true;
       let delay = AUTO_SYNC.IDLE_POLL_SECONDS * 1000;
       try {
+        const startedAt = performance.now();
         const res = await fetch("/api/sync", {
           // A request that connects and never answers must not latch inFlight
           // forever. This endpoint is read-only now, so a short status-read
@@ -93,7 +94,7 @@ export function ResultSyncPing({
             tv?: TvListing[];
           };
           if (!alive) return;
-          publishTvListings(data.tv ?? []);
+          publishTvListings(data.tv ?? [], startedAt);
           const step = syncPingStep(data, lastCursor);
           delay = step.delayMs;
           lastCursor = step.cursor;
@@ -105,7 +106,7 @@ export function ResultSyncPing({
           const baseline = shown ?? lastStreams;
           const streamsChanged = baseline !== undefined && baseline !== data.streamCursor;
           lastStreams = data.streamCursor;
-          const showsStreams = path === "/" || path === "/schedule" || onGuide || path === "/me" ||
+          const showsStreams = path === "/" || path === "/schedule" || onGuide || path.startsWith("/watch/casters") ||
             path.startsWith("/matches/");
           if (step.refresh || (streamsChanged && showsStreams)) router.refresh();
         }

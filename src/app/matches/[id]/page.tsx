@@ -189,7 +189,7 @@ export default async function MatchDetailPage({
         )}
         {plans[id] && (
           <SectionLink id="cast-plans" className={textLink("inline-flex min-h-10 items-center text-sm")}>
-            Cast or follow
+            Broadcast plans
           </SectionLink>
         )}
         {highlights && (
@@ -248,8 +248,7 @@ export default async function MatchDetailPage({
 
       {plans[id] && (
         <CastPlans listing={plans[id]} viewerId={viewer?.id}
-          shareOpen={!!coverage?.choices.some((choice) => choice.id === id)}
-          sharing={coverage?.mine?.matchId === id} />
+          live={!!coverage?.streams.some((stream) => stream.match.id === id)} />
       )}
 
       {viewer && alert && (alert.enabled || !coverage?.streams.some(s => s.match.id === id)) && (
@@ -422,12 +421,12 @@ export default async function MatchDetailPage({
         </nav>
       ) : null}
 
-      {/* Only the static match links are public. The private source stays on /me. */}
+      {/* Only the static match links are public. The private source stays in Studio. */}
       {match.season.isActive ? (
         <StreamOverlayLinks
           matchId={match.id}
           setupHref={coverage
-            ? viewer ? "/me#profile-obs" : signInHref("/me#profile-obs")
+            ? viewer ? "/watch/studio#studio-obs" : signInHref("/watch/studio#studio-obs")
             : null}
         />
       ) : null}

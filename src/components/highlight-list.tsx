@@ -2,6 +2,8 @@ import Link from "@/components/app-link";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { ClipPlayer } from "@/components/clip-player";
 import { CopyPostLink } from "@/components/copy-post-link";
+import { RecordingGroup } from "@/components/recording-player";
+import { SpoilerGuard } from "@/components/tv-spoilers";
 import { buttonClasses, textLink } from "@/components/ui";
 import { voteHighlight, withdrawHighlight } from "@/app/actions/highlights";
 import type { HighlightItem } from "@/lib/highlights";
@@ -21,10 +23,10 @@ export function HighlightList({
 }) {
   if (!clips.length) return null;
   return (
-    <ol className={compact ? "divide-y divide-line-soft" : "grid gap-4 xl:grid-cols-2"}>
+    <RecordingGroup><ol className={compact ? "divide-y divide-line-soft" : "grid gap-4 xl:grid-cols-2"}>
       {clips.map((clip, index) => {
-        const path = "/highlights?" + new URLSearchParams({ season: clip.seasonId, clip: clip.id });
-        const moment = "/highlights?" + new URLSearchParams({ season: clip.seasonId, moment: clip.momentId }) +
+        const path = "/watch/archive?" + new URLSearchParams({ type: "clips", season: clip.seasonId, clip: clip.id });
+        const moment = "/watch/archive?" + new URLSearchParams({ type: "clips", season: clip.seasonId, moment: clip.momentId }) +
           (newest ? "&sort=recent" : "");
         const series = "/matches/" + encodeURIComponent(clip.matchId);
         const add = series + "?" + new URLSearchParams({ angle: clip.id }) + "#highlights";
@@ -44,7 +46,9 @@ export function HighlightList({
               </span>
             </div>
             <p className={cn("font-display font-semibold leading-snug", !compact && "text-xl")} id={titleId}>
-              {compact ? <Link className={textLink()} href={path}>{clip.title}</Link> : clip.title}
+              <SpoilerGuard fallback={"Clip " + (index + 1)}>
+                {compact ? <Link className={textLink()} href={path}>{clip.title}</Link> : clip.title}
+              </SpoilerGuard>
             </p>
             <p className="text-sm text-muted">
               Game {clip.gameNumber}{clip.clockSeconds !== null && " · " + formatGameClock(clip.clockSeconds)}
@@ -52,7 +56,7 @@ export function HighlightList({
               {" · via "}{clip.broadcaster} · {Math.ceil(clip.duration)}s
               {!compact && <> · Clipped by {clip.creator}</>}
             </p>
-            {!compact && <ClipPlayer clipId={clip.clipId} title={clip.title} />}
+            {!compact && <ClipPlayer clipId={clip.clipId} title={clip.matchLabel + " · Clip " + (index + 1)} />}
             <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 text-sm",
               !compact && "grow content-end border-t border-line-soft pt-2")}>
               {compact ? (
@@ -71,7 +75,7 @@ export function HighlightList({
                 <Link href={moment} className={textLink("inline-flex min-h-10 items-center")}>View {clip.angleCount} angles</Link>
               )}
               {!compact && clip.open && <Link href={signedIn ? add : signInHref(add)} className={textLink("inline-flex min-h-10 items-center")}>Add angle</Link>}
-              {!compact && <CopyPostLink path={path} title={clip.title} />}
+              {!compact && <CopyPostLink path={path} title={clip.matchLabel + " · Clip " + (index + 1)} />}
               {!compact && signedIn && clip.owned && (
                 <ActionForm action={withdrawHighlight} hidden={{ id: clip.id }}>
                   <SubmitButton variant="ghost" size="sm" aria-describedby={titleId}
@@ -82,6 +86,6 @@ export function HighlightList({
           </li>
         );
       })}
-    </ol>
+    </ol></RecordingGroup>
   );
 }

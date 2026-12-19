@@ -882,22 +882,22 @@ additions.
 
 ### Find coverage and receive a private reminder
 
-Go to **League TV → Find a series**, then open the match’s **Broadcast plans**.
-**Request a stream** adds one interested viewer to the public count. It sends
+Go to **League TV → Upcoming** or open the match’s **Broadcast plans**.
+**Request coverage** adds one interested viewer to the public count. It sends
 no messages and cannot guarantee coverage. A volunteer can connect Twitch,
-choose a perspective and select **Plan to stream**. **Backup only** leaves
+choose a perspective and select **Volunteer to cast** in Studio. **Backup only** leaves
 the game open for a primary caster. Overlapping bookings show a warning.
 A plan never starts OBS, selects a match or publishes a Twitch link.
 
 Link Discord to request any of these independent, one-time DMs.
 
-- **Remind me on Discord** sends the viewer the current kickoff time and
-  match link, even if no stream appears.
+- **Remind me at kickoff** sends the viewer the current kickoff time and
+  TV link, even if no stream appears.
 - **Notify me when live** sends a viewer the series link once Twitch confirms
   live Dota 2 coverage on a channel sharing that match. A switch in coverage
   does not generate another DM. Both viewer choices count as interest.
 - **DM me when sharing opens** reminds a booked caster one hour before the
-  scheduled start. Open the link, select the match and broadcast on Twitch.
+  scheduled start. The link opens Studio with the match ready to share.
 
 Cancel an alert to keep your interest. Removing interest cancels both viewing
 alerts. Canceling a plan cancels its caster reminder. Changing or unlinking
@@ -942,12 +942,12 @@ MID_CAST_REMINDERS=1 npm run test:e2e:mid -- e2e-mid/cast-planning.spec.ts
 
 ### Streaming pubs and ranked games
 
-1. Open **My account → Streaming → Connect Twitch**. Sign in to the channel
+1. Open **TV → Stream or cast → Connect Twitch**. Sign in to the channel
    you use to play. You can share without a scheduled match, even between
    seasons. Set your Twitch category to **Dota 2**.
 2. **Post my streams in Discord’s #live** controls automatic announcements.
-   Connecting from My account turns these on by default. If you connected
-   from a match, turn them on here to announce pubs too.
+   New connections through Studio or the profile’s Studio shortcut start
+   with these off. Turn them on to announce pubs too.
 3. Choose **Show on TV** to list your live Dota 2 broadcasts publicly under
    **Player streams** on Home and TV. This is off by default, including for
    existing channels. **Hide from TV** turns off future player listings and
@@ -963,12 +963,11 @@ streams stay out of the match schedule, OBS overlays and match follow alerts.
 
 ### Streaming a league match
 
-1. Sign in and open **Schedule → Stream a match**, or open the match itself.
-   Pick **Connect Twitch** once. Twitch returns you to that match. Linking
-   here leaves automatic posts for other streams off. Connecting from the
-   profile instead turns on the separate automatic alerts described there.
-2. Pick a **Stream type** (Spectator by default, Player POV or Commentary),
-   then **Stream this match**. Start broadcasting in OBS or your usual
+1. Sign in and open **TV → Stream or cast**. The schedule and individual
+   matches also link to Studio. Pick **Connect Twitch** once. Twitch returns
+   you to Studio with any requested match selected.
+2. Pick a **Stream type** (Spectator, Player POV or Commentary),
+   then **Share this match**. Start broadcasting in OBS or your usual
    software with Twitch set to Dota 2. Either action can come first. The
    match page links to its optional OBS overlays. The website never needs a
    stream key, a Dota client, an encoder or a video relay.
@@ -980,7 +979,7 @@ streams stay out of the match schedule, OBS overlays and match follow alerts.
    A caster chooses the series manually. Twitch confirms the channel and
    category, but cannot verify which series appears on screen.
 4. **Update type** corrects a listing in place, including its Discord post.
-   **Switch to this match** on the schedule moves your listing and updates
+   **Switch to this match** in Studio moves your listing and updates
    the existing post silently. The [permanent OBS overlay](pages-and-ui.md#permanent-source-for-casters)
    follows your choice. Switch the game in Dota yourself. **Stop sharing** removes the
    match listing. It leaves your Twitch broadcast running. Player listings

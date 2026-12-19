@@ -84,6 +84,19 @@ test("approved Twitch clips can be voted on, grouped by play and withdrawn", asy
     await guest.reload();
     await expect(gallery).toContainText("Roshan steal");
     await expect(gallery).toContainText("23:04");
+    const formats = gallery.getByRole("navigation", { name: "Replay format" });
+    await expect(formats.getByRole("link", { name: "Clips" })).toHaveAttribute("aria-current", "page");
+    await gallery.getByRole("button", { name: "Hide scores", exact: true }).click();
+    await expect(gallery).not.toContainText("Roshan steal");
+    await gallery.getByRole("button", { name: "Show scores", exact: true }).click();
+    await gallery.locator("summary").filter({ hasText: /Filters ·/ }).click();
+    await gallery.getByRole("combobox", { name: "Team", exact: true }).selectOption(match.homeTeamId);
+    await gallery.getByRole("combobox", { name: "Game", exact: true }).selectOption("1");
+    await gallery.getByRole("button", { name: "Apply filters" }).click();
+    await expect(guest).toHaveURL(/\/watch\/archive\?[^#]*type=clips.*game=1/);
+    await expect(gallery).toContainText("Roshan steal");
+    await expect(formats.getByRole("link", { name: "Full games" })).toHaveAttribute("href",
+      "/watch/archive?season=" + match.seasonId + "&team=" + match.homeTeamId);
     await expect(gallery.getByRole("link", { name: "Sign in to vote" })).toBeVisible();
     const frame = gallery.locator('iframe[src*="clips.twitch.tv"]');
     await expect(frame).toHaveCount(0);
@@ -94,6 +107,8 @@ test("approved Twitch clips can be voted on, grouped by play and withdrawn", asy
     await expect(gallery.getByRole("link", { name: /Watch on Twitch/ })).toHaveAttribute("href", "https://clips.twitch.tv/ClipE2eOne");
     await expectNoHorizontalOverflow(guest, "highlights");
     await page.goto("/highlights?player=" + tagged);
+    await page.locator("#main").getByRole("link", { name: "Clips", exact: true }).click();
+    await expect(page).toHaveURL("/watch/archive?type=clips&player=" + tagged);
     const vote = page.getByRole("button", { name: "Upvote" });
     await untilHydrated(page, vote);
     await vote.click();

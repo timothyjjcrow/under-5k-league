@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useInteractive } from "@/components/use-interactive";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { OverlayAppearanceControls } from "@/components/overlay-appearance-controls";
 import { Button, textLink } from "@/components/ui";
@@ -10,8 +11,24 @@ import { OVERLAY_WIDGETS, overlayPath, type OverlayAppearance } from "@/lib/stre
 
 type FormAction = (prev: ActionResult, data: FormData) => Promise<ActionResult>;
 
+// Only layout preferences belong on the device. Never store a capability URL.
+type Layout = { layout: string; appearance: OverlayAppearance };
+const layoutKey = "ggd2l:studio-layout";
+function loadLayout(): Layout | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(layoutKey) ?? "null");
+    if (!OVERLAY_WIDGETS.some(w => w.widget === saved?.layout)) return null;
+    const { side, seconds, notes } = saved.appearance;
+    return { layout: saved.layout, appearance: {
+      side: side === "home" || side === "away" ? side : "both",
+      seconds: [5, 9, 15, 30, 60].includes(seconds) ? seconds : 9,
+      notes: notes !== false,
+    } };
+  } catch { return null; }
+}
+
 /**
- * Only rendered in the owner's private Streaming card. Keep the capability
+ * Only rendered in the owner's private Studio. Keep the capability
  * in the fragment. Never pass it through an app link, toast, form or event.
  */
 export function OverlaySourceControls({
@@ -23,9 +40,16 @@ export function OverlaySourceControls({
   save: FormAction;
   rotate: FormAction;
 }) {
-  const [layout, setLayout] = useState("both");
-  const [appearance, setAppearance] = useState<OverlayAppearance>({});
+  const ready = useInteractive();
+  const saved = useMemo(() => ready ? loadLayout() : null, [ready]);
+  const [edited, setEdited] = useState<Layout | null>(null);
+  const { layout, appearance } = edited ?? saved ?? { layout: "both", appearance: {} };
   const [result, setResult] = useState<{ path: string; fallback?: string } | null>(null);
+  function change(next: Layout) {
+    setResult(null);
+    setEdited(next);
+    try { localStorage.setItem(layoutKey, JSON.stringify(next)); } catch { /* use this tab only */ }
+  }
   const { widget, width, height } = OVERLAY_WIDGETS.find((w) => w.widget === layout)!;
   const path = overlayPath("channel", widget, appearance) + "#" + source.token;
   const preview = overlayPath("channel", widget, { ...appearance, preview: true }) + "#" + source.token;
@@ -43,7 +67,7 @@ export function OverlaySourceControls({
   }
 
   return (
-    <details id="profile-obs" className="scroll-mt-24 rounded-lg border border-line bg-surface-2/40 text-sm">
+    <details id="studio-obs" className="scroll-mt-32 rounded-lg border border-line bg-surface-2/40 text-sm">
       <summary className="cursor-pointer rounded-lg px-3 py-3 font-semibold">
         Permanent OBS overlay
       </summary>
@@ -56,10 +80,8 @@ export function OverlaySourceControls({
           <span className="block font-medium">Layout</span>
           <select
             value={layout}
-            onChange={(event) => {
-              setLayout(event.target.value);
-              setResult(null);
-            }}
+            disabled={!ready}
+            onChange={(event) => change({ layout: event.target.value, appearance })}
             className="h-11 w-full min-w-0 rounded-lg border border-line bg-bg px-2 text-base sm:text-sm"
           >
             {OVERLAY_WIDGETS.map((w) => (
@@ -70,10 +92,7 @@ export function OverlaySourceControls({
         <p className="text-xs tabular-nums text-muted" aria-live="polite">
           Width {width} × Height {height} px
         </p>
-        <OverlayAppearanceControls widget={widget} value={appearance} onChange={(next) => {
-          setAppearance(next);
-          setResult(null);
-        }} />
+        <OverlayAppearanceControls widget={widget} value={appearance} onChange={(next) => change({ layout, appearance: next })} />
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button type="button" size="sm" onClick={copy}>Copy OBS link</Button>
           <a href={preview} target="_blank" rel="noreferrer" className={textLink("inline-flex min-h-11 items-center")}>
@@ -98,7 +117,7 @@ export function OverlaySourceControls({
           <p role="status" className="text-xs text-success empty:hidden">{current ? "OBS link copied." : ""}</p>
         )}
         <p className="text-xs leading-relaxed text-muted">
-          Choose <b>Stream this match</b> on the schedule. OBS checks for a new match
+          Choose <b>Share this match</b> in Studio. OBS checks for a new match
           every 10 seconds and clears the overlay when you stop sharing.
         </p>
         <ActionForm key={source.delaySeconds} action={save} className="flex flex-wrap items-end gap-2 border-t border-line-soft pt-3">

@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "@/components/app-link";
+import { WatchLink } from "@/components/watch-link";
+import { tvPath } from "@/lib/tv-discovery";
 import { Card, LinkArrow, textLink } from "@/components/ui";
 import { FollowControl } from "@/components/follow-control";
 import { getSessionUser } from "@/lib/auth";
@@ -71,15 +73,15 @@ export default async function Following() {
             </div>
             {rules.map(r => {
               const channel = r.kind === "streamer" ? liveChannels.get(r.subjectId) : undefined;
-              const label = channel ?? r.label;
+              const label = channel?.login ?? r.label;
               return (
                 <div key={r.id} className="flex flex-wrap items-start justify-between gap-3 border-t border-line-soft px-4 py-3">
                   <div className="min-w-0 flex-1 basis-48">
                     <p className="text-xs capitalize text-muted">{r.kind} · {r.discord ? "Website + Discord" : "Website only"}</p>
                     {channel ? (
-                      <Link className={link} data-follow-watch href={"/watch?channel=" + encodeURIComponent(channel)}>
-                        Watch {channel} live →
-                      </Link>
+                      <WatchLink className={link} data-follow-watch href={tvPath(channel.matchId, channel.login)}>
+                        Watch {channel.login} live →
+                      </WatchLink>
                     ) : r.kind === "streamer" ? (
                       <p className="py-2">{label} <span className="text-xs text-muted">· No live league stream</span></p>
                     ) : <Link className={link} href={path(r)}>{label} →</Link>}

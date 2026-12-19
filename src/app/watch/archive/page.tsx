@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { LandscapeHeader } from "@/components/landscape/landscape-header";
-import { SpoilerGuard, SpoilerToggle } from "@/components/tv-spoilers";
+import HighlightsPage from "@/app/highlights/page";
+import { RecordingGroup } from "@/components/recording-player";
+import { SpoilerGuard } from "@/components/tv-spoilers";
 import { buttonClasses, Card, CardBody, textLink } from "@/components/ui";
 import { saveBroadcastSettings } from "@/app/actions/broadcasts";
 import { getSessionUser } from "@/lib/auth";
@@ -10,19 +11,25 @@ import { REPLAY_WINDOW } from "@/lib/broadcast-history";
 import { chapterLinks, formatTimestamp, MAX_GAMES, MAX_MOMENTS, readChapters, replayHref } from "@/lib/broadcast-tools";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { listPage } from "@/lib/list-page";
-import { readStreamKind, STREAM_KINDS, streamKindLabel } from "@/lib/match-stream";
+import { readStreamKind, streamKindLabel } from "@/lib/match-stream";
 import { fetchGamesForPlayers } from "@/lib/game-participants";
 import { prisma } from "@/lib/prisma";
 import { singleSearchParam } from "@/lib/search-params";
-import { tvField, TvNav } from "../tv-nav";
+import { tvField } from "../tv-nav";
+import { ReplayHeader, ReplayFilters, replayPath } from "./replay-nav";
 import { ReplayAngles } from "./replay-angles";
+import { ReplayPlayer } from "./replay-player";
 
-export const metadata = { title: "Broadcast archive", robots: { index: false } };
+export const metadata = { title: "Replays", robots: { index: false } };
 const size = 12;
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: LEAGUE_CONFIG.timeZone });
 
 export default async function Archive({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
+  const type = singleSearchParam(query.type);
+  // Both entry points use the same gallery and keep bookmarked fragments intact.
+  if (type === "clips") return <HighlightsPage searchParams={searchParams} />;
+  if (type !== undefined) notFound();
   const page = Math.min(listPage(query.page), 500);
   const filters = new URLSearchParams();
   function read(name: string) {
@@ -32,7 +39,10 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
     return value;
   }
   const season = read("season"), team = read("team"), player = read("player");
-  const caster = read("caster"), match = read("match"), onlyReplays = read("replays") === "1";
+  const caster = read("caster"), match = read("match");
+  const replays = read("replays"), history = read("history");
+  const onlyReplays = replays === "1" || history !== "1";
+  const scope = { season, team, player, caster, match };
   const perspective = read("kind"), kind = readStreamKind(perspective);
   if (perspective && !kind) notFound();
   const participant = player ? await prisma.user.findUnique({ where: { id: player }, select: { name: true } }) : null;
@@ -40,21 +50,12 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
   const playerMatches = player ? [...new Set((await fetchGamesForPlayers([player], season)).map(game => game.matchId))] : undefined;
   const now = new Date();
   const cutoff = new Date(+now - REPLAY_WINDOW);
-  const [viewer, seasons, teams, casters, rows] = await Promise.all([
+  const [viewer, rows] = await Promise.all([
     getSessionUser(),
-    prisma.season.findMany({ orderBy: { createdAt: "desc" }, take: 100, select: { id: true, name: true } }),
-    prisma.team.findMany({
-      where: { OR: [{ homeMatches: { some: { broadcasts: { some: {} } } } }, { awayMatches: { some: { broadcasts: { some: {} } } } }] },
-      select: { id: true, name: true, season: { select: { name: true } } }, orderBy: { name: "asc" }, take: 300,
-    }),
-    prisma.streamChannel.findMany({
-      where: { broadcasts: { some: {} } }, orderBy: { user: { name: "asc" } }, take: 300,
-      select: { userId: true, user: { select: { name: true } } },
-    }),
     prisma.broadcast.findMany({
       where: {
         matchId: match, kind, channel: { userId: caster, archiveVods: onlyReplays ? true : undefined },
-        ...(onlyReplays && { videoId: { not: null }, airedAt: { gt: cutoff } }),
+        ...(onlyReplays && { videoId: { not: null }, durationSecs: { gt: 0 }, airedAt: { gt: cutoff } }),
         match: { seasonId: season, ...(team && { OR: [{ homeTeamId: team }, { awayTeamId: team }] }),
           ...(playerMatches && { id: { in: playerMatches } }) },
       },
@@ -99,13 +100,10 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
       content: <div className="space-y-3">
         <p><Link className={textLink()} href={"/watch/casters/" + channel.userId}>{channel.user.name}</Link>
           {" · "}{perspective}{part}</p>
-        {href ? <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <a target="_blank" rel="noreferrer" href={href} className={buttonClasses("primary", "sm")}>Watch replay ↗</a>
-          {links.map(({ time, title, href }) =>
-            <a key={title} href={href} target="_blank" rel="noreferrer" className={textLink("inline-flex min-h-11 items-center tabular-nums")}>
-              {title} · {formatTimestamp(time)}
-            </a>)}
-        </div> : <span className="text-muted">No replay shared</span>}
+        {href && videoId ? <ReplayPlayer videoId={videoId} href={href}
+          title={row.match.homeTeam.name + " vs " + row.match.awayTeam.name + " · " + channel.user.name}
+          markers={links.map(({ time, title, href }) => ({ label: title + " · " + formatTimestamp(time), href }))} />
+          : <span className="text-muted">No replay shared</span>}
         {viewer?.id === channel.userId && href && videoId && <details className="border-t border-line-soft">
           <summary className="cursor-pointer py-3 font-medium">Edit game timestamps and moments</summary>
           <ActionForm action={saveBroadcastSettings} key={row.chapters ?? "none"} className="space-y-3"
@@ -129,46 +127,23 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
     };
   }
   return <div className="space-y-4">
-    <LandscapeHeader scene="match" title="Broadcast archive" compact
-      subtitle="Verified league broadcasts. Replays open on Twitch when the caster has shared them."
-      action={<SpoilerToggle />} />
-    <TvNav current="/watch/archive" />
-    <form action="/watch/archive" className="flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-4 text-sm">
-      {match && <input type="hidden" name="match" value={match} />}
-      {player && <input type="hidden" name="player" value={player} />}
-      <label className="min-w-0 flex-1 basis-36">Season
-        <select className={tvField + " mt-1 w-full"} name="season" defaultValue={season ?? ""}>
-          <option value="">All seasons</option>{seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-      </label>
-      <label className="min-w-0 flex-1 basis-48">Team
-        <select className={tvField + " mt-1 w-full"} name="team" defaultValue={team ?? ""}>
-          <option value="">All teams</option>{teams.map(t => <option key={t.id} value={t.id}>{t.name} · {t.season.name}</option>)}
-        </select>
-      </label>
-      <label className="min-w-0 flex-1 basis-36">Caster
-        <select className={tvField + " mt-1 w-full"} name="caster" defaultValue={caster ?? ""}>
-          <option value="">All casters</option>{casters.map(c => <option key={c.userId} value={c.userId}>{c.user.name}</option>)}
-        </select>
-      </label>
-      <label className="min-w-0 flex-1 basis-40">Perspective
-        <select className={tvField + " mt-1 w-full"} name="kind" defaultValue={kind ?? ""}>
-          <option value="">All perspectives</option>{STREAM_KINDS.map(k => <option key={k} value={k}>{streamKindLabel(k)}</option>)}
-        </select>
-      </label>
-      <label className="flex min-h-11 items-center gap-2">
-        <input type="checkbox" name="replays" value="1" defaultChecked={onlyReplays} /> Replays only
-      </label>
-      <button type="submit" className={buttonClasses("secondary", "sm")}>Filter</button>
-      <Link href="/watch/archive" className={textLink("inline-flex min-h-11 items-center")}>Clear</Link>
-    </form>
+    <ReplayHeader scope={scope} />
+    <ReplayFilters scope={scope} format={{ kind, history: !onlyReplays }} />
     {player && <p className="text-sm text-muted">Showing recorded appearances for {participant?.name ?? "this player"}.</p>}
     {match && <Link href={"/matches/" + encodeURIComponent(match)} className={textLink("inline-flex min-h-11 items-center text-sm")}>Back to this series →</Link>}
     {!rows.length && <Card><CardBody>
-      <h2 className="font-display text-xl font-semibold">No broadcasts here yet</h2>
-      <p className="mt-2 text-sm text-muted">Only verified league streams appear here. Try clearing your filters or <Link className={textLink()} href="/watch">check live TV</Link>.</p>
+      <h2 className="font-display text-xl font-semibold">{onlyReplays ? "No shared replays here yet" : "No broadcasts here yet"}</h2>
+      <p className="mt-2 text-sm text-muted">Replays appear when a caster shares a public Twitch recording.</p>
+      <div className="mt-2 flex flex-wrap gap-x-5 text-sm">
+        <Link className={textLink("inline-flex min-h-11 items-center")} href={replayPath(true, scope)}>Browse clips →</Link>
+        {onlyReplays && <Link className={textLink("inline-flex min-h-11 items-center")}
+          href={"/watch/archive?" + new URLSearchParams({ ...Object.fromEntries(filters), replays: "0", history: "1" })}>
+          Include broadcast history →
+        </Link>}
+        <Link className={textLink("inline-flex min-h-11 items-center")} href="/watch">Check live TV →</Link>
+      </div>
     </CardBody></Card>}
-    <div className="grid items-start gap-4 lg:grid-cols-2">{[...series.values()].map(group => {
+    <RecordingGroup><div className={"grid items-start gap-4" + (series.size > 1 ? " lg:grid-cols-2" : "")}>{[...series.values()].map(group => {
       const { match: m, airedAt } = group[0];
       return <Card key={m.id}><CardBody className="space-y-3 text-sm">
         <p className="text-xs text-muted">{date.format(airedAt)} · {m.season.name} · Bo{m.bestOf}</p>
@@ -180,10 +155,10 @@ export default async function Archive({ searchParams }: { searchParams: Promise<
         <div className="flex flex-wrap gap-x-4 border-t border-line-soft">
           {(!match || caster || kind) && <Link className={textLink("inline-flex min-h-11 items-center")}
             href={"/watch/archive?match=" + encodeURIComponent(m.id)}>All perspectives</Link>}
-          <Link className={textLink("inline-flex min-h-11 items-center")} href={"/matches/" + m.id + "#highlights"}>Highlights</Link>
+          <Link className={textLink("inline-flex min-h-11 items-center")} href={replayPath(true, { match: m.id })}>Series clips</Link>
         </div>
       </CardBody></Card>;
-    })}</div>
+    })}</div></RecordingGroup>
     <nav aria-label="Archive pages" className="flex gap-3">
       {page > 1 && <Link className={buttonClasses("secondary", "sm")} href={link(page - 1)}>Newer broadcasts</Link>}
       {page < 500 && rows.length > size && <Link className={buttonClasses("secondary", "sm")} href={link(page + 1)}>Older broadcasts</Link>}

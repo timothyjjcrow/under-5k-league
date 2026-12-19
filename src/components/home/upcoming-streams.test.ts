@@ -52,7 +52,7 @@ it("keeps requests with backups open and marks backup names on covered matches",
   expect(html).toContain('data-requested-stream="open"');
   expect(html).toContain("Backup coverage from Sky");
   expect(html).toContain("Commentary · Backup");
-  expect(html.match(/\/matches\/open#cast-plans/g)).toHaveLength(1);
+  expect(html.match(/\/watch\/studio\?match=open/g)).toHaveLength(1);
 });
 
 it("features the most requested open match, breaking ties by kickoff and ignoring covered or moved fixtures", async () => {
@@ -64,7 +64,7 @@ it("features the most requested open match, breaking ties by kickoff and ignorin
   }])));
   const html = renderToStaticMarkup(await UpcomingStreams({ matches, teams, nowMs, streams: [] }));
   expect(html.match(/data-requested-stream="\w+"/g)).toEqual(['data-requested-stream="next"']);
-  expect(html).toContain("/matches/next#cast-plans");
+  expect(html).toContain("/watch/studio?match=next");
   expect(html).toContain("Needs a streamer · 3 interested");
   expect(html).toContain("/matches/covered#cast-plans");
   expect(html).not.toContain("Watch live");

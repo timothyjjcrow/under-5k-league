@@ -79,7 +79,7 @@ export function liveBoardCopy(streams: MatchStream[], site: string) {
     return { id, line };
   });
   return fit(rows.length ? "🔴 **" + league + " TV · Live series**" : "**" + league + " TV · Coverage ended**",
-    rows, "[League TV](<" + site + "/watch>) · [Highlights](<" + site + "/highlights>)");
+    rows, "[League TV](<" + site + "/watch>) · [Replays and clips](<" + site + "/watch/archive>)");
 }
 
 export type OpenCast = {
@@ -90,7 +90,7 @@ export function openCastsCopy(fixtures: OpenCast[], site: string) {
   const league = escapeDiscordText(LEAGUE_CONFIG.name, 50);
   const rows = fixtures.map(({ id, home, away, kickoff, interested, backup }) => ({
     id, line: "<t:" + Math.floor(kickoff / 1000) + ":f> · [" + escapeDiscordText(home, 28) +
-      " vs " + escapeDiscordText(away, 28) + "](<" + site + "/matches/" + encodeURIComponent(id) + "#cast-plans>)" +
+      " vs " + escapeDiscordText(away, 28) + "](<" + site + "/watch/studio?match=" + encodeURIComponent(id) + ">)" +
       (interested ? " · " + interested + " interested" : "") + (backup ? " · Backup available" : ""),
   }));
   return fit(rows.length ? "**" + league + " · Volunteer to stream this week**\nPick a series to sign up as a caster, spectator or player."

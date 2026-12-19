@@ -15,6 +15,9 @@ import {
   type ReactNode,
 } from "react";
 import Link from "@/components/app-link";
+import { ViewerActions } from "./viewer-actions";
+import { WatchLink } from "./watch-link";
+import type { CastListing } from "@/lib/cast-planning";
 import { useHideResults, useSpoilers } from "./tv-spoilers";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, LinkArrow, TeamCrest, textLink } from "@/components/ui";
@@ -91,7 +94,10 @@ export type MatchView = {
   standins: string[];
   rsvp?: { home: RsvpSide; away: RsvpSide };
   /** Public advance signup summary. Even an empty plan means a series is open. */
-  castPlan?: { caster?: string; count: number; interested: number; backup?: string; backupCount?: number };
+  castPlan?: {
+    caster?: string; count: number; interested: number; backup?: string; backupCount?: number;
+    controls?: { listing: CastListing; viewerId: string };
+  };
   liveStream?: { href: string; name: string; more: number } | null;
   /** Pending reschedule: proposer + epoch so the tooltip renders viewer-local. */
   reschedulePending: {
@@ -1148,22 +1154,17 @@ function RsvpBadge({ side }: { side: RsvpSide }) {
  * verified stream. Upcoming weeks still offer it when collapsed. */
 function CastPlanLink({ match: m, compact = false }: { match: MatchView; compact?: boolean }) {
   const plan = m.castPlan;
+  const [open, setOpen] = useState(false);
   if (!plan) return null;
-  return (
-    <Link
-      href={`/matches/${encodeURIComponent(m.id)}#cast-plans`}
-      className={textLink(cn(
-        "relative z-10 my-0 inline-flex min-h-11 min-w-0 max-w-full items-center gap-x-1.5 text-xs font-semibold",
-        compact ? "ml-auto flex-col justify-center px-3" : "flex-wrap px-1",
-      ))}
-    >
+  const label = (
+    <>
       {plan.count ? (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1">
           <span className="shrink-0">Planned cast · </span>
           <span className={cn("truncate", compact ? "max-w-20" : "max-w-32")}>{plan.caster}</span>
           {plan.count > 1 && <span className="shrink-0">+{plan.count - 1}</span>}
         </span>
-      ) : <span>Cast or follow</span>}
+      ) : <span>{m.liveStream ? "Broadcast plans" : "Request coverage"}</span>}
       {plan.backup && (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1">
           <span className="shrink-0">{plan.count ? "Backup" : "Backup only"} · </span>
@@ -1173,18 +1174,43 @@ function CastPlanLink({ match: m, compact = false }: { match: MatchView; compact
       )}
       {plan.interested > 0 && <span className="font-normal text-muted"> {plan.interested} interested</span>}
       <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
+    </>
+  );
+  const style = textLink(cn(
+    "relative z-10 my-0 inline-flex min-h-11 min-w-0 max-w-full items-center gap-x-1.5 text-xs font-semibold",
+    compact ? "ml-auto flex-col justify-center px-3" : "flex-wrap px-1",
+  ));
+  if (!plan.controls) return (
+    <Link href={`/matches/${encodeURIComponent(m.id)}#cast-plans`} className={style}>
+      {label}
     </Link>
+  );
+  return (
+    <>
+      <button type="button" data-broadcast-toggle={m.id} className={style} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {label}
+        <span aria-hidden className="text-muted">{open ? "−" : "+"}</span>
+      </button>
+      {open && (
+        <div data-schedule-broadcast={m.id} className={cn(
+          "relative z-10 min-w-0 basis-full border-t border-line-soft py-2 text-fg",
+          compact && "px-3",
+        )}>
+          <ViewerActions {...plan.controls} live={!!m.liveStream} expanded />
+        </div>
+      )}
+    </>
   );
 }
 
 function WatchCastLink({ match: m }: { match: MatchView }) {
   if (!m.liveStream) return null;
   return (
-    <Link href={m.liveStream.href}
+    <WatchLink href={m.liveStream.href}
       className={textLink("relative z-10 my-0 inline-flex min-h-11 max-w-full items-center px-2 text-xs font-semibold text-danger-soft [overflow-wrap:anywhere]")}>
       Watch live · {m.liveStream.name}{m.liveStream.more ? ` +${m.liveStream.more}` : ""}
       <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
-    </Link>
+    </WatchLink>
   );
 }
 

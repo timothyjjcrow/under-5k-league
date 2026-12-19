@@ -18,19 +18,15 @@ const card = (linked: boolean) => renderToStaticMarkup(
     channel: linked
       ? { id: "channel", userId: "caster-owner", shareDota: false, login: "caster", displayName: "Caster", announce: false, watched: true, liveNow: false }
       : null,
-    coverage: null,
-    overlayControls: controls,
-    dotaOnly: true,
-    postsOn: true,
     livePing: { available: false, needsLink: false, on: null },
-    playerAction: action, announceAction: action, disconnectAction: action, pingAction: action,
+    disconnectAction: action, pingAction: action,
   }),
 );
 
 describe("permanent overlay UI", () => {
   it("gives the owner a private preview, three layouts and separate delay and replacement controls", () => {
-    const html = card(true);
-    expect(html).toContain('<details id="profile-obs"');
+    const html = renderToStaticMarkup(controls);
+    expect(html).toContain('<details id="studio-obs"');
     expect(html).toContain(`href="/overlay/channel?preview=1#${token}"`);
     // The token belongs only in the preview fragment, never a label or a form.
     expect(html.split(token)).toHaveLength(2);
@@ -48,18 +44,22 @@ describe("permanent overlay UI", () => {
   it("links unconnected users to Twitch without exposing a source", () => {
     const html = card(false);
     expect(html).toContain('id="profile-obs"');
-    expect(html).toContain('href="/api/auth/twitch"');
+    expect(html).toContain('href="/api/auth/twitch?studio=1"');
     expect(html).not.toContain(token);
     expect(html).not.toContain("Copy OBS link");
+    const linked = card(true);
+    expect(linked).toContain('href="/watch/studio#studio-obs"');
+    expect(linked).toContain("Disconnect Twitch");
+    expect(linked).not.toContain("/overlay/channel");
   });
 
   it("keeps the three match layouts public and sends the caster to their own settings", () => {
-    for (const setupHref of [null, "/me#profile-obs"]) {
+    for (const setupHref of [null, "/watch/studio#studio-obs"]) {
       const html = renderToStaticMarkup(createElement(StreamOverlayLinks, { matchId: "series", setupHref }));
       expect(html).toContain('/overlay/series?preview=1');
       expect(html).toContain('/overlay/series?widget=matchup&amp;preview=1');
       expect(html).toContain('/overlay/series?widget=players&amp;preview=1');
-      expect(html.includes('href="/me#profile-obs"')).toBe(!!setupHref);
+      expect(html.includes('href="/watch/studio#studio-obs"')).toBe(!!setupHref);
       expect(html).not.toContain("/overlay/channel");
     }
   });

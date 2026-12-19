@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { MatchStreams } from "@/lib/match-stream";
-import { MatchStreamPanel, StreamDirectory } from "./match-streams";
+import { MatchStreamPanel, MyMatchStream, StreamDirectory } from "./match-streams";
+import { StreamButton } from "./stream-button";
 
 vi.mock("@/app/actions/match-stream", () => ({ setMatchStream: vi.fn() }));
 
@@ -97,7 +98,7 @@ describe("match stream surfaces", () => {
       const html = panel(requested, false, otherGame);
       expect(html).not.toMatch(/twitch\.tv|<iframe|Watch here|Watch on Twitch/);
     }
-    expect(panel("carol", false, otherGame)).toContain("/matches/b?stream=carol#streams");
+    expect(panel("carol", false, otherGame)).toContain("/watch?match=b&amp;channel=carol");
   });
 
   it("promotes the requested channel without contacting Twitch or embedding arbitrary logins", () => {
@@ -110,12 +111,12 @@ describe("match stream surfaces", () => {
     expect(html.indexOf("twitch.tv/bob")).toBeLessThan(html.indexOf("twitch.tv/alice"));
     expect(html).not.toMatch(/<iframe|player\.twitch|twitch\.tv\/carol/);
     expect(panel("unknown_channel")).not.toContain("unknown_channel");
-    expect(panel("carol")).toContain("/matches/b?stream=carol#streams");
+    expect(panel("carol")).toContain("/watch?match=b&amp;channel=carol");
   });
 
   it("separates connecting from sharing and describes the correct destination", () => {
     const html = panel(undefined, true);
-    expect(html).toContain("/api/auth/twitch?match=a");
+    expect(html).toContain("/watch/studio?match=a");
     expect(html).not.toMatch(/<form|#live/);
     expect(panel(undefined, true, { ...coverage, discord: true })).toContain("#live");
   });
@@ -124,9 +125,14 @@ describe("match stream surfaces", () => {
     const data: MatchStreams = {
       ...coverage, streams: [], mine: { login: "alice", state: "waiting", matchId: "b", kind: "pov" },
     };
-    const html = renderToStaticMarkup(
+    const schedule = renderToStaticMarkup(
       createElement(StreamDirectory, { coverage: data, signedIn: true, schedule: true }),
     );
+    expect(schedule).toContain("/watch/studio?match=a");
+    expect(schedule).toContain("/watch/studio?match=b");
+    expect(schedule).not.toMatch(/<form|Waiting for Twitch/);
+    const html = renderToStaticMarkup(createElement(MyMatchStream, { coverage: data })) +
+      renderToStaticMarkup(createElement(StreamButton, { mine: data.mine, matchId: "a" }));
     expect(html.match(/name="previousMatchId" value="b"/g)).toHaveLength(2);
     // Each submitter, including Stop, carries the destination itself.
     expect(html).toMatch(/<button(?=[^>]*name="matchId")(?=[^>]*value="")[^>]*>Stop sharing/);

@@ -37,6 +37,7 @@ describe("Discord boards", () => {
       expect(result.content).toContain("More series on TV");
     }
     expect(openCastsCopy(open, site).content).toContain("24 interested · Backup available");
+    expect(openCastsCopy(open, site).content).toContain("/watch/studio?match=series0>");
   });
   it("starts a new weekly list on a league-local Monday", () => {
     const noon = Date.parse("2026-12-17T16:00:00Z");

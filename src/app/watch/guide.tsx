@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { signInHref } from "@/lib/sign-in";
+import { tvPath } from "@/lib/tv-discovery";
 import { TV_PLANS_PATH } from "@/lib/tv-selection";
 import { hasPrimary } from "@/lib/tv-plans";
 import Link from "@/components/app-link";
+import { ViewerActions } from "@/components/viewer-actions";
+import { WatchLink } from "@/components/watch-link";
 import { LocalTime } from "@/components/local-time";
-import { Button, Card, LinkArrow, SectionTitle, TeamCrest, textLink } from "@/components/ui";
+import { Button, Card, LinkArrow, SectionTitle, TeamCrest, buttonClasses, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
 import { streamKindLabel } from "@/lib/match-stream";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
@@ -61,21 +64,26 @@ export function Standings({ groups, rootingHref }: Pick<TvGuide, "groups" | "roo
 
 const PAGE_SIZE = 6;
 
-export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled, teamOrder }: {
-  signedIn: boolean; enabled: boolean;
+export function Fixtures({ fixtures, plans, liveIds, viewerId, enabled, teamOrder }: {
+  viewerId?: string; enabled: boolean;
   teamOrder: GuideOrder;
   fixtures: TvFixture[];
   plans: Record<string, CastListing>;
   liveIds: Set<string>;
 }) {
-  const values = useSearchParams().getAll("plans");
+  const params = useSearchParams();
+  const values = params.getAll("plans");
+  const target = params.get("match");
   const filter = enabled && values.length === 1 ? values[0] : "";
   const personal = filter === "mine";
   const [limit, setLimit] = useState(PAGE_SIZE);
   function selectFilter(value: string) {
     const url = new URL(window.location.href);
     if (value) url.searchParams.set("plans", value);
-    else url.searchParams.delete("plans");
+    else {
+      url.searchParams.delete("plans");
+      if (url.hash !== "#tv-schedule") url.searchParams.set("tab", "upcoming");
+    }
     window.history.replaceState(null, "", url.href);
     setLimit(PAGE_SIZE);
   }
@@ -83,7 +91,7 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled, teamOrde
   // reminder controls reachable until the planning window actually closes.
   const saved = (id: string) => plans[id]?.watching || plans[id]?.ownKind;
   const upcoming = fixtures.filter(({ id }) => !liveIds.has(id) || saved(id));
-  if (!upcoming.length && !personal) return null;
+
   const open = upcoming.filter(({ id }) => !liveIds.has(id) && plans[id] && !hasPrimary(plans[id]));
   const wanted = open.filter(({ id }) => plans[id].interested > 0)
     .sort((a, b) => plans[b.id].interested - plans[a.id].interested);
@@ -91,45 +99,27 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled, teamOrde
   // weeks away, and switching filters must not reload a playing stream.
   const tabs = [
     { value: "", label: "All", rows: upcoming },
+    { value: "teams", label: "My teams", rows: upcoming.filter(({ id }) => teamOrder.matches.has(id)) },
     { value: "mine", label: "My plans", rows: upcoming.filter(({ id }) => saved(id)) },
     { value: "planned", label: "Planned casts", rows: upcoming.filter(({ id }) => hasPrimary(plans[id])) },
-    { value: "open", label: "Open for casting", rows: open },
-    { value: "requested", label: "Most requested", rows: wanted },
-  ].filter(tab => tab.rows.length || (personal && tab.value === "mine"));
+    // Preserve saved caster views without duplicating Studio controls.
+    ...(filter === "open" ? [{ value: "open", label: "Open for casting", rows: open }] : []),
+    ...(filter === "requested" ? [{ value: "requested", label: "Most requested", rows: wanted }] : []),
+  ].filter(tab => !tab.value || tab.rows.length || (personal && tab.value === "mine"));
   const current = tabs.find((tab) => tab.value === filter) ?? tabs[0];
   const rows = current.rows.slice();
   if (teamOrder.enabled && current.value !== "requested") {
     rows.sort((a, b) => Number(teamOrder.matches.has(b.id)) - Number(teamOrder.matches.has(a.id)));
   }
-  const request = (current.value === "" || current.value === "open") && wanted[0];
+  // A viewer returning from sign-in or Discord should see the same series,
+  // even if it's several pages away or their pinned teams moved up.
+  if (target) rows.sort((a, b) => Number(b.id === target) - Number(a.id === target));
   return (
     <section id="tv-schedule" className="min-w-0 scroll-mt-24 space-y-3">
       <SectionTitle aside={<Link className={textLink()} href="/schedule">Full schedule <LinkArrow /></Link>}>
         On the schedule
       </SectionTitle>
-      {upcoming.some(({ id }) => plans[id]) && (
-        <p className="text-sm text-muted">
-          Players provide the streams. Choose <strong className="text-fg">Cast or follow</strong> to volunteer
-          or select <strong className="text-fg">I’m interested</strong> to request coverage.
-          {current.value === "requested" && " Showing games without a primary caster, most requests first."}
-        </p>
-      )}
-      {request && (
-        <div data-tv-requested={request.id} className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl border border-accent/30 bg-accent/5 px-4 py-2 text-sm">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-accent">Primary caster needed · {plans[request.id].interested} interested</p>
-            <p className="font-semibold">{request.home.name} vs {request.away.name}</p>
-            <p className="text-xs text-muted">
-              <LocalTime ts={Date.parse(request.scheduledAt)} variant="full" initial={request.scheduledLabel} />
-              {!!plans[request.id].casters.length && " · Backup coverage from " + plans[request.id].casters.map(c => c.name).join(", ")}
-            </p>
-          </div>
-          <Link href={`/matches/${request.id}#cast-plans`} className={textLink("inline-flex min-h-11 items-center")}>
-            Volunteer to cast →
-          </Link>
-        </div>
-      )}
-      {liveIds.size <= 1 && rows.length > 1 && current.value !== "requested" && <TeamOrder order={teamOrder} />}
+      {rows.length > 1 && current.value !== "requested" && current.value !== "teams" && <TeamOrder order={teamOrder} />}
       {tabs.length > 1 && (
         <div role="group" aria-label="Filter broadcasts" className="flex flex-wrap gap-2">
           {tabs.map((tab) => (
@@ -142,7 +132,7 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled, teamOrde
       )}
       {!current.rows.length && (
         <Card className="space-y-1 p-4 text-sm text-muted" data-tv-no-plans>
-          {!signedIn ? (
+          {!personal ? <p>No upcoming games yet. Check the full schedule for new fixtures.</p> : !viewerId ? (
             <Link href={signInHref(TV_PLANS_PATH)} className={textLink("inline-flex min-h-11 items-center")}>
               Sign in to see your casts and reminders →
             </Link>
@@ -158,9 +148,12 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled, teamOrde
       )}
       {current.rows.length > 0 && <Card className="divide-y divide-line-soft overflow-hidden">
         {rows.slice(0, limit).map(({ home, away, scheduledAt, scheduledLabel, round, id, bestOf }) => {
-          const plan = plans[id];
+          const plan = plans[id]?.scheduledAt === scheduledAt ? plans[id] : undefined;
+          const live = liveIds.has(id);
+          const needs = !live && plan && !hasPrimary(plan);
           return (
-            <div key={id} className="px-3 py-2 hover:bg-surface-2 sm:px-4">
+            <article key={id} aria-label={home.name + " vs " + away.name} id={"tv-plan-" + id}
+              className="scroll-mt-28 space-y-1 px-3 py-3 hover:bg-surface-2 sm:px-4">
               <Link href={`/matches/${id}` + (liveIds.has(id) ? "#streams" : "")} className="block space-y-2 py-2">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
                   <LocalTime ts={Date.parse(scheduledAt)} variant="full" initial={scheduledLabel} />
@@ -177,24 +170,36 @@ export function Fixtures({ fixtures, plans, liveIds, signedIn, enabled, teamOrde
                   </span>
                 </div>
               </Link>
-              {plan && (
-                <Link href={`/matches/${id}#cast-plans`} data-tv-plan={id}
-                  className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 text-xs text-muted [overflow-wrap:anywhere]">
-                  <span className="min-w-0">
-                    {liveIds.has(id) ? "Live coverage started" : plan.casters.length
-                      ? (hasPrimary(plan) ? "Planned · " : "Primary caster needed · ") +
-                        plan.casters.map((caster) => caster.name + " (" + streamKindLabel(caster.kind) + (caster.backup ? ", backup" : "") + ")").join(", ")
-                      : "Open for casting"}
-                    {plan.interested > 0 && " · " + plan.interested + " interested"}
-                  </span>
-                  <span className={textLink("inline-flex items-center gap-1")}>
-                    {[plan.ownKind && (plan.ownBackup ? "My backup cast" : "My cast"), (plan.reminder || plan.liveReminder || plan.openingReminder) && "Reminder on"].filter(Boolean).join(" · ") ||
-                      (plan.watching ? "Following" : "Cast or follow")}
-                    <LinkArrow />
-                  </span>
-                </Link>
+              {plan ? (
+                <div data-tv-plan={id} data-tv-requested={needs && plan.interested ? id : undefined}
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted [overflow-wrap:anywhere]">
+                  <div className="min-w-0">
+                    <p>
+                      {live ? "Live coverage started" : !needs
+                        ? "Planned · " + plan.casters.map(c => c.name + " (" + streamKindLabel(c.kind) + (c.backup ? ", backup" : "") + ")").join(", ")
+                        : "Primary caster needed"}
+                      {plan.interested > 0 && " · " + plan.interested + " interested"}
+                    </p>
+                    {needs && !!plan.casters.length && <p>Backup coverage from {plan.casters.map(c => c.name).join(", ")}</p>}
+                    {(plan.watching || plan.ownKind) && <p className="font-semibold text-accent">
+                      {[plan.ownKind && (plan.ownBackup ? "My backup cast" : "My cast"), plan.watching && "Following",
+                        plan.liveReminder && "Live alert on", plan.reminder && "Kickoff reminder on", plan.openingReminder && "Caster reminder on"
+                      ].filter(Boolean).join(" · ")}
+                    </p>}
+                  </div>
+                  {live && <WatchLink className={buttonClasses("danger", "sm")} href={tvPath(id)}>Watch live</WatchLink>}
+                  <ViewerActions listing={plan} viewerId={viewerId} live={live}
+                    returnTo={"/watch?tab=upcoming&match=" + encodeURIComponent(id) + "#tv-plan-" + encodeURIComponent(id)} />
+                </div>
+              ) : enabled && (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 text-xs text-muted">
+                  <span>No verified broadcast</span>
+                  <Link href={"/watch/studio?match=" + encodeURIComponent(id)} className={textLink("inline-flex min-h-11 items-center")}>
+                    Stream or cast →
+                  </Link>
+                </div>
               )}
-            </div>
+            </article>
           );
         })}
       </Card>}

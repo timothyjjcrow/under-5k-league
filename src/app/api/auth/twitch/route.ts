@@ -10,7 +10,7 @@ import {
 import { providerReturnBase, publicOrigin } from "@/lib/public-origin";
 import { OVERLAY_MATCH_ID } from "@/lib/stream-overlay-page";
 
-// Starts Connect Twitch from the profile or a match. A session is required, so the
+// Starts Connect Twitch from the studio, profile or a match. A session is required, so the
 // callback knows which site account the proven channel belongs to; state and
 // that user ride a short-lived httpOnly cookie, as the Discord link does.
 export async function GET(req: NextRequest) {
@@ -22,7 +22,13 @@ export async function GET(req: NextRequest) {
   if (plan.length && (plan.length !== 1 || plan[0] !== "1" || !matches.length)) {
     return new NextResponse(null, { status: 400 });
   }
-  const next = matches.length ? `/matches/${matches[0]}#${plan.length ? "cast-plans" : "streams"}` : null;
+  const studio = req.nextUrl.searchParams.getAll("studio");
+  if (studio.length && (studio.length !== 1 || studio[0] !== "1" || plan.length)) {
+    return new NextResponse(null, { status: 400 });
+  }
+  const next = studio.length
+    ? "/watch/studio" + (matches.length ? "?match=" + matches[0] : "")
+    : matches.length ? `/matches/${matches[0]}#${plan.length ? "cast-plans" : "streams"}` : null;
   const user = await getSessionUser();
   if (!user) {
     const login = next ? `/login?next=${encodeURIComponent(next)}` : "/login?next=/me";

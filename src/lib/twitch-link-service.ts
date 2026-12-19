@@ -76,7 +76,8 @@ function boundTwitchCookie(input: TwitchFlow) {
   // here: falling back to the profile flow would enable general announcements.
   const { state, verifier, userId, next } = packed;
   if (input.cookie !== packOauthCookie(state, verifier, userId, next)) return null;
-  if (next && !/^\/matches\/[A-Za-z0-9_-]{1,64}#(?:streams|cast-plans)$/.test(next)) return null;
+  if (next && !/^\/matches\/[A-Za-z0-9_-]{1,64}#(?:streams|cast-plans)$/.test(next)
+    && !/^\/watch\/studio(?:\?match=[A-Za-z0-9_-]{1,64})?$/.test(next)) return null;
   return packed;
 }
 
@@ -89,8 +90,8 @@ export function twitchFlowBound(input: TwitchFlow): boolean {
 }
 
 /**
- * Return to the account card or, on success, the selected match's stream
- * controls. Connecting a channel from a match never shares it automatically.
+ * A successful connection returns to the source of the request. Studio
+ * and match connections leave all sharing decisions to the broadcaster.
  */
 export type TwitchCallbackResult = {
   redirect: string;
@@ -122,8 +123,8 @@ export async function handleTwitchCallback(input: {
     redirectUri: input.redirectUri,
   });
   if (!identity) return done("error");
-  // Only /me's Connect button offers automatic, general Discord announcements.
-  // A match link leaves them off and offers a separate, explicit share action.
+  // Only the legacy profile flow enables automatic Discord announcements.
+  // Studio and match connections require a separate, explicit opt-in.
   const result = await connectStreamChannel(userId, identity, !next);
   if (!result.ok) return done("taken");
   const { channelId, replaced } = result;

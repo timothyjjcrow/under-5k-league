@@ -139,7 +139,7 @@ describe("the #live post", () => {
     expect(content.split("\n")).toEqual([
       "🔴 **VGE** is streaming **A \\@here** vs **\\*B\\***",
       "Commentary · Series score ||**2–1**|| · Best of 5",
-      `[Watch on the match page](<${watchUrl}>) · [Open in TV](<${tvUrl}>)`,
+      `[Watch on TV](<${tvUrl}>) · [Match details](<${watchUrl}>)`,
       "https://twitch.tv/vge_plays",
       "<@&123>",
     ]);

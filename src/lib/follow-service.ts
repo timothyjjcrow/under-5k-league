@@ -9,7 +9,7 @@ import { loadTvCoverage } from "./match-stream-service";
 import { inboxEvents } from "./follow-events";
 import {
   followKinds, categoryKeys, allowedCategories, matchingFollowRules,
-  type FollowCategory, type FollowKind, type FollowRow, type FollowTarget, type FollowView,
+  type FollowCategory, type FollowKind, type FollowRow, type FollowTarget, type FollowView, type LiveFollow,
 } from "./follow-types";
 
 export type FollowChange = FollowTarget & {
@@ -118,7 +118,7 @@ export async function followInbox(userId: string, now = Date.now()): Promise<Inb
 }
 
 export async function followingFeed(userId: string, now = Date.now()): Promise<{
-  items: InboxItem[]; liveChannels: Map<string, string>;
+  items: InboxItem[]; liveChannels: Map<string, LiveFollow>;
 }> {
   const { rows } = await followSettings(userId);
   const { items, liveChannels } = await followItems(rows, now);

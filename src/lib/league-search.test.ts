@@ -94,7 +94,7 @@ describe("search destinations", () => {
     const noTeam = searchPages(pages, [], "p", null);
     for (const [query, href] of [
       ["notifications", "/me/notifications"], ["discord dms", "/me/following"], ["weekly hours", "/me/availability"], ["drills", "/me/coach"],
-      ["browser source", "/me#profile-obs"], ["link twitch", "/me#profile-streaming"],
+      ["browser source", "/watch/studio#studio-obs"], ["link twitch", "/me#profile-streaming"],
       ["career", "/players/p/career"], ["rivals", "/players/p/rivals"], ["wrapped", "/players/p/wrapped"],
       ["team room", "/teams/t/room"],
     ]) {

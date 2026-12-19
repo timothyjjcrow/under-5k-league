@@ -54,7 +54,7 @@ function BroadcastList({ rows }: { rows: Broadcast[] }) {
               </span>
             </span>
             <span className="shrink-0 text-sm text-info group-hover:underline">
-              <span className="sr-only @3xl:not-sr-only">Cast or follow </span><LinkArrow />
+              <span className="sr-only @3xl:not-sr-only">View broadcast plans </span><LinkArrow />
             </span>
           </Link>
         </li>
@@ -114,7 +114,7 @@ export async function UpcomingStreams({ matches, teams, streams, nowMs }: {
         </Link>
       </div>
       {requested && (
-        <Link href={`/matches/${encodeURIComponent(requested.plan.matchId)}#cast-plans`}
+        <Link href={`/watch/studio?match=${encodeURIComponent(requested.plan.matchId)}`}
           data-requested-stream={requested.plan.matchId}
           className="group flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-line-soft bg-accent/5 px-4 py-2 text-sm hover:bg-accent/10">
           <span className="min-w-0 flex-1 basis-52 [overflow-wrap:anywhere]">

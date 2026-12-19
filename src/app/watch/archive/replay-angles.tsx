@@ -25,6 +25,6 @@ export function ReplayAngles({ angles }: { angles: Angle[] }) {
         {angle.label}{!angle.available && " · No replay"}
       </a>)}
     </div>
-    {angles.map(angle => <div key={angle.id} hidden={angle !== selected}>{angle.content}</div>)}
+    <div key={selected.id}>{selected.content}</div>
   </>;
 }

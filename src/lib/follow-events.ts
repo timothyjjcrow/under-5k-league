@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { loadSidePlayerIds } from "./availability-service";
 import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "./constants";
-import type { FollowCategory, FollowEvent, FollowRow, FollowTarget } from "./follow-types";
+import type { FollowCategory, FollowEvent, FollowRow, FollowTarget, LiveFollow } from "./follow-types";
+import { tvPath } from "./tv-discovery";
 import { matchResultsOpen } from "./league-lifecycle";
 import { selectedStreamFixture, streamIsFresh, streamWindowSelect } from "./match-stream";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
@@ -16,7 +17,7 @@ const fixture = {
   homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } },
 } satisfies Prisma.MatchSelect;
 type Fixture = Prisma.MatchGetPayload<{ select: typeof fixture }>;
-type Window = { since: number; now: number; matchId?: string; liveChannels?: Map<string, string> };
+type Window = { since: number; now: number; matchId?: string; liveChannels?: Map<string, LiveFollow> };
 
 function inRange(at: number, w: Window) {
   return at >= w.since && at <= w.now;
@@ -200,7 +201,7 @@ async function discover(w: Window, requested: Set<FollowCategory>, audience?: Au
     // change owners, so match the rule by immutable Twitch ID.
     if (w.liveChannels && at <= w.now && audience?.some(r =>
       r.kind === "streamer" && r.subjectId === row.twitchUserId)) {
-      w.liveChannels.set(row.twitchUserId, row.login);
+      w.liveChannels.set(row.twitchUserId, { login: row.login, matchId: m.id });
     }
     if (!inRange(at, w)) continue;
     const title = row.login + " is live · " + pairing(m);
@@ -208,7 +209,7 @@ async function discover(w: Window, requested: Set<FollowCategory>, audience?: Au
     targets.unshift({ kind: "streamer", subjectId: row.twitchUserId });
     events.push({
       category: "live", key: eventKey("live", m.id, row.twitchUserId), at, matchId: m.id,
-      href: "/watch?channel=" + encodeURIComponent(row.login), title, safeTitle: title,
+      href: tvPath(m.id, row.login), title, safeTitle: title,
       targets,
     });
   }
@@ -272,7 +273,7 @@ export function loadFollowEvents(nowMs: number, sinceMs: number, categories: Fol
 }
 
 export async function inboxEvents(now: number, since: number, categories: FollowCategory[], rules: Audience) {
-  const liveChannels = new Map<string, string>();
+  const liveChannels = new Map<string, LiveFollow>();
   const events = await discover({ now, since, liveChannels }, new Set(categories), rules);
   return { events, liveChannels };
 }

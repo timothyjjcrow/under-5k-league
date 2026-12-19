@@ -142,7 +142,7 @@ export function liveStreamMessage(
     ? [
         `🔴 ${who(m)} is streaming **${escapeDiscordText(match.home, NAME_MAX)}** vs **${escapeDiscordText(match.away, NAME_MAX)}**`,
         `${streamKindLabel(match.kind)} · Series score ||**${match.homeScore}–${match.awayScore}**|| · Best of ${match.bestOf}`,
-        `[Watch on the match page](<${match.watchUrl}>) · [Open in TV](<${match.tvUrl}>)`,
+        `[Watch on TV](<${match.tvUrl}>) · [Match details](<${match.watchUrl}>)`,
       ]
     : [`🔴 ${who(m)} is live on Twitch${about(m)}`];
   if (!match && m.playerTvUrl) lines.push(`Player stream · [Open in TV](<${m.playerTvUrl}>)`);

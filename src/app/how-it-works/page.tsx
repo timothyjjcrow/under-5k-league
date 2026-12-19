@@ -92,15 +92,16 @@ function faq(recording: string) {
       question: "Can I follow along without playing?",
       answer:
         <>Yes. Open <Link href="/watch" className={textLink()}>{LEAGUE_CONFIG.name} TV</Link> to see who’s live,
-          watch a match or put two streams side by side. Anyone can browse teams, results and player pages.
+          watch a match or put two streams side by side. Choose <Link href="/watch?tab=upcoming" className={textLink()}>Upcoming</Link> to
+          request coverage or set a reminder. Find full games and clips in <Link href="/watch/archive" className={textLink()}>Replays</Link>.
           Sign in with Steam to play fantasy and pick’em while they’re open.</>,
     },
     {
       question: "Can I cast or stream league matches?",
       answer:
-        <>Yes. Use <Link href="/watch#tv-schedule" className={textLink()}>Cast or follow</Link> to volunteer for an upcoming game.
-          When it’s time to broadcast, connect Twitch in <Link href="/watch/studio" className={textLink()}>Stream studio</Link>,
-          select the match and go live in Dota 2. You can also share your own Dota 2 games on TV.</>,
+        <>Yes. Open <Link href="/watch/studio" className={textLink()}>Stream or cast</Link> to connect Twitch and
+          volunteer for a game. Start your Dota 2 broadcast on Twitch, then share the match from your studio.
+          You can also list your own Dota 2 games on TV without choosing a league match.</>,
     },
   ];
 }

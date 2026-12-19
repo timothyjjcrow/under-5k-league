@@ -9,10 +9,9 @@ const action = textLink("inline-flex min-h-11 items-center text-sm");
 export function SeriesLinks({ id, submit = false, hidden }: { id: string; submit?: boolean; hidden: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4">
-      {submit ? <Link className={action} href={tvPath(id) + "&clip=1#tv-clip"}>Submit a clip</Link>
-        : <Link className={action} href={"/matches/" + id + "#highlights"}>Clips on the match page</Link>}
-      <Link href={"/highlights?match=" + id} className={action}>Series highlights</Link>
-      <Link href={"/watch/archive?match=" + id} className={action}>Replay archive</Link>
+      {submit && <Link className={action} href={tvPath(id) + "&clip=1#tv-clip"}>Submit a clip</Link>}
+      <Link href={"/watch/archive?type=clips&match=" + id} className={action}>Series highlights</Link>
+      <Link href={"/watch/archive?match=" + id} className={action}>Replays</Link>
       <Link href={"/matches/" + id} className={action}>{hidden ? "Match page (scores)" : "Match details"} →</Link>
     </div>
   );

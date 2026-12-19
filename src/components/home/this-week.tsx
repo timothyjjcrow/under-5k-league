@@ -163,7 +163,7 @@ export async function ThisWeek({
   const fullSchedule = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {streamAction ? (
-        <Link href="/schedule#streams" className={textLink("text-sm")}>
+        <Link href="/watch/studio" className={textLink("text-sm")}>
           {streamAction} <LinkArrow />
         </Link>
       ) : null}

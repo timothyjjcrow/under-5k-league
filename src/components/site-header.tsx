@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { readingPath, SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import { useEffect, useRef, useState } from "react";
 import { LivePlayerRings, useTvListings } from "@/components/tv-listings";
+import { WatchLink } from "@/components/watch-link";
 import { tvPath, type TvListing } from "@/lib/tv-discovery";
 import { Avatar, Badge } from "@/components/ui";
 import { SiteResultsNotice, SiteSpoilerToggle } from "@/components/tv-spoilers";
@@ -824,12 +825,12 @@ function LiveChannels({ listings, onNavigate }: {
           <ul>
             {rows.map(({ matchId, login }) => (
               <li key={login}>
-                <Link href={tvPath(matchId, login) + (onGuide ? "#tv-live" : "")} onClick={onNavigate}
+                <WatchLink href={tvPath(matchId, login) + (onGuide ? "#tv-live" : "")} onClick={onNavigate}
                   className="league-menu-item flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 font-semibold focus-visible:outline-accent">
                   <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-danger-soft" />
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">@{login}</span>
-                  <span aria-hidden className="text-xs font-medium text-info">View →</span>
-                </Link>
+                  <span aria-hidden className="text-xs font-medium text-info">Watch →</span>
+                </WatchLink>
               </li>
             ))}
           </ul>

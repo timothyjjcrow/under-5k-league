@@ -60,11 +60,11 @@ describe("league follow discovery", () => {
     const discover = () => inboxEvents(now, at, ["live"], rules);
     const current = await discover();
     expect(current.events).toEqual([]);
-    expect(current.liveChannels.get(channel.twitchUserId)).toBe(channel.login);
+    expect(current.liveChannels.get(channel.twitchUserId)).toEqual({ login: channel.login, matchId: kickoff.id });
     expect(db.streamChannel.findMany).toHaveBeenCalledTimes(1);
     expect(db.loadSidePlayerIds).not.toHaveBeenCalled();
     db.streamChannel.findMany.mockResolvedValue([{ ...channel, login: "renamed" }]);
-    expect((await discover()).liveChannels.get(channel.twitchUserId)).toBe("renamed");
+    expect((await discover()).liveChannels.get(channel.twitchUserId)).toEqual({ login: "renamed", matchId: kickoff.id });
     for (const next of [
       { ...channel, twitchUserId: "765432" },
       { ...channel, streams: [{ ...stream, endedAt: new Date(now) }] },
@@ -133,7 +133,7 @@ describe("league follow discovery", () => {
     ]);
     const [live, other] = await discover("live");
     expect(other).toBeUndefined();
-    expect(live).toMatchObject({ at: since + 1000, href: "/watch?channel=newchannel" });
+    expect(live).toMatchObject({ at: since + 1000, href: "/watch?match=series&channel=newchannel" });
     expect(live.targets).toContainEqual({ kind: "streamer", subjectId: channel.twitchUserId });
     db.streamChannel.findMany.mockResolvedValue([{ ...channel, streams: [{ ...stream, startedAt: new Date(now) }] }]);
     expect((await discover("live"))[0].key).toBe(live.key);

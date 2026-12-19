@@ -4,12 +4,13 @@ import { useCallback, useState } from "react";
 import { useTvPlayer } from "./tv-player";
 import { twitchPlayerUrl } from "@/lib/broadcast";
 import Link from "./app-link";
+import { WatchLink } from "./watch-link";
 import { buttonClasses, LinkArrow, textLink } from "./ui";
 
 // Twitch needs a 400 × 300 player. Measure the actual card, not the viewport.
 // Remove the frame on rotation too, so a hidden player can't keep playing.
 export function usePlayerWidth(horizontalInset = 0) {
-  const [fits, setFits] = useState(false);
+  const [fits, setFits] = useState<boolean>();
   const ref = useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
     const observer = new ResizeObserver(([entry]) => {
@@ -18,7 +19,7 @@ export function usePlayerWidth(horizontalInset = 0) {
     observer.observe(node);
     return () => observer.disconnect();
   }, [horizontalInset]);
-  return { ref, fits };
+  return { ref, fits: fits === true, measured: fits !== undefined };
 }
 
 // One player shared by all the verified channels covering this series. A link
@@ -46,9 +47,9 @@ export function MatchStreamPlayer({
             ) : name}
             <span className="ml-2 text-xs font-normal text-muted">@{login} · {label}</span>
           </p>
-          <Link href={tvHref} className={textLink("text-sm")}>
+          <WatchLink href={tvHref} className={textLink("text-sm")}>
             Open in TV<span className="sr-only"> ({name})</span> <LinkArrow />
-          </Link>
+          </WatchLink>
           {fits ? current?.login === login ? (
             <button type="button" onClick={() => setPlaying(null)} className={buttonClasses("secondary", "sm")}>
               Close player

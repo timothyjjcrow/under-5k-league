@@ -32,7 +32,7 @@ test("a player can share Dota 2 on Home and TV independently of #live and match 
 
   const owner = await browser.newPage({ baseURL, viewport: { width: 375, height: 800 } });
   const checkOwner = trackPageErrors(owner);
-  const sharing = owner.locator("#profile-streaming [data-player-stream-sharing]");
+  const sharing = owner.locator("[data-player-stream-sharing]");
   const show = sharing.getByRole("button", { name: "Show on TV" });
   const hide = sharing.getByRole("button", { name: "Hide from TV" });
   const announcements = owner.getByRole("group", { name: "Post my streams in Discord’s #live" });
@@ -58,9 +58,15 @@ test("a player can share Dota 2 on Home and TV independently of #live and match 
     await owner.goto("/api/auth/dev?" + new URLSearchParams({
       name: player.name, steamId, redirect: "/me#profile-streaming",
     }));
+    const toStudio = owner.locator('#profile-streaming a[href="/watch/studio"]');
+    await untilHydrated(owner, toStudio);
+    await expect(sharing).toHaveCount(0);
+    await toStudio.click();
     await untilHydrated(owner, show);
     await show.click();
     await expect(hide).toBeVisible();
+    await expect(sharing.getByRole("link", { name: "Watch my stream" })).toHaveAttribute("href", tvPath);
+    await expect(sharing.getByRole("button", { name: /Copy link/ })).toBeVisible();
     await expectNoHorizontalOverflow(owner, "Player stream settings");
     expect(await settings()).toMatchObject({ shareDota: true, announce: true, matchId: null });
     await announcements.getByRole("button", { name: "Turn off" }).click();

@@ -96,7 +96,7 @@ export function changeCastPlan(userId: string, change: PlanChange) {
     }
     // The match-night channel selection, OBS and live listing stay separate.
     await tx.castPlan.create({ data: { ...key, kind, backup } });
-    return "Broadcast planned. Choose Stream this match from one hour before kickoff.";
+    return "Broadcast planned. Share this match in Studio from one hour before kickoff.";
   });
 }
 

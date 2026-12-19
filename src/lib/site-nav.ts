@@ -487,10 +487,11 @@ export function searchPages(
   const pages = [...items];
   if (streaming && sections.some(section => section.links.some(link => link.href === "/watch"))) {
     pages.push(
-      { href: "/watch/casters", label: "Casters" },
-      { href: "/watch/archive", label: "Broadcast archive" },
+      { href: "/watch/casters", label: "Browse channels and casters" },
+      { href: "/watch?tab=upcoming", label: "Upcoming broadcasts" },
+      { href: "/watch/archive", label: "Replays" },
     );
-    if (userId) pages.push({ href: "/watch/studio", label: "Streaming studio" });
+    if (userId) pages.push({ href: "/watch/studio", label: "Stream or cast" });
   }
   if (items.some((item) => item.href === "/schedule")) {
     pages.push({ href: "/schedule#standings", label: "Standings" });
@@ -530,7 +531,7 @@ export function searchPages(
     );
     if (streaming) pages.push(
       { href: "/me#profile-streaming", label: "Connect Twitch" },
-      { href: "/me#profile-obs", label: "OBS overlay" },
+      { href: "/watch/studio#studio-obs", label: "OBS overlay" },
     );
     if (activeTeam) {
       pages.push(

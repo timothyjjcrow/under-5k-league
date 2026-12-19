@@ -28,18 +28,20 @@ export function useTvPlayer() {
 
 const empty: Viewing = { streams: [], screens: [], serial: 0 };
 
+export function refreshViewing(prev: Viewing, streams: TvStream[]): Viewing {
+  if ((!prev.screens.length && !prev.ended) || prev.streams === streams) return prev;
+  const active = playingScreens(prev.screens, streams);
+  const missing = prev.screens.find(s => !active.some(item => item.id === s.id));
+  const ended = missing ? prev.streams.find(s => screenId(s) === missing.id) : prev.ended;
+  return { ...prev, streams, screens: active.map(({ id, src, slot }) => ({ id, src, slot })), ended };
+}
+
 // The player lives above the changing page segment. Keyed Twitch frames
 // stay mounted across soft navigations, score updates and layout changes.
 // No player UI, third-party code or network timer loads on other routes.
 export function TvPlayerProvider({ children }: { children: ReactNode }) {
   const [session, set] = useState<Viewing>(empty);
-  const refresh = useCallback((streams: TvStream[]) => set(prev => {
-    if ((!prev.screens.length && !prev.ended) || prev.streams === streams) return prev;
-    const active = playingScreens(prev.screens, streams);
-    const missing = prev.screens.find(s => !active.some(item => item.id === s.id));
-    const ended = missing ? prev.streams.find(s => screenId(s) === missing.id) : prev.ended;
-    return { ...prev, streams, screens: active.map(({ id, src, slot }) => ({ id, src, slot })), ended };
-  }), []);
+  const refresh = useCallback((streams: TvStream[]) => set(prev => refreshViewing(prev, streams)), []);
   function watch(selected: TvStream | TvStream[], streams: TvStream[], add = false) {
     const host = window.location.hostname;
     set(prev => ({

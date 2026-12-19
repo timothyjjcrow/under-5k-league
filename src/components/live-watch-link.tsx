@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "@/components/app-link";
+import { WatchLink } from "@/components/watch-link";
 import { useTvListings } from "@/components/tv-listings";
 import { tvPath } from "@/lib/tv-discovery";
 
@@ -16,10 +16,10 @@ export function LiveWatchLink(props: { playerId: string } | { matchIds: string[]
   if (!stream) return null;
   const label = player && !stream.matchId ? "Watch Dota 2 live" : "Watch live";
   return (
-    <Link href={tvPath(stream.matchId, player ? stream.login : undefined)}
+    <WatchLink href={tvPath(stream.matchId, player ? stream.login : undefined)}
       data-watch-live={player ? "player" : "match"}
       className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-danger/40 bg-danger/10 px-2.5 text-sm font-semibold text-danger-soft hover:bg-danger/20">
       <span aria-hidden>▶</span> {label}
-    </Link>
+    </WatchLink>
   );
 }

@@ -24,14 +24,14 @@ test("a player shares a live series, switches in one tap and stops the listing",
     orderBy: { id: "asc" },
   });
   const panel = page.locator("#main #streams");
-  const choice = (id: string) => panel.locator(`[data-stream-choice="${id}"]`);
+  const choice = (id: string) => page.locator(`[data-stream-choice="${id}"]`);
   const login = "e2e_caster";
   const watchPath = (id: string) => `/matches/${id}?stream=${login}#streams`;
   const tvPath = (id: string) => `/watch?match=${id}&channel=${login}`;
   const redirect = `/matches/${first.id}#streams`;
   await page.goto("/api/auth/dev?" + new URLSearchParams({ name: player.name, steamId, redirect }));
-  await expect(panel.getByRole("link", { name: "Connect Twitch" }))
-    .toHaveAttribute("href", `/api/auth/twitch?match=${first.id}`);
+  await expect(panel.getByRole("link", { name: "Stream or cast" }))
+    .toHaveAttribute("href", `/watch/studio?match=${first.id}`);
 
   // Stand in for OAuth and Twitch's live confirmation. The isolated fixture
   // has no Discord webhook, and the second match opens for sharing tonight.
@@ -130,24 +130,30 @@ test("a player shares a live series, switches in one tap and stops the listing",
       .toHaveAttribute("href", `https://twitch.tv/${login}`);
     await expectNoHorizontalOverflow(viewer, "Narrow match stream");
 
-    // One click on Schedule moves the listing. An old Discord link still
+    // Schedule opens Studio with the game selected. An old Discord link still
     // gets viewers to the new match without embedding the wrong game.
     await page.goto("/schedule#streams");
+    const choose = choice(second.id);
+    await expect(choose).toHaveAttribute("href", "/watch/studio?match=" + second.id);
+    await untilHydrated(page, choose);
+    await choose.click();
+    await expect(page).toHaveURL("/watch/studio?match=" + second.id);
     const select = choice(second.id).getByRole("button", { name: "Switch to this match" });
     await untilHydrated(page, select);
-    await expect(choice(second.id).getByRole("combobox")).toHaveValue("commentary");
-    await choice(second.id).getByRole("combobox").selectOption("spectator");
+    const switchType = choice(second.id).getByRole("combobox", { name: "Stream type", exact: true });
+    await expect(switchType).toHaveValue("commentary");
+    await switchType.selectOption("spectator");
     await select.click();
     await expect(choice(second.id)).toContainText(`Sharing @${login}`);
-    await expect(panel.getByRole("link", { name: /Watch live/ })).toHaveAttribute("href", tvPath(second.id));
+    await expect(choice(second.id).getByRole("link", { name: "Watch my stream" })).toHaveAttribute("href", tvPath(second.id));
     // A viewer returning to the tab gets the new destination via /api/sync
     // without reloading the match or manually checking for a new post.
     await viewer.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await expect(watch).toHaveAttribute("href", watchPath(second.id));
+    await expect(watch).toHaveAttribute("href", tvPath(second.id));
     await expect(watch).toContainText("Spectator");
     await watch.click();
-    await expect(viewer).toHaveURL(watchPath(second.id));
-    await expect(listing.getByRole("link", { name: /^Watch on Twitch/ })).toBeVisible();
+    await expect(viewer).toHaveURL(tvPath(second.id));
+    await expect(viewer.locator(`[data-tv-channel="${login}"]`).getByRole("link", { name: "Open @" + login + " on Twitch" })).toBeVisible();
 
     // Cold tab with no successful heartbeat until after Stop. Its very
     // first response must retire the link that came from the server render.
@@ -160,7 +166,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
       await expect(cold.locator(scheduled)).toHaveCount(0);
       await expect(cold.locator("[data-tv-cursor]")).toHaveCount(1);
       await choice(second.id).getByRole("button", { name: "Stop sharing" }).click();
-      await expect(choice(second.id).getByRole("button", { name: "Stream this match" })).toBeVisible();
+      await expect(choice(second.id).getByRole("button", { name: "Share this match" })).toBeVisible();
       await cold.unroute("**/api/sync");
       await cold.bringToFront();
       await cold.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -172,10 +178,10 @@ test("a player shares a live series, switches in one tap and stops the listing",
     }
     await page.goto("/");
     await expect(page.locator("#this-week").getByRole("link", { name: /Stream a match/ }))
-      .toHaveAttribute("href", "/schedule#streams");
+      .toHaveAttribute("href", "/watch/studio");
     await page.setViewportSize({ width: 360, height: 800 });
     await expectNoHorizontalOverflow(page, "Streamer entry on Home");
-    await viewer.reload();
+    await viewer.goto(watchPath(second.id));
     await expect(listing).toContainText("no longer streaming this match");
     await viewer.goto("/");
     await expect(watch).toHaveCount(0);

@@ -771,7 +771,7 @@ function start() {
         if (!setting || !setting.matchId) {
           clearSource();
           say(setting
-            ? "Choose Stream this match on the schedule. This source follows your selection."
+            ? "Choose Share this match in Studio. This source follows your selection."
             : "This link is inactive. Copy the current OBS link from your account.");
           return;
         }

@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { takeWatchRequest, WATCH_REQUEST } from "@/components/watch-link";
+import { ViewerActions } from "@/components/viewer-actions";
 import Link from "@/components/app-link";
 import { Countdown } from "@/components/countdown";
 import { LocalTime } from "@/components/local-time";
@@ -14,7 +17,8 @@ import { signInHref } from "@/lib/sign-in";
 import { tvPath } from "@/lib/tv-discovery";
 import type { TvGuide } from "@/lib/tv-guide";
 import { playingScreens, screenId, selectAngle, sharedView, type TvStream } from "@/lib/tv-selection";
-import { ChannelGuide } from "./channel-guide";
+import { ChannelGuide, getAngle } from "./channel-guide";
+import { TvNav, upcomingPath } from "./tv-nav";
 import { hasPrimary } from "@/lib/tv-plans";
 import { Fixtures, Standings } from "./guide";
 import { useGuideOrder } from "./guide-order";
@@ -72,15 +76,13 @@ type Props = {
   match?: string | null;
   view?: string | string[];
   enabled: boolean;
-  signedIn: boolean;
+  viewerId?: string;
   clip: string | null;
   form: ReactNode;
-  shareHref?: string;
-  matchHref?: string;
 };
 
-function OffAir({ id, guide, plans, hidden }: {
-  id: string; guide: TvGuide; plans: Props["plans"]; hidden: boolean;
+function OffAir({ id, guide, plans, hidden, viewerId }: {
+  id: string; guide: TvGuide; plans: Props["plans"]; hidden: boolean; viewerId?: string;
 }) {
   const fixture = guide.fixtures.find(f => f.id === id);
   return (
@@ -89,15 +91,41 @@ function OffAir({ id, guide, plans, hidden }: {
         {fixture ? fixture.home.name + " vs " + fixture.away.name + " · " : ""}No live coverage for this series
       </h2>
       {fixture && plans[id] && (
-        <Link className={link} href={"/matches/" + id + "#cast-plans"}>Cast or follow →</Link>
+        <ViewerActions listing={plans[id]} viewerId={viewerId} returnTo={upcomingPath + "&match=" + id + "#tv-plan-" + id} />
       )}
       <SeriesLinks id={id} hidden={hidden} />
     </Card>
   );
 }
 
-export function WatchBoard({ streams, context, requested, match, view, enabled, matchHref, shareHref,
-  plans, guide, replay, follows, following, signedIn, form, clip }: Props) {
+function subscribeHash(notify: () => void) {
+  window.addEventListener("hashchange", notify);
+  window.addEventListener("popstate", notify);
+  return () => {
+    window.removeEventListener("hashchange", notify);
+    window.removeEventListener("popstate", notify);
+  };
+}
+
+export function WatchBoard({ streams, context, requested, match, view, enabled,
+  plans, guide, replay, follows, following, viewerId, form, clip }: Props) {
+  const params = useSearchParams();
+  const hash = useSyncExternalStore(subscribeHash, () => location.hash, () => "");
+  const upcoming = params.get("tab") === "upcoming" || params.has("plans") || hash === "#tv-schedule" || hash.startsWith("#tv-plan-");
+  function selectTab(showUpcoming: boolean) {
+    if (showUpcoming === upcoming) return;
+    // Both guides use the same loaded fixtures. Native history keeps back
+    // navigation useful without another render or a fresh database read.
+    const url = new URL(location.href);
+    url.hash = "";
+    url.searchParams.delete("plans");
+    if (showUpcoming) url.searchParams.set("tab", "upcoming");
+    else url.searchParams.delete("tab");
+    history.pushState(null, "", url);
+  }
+  useEffect(() => {
+    if (upcoming && hash === "#tv-schedule") document.getElementById("tv-schedule")?.scrollIntoView();
+  }, [upcoming, hash]);
   const teamOrder = useGuideOrder(guide);
   const { hidden, sitewide } = useSpoilers();
   const visited = useRef(false);
@@ -108,7 +136,7 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
   const player = useTvPlayer();
   const refresh = player?.refresh;
   useEffect(() => { refresh?.(streams); }, [refresh, streams]);
-  const { ref, fits } = usePlayerWidth();
+  const { ref, fits, measured } = usePlayerWidth();
   const active = playingScreens(player?.screens ?? [], streams);
   const last = useSyncExternalStore(subscribe, previous, () => null);
   // Only verified listing IDs go in this tab's history. The original
@@ -130,18 +158,40 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
   const invite = sharedView(view, streams);
   const unavailable = requested && !streams.some(s => s.login === requested && (match === undefined || s.match?.id === match));
   const showStandings = !hidden && !!guide.groups.length;
-  const next = guide.fixtures.find(f => hasPrimary(plans[f.id]));
+  const next = guide.fixtures.find(f => hasPrimary(plans[f.id]) && !liveIds.has(f.id));
   const clipMatch = clip ? streams.find(s => s.match?.id === clip)?.match : null;
   function watch(stream: TvStream | TvStream[], add = false) {
     if (!fits || !player) return;
     player.watch(stream, streams, add);
   }
 
+  const search = params.toString();
+  const openSelection = useEffectEvent(() => {
+    if (!measured || !player || upcoming || !takeWatchRequest(search) || !fits) return;
+    // Never load a different game or substitute another broadcaster when a
+    // listing has ended between the click and the new guide arriving.
+    if (view) {
+      if (invite.length === params.getAll("view").length && invite.length) watch(invite);
+      return;
+    }
+    if (match === null || (!match && !requested)) return;
+    const eligible = streams.filter(s => s.match?.id === match && (!requested || s.login === requested));
+    const selected = selectAngle(eligible, getAngle());
+    if (selected) watch(selected);
+  });
+  useEffect(() => {
+    openSelection();
+    const open = () => openSelection();
+    window.addEventListener(WATCH_REQUEST, open);
+    return () => window.removeEventListener(WATCH_REQUEST, open);
+  }, [measured, search, upcoming, streams]);
+
   return (
-    <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+    <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
       {/* Match the full-width player, even on a phone just over 400px. */}
       <div ref={ref} aria-hidden className="h-0 [margin-inline:calc(50%-50cqi)] !mb-0" />
-      {selected.length > 0 && (
+      <TvNav current={upcoming ? upcomingPath : "/watch"} select={selectTab} />
+      {selected.length > 0 && !upcoming && (
         <div className="divide-y divide-line-soft rounded-xl border border-line-soft bg-surface px-4">
           {selected.map(m => (
             <div key={m.id} className="flex flex-wrap items-center justify-between gap-x-4 py-1 text-sm">
@@ -151,32 +201,29 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
           ))}
         </div>
       )}
-      {clip && clipMatch && (
+      {clip && clipMatch && !upcoming && (
         <Card id="tv-clip" className="scroll-mt-28 space-y-3 p-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-x-2">
             <h2 className="font-semibold">Submit a clip · {clipMatch.home} vs {clipMatch.away}</h2>
             <Link href={tvPath(clip)} className={link} scroll={false}>Close form</Link>
           </div>
-          {form || (signedIn ? <p>Clip submissions open when this series starts.</p> : (
+          {form || (viewerId ? <p>Clip submissions open when this series starts.</p> : (
             <Link className={link} href={signInHref(tvPath(clip) + "&clip=1#tv-clip")}>Sign in to submit a clip →</Link>
           ))}
         </Card>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <nav aria-label="TV guide" className="flex flex-wrap items-center gap-x-4">
-          {!!guide.fixtures.length && <a href="#tv-schedule" className={link}>Schedule ↓</a>}
-          <Link href="/watch/archive" className={link}>Archive</Link>
-          <Link href="/highlights" className={link}>Highlights</Link>
-          <Link href="/watch/casters" className={link}>Casters</Link>
-        </nav>
+        <Link href="/watch/casters" className={link}>Browse channels <LinkArrow /></Link>
         <div className="flex flex-wrap items-center gap-2">
           <SpoilerToggle />
           <SiteSpoilerToggle />
-          <Link href="/watch/studio" className={quick}>Stream studio</Link>
         </div>
       </div>
       {hidden && <p className="text-sm text-muted">{sitewide ? "League results are hidden across the site. Broadcasts, chat and clips may show results."
         : "Scores and standings are hidden here. Broadcasts, match pages and clips may show results."}</p>}
+      {upcoming ? (
+        <Fixtures viewerId={viewerId} enabled={enabled} plans={plans} fixtures={guide.fixtures} liveIds={liveIds} teamOrder={teamOrder} />
+      ) : <>
       {match === null && <p role="status">This series link is invalid. Choose a live game below.</p>}
       {ended && (
         <p role="status" className="text-sm text-muted">
@@ -191,7 +238,7 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
           <button type="button" className={link} onClick={player?.dismissEnded}>Dismiss</button>
         </p>
       )}
-      {target && !liveIds.has(target) && <OffAir id={target} guide={guide} plans={plans} hidden={hidden} />}
+      {target && !liveIds.has(target) && <OffAir id={target} guide={guide} plans={plans} hidden={hidden} viewerId={viewerId} />}
       {!ended && unavailable && (!match || liveIds.has(match)) && (
         <p role="status" className="text-sm text-muted">
           {match ? "That angle is unavailable. Another stream is covering the same series." : "That channel isn’t listed here right now."}
@@ -247,36 +294,27 @@ export function WatchBoard({ streams, context, requested, match, view, enabled, 
                 <Countdown targetMs={Date.parse(next.scheduledAt)} eventLabel="Kickoff" passesAtTarget passedLabel="Kickoff time passed" />
                 {" · "}{plans[next.id].casters.map(c => c.name + (c.backup ? " (backup)" : "")).join(", ")}
               </p>
-              <Link href={"/matches/" + next.id + "#cast-plans"} className={link}>
-                {plans[next.id].reminder || plans[next.id].liveReminder ? "Manage reminders" :
-                  plans[next.id].remindersEnabled ? "Reminder options" : "Cast or follow"} →
-              </Link>
+              {target !== next.id && <ViewerActions listing={plans[next.id]} viewerId={viewerId}
+                returnTo={upcomingPath + "&match=" + next.id + "#tv-plan-" + next.id} />}
             </div>
           ) : (
             <p className="max-w-2xl text-sm text-muted">
-              {shareHref ? "League members run the broadcasts. Volunteer for a game or request coverage on the schedule. Playing pubs? Choose Share my stream to show your Dota 2 stream here."
-                : "Check the schedule for upcoming games or catch up on recent highlights."}
+              Choose an upcoming game to request coverage or catch up on past games and clips.
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">
             {replay && <Link className={quick} href={replay}>Latest replay <LinkArrow /></Link>}
-            <Link className={quick} href="/schedule">View schedule <LinkArrow /></Link>
-            <Link className={link} href="/highlights">Browse highlights →</Link>
+            <Button size="sm" variant="secondary" className="min-h-11" onClick={() => selectTab(true)}>Upcoming games <LinkArrow /></Button>
+            <Link className={link} href="/watch/archive?type=clips">Browse clips →</Link>
           </div>
         </Card>
       )}
+      </>}
+      {showStandings && <details className="border-t border-line-soft">
+        <summary className="w-fit cursor-pointer py-3 text-sm font-semibold">League standings</summary>
+        <Standings groups={guide.groups} rootingHref={guide.rootingHref} />
+      </details>}
       <SpectatorSurvey />
-      {(shareHref || matchHref) && (
-        <div className="flex flex-wrap items-center gap-3 border-y border-line-soft py-3 text-sm">
-          <span className="mr-auto font-semibold">Want to go live?</span>
-          {shareHref && <Link className={quick} href={shareHref}>Share my stream</Link>}
-          {matchHref && <Link className={quick} href={matchHref}>Stream a match</Link>}
-        </div>
-      )}
-      <div className={showStandings ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]" : ""}>
-        <Fixtures signedIn={signedIn} enabled={enabled} plans={plans} fixtures={guide.fixtures} liveIds={liveIds} teamOrder={teamOrder} />
-        {showStandings && <Standings groups={guide.groups} rootingHref={guide.rootingHref} />}
-      </div>
     </div>
   );
 }

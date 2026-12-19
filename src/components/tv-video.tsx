@@ -7,6 +7,8 @@ import { TwitchFrame } from "./stream-player";
 type Player = {
   getMuted(): boolean;
   setMuted(value: boolean): void;
+  getVolume?(): number;
+  setVolume?(value: number): void;
   addEventListener(name: string, callback: () => void): void;
   removeEventListener?(name: string, callback: () => void): void;
   destroy?(): void;
@@ -61,6 +63,8 @@ export function TvVideo({ src, title, login, onMute }: {
     let prevented = false;
     let failed = false;
     let checkMute: number | undefined;
+    let volume: number | undefined;
+    const volumeKey = "league.tv.volume";
     let readyTimeout: number | undefined;
     const listeners: [string, () => void][] = [];
     function listen(event: string, fn: () => void) {
@@ -91,6 +95,11 @@ export function TvVideo({ src, title, login, onMute }: {
         if (disposed || !player || controls.current) return;
         clearTimeout(readyTimeout);
         controls.current = player;
+        try {
+          const saved = localStorage.getItem(volumeKey);
+          if (saved !== null && Number(saved) >= 0 && Number(saved) <= 1) player.setVolume?.(Number(saved));
+        } catch { /* Use the player's own default. */ }
+        volume = player.getVolume?.();
         if (player.getMuted() !== desiredMute()) player.setMuted(desiredMute());
         lastCommand.current = performance.now();
         // Twitch exposes a synchronous getter but no documented mute-change
@@ -99,6 +108,11 @@ export function TvVideo({ src, title, login, onMute }: {
           if (document.hidden || !player || performance.now() - lastCommand.current < 800) return;
           const value = player.getMuted();
           if (typeof value === "boolean" && value !== desiredMute()) manualMute(value);
+          const level = player.getVolume?.();
+          if (!value && !desiredMute() && level !== undefined && level !== volume && level >= 0 && level <= 1) {
+            volume = level;
+            try { localStorage.setItem(volumeKey, String(level)); } catch { /* Optional. */ }
+          }
         }, 750);
       });
       listen(TwitchPlayer.PLAYING, () => {

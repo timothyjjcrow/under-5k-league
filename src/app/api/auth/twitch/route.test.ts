@@ -58,6 +58,8 @@ describe("Connect Twitch kickoff", () => {
 
   it.each([
     ["?match=game-3_A&plan=1", "/matches/game-3_A#cast-plans", false],
+    ["?studio=1", "/watch/studio", false],
+    ["?studio=1&match=game-3_A", "/watch/studio?match=game-3_A", false],
     ["?match=game-3_A", "/matches/game-3_A#streams", false],
     ["", "/me?twitch=connected#profile-streaming", true],
   ] as const)("links from %s and honors the right announcement default", async (query, landing, announce) => {
@@ -81,6 +83,7 @@ describe("Connect Twitch kickoff", () => {
   it("only accepts one match path segment and never follows arbitrary return paths", async () => {
     for (const query of [
       "?plan=1", "?match=abc&plan=2", "?match=abc&plan=1&plan=1",
+      "?studio=2", "?studio=1&studio=1", "?studio=1&match=abc&plan=1",
       "?match=", "?match=a&match=b", "?match=..", "?match=//other.example",
       "?match=game%23streams", "?match=" + "a".repeat(65),
     ]) {
@@ -94,7 +97,8 @@ describe("Connect Twitch kickoff", () => {
       userId: "user-1", code: "abc", state: packed.state, errorParam: null,
       redirectUri: "https://us.ggd2l.com/api/auth/twitch/callback",
     };
-    for (const next of ["/admin", "/matches/../admin#streams", "/matches/test?share=1#streams"]) {
+    for (const next of ["/admin", "/matches/../admin#streams", "/matches/test?share=1#streams",
+      "/watch/studio?match=abc&share=1", "/watch/studio/../admin", "/watch/studio?match=//other.example"]) {
       const cookie = packOauthCookie(packed.state, packed.verifier, input.userId, next);
       expect((await handleTwitchCallback({ ...input, cookie })).redirect).toContain("twitch=state");
     }
@@ -110,6 +114,9 @@ describe("Connect Twitch kickoff", () => {
     const url = new URL(res.headers.get("location")!);
     expect(url.pathname).toBe("/login");
     expect(url.searchParams.get("next")).toBe("/matches/abc#streams");
+    vi.mocked(getSessionUser).mockResolvedValueOnce(null);
+    const studio = await kickoff("?studio=1&match=abc");
+    expect(new URL(studio.headers.get("location")!).searchParams.get("next")).toBe("/watch/studio?match=abc");
   });
 
   it("sends a signed-out player to the canonical login page", async () => {

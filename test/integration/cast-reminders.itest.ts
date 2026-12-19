@@ -81,7 +81,7 @@ describe("private match reminders", () => {
     const msg = JSON.parse(String(messages()[0][1]?.body));
     expect(msg.allowed_mentions).toEqual({ parse: [] });
     expect(msg.content).toContain("Home \\@everyone vs Away");
-    expect(msg.content).toContain(`<${site}/matches/${match.id}#streams>`);
+    expect(msg.content).toContain(`<${site}/watch?match=${match.id}>`);
     expect(msg.content).toContain("verified by Twitch");
     expect(msg.content).not.toContain(recipient);
     expect(await read()).toMatchObject({ attemptedAt: new Date(now), reminderDiscordId: null });
@@ -198,7 +198,7 @@ describe("booked casters and verified coverage alerts", () => {
     expect(messages()).toHaveLength(1);
     const msg = JSON.parse(String(messages()[0][1]?.body));
     expect(msg.content).toContain("Sharing is open");
-    expect(msg.content).toContain("/matches/" + match.id + "#streams");
+    expect(msg.content).toContain("/watch/studio?match=" + match.id);
     expect(await nextCastReminderAt(now)).toBeNull();
   });
 

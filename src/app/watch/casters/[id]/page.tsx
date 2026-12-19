@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { HighlightList } from "@/components/highlight-list";
+import { FavoriteChannel } from "@/components/favorite-channel";
+import { WatchLink } from "@/components/watch-link";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { Avatar, Badge, buttonClasses, Card, CardBody, PlayerLink, textLink } from "@/components/ui";
 import { thankCaster } from "@/app/actions/broadcasts";
@@ -26,7 +28,7 @@ export default async function CasterProfile({ params }: { params: Promise<{ id: 
   const now = new Date();
   const c = await prisma.streamChannel.findFirst({
     where: { userId: id, OR: live ? undefined : [{ availableUntil: { gt: now } }, { broadcasts: { some: {} } }] },
-    select: { id: true, twitchUserId: true, user: { select: { name: true, avatar: true } },
+    select: { id: true, login: true, twitchUserId: true, user: { select: { name: true, avatar: true } },
       availableUntil: true, favoriteTeamId: true, casterNote: true,
       _count: { select: { stars: true, broadcasts: true } },
       stars: viewer ? { where: { userId: viewer.id }, select: { userId: true } } : false,
@@ -44,12 +46,15 @@ export default async function CasterProfile({ params }: { params: Promise<{ id: 
   ]);
   const plans = c.castPlans.filter(p => canPlanCast(p.match, +now));
   const thanked = !!c.stars?.length;
+  const login = live?.login ?? (c._count.broadcasts ? c.login : null);
   return <div className="space-y-4">
     <LandscapeHeader scene="match" title={c.user.name} compact subtitle="League caster"
-      action={live ? <Link href={tvPath(live.match.id, live.login)} className={buttonClasses("primary")}>Watch live</Link> :
+      action={live ? <WatchLink href={tvPath(live.match.id, live.login)} className={buttonClasses("primary")}>Watch live</WatchLink> :
         <Avatar name={c.user.name} src={c.user.avatar} userId={id} size={64} />} />
     <TvNav current="/watch/casters" />
+    <Link className={textLink("inline-flex min-h-11 items-center text-sm")} href="/watch/casters">← Browse channels</Link>
     <Card><CardBody className="space-y-3 text-sm">
+      {login && <div className="flex items-center gap-1"><FavoriteChannel login={login} userId={id} /> @{login}</div>}
       {c.availableUntil && c.availableUntil > now && <p className="font-semibold text-success">Available to cast until {date.format(c.availableUntil)} ({LEAGUE_CONFIG.timeZone})</p>}
       {c.casterNote && <p className="break-words">{c.casterNote}</p>}
       {favorite && <p>Preferred team · {favorite.name}</p>}
@@ -61,7 +66,7 @@ export default async function CasterProfile({ params }: { params: Promise<{ id: 
         {c._count.stars >= 5 && <Badge tone="success">Community favorite</Badge>}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        {viewer?.id === id ? <Link href="/watch/studio" className={buttonClasses("secondary", "sm")}>Edit my preferences</Link>
+        {viewer?.id === id ? <Link href="/watch/studio#studio-availability" className={buttonClasses("secondary", "sm")}>Edit my preferences</Link>
           : c._count.broadcasts > 0 && (viewer ?
             <ActionForm action={thankCaster} hidden={{ viewerId: viewer.id, channelId: c.id, intent: thanked ? "remove" : "give" }}>
               <SubmitButton size="sm" variant={thanked ? "secondary" : "primary"} aria-pressed={thanked}>{thanked ? "Remove thanks" : "Thank this caster"}</SubmitButton>
@@ -81,6 +86,8 @@ export default async function CasterProfile({ params }: { params: Promise<{ id: 
     {clips.length > 0 && <section className="space-y-3">
       <h2 className="font-display text-xl font-semibold">Top clips from this channel</h2>
       <HighlightList clips={clips} signedIn={!!viewer} compact />
+      <Link className={textLink("inline-flex min-h-11 items-center text-sm")}
+        href={"/watch/archive?type=clips&caster=" + encodeURIComponent(id)}>All clips from this channel →</Link>
     </section>}
   </div>;
 }

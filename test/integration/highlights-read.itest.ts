@@ -22,13 +22,16 @@ async function fixture(active = true) {
     status?: string;
     playerId?: string;
     momentId?: string;
+    gameNumber?: number;
+    broadcasterId?: string;
     submitted?: number;
   } = {}) => prisma.highlight.create({
     data: {
       id, clipId: "Twitch" + id, title: "Play " + id, matchId,
       status: options.status ?? "APPROVED", momentId: options.momentId ?? id,
       submittedById: submitter.id, playerId: options.playerId,
-      gameNumber: 1, clockSeconds: 0, duration: 18.5, broadcaster: "Caster", creator: "Fan",
+      gameNumber: options.gameNumber ?? 1, broadcasterId: options.broadcasterId,
+      clockSeconds: 0, duration: 18.5, broadcaster: "Caster", creator: "Fan",
       createdAt: new Date(1700000000000 + (options.submitted ?? 0)),
       votes: { create: (options.voters ?? []).map((userId) => ({ userId })) },
     },
@@ -37,6 +40,20 @@ async function fixture(active = true) {
 }
 
 describe("public highlights", () => {
+  it("combines replay team, game and caster filters without exposing unpublished clips", async () => {
+    const { series, clip } = await fixture();
+    const match = await series(2);
+    const options = { gameNumber: 2, broadcasterId: "999" };
+    await clip(match.id, "selected", options);
+    await clip(match.id, "hidden", { ...options, status: "PENDING" });
+    await clip(match.id, "wrong-game", { ...options, gameNumber: 1 });
+    await clip(match.id, "wrong-channel", { ...options, broadcasterId: "998" });
+    for (const teamId of [match.homeTeamId, match.awayTeamId]) {
+      expect(await getHighlights({ ...options, teamId })).toMatchObject([{ id: "selected" }]);
+    }
+    expect(await getHighlights({ ...options, teamId: "other" })).toEqual([]);
+  });
+
   it("keeps the owner and voters private and counts only approved angles, even across pages", async () => {
     const { series, clip, submitter, player, voter, seasonId } = await fixture();
     const { id: matchId } = await series(2);

@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { getCastPlans } from "@/lib/cast-planning";
 import { getSessionUser } from "@/lib/auth";
-import { signInHref } from "@/lib/sign-in";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { streamKindLabel } from "@/lib/match-stream";
 import { loadTvCoverage } from "@/lib/match-stream-service";
@@ -51,9 +50,8 @@ export default async function WatchPage({
   const players = (coverage?.players ?? []).map((s) => ({
     ...s, url: twitchChannelUrl(s.login), label: "Dota 2", match: null,
   }));
-  const sharePage = (href: string) => viewer ? href : signInHref(href);
   return (
-    <div className="space-y-5" data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
+    <div className="space-y-3 [&>.landscape-band]:min-h-28 sm:[&>.landscape-band]:min-h-36" data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       <LandscapeHeader scene="match" detail compact title={title} subtitle={guide.seasonName ?? undefined} />
       <WatchBoard
         streams={[...matches, ...players]}
@@ -62,7 +60,7 @@ export default async function WatchPage({
         ]))}
         plans={plans}
         replay={replay}
-        signedIn={!!viewer}
+        viewerId={viewer?.id}
         guide={guide}
         requested={requested}
         view={params.view}
@@ -72,8 +70,6 @@ export default async function WatchPage({
         form={clip && options.length > 0 ? <HighlightForm key={clip} matchId={clip} options={options} angle={null} /> : null}
         context={context}
         following={following}
-        shareHref={coverage ? sharePage("/me#profile-streaming") : undefined}
-        matchHref={coverage?.choices.length ? sharePage("/schedule#streams") : undefined}
       />
     </div>
   );

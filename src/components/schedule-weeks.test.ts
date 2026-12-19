@@ -103,7 +103,7 @@ describe("ScheduleWeeks match cards", () => {
     const html = render({ castPlan: { count: 0, interested: 3 } });
     expect(hrefs(html)).toEqual(["/matches/m1", "/matches/m1#cast-plans"]);
     expect(html).toMatch(/<a [^>]*relative z-10[^>]*href="\/matches\/m1#cast-plans"/);
-    expect(html).toContain("Cast or follow");
+    expect(html).toContain("Request coverage");
     expect(html).toContain("3 interested");
     expect(html).not.toMatch(/Watch live|twitch|#streams/i);
   });
@@ -141,7 +141,7 @@ describe("ScheduleWeeks match cards", () => {
     const castPlan = castPlanSummary({ casters: [backup], interested: 2 });
     const html = render({ castPlan });
     expect(castPlan.count).toBe(0);
-    expect(html).toContain("Cast or follow");
+    expect(html).toContain("Request coverage");
     expect(html).toContain("Backup only");
     expect(html).not.toContain("Planned cast");
     expect(castPlanSummary({ casters: [backup, { ...backup, name: "B", backup: false }], interested: 1 }))

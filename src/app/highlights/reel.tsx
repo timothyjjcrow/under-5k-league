@@ -5,6 +5,7 @@ import Link from "@/components/app-link";
 import { CopyPostLink } from "@/components/copy-post-link";
 import { TwitchFrame, usePlayerWidth } from "@/components/stream-player";
 import { useTvPlayer } from "@/components/tv-player";
+import { useSpoilers } from "@/components/tv-spoilers";
 import { Badge, Button, Card, LinkArrow, buttonClasses, textLink } from "@/components/ui";
 import { clipEmbed, clipLink, formatGameClock } from "@/lib/twitch-clip";
 import type { HighlightItem } from "@/lib/highlights";
@@ -19,12 +20,14 @@ export function HighlightReel({ plays, path, gallery, label }: {
 }) {
   const { ref, fits } = usePlayerWidth();
   const tv = useTvPlayer();
+  const { hidden } = useSpoilers();
   const [choice, choose] = useState<{ id: string; src?: string } | null>(null);
   const position = Math.max(0, plays.findIndex(play => play.id === choice?.id));
   const current = plays[position];
   if (!current) return null;
   const active = fits && choice?.id === current.id && choice.src;
-  const clip = "/highlights?" + new URLSearchParams({ season: current.seasonId, clip: current.id });
+  const clip = "/watch/archive?" + new URLSearchParams({ type: "clips", season: current.seasonId, clip: current.id });
+  const title = hidden ? "Clip " + (position + 1) : current.title;
   function select(play: Play, playNow = !!active) {
     if (fits && playNow) {
       tv?.stop();
@@ -45,7 +48,7 @@ export function HighlightReel({ plays, path, gallery, label }: {
           <div ref={ref} className="min-w-0">
             {active ? (
               <div className="relative aspect-video min-h-[300px] w-full bg-black">
-                <TwitchFrame src={active} title={"Twitch clip · " + current.title} />
+                <TwitchFrame src={active} title={"Twitch clip · " + title} />
               </div>
             ) : (
               <div className="flex min-h-28 flex-col items-center justify-center gap-3 rounded-lg border border-line-soft bg-gradient-to-br from-surface-2 to-bg p-4 text-center sm:min-h-44">
@@ -61,7 +64,7 @@ export function HighlightReel({ plays, path, gallery, label }: {
             )}
           </div>
           <div aria-live="polite">
-            <h3 className="font-semibold">{position + 1}. {current.title}</h3>
+            <h3 className="font-semibold">{position + 1}. {title}</h3>
             <p className="text-muted">{current.matchLabel} · Game {current.gameNumber}
               {current.clockSeconds !== null && " · " + formatGameClock(current.clockSeconds)} · @{current.broadcaster}</p>
           </div>
@@ -74,7 +77,7 @@ export function HighlightReel({ plays, path, gallery, label }: {
             {fits && <a target="_blank" rel="noreferrer" className={jump} href={clipLink(current.clipId)}>Twitch ↗</a>}
             <Link className={jump} href={clip}>Clip details →</Link>
             {current.angleCount > 1 && (
-              <Link className={jump} href={"/highlights?" + new URLSearchParams({ season: current.seasonId, moment: current.momentId })}>
+              <Link className={jump} href={"/watch/archive?" + new URLSearchParams({ type: "clips", season: current.seasonId, moment: current.momentId })}>
                 See {current.angleCount} angles →
               </Link>
             )}
@@ -88,7 +91,7 @@ export function HighlightReel({ plays, path, gallery, label }: {
                   (i === position ? "border-accent/60 bg-accent/5" : "border-line-soft hover:bg-surface-2")}>
                 <span className="font-display text-lg text-accent tabular-nums">{i + 1}</span>
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  <span className="block font-semibold">{play.title}</span>
+                  <span className="block font-semibold">{hidden ? "Clip " + (i + 1) : play.title}</span>
                   <span className="text-xs text-muted">{Math.ceil(play.duration)}s · {play.votes} {play.votes === 1 ? "vote" : "votes"}</span>
                 </span>
               </button>

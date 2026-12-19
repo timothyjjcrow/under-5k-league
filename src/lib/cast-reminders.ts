@@ -74,7 +74,7 @@ type Job = {
 };
 const title = (label: string) => "**" + escapeDiscordText(LEAGUE_CONFIG.name) + " · " + label + "**\n";
 const pairing = (match: Fixture) => escapeDiscordText(match.homeTeam.name, 100) + " vs " + escapeDiscordText(match.awayTeam.name, 100);
-const links = (id: string) => "<" + resolveSiteUrl() + "/matches/" + encodeURIComponent(id) + "#streams>";
+const links = (id: string) => "<" + resolveSiteUrl() + "/watch?match=" + encodeURIComponent(id) + ">";
 const when = (time: Date) => "<t:" + Math.floor(time.getTime() / 1000) + ":t>";
 
 async function openingJobs(start: number): Promise<Job[]> {
@@ -93,7 +93,8 @@ async function openingJobs(start: number): Promise<Job[]> {
     return [{
       recipient: openingDiscordId,
       content: title("Sharing is open") + pairing(match) + " · Scheduled for " + when(scheduledAt) +
-        "\nSelect your series and start your Dota 2 broadcast on Twitch when ready.\n" + links(matchId),
+        "\nStart your Dota 2 broadcast on Twitch and share this match in Studio.\n<" +
+        resolveSiteUrl() + "/watch/studio?match=" + encodeURIComponent(matchId) + ">",
       claim: () => prisma.castPlan.updateMany({
         where: { ...bound, openingAttemptedAt: null, match: { AND: [eligible(start, true, true), { scheduledAt }] } },
         data: { openingAttemptedAt },

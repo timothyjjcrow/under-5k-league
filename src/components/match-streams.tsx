@@ -1,6 +1,5 @@
-import { setMatchStream } from "@/app/actions/match-stream";
 import {
-  STREAM_KINDS, streamKindLabel, type MatchStream, type MatchStreams, type StreamMatch,
+  streamKindLabel, type MatchStream, type MatchStreams, type StreamMatch,
 } from "@/lib/match-stream";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { signInHref } from "@/lib/sign-in";
@@ -8,8 +7,9 @@ import { groupBroadcasts, tvAngleRank, tvPath } from "@/lib/tv-discovery";
 import { MAX_SCREENS, multiviewPath, screenId } from "@/lib/tv-selection";
 import { SpoilerGuard, SpoilerToggle } from "./tv-spoilers";
 import { twitchChannelUrl } from "@/lib/twitch";
-import { ActionForm, SubmitButton } from "./action-form";
+import { StreamButton } from "./stream-button";
 import Link from "./app-link";
+import { WatchLink } from "./watch-link";
 import { MatchStreamPlayer } from "./stream-player";
 import { SectionLink } from "./section-nav";
 import { Avatar, Badge, Card, LinkArrow, buttonClasses, textLink } from "./ui";
@@ -23,11 +23,11 @@ function MultiviewLink({ channels }: { channels: MatchStream[] }) {
   const { match } = channels[0];
   const screens = channels.slice(0, MAX_SCREENS).map(channel => ({ id: screenId(channel) }));
   return (
-    <Link href={multiviewPath(screens)} className={buttonClasses("secondary", "sm", "min-h-11 sm:min-h-9")}>
+    <WatchLink href={multiviewPath(screens)} className={buttonClasses("secondary", "sm", "min-h-11 sm:min-h-9")}>
       Watch {screens.length === 2 ? "both" : screens.length} angles
       <span className="sr-only"> of {match.home} vs {match.away} on TV</span>
       <LinkArrow />
-    </Link>
+    </WatchLink>
   );
 }
 
@@ -46,65 +46,6 @@ function Score({ match }: { match: StreamMatch }) {
   );
 }
 
-// Connecting a channel and choosing to promote a match are separate decisions.
-// The OAuth round trip returns to this fixture with the second button ready.
-export function StreamButton({
-  mine,
-  matchId,
-  plannedKind,
-  describedBy,
-}: {
-  mine: MatchStreams["mine"];
-  matchId: string;
-  plannedKind?: MatchStream["kind"];
-  describedBy?: string;
-}) {
-  if (!mine) {
-    return (
-      <a
-        href={`/api/auth/twitch?match=${encodeURIComponent(matchId)}`}
-        aria-describedby={describedBy}
-        className={buttonClasses("primary", "sm")}
-      >
-        Connect Twitch
-      </a>
-    );
-  }
-  const current = mine.matchId === matchId;
-  const kind = (!current && plannedKind) || mine.kind || "spectator";
-  return (
-    <ActionForm
-      key={`${mine.matchId}-${matchId}-${kind}`}
-      hidden={{ previousMatchId: mine.matchId ?? "", previousKind: kind }}
-      action={setMatchStream}
-      className="flex min-w-0 flex-wrap items-center gap-2"
-    >
-      <select
-        name="kind"
-        aria-label="Stream type"
-        aria-describedby={describedBy}
-        defaultValue={kind}
-        className="h-11 min-w-0 max-w-full rounded-lg border border-line bg-surface-2 px-2 text-base sm:h-10 sm:text-sm"
-      >
-        {STREAM_KINDS.map((value) => (
-          <option key={value} value={value}>{streamKindLabel(value)}</option>
-        ))}
-      </select>
-      <SubmitButton
-        name="matchId" value={matchId} variant={current ? "secondary" : "primary"}
-        size="sm" aria-describedby={describedBy}
-      >
-        {current ? "Update type" : mine.matchId ? "Switch to this match" : "Stream this match"}
-      </SubmitButton>
-      {current ? (
-        <SubmitButton name="matchId" value="" variant="secondary" size="sm" aria-describedby={describedBy}>
-          Stop sharing
-        </SubmitButton>
-      ) : null}
-    </ActionForm>
-  );
-}
-
 function SharingNote({ coverage }: { coverage: MatchStreams }) {
   const { mine, discord } = coverage;
   if (mine?.matchId) {
@@ -120,7 +61,7 @@ function SharingNote({ coverage }: { coverage: MatchStreams }) {
     <p className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
       {mine
         ? `Broadcast Dota 2 on Twitch as @${mine.login} and choose “Stream this match”. `
-        : "Connect Twitch once, then choose “Stream this match” and broadcast Dota 2 on Twitch. "}
+        : "Connect Twitch in Studio, then share this match. "}
       Once Twitch confirms you’re live, we’ll share your link for this series
       {discord ? " on the site and in Discord’s #live." : " on the site."}
     </p>
@@ -159,8 +100,8 @@ export function MyMatchStream({ coverage }: { coverage: MatchStreams }) {
   );
 }
 
-/** A lightweight list on Home. Schedule adds one-tap controls for the entire
- * match night, including playoff and tiebreaker rows tucked into closed folds. */
+/** Home and Schedule show verified broadcasts. Schedule can also hand off
+ * any open series to Studio, including those inside a closed week. */
 export function StreamDirectory({
   coverage,
   schedule = false,
@@ -188,7 +129,7 @@ export function StreamDirectory({
           </h2>
           {streams.length > 0 && <SpoilerToggle />}
           {!schedule && canChoose && streams.length ? (
-            <Link href="/schedule#streams" className={textLink("text-sm")}>
+            <Link href="/watch/studio" className={textLink("text-sm")}>
               {mine?.matchId ? "Manage my stream" : "Stream a match"} <LinkArrow />
             </Link>
           ) : !schedule && players.length ? (
@@ -201,7 +142,7 @@ export function StreamDirectory({
       {groupBroadcasts(streams).map(([lead, ...angles]) => (
         <section key={lead.match.id} data-live-series={lead.match.id}
           className="flex min-w-0 flex-wrap items-center gap-x-4 bg-linear-to-r from-danger/5 to-transparent px-4 py-1">
-          <Link href={tvPath(lead.match.id, lead.login)}
+          <WatchLink href={tvPath(lead.match.id, lead.login)}
             className="group flex min-w-0 flex-1 basis-96 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
             <div className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
               <h3 className="text-base"><Score match={lead.match} /></h3>
@@ -215,7 +156,7 @@ export function StreamDirectory({
             <span className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-danger/15 px-3 text-sm font-semibold text-danger-soft group-hover:bg-danger/25">
               <span aria-hidden>▶</span> Watch live
             </span>
-          </Link>
+          </WatchLink>
           <Link href={streamPath(lead)} className={textLink("my-0 inline-flex min-h-11 items-center gap-1 text-sm")}>
             Match page<span className="sr-only"> for {lead.match.home} vs {lead.match.away}</span><LinkArrow />
           </Link>
@@ -224,10 +165,10 @@ export function StreamDirectory({
               <MultiviewLink channels={[lead, ...angles]} />
               <span className="text-muted">Other angles</span>
               {angles.map(angle => (
-                <Link key={angle.login} href={tvPath(angle.match.id, angle.login)}
+                <WatchLink key={angle.login} href={tvPath(angle.match.id, angle.login)}
                   className="inline-flex min-h-11 min-w-0 items-center rounded-lg border border-line bg-surface px-2 font-medium text-info hover:bg-surface-2 [overflow-wrap:anywhere]">
                   {angle.name} · {streamKindLabel(angle.kind)}
-                </Link>
+                </WatchLink>
               ))}
             </div>
           )}
@@ -237,13 +178,13 @@ export function StreamDirectory({
         <div className="flex flex-wrap items-center gap-x-4 px-4 py-1">
           <h3 className="text-xs font-medium text-muted">Player streams · Dota 2</h3>
           {players.slice(0, 3).map(({ login, name, avatarUrl, userId }) => (
-            <Link key={login} href={tvPath(null, login)}
+            <WatchLink key={login} href={tvPath(null, login)}
               className="group inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 text-sm font-semibold hover:text-info"
               aria-label={`Watch ${name} on TV`}>
               <span aria-hidden className="shrink-0"><Avatar userId={userId} name={name} src={avatarUrl} size={26} /></span>
               <span className="max-w-40 truncate">{name}</span>
               <span className="text-xs text-danger-soft" aria-hidden>▶</span>
-            </Link>
+            </WatchLink>
           ))}
           {players.length > 3 && (
             <Link href="/watch" className={textLink("inline-flex min-h-11 items-center text-sm")}>
@@ -252,39 +193,23 @@ export function StreamDirectory({
           )}
         </div>
       )}
-      {schedule && canChoose ? (
-        <div className="px-4 py-3">
-          <h2 className="mb-1 text-sm font-semibold">
-            {mine?.matchId ? "Your Twitch stream" : "Stream a match"}
-          </h2>
-          {mine?.matchId ? (
-            <p className="text-xs text-muted">Switch matches here without restarting Twitch.</p>
-          ) : (
-            <SharingNote coverage={coverage} />
-          )}
-          <div className="mt-2 grid gap-2 lg:grid-cols-2">
-            {choices.map((match) => (
-              <div
-                key={match.id}
-                data-stream-choice={match.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-soft bg-surface-2/40 px-3 py-2"
-              >
-                <div className="min-w-0 flex-1 basis-48 text-sm">
-                  <Link
-                    id={`stream-choice-${match.id}`}
-                    href={`/matches/${match.id}#streams`}
-                    className={textLink("text-fg")}
-                  >
-                    <Score match={match} />
-                  </Link>
-                  {mine?.matchId === match.id ? <ShareStatus mine={mine} /> : null}
-                </div>
-                <StreamButton mine={mine} matchId={match.id} plannedKind={match.plannedKind} describedBy={`stream-choice-${match.id}`} />
-              </div>
+      {schedule && canChoose && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
+          <Link href="/watch/studio" className={buttonClasses("secondary", "sm", "min-h-11 sm:min-h-9")}>
+            Stream or cast <LinkArrow />
+          </Link>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 text-sm">
+            <span className="text-xs text-muted">Open for sharing</span>
+            {choices.map(match => (
+              <Link key={match.id} data-stream-choice={match.id}
+                className={textLink("inline-flex min-h-11 items-center [overflow-wrap:anywhere]")}
+                href={"/watch/studio?match=" + encodeURIComponent(match.id)}>
+                {match.home} vs {match.away} <LinkArrow />
+              </Link>
             ))}
           </div>
         </div>
-      ) : null}
+      )}
     </Card>
   );
 }
@@ -314,9 +239,9 @@ export function MatchStreamPanel({
       {requested && preferred?.match.id !== matchId ? (
         <p role="status" className="px-4 py-3 text-sm text-muted">
           {preferred ? (
-            <Link href={streamPath(preferred)} className={textLink()}>
+            <WatchLink href={tvPath(preferred.match.id, preferred.login)} className={textLink()}>
               {preferred.name} switched to {preferred.match.home} vs {preferred.match.away}. {streamKindLabel(preferred.kind)} · Watch live <LinkArrow />
-            </Link>
+            </WatchLink>
           ) : "That channel is no longer streaming this match."}
         </p>
       ) : null}
@@ -329,11 +254,6 @@ export function MatchStreamPanel({
             </h2>
             <MultiviewLink channels={channels} />
             <SpoilerToggle />
-            {signedIn ? (
-              <Link href="/watch/studio" className={textLink("text-xs")}>
-                Streaming studio <LinkArrow />
-              </Link>
-            ) : null}
           </div>
           <MatchStreamPlayer
             matchLabel={`${channels[0].match.home} vs ${channels[0].match.away}`}
@@ -356,16 +276,16 @@ export function MatchStreamPanel({
                 {current ? (
                   <SectionLink id="match-overlay" className={textLink("text-sm")}>OBS overlay</SectionLink>
                 ) : null}
-                {mine?.matchId && choices.length > 1 ? (
-                  <Link href="/schedule#streams" className={textLink("text-sm")}>
-                    {current ? "Switch matches" : "All matches"}
+                {mine && (
+                  <Link href={"/watch/studio?match=" + encodeURIComponent(matchId)} className={textLink("text-sm")}>
+                    {current ? "Manage in Studio" : "Stream or cast"}
                   </Link>
-                ) : null}
+                )}
                 <StreamButton mine={mine} matchId={matchId} plannedKind={match.plannedKind} />
               </div>
             </>
           ) : (
-            <Link href={signInHref(`/matches/${matchId}#streams`)} className={textLink("text-sm")}>
+            <Link href={signInHref(`/watch/studio?match=${encodeURIComponent(matchId)}`)} className={textLink("text-sm")}>
               Sign in to stream this match on Twitch <LinkArrow />
             </Link>
           )}

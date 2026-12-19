@@ -43,6 +43,12 @@ export function usePlayerPins(seasonId: string) {
   return useSeasonPins(`ggd2l:player-pins:${seasonId}`);
 }
 
+// Channels can broadcast outside the season. Keep these local favorites
+// independent of account follows and their notification preferences.
+export function useChannelPins() {
+  return useSeasonPins("ggd2l:tv-channels");
+}
+
 function useSeasonPins(key: string) {
   const subscribe = useCallback((notify: () => void) => {
     const changed = (event: StorageEvent) => {

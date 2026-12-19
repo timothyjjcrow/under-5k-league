@@ -39,9 +39,9 @@ test("one private OBS source follows a caster’s selections, delay, stop and re
   try {
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
     await page.goto("/api/auth/dev?" + new URLSearchParams({
-      name: player.name, steamId, redirect: "/me#profile-streaming",
+      name: player.name, steamId, redirect: "/watch/studio#studio-obs",
     }));
-    const settings = page.locator("#profile-obs");
+    const settings = page.locator("#studio-obs");
     const preview = settings.getByRole("link", { name: "Preview" });
     const delay = settings.getByRole("spinbutton", { name: "Delay in seconds" });
     const openSettings = async () => {
@@ -117,9 +117,13 @@ test("one private OBS source follows a caster’s selections, delay, stop and re
     await expect(delay).toHaveValue("3");
     expect(new URL((await preview.getAttribute("href"))!, page.url()).hash === original.hash).toBe(true);
 
-    await page.goto("/schedule#streams");
+    await expect(layouts).toHaveValue("both");
+    await expect(preview).toHaveAttribute("href", /[?&]side=away&seconds=15&notes=0&preview=1/);
+    expect(await page.evaluate(() => localStorage.getItem("ggd2l:studio-layout"))).not.toContain(token);
+
+    await page.goto("/watch/studio?match=" + first.id);
     const choice = (id: string, name: string) => page.locator(`[data-stream-choice="${id}"]`).getByRole("button", { name });
-    const start = choice(first.id, "Stream this match");
+    const start = choice(first.id, "Share this match");
     await untilHydrated(page, start);
     await start.click();
     await expect(choice(first.id, "Stop sharing")).toBeVisible();
@@ -186,7 +190,7 @@ test("one private OBS source follows a caster’s selections, delay, stop and re
     await expect(bar).toHaveAccessibleName(`${second.homeTeam.name} versus ${second.awayTeam.name}`);
     await expect(card.locator(".ov-name")).not.toBeEmpty();
     await choice(second.id, "Stop sharing").click();
-    await expect(choice(second.id, "Stream this match")).toBeVisible();
+    await expect(choice(second.id, "Share this match")).toBeVisible();
     await wake();
     await expect(bar).toHaveCount(0);
     await expect(card).toHaveCount(0);
@@ -196,7 +200,7 @@ test("one private OBS source follows a caster’s selections, delay, stop and re
     await expect(choice(first.id, "Stop sharing")).toBeVisible();
     await wake();
     await expect(bar).toHaveAccessibleName(`${first.homeTeam.name} versus ${first.awayTeam.name}`);
-    await page.goto("/me#profile-streaming");
+    await page.goto("/watch/studio#studio-obs");
     await openSettings();
     page.once("dialog", (dialog) => dialog.accept());
     await settings.getByRole("button", { name: "Replace link" }).click();

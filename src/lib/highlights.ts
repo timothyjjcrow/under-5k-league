@@ -27,6 +27,8 @@ export type HighlightItem = {
 
 export type HighlightFilter = {
   broadcasterId?: string;
+  teamId?: string;
+  gameNumber?: number;
   highlightId?: string;
   matchId?: string;
   seasonId?: string;
@@ -48,15 +50,15 @@ const topFirst: Prisma.HighlightOrderByWithRelationInput[] = [
 ];
 
 export async function getHighlights({
-  broadcasterId, highlightId, matchId, seasonId, phase, week, playerId, viewerId, momentId,
+  broadcasterId, teamId, gameNumber, highlightId, matchId, seasonId, phase, week, playerId, viewerId, momentId,
   limit = 20, sort = "top", offset = 0,
 }: HighlightFilter = {}): Promise<HighlightItem[]> {
   const rows = await prisma.highlight.findMany({
     where: {
       status: "APPROVED",
       id: highlightId, broadcasterId,
-      matchId,
-      match: { seasonId, phase, week },
+      matchId, gameNumber,
+      match: { seasonId, phase, week, ...(teamId && { OR: [{ homeTeamId: teamId }, { awayTeamId: teamId }] }) },
       playerId,
       momentId,
     },

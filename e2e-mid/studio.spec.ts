@@ -42,7 +42,7 @@ test("a caster manages their series, public availability and replay permissions 
     await page.goto("/api/auth/dev?" + new URLSearchParams({
       name: caster.name, steamId: caster.steamId, redirect: studio,
     }));
-    await expect(main.getByRole("link", { name: "Connect Twitch" })).toHaveAttribute("href", "/api/auth/twitch");
+    await expect(main.getByRole("link", { name: "Connect Twitch" })).toHaveAttribute("href", "/api/auth/twitch?studio=1");
 
     // Seed verified Dota video and a previous public VOD. The VOD must stay
     // private on the league site until the owner explicitly enables it.
@@ -80,6 +80,8 @@ test("a caster manages their series, public availability and replay permissions 
     await main.getByRole("button", { name: "Stop sharing" }).click();
     await expect(main).toContainText("Off TV");
 
+    const availability = main.getByRole("link", { name: "Caster availability" });
+    await availability.click();
     const duration = main.getByLabel("Available to cast");
     const save = main.getByRole("button", { name: "Save preferences" });
     await duration.selectOption("7");
@@ -99,8 +101,16 @@ test("a caster manages their series, public availability and replay permissions 
     const card = publicView.locator(`a[href="${profile}"]`).first();
     await expect(card).toBeVisible();
     await expectNoHorizontalOverflow(guest, "Caster directory");
+    const star = publicView.getByRole("button", { name: "Favorite @" + login });
+    await untilHydrated(guest, star);
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+    await publicView.getByRole("searchbox", { name: "Search casters" }).fill("@" + login);
+    await publicView.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(guest).toHaveURL(url => url.searchParams.get("available") === "1" && url.searchParams.get("q") === "@" + login);
     await card.click();
     await expect(guest).toHaveURL(profile);
+    await expect(star).toHaveAttribute("aria-pressed", "true");
     await expect(publicView).toContainText(caster.name);
     await expect(publicView).toContainText(note);
     await expect(publicView).toContainText("Available to cast");
@@ -109,8 +119,13 @@ test("a caster manages their series, public availability and replay permissions 
     await expectNoHorizontalOverflow(guest, "Caster profile");
 
     await guest.goto(archive);
-    await expect(publicView.getByRole("heading", { name: "Broadcast archive" })).toBeVisible();
+    await expect(publicView.getByRole("heading", { name: "Replays", exact: true })).toBeVisible();
+    await expect(publicView).toContainText("No shared replays here yet");
     await expect(replay).toHaveCount(0);
+    await publicView.getByRole("link", { name: "Include broadcast history" }).click();
+    await expect(publicView).toContainText("No replay shared");
+    await expect(replay).toHaveCount(0);
+    await main.getByRole("link", { name: "Replay settings" }).click();
     await main.getByRole("button", { name: "Share my replays" }).click();
     const hide = main.getByRole("button", { name: "Hide all replay links" });
     await expect(hide).toBeVisible();
@@ -169,7 +184,26 @@ test("a caster manages their series, public availability and replay permissions 
     await expectNoHorizontalOverflow(guest, "Replay angles");
     await angles.getByRole("link", { name: /Commentary/ }).click();
     await expect(replay.first()).toBeVisible();
-    await page.goto(studio);
+    // Only an explicit play action starts a Twitch frame. Changing cameras
+    // stops the old recording and a phone keeps direct chapter links.
+    const frame = publicView.locator('iframe[src*="player.twitch.tv"]');
+    await guest.route("https://player.twitch.tv/**", route => route.fulfill({ contentType: "text/html", body: "Replay" }));
+    await guest.setViewportSize({ width: 1200, height: 850 });
+    await expect(frame).toHaveCount(0);
+    await publicView.getByRole("button", { name: /Watch replay/ }).click();
+    await expect(frame).toHaveAttribute("src", /video=v765455894&parent=localhost&time=00h00m00s/);
+    await publicView.getByRole("link", { name: /Moment 1 · 00:03:40/ }).click();
+    await expect(frame).toHaveAttribute("src", /time=00h03m40s/);
+    await angles.getByRole("link", { name: /Player POV/ }).click();
+    await expect(frame).toHaveCount(0);
+    await guest.setViewportSize(viewport);
+    const formats = publicView.getByRole("navigation", { name: "Replay format" });
+    await formats.getByRole("link", { name: "Clips" }).click();
+    await expect(guest).toHaveURL("/watch/archive?type=clips&match=" + previous.id);
+    await formats.getByRole("link", { name: "Full games" }).click();
+    await expect(guest).toHaveURL("/watch/archive?match=" + previous.id);
+    await expect(replay.first()).toBeVisible();
+    await page.goto(studio + "#studio-replays");
     await untilHydrated(page, hide);
     await guest.goto("/teams/" + previous.homeTeamId);
     await expect(publicView.locator(`a[href="/watch/archive?team=${previous.homeTeamId}"]`)).toBeVisible();
@@ -183,6 +217,7 @@ test("a caster manages their series, public availability and replay permissions 
     await guest.reload();
     await expect(replay).toHaveCount(0);
 
+    await availability.click();
     await duration.selectOption("0");
     await save.click();
     await expect.poll(async () => (await settings()).availableUntil).toBeNull();
