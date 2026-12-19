@@ -63,7 +63,11 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
     }));
     await watch.click();
     await expect(main.locator('[data-tv-channel="' + login + '"]')).toBeVisible();
+    const player = main.locator('iframe[src*="channel=' + login + '"]');
+    await expect(player).toBeVisible();
     await page.goBack();
+    const mini = main.locator('[data-tv-mode="mini"]');
+    await expect(mini).toBeVisible();
     await openLive();
     await live.locator('[data-rooting-score="1-1"]').press("Enter");
     await expect(main.locator("#rooting-team")).toBeFocused();
@@ -71,8 +75,13 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
     await expect(live).toHaveCount(0);
     const picked = page.url();
     expect(new URL(picked).pathname).toBe("/rooting");
+    // The floating player occupies the same corner as the simulator link.
+    await mini.getByRole("button", { name: "Move left" }).click();
+    await expect(mini.getByRole("button", { name: "Move right" })).toBeVisible();
     await selected.getByRole("link", { name: /Playoff simulator/ }).click();
     await expect(main.locator('[data-sim-count="1"]')).toBeVisible();
+    await mini.getByRole("button", { name: "Remove @" + login }).click();
+    await expect(player).toHaveCount(0);
     await expect(main.locator('[data-sim-match="' + active.id + '"] [data-sim-result="1-1"]'))
       .toHaveAttribute("aria-current", "true");
     await main.getByRole("link", { name: /rooting guide/i }).first().click();
