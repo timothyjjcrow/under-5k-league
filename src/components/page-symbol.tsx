@@ -1,5 +1,6 @@
 // A single set of wayfinding symbols for Explore and league search.
 const paths: Record<string, string> = {
+  watch: "M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM10 8l5 3-5 3zM8 21h8",
   home: "M3 11 12 3l9 8v10h-6v-7H9v7H3z",
   players: "M8 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8ZM2 21v-2a6 6 0 0 1 12 0v2M16 5h6m-6 4h6m-5 4h5",
   teams: "M12 3 3 6v5c0 5 4 8 9 11 5-3 9-6 9-11V6ZM8 12l3 3 5-6",

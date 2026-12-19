@@ -38,6 +38,11 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   the phone tab bar and the footer: one label, one group, one visibility rule
   per page. It is pure so client, server and tests share it. Never add a second
   list in a component.
+- **The header always links to TV.** On phones the short label keeps the
+  full regional name for screen readers. Only the verified public listings
+  from the shared heartbeat light up the red count and open the channel
+  picker. A live match alone doesn't imply a broadcast. At laptop widths
+  from 1024 to 1151 pixels, My Team moves to the account menu.
 - **Merch is a list of shops, read from `LEAGUE_CONFIG.merch.shops`:** one
   Fourthwall shop per group of the US league's Season 2 (Group A, Group B).
   The desktop header shows one Merch button whose menu has a link per shop

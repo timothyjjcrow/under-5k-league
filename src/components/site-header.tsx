@@ -121,6 +121,11 @@ export function SiteHeader({
   // stream between seasons. Only verified public channels count here.
   const listings = useTvListings();
   const onAir = streaming && !!listings?.length;
+  const tvName = `${LEAGUE_CONFIG.name} TV`;
+  const tvActive = isActive(pathname, "/watch", null);
+  const tvLabel = onAir
+    ? `${tvName} · ${listings.length} ${listings.length === 1 ? "channel" : "channels"} live`
+    : tvName;
   const compactPhase = status?.live ? "Live"
     : phase === "REGULAR_SEASON" ? "Season"
     : phase === "SIGNUPS" ? "Signups"
@@ -128,6 +133,7 @@ export function SiteHeader({
     : status?.label;
   const statusPath = status?.href.split("#")[0];
   const myTeamHref = myTeamId ? `/teams/${myTeamId}` : null;
+  const myTeamLink = desktopItems.find(item => item.href === myTeamHref);
   // Explore and Merch have desktop menus and share the phone sheet.
   // The account and live channels menus work the same at every width.
   const [searchLogin, setSearchLogin] = useState<string | null>(null);
@@ -266,7 +272,7 @@ export function SiteHeader({
 
   const adminActive = pathname.startsWith("/admin");
 
-  const exploreActive = exploreSections.some((section) =>
+  const exploreActive = !tvActive && exploreSections.some((section) =>
     section.links.some((item) => isActive(pathname, item.href, myTeamHref)),
   );
   // Three pages in the tab bar; the sheet behind its last slot lists the rest.
@@ -282,14 +288,11 @@ export function SiteHeader({
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-line-soft bg-bg/95 backdrop-blur-xl">
-        <div className="group/header mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 max-[360px]:gap-1 max-[360px]:px-2 sm:gap-3 sm:px-6 lg:gap-2 lg:px-8 xl:gap-3">
+        <div className="group/header mx-auto flex h-16 w-full max-w-[90rem] items-center gap-2 px-4 max-[400px]:gap-1 max-[400px]:px-2 sm:gap-3 sm:px-6 lg:gap-1.5 lg:px-5 xl:gap-2 xl:px-8">
           <Link
             href="/"
             aria-label={`${LEAGUE_CONFIG.name} — home`}
-            className={cn(
-              "relative flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
-              pathname === "/" && !status?.live && !onAir ? "min-w-0 lg:shrink-0" : "shrink-0",
-            )}
+            className="relative flex min-h-11 shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             <NavigationHint />
             {/* Regional emblem sized to fit the 64px header. */}
@@ -298,16 +301,10 @@ export function SiteHeader({
               src={LEAGUE_CONFIG.branding.navLogo}
               style={{ mixBlendMode: LEAGUE_CONFIG.branding.blendMode }}
               alt={LEAGUE_CONFIG.name}
-              aria-hidden={pathname === "/" && !status?.live && !onAir ? true : undefined}
               width={LEAGUE_CONFIG.branding.navWidth}
               height={LEAGUE_CONFIG.branding.navHeight}
-              className="h-11 w-auto shrink-0 brightness-125 min-[360px]:h-12 sm:h-13"
+              className="h-9 w-auto shrink-0 brightness-125 min-[360px]:h-11 sm:h-13"
             />
-            {pathname === "/" && !status?.live && !onAir ? (
-              <span className="ml-1.5 max-w-[34vw] truncate font-display text-base font-bold tracking-wide min-[378px]:text-xl max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:leading-tight sm:max-w-48 lg:hidden xl:block">
-                {LEAGUE_CONFIG.name}
-              </span>
-            ) : null}
           </Link>
 
           {/* What is happening in the league right now, on every width. A
@@ -321,8 +318,9 @@ export function SiteHeader({
               href={status.href}
               aria-label={`League status: ${seasonName} — ${status.label}`}
               aria-current={pathname === statusPath ? "page" : undefined}
-              className={cn("flex min-h-11 min-w-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:shrink-0",
-                onAir && "max-[480px]:hidden lg:max-[1180px]:hidden lg:shrink")}
+              className={cn("flex min-h-11 min-w-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                onAir ? "max-[480px]:hidden" : "max-[360px]:group-has-[dialog]/header:hidden",
+                onAir && !status.live && "lg:max-[1152px]:hidden")}
               title={`${seasonName} · ${status.label}`}
             >
               <Badge
@@ -338,31 +336,37 @@ export function SiteHeader({
                 <span className="truncate">
                   {/* The season's name fits beside the label only between
                     phone and desktop widths; the desktop row is full. */}
-                  <span className="hidden sm:inline lg:hidden">
+                  <span className="hidden md:inline lg:hidden">
                     {seasonName} ·{" "}
                   </span>
-                  <span className="max-[350px]:hidden max-[400px]:group-has-[dialog]/header:hidden">{status.label}</span>
-                  <span className="hidden max-[350px]:inline max-[400px]:group-has-[dialog]/header:inline">{compactPhase}</span>
+                  <span className="max-[350px]:hidden max-[420px]:group-has-[dialog]/header:hidden lg:max-[1152px]:hidden">{status.label}</span>
+                  <span className="hidden max-[350px]:inline max-[420px]:group-has-[dialog]/header:inline lg:max-[1152px]:inline">{compactPhase}</span>
                 </span>
               </Badge>
             </Link>
           ) : null}
 
-          {onAir && (
-            <div ref={tvRef} className="w-28 min-w-14 lg:relative">
-              {/* Keep the TV shortcut and the channel picker separate. A
-                signed-in phone can also have Jump to, Search and the bell. */}
-              <div className="@container/tv flex items-center text-xs font-semibold text-danger-soft">
-                <Link href="/watch" data-tv-live={listings.length}
-                  aria-label={`Watch live · ${listings.length} ${listings.length === 1 ? "channel" : "channels"} on ${LEAGUE_CONFIG.name} TV`}
-                  aria-current={pathname === "/watch" ? "page" : undefined}
-                  onClick={() => setTvOpen(false)}
-                  className="group flex min-h-11 flex-1 items-center rounded-l-full focus-visible:outline-accent">
-                  <span className="inline-flex h-7 w-full items-center justify-center gap-1 rounded-l-full border border-danger/50 bg-danger/15 group-hover:bg-danger/25">
-                    <span aria-hidden className="hidden size-1.5 rounded-full bg-current @min-[4.5rem]/tv:block" />
-                    <span>TV<span className="hidden @min-[6.75rem]/tv:inline"> live</span></span>
-                  </span>
-                </Link>
+          {/* One tap always opens TV. The adjacent count opens the live picker
+              without navigating or loading a player. */}
+          <div ref={tvRef} className="flex shrink-0 items-center text-sm font-semibold lg:relative lg:max-[1152px]:text-xs">
+            <Link href="/watch" data-tv-live={onAir ? listings.length : undefined}
+              aria-label={tvLabel} title={tvLabel}
+              aria-current={tvActive ? "page" : undefined}
+              onClick={() => setTvOpen(false)}
+              className={cn("group relative flex min-h-11 items-center rounded-lg focus-visible:outline-accent",
+                onAir && "rounded-r-none")}>
+              <span className={cn(
+                "inline-flex h-9 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-accent transition-colors group-hover:bg-accent/15 xl:px-2.5",
+                tvActive ? "border-accent/70 bg-accent/15" : "border-accent/30 bg-accent/5",
+                onAir && "rounded-r-none max-[360px]:min-w-8 max-[360px]:px-1",
+              )}>
+                <span className="hidden min-[400px]:inline-flex lg:max-[1152px]:hidden"><PageSymbol href="/watch" /></span>
+                <span><span className="hidden sm:inline">{LEAGUE_CONFIG.name} </span>TV</span>
+              </span>
+              <NavigationHint />
+            </Link>
+            {onAir && (
+              <>
                 <button
                   type="button"
                   ref={tvButtonRef}
@@ -371,17 +375,18 @@ export function SiteHeader({
                   aria-expanded={tvOpen}
                   aria-controls={tvOpen ? "live-channels-nav" : undefined}
                   onClick={() => setTvOpen(value => !value)}
-                  className="group flex min-h-11 w-1/2 max-w-11 items-center rounded-r-full focus-visible:outline-accent"
+                  className="group flex min-h-11 items-center rounded-r-lg focus-visible:outline-accent"
                 >
-                  <span className="inline-flex h-7 w-full items-center justify-center rounded-r-full border-y border-r border-danger/50 bg-danger/15 tabular-nums group-hover:bg-danger/25 group-aria-expanded:bg-danger/25 @min-[4.5rem]/tv:gap-1">
+                  <span className="inline-flex h-9 min-w-11 items-center justify-center gap-1 rounded-r-lg border-y border-r border-danger/50 bg-danger/15 px-1.5 text-danger-soft tabular-nums group-hover:bg-danger/25 group-aria-expanded:bg-danger/25 max-[360px]:min-w-8 max-[360px]:px-1">
+                    <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger ring-2 ring-danger/20" />
                     {listings.length}
-                    <ChevronIcon open={tvOpen} />
+                    <span className="hidden min-[400px]:inline-flex lg:max-[1152px]:hidden"><ChevronIcon open={tvOpen} /></span>
                   </span>
                 </button>
-              </div>
-              {tvOpen && <LiveChannels listings={listings} onNavigate={() => setTvOpen(false)} />}
-            </div>
-          )}
+                {tvOpen && <LiveChannels listings={listings} onNavigate={() => setTvOpen(false)} />}
+              </>
+            )}
+          </div>
 
           {/* The desktop row fits from 1024px, including a rostered admin in
             draft or postseason. Keep Explore beside its sibling links and
@@ -400,7 +405,8 @@ export function SiteHeader({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
+                      "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2",
+                      item === myTeamLink && "max-[1152px]:hidden",
                       active
                         ? "bg-accent/15 text-fg"
                         : "text-muted hover:bg-surface-2/60 hover:text-fg",
@@ -489,7 +495,7 @@ export function SiteHeader({
                 )}
               >
                 <MerchIcon />
-                <span className="max-xl:sr-only">Merch</span>
+                <span className="max-[1400px]:sr-only">Merch</span>
                 <ChevronIcon open={merchOpen} />
               </button>
               {merchOpen ? (
@@ -537,7 +543,7 @@ export function SiteHeader({
                   )}
                 >
                   <Avatar userId={user.id} name={user.name} src={user.avatar} size={28} />
-                  <span className="hidden max-w-28 truncate xl:block">
+                  <span className="hidden max-w-20 truncate min-[1440px]:block">
                     {user.name}
                   </span>
                   <span className="hidden lg:block">
@@ -563,6 +569,13 @@ export function SiteHeader({
                           "profile" is the public page under /players. */}
                       My account
                     </Link>
+                    {myTeamLink && (
+                      <Link href={myTeamLink.href} onClick={() => setAccountOpen(false)}
+                        aria-current={pathname === myTeamLink.href ? "page" : undefined}
+                        className="league-menu-item hidden min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-accent lg:max-[1152px]:flex">
+                        {myTeamLink.label}
+                      </Link>
+                    )}
                     {/* The public page captains scout during signups: it was
                         reachable only from the bottom of /me's Steam card. */}
                     <Link

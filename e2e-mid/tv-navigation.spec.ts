@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { TvListing } from "../src/lib/tv-discovery";
+import { LEAGUE_CONFIG } from "../src/lib/league-config";
 import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 
 test("the TV shortcut lists live channels from the shared heartbeat without opening any players", async ({ page }) => {
@@ -19,6 +20,7 @@ test("the TV shortcut lists live channels from the shared heartbeat without open
     name: "New Spectator", steamId: "76561190000991999", redirect: "/how-it-works",
   }));
   const header = page.getByRole("banner");
+  const guide = header.locator('a[href="/watch"]').first();
   const badge = header.locator("[data-tv-live]");
   const trigger = header.getByRole("button", { name: "Who's live" });
   const menu = header.getByRole("navigation", { name: "Live channels" });
@@ -27,6 +29,9 @@ test("the TV shortcut lists live channels from the shared heartbeat without open
   const series = "/watch?match=series_1&channel=match_cast";
   await expect(badge).toHaveAttribute("href", "/watch");
   await expect(badge).toHaveAttribute("data-tv-live", "2");
+  await expect(guide).toHaveAccessibleName(`${LEAGUE_CONFIG.name} TV · 2 channels live`);
+  await expect(guide).toHaveText(`${LEAGUE_CONFIG.name} TV`);
+  await expect(trigger.locator(".bg-danger")).toBeVisible();
   await trigger.press("Enter");
   await expect(menu).toBeVisible();
   await expect(caster).toHaveAttribute("href", series);
@@ -43,6 +48,7 @@ test("the TV shortcut lists live channels from the shared heartbeat without open
   await trigger.click();
   await expect(menu).toBeInViewport({ ratio: 0.99 });
   await expect(badge).toBeInViewport();
+  await expect(trigger.locator(".bg-danger")).toBeInViewport();
   await expectNoHorizontalOverflow(page, "live menu on a phone");
   await header.getByRole("button", { name: /Account —/ }).click();
   await expect(menu).toHaveCount(0);
@@ -61,6 +67,13 @@ test("the TV shortcut lists live channels from the shared heartbeat without open
   await expect(menu).toHaveCount(0);
   await expect(trigger).toHaveCount(0);
   await expect(badge).toHaveCount(0);
+  await expect(guide).toBeInViewport();
+  await expect(guide).toHaveAccessibleName(`${LEAGUE_CONFIG.name} TV`);
+  await guide.click();
+  await expect(page).toHaveURL("/watch");
+  await expect(guide).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page).toHaveURL("/how-it-works");
   tv = [match];
   await observe();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
