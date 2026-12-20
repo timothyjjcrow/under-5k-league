@@ -119,6 +119,8 @@ export function OverlaySourceControls({
         <p className="text-xs leading-relaxed text-muted">
           Choose <b>Share this match</b> in Studio. OBS checks for a new match
           every 10 seconds and clears the overlay when you stop sharing.
+          To swap sides, right-click the OBS source → <b>Interact</b> → press <kbd>S</kbd>.
+          A new match starts with the home team on the left.
         </p>
         <ActionForm key={source.delaySeconds} action={save} className="flex flex-wrap items-end gap-2 border-t border-line-soft pt-3">
           <label className="min-w-0 flex-1 basis-32 space-y-1">

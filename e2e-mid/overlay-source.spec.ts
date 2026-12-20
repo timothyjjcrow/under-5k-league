@@ -178,6 +178,9 @@ test("one private OBS source follows a caster’s selections, delay, stop and re
         (payload as PerformanceResourceTiming).responseEnd;
     }, first.id);
     expect(holdMs).toBeGreaterThanOrEqual(2900);
+    await obs.keyboard.press("s");
+    await expect(bar).toHaveAccessibleName(`${first.awayTeam.name} versus ${first.homeTeam.name}`);
+    await expect(bar.locator(".ov-score-num").first()).toHaveText(String(first.awayScore));
 
     // Switch without touching OBS. No prior team's score or player card
     // should survive while the new feed is buffered.

@@ -158,7 +158,7 @@ body {
   width: 0.8rem;
   background: hsl(var(--hue) 72% 56%);
 }
-.ov-team-away {
+.ov-team:last-child {
   flex-direction: row-reverse;
   padding: 0 3.4rem 0 2.6rem;
   text-align: right;
@@ -169,7 +169,7 @@ body {
     rgba(11, 15, 23, 0) 100%
   );
 }
-.ov-team-away::before {
+.ov-team:last-child::before {
   left: auto;
   right: 0;
 }
@@ -178,12 +178,18 @@ body {
 }
 
 .ov-team-crest {
+  border: 0;
+  padding: 0;
+  font-family: inherit;
   width: 12rem;
   height: 12rem;
   clip-path: polygon(0 0, 100% 0, 96% 73%, 85% 87%, 50% 100%, 15% 87%, 4% 73%);
   font-size: 5.6rem;
   color: #fff6df;
   background: linear-gradient(165deg, hsl(var(--hue) 54% 27%), #060e17);
+}
+button.ov-team-crest {
+  cursor: pointer;
 }
 .ov-team-crest.ov-crest-has-logo {
   background: transparent;
@@ -197,7 +203,7 @@ body {
   gap: 0.8rem;
   min-width: 0;
 }
-.ov-team-away .ov-team-text {
+.ov-team:last-child .ov-team-text {
   align-items: flex-end;
 }
 

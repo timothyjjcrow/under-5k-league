@@ -285,6 +285,22 @@ export function createCorner(root, brand, options, draw) {
     index = (index + direction + queue.length) % queue.length;
     paint();
   }
+
+  /** @param {CornerData} data */
+  function update(data) {
+    const changedSides = radiant !== options.radiant;
+    if (!changedSides && payload && JSON.stringify(payload) === JSON.stringify(data)) return;
+    radiant = options.radiant;
+    payload = data;
+    const previous = queue[index]?.key;
+    queue = cornerQueue(data, options);
+    // Keep the same card on a refresh, but the same slot on a swap so
+    // a player on the left changes to their counterpart immediately.
+    const same = changedSides ? -1 : queue.findIndex((card) => card.key === previous);
+    index = same >= 0 ? same : Math.min(index, queue.length - 1);
+    if (!resting) paint();
+  }
+
   frame.addEventListener("click", () => step(1));
   window.addEventListener("keydown", (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !visible) return;
@@ -298,24 +314,13 @@ export function createCorner(root, brand, options, draw) {
       else schedule();
     }
     if (event.key.toLowerCase() === "s" && options.widget === "corner") {
-      radiant = radiant === "home" ? "away" : "home";
-      if (!resting && queue[index]?.kind === "score") paint();
+      options.radiant = options.radiant === "home" ? "away" : "home";
+      if (payload) update(payload);
     }
   });
 
   return {
-    /** @param {CornerData} data */
-    update(data) {
-      const changedSides = options.widget === "frame" && radiant !== options.radiant;
-      if (!changedSides && payload && JSON.stringify(payload) === JSON.stringify(data)) return;
-      if (changedSides) radiant = options.radiant;
-      payload = data;
-      const previous = queue[index]?.key;
-      queue = cornerQueue(data, { ...options, radiant });
-      const same = queue.findIndex((card) => card.key === previous);
-      index = same >= 0 ? same : Math.min(index, queue.length - 1);
-      if (!resting) paint();
-    },
+    update,
     /** @param {boolean} shown */
     visibility(shown) {
       if (visible === shown) return;

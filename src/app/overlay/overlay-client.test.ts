@@ -246,6 +246,14 @@ describe("player cards", () => {
     expect(cardQueue(players, "away").map((p) => p.id)).toEqual(["b"]);
   });
 
+  it("puts the Radiant lineup first without reversing players or switching a pinned team", () => {
+    const roster = [players[0], players[2], players[1], player({ id: "d", side: "away" })];
+    expect(cardQueue(roster, "both", "away").map((p) => p.id)).toEqual(["b", "d", "a", "c"]);
+    expect(cardQueue(roster, "both", "home").map((p) => p.id)).toEqual(["a", "c", "b", "d"]);
+    expect(cardQueue(roster, "home", "away").map((p) => p.id)).toEqual(["a", "c"]);
+    expect(cardQueue(roster, "away", "home").map((p) => p.id)).toEqual(["b", "d"]);
+  });
+
   it("pairs players in side order, cycling even with an empty or shorter lineup", () => {
     const data = { players, notes: ["First meeting"] } as StreamOverlayPayload;
     expect(spotlightPair(data, "away", 1).map((p) => p.id)).toEqual(["b", "c"]);

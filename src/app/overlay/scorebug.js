@@ -1,5 +1,37 @@
 // @ts-check
 
+/** Decode a local bitmap for either fitting view. The object URL never
+ * leaves the page and is revoked as soon as the image is decoded.
+ * @param {File} file
+ */
+export async function readGameCapture(file) {
+  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 16 * 1024 * 1024) {
+    return "Choose a PNG, JPEG or WebP file up to 16 MB.";
+  }
+  // Local bitmap only. Check the signature as well as the browser's file
+  // type before decoding, so a renamed SVG cannot enter the guide.
+  const img = new Image();
+  img.alt = "";
+  try {
+    const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const header = String.fromCharCode(...bytes);
+    const valid = file.type === "image/png" ? header.startsWith("\x89PNG\r\n\x1a\n")
+      : file.type === "image/jpeg" ? header.startsWith("\xff\xd8\xff")
+      : header.startsWith("RIFF") && header.endsWith("WEBP");
+    if (!valid) throw new Error("Unexpected image format");
+    img.src = URL.createObjectURL(file);
+    await img.decode();
+  } catch {
+    return "Couldn’t read the image. Try a different PNG, JPEG or WebP.";
+  } finally {
+    if (img.src) URL.revokeObjectURL(img.src);
+  }
+  if (Math.abs(img.naturalWidth / img.naturalHeight - 16 / 9) > 0.002) {
+    return "Choose a 16:9 screenshot of the full game capture, such as 1920 × 1080.";
+  }
+  return img;
+}
+
 // There is one Browser source per document. Keep the fitting controls across
 // a side swap or a new result, which replaces both pennants and the guide.
 /** @type {ReturnType<typeof hudFittingControls> | undefined} */
@@ -37,31 +69,9 @@ export function hudFittingControls(el) {
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
-    if (!input.accept.split(",").includes(file.type) || file.size > 16 * 1024 * 1024) {
-      feedback.textContent = "Choose a PNG, JPEG or WebP file up to 16 MB.";
-      return;
-    }
-    // Local bitmap only. Check the signature as well as the browser's file
-    // type before decoding, so a renamed SVG cannot enter the guide.
-    const img = new Image();
-    img.alt = "";
-    try {
-      const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-      const header = String.fromCharCode(...bytes);
-      const valid = file.type === "image/png" ? header.startsWith("\x89PNG\r\n\x1a\n")
-        : file.type === "image/jpeg" ? header.startsWith("\xff\xd8\xff")
-        : header.startsWith("RIFF") && header.endsWith("WEBP");
-      if (!valid) throw new Error("Unexpected image format");
-      img.src = URL.createObjectURL(file);
-      await img.decode();
-    } catch {
-      feedback.textContent = "Couldn’t read the image. Try a different PNG, JPEG or WebP.";
-      return;
-    } finally {
-      if (img.src) URL.revokeObjectURL(img.src);
-    }
-    if (Math.abs(img.naturalWidth / img.naturalHeight - 16 / 9) > 0.002) {
-      feedback.textContent = "Choose a 16:9 screenshot of the full game capture, such as 1920 × 1080.";
+    const img = await readGameCapture(file);
+    if (typeof img === "string") {
+      feedback.textContent = img;
       return;
     }
     feedback.textContent = hint;

@@ -226,12 +226,16 @@ export function matchStatus(match, nowMs) {
 }
 
 /**
- * The cards to rotate through: one side's players, or both sides'.
+ * The feed lists home then away, captain first within each lineup.
+ * Only swap whole lineups. A named roster stays pinned to its team.
  * @param {Player[]} players
  * @param {OverlayOptions["side"]} side
+ * @param {OverlayOptions["radiant"]} radiant
  */
-export function cardQueue(players, side) {
-  return side === "both" ? players : players.filter((p) => p.side === side);
+export function cardQueue(players, side, radiant = "home") {
+  if (side !== "both") return players.filter((p) => p.side === side);
+  if (radiant === "home") return players;
+  return players.filter((p) => p.side === "away").concat(players.filter((p) => p.side === "home"));
 }
 
 /**
@@ -326,9 +330,14 @@ function paintTeam(node, team) {
   node.style.setProperty("--ink", team.ink);
 }
 
-/** @param {Team} team @param {string} className */
-export function crest(team, className) {
-  const box = el("div", `ov-crest ${className}`);
+/** @param {Team} team @param {string} className @param {boolean} swappable */
+export function crest(team, className, swappable = false) {
+  const box = el(swappable ? "button" : "div", `ov-crest ${className}`);
+  if (swappable) {
+    box.setAttribute("type", "button");
+    box.setAttribute("aria-label", `${team.name} · Swap sides`);
+    box.dataset.action = "swap";
+  }
   paintTeam(box, team);
   box.appendChild(el("span", "ov-crest-initials", team.initials));
   if (safeImageUrl(team.logoUrl)) {
@@ -358,10 +367,11 @@ function formStrip(form) {
  */
 function teamBlock(team, side, match) {
   const block = el("div", `ov-team ov-team-${side}`);
+  block.dataset.side = side;
   paintTeam(block, team);
   if (match.winner === side) block.classList.add("ov-team-won");
   if (match.winner && match.winner !== side) block.classList.add("ov-team-lost");
-  block.appendChild(crest(team, "ov-team-crest"));
+  block.appendChild(crest(team, "ov-team-crest", true));
   const text = el("div", "ov-team-text");
   const name = el("div", "ov-team-name", team.name);
   // A long name drops a size (two for a very long one) and may take two
@@ -382,13 +392,15 @@ function teamBlock(team, side, match) {
  * status line (which the page repaints every second).
  * @param {Payload} data
  * @param {{ emblem: string | null, blend: string }} brand
+ * @param {OverlayOptions["radiant"]} radiant
  * @returns {{ bar: HTMLElement, status: HTMLElement }}
  */
-function matchupBar(data, brand) {
+function matchupBar(data, brand, radiant) {
   const { match } = data;
+  const dire = radiant === "home" ? "away" : "home";
   const bar = el("section", "ov-matchup");
-  bar.setAttribute("aria-label", `${data.home.name} versus ${data.away.name}`);
-  bar.appendChild(teamBlock(data.home, "home", match));
+  bar.setAttribute("aria-label", `${data[radiant].name} versus ${data[dire].name}`);
+  bar.appendChild(teamBlock(data[radiant], radiant, match));
 
   const center = el("div", "ov-center");
   const top = el("div", "ov-round");
@@ -403,13 +415,15 @@ function matchupBar(data, brand) {
   const score = el("div", "ov-score");
   score.dataset.home = String(match.homeScore);
   score.dataset.away = String(match.awayScore);
-  const homeScore = el("span", "ov-score-num ov-score-home", String(match.homeScore));
-  const awayScore = el("span", "ov-score-num ov-score-away", String(match.awayScore));
-  if (match.winner === "home") homeScore.classList.add("ov-score-won");
-  if (match.winner === "away") awayScore.classList.add("ov-score-won");
-  score.appendChild(homeScore);
-  score.appendChild(el("span", "ov-score-sep", "–"));
-  score.appendChild(awayScore);
+  /** @param {OverlayOptions["radiant"]} side */
+  const digit = (side) => {
+    const value = side === "home" ? match.homeScore : match.awayScore;
+    const node = el("span", `ov-score-num ov-score-${side}`, String(value));
+    node.dataset.side = side;
+    if (match.winner === side) node.classList.add("ov-score-won");
+    return node;
+  };
+  score.append(digit(radiant), el("span", "ov-score-sep", "–"), digit(dire));
   center.appendChild(score);
 
   const status = el("div", "ov-status");
@@ -417,7 +431,7 @@ function matchupBar(data, brand) {
   center.appendChild(status);
   bar.appendChild(center);
 
-  bar.appendChild(teamBlock(data.away, "away", match));
+  bar.appendChild(teamBlock(data[dire], dire, match));
   return { bar, status };
 }
 
@@ -444,6 +458,7 @@ function paintStatus(status, match, nowMs) {
  */
 function playerCard(player, team, place) {
   const card = el("article", "ov-card");
+  card.dataset.side = player.side;
   card.setAttribute("aria-label", player.name);
   paintTeam(card, team);
 
@@ -593,7 +608,10 @@ export function start(views) {
   const follows = config.matchId === "channel";
   // Never let a manually edited channel URL opt into a fixed graphic
   // that would outlive the key or be drawn outside its delay buffer.
-  if (follows && options.widget !== "players" && options.widget !== "matchup") options.widget = "both";
+  if (follows) {
+    if (options.widget !== "players" && options.widget !== "matchup") options.widget = "both";
+    options.radiant = "home";
+  }
   const inObs = "obsstudio" in window;
   // On the root: the widget picks the root font size every rem scales from.
   const page = document.documentElement;
@@ -681,18 +699,6 @@ export function start(views) {
       : { ...options, preview };
     matchupSlot.replaceChildren(views.scorebug(data, placement, art));
   };
-  if (scoreboard) {
-    const swap = () => {
-      options.radiant = options.radiant === "home" ? "away" : "home";
-      drawHud();
-    };
-    root.addEventListener("click", (event) => {
-      if (event.target instanceof Element && event.target.closest('[data-action="swap"]')) swap();
-    });
-    window.addEventListener("keydown", (event) => {
-      if (!event.repeat && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "s") swap();
-    });
-  }
 
   // ---- Matchup bar and its ticker ----
   /** @type {string[]} */
@@ -700,14 +706,14 @@ export function start(views) {
   let noteIndex = 0;
   const drawMatchup = () => {
     if (!data || options.widget === "players") return;
-    const key = JSON.stringify([data.match, data.home, data.away]);
+    const key = JSON.stringify([options.radiant, data.match, data.home, data.away]);
     if (key === shownMatchup) return;
     const previous = matchupSlot.querySelector(".ov-score");
     const before = previous instanceof HTMLElement
       ? { home: previous.dataset.home, away: previous.dataset.away }
       : null;
     shownMatchup = key;
-    const drawn = matchupBar(data, config);
+    const drawn = matchupBar(data, config, options.radiant);
     matchupSlot.textContent = "";
     matchupSlot.appendChild(drawn.bar);
     status = drawn.status;
@@ -727,7 +733,7 @@ export function start(views) {
     }
     const text = notes[noteIndex % notes.length];
     const ticker = el("div", "ov-ticker");
-    if (data) paintTeam(ticker, data.home);
+    if (data) paintTeam(ticker, data[options.radiant]);
     ticker.appendChild(el("span", "ov-ticker-text", text));
     tickerSlot.textContent = "";
     tickerSlot.appendChild(ticker);
@@ -794,12 +800,43 @@ export function start(views) {
       if (event.repeat) return;
       if (event.key === "ArrowRight") advance(1);
       if (event.key === "ArrowLeft") advance(-1);
-      if (event.key === " ") {
+      if (event.key === " " && !(event.target instanceof HTMLButtonElement)) {
         held = !held;
         cardsSlot.classList.toggle("ov-held", held);
         if (held) window.clearTimeout(cardTimer);
         else showCard();
       }
+    });
+  }
+
+  // Stage, frame and corner own their controls. A pinned player source
+  // never changes teams, even when its accompanying bar changes sides.
+  const matchup = widget === "matchup" || widget === "both";
+  const bothRosters = options.side === "both" && (widget === "both" || widget === "players" || widget === "strip");
+  if (scoreboard || matchup || bothRosters) {
+    const swap = () => {
+      // On a private source, only reorder a snapshot already on air. Never
+      // touch the delay queue or carry an assignment to the next match.
+      if (follows && !data) return;
+      options.radiant = options.radiant === "home" ? "away" : "home";
+      if (!data) return;
+      if (scoreboard) return drawHud();
+      if (matchup) {
+        drawMatchup();
+        drawNote();
+      }
+      if (bothRosters) {
+        queue = cardQueue(data.players, options.side, options.radiant);
+        cardIndex = 0;
+        cardsSlot.replaceChildren();
+        showCard();
+      }
+    };
+    root.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest('[data-action="swap"]')) swap();
+    });
+    window.addEventListener("keydown", (event) => {
+      if (!event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "s") swap();
     });
   }
 
@@ -821,7 +858,7 @@ export function start(views) {
       drawNote();
     }
     if (widget === "matchup") return;
-    const nextQueue = cardQueue(next.players, options.side);
+    const nextQueue = cardQueue(next.players, options.side, options.radiant);
     const restart = queue.length <= 1 || !nextQueue.some((p) => p.id === cardId) || held;
     cardIndex = resumeIndex(nextQueue, cardId, cardIndex);
     queue = nextQueue;
@@ -837,6 +874,7 @@ export function start(views) {
   // Tear down all three widgets together. In particular, an old player card
   // must not rotate back in after a switch or a key reset.
   const clearSource = () => {
+    if (follows) options.radiant = "home";
     frames.clear();
     window.clearTimeout(cardTimer);
     window.clearTimeout(expiry);

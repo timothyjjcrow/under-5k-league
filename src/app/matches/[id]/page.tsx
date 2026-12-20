@@ -198,6 +198,11 @@ export default async function MatchDetailPage({
             Broadcast plans
           </SectionLink>
         )}
+        {match.season.isActive && (
+          <SectionLink id="match-overlay" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            OBS graphics
+          </SectionLink>
+        )}
         {highlights && (
           <SectionLink id="highlights" className={textLink("inline-flex min-h-10 items-center text-sm")}>
             {highlights.clips.length || !highlights.canSubmit ? "Highlights" : "Submit clip"}
@@ -223,7 +228,7 @@ export default async function MatchDetailPage({
   return (
     <div className="space-y-5"
       data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
-      {games.length || coverage || highlights ? (
+      {match.season.isActive || games.length || coverage || highlights ? (
         <SectionHashReveal
           ids={[
             "streams", "cast-plans", "highlights", "match-overlay", "series-score", "game-index", "series-totals", "match-games",

@@ -112,7 +112,7 @@ export function StudioFixtures({ games, pinnedId, viewerId, mine }: Viewer & { g
           </div>}
         </div>
         <p className="text-sm text-muted">
-          {mine.matchId ? "Switching updates your listing and OBS overlay. Change the game feed in your streaming app too."
+          {mine.matchId ? "Switching updates your listing and permanent OBS overlay. Update your game feed and any match-specific graphics in OBS."
             : "Sharing opens one hour before kickoff. You can volunteer or sign up as backup before then."}
         </p>
         {pinned && (needle || scope !== "all") &&

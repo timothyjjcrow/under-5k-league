@@ -60,11 +60,14 @@ describe("permanent overlay UI", () => {
     for (const setupHref of [null, "/watch/studio#studio-obs"]) {
       const html = renderToStaticMarkup(createElement(StreamOverlayLinks, { matchId: "series", home, away, setupHref }));
       expect(html).toContain('/overlay/series?widget=hud&amp;dock=wings&amp;preview=1');
-      expect(html).toContain('/overlay/league?widget=seal&amp;preview=1');
-      expect(html).toContain("Show matchup ticker");
-      expect(html).toContain('/overlay/series?preview=1');
-      expect(html).toContain('/overlay/series?widget=matchup&amp;preview=1');
-      expect(html).toContain('/overlay/series?widget=players&amp;preview=1');
+      expect(html).toContain('Swap sides');
+      expect(html).toContain('Radiant · Left');
+      expect(html).toContain('Dire · Right');
+      expect(html).toContain('Game frame');
+      expect(html.match(/Copy OBS link/g)).toHaveLength(1);
+      expect(html).not.toContain('Show matchup ticker');
+      expect(html).not.toContain('<iframe');
+      expect(html).toContain('/overlay?general=1');
       expect(html.includes('href="/watch/studio#studio-obs"')).toBe(!!setupHref);
       expect(html).not.toContain("/overlay/channel");
     }

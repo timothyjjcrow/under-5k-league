@@ -153,6 +153,16 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
+      // The chooser draws one public OBS source from this same site. Other
+      // pages, ordinary source links and private channels keep the default DENY.
+      {
+        source: "/overlay/:id((?!channel(?:/|$))[A-Za-z0-9_-]{1,64})",
+        has: [{ type: "query", key: "embed", value: "1" }],
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'" },
+        ],
+      },
       ...CACHED_MEDIA.map((source) => ({
         source,
         headers: [{ key: "Cache-Control", value: LONG_CACHE }],

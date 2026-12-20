@@ -6,12 +6,24 @@ describe("the match stream player", () => {
     sourceFile("src/components/stream-player.tsx").text,
   );
 
-  it("is the app's only iframe", () => {
+  it("is the only third-party frame alongside the local OBS preview", () => {
     const files = sourceFiles("src/**/*.tsx", 80);
     const framed = files
       .filter((f) => /<iframe\b/i.test(stripLineComments(f.text)))
       .map((f) => f.path);
-    expect(framed).toEqual(["src/components/stream-player.tsx"]);
+    expect(framed.sort()).toEqual([
+      "src/components/overlay-source.tsx",
+      "src/components/stream-player.tsx",
+    ]);
+  });
+
+  it("embeds only a read-only public overlay from this site", () => {
+    const source = stripLineComments(sourceFile("src/components/overlay-source.tsx").text);
+    expect(source).toContain("const path = overlayPath(matchId, widget, settings)");
+    expect(source).toContain('const embedded = path + (path.includes("?") ? "&" : "?") + "embed=1"');
+    expect(source).toContain('active && matchId !== "channel" && <iframe');
+    expect(source).toContain("src={embedded}");
+    expect(source).toContain('inert tabIndex={-1} referrerPolicy="no-referrer"');
   });
 
   it("loads Twitch only after a click and only for a channel still covering this match", () => {

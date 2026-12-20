@@ -8,27 +8,49 @@ import { trackPageErrors } from "./helpers";
 // see-through inside OBS, and loads its data once instead of polling the
 // server.
 
-async function liveMatchOverlayLinks(page: Page) {
+async function liveMatch(page: Page) {
   await page.goto("/schedule");
-  await page
-    .getByRole("article", { name: / · Live$/ })
-    .first()
-    .getByRole("link", { name: /^Match page ?: / })
-    .click();
+  return page.getByRole("article", { name: / · Live$/ }).first().getByRole("link", { name: /^Match page ?: / });
+}
+
+// Source-only tests need the staged series, without mounting an inline
+// preview that could use their clock, data mocks or request counters.
+async function liveOverlayPath(page: Page) {
+  const link = await liveMatch(page);
+  const path = new URL((await link.getAttribute("href"))!, page.url()).pathname;
+  expect(path).toMatch(/^\/matches\/[\w-]+$/);
+  return path.replace("/matches/", "/overlay/");
+}
+
+async function openMatchPicker(page: Page) {
+  const match = await liveMatch(page);
+  await match.click();
   await expect(page).toHaveURL(/\/matches\//);
   const links = page.locator("#match-overlay");
+  await expect(links.locator("iframe")).toHaveCount(0);
   await links.locator(":scope > summary").click();
   await expect(links).toHaveJSProperty("open", true);
-  // Chrome puts a space before the screen-reader suffix (match.spec.ts).
-  const preview = (label: string) =>
-    links
-      .getByRole("link", { name: new RegExp(`^Preview ?: ${label}$`) })
-      .getAttribute("href");
-  return {
-    matchup: (await preview("Matchup bar"))!,
-    players: (await preview("Player cards"))!,
-    both: (await preview("Both together"))!,
+  await expect(links.locator("iframe")).toHaveCount(1);
+  return links;
+}
+
+async function liveMatchOverlayLinks(page: Page) {
+  const links = await openMatchPicker(page);
+  await links.getByRole("button", { name: "Team stats", exact: true }).click();
+  const graphics = links.getByRole("group", { name: "Choose a graphic" });
+  const preview = async (label: string) => {
+    await graphics.getByRole("button", { name: new RegExp(`^${label}`) }).click();
+    const link = links.getByRole("link", { name: "Preview: " + label, exact: true });
+    return (await link.getAttribute("href"))!;
   };
+  const urls = {
+    matchup: await preview("Matchup bar"),
+    players: await preview("Player cards"),
+    both: await preview("Both together"),
+  };
+  await links.locator(":scope > summary").click();
+  await expect(links.locator("iframe")).toHaveCount(0);
+  return urls;
 }
 
 test("the match page links an overlay that draws the live matchup", async ({ page }) => {
@@ -132,7 +154,7 @@ async function expectTransparent(page: Page) {
 
 test("Dota HUD keeps the series wins with their crests through both side controls", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   await obsSource(page);
   // Keep the real staged score and a repeatable pair of good and broken logos.
   const logo = "https://crest.invalid/home.png";
@@ -185,7 +207,7 @@ test("Dota HUD keeps the series wins with their crests through both side control
 
 test("the compact spotlight steps through one roster inside its 460 × 90 source", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   await obsSource(page);
   await page.setViewportSize({ width: 460, height: 90 });
   await page.goto(`${path}?widget=strip&side=away&seconds=60`);
@@ -229,31 +251,90 @@ test("the regional watermark works without a fixture or any API reads", async ({
 });
 
 test("the source builder applies side, placement, timer and player settings to the right links", async ({ page }) => {
-  const { matchup } = await liveMatchOverlayLinks(page);
-  const path = matchup.split("?")[0];
-  const links = page.locator("#match-overlay");
+  const assertNoErrors = trackPageErrors(page);
+  const links = await openMatchPicker(page);
+  const path = new URL(page.url()).pathname.replace("/matches/", "/overlay/");
+  const button = (name: string) => links.getByRole("button", { name, exact: true });
+  const selector = links.getByRole("combobox", { name: "Choose a graphic" });
+  const preview = links.getByRole("link", { name: /^Preview: / });
+  const customize = links.getByText("Customize this graphic", { exact: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(links).toBeVisible();
-  expect(await links.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await links.getByRole("button", { name: "Swap Radiant and Dire" }).click();
-  await expect(links.getByLabel("Scoreboard position")).toHaveValue("wings");
-  await links.getByLabel("Corner and frame content").selectOption("league");
-  await links.getByLabel("Hide between corner cards").selectOption("30");
-  await links.getByText("Game frame setup and capture sizes").click();
-  await expect(links.getByRole("row", { name: "1920 × 1080 1776 × 999 72 0" })).toBeVisible();
-  await links.getByLabel("Break timer").selectOption("3");
-  await links.getByLabel("Scene and card rotation").selectOption("15");
-  await links.getByLabel("Player cards and strip").selectOption("away");
-  const preview = (name: string) => links.getByRole("link", { name: new RegExp(name) });
+  await expect(selector).toHaveValue("hud");
+  await expect(links.getByRole("group", { name: "Choose a graphic" })).toBeHidden();
+  await expect(links).toContainText("Width 1920 × Height 1080");
+  expect(await links.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await button("Swap sides").click();
+  await expect(button("Outside hero bar")).toHaveAttribute("aria-pressed", "true");
   const hud = path + "?widget=hud&radiant=away&dock=wings";
-  await expect(preview("Game scoreboard")).toHaveAttribute("href", hud + "&preview=1");
-  await expect(preview("Corner rotation")).toHaveAttribute("href", path + "?widget=corner&radiant=away&side=away&seconds=15&feed=league&rest=30&preview=1");
-  await expect(preview("Game frame")).toHaveAttribute("href", path + "?widget=frame&radiant=away&side=away&seconds=15&feed=league&preview=1");
-  await expect(preview("Player spotlight")).toHaveAttribute("href", path + "?widget=strip&side=away&seconds=15&preview=1");
-  await expect(preview("Be right back")).toHaveAttribute("href", path + "?widget=break&radiant=away&minutes=3&seconds=15&preview=1");
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await links.getByRole("button", { name: /Copy link: Game scoreboard/ }).click();
+  await expect(preview).toHaveAttribute("href", hud + "&preview=1");
+  await expect(links.locator("iframe")).toHaveAttribute("src", hud + "&embed=1");
+  await expect(links.frameLocator("iframe").locator(".ov-hud-radiant")).toHaveAttribute("data-side", "away");
+  const sample = await page.screenshot({ clip: { x: 0, y: 0, width: 320, height: 180 } });
+  await links.locator('input[type="file"]').setInputFiles({
+    name: "test.png", mimeType: "image/png", buffer: sample,
+  });
+  await expect(button("Remove screenshot")).toBeVisible();
+  await button("Zoom in").click();
+  await expect(button("Reset zoom")).toBeVisible();
+  await button("Remove screenshot").click();
+  await expect(button("Zoom in")).toBeVisible();
+  // Keep OS clipboard contents untouched during the suite.
+  await page.evaluate(() => {
+    let value = "";
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: async (next: string) => { value = next; },
+      readText: async () => value,
+    } });
+  });
+  await button("Copy OBS link").click();
+  await expect(button("Link copied")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(new URL(hud, page.url()).href);
+
+  await button("Below kills").click();
+  await expect(links).toContainText("Your settings changed");
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new DOMException("Clipboard blocked", "NotAllowedError"); };
+  });
+  await button("Copy OBS link").click();
+  const manual = links.getByRole("textbox", { name: "OBS link" });
+  await expect(manual).toHaveValue(new URL(path + "?widget=hud&radiant=away", page.url()).href);
+  await button("Outside hero bar").click();
+  await expect(manual).toHaveCount(0);
+
+  await selector.selectOption("frame");
+  await expect(links.getByLabel("OBS canvas")).toHaveValue("1920");
+  await expect(links).toContainText("Size 1776 × 999 · X 72 · Y 0");
+  await links.getByLabel("OBS canvas").selectOption("1280");
+  await expect(links).toContainText("Size 1184 × 666 · X 48 · Y 0");
+  await links.getByLabel("Show in rotation").selectOption("players");
+  await customize.click();
+  await links.getByLabel("Show players from").selectOption("away");
+  await links.getByLabel("Rotate every").selectOption("15");
+  await expect(preview).toHaveAttribute("href", path + "?widget=frame&radiant=away&side=away&seconds=15&feed=players&preview=1");
+
+  // Side order is shared between graphics. Timing, players and content are local.
+  await button("Corners").click();
+  await expect(selector).toHaveValue("corner");
+  await expect(links.getByLabel("Show in rotation")).toHaveValue("auto");
+  await links.getByLabel("Show in rotation").selectOption("league");
+  await customize.click();
+  await expect(links.getByLabel("Show players from")).toHaveCount(0);
+  await links.getByLabel("Hide between cards").selectOption("30");
+  await links.getByLabel("Rotate every").selectOption("15");
+  await expect(preview).toHaveAttribute("href", path + "?widget=corner&radiant=away&seconds=15&feed=league&rest=30&preview=1");
+  await selector.selectOption("strip");
+  await customize.click();
+  await links.getByLabel("Show players from").selectOption("away");
+  await links.getByLabel("Rotate every").selectOption("15");
+  await expect(preview).toHaveAttribute("href", path + "?widget=strip&side=away&seconds=15&preview=1");
+
+  await button("Breaks").click();
+  await links.getByLabel("Break timer").selectOption("3");
+  await customize.click();
+  await links.getByLabel("Rotate every").selectOption("15");
+  await expect(preview).toHaveAttribute("href", path + "?widget=break&radiant=away&minutes=3&seconds=15&preview=1");
+  await button("In game").click();
+  await expect(preview).toHaveAttribute("href", hud + "&preview=1");
   await page.goto(hud + "&preview=1");
   await expect(page.locator(".ov-hud-preview")).toBeVisible();
   await page.getByRole("button", { name: /Swap sides S/ }).click();
@@ -269,11 +350,12 @@ test("the source builder applies side, placement, timer and player settings to t
   await expect(image).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(image).toHaveCount(0);
+  assertNoErrors();
 });
 
 test("a caster can run a timed break, pick a player, hold a scene and restart on air", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   await obsSource(page);
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.clock.install();
@@ -321,7 +403,7 @@ test("a caster can run a timed break, pick a player, hold a scene and restart on
 
 test("opening and closing scenes work before stats arrive and with a long winning name", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   const name = "The Couriers of Catastrophe With Very Long Name";
   await obsSource(page);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -359,11 +441,48 @@ test("the public stream gallery offers year-round scenes without match or sync r
   await page.getByRole("link", { name: "Get OBS stream graphics" }).click();
   await expect(page).toHaveURL(/\/overlay$/);
   const main = page.locator("#main");
-  await expect(main.getByRole("link", { name: /^Preview/ })).toHaveCount(5);
+  await expect(main.locator('iframe[title="Game scoreboard preview"]')).toHaveCount(1);
+  const scoreboard = main.getByRole("link", { name: "Preview: Game scoreboard" });
+  const first = await scoreboard.getAttribute("href");
+  await main.getByRole("button", { name: "Swap sides" }).click();
+  await expect(scoreboard).toHaveAttribute("href", /radiant=away/);
+  await main.getByRole("button", { name: "Change match" }).click();
+  const dialog = main.getByRole("dialog", { name: "Choose a match" });
+  const search = dialog.getByRole("searchbox", { name: "Search by team" });
+  await search.fill("no such squad in the fixture");
+  await expect(dialog.getByText("No teams match that search.")).toBeVisible();
+  await search.clear();
+  await dialog.locator('button[aria-pressed="false"]').first().click();
+  await expect(dialog).toBeHidden();
+  await expect(scoreboard).toHaveAttribute("href", /\?widget=hud&dock=wings&preview=1$/);
+  const chosen = await scoreboard.getAttribute("href");
+  expect(chosen).not.toBe(first);
+  await main.getByRole("button", { name: "Swap sides" }).click();
+  await page.reload();
+  await expect(scoreboard).toHaveAttribute("href", chosen!.replace("&dock", "&radiant=away&dock"));
+  await main.getByRole("button", { name: "General stream" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  const url = await main.getByRole("link", { name: /Preview.*Be right back/ }).getAttribute("href");
-  expect(url).toBe("/overlay/league?widget=break&preview=1");
+  const graphic = main.getByRole("combobox", { name: "Choose a graphic" });
+  const preview = main.getByRole("link", { name: /^Preview: / });
+  for (const [group, labels] of [
+    ["Corner logos", ["League crest", "League watermark"]],
+    ["Full screen", ["Starting soon", "Be right back", "Thanks for watching"]],
+  ] as const) {
+    await main.getByRole("button", { name: group, exact: true }).click();
+    await expect(graphic.locator("option")).toHaveText([...labels]);
+    for (const label of labels) {
+      await graphic.selectOption({ label });
+      await expect(preview).toHaveAccessibleName("Preview: " + label);
+      await expect(preview).toHaveAttribute("href", /^\/overlay\/league\?/);
+      await expect(main.locator("iframe[title$=' preview']")).toHaveAttribute("title", label + " preview");
+    }
+  }
+  expect(await main.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await graphic.selectOption("break");
+  const url = await main.getByRole("link", { name: "Preview: Be right back" }).getAttribute("href");
+  expect(url).toBe("/overlay/league?widget=break&minutes=5&preview=1");
+  // Unmount the inline preview and the site's result sync before measuring OBS.
+  await page.goto("about:blank");
   await obsSource(page);
   const reads: string[] = [];
   page.on("request", (req) => {
@@ -415,7 +534,7 @@ async function framePixels(page: Page) {
 
 test("the game frame keeps every pixel in the 16:9 game capture transparent through score and card changes", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   await obsSource(page);
   // Keep motion enabled and check during the actual card transition.
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -446,7 +565,7 @@ test("the game frame keeps every pixel in the 16:9 game capture transparent thro
 
 test("the corner can go completely clear between cards, hold, resume, filter and step", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   await obsSource(page);
   await page.clock.install();
   await page.setViewportSize({ width: 360, height: 76 });
@@ -497,7 +616,7 @@ test("the corner can go completely clear between cards, hold, resume, filter and
 
 test("a live match shows its imported game, independent of the next lobby sides", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   await obsSource(page);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(path + "?widget=recap&radiant=away&seconds=60");
@@ -523,7 +642,7 @@ test("a live match shows its imported game, independent of the next lobby sides"
 });
 
 test("the smallest score and crest sources fit their exact bounds and can clear on demand", async ({ page }) => {
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   await obsSource(page);
   await page.setViewportSize({ width: 200, height: 50 });
   await page.goto(path + "?widget=mini&radiant=away&preview=1");
@@ -551,7 +670,7 @@ test("the smallest score and crest sources fit their exact bounds and can clear 
 
 test("the frame holds through a failed read and keeps the caster's sides on a corrected result", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const path = await liveOverlayPath(page);
   await obsSource(page);
   await page.clock.install();
   let revision = 0;

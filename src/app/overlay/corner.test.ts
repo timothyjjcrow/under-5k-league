@@ -40,6 +40,17 @@ describe("corner rotation", () => {
       .toEqual([{ key: "away", kind: "team", side: "away" }]);
   });
 
+  it("orders both the mixed feed and teams by lobby side while keeping named rosters pinned", () => {
+    for (const widget of ["frame", "corner"]) {
+      const query = `?widget=${widget}&radiant=away`;
+      const queue = cards(query).filter((card) => card.kind !== "score");
+      expect(queue.slice(0, 3).map((card) => card.key)).toEqual(["player-a1", "away", "player-h1"]);
+      expect(cards(query + "&feed=teams").filter((card) => card.kind === "team").map((card) => card.key))
+        .toEqual(["away", "home"]);
+      expect(cards(query + "&feed=players&side=home").map((card) => card.key)).toEqual(["player-h1", "player-h2"]);
+    }
+  });
+
   it("only shows short match notes and omits them with notes=0", () => {
     expect(cards("?widget=corner&feed=teams").map((card) => card.key))
       .toEqual(["score", "home", "away", "note-First meeting"]);

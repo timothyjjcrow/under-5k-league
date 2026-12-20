@@ -744,7 +744,10 @@ Rules that follow from the layering:
 - **HTTP security boundary.** `next.config.ts` applies `DENY` framing,
   `nosniff`, strict-origin referrers, HSTS, a restrictive Permissions Policy,
   and the hydration-safe CSP baseline `base-uri 'self'; form-action 'self';
-  frame-ancestors 'none'; object-src 'none'` to every response. Script/style
+  frame-ancestors 'none'; object-src 'none'` by default. The OBS picker uses
+  one read-only preview. Public `/overlay/[id]` sources with `embed=1`
+  allow only same-origin framing (`SAMEORIGIN` and `frame-ancestors 'self'`).
+  Private Studio channels and regular source URLs keep `DENY`. Script/style
   CSP directives are deliberately not claimed: Next hydration still uses
   inline assets and there is not yet a nonce pipeline.
 

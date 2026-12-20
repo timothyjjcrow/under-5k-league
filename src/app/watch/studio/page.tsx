@@ -66,7 +66,7 @@ export default async function Studio({ searchParams }: {
       <h2 className={heading}>{coverage ? "First, connect your Twitch channel" : "Twitch is unavailable"}</h2>
       {coverage && <>
         <p className="text-sm text-muted">
-          Connect once to volunteer for a cast, share your own Dota 2 stream or set up OBS.
+          Connect once to volunteer for a cast, share your Dota 2 stream or set up a permanent OBS overlay.
           You choose when to appear on TV and whether to announce personal streams on Discord.
         </p>
         <a href={"/api/auth/twitch?studio=1" + (requested ? "&match=" + requested : "")}
@@ -144,6 +144,11 @@ export default async function Studio({ searchParams }: {
   rows.sort((a, b) => Number(b.open) - Number(a.open) || rank(b) - rank(a) ||
     (b.listing?.interested ?? 0) - (a.listing?.interested ?? 0));
   const pinned = requestedRow ?? next ?? (!current && rows[0]?.open ? rows[0] : null);
+  const matchGraphics = (matchId: string) => (
+    <Link href={`/matches/${matchId}#match-overlay`} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+      OBS graphics for this match
+    </Link>
+  );
   const spectatorPath = tvPath(current?.id ?? null, channel.login);
   const showLink = listed && <>
     <WatchLink className={buttonClasses("primary", "sm")} href={spectatorPath}>Watch my stream</WatchLink>
@@ -159,7 +164,7 @@ export default async function Studio({ searchParams }: {
       <CardBody className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className={heading}>{listed ? "On TV now" : "Selected match"}</h2>
-          <div className="flex flex-wrap items-center gap-3">{showLink}</div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">{matchGraphics(current.id)}{showLink}</div>
         </div>
         <MyMatchStream coverage={coverage} />
         <CopyChip label="stream title" value={[LEAGUE_CONFIG.name, current.home + " vs " + current.away, "Bo" + current.bestOf, streamKindLabel(mine.kind)].join(" · ")} />
@@ -201,9 +206,12 @@ export default async function Studio({ searchParams }: {
             <StudioFixtureRow key={pinned.id} game={pinned} viewerId={userId} mine={mine} focused={pinned === requestedRow} pinned />
           </div>
             : <p className="text-sm text-muted">Choose an upcoming match to volunteer, offer backup or add another perspective.</p>}
-          <a href="#studio-matches" className={textLink("inline-flex min-h-11 items-center text-sm")}>
-            {current ? "Switch matches or plan ahead" : "Find a match to cast"} →
-          </a>
+          <div className="flex flex-wrap items-center gap-x-4">
+            {!current && pinned && matchGraphics(pinned.id)}
+            <a href="#studio-matches" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+              {current ? "Switch matches or plan ahead" : "Find a match to cast"} →
+            </a>
+          </div>
         </CardBody>
       </Card>
       <Card data-player-stream-sharing>
@@ -236,7 +244,7 @@ export default async function Studio({ searchParams }: {
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" /> Overlay visible in OBS</label>
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" /> {overlay.delaySeconds}s delay matches the game feed</label>
         <SectionLink id="studio-obs" className={textLink("inline-flex min-h-11 items-center")}>Preview overlay and adjust delay</SectionLink>
-      </fieldset> : <p className="text-sm text-muted">Overlay and delay controls are unavailable.</p>}
+      </fieldset> : <p className="text-sm text-muted">Permanent overlay and delay controls are unavailable.</p>}
       <div className="flex flex-wrap items-center gap-3">
         <ActionForm action={setPlayerStreamSharing} hidden={{ channelId: channel.id, intent: "check" }}>
           <SubmitButton size="sm" variant="secondary">Check Twitch</SubmitButton>

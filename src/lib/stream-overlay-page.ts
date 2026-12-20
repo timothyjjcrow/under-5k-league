@@ -82,7 +82,11 @@ export function overlayPath(
   if (widget !== "both") params.set("widget", widget);
   const scene = widget === "starting" || widget === "break" || widget === "ending" || widget === "recap";
   const corner = widget === "corner" || widget === "frame";
-  if ((scene || corner || widget === "hud" || widget === "mini") && options.radiant === "away") params.set("radiant", "away");
+  const singleRoster = (widget === "players" || widget === "strip") && options.side && options.side !== "both";
+  const leagueMark = widget === "bug" || widget === "seal";
+  if (matchId !== "channel" && !leagueMark && !singleRoster && options.radiant === "away") {
+    params.set("radiant", "away");
+  }
   if (widget === "hud" && options.wings) params.set("dock", "wings");
   if (widget === "break" && options.minutes != null) params.set("minutes", String(options.minutes));
   const cards = corner || widget === "strip" || widget === "players" || widget === "both";
@@ -95,7 +99,7 @@ export function overlayPath(
   }
   if (options.preview) params.set("preview", "1");
   const query = params.toString();
-  const id = widget === "bug" || widget === "seal" ? "league" : encodeURIComponent(matchId);
+  const id = leagueMark ? "league" : encodeURIComponent(matchId);
   return `/overlay/${id}${query ? `?${query}` : ""}`;
 }
 

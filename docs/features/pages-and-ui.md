@@ -1797,7 +1797,10 @@ With Twitch connected, open **TV → Stream or cast → Permanent OBS overlay**.
 Choose Matchup bar, Player cards or Both together. For other layouts, use the fixed match links below. Copy the private link and
 add a Browser source with the listed dimensions. Copy the link again after
 changing its appearance. The layout is remembered locally on the device.
-The private link is never saved to local storage.
+The private link is never saved to local storage. Once a matchup is visible,
+right-click the OBS source, choose **Interact** and press **S** to swap its
+sides. This reorders only the displayed snapshot. A new match starts with
+the home team on the left.
 **Share this match** selects the fixture even during
 setup before the broadcaster goes live. **Switch to this match** changes the
 graphics. The caster still changes games in Dota. Stopping, disconnecting,
@@ -1829,11 +1832,42 @@ delaying the entire feed should leave this at zero.
 
 ### Caster setup
 
-On an active-season match page, open **Stream overlays for OBS**. Set
-Radiant on the left and Dire on the right, then copy a link into an OBS
-**Browser** source. The link stores the settings. Preview opens a separate
-tab with a fitting guide for the HUD or a checkerboard for transparent
-graphics. OBS hides those guides even when given a preview link.
+Open **TV → OBS graphics** (`/overlay`) from Live, Upcoming or Studio.
+No Twitch connection is needed for these links.
+
+- Under **Match overlays**, use **Change match** to search the active
+  season by either team. Refreshing keeps the chosen match. Jump straight to a series with **OBS graphics**
+  on its match page or **OBS graphics for this match** in Studio.
+- **General stream** (`/overlay?general=1`) offers starting, break and
+  closing scenes, a crest and a watermark. It opens automatically when
+  there are no matches. These sources (`/overlay/league?widget=…`) work
+  year-round and skip all match and sync requests.
+
+Pick **In game**, **Breaks**, **Corners** or **Team stats** for a match. Only
+the selected graphic runs in the inline preview. Closing the match panel
+stops it. Pick **Try your screenshot** on either game layout to check a
+local 16:9 capture. **Full preview** opens a separate tab for testing.
+Choose **Copy OBS link**, paste it into an OBS **Browser** source and
+enter the width and height shown. Each match link stays on that series
+and has no added delay. After changing matches or settings on the site,
+copy the new link and replace the URL in OBS. Only the permanent source
+follows a match switch in Studio.
+
+### Switching sides
+
+- **On the site**, check the teams against the Dota lobby. Home starts
+  on Radiant (left). If the away team is Radiant, choose **Swap sides**.
+  The tab remembers the order for that matchup across graphics and reloads.
+  The copied link stores the starting order (`radiant=away` when reversed).
+- **In OBS**, right-click a fixed match source, choose **Interact** and
+  press **S** to swap that source. You can also click a scoreboard
+  crest. Scores stay with their teams. Reloading restores the link's order.
+- With both teams selected, player rotations start with Radiant. To follow
+  one roster through swaps, use **Customize this graphic → Show players
+  from** and pick the team by name. The game recap always keeps the
+  recorded sides, even after teams switch for the next game.
+
+### Fitting the game capture
 
 **For a completely unobstructed 16∶9 picture, use Game frame.** Fit the
 Browser source to the whole canvas. On the game capture, use Edit Transform
@@ -1850,13 +1884,16 @@ cards, so no other overlay needs to sit over the game.
 | 3840 × 2160 | 3552 × 1998 | 144 | 0 |
 
 **For full-size gameplay, use Game scoreboard.** New links start outside
-the hero bar. On either game layout, choose Preview and **Try your screenshot** with a full-game
-16∶9 PNG, JPEG or WebP up to 16 MB. The image stays in the browser. Press
+the hero bar. On either game layout, choose **Full preview → Try your
+screenshot** with a full-game 16∶9 PNG, JPEG or WebP up to 16 MB.
+The image stays in the browser. Press
 Esc to return. Check the clock, buybacks, kill counts, gold lead, team
 crests and Fight Recap in your layout. Keep standalone corner cards away
 from net worth, camera controls, minimap, inventory, notices and the shop.
 Dynamic health bars, menus and tooltips can move through either scoreboard
 or any corner. Use **H** in OBS Interact to clear that source immediately.
+
+### Sources and controls
 
 | Source | Browser size | What goes on air |
 | --- | --- | --- |
@@ -1875,19 +1912,12 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
 | `widget=players` | 1020 × 400 | Tonight's player cards with positions, medal, impact, MVPs or KDA and hero picks. |
 | No widget | 1620 × 650 | Both the matchup bar and player cards, including on existing links. |
 
-- Open **Interact** on the Browser source. Press **S** on a scoreboard or
-  full-screen scene to swap sides. Clicking either scoreboard crest also
-  swaps them. Home starts on Radiant unless the URL has `radiant=away`.
-  The score follows the team through a swap or a new result. Each source
-  runs independently. Reloading restores its URL settings. The HUD reads
-  the league series score and leaves kills and the clock to Dota.
 - For a different spectator layout, `gap` is the clear space between
   pennants and `top` is their distance from the top edge, in pixels at
   1080p. Defaults are 220 and 70, or 960 and 0 with the outside dock.
-  Custom offsets change the clearance. Check them in Preview.
+  Custom offsets change the clearance. Check them in **Full preview**.
 - **H** hides or restores the HUD, mini scoreboard, corner, player strip,
-  crest or watermark on air. **S** on a corner source swaps the score
-  order. Clicking the corner card skips to the next one.
+  crest or watermark on air. Click the corner card to skip to the next one.
 - Set `feed=auto|players|teams|league` on the corner or frame. The frame
   skips the extra score card. On a standalone corner, `rest=0` keeps it
   visible continuously. Set 1–120 seconds of transparency between cards
@@ -1895,27 +1925,24 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   and holds it.
 - Full-screen match scenes rotate through matchup, lineups, player
   comparisons, season facts, most-played heroes, lineup leaders and a
-  game recap when data is available. The recap preserves the imported
-  sides even after a lobby swap. Click a scene name or a player in a
-  lineup. **↑ / ↓** steps through the player pairs. **← / →** navigates
+  game recap when data is available. Click a scene name or a player in
+  a lineup. **↑ / ↓** steps through the player pairs. **← / →** navigates
   the scenes or individual cards. **Space** holds or resumes rotation
   while the countdown continues. **R** restarts the break. **+ / −**
   adjusts the clock by a minute. A break starts fresh when shown and
   the timer resets on OBS activation, including a take from Studio Mode.
 - `seconds=` sets the rotation from 4 to 60 seconds (scenes default to 12,
-  cards to 9). `side=home|away` filters the cards and strip. `notes=0`
-  hides the ticker. The links for OBS omit `preview=1`.
-- For general Twitch streams, **Stream graphics** (`/overlay`) offers
-  starting, break, ending, crest and watermark sources under
-  `/overlay/league?widget=…`. They work between seasons and skip all
-  match and sync requests.
+  cards to 9). `side=home|away` filters player cards, the spotlight and
+  corner or frame rotations by team. `notes=0` hides the ticker. Copied
+  links omit the preview guides.
 
 ### Implementation
 
 - **It must cost the server next to nothing** (built for Vercel's Hobby
   plan, DECISIONS.md; the box shares one vCPU between both leagues).
-  Twitch viewers never load it; only the caster's OBS does. The page route
-  reads no database and carries a day-long edge lifetime. The data route
+  The caster's preview and OBS load the graphic. Twitch viewers receive
+  it as part of the video. The `/overlay/[id]` page route reads no database
+  and carries a day-long edge lifetime. The data route
   (`/api/overlay/[id]/[rev]`) carries its version in
   the path: the result cursor `/api/sync` publishes and, until the series is
   decided, a 10-minute bucket (`overlayRevision`) that catches a late standin

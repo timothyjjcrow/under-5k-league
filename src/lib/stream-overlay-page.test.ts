@@ -52,9 +52,24 @@ describe("overlay addresses", () => {
 
   it("keeps a permanent source on the delayed channel even when given a fixed-only layout", () => {
     for (const { widget } of OVERLAY_WIDGETS) {
+      expect(overlayPath("channel", widget, { radiant: "away" })).toBe(overlayPath("channel", widget));
       if (widget !== "players" && widget !== "matchup") {
         expect(overlayPath("channel", widget)).toBe("/overlay/channel");
       }
+    }
+  });
+
+  it("shares the public lobby order with the desk and two-team player rotations", () => {
+    const away = { radiant: "away" } as const;
+    expect(overlayPath("m1", "both", away)).toBe("/overlay/m1?radiant=away");
+    expect(overlayPath("m1", "both", { ...away, side: "home" }))
+      .toBe("/overlay/m1?radiant=away&side=home");
+    expect(overlayPath("m1", "matchup", { ...away, preview: true }))
+      .toBe("/overlay/m1?widget=matchup&radiant=away&preview=1");
+    for (const widget of ["players", "strip"] as const) {
+      expect(overlayPath("m1", widget, away)).toBe(`/overlay/m1?widget=${widget}&radiant=away`);
+      expect(overlayPath("m1", widget, { ...away, side: "home" }))
+        .toBe(`/overlay/m1?widget=${widget}&side=home`);
     }
   });
 
