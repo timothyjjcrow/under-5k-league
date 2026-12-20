@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AccountStreamingCard } from "./account-streaming-card";
 import { OverlaySourceControls } from "./overlay-source-controls";
+import { OVERLAY_WIDGETS } from "@/lib/stream-overlay-page";
 import { StreamOverlayLinks } from "@/app/matches/[id]/stream-overlay-links";
 
 vi.mock("@/app/actions/match-stream", () => ({ setMatchStream: vi.fn() }));
@@ -31,8 +32,8 @@ describe("permanent overlay UI", () => {
     // The token belongs only in the preview fragment, never a label or a form.
     expect(html.split(token)).toHaveLength(2);
     expect(html).toContain('rel="noreferrer"');
-    for (const layout of ["matchup", "players", "both"]) {
-      expect(html).toContain(`<option value="${layout}"`);
+    for (const { widget } of OVERLAY_WIDGETS) {
+      expect(html.includes(`<option value="${widget}"`)).toBe(["matchup", "players", "both"].includes(widget));
     }
     expect(html).toContain('value="both" selected=""');
     expect(html).toContain("Width 1620 × Height 650");
@@ -53,9 +54,14 @@ describe("permanent overlay UI", () => {
     expect(linked).not.toContain("/overlay/channel");
   });
 
-  it("keeps the three match layouts public and sends the caster to their own settings", () => {
+  it("keeps match layouts public and sends the caster to their own settings", () => {
+    const home = { id: "home", name: "Home team", logoUrl: null };
+    const away = { id: "away", name: "Away team", logoUrl: null };
     for (const setupHref of [null, "/watch/studio#studio-obs"]) {
-      const html = renderToStaticMarkup(createElement(StreamOverlayLinks, { matchId: "series", setupHref }));
+      const html = renderToStaticMarkup(createElement(StreamOverlayLinks, { matchId: "series", home, away, setupHref }));
+      expect(html).toContain('/overlay/series?widget=hud&amp;dock=wings&amp;preview=1');
+      expect(html).toContain('/overlay/league?widget=seal&amp;preview=1');
+      expect(html).toContain("Show matchup ticker");
       expect(html).toContain('/overlay/series?preview=1');
       expect(html).toContain('/overlay/series?widget=matchup&amp;preview=1');
       expect(html).toContain('/overlay/series?widget=players&amp;preview=1');

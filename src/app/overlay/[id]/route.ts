@@ -24,13 +24,30 @@ function loadAssets(): Promise<OverlayPageAssets> {
   const loading = Promise.all([
     readFile(join(process.cwd(), "src", "app", "overlay", "overlay-client.js"), "utf8"),
     readFile(join(process.cwd(), "src", "app", "overlay", "overlay.css"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "scorebug.js"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "scorebug.css"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "player-strip.js"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "player-strip.css"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "stage.js"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "stage.css"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "corner.js"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "corner.css"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "frame.js"), "utf8"),
+    readFile(join(process.cwd(), "src", "app", "overlay", "frame.css"), "utf8"),
     // The display face: without it the overlay falls back to Bahnschrift or
     // Arial Narrow, so a missing file never takes the page down.
     readFile(join(process.cwd(), "src", "app", "fonts", "oswald", "latin.woff2")).then(
       (bytes) => bytes.toString("base64"),
       () => null,
     ),
-  ]).then(([script, css, fontBase64]) => ({ script, css, fontBase64 }));
+  ]).then(([client, base, hud, hudCss, strip, stripCss, stage, stageCss, corner, cornerCss, frame, frameCss, fontBase64]) => ({
+    // A single inline module. Pass each renderer explicitly so TypeScript
+    // can still check their contracts in the individual files.
+    script: [client, hud, strip, stage, corner, frame,
+      "start({ scorebug, hudFittingControls, playerStrip, createStage, createCorner, createFrame });"].join("\n"),
+    css: [base, hudCss, stripCss, stageCss, cornerCss, frameCss].join("\n"),
+    fontBase64,
+  }));
   // A failed read is retried on the next request instead of kept.
   loading.catch(() => {
     if (assets === loading) assets = null;
@@ -63,6 +80,7 @@ export async function GET(
     overlayPageHtml({
       matchId: id,
       leagueName: LEAGUE_CONFIG.name,
+      broadcastHost: LEAGUE_CONFIG.broadcastHost,
       emblem: LEAGUE_CONFIG.branding.navLogo,
       blend: LEAGUE_CONFIG.branding.blendMode,
       assets: page,

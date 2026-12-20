@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { LEAGUE_CONFIG } from "../src/lib/league-config";
 import { trackPageErrors } from "./helpers";
 
 // The casters' OBS overlay (/overlay/<match id>, docs/features/pages-and-ui.md
@@ -112,5 +113,474 @@ test("a link to no match says so in the preview, and draws nothing in OBS", asyn
   await page.goto("/overlay/no-such-match?preview=1");
   await expect(page.getByText("No match with this link.")).toBeVisible();
   await expect(page.getByRole("region")).toHaveCount(0);
+  assertNoErrors();
+});
+
+async function obsSource(page: Page) {
+  await page.addInitScript(() => {
+    Object.assign(window, { obsstudio: { pluginVersion: "2.24.0" } });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+}
+
+async function expectTransparent(page: Page) {
+  for (const selector of ["html", "body", "#overlay"]) {
+    await expect(page.locator(selector)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  }
+  await expect(page.locator(".ov-preview-hint")).toBeHidden();
+}
+
+test("Dota HUD keeps the series wins with their crests through both side controls", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  await obsSource(page);
+  // Keep the real staged score and a repeatable pair of good and broken logos.
+  const logo = "https://crest.invalid/home.png";
+  const missing = "https://crest.invalid/away.png";
+  await page.route(logo, (route) => route.fulfill({ path: "public/brand/ggd2l-nav.png" }));
+  await page.route(missing, (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overlay/**", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.home.logoUrl = logo;
+    json.away.logoUrl = missing;
+    await route.fulfill({ response, json });
+  });
+
+  const radiant = page.locator(".ov-hud-radiant");
+  const dire = page.locator(".ov-hud-dire");
+  const checkSides = async (homeRadiant: boolean) => {
+    const [home, away] = homeRadiant ? [radiant, dire] : [dire, radiant];
+    await expect(home).toHaveAttribute("data-side", "home");
+    await expect(home.locator(".ov-hud-score")).toHaveText("1");
+    await expect(home.locator(".ov-crest-has-logo img")).toHaveAttribute("src", logo);
+    await expect(away).toHaveAttribute("data-side", "away");
+    await expect(away.locator(".ov-hud-score")).toHaveText("0");
+    await expect(away.locator(".ov-crest-logo")).toHaveCount(0);
+    await expect(away.locator(".ov-crest-initials")).toBeVisible();
+  };
+  for (const wings of [false, true]) {
+    const width = wings ? 1280 : 1920;
+    await page.setViewportSize({ width, height: width * 9 / 16 });
+    await page.goto(`${path}?widget=hud&preview=1${wings ? "&dock=wings&radiant=away" : ""}`);
+    await checkSides(!wings);
+    await expectTransparent(page);
+    await expect(radiant).toBeInViewport({ ratio: 1 });
+    await expect(dire).toBeInViewport({ ratio: 1 });
+    // Keep a clear window for Dota's clock, or the whole hero bar on wings.
+    const left = (await radiant.boundingBox())!;
+    const right = (await dire.boundingBox())!;
+    const clearance = width * (wings ? 0.21 : 0.018);
+    expect(left.x + left.width).toBeLessThan(width / 2 - clearance);
+    expect(right.x).toBeGreaterThan(width / 2 + clearance);
+    if (wings) expect(left.y).toBeLessThan(2);
+    else expect(left.y).toBeGreaterThanOrEqual(60);
+    await page.keyboard.press("s");
+    await checkSides(wings);
+    await (wings ? dire : radiant).click();
+    await checkSides(!wings);
+  }
+  assertNoErrors();
+});
+
+test("the compact spotlight steps through one roster inside its 460 × 90 source", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  await obsSource(page);
+  await page.setViewportSize({ width: 460, height: 90 });
+  await page.goto(`${path}?widget=strip&side=away&seconds=60`);
+  const strip = page.locator(".ov-strip");
+  await expect(strip).toBeInViewport({ ratio: 1 });
+  await expectTransparent(page);
+  await expect(strip).toHaveAttribute("data-side", "away");
+  await expect(strip.locator(".ov-strip-role")).toContainText("Captain");
+  await expect(strip.locator(".ov-strip-label")).toHaveText("Season KDA");
+  await expect(strip.locator(".ov-strip-value")).toHaveText(/^\d+\.\d$/);
+  const name = strip.locator(".ov-strip-name");
+  const captain = await name.innerText();
+  await page.keyboard.press("ArrowLeft");
+  await expect(name).not.toHaveText(captain);
+  await expect(strip).toHaveAttribute("data-side", "away");
+  await page.keyboard.press("ArrowRight");
+  await expect(name).toHaveText(captain);
+  assertNoErrors();
+});
+
+test("the regional watermark works without a fixture or any API reads", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  await obsSource(page);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) reads.push(request.url());
+  });
+  await page.setViewportSize({ width: 320, height: 90 });
+  await page.goto("/overlay/league?widget=bug");
+  await expectTransparent(page);
+  const mark = page.locator(".ov-bug");
+  await expect(mark).toBeInViewport({ ratio: 1 });
+  await expect(mark.locator("strong")).toHaveText(LEAGUE_CONFIG.name);
+  await expect(mark.locator("span")).toHaveText(LEAGUE_CONFIG.broadcastHost);
+  await expect(mark.locator("img")).toHaveAttribute("src", LEAGUE_CONFIG.branding.navLogo);
+  await mark.click();
+  await expect(mark).toHaveClass(/ov-bug-compact/);
+  await expect(mark.locator("img")).toBeVisible();
+  expect(reads).toEqual([]);
+  assertNoErrors();
+});
+
+test("the source builder applies side, placement, timer and player settings to the right links", async ({ page }) => {
+  const { matchup } = await liveMatchOverlayLinks(page);
+  const path = matchup.split("?")[0];
+  const links = page.locator("#match-overlay");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(links).toBeVisible();
+  expect(await links.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await links.getByRole("button", { name: "Swap Radiant and Dire" }).click();
+  await expect(links.getByLabel("Scoreboard position")).toHaveValue("wings");
+  await links.getByLabel("Corner and frame content").selectOption("league");
+  await links.getByLabel("Hide between corner cards").selectOption("30");
+  await links.getByText("Game frame setup and capture sizes").click();
+  await expect(links.getByRole("row", { name: "1920 × 1080 1776 × 999 72 0" })).toBeVisible();
+  await links.getByLabel("Break timer").selectOption("3");
+  await links.getByLabel("Scene and card rotation").selectOption("15");
+  await links.getByLabel("Player cards and strip").selectOption("away");
+  const preview = (name: string) => links.getByRole("link", { name: new RegExp(name) });
+  const hud = path + "?widget=hud&radiant=away&dock=wings";
+  await expect(preview("Game scoreboard")).toHaveAttribute("href", hud + "&preview=1");
+  await expect(preview("Corner rotation")).toHaveAttribute("href", path + "?widget=corner&radiant=away&side=away&seconds=15&feed=league&rest=30&preview=1");
+  await expect(preview("Game frame")).toHaveAttribute("href", path + "?widget=frame&radiant=away&side=away&seconds=15&feed=league&preview=1");
+  await expect(preview("Player spotlight")).toHaveAttribute("href", path + "?widget=strip&side=away&seconds=15&preview=1");
+  await expect(preview("Be right back")).toHaveAttribute("href", path + "?widget=break&radiant=away&minutes=3&seconds=15&preview=1");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await links.getByRole("button", { name: /Copy link: Game scoreboard/ }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(new URL(hud, page.url()).href);
+  await page.goto(hud + "&preview=1");
+  await expect(page.locator(".ov-hud-preview")).toBeVisible();
+  await page.getByRole("button", { name: /Swap sides S/ }).click();
+  await expect(page.locator(".ov-hud-radiant")).toHaveAttribute("data-side", "home");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const buffer = await page.screenshot();
+  await page.goto(path + "?widget=frame&preview=1");
+  await page.locator(".ov-hud-file").setInputFiles({ name: "game.png", mimeType: "image/png", buffer });
+  const image = page.locator(".fr-guide .ov-hud-sample img");
+  await expect(image).toBeVisible();
+  expect(await image.boundingBox()).toEqual({ x: 48, y: 0, width: 1184, height: 666 });
+  await page.keyboard.press("Space");
+  await expect(image).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(image).toHaveCount(0);
+});
+
+test("a caster can run a timed break, pick a player, hold a scene and restart on air", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  await obsSource(page);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.clock.install();
+  await page.goto(path + "?widget=break&minutes=2&seconds=6");
+  const stage = page.locator(".st-stage");
+  await expect(stage).toBeInViewport({ ratio: 1 });
+  await expect(stage.locator("h1")).toHaveText("Be right back");
+  await expect(stage.locator(".st-standard")).toHaveCount(2);
+  await expect(stage.locator(".st-domain")).toHaveText(LEAGUE_CONFIG.broadcastHost);
+  await expect(stage.locator(".st-seal")).toHaveAttribute("src", LEAGUE_CONFIG.branding.navLogo);
+  await expect(stage.locator(".st-score strong").first()).toHaveText("1");
+  await page.keyboard.press("s");
+  await expect(stage.locator(".st-standard").first()).toHaveAttribute("data-side", "away");
+  await expect(stage.locator(".st-score strong").first()).toHaveText("0");
+  await page.keyboard.press("-");
+  await expect(stage.getByRole("timer")).toHaveText(/^(1:00|0:5\d)$/);
+  await page.clock.fastForward(7000);
+  await expect(stage.locator(".st-row")).toHaveCount(10);
+  const row = stage.locator(".st-row").nth(3);
+  const player = await row.locator(".st-person").innerText();
+  await row.click();
+  await expect(stage.locator(".st-alias").first()).toHaveText(player);
+  await page.keyboard.press("Space");
+  await page.clock.fastForward(9000);
+  await expect(stage.locator(".st-alias").first()).toHaveText(player);
+  await page.keyboard.press("ArrowDown");
+  await expect(stage.locator(".st-alias").first()).not.toHaveText(player);
+  await page.keyboard.press("ArrowRight");
+  await expect(stage.locator(".st-season")).toContainText("Total kills");
+  await expect(stage.locator(".st-feature")).toContainText("Most picked hero");
+  await stage.getByRole("button", { name: "Matchup" }).click();
+  await page.clock.fastForward(65000);
+  await expect(stage.getByRole("timer")).toHaveText("Back shortly");
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("obsSourceActiveChanged", { detail: { active: true } })));
+  await expect(stage.getByRole("timer")).toHaveText(/^(2:00|1:59)$/);
+  await page.keyboard.press("r");
+  await page.clock.fastForward(7000);
+  await expect(stage).toHaveAttribute("data-scene", "Lineups");
+  await page.evaluate(() => {
+    for (const visible of [false, true]) window.dispatchEvent(new CustomEvent("obsSourceVisibleChanged", { detail: { visible } }));
+  });
+  await expect(stage).toHaveAttribute("data-scene", "Matchup");
+  assertNoErrors();
+});
+
+test("opening and closing scenes work before stats arrive and with a long winning name", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  const name = "The Couriers of Catastrophe With Very Long Name";
+  await obsSource(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  let final = false;
+  await page.route("**/api/overlay/**", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.players = [];
+    delete json.latestGame;
+    delete json.facts; // old v1 payload
+    json.home.name = name;
+    Object.assign(json.match, final
+      ? { status: "COMPLETED", homeScore: 2, winner: "home" }
+      : { status: "SCHEDULED", homeScore: 0, kickoffMs: Date.now() + 15 * 60000 });
+    await route.fulfill({ response, json });
+  });
+  await page.goto(path + "?widget=starting");
+  await expect(page.getByRole("timer")).toHaveText(/^(15:00|14:5\d)$/);
+  await expect(page.locator(".st-versus")).toBeVisible();
+  await expect(page.locator(".st-key")).toHaveCount(1);
+  final = true;
+  await page.goto(path + "?widget=ending");
+  await expect(page.locator(".st-clock")).toContainText(name);
+  await expect(page.locator(".st-winner")).toHaveText("2");
+  await expect(page.locator(".st-team-name").first()).toBeInViewport({ ratio: 1 });
+  const clock = (await page.locator(".st-clock").boundingBox())!;
+  expect(clock.y + clock.height).toBeLessThan((await page.locator(".st-duel").boundingBox())!.y);
+  assertNoErrors();
+});
+
+test("the public stream gallery offers year-round scenes without match or sync requests", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  await page.goto("/how-it-works");
+  await page.getByText("Can I cast or stream league matches?", { exact: false }).first().click();
+  await page.getByRole("link", { name: "Get OBS stream graphics" }).click();
+  await expect(page).toHaveURL(/\/overlay$/);
+  const main = page.locator("#main");
+  await expect(main.getByRole("link", { name: /^Preview/ })).toHaveCount(5);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  const url = await main.getByRole("link", { name: /Preview.*Be right back/ }).getAttribute("href");
+  expect(url).toBe("/overlay/league?widget=break&preview=1");
+  await obsSource(page);
+  const reads: string[] = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname.startsWith("/api/")) reads.push(req.url());
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(url!);
+  await expect(page.locator(".st-station")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".st-seal")).toHaveAttribute("src", LEAGUE_CONFIG.branding.navLogo);
+  await expect(page.getByRole("timer")).toHaveText(/^(5:00|4:5\d)$/);
+  await page.keyboard.press("=");
+  await expect(page.getByRole("timer")).toHaveText(/^(6:00|5:5\d)$/);
+  await expect(page.locator(".st-crawl")).not.toBeEmpty();
+  await expect(page.locator(".st-standard")).toHaveCount(0);
+  expect(reads).toEqual([]);
+  assertNoErrors();
+});
+
+// Check the compositor's output, not just layout boxes. A single shadow,
+// guide, or animation bleeding into the game is an obstruction.
+async function framePixels(page: Page) {
+  const png = await page.screenshot({ omitBackground: true });
+  return page.evaluate(async (base64) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + base64;
+    await img.decode();
+    const { width, height } = img;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const inset = width * 3 / 80;
+    const bottom = height * 37 / 40;
+    let inside = 0;
+    let transparentBorder = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const alpha = pixels[(y * width + x) * 4 + 3];
+        if (x >= inset && x < width - inset && y < bottom) {
+          if (alpha !== 0) inside++;
+        } else if (alpha === 0) transparentBorder++;
+      }
+    }
+    return { inside, transparentBorder };
+  }, png.toString("base64"));
+}
+
+test("the game frame keeps every pixel in the 16:9 game capture transparent through score and card changes", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  await obsSource(page);
+  // Keep motion enabled and check during the actual card transition.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(path + "?widget=frame&preview=1&seconds=60");
+  const board = page.locator(".fr-board");
+  const card = page.locator(".ov-corner");
+  await expect(board).toBeVisible();
+  await expect(page.locator(".fr-guide")).toHaveCount(0);
+  await expectTransparent(page);
+  await expect(card).toHaveAttribute("data-kind", "player");
+  const left = board.locator(".fr-radiant");
+  await expect(left).toHaveAttribute("data-side", "home");
+  await expect(left.locator(".fr-wins")).toHaveText("1");
+  await left.click();
+  await expect(left).toHaveAttribute("data-side", "away");
+  await expect(left.locator(".fr-wins")).toHaveText("0");
+  await page.keyboard.press("s");
+  await expect(left).toHaveAttribute("data-side", "home");
+  for (const height of [720, 1080, 1440, 2160]) {
+    await page.setViewportSize({ width: height * 16 / 9, height });
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("ArrowRight");
+    await expect(card).not.toHaveAttribute("data-kind", "score");
+    expect(await framePixels(page), height + "p").toEqual({ inside: 0, transparentBorder: 0 });
+  }
+  assertNoErrors();
+});
+
+test("the corner can go completely clear between cards, hold, resume, filter and step", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  await obsSource(page);
+  await page.clock.install();
+  await page.setViewportSize({ width: 360, height: 76 });
+  await page.goto(path + "?widget=corner&seconds=6&rest=30&radiant=away&preview=1");
+  const card = page.locator(".ov-corner");
+  await expectTransparent(page);
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(card.locator(".co-tally")).toHaveText("0 – 1");
+  await page.keyboard.press("s");
+  await expect(card.locator(".co-tally")).toHaveText("1 – 0");
+  await page.clock.fastForward(6100);
+  await expect(card).toHaveCSS("opacity", "0");
+  await page.clock.fastForward(30100);
+  await expect(card).toHaveAttribute("data-kind", "player");
+  await expect(card).toHaveCSS("opacity", "1");
+  await page.clock.fastForward(6100);
+  await page.keyboard.press("Space");
+  await expect(card).toHaveCSS("opacity", "1");
+  await expect(card).toHaveClass(/ov-held/);
+  const current = await card.innerText();
+  await page.clock.fastForward(45000);
+  await expect(card).toHaveText(current, { useInnerText: true });
+  await page.keyboard.press("h");
+  await expect(page.locator("#overlay")).toHaveCSS("opacity", "0");
+  await page.keyboard.press("h");
+  await expect(page.locator("#overlay")).toHaveCSS("opacity", "1");
+  await card.click();
+  await expect(card).toHaveAttribute("data-kind", "mvp");
+  await page.goto(path + "?widget=corner&feed=league&seconds=60");
+  await expect(card).toHaveAttribute("data-kind", "hero");
+  await page.keyboard.press("ArrowRight");
+  await expect(card).toHaveAttribute("data-kind", "fact");
+  await page.goto(path + "?widget=corner&feed=players&side=away&seconds=4");
+  await expect(card).toHaveAttribute("data-kind", "player");
+  const team = await card.locator(".co-label").innerText();
+  const player = await card.locator(".co-title").innerText();
+  const visible = (value: boolean) => page.evaluate((visible) =>
+    window.dispatchEvent(new CustomEvent("obsSourceVisibleChanged", { detail: { visible } })), value);
+  await visible(false);
+  await page.clock.fastForward(5100);
+  await expect(card.locator(".co-title")).toHaveText(player, { useInnerText: true });
+  await visible(true);
+  await page.clock.fastForward(5100);
+  await expect(card.locator(".co-title")).not.toHaveText(player, { useInnerText: true });
+  await expect(card.locator(".co-label")).toHaveText(team, { useInnerText: true });
+  assertNoErrors();
+});
+
+test("a live match shows its imported game, independent of the next lobby sides", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  await obsSource(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(path + "?widget=recap&radiant=away&seconds=60");
+  const stage = page.locator(".st-stage");
+  await expect(stage).toHaveAttribute("data-scene", "Game recap");
+  await expect(stage).toContainText(/Game 1 recap\s*·\s*34:00/);
+  const radiant = stage.locator(".st-recap").first();
+  await expect(radiant).toHaveAttribute("data-side", "home");
+  await expect(radiant.locator(".st-recap-head")).toContainText("34");
+  await expect(stage.locator(".st-recap-row")).toHaveCount(10);
+  await expect(stage.locator(".st-mvp")).toHaveCount(1);
+  await page.keyboard.press("s");
+  await expect(radiant).toHaveAttribute("data-side", "home");
+  await expect(radiant.locator(".st-victory")).toBeVisible();
+  for (const name of ["Heroes", "Leaders", "Lineups", "League stats", "Spotlight", "Matchup"]) {
+    await stage.getByRole("button", { name, exact: true }).click();
+    await expect(stage).toHaveAttribute("data-scene", name);
+    expect(await stage.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+  }
+  await page.keyboard.press("r");
+  await expect(stage).toHaveAttribute("data-scene", "Game recap");
+  assertNoErrors();
+});
+
+test("the smallest score and crest sources fit their exact bounds and can clear on demand", async ({ page }) => {
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  await obsSource(page);
+  await page.setViewportSize({ width: 200, height: 50 });
+  await page.goto(path + "?widget=mini&radiant=away&preview=1");
+  await expectTransparent(page);
+  await expect(page.locator(".ov-hud")).toBeInViewport({ ratio: 1 });
+  await page.locator(".ov-hud-dire").click();
+  await expect(page.locator(".ov-hud-radiant .ov-hud-score")).toHaveText("1");
+  await page.keyboard.press("h");
+  await expect(page.locator("#overlay")).toHaveCSS("opacity", "0");
+  await page.setViewportSize({ width: 96, height: 80 });
+  await page.goto("/overlay/league?widget=seal");
+  await expectTransparent(page);
+  // IntersectionObserver discounts the EU crest's intentional shield clip.
+  // Assert the whole source and the underlying image bounds independently.
+  await expect(page.locator(".ov-bug")).toBeInViewport({ ratio: 1 });
+  const emblem = page.locator(".ov-bug-emblem");
+  await expect(emblem).toBeVisible();
+  expect(await emblem.boundingBox()).toEqual(LEAGUE_CONFIG.branding.blendMode === "lighten"
+    ? { x: 8, y: 0, width: 80, height: 80 }
+    : { x: 0, y: 0, width: 96, height: 80 });
+  await expect(page.locator(".ov-bug-label")).toHaveCount(0);
+  await page.keyboard.press("h");
+  await expect(page.locator("#overlay")).toHaveCSS("opacity", "0");
+});
+
+test("the frame holds through a failed read and keeps the caster's sides on a corrected result", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  const path = (await liveMatchOverlayLinks(page)).matchup.split("?")[0];
+  await obsSource(page);
+  await page.clock.install();
+  let revision = 0;
+  let reads = 0;
+  await page.route("**/api/sync", (route) => route.fulfill({
+    json: { cursor: new Date(1700000000000 + revision * 1000).toISOString() },
+  }));
+  await page.route("**/api/overlay/**", async (route) => {
+    reads++;
+    if (reads === 2) return route.fulfill({ status: 503 });
+    const response = await route.fetch();
+    const json = await response.json();
+    if (revision) Object.assign(json.match, { homeScore: 0, awayScore: 1 });
+    await route.fulfill({ response, json });
+  });
+  await page.goto(path + "?widget=frame&seconds=4");
+  const left = page.locator(".fr-flag.fr-radiant");
+  await expect(left.locator(".fr-wins")).toHaveText("1");
+  await page.keyboard.press("s");
+  await expect(left).toHaveAttribute("data-side", "away");
+  await expect(left.locator(".fr-wins")).toHaveText("0");
+  revision++;
+  const response = page.waitForResponse((res) => res.url().includes("/api/overlay/") && res.status() === 503);
+  await page.clock.fastForward(31000);
+  await response;
+  await expect(left.locator(".fr-wins")).toHaveText("0");
+  await page.clock.fastForward(31000);
+  await expect(left.locator(".fr-wins")).toHaveText("1");
+  await expect(left).toHaveAttribute("data-side", "away");
+  expect(reads).toBe(3);
   assertNoErrors();
 });

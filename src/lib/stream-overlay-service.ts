@@ -1,8 +1,7 @@
-// The stream overlay's reads (rules in stream-overlay.ts). /api/overlay
-// calls this only when Vercel's CDN has no copy of the answer, so a cast night
-// costs a handful of function calls however long the overlay stays open.
+// The stream overlay's reads for one version of /api/overlay.
+// The presentation and scoring rules live in stream-overlay.ts.
 
-import { getSeasonGameLeaders } from "./cached-queries";
+import { getPublicGameSnapshot } from "./public-game-snapshot";
 import { LEAGUE_CONFIG } from "./league-config";
 import { formatLeagueMatchTime } from "./match-time";
 import { prisma } from "./prisma";
@@ -49,6 +48,10 @@ export async function loadStreamOverlay(
       homeTeam: { select: { name: true, logoUrl: true } },
       awayTeam: { select: { name: true, logoUrl: true } },
       season: { select: { name: true, ...SEASON_FORMAT_SELECT } },
+      games: {
+        orderBy: [{ startTime: "asc" }, { fetchedAt: "asc" }, { id: "asc" }],
+        select: { id: true, radiantTeamId: true, direTeamId: true, winnerTeamId: true },
+      },
       standins: {
         select: {
           teamId: true,
@@ -87,7 +90,7 @@ export async function loadStreamOverlay(
     }),
     // The season's box scores, from the games-tagged public snapshot every
     // stats page shares.
-    getSeasonGameLeaders(match.seasonId),
+    getPublicGameSnapshot(match.seasonId),
   ]);
 
   const userIds = [
@@ -101,7 +104,7 @@ export async function loadStreamOverlay(
       })
     : [];
 
-  const { homeTeam, awayTeam, season, standins, seasonId, ...fixture } = match;
+  const { homeTeam, awayTeam, season, standins, seasonId, games, ...fixture } = match;
   return buildStreamOverlay({
     leagueName: LEAGUE_CONFIG.name,
     seasonId,
@@ -120,5 +123,6 @@ export async function loadStreamOverlay(
     standins,
     roles: new Map(registrations.map((row) => [row.userId, row.roles])),
     seasonGames,
+    seriesGames: games,
   });
 }

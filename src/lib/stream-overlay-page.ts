@@ -24,19 +24,13 @@ export const OVERLAY_MATCH_ID = /^[A-Za-z0-9_-]{1,64}$/;
  *  "f" (overlayRevision in overlay-client.js), both base 36. */
 export const OVERLAY_REVISION = /^[0-9a-z]{1,12}\.[0-9a-z]{1,12}$/;
 
-/**
- * The overlay's three layouts, as the match page offers them, with the size
- * each is drawn at. overlay.css scales every layout from exactly these sizes
- * (stream-overlay-page.test.ts reads it), so a Browser source of this size
- * fits the layout with no margin to spare.
- */
-export const OVERLAY_WIDGETS = [
+// The private channel can switch fixtures and buffer results. Only these
+// layouts currently participate in the channel's delay and teardown cycle.
+export const PERMANENT_OVERLAY_WIDGETS = [
   { widget: "matchup", label: "Matchup bar", width: 1620, height: 250 },
   { widget: "players", label: "Player cards", width: 1020, height: 400 },
   { widget: "both", label: "Both together", width: 1620, height: 650 },
 ] as const;
-
-export type OverlayWidget = (typeof OVERLAY_WIDGETS)[number]["widget"];
 
 export type OverlayAppearance = {
   side?: "both" | "home" | "away";
@@ -44,22 +38,65 @@ export type OverlayAppearance = {
   notes?: boolean;
 };
 
+/**
+ * The overlay layouts, as the match page offers them, with the size
+ * each is drawn at. overlay.css scales every layout from exactly these sizes
+ * (stream-overlay-page.test.ts reads it), so a Browser source of this size
+ * fits the layout with no margin to spare.
+ */
+export const OVERLAY_WIDGETS = [
+  { widget: "hud", label: "Game scoreboard", width: 1920, height: 1080 },
+  { widget: "frame", label: "Game frame", width: 1920, height: 1080 },
+  { widget: "corner", label: "Corner rotation", width: 360, height: 76 },
+  { widget: "mini", label: "Mini scoreboard", width: 200, height: 50 },
+  { widget: "seal", label: "League crest", width: 96, height: 80 },
+  { widget: "bug", label: "League watermark", width: 320, height: 90 },
+  { widget: "strip", label: "Player spotlight", width: 460, height: 90 },
+  { widget: "starting", label: "Starting soon", width: 1920, height: 1080 },
+  { widget: "break", label: "Be right back", width: 1920, height: 1080 },
+  { widget: "recap", label: "Between games", width: 1920, height: 1080 },
+  { widget: "ending", label: "Thanks for watching", width: 1920, height: 1080 },
+  ...PERMANENT_OVERLAY_WIDGETS,
+] as const;
+
+export type OverlayWidget = (typeof OVERLAY_WIDGETS)[number]["widget"];
+export type CornerFeed = "auto" | "players" | "teams" | "league";
+
 /** A layout's path: `?preview=1` adds the checkerboard for a normal browser. */
 export function overlayPath(
   matchId: string,
   widget: OverlayWidget,
-  options: OverlayAppearance & { preview?: boolean } = {},
+  options: OverlayAppearance & {
+    preview?: boolean;
+    radiant?: "home" | "away";
+    wings?: boolean;
+    minutes?: number;
+    feed?: CornerFeed;
+    rest?: number;
+  } = {},
 ): string {
+  if (matchId === "channel" && !PERMANENT_OVERLAY_WIDGETS.some((w) => w.widget === widget)) {
+    widget = "both";
+  }
   const params = new URLSearchParams();
   if (widget !== "both") params.set("widget", widget);
-  if (widget !== "matchup") {
-    if (options.side === "home" || options.side === "away") params.set("side", options.side);
-    if (options.seconds && options.seconds !== 9) params.set("seconds", String(options.seconds));
+  const scene = widget === "starting" || widget === "break" || widget === "ending" || widget === "recap";
+  const corner = widget === "corner" || widget === "frame";
+  if ((scene || corner || widget === "hud" || widget === "mini") && options.radiant === "away") params.set("radiant", "away");
+  if (widget === "hud" && options.wings) params.set("dock", "wings");
+  if (widget === "break" && options.minutes != null) params.set("minutes", String(options.minutes));
+  const cards = corner || widget === "strip" || widget === "players" || widget === "both";
+  if (cards && options.side && options.side !== "both") params.set("side", options.side);
+  if ((scene || cards) && options.seconds && options.seconds !== (scene ? 12 : 9)) params.set("seconds", String(options.seconds));
+  if (corner && options.feed && options.feed !== "auto") params.set("feed", options.feed);
+  if (widget === "corner" && options.rest) params.set("rest", String(options.rest));
+  if (options.notes === false && (widget === "both" || widget === "matchup" || scene || corner)) {
+    params.set("notes", "0");
   }
-  if (widget !== "players" && options.notes === false) params.set("notes", "0");
   if (options.preview) params.set("preview", "1");
   const query = params.toString();
-  return `/overlay/${encodeURIComponent(matchId)}${query ? `?${query}` : ""}`;
+  const id = widget === "bug" || widget === "seal" ? "league" : encodeURIComponent(matchId);
+  return `/overlay/${id}${query ? `?${query}` : ""}`;
 }
 
 /** A day: a new deployment starts the CDN afresh anyway (Vercel only). */
@@ -94,9 +131,9 @@ export const OVERLAY_MISSING_HEADERS = {
 } as const;
 
 export type OverlayPageAssets = {
-  /** overlay-client.js, verbatim. */
+  /** The standalone browser modules and their entry point. */
   script: string;
-  /** overlay.css, verbatim. */
+  /** The widgets' styles. */
   css: string;
   /** Oswald's latin file, base64; null draws the fallback fonts. */
   fontBase64: string | null;
@@ -127,6 +164,7 @@ function scriptJson(value: unknown): string {
 export function overlayPageHtml(input: {
   matchId: string;
   leagueName: string;
+  broadcastHost?: string;
   /** The league's emblem (LEAGUE_CONFIG.branding.navLogo). */
   emblem: string;
   /** How the emblem blends on dark: "normal", or "lighten" for Europe's. */
@@ -145,6 +183,8 @@ export function overlayPageHtml(input: {
     : "";
   const config = scriptJson({
     matchId: input.matchId,
+    league: input.leagueName,
+    host: input.broadcastHost,
     emblem: input.emblem,
     blend: input.blend,
   });

@@ -7,7 +7,7 @@ import { OverlayAppearanceControls } from "@/components/overlay-appearance-contr
 import { Button, textLink } from "@/components/ui";
 import type { ActionResult } from "@/lib/action-result";
 import type { OverlaySource } from "@/lib/overlay-source";
-import { OVERLAY_WIDGETS, overlayPath, type OverlayAppearance } from "@/lib/stream-overlay-page";
+import { PERMANENT_OVERLAY_WIDGETS, overlayPath, type OverlayAppearance } from "@/lib/stream-overlay-page";
 
 type FormAction = (prev: ActionResult, data: FormData) => Promise<ActionResult>;
 
@@ -17,7 +17,7 @@ const layoutKey = "ggd2l:studio-layout";
 function loadLayout(): Layout | null {
   try {
     const saved = JSON.parse(localStorage.getItem(layoutKey) ?? "null");
-    if (!OVERLAY_WIDGETS.some(w => w.widget === saved?.layout)) return null;
+    if (!PERMANENT_OVERLAY_WIDGETS.some(w => w.widget === saved?.layout)) return null;
     const { side, seconds, notes } = saved.appearance;
     return { layout: saved.layout, appearance: {
       side: side === "home" || side === "away" ? side : "both",
@@ -50,7 +50,7 @@ export function OverlaySourceControls({
     setEdited(next);
     try { localStorage.setItem(layoutKey, JSON.stringify(next)); } catch { /* use this tab only */ }
   }
-  const { widget, width, height } = OVERLAY_WIDGETS.find((w) => w.widget === layout)!;
+  const { widget, width, height } = PERMANENT_OVERLAY_WIDGETS.find((w) => w.widget === layout)!;
   const path = overlayPath("channel", widget, appearance) + "#" + source.token;
   const preview = overlayPath("channel", widget, { ...appearance, preview: true }) + "#" + source.token;
   // Don't keep showing a copied state or a manual link after a rotation.
@@ -84,7 +84,7 @@ export function OverlaySourceControls({
             onChange={(event) => change({ layout: event.target.value, appearance })}
             className="h-11 w-full min-w-0 rounded-lg border border-line bg-bg px-2 text-base sm:text-sm"
           >
-            {OVERLAY_WIDGETS.map((w) => (
+            {PERMANENT_OVERLAY_WIDGETS.map((w) => (
               <option key={w.widget} value={w.widget}>{w.label}</option>
             ))}
           </select>

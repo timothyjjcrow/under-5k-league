@@ -1,0 +1,156 @@
+/* The game is the empty 92.5% by 92.5% aperture at top centre. Ratios
+   keep edges on whole pixels at 720p, 1080p, 1440p and 2160p. */
+.fr-frame {
+  position: absolute;
+  inset: 0;
+  color: #fff4da;
+  text-transform: uppercase;
+  user-select: none;
+}
+.fr-radiant { --mineral: #42d8bc; --tint: #13473f; }
+.fr-dire { --mineral: #ff895e; --tint: #5b2521; }
+.fr-rail, .fr-desk {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  contain: paint;
+}
+.fr-rail {
+  width: 3.75%;
+  height: 92.5%;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background:
+    linear-gradient(180deg, #030c12f5, #050f18aa 24%, #030c12e8 50%, #030c1290 80%, #070e12),
+    url("/brand/league-valley.webp") 13% center / auto 100%, #081920;
+  box-shadow: inset 0 0 2.6rem #0008;
+}
+.fr-rail.fr-dire {
+  right: 0;
+  background-position: center, 84% center, center;
+  border-left: .2rem solid #a56447;
+}
+.fr-rail.fr-radiant { left: 0; border-right: .2rem solid #438d80; }
+.fr-rail::before, .fr-rail::after {
+  content: "";
+  position: absolute;
+  top: 1.7rem;
+  bottom: 1.7rem;
+  left: .75rem;
+  width: .1rem;
+  background: linear-gradient(transparent, #d6b3776b 27%, #916d3d5c 74%, transparent);
+}
+.fr-rail::after { left: auto; right: .75rem; }
+.fr-faction {
+  color: var(--mineral);
+  font-weight: 600;
+  writing-mode: vertical-rl;
+  letter-spacing: .84rem;
+  font-size: 2rem;
+  line-height: 1.3;
+  margin: 3.1rem 0 2.4rem;
+  text-shadow: 0 0 2rem var(--mineral);
+}
+.fr-radiant .fr-faction { transform: rotate(180deg); margin: 2.4rem 0 3.1rem; }
+.fr-needle {
+  flex: 1;
+  position: relative;
+  width: .2rem;
+  background: linear-gradient(transparent 15%, var(--mineral) 84%, #fadb9d);
+}
+.fr-needle:last-child { transform: rotate(180deg); }
+.fr-needle::before, .fr-needle::after {
+  content: "";
+  position: absolute;
+  bottom: -.8rem;
+  left: -.7rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  border: .2rem solid #d8b87a;
+  background: var(--tint);
+  transform: rotate(45deg);
+}
+.fr-needle::after {
+  bottom: -.3rem; left: -.2rem;
+  width: .6rem; height: .6rem;
+  border: none; background: var(--mineral);
+  box-shadow: 0 0 1.5rem var(--mineral);
+  animation: fr-glint 5s ease-in-out infinite alternate;
+}
+@keyframes fr-glint { from { opacity: .4; } to { opacity: 1; } }
+.fr-desk {
+  bottom: 0;
+  width: 100%;
+  height: 7.5%;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 39rem minmax(0,1fr) 39rem;
+  background: linear-gradient(90deg,#0c1b20,#061118 40%,#0b0f13 64%,#211215);
+  border-top: .2rem solid #b99964;
+}
+.fr-badge, .fr-board, .fr-flag { display: flex; align-items: center; min-width: 0; }
+.fr-badge { gap: 1.4rem; padding-left: 2rem; }
+.fr-seal { width: 8.6rem; height: 7.2rem; object-fit: contain; filter: brightness(1.2); }
+.fr-seal.ov-emblem-lighten { width: 7.2rem; }
+.fr-badge strong, .fr-mid strong { display: block; letter-spacing: .07em; font-size: 2.7rem; }
+.fr-badge span, .fr-mid span {
+  color: #efc789;
+  font: 700 1.45rem/1.55 Arial, sans-serif;
+  letter-spacing: .18em;
+}
+.fr-board { height: 100%; }
+.fr-flag {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 1.8rem;
+  margin: 0;
+  border: 0;
+  padding: 0 1.5rem;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  background: linear-gradient(90deg, transparent, var(--tint));
+  box-shadow: inset 0 -.35rem var(--mineral);
+}
+.fr-flag.fr-dire {
+  flex-direction: row-reverse;
+  background: linear-gradient(270deg, transparent, var(--tint));
+}
+.fr-name, .fr-mid span {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fr-name { font-size: 3rem; font-weight: 600; letter-spacing: .025em; }
+.fr-crest { width: 6.2rem; height: 6.2rem; font-size: 2.9rem; border-radius: .6rem; }
+.fr-crest.ov-crest-has-logo { background: none; box-shadow: none; }
+.fr-wins { font-size: 4.8rem; width: 3.5rem; text-align: center; color: var(--mineral); }
+.fr-mid { flex: none; text-align: center; width: 19rem; }
+.fr-mid span { display: block; padding-inline: .6rem; }
+.fr-mid strong { font-size: 2.4rem; }
+.fr-cycle { width: 36rem; height: 7.6rem; justify-self: center; text-transform: none; }
+.fr-guide {
+  position: absolute;
+  top: 0;
+  left: 3.75%;
+  width: 92.5%;
+  height: 92.5%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(#03091125,#030911c7 45%,#030911da 68%,#0309114d), url("/brand/league-valley.webp") center / cover, #090e16;
+  text-shadow: 0 .4rem 1rem #020609;
+}
+.fr-guide .ov-hud-feedback { text-transform: none; }
+.fr-guide strong { font-size: 8rem; }
+.fr-guide span { font-size: 2.5rem; letter-spacing: .22em; color: #ffd998; }
+.fr-guide p { font: bold 3.2rem/1.4 Arial,sans-serif; margin: 1.5rem 0; }
+.fr-guide small { font-size: 2.6rem; text-transform: none; }
+@media (prefers-reduced-motion: reduce) { .fr-needle::after { animation: none; } }

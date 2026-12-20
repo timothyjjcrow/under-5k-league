@@ -1794,7 +1794,7 @@ update until the season ends. Withdrawals and moderation can still remove clips.
 ### Permanent source for casters
 
 With Twitch connected, open **TV → Stream or cast → Permanent OBS overlay**.
-Choose a layout and adjust its display options. Copy the private link and
+Choose Matchup bar, Player cards or Both together. For other layouts, use the fixed match links below. Copy the private link and
 add a Browser source with the listed dimensions. Copy the link again after
 changing its appearance. The layout is remembered locally on the device.
 The private link is never saved to local storage.
@@ -1827,23 +1827,91 @@ delaying the entire feed should leave this at zero.
 - Tests include `e2e-mid/overlay-source.spec.ts`, `overlay-client.test.ts`
   and `test/integration/overlay-source.itest.ts`.
 
-### Fixed series source
+### Caster setup
 
-- **What it is.** A caster adds `/overlay/<match id>` to OBS as a Browser
-  source. It draws a matchup bar (crests in the team colours, the regular
-  season record with the table place or a knockout seed, the last five
-  series, the round and series length, the score, and a status line: a
-  countdown over the last hour, "Game N · BoX" with a Live pill from kickoff,
-  "Awaiting result" once long overdue, "Final"), a ticker under it (this
-  season's earlier meetings, a run of series wins going in) and rotating
-  player cards (tonight's players: medal, positions, season line, impact
-  points, Match MVPs or KDA, most-played heroes, or pub heroes before a first
-  league game, saying so). `?widget=matchup|players` draws one layout,
-  `side=home|away` one team's cards, `seconds=` the card time (4 to 60),
-  `notes=0` drops the ticker and `preview=1` adds a checkerboard for a normal
-  browser. The match page lists the three layouts with the source size each
-  is drawn at, folded at its foot (`stream-overlay-links.tsx`, active season
-  only), each with Copy link and Preview.
+On an active-season match page, open **Stream overlays for OBS**. Set
+Radiant on the left and Dire on the right, then copy a link into an OBS
+**Browser** source. The link stores the settings. Preview opens a separate
+tab with a fitting guide for the HUD or a checkerboard for transparent
+graphics. OBS hides those guides even when given a preview link.
+
+**For a completely unobstructed 16∶9 picture, use Game frame.** Fit the
+Browser source to the whole canvas. On the game capture, use Edit Transform
+with top-left alignment and no crop. Scale uniformly to 92.5% of the canvas
+and center horizontally at the top. The side ornaments and bottom bar fill
+the remaining space. The frame includes its own scoreboard and rotating
+cards, so no other overlay needs to sit over the game.
+
+| OBS canvas | Game capture size | X | Y |
+| --- | --- | --- | --- |
+| 1280 × 720 | 1184 × 666 | 48 | 0 |
+| 1920 × 1080 | 1776 × 999 | 72 | 0 |
+| 2560 × 1440 | 2368 × 1332 | 96 | 0 |
+| 3840 × 2160 | 3552 × 1998 | 144 | 0 |
+
+**For full-size gameplay, use Game scoreboard.** New links start outside
+the hero bar. On either game layout, choose Preview and **Try your screenshot** with a full-game
+16∶9 PNG, JPEG or WebP up to 16 MB. The image stays in the browser. Press
+Esc to return. Check the clock, buybacks, kill counts, gold lead, team
+crests and Fight Recap in your layout. Keep standalone corner cards away
+from net worth, camera controls, minimap, inventory, notices and the shop.
+Dynamic health bars, menus and tooltips can move through either scoreboard
+or any corner. Use **H** in OBS Interact to clear that source immediately.
+
+| Source | Browser size | What goes on air |
+| --- | --- | --- |
+| `widget=frame` | 1920 × 1080 | A clear inset game capture with a score, regional identity and rotating cards in a separate footer. |
+| `widget=hud` | 1920 × 1080 | Two team logos and **series wins**. Fit the source to the full 16∶9 capture. `dock=wings` puts them outside the hero bars. Omit it for the lower position. |
+| `widget=starting` | 1920 × 1080 | Full-screen pre-show with the scheduled kickoff and a countdown in the final hour. |
+| `widget=recap` | 1920 × 1080 | Open on the last complete game with recorded sides, score, MVP and player stats. Fall back to the matchup while an import is pending. |
+| `widget=break` | 1920 × 1080 | Full-screen intermission with a five-minute return timer. Set `minutes=0` to hide it or use 1–60. |
+| `widget=ending` | 1920 × 1080 | Closing scene with the series result once final. |
+| `widget=corner` | 360 × 76 | Rotate through player picks, MVP, team form, results and league stats. Hide between cards with `rest=30`. |
+| `widget=mini` | 200 × 50 | Place the two crests and series score together in a free spot. |
+| `widget=seal` | 96 × 80 | Regional league crest with a subtle glint. |
+| `widget=strip` | 460 × 90 | A small rotating player nameplate, team crest and season KDA. |
+| `widget=bug` | 320 × 90 | The regional emblem with a sliding website address. Click to keep just the emblem. |
+| `widget=matchup` | 1620 × 250 | Crests, form, records, standing or seed, score, live status and earlier meetings. |
+| `widget=players` | 1020 × 400 | Tonight's player cards with positions, medal, impact, MVPs or KDA and hero picks. |
+| No widget | 1620 × 650 | Both the matchup bar and player cards, including on existing links. |
+
+- Open **Interact** on the Browser source. Press **S** on a scoreboard or
+  full-screen scene to swap sides. Clicking either scoreboard crest also
+  swaps them. Home starts on Radiant unless the URL has `radiant=away`.
+  The score follows the team through a swap or a new result. Each source
+  runs independently. Reloading restores its URL settings. The HUD reads
+  the league series score and leaves kills and the clock to Dota.
+- For a different spectator layout, `gap` is the clear space between
+  pennants and `top` is their distance from the top edge, in pixels at
+  1080p. Defaults are 220 and 70, or 960 and 0 with the outside dock.
+  Custom offsets change the clearance. Check them in Preview.
+- **H** hides or restores the HUD, mini scoreboard, corner, player strip,
+  crest or watermark on air. **S** on a corner source swaps the score
+  order. Clicking the corner card skips to the next one.
+- Set `feed=auto|players|teams|league` on the corner or frame. The frame
+  skips the extra score card. On a standalone corner, `rest=0` keeps it
+  visible continuously. Set 1–120 seconds of transparency between cards
+  for occasional appearances. **Space** during a gap restores the card
+  and holds it.
+- Full-screen match scenes rotate through matchup, lineups, player
+  comparisons, season facts, most-played heroes, lineup leaders and a
+  game recap when data is available. The recap preserves the imported
+  sides even after a lobby swap. Click a scene name or a player in a
+  lineup. **↑ / ↓** steps through the player pairs. **← / →** navigates
+  the scenes or individual cards. **Space** holds or resumes rotation
+  while the countdown continues. **R** restarts the break. **+ / −**
+  adjusts the clock by a minute. A break starts fresh when shown and
+  the timer resets on OBS activation, including a take from Studio Mode.
+- `seconds=` sets the rotation from 4 to 60 seconds (scenes default to 12,
+  cards to 9). `side=home|away` filters the cards and strip. `notes=0`
+  hides the ticker. The links for OBS omit `preview=1`.
+- For general Twitch streams, **Stream graphics** (`/overlay`) offers
+  starting, break, ending, crest and watermark sources under
+  `/overlay/league?widget=…`. They work between seasons and skip all
+  match and sync requests.
+
+### Implementation
+
 - **It must cost the server next to nothing** (built for Vercel's Hobby
   plan, DECISIONS.md; the box shares one vCPU between both leagues).
   Twitch viewers never load it; only the caster's OBS does. The page route
@@ -1867,17 +1935,17 @@ delaying the entire feed should leave this at zero.
 - **It sits outside the site's layout on purpose.** A route handler returns
   the whole page (`overlayPageHtml` in `stream-overlay-page.ts`): no header,
   footer, analytics or session read, a transparent background, Oswald's latin
-  file embedded, and `src/app/overlay/overlay-client.js` and `overlay.css`
+  file embedded, and the JS and CSS in `src/app/overlay/`
   inline, read by literal paths (`route.test.ts` checks they exist). They
   stay under `src/`, never `public/`: the release classifier reads a new
   `public/` HTML or JS file as an unknown path, a maintenance release.
 - **Plain JavaScript for OBS's own Chromium**, which can trail Chrome by
   years: `overlay-client.js` is `// @ts-check` JavaScript (tsc checks it
   through its test) with nothing newer than Chromium 103, text set only
-  through `textContent`, https images only (`safeImageUrl`) and one `fetch`
+  through `textContent`, HTTPS images and validated local artwork (`safeImageUrl`) and one `fetch`
   with a timeout (`overlay-client.test.ts` pins all three). Every size is in
   rem off a root size that follows the source's viewport, so a source of the
-  size in `OVERLAY_WIDGETS` (1620x250, 1020x400, 1620x650) fits its layout
+  size in `OVERLAY_WIDGETS` fits its layout
   exactly; `stream-overlay-page.test.ts` reads `overlay.css` to keep them
   equal.
 - **Public facts only, like a link picture:** no MMR, contact detail or
@@ -1888,12 +1956,17 @@ delaying the entire feed should leave this at zero.
   orders them, a standin in the covered player's seat), `summarizePlayerGames`
   over complete box scores, `fantasyPoints` and `gameMvp`.
   `stream-overlay-service.ts` loads it, the season's games through
-  `getSeasonGameLeaders`. The kickoff is on the league's clock with its zone
+  `getPublicGameSnapshot`. The recap joins the last game by start time to
+  its verified box score and recorded sides. Missing or inconsistent game
+  data suppresses that panel. League totals use complete box scores and
+  hero stats use known drafts, following `/meta`. The kickoff is on the league's clock with its zone
   named: a stream is watched from everywhere.
 - **Tests:** the units above and both routes' `route.test.ts`,
   `test/integration/stream-overlay.itest.ts`, and
-  `e2e-mid/stream-overlay.spec.ts` (the match page's links, both layouts, a
-  see-through page inside OBS, and one status read plus one data read).
+  `e2e-mid/stream-overlay.spec.ts` (the source builder, side changes,
+  timer, player selection, transparent game area and bounded network
+  reads). `e2e-mid/stream-hud-fit.spec.ts` checks rendered pixels during
+  and after the entrance animation and verifies local screenshot fitting.
 
 ## Stats pages (`/leaders`, `/meta`, `/records`, `/hall-of-fame`, `/seasons/[id]`)
 

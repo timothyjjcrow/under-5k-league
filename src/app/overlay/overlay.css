@@ -30,7 +30,7 @@ body {
 
 body {
   font-family: "Oswald", "Bahnschrift", "Arial Narrow", Arial, sans-serif;
-  color: #e8edf5;
+  color: #fff6df;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -125,7 +125,8 @@ body {
   height: 18rem;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 36rem minmax(0, 1fr);
-  border-radius: 1.4rem;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 2rem 100%, 0 calc(100% - 2rem));
+  border-block: .17rem solid #bea175;
   overflow: hidden;
   background: rgba(11, 15, 23, 0.93);
   box-shadow:
@@ -179,8 +180,15 @@ body {
 .ov-team-crest {
   width: 12rem;
   height: 12rem;
-  border-radius: 1.8rem;
-  font-size: 4.8rem;
+  clip-path: polygon(0 0, 100% 0, 96% 73%, 85% 87%, 50% 100%, 15% 87%, 4% 73%);
+  font-size: 5.6rem;
+  color: #fff6df;
+  background: linear-gradient(165deg, hsl(var(--hue) 54% 27%), #060e17);
+}
+.ov-team-crest.ov-crest-has-logo {
+  background: transparent;
+  box-shadow: none;
+  clip-path: none;
 }
 
 .ov-team-text {
@@ -217,6 +225,9 @@ body {
 }
 
 .ov-team-meta {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
   font-size: 2.2rem;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -234,21 +245,18 @@ body {
   place-items: center;
   width: 2.8rem;
   height: 2.8rem;
-  border-radius: 0.5rem;
-  font-size: 1.6rem;
+  border-bottom: .25rem solid currentColor;
+  font-size: 1.9rem;
   font-weight: 700;
 }
 .ov-form-w {
-  background: #3fb950;
-  color: #0b0f17;
+  color: #8ef0d3;
 }
 .ov-form-l {
-  background: #c42b2b;
-  color: #ffffff;
+  color: #ffa687;
 }
 .ov-form-d {
-  background: #a2aec2;
-  color: #0b0f17;
+  color: #ddddd2;
 }
 
 .ov-center {
@@ -258,10 +266,10 @@ body {
   justify-content: center;
   gap: 0.8rem;
   min-width: 0;
-  background: rgba(6, 9, 15, 0.94);
+  background: radial-gradient(ellipse at top, #2a2825, #060a11 82%);
   box-shadow:
-    inset 0.15rem 0 0 rgba(255, 255, 255, 0.07),
-    inset -0.15rem 0 0 rgba(255, 255, 255, 0.07);
+    inset .15rem 0 0 #e0b87088,
+    inset -.15rem 0 0 #e0b87088;
 }
 
 .ov-round {
@@ -286,7 +294,11 @@ body {
   flex: none;
 }
 .ov-emblem-lighten {
-  mix-blend-mode: lighten;
+  /* Europe's square export has a dark matte. Trace the wooden shield
+     so even a transparent corner source has a clean silhouette. */
+  aspect-ratio: 1;
+  width: auto;
+  clip-path: polygon(50% 4%, 54% 9%, 68% 12%, 78% 17%, 89% 26%, 95% 35%, 96% 48%, 94% 56%, 83% 64%, 78% 69%, 74% 81%, 67% 88%, 50% 95%, 33% 88%, 26% 81%, 22% 69%, 17% 64%, 6% 56%, 4% 48%, 5% 35%, 11% 26%, 22% 17%, 32% 12%, 46% 9%);
 }
 
 .ov-score {
@@ -299,7 +311,8 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .ov-score-sep {
-  color: #4a5873;
+  color: #debb82;
+  font-size: 4.4rem;
   font-weight: 500;
 }
 .ov-score-num {
@@ -365,10 +378,10 @@ body {
   display: flex;
   align-items: center;
   padding: 0 2.4rem;
-  border-radius: 0 0 1rem 1rem;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 1.6rem) 100%, 1.6rem 100%);
   background: rgba(11, 15, 23, 0.9);
   box-shadow:
-    inset 0 0.35rem 0 #f2b134,
+    inset 0 -.16rem 0 #e4bd80,
     0 0.6rem 1.8rem rgba(0, 0, 0, 0.35);
   font-size: 2.2rem;
   font-weight: 500;
@@ -399,9 +412,13 @@ body {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  border-radius: 1.4rem;
+  border-block: .15rem solid #c09964;
+  color: #fff6df;
   overflow: hidden;
-  background: rgba(11, 15, 23, 0.94);
+  background:
+    linear-gradient(90deg, #08111afc 24%, #08111aeb 55%, #060a12db),
+    url("/brand/league-valley-small.webp") 68% center / cover no-repeat,
+    #080e16;
   box-shadow:
     0 0.8rem 2.6rem rgba(0, 0, 0, 0.45),
     inset 0 0 0 0.15rem rgba(255, 255, 255, 0.08);
@@ -435,7 +452,7 @@ body {
 .ov-card-crest {
   width: 3.6rem;
   height: 3.6rem;
-  border-radius: 0.7rem;
+  border: .12rem solid #dfbc81;
   font-size: 1.5rem;
 }
 .ov-card-team {
@@ -471,9 +488,8 @@ body {
   width: 11rem;
   height: 11rem;
   overflow: hidden;
-  border-radius: 1.3rem;
   background: hsl(var(--hue) 40% 20%);
-  box-shadow: 0 0 0 0.35rem hsl(var(--hue) 66% 52%);
+  box-shadow: 0 0 0 .16rem #deb97d, 0 0 0 .54rem #0a1016;
 }
 .ov-avatar-initials {
   font-size: 4.2rem;
@@ -510,8 +526,10 @@ body {
   gap: 0.8rem;
 }
 .ov-tag {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
   padding: 0.35rem 1rem;
-  border-radius: 0.5rem;
   background: rgba(255, 255, 255, 0.08);
   font-size: 1.8rem;
   font-weight: 500;
@@ -577,7 +595,7 @@ body {
   font-size: 1.5rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #8d9ab0;
+  color: #e4c497;
   white-space: nowrap;
 }
 .ov-stats-empty {
@@ -602,7 +620,7 @@ body {
   line-height: 1.25;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #8d9ab0;
+  color: #e4c497;
 }
 .ov-hero-row {
   display: flex;
@@ -625,7 +643,6 @@ body {
   width: 9.8rem;
   height: 5.5rem;
   overflow: hidden;
-  border-radius: 0.6rem;
   background: #1a2335;
 }
 .ov-hero-fallback {
@@ -753,4 +770,191 @@ body {
   .ov-card {
     transition: none;
   }
+}
+
+/* 16:9 scenes share an exact canvas with the observer. Only the small
+   standalone sources shrink to the bounds of their artwork. */
+:root.ov-widget-hud {
+  font-size: min(calc(100vw / 192), calc(100vh / 108));
+}
+:root.ov-widget-frame {
+  font-size: min(calc(100vw / 192), calc(100vh / 108));
+}
+:root.ov-widget-corner {
+  font-size: min(calc(100vw / 36), calc(100vh / 7.6));
+}
+:root.ov-widget-recap {
+  font-size: min(calc(100vw / 192), calc(100vh / 108));
+}
+:root.ov-widget-starting {
+  font-size: min(calc(100vw / 192), calc(100vh / 108));
+}
+:root.ov-widget-break {
+  font-size: min(calc(100vw / 192), calc(100vh / 108));
+}
+:root.ov-widget-ending {
+  font-size: min(calc(100vw / 192), calc(100vh / 108));
+}
+:root.ov-widget-strip {
+  font-size: min(calc(100vw / 46), calc(100vh / 9));
+}
+:root.ov-widget-mini {
+  font-size: min(calc(100vw / 20), calc(100vh / 5));
+}
+:root.ov-widget-seal {
+  font-size: min(calc(100vw / 9.6), calc(100vh / 8));
+}
+:root.ov-widget-bug {
+  font-size: min(calc(100vw / 32), calc(100vh / 9));
+}
+
+#overlay.ov-clear {
+  opacity: 0;
+  pointer-events: none;
+}
+.ov-widget-strip #overlay, .ov-widget-bug #overlay, .ov-widget-corner #overlay,
+.ov-widget-mini #overlay, .ov-widget-seal #overlay {
+  padding: 0;
+  gap: 0;
+}
+.ov-widget-strip .ov-slot-cards {
+  width: 46rem;
+  height: 9rem;
+}
+.ov-slot-cards {
+  cursor: pointer;
+}
+.ov-held .ov-progress-fill {
+  animation-play-state: paused;
+}
+.ov-widget-hud #overlay,
+.ov-widget-frame #overlay,
+.ov-widget-recap #overlay,
+.ov-widget-break #overlay,
+.ov-widget-starting #overlay,
+.ov-widget-ending #overlay {
+  position: absolute;
+  top: calc(50vh - 54rem);
+  left: calc(50vw - 96rem);
+  width: 192rem;
+  height: 108rem;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+:root.ov-preview .ov-preview-hint {
+  pointer-events: none;
+}
+:root.ov-widget-break .ov-preview-hint,
+:root.ov-widget-frame .ov-preview-hint,
+:root.ov-widget-corner .ov-preview-hint,
+:root.ov-widget-recap .ov-preview-hint,
+:root.ov-widget-starting .ov-preview-hint,
+:root.ov-widget-ending .ov-preview-hint,
+:root.ov-widget-strip .ov-preview-hint,
+:root.ov-widget-mini .ov-preview-hint,
+:root.ov-widget-seal .ov-preview-hint,
+:root.ov-widget-bug .ov-preview-hint {
+  display: none;
+}
+
+/* The corner mark is usable independently of any season or match. */
+.ov-bug {
+  width: 32rem;
+  height: 9rem;
+  position: relative;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.ov-bug-emblem {
+  position: absolute;
+  left: .2rem;
+  z-index: 1;
+  width: 10.4rem;
+  height: 8.7rem;
+  object-fit: contain;
+  filter: drop-shadow(0 .2rem .25rem #000b) brightness(1.26);
+}
+.ov-bug-emblem.ov-emblem-lighten { width: 8.7rem; left: 1rem; }
+.ov-bug-label {
+  display: grid;
+  align-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 7rem;
+  padding-left: 11.4rem;
+  clip-path: polygon(12% 0, 100% 0, 93% 100%, 12% 100%);
+  background:
+    linear-gradient(90deg, #553823, #fad993 48%, #966041) top / 100% .18rem no-repeat,
+    linear-gradient(90deg, #553823, #d69853 72%, #966041) bottom / 100% .14rem no-repeat,
+    linear-gradient(90deg, #171716, #090f18f5),
+    #0a1018;
+  text-transform: uppercase;
+  animation: ov-reveal-mark 18s ease-in-out infinite;
+}
+.ov-bug-label strong, .ov-bug-label span {
+  max-width: 17.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-bug-label strong {
+  font-size: 2.5rem;
+  letter-spacing: .045em;
+  color: #fff2d7;
+}
+.ov-bug-label span {
+  font: 700 1.35rem/1.6 Arial, sans-serif;
+  letter-spacing: .15em;
+  color: #ffce87;
+}
+.ov-bug-compact .ov-bug-label {
+  visibility: hidden;
+}
+@keyframes ov-reveal-mark {
+  0%, 43%, 100% { clip-path: polygon(12% 0, 100% 0, 93% 100%, 12% 100%); }
+  47%, 96% { clip-path: polygon(12% 0, 12% 0, 12% 100%, 12% 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-bug-label { animation: none; }
+}
+
+.ov-widget-mini #overlay {
+  position: relative;
+  width: 20rem;
+  height: 5rem;
+}
+.ov-widget-mini .ov-hud::after {
+  position: absolute;
+  left: calc(50% - .4rem);
+  top: 1.4rem;
+  content: "";
+  width: .8rem;
+  height: .8rem;
+  background: #f1ca84;
+  transform: rotate(45deg);
+}
+.ov-widget-seal .ov-bug {
+  cursor: default;
+  height: 8rem;
+  width: 9.6rem;
+}
+.ov-widget-seal .ov-bug .ov-bug-emblem {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: ov-foil 12s ease-in-out infinite;
+}
+.ov-widget-seal .ov-bug .ov-emblem-lighten {
+  /* Match the polygon to the square European artwork. */
+  width: 8rem;
+  left: .8rem;
+}
+@keyframes ov-foil {
+  0%, 85%, 100% { filter: brightness(1.1); }
+  91% { filter: brightness(1.5); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-widget-seal .ov-bug .ov-bug-emblem { animation: none; }
 }

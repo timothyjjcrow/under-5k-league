@@ -1,0 +1,136 @@
+/* The portrait breaks the inner rule. A narrow bronze bevel follows the
+   cut corners, even over bright sections of the game. */
+.ov-strip {
+  --strip-cut: polygon(0 0, calc(100% - 1.4rem) 0, 100% 1.4rem, 100% 100%, 1.4rem 100%, 0 calc(100% - 1.4rem));
+  position: relative;
+  display: grid;
+  grid-template-columns: 10.6rem 23.4rem 12rem;
+  align-items: center;
+  width: 46rem;
+  height: 9rem;
+  clip-path: var(--strip-cut);
+  background: linear-gradient(105deg, #ffdf9b, #977044 22%, #543927 61%, #e6bd79 96%, #86633e);
+  color: #fff8e6;
+  text-shadow: 0 0.15rem 0.3rem #06090c;
+  white-space: nowrap;
+  animation: ov-strip-in 0.42s cubic-bezier(0.2, 0.7, 0.15, 1) both;
+}
+
+.ov-strip::before {
+  content: "";
+  position: absolute;
+  inset: 0.14rem;
+  clip-path: var(--strip-cut);
+  background:
+    linear-gradient(90deg, hsl(var(--hue) 70% 64%), transparent 65%) left top / 100% 0.28rem no-repeat,
+    radial-gradient(ellipse 19rem 14rem at 6% 25%, hsl(var(--hue) 55% 30%), transparent),
+    linear-gradient(110deg, #1e2b35, #0b1117 64%, #1b1c20);
+}
+
+.ov-strip-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-left: 0.6rem;
+  width: 7.8rem;
+  height: 7.8rem;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 1.1rem 100%, 0 calc(100% - 1.1rem));
+  background:
+    repeating-linear-gradient(135deg, transparent 0 0.5rem, rgba(255, 255, 255, 0.035) 0.5rem 0.6rem),
+    linear-gradient(160deg, hsl(var(--hue) 50% 28%), #090d12);
+  box-shadow: inset 0 0 0 0.1rem rgba(255, 240, 195, 0.38);
+  font-size: 3.4rem;
+  font-weight: 600;
+}
+.ov-strip-avatar {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ov-strip-crest {
+  position: absolute;
+  left: 6.5rem;
+  bottom: 0.6rem;
+  width: 3.1rem;
+  height: 3.1rem;
+  box-shadow: 0 0 0 0.15rem #dabc7d, 0 0 0 0.4rem #0c1116;
+  font-size: 1.45rem;
+  text-shadow: none;
+}
+
+.ov-strip-identity {
+  position: relative;
+  padding-right: 1.2rem;
+}
+.ov-strip-team,
+.ov-strip-name,
+.ov-strip-role,
+.ov-strip-value,
+.ov-strip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-strip-team {
+  color: hsl(var(--hue) 72% 79%);
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.ov-strip-name {
+  font-size: 2.9rem;
+  font-weight: 700;
+  line-height: 3.7rem;
+}
+.ov-strip-long {
+  font-size: 2.25rem;
+}
+.ov-strip-role {
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: #c8cdd1;
+}
+
+.ov-strip-stat {
+  position: relative;
+  text-align: center;
+  padding: 0.5rem 0.7rem;
+  background: linear-gradient(transparent, #cfa467, transparent) left center / 0.1rem 100% no-repeat;
+  animation: ov-strip-in 0.35s 0.12s ease-out both;
+}
+.ov-strip-stat::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.35rem);
+  left: -0.3rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  background: linear-gradient(135deg, #ffe1a0 50%, #c18c48 50%);
+  box-shadow: 0 0 0 0.2rem #0a0e14, 0 0 0 0.3rem #af8851;
+  transform: rotate(45deg);
+}
+.ov-strip-value {
+  font-size: 3.5rem;
+  line-height: 1.2;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ov-strip-label {
+  color: #e9c68b;
+  font-size: 1.3rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@keyframes ov-strip-in {
+  from { opacity: 0; transform: translateX(-1.4rem); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-strip,
+  .ov-strip-stat {
+    animation: none;
+  }
+}

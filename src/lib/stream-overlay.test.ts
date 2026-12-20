@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { matchNightRoster } from "./availability";
 import {
   buildStreamOverlay,
+  overlayGameStats,
   overlayImageUrl,
   overlayMedal,
   overlaySeats,
-  seasonLinesFor,
   STREAM_OVERLAY_VERSION,
   type OverlayRosterRow,
   type OverlaySeasonMatch,
@@ -163,11 +163,11 @@ describe("overlaySeats", () => {
   });
 });
 
-describe("seasonLinesFor", () => {
+describe("overlayGameStats", () => {
   it("counts complete box scores only, with impact points and Match MVPs", () => {
     const radiant = ["a1", "a2", "a3", "a4", "a5"];
     const dire = ["b1", "b2", "b3", "b4", "b5"];
-    const lines = seasonLinesFor(new Set(["a1", "b1"]), [
+    const { lines, facts } = overlayGameStats(new Set(["a1", "b1"]), [
       {
         players: boxScore(radiant, dire, { a1: { k: 12, d: 1, a: 10 } }),
         radiantWin: true,
@@ -184,6 +184,28 @@ describe("seasonLinesFor", () => {
     expect(lines.has("a2")).toBe(false);
     // 12 kills and 10 assists at 2 each, a death, the win and a capped bonus.
     expect(lines.get("a1")!.impact).toBeGreaterThan(50);
+    expect(facts).toMatchObject({ games: 1, kills: 21, mostKills: 21, radiantWins: 1 });
+  });
+
+  it("keeps a game with an uncatalogued pick out of hero meta only", () => {
+    const radiant = ["a1", "a2", "a3", "a4", "a5"];
+    const dire = ["b1", "b2", "b3", "b4", "b5"];
+    const players = boxScore(radiant, dire, { a1: { k: 12, d: 1, a: 10, hero: 9999 } });
+    const { lines, facts } = overlayGameStats(new Set(["a1"]), [{ players, radiantWin: false }]);
+    expect(lines.get("a1")?.lines).toHaveLength(1);
+    expect(facts).toMatchObject({ games: 1, kills: 21, uniqueHeroes: 0, topHero: null });
+  });
+
+  it("counts an unmapped player's pick and kills without creating a profile", () => {
+    const players = JSON.parse(boxScore(["a", "b", "c", "d", "e"], ["f", "g", "h", "i", "j"]));
+    players[0].userId = null;
+    players[0].kills = 20;
+    players[0].heroId = 1;
+    const { lines, facts } = overlayGameStats(new Set(["a"]), [
+      { players: JSON.stringify(players), radiantWin: true, radiantScore: 0, direScore: 0 },
+    ]);
+    expect(lines.size).toBe(0);
+    expect(facts).toMatchObject({ kills: 29, uniqueHeroes: 10, topHero: { name: "Anti-Mage" } });
   });
 });
 
@@ -266,6 +288,101 @@ function baseInput(over: Partial<StreamOverlayInput> = {}): StreamOverlayInput {
 }
 
 describe("buildStreamOverlay", () => {
+  it("only recaps the newest game, using its recorded sides, verified names and a single public MVP", () => {
+    const input = baseInput();
+    const players = JSON.parse(input.seasonGames[0].players);
+    players[0].netWorth = 17200;
+    players[4].personaname = "provider handle";
+    players[4].ratingSnapshot = 3722;
+    const game = {
+      id: "last", matchId: input.match.id, players: JSON.stringify(players),
+      radiantWin: true, durationSecs: 2840, radiantScore: 45, direScore: 38,
+    };
+    const last = { id: "last", radiantTeamId: "A", direTeamId: "B", winnerTeamId: "A" };
+    const inputWithGame = {
+      ...input,
+      seriesGames: [{ ...last, id: "first" }, last],
+      seasonGames: [game, { ...game, id: "first", durationSecs: 1020 }],
+    };
+    const recap = buildStreamOverlay(inputWithGame).latestGame!;
+    expect(recap).toMatchObject({
+      game: 2, duration: 2840, winner: "home", radiant: "home", homeKills: 45, awayKills: 38,
+    });
+    expect(recap.players).toHaveLength(10);
+    expect(recap.players.filter((p) => p.mvp)).toHaveLength(1);
+    expect(recap.players[0]).toMatchObject({ name: "Player a1", mvp: true, kills: 14, netWorth: 17200 });
+    expect(recap.players[4].name).toBe(recap.players[4].hero!.name);
+    expect(JSON.stringify(recap)).not.toMatch(/provider handle|ratingSnapshot|userId|accountId|personaname/);
+    const older = buildStreamOverlay({ ...inputWithGame, seasonGames: [{ ...game, radiantScore: 0, direScore: 0 }] });
+    expect(older.latestGame).toMatchObject({ homeKills: 18, awayKills: 5 });
+    for (const replacement of [
+      { ...game, matchId: "another" },
+      { ...game, players: "[]" },
+      { ...game, radiantWin: false },
+      { ...game, players: JSON.stringify([{ ...players[0], teamId: "B" }, ...players.slice(1)]) },
+    ]) {
+      expect(buildStreamOverlay({
+        ...inputWithGame, seasonGames: [replacement, { ...game, id: "first" }],
+      }).latestGame).toBeNull();
+    }
+    expect(buildStreamOverlay({ ...inputWithGame, match: { ...input.match, forfeit: true } }).latestGame).toBeNull();
+    expect(buildStreamOverlay({ ...inputWithGame, seriesGames: [{ ...last, direTeamId: null }] }).latestGame).toBeNull();
+    const final = { ...input.match, status: "COMPLETED", homeScore: 2, awayScore: 1, winnerTeamId: "A" };
+    expect(buildStreamOverlay({ ...inputWithGame, match: final }).latestGame).toBeNull();
+    expect(buildStreamOverlay({ ...inputWithGame, match: { ...final, awayScore: 0 } }).latestGame?.game).toBe(2);
+  });
+
+  it("counts all teams' games, preferring team kill scores and breaking pick ties like /meta", () => {
+    const input = baseInput();
+    const radiant = ["c1", "c2", "c3", "c4", "c5"];
+    const dire = ["d1", "d2", "d3", "d4", "d5"];
+    // The first game was Radiant's win with Anti-Mage. In the second game
+    // Dire wins with Anti-Mage. Others also have two picks but only one win.
+    const players = boxScore(radiant, dire, { d5: { k: 2, d: 0, a: 0, hero: 1 } });
+    const { facts } = buildStreamOverlay({
+      ...input,
+      seasonGames: [
+        ...input.seasonGames,
+        { players, radiantWin: false, radiantScore: 30, direScore: 45 },
+      ],
+    });
+    expect(facts).toEqual({
+      teams: 3,
+      completedSeries: 3,
+      games: 2,
+      radiantWins: 1,
+      kills: 98,
+      mostKills: 75,
+      uniqueHeroes: 11,
+      topHero: {
+        name: "Anti-Mage",
+        portrait: expect.stringMatching(/^https:\/\/.+antimage\.png$/),
+        games: 2,
+        wins: 2,
+      },
+    });
+  });
+
+  it("keeps the active team count before any games or results", () => {
+    const input = baseInput();
+    const { facts } = buildStreamOverlay({
+      ...input,
+      teams: input.teams.map((team) => ({ ...team, withdrawn: team.id === "C" })),
+      seasonMatches: [input.match],
+      seasonGames: [],
+    });
+    expect(facts).toEqual({
+      teams: 2,
+      completedSeries: 0,
+      games: 0,
+      radiantWins: 0,
+      kills: 0,
+      mostKills: 0,
+      uniqueHeroes: 0,
+      topHero: null,
+    });
+  });
+
   it("carries the fixture: round, format, score and kickoff", () => {
     const payload = buildStreamOverlay(baseInput());
     expect(payload.version).toBe(STREAM_OVERLAY_VERSION);
@@ -306,6 +423,15 @@ describe("buildStreamOverlay", () => {
     });
     expect(home.hue).not.toBe(away.hue);
     expect(home.ink).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("shows approved local team art and never renders API paths as crests", () => {
+    const input = baseInput();
+    input.match.homeTeam.logoUrl = "/teams/logos/radiant.png";
+    input.match.awayTeam.logoUrl = "/brand/../api/picture.png";
+    const { home, away } = buildStreamOverlay(input);
+    expect(home.logoUrl).toBe("/teams/logos/radiant.png");
+    expect(away.logoUrl).toBeNull();
   });
 
   it("names no record or place before any series is final", () => {

@@ -434,6 +434,8 @@ export default async function MatchDetailPage({
       {match.season.isActive ? (
         <StreamOverlayLinks
           matchId={match.id}
+          home={{ id: match.homeTeam.id, name: match.homeTeam.name, logoUrl: match.homeTeam.logoUrl }}
+          away={{ id: match.awayTeam.id, name: match.awayTeam.name, logoUrl: match.awayTeam.logoUrl }}
           setupHref={coverage
             ? viewer ? "/watch/studio#studio-obs" : signInHref("/watch/studio#studio-obs")
             : null}

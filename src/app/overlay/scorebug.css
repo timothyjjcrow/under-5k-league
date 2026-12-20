@@ -1,0 +1,336 @@
+/* Two small, mirrored pennants. Their gap is completely transparent, so
+   moving either plate never lays a solid bar over the observer's clock. */
+.ov-hud {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  pointer-events: none;
+  filter: drop-shadow(0 0.2rem 0.18rem #080908be);
+}
+
+.ov-hud-team {
+  --rim: #65e5bc;
+  --stone: #246853;
+  --flash: #ceffde;
+  --cut: polygon(0 0, 100% 0, 93% 80%, 86% 91%, 54% 91%, 50% 85%, 33% 100%, 12% 83%, 7% 75%);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  flex: none;
+  box-sizing: border-box;
+  width: 8.8rem;
+  height: 4.6rem;
+  padding: 0.4rem 1.1rem;
+  border: 0;
+  color: #fff7e5;
+  background: transparent;
+  font: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: ov-hud-arrive 400ms ease-out;
+}
+.ov-hud-dire {
+  --rim: #fd7450;
+  --stone: #8d3526;
+  --flash: #ffdab7;
+  flex-direction: row-reverse;
+}
+
+/* Chamfered rim, a warm metal seam between the crest and the figure,
+   and a sliver of reflected light over the side's colour. */
+.ov-hud-team::before,
+.ov-hud-team::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--cut);
+  background: linear-gradient(108deg, var(--stone), var(--flash) 27%, var(--rim) 37%,
+    var(--stone) 55%, #eac389 56%, #866c48 73%, #dac096);
+}
+.ov-hud-team::after {
+  inset: 0.22rem 0.14rem 0.16rem;
+  background:
+    linear-gradient(98deg, transparent 53%, #dab884a8 54%, #0008 55%, transparent 56%),
+    linear-gradient(165deg, #ffffff12, transparent 31%, #0004 75%),
+    radial-gradient(circle at 31% 84%, var(--stone), transparent 50%),
+    #0c1316;
+}
+.ov-hud-dire::before,
+.ov-hud-dire::after {
+  transform: scaleX(-1);
+}
+.ov-hud-team:focus-visible {
+  outline: 0.2rem solid var(--flash);
+}
+
+.ov-hud-crest {
+  z-index: 1;
+  width: 3.3rem;
+  height: 3.3rem;
+  font-size: 1.7rem;
+  line-height: 1;
+  clip-path: polygon(0 0, 100% 0, 96% 73%, 85% 87%, 50% 100%, 15% 87%, 4% 73%);
+}
+.ov-hud-crest.ov-crest-has-logo {
+  clip-path: none;
+  background: transparent;
+  box-shadow: none;
+}
+.ov-hud-score {
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  width: 3.3rem;
+  font: 700 2.6rem/1 "Oswald", "Bahnschrift", "Arial Narrow", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0.1rem 0.3rem #000;
+}
+.ov-hud-pips {
+  display: flex;
+  gap: 0.42rem;
+  margin-top: 0.35rem;
+}
+.ov-hud-dire .ov-hud-pips {
+  flex-direction: row-reverse;
+}
+.ov-hud-pips > span {
+  width: 0.43rem;
+  height: 0.43rem;
+  box-sizing: border-box;
+  border: 0.1rem solid #8b867a;
+  transform: rotate(45deg);
+}
+.ov-hud-pips .ov-hud-win {
+  background: var(--rim);
+  border-color: var(--flash);
+  box-shadow: 0 0 0.6rem var(--rim);
+}
+
+/* One quick motion when the series changes. Stay still during a fight. */
+@keyframes ov-hud-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+    color: var(--flash);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-hud-team {
+    animation: none;
+  }
+}
+
+/* Browser-only fitting guide. The strip above stays at its actual size
+   over a diagram of the observer's two portrait rows and clock. */
+:root.ov-preview.ov-widget-hud {
+  background: #080d13;
+}
+:root.ov-widget-hud .ov-preview-hint {
+  display: none;
+}
+.ov-hud-preview {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  background:
+    linear-gradient(#080d13b3, #080d1333 15%, #080d131c 36%, #080d1366 45%, #080d13ef 69%, #080d13 88%),
+    url("/brand/league-valley.webp") 60% 0 / cover no-repeat,
+    #080d13;
+}
+.ov-hud-ruler {
+  position: relative;
+  display: grid;
+  grid-template-columns: 6rem repeat(5, 6.2rem) 6rem 8.4rem 6rem repeat(5, 6.2rem) 6rem;
+  justify-content: center;
+  color: #a5b7c2;
+  font: 700 2.2rem/4rem system-ui, sans-serif;
+}
+.ov-hud-ruler > span, .ov-hud-reserve {
+  height: 4rem;
+  background: #1a252d;
+}
+.ov-hud-reserve {
+  font-size: 3.4rem;
+  font-style: normal;
+  background: #0f171de0;
+}
+.ov-hud-ruler .ov-hud-clock {
+  padding-top: 2.1rem;
+  height: 2.3rem;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  background: radial-gradient(circle at 50% 20%, #cbb081 0.6rem, #453e33 0.7rem, #121a22 2.3rem);
+}
+.ov-hud-lead, .ov-hud-respawn {
+  display: block;
+  font: 700 1.6rem/1.8rem system-ui, sans-serif;
+  color: #e0bd74;
+  background: #192025;
+  border-radius: 0 0 0.4rem 0.4rem;
+}
+.ov-hud-ruler .ov-hud-recap {
+  position: absolute;
+  width: 20rem;
+  left: calc(50% - 10rem);
+  top: 6.6rem;
+  height: 3.7rem;
+  border-radius: 0.5rem;
+  text-transform: uppercase;
+  font-size: 1.45rem;
+  line-height: 3.7rem;
+  letter-spacing: 0.055em;
+  background: #111923c9;
+}
+.ov-hud-slot {
+  --hero: #547b78;
+  position: relative;
+  height: 5.4rem;
+  margin: 0 0.1rem;
+  background:
+    linear-gradient(#599961, #284d37) 0 4rem / 100% 0.7rem no-repeat,
+    linear-gradient(#5a80a9, #294568) 0 4.8rem / 100% 0.6rem no-repeat,
+    linear-gradient(var(--hero) 0.4rem, transparent 0.4rem),
+    radial-gradient(ellipse at 50% 27%, var(--hero), #171f27);
+}
+.ov-hud-slot:nth-last-child(-n+7) {
+  --hero: #895346;
+}
+.ov-hud-respawn {
+  position: absolute;
+  inset: 4rem 0 auto;
+  color: #dbe1e5;
+  box-shadow: inset 0 -0.2rem #d3af65;
+  line-height: 2.6rem;
+}
+.ov-hud-slot::after {
+  content: "";
+  display: block;
+  margin: 0.6rem 0 0;
+  height: 3.4rem;
+  background: #0a131aab;
+  clip-path: polygon(0 100%, 5% 77%, 34% 62%, 31% 15%, 50% 0, 69% 15%, 66% 62%, 95% 77%, 100% 100%);
+}
+
+.ov-hud-guide {
+  position: absolute;
+  inset: 48rem 6rem 0;
+  color: #fff7e5;
+  text-shadow: 0 0.3rem 1.2rem #030608;
+}
+.ov-hud-guide h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.8rem;
+  margin: 0;
+  font-size: 3rem;
+  font-weight: 500;
+  color: #efc98f;
+  letter-spacing: 0.19em;
+  text-transform: uppercase;
+}
+.ov-hud-guide h1::before,
+.ov-hud-guide h1::after {
+  content: "";
+  width: 32rem;
+  height: 0.2rem;
+  background: linear-gradient(90deg, transparent, #ddb77f);
+}
+.ov-hud-guide h1::after {
+  transform: scaleX(-1);
+}
+.ov-hud-sides {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 4rem;
+  align-items: center;
+  height: 23rem;
+}
+.ov-hud-label {
+  min-width: 0;
+  font-size: 5.4rem;
+  line-height: 1.15;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ov-hud-long {
+  font-size: 3.4rem;
+}
+.ov-hud-label strong {
+  display: block;
+  margin-bottom: 1rem;
+  font-size: 2.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  color: #65e5bc;
+}
+.ov-hud-label:last-child strong {
+  color: #fd8b6d;
+}
+.ov-hud-swap, .ov-hud-select {
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+  padding: 1.3rem 2.6rem;
+  box-shadow: inset 0 0 0 0.12rem #e8c896;
+  border: 0.3rem solid #533c26;
+  background: linear-gradient(#523d2e, #2f2219);
+  color: #fff7e5;
+  font: 500 2.4rem/1.3 "Oswald", "Arial Narrow", sans-serif;
+  cursor: pointer;
+}
+.ov-hud-swap:hover,
+.ov-hud-swap:focus-visible,
+.ov-hud-select:hover,
+.ov-hud-select:focus-visible {
+  filter: brightness(1.3);
+}
+.ov-hud-swap kbd {
+  padding: 0.2rem 0.8rem;
+  border-radius: 0.4rem;
+  border: 0.12rem solid #e8c896;
+  border-bottom-width: 0.3rem;
+  font: 600 1.8rem/1.15 system-ui, sans-serif;
+}
+.ov-hud-guide p {
+  margin: 0;
+  font: 600 2.8rem/1.6 system-ui, sans-serif;
+}
+.ov-hud-guide p + p {
+  font-size: 2.4rem;
+  font-weight: 400;
+  color: #b5c1ca;
+}
+
+/* A local screenshot replaces the entire alignment guide, including its
+   controls. The real pennants remain clickable above it. */
+.ov-hud-select {
+  margin: 3.8rem auto 1.2rem;
+  background: #0e191f;
+  border: none;
+  color: #efc98f;
+}
+.ov-hud-feedback {
+  color: #b5c1ca;
+  font: 400 2rem/1.4 system-ui, sans-serif;
+}
+.ov-hud-sample {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: #080d13;
+  width: 100%;
+  height: 100%;
+  cursor: zoom-out;
+}
+.ov-hud-sample img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ov-hud-sample:not([hidden]) ~ .ov-hud-ruler,
+.ov-hud-sample:not([hidden]) ~ .ov-hud-guide {
+  display: none;
+}

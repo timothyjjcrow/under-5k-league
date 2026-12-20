@@ -67,6 +67,9 @@ export function createLeagueConfig(env: LeagueEnvironment) {
     region,
     lowerSemifinalTime: europe ? "16:00" : "13:00",
     name,
+    // On-air graphics should always send viewers to the public site, even
+    // when the producer is rehearsing on a fixture server.
+    broadcastHost: europe ? "eu.ggd2l.com" : "us.ggd2l.com",
     footerNote,
     // The host in every calendar event's UID (`<id>@<host>`): the league's
     // first public host, pinned. Calendar apps key events on the UID, so it

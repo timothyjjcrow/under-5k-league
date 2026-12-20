@@ -1,7 +1,7 @@
 // @ts-check
 // The stream overlay's browser code: a caster adds /overlay/<match id> to OBS
-// as a Browser source and this draws the matchup bar and the rotating player
-// cards over the stream (docs/features/pages-and-ui.md, "Stream overlay").
+// as a Browser source. Gameplay sources, scenes and cards share one data
+// reader (docs/features/pages-and-ui.md, "Stream overlay").
 //
 // It is plain JavaScript on purpose. ../overlay/[id]/route.ts reads this file
 // and inlines it into a page that sits outside the site's layout (no header,
@@ -92,11 +92,17 @@ const LONG_TEAM_NAME = 16;
 
 /**
  * @typedef {{
- *   widget: "both" | "matchup" | "players",
+ *   widget: import("../../lib/stream-overlay-page").OverlayWidget,
  *   side: "both" | "home" | "away",
  *   seconds: number,
  *   preview: boolean,
  *   notes: boolean,
+ *   radiant: "home" | "away",
+ *   minutes: number,
+ *   gap: number,
+ *   top: number,
+ *   feed: import("../../lib/stream-overlay-page").CornerFeed,
+ *   rest: number,
  * }} OverlayOptions
  */
 
@@ -115,14 +121,31 @@ export function overlayOptions(search) {
   };
   const widget = one("widget");
   const side = one("side");
-  const seconds = Number(one("seconds") ?? Number.NaN);
+  const feed = one("feed");
+  const wings = one("dock") === "wings";
+  /** @param {string} key @param {number} fallback @param {number} max */
+  const integer = (key, fallback, max) => {
+    const value = one(key);
+    return value && /^\d+$/.test(value) ? Math.min(max, Number(value)) : fallback;
+  };
+  const scene = widget === "break" || widget === "starting" || widget === "ending" || widget === "recap";
+  const seconds = Number(one("seconds"));
   return {
-    widget: widget === "matchup" || widget === "players" ? widget : "both",
+    widget: scene || widget === "hud" || widget === "bug" || widget === "strip" ||
+      widget === "corner" || widget === "frame" || widget === "mini" || widget === "seal" ||
+      widget === "matchup" || widget === "players" ? widget : "both",
+    radiant: one("radiant") === "away" ? "away" : "home",
+    minutes: integer("minutes", 5, 60),
+    // Clear the native lobby crests on the outside, or Fight Recap below.
+    gap: integer("gap", wings ? 960 : 220, 1700),
+    top: integer("top", wings ? 0 : 70, 1000),
     side: side === "home" || side === "away" ? side : "both",
+    feed: feed === "players" || feed === "teams" || feed === "league" ? feed : "auto",
+    rest: widget === "corner" ? integer("rest", 0, 120) : 0,
     seconds:
       Number.isFinite(seconds) && seconds > 0
         ? Math.min(CARD_SECONDS.max, Math.max(CARD_SECONDS.min, Math.round(seconds)))
-        : CARD_SECONDS.fallback,
+        : scene ? 12 : CARD_SECONDS.fallback,
     preview: one("preview") === "1",
     notes: one("notes") !== "0",
   };
@@ -253,10 +276,13 @@ export function playerTags(player) {
  * @param {string | null | undefined} url */
 export function safeImageUrl(url) {
   if (!url) return false;
-  if (url.startsWith("/ranks/") || url.startsWith("/brand/") || url === "/icon.svg") {
-    return true;
+  if (url.startsWith("/team-logos/")) return /^\/team-logos\/[0-9a-f]{64}\.(?:png|webp)$/.test(url);
+  if (url.startsWith("/")) {
+    // Match team-logo.ts for deployed artwork. An image may never be an
+    // API path, a relative traversal or an address with a second host.
+    return !/^\/api\//i.test(url) &&
+      /^(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)+\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(url);
   }
-  if (/^\/team-logos\/[0-9a-f]{64}\.(?:png|webp)$/.test(url)) return true;
   return /^https:\/\//i.test(url);
 }
 
@@ -270,7 +296,7 @@ export function safeImageUrl(url) {
  * @param {string | null} [text]
  * @returns {HTMLElement}
  */
-function el(tag, className, text) {
+export function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = text;
@@ -283,7 +309,7 @@ function el(tag, className, text) {
  * @param {string} className
  * @param {() => void} [onLoad]
  */
-function image(src, className, onLoad) {
+export function image(src, className, onLoad) {
   const img = /** @type {HTMLImageElement} */ (el("img", className));
   img.alt = "";
   img.decoding = "async";
@@ -301,7 +327,7 @@ function paintTeam(node, team) {
 }
 
 /** @param {Team} team @param {string} className */
-function crest(team, className) {
+export function crest(team, className) {
   const box = el("div", `ov-crest ${className}`);
   paintTeam(box, team);
   box.appendChild(el("span", "ov-crest-initials", team.initials));
@@ -534,7 +560,7 @@ function playerCard(player, team, place) {
 }
 
 /** Two letters for a player without an avatar. @param {string} name */
-function initialsOf(name) {
+export function initialsOf(name) {
   const words = name.split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? [words[0], words[1]] : [name];
   return letters
@@ -548,19 +574,65 @@ function initialsOf(name) {
  * Starts the overlay in a browser. Returns nothing; everything it needs is
  * on the page: the match id in the path and the league's emblem in
  * #overlay-config.
+ * @param {{
+ *   scorebug: typeof import("./scorebug.js").scorebug,
+ *   hudFittingControls: typeof import("./scorebug.js").hudFittingControls,
+ *   playerStrip: typeof import("./player-strip.js").playerStrip,
+ *   createStage: typeof import("./stage.js").createStage,
+ *   createCorner: typeof import("./corner.js").createCorner,
+ *   createFrame: typeof import("./frame.js").createFrame,
+ * }} views
  */
-function start() {
+export function start(views) {
   const root = document.getElementById("overlay");
   const configNode = document.getElementById("overlay-config");
   if (!root || !configNode) return;
-  /** @type {{ matchId: string, emblem: string | null, blend: string }} */
+  /** @type {{ matchId: string, league: string, host: string, emblem: string, blend: string }} */
   const config = JSON.parse(configNode.textContent || "{}");
   const options = overlayOptions(window.location.search);
+  const follows = config.matchId === "channel";
+  // Never let a manually edited channel URL opt into a fixed graphic
+  // that would outlive the key or be drawn outside its delay buffer.
+  if (follows && options.widget !== "players" && options.widget !== "matchup") options.widget = "both";
   const inObs = "obsstudio" in window;
   // On the root: the widget picks the root font size every rem scales from.
   const page = document.documentElement;
   page.classList.add(`ov-widget-${options.widget}`);
-  if (options.preview && !inObs) page.classList.add("ov-preview");
+  const preview = options.preview && !inObs;
+  if (preview) page.classList.add("ov-preview");
+  const { widget } = options;
+  const scoreboard = widget === "hud" || widget === "mini";
+  if (!preview && (scoreboard || widget === "seal" || widget === "strip" || widget === "corner" || widget === "bug")) {
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key.toLowerCase() === "h") root.classList.toggle("ov-clear");
+    });
+  }
+  if (widget === "bug" || widget === "seal") {
+    // This source can stay in the corner of any stream, even off-season.
+    const mark = el("aside", "ov-bug");
+    if (safeImageUrl(config.emblem)) {
+      const emblem = image(config.emblem, "ov-bug-emblem");
+      if (config.blend === "lighten") emblem.classList.add("ov-emblem-lighten");
+      mark.appendChild(emblem);
+    }
+    const label = el("div", "ov-bug-label");
+    label.append(el("strong", "", config.league), el("span", "", config.host));
+    if (widget === "bug") mark.appendChild(label);
+    root.appendChild(mark);
+    if (widget === "bug") mark.addEventListener("click", () => mark.classList.toggle("ov-bug-compact"));
+    return;
+  }
+  const art = { el, crest, image, safeImageUrl, oneDecimal, initialsOf };
+  const stage = widget === "break" || widget === "starting" || widget === "ending" || widget === "recap"
+    ? views.createStage(root, config, options, { ...art, countdownText, matchStatus })
+    : null;
+  if (stage && config.matchId === "league") return;
+  const panel = widget === "frame"
+    ? views.createFrame(root, config, options, { ...art, matchStatus }, views.createCorner, views.hudFittingControls)
+    : widget === "corner"
+      ? views.createCorner(root, config, options, { ...art, matchStatus })
+      : stage;
 
   /** @type {Payload | null} */
   let data = null;
@@ -573,7 +645,6 @@ function start() {
   let visibilityEpoch = 0;
   const hidden = () => !sourceVisible || (!inObs && document.visibilityState === "hidden");
   let polling = false;
-  const follows = config.matchId === "channel";
   const key = follows ? sourceKey(window.location.hash) : null;
   let selected = follows ? "" : config.matchId;
   let delayMs = 0;
@@ -597,8 +668,31 @@ function start() {
 
   /** @param {string} text */
   const say = (text) => {
-    notice.textContent = options.preview && !inObs ? text : "";
+    notice.textContent = preview ? text : "";
   };
+
+  // All production controls are local to this Browser source. A new result
+  // changes the digits, never the producer's side assignment.
+  let held = false;
+  const drawHud = () => {
+    if (!data) return;
+    const placement = widget === "mini"
+      ? { radiant: options.radiant, gap: 16, top: 1, preview: false }
+      : { ...options, preview };
+    matchupSlot.replaceChildren(views.scorebug(data, placement, art));
+  };
+  if (scoreboard) {
+    const swap = () => {
+      options.radiant = options.radiant === "home" ? "away" : "home";
+      drawHud();
+    };
+    root.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest('[data-action="swap"]')) swap();
+    });
+    window.addEventListener("keydown", (event) => {
+      if (!event.repeat && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "s") swap();
+    });
+  }
 
   // ---- Matchup bar and its ticker ----
   /** @type {string[]} */
@@ -655,14 +749,15 @@ function start() {
     }
     cardIndex = cardIndex % queue.length;
     const player = queue[cardIndex];
-    const team = player.side === "home" ? data.home : data.away;
+    const team = data[player.side];
     const sideTotal = queue.filter((p) => p.side === player.side);
-    const card = playerCard(player, team, {
+    const card = widget === "strip" ? views.playerStrip(data, player, art) : playerCard(player, team, {
       index: sideTotal.findIndex((p) => p.id === player.id),
       total: sideTotal.length,
       seconds: options.seconds,
     });
     cardId = player.id;
+    if (widget === "strip") cardsSlot.replaceChildren();
     for (const old of Array.from(cardsSlot.children)) {
       old.classList.add("ov-leave");
       window.setTimeout(() => old.remove(), 700);
@@ -676,29 +771,63 @@ function start() {
     card.classList.remove("ov-enter");
     // Warm the next card's pictures so it never pops in half-drawn.
     const next = queue[(cardIndex + 1) % queue.length];
-    for (const src of [next.avatar, ...next.heroes.map((h) => h.portrait)]) {
+    const heroes = widget === "strip" ? [] : next.heroes.map((h) => h.portrait);
+    for (const src of [next.avatar, ...heroes]) {
       if (safeImageUrl(src)) new Image().src = /** @type {string} */ (src);
     }
+    if (held || !sourceVisible || queue.length === 1) return;
     cardTimer = window.setTimeout(() => {
       cardIndex = (cardIndex + 1) % queue.length;
       showCard();
     }, options.seconds * 1000);
   };
 
+  if (widget === "players" || widget === "both" || widget === "strip") {
+    /** @param {number} step */
+    const advance = (step) => {
+      if (!queue.length) return;
+      cardIndex = (cardIndex + step + queue.length) % queue.length;
+      showCard();
+    };
+    cardsSlot.addEventListener("click", () => advance(1));
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return;
+      if (event.key === "ArrowRight") advance(1);
+      if (event.key === "ArrowLeft") advance(-1);
+      if (event.key === " ") {
+        held = !held;
+        cardsSlot.classList.toggle("ov-held", held);
+        if (held) window.clearTimeout(cardTimer);
+        else showCard();
+      }
+    });
+  }
+
   /** @param {Payload} next */
   const apply = (next) => {
+    const previous = data;
     data = next;
     decided = next.match.status === "COMPLETED";
-    notes = next.notes;
-    drawMatchup();
-    drawNote();
+    say("");
+    if (panel) return panel.update(next);
+    if (scoreboard) {
+      if (!previous || JSON.stringify([previous.match, previous.home, previous.away]) !==
+        JSON.stringify([next.match, next.home, next.away])) drawHud();
+      return;
+    }
+    if (widget !== "strip") {
+      notes = next.notes;
+      drawMatchup();
+      drawNote();
+    }
+    if (widget === "matchup") return;
     const nextQueue = cardQueue(next.players, options.side);
-    const restart = queue.length === 0;
+    const restart = queue.length <= 1 || !nextQueue.some((p) => p.id === cardId) || held;
     cardIndex = resumeIndex(nextQueue, cardId, cardIndex);
     queue = nextQueue;
     if (restart || !cardsSlot.firstElementChild) showCard();
     say(
-      options.widget !== "matchup" && queue.length === 0
+      queue.length === 0
         ? "No players on these rosters yet."
         : "",
     );
@@ -838,7 +967,11 @@ function start() {
   };
   window.addEventListener("obsSourceVisibleChanged", (event) => {
     const detail = /** @type {CustomEvent<{ visible?: boolean }>} */ (event).detail;
+    const wasVisible = sourceVisible;
     sourceVisible = detail?.visible !== false;
+    panel?.visibility(sourceVisible);
+    if (!sourceVisible) window.clearTimeout(cardTimer);
+    if (!wasVisible && sourceVisible && queue.length && !held) showCard();
     visibilityChanged();
   });
   if (!inObs) document.addEventListener("visibilitychange", visibilityChanged);
@@ -849,7 +982,7 @@ function start() {
     if (data && status) paintStatus(status, data.match, broadcastNow());
   }, 1000);
   window.setInterval(() => {
-    if (notes.length > 1) {
+    if (sourceVisible && notes.length > 1) {
       noteIndex = (noteIndex + 1) % notes.length;
       drawNote();
     }
@@ -873,12 +1006,4 @@ function reloadOnce() {
   }
   window.location.reload();
   return true;
-}
-
-if (typeof document !== "undefined" && typeof window !== "undefined") {
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
-  } else {
-    start();
-  }
 }

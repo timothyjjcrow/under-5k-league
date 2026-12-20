@@ -36,7 +36,7 @@ describe("the overlay page route", () => {
     const paths = [...SOURCE.matchAll(/join\(process\.cwd\(\), ((?:"[^"]+",?\s*)+)\)/g)].map(
       (m) => [...m[1].matchAll(/"([^"]+)"/g)].map((part) => part[1]),
     );
-    expect(paths).toHaveLength(3);
+    expect(paths).toHaveLength(13);
     for (const parts of paths) {
       expect(existsSync(path.join(process.cwd(), ...parts)), parts.join("/")).toBe(true);
     }

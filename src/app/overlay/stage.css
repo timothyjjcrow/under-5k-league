@@ -1,0 +1,815 @@
+/* Painted valley, two standards and a fixed broadcast safe area. The gold
+   filigree is drawn at 1:1 in /brand/overlay-standard.svg. */
+:root.ov-preview.ov-widget-break, :root.ov-preview.ov-widget-starting,
+:root.ov-preview.ov-widget-ending, :root.ov-preview.ov-widget-recap { background: #060c13; }
+.st-stage {
+  --gold: #f3cb87;
+  --paper: #fff6df;
+  --rule: rgba(239, 192, 125, .52);
+  --jade: #81ebce;
+  --fire: #ff997c;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  overflow: hidden;
+  color: var(--paper);
+  background: radial-gradient(ellipse at 47% 36%, #394355, #0c1924 48%, #050b10 78%);
+  text-shadow: 0 .25rem .75rem #020509a6;
+  isolation: isolate;
+  user-select: none;
+}
+.st-stage * { box-sizing: border-box; }
+.st-stage h1, .st-stage h2 { margin: 0; }
+.st-stage::before, .st-stage::after, .st-mast::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.st-valley {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  background:
+    linear-gradient(180deg, #060c13 0%, #070d1666 14%, transparent 30%, #08111a20 43%, #040a11dc 64%, #060e16 72%),
+    url("/brand/league-valley.webp") 62% 0 / auto 78rem no-repeat;
+}
+.st-valley::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 9rem 10rem at 34% 14%, #91ffdc79, transparent),
+    radial-gradient(ellipse 10rem 12rem at 70% 16%, #ff681991, transparent);
+  mix-blend-mode: screen;
+  animation: st-beacons 6s ease-in-out infinite;
+}
+.st-stage::before {
+  inset: 0;
+  z-index: -2;
+  background:
+    linear-gradient(90deg, #0021269c, transparent 32%, transparent 68%, #37111173),
+    radial-gradient(ellipse at 50% 22%, transparent 28%, #02070c70 88%);
+}
+.st-stage::after {
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #050d16a8, #050c16ec 80%);
+  transition: opacity .65s;
+}
+.st-stage[data-scene="Matchup"]::after { opacity: 0; }
+
+.st-sparks { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.st-sparks i {
+  position: absolute;
+  bottom: 21rem;
+  width: .34rem;
+  height: .58rem;
+  background: #ffd281;
+  box-shadow: 0 0 .9rem .23rem #ff8c3288;
+  transform: rotate(20deg);
+  animation: st-drift linear infinite;
+}
+.st-sparks i:nth-child(3n) { width: .22rem; height: .26rem; }
+.st-sparks i:nth-child(4n) { bottom: 8rem; }
+.st-mast, .st-foot {
+  position: absolute;
+  left: 7.6rem;
+  right: 7.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 1;
+}
+.st-mast { top: 2.6rem; height: 10rem; text-transform: uppercase; }
+.st-mast::after {
+  height: .14rem;
+  left: 0;
+  right: 0;
+  bottom: -1.4rem;
+  background: linear-gradient(90deg, #f6cb81b3, #f9d69c20 38%, transparent 49% 51%, #f9d69c20 62%, #f6cb81b3);
+}
+.st-brand {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  max-width: 54rem;
+}
+.st-brand > div { min-width: 0; }
+.st-brand strong, .st-fixture strong {
+  font-size: 3.8rem;
+  line-height: 1.25;
+  letter-spacing: .045em;
+}
+.st-fixture { text-align: right; max-width: 52rem; }
+.st-seal {
+  width: 11.5rem;
+  height: 10rem;
+  object-fit: contain;
+  filter: brightness(1.32) drop-shadow(0 .3rem .7rem #000a);
+}
+.st-label,
+.st-domain, .st-faction {
+  font: 700 1.85rem/1.5 Arial, sans-serif;
+  letter-spacing: .17em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.st-label, .st-fixture strong, .st-brand strong, .st-alias,
+.st-person, .st-role, .st-hero span, .st-feature strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-reminder {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  font-size: 3.6rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+.st-small-clock {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  max-width: 34rem;
+  font-size: 3.6rem;
+}
+.st-small-clock.st-clock-copy { font-size: 2rem; white-space: normal; }
+.st-stage[data-scene="Matchup"] .st-reminder, .st-small-clock:empty { display: none; }
+
+.st-view { animation: st-reveal .6s cubic-bezier(.18,.72,.24,1) both; }
+.st-surface, .st-view, .st-matchup { position: absolute; inset: 0; }
+.st-standard {
+  --cloth: #126657;
+  --deep: #062325;
+  --glow: var(--jade);
+  position: absolute;
+  width: 30rem;
+  left: 19rem;
+  top: 17.5rem;
+  text-align: center;
+  animation: st-unfurl .74s ease-out both;
+}
+.st-standard:nth-child(3) {
+  --cloth: #942d20;
+  --deep: #360e10;
+  --glow: var(--fire);
+  left: auto;
+  right: 19rem;
+}
+.st-cloth {
+  display: grid;
+  width: 30rem;
+  height: 40.4rem;
+  position: relative;
+  justify-items: center;
+  filter: drop-shadow(0 1.4rem 1.5rem #02060ae0);
+}
+.st-cloth::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+  background: url("/brand/overlay-standard.svg") center / contain no-repeat;
+}
+.st-weave {
+  position: absolute;
+  inset: 1.2rem 2.5rem .45rem;
+  background:
+    repeating-linear-gradient(50deg, #080c131c 0 .12rem, transparent .12rem .31rem),
+    linear-gradient(90deg, #0008, #fff1 12%, #0005 22%, transparent 36%, #fff1 55%, #0005 79%, #fff1 88%, #0009),
+    radial-gradient(closest-side at 50% 55%, var(--cloth), var(--deep) 140%);
+  clip-path: polygon(0 0, 100% 0, 100% 79%, 50% 100%, 0 79%);
+}
+.st-crest {
+  top: 8.9rem;
+  width: 16.2rem;
+  height: 16.2rem;
+  color: var(--paper);
+  font-size: 9.5rem;
+  line-height: 1;
+  letter-spacing: -.04em;
+  background: radial-gradient(circle, hsl(var(--hue) 39% 29%), #030913 82%);
+  border-radius: 100%;
+  box-shadow: inset 0 0 0 .18rem #fff2ba44;
+}
+.st-crest.ov-crest-has-logo {
+  z-index: 1;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 .35rem .55rem #000a);
+}
+.st-faction { margin-top: 1.8rem; color: var(--glow); letter-spacing: .32em; font-size: 2rem; }
+.st-title {
+  position: absolute;
+  width: 92rem;
+  top: 38rem;
+  left: 50rem;
+  text-align: center;
+  filter: drop-shadow(0 .4rem .25rem #090e15) drop-shadow(0 .6rem 2.1rem #020407);
+}
+.st-title::before {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+  z-index: -1;
+}
+.st-title::before {
+  inset: -10rem -3rem -7rem;
+  background: radial-gradient(ellipse, #05101ae6 8%, #0a101987 41%, transparent 71%);
+}
+.st-foil {
+  line-height: 1.2;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: -.018em;
+  color: #fff0cb;
+  background: linear-gradient(#fff9e7 28%, #fff1d1 60%, #d6a062 99%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+}
+.st-title h1 { font-size: 12.4rem; }
+.ov-widget-ending .st-title h1 { font-size: 8.3rem; }
+.ov-widget-recap .st-title h1 { font-size: 10.6rem; }
+.st-clock {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2.4rem;
+  margin-top: 1.4rem;
+  font-size: 7rem;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.st-clock-copy {
+  font-size: 3rem;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.st-clock::before, .st-clock::after, .st-view h2::before, .st-view h2::after {
+  content: "";
+  width: 14rem;
+  height: 1.35rem;
+  background: linear-gradient(90deg, transparent, #fce2a1);
+  clip-path: polygon(0 46%, 88% 42%, 94% 0, 100% 50%, 94% 100%, 88% 58%, 0 54%);
+}
+.st-clock::after, .st-view h2::after { transform: rotate(180deg); }
+.st-duel {
+  position: absolute;
+  inset: 65.5rem 7.6rem auto;
+  height: 21.5rem;
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 34rem minmax(0, 1fr);
+  background:
+    linear-gradient(90deg, transparent, #55cbab99 17%, #dfb6794a 39%, transparent 49% 51%, #dfb6794a 61%, #f1775499 83%, transparent) top / 100% .2rem no-repeat,
+    linear-gradient(90deg, transparent, #dfb67942 32%, #dfb6799c 50%, #dfb67942 68%, transparent) bottom / 100% .15rem no-repeat;
+}
+.st-team, .st-result { display: grid; justify-items: center; align-content: center; text-align: center; }
+.st-team { gap: 1.7rem; min-width: 0; padding: 0 2rem; }
+.st-team-name {
+  font-size: 5.6rem;
+  line-height: 1.1;
+  font-weight: 700;
+  text-transform: uppercase;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 100%;
+}
+.st-long { font-size: 4.4rem; }
+.st-longer { font-size: 3.65rem; }
+.st-record { display: flex; align-items: center; gap: .65rem; min-height: 2.9rem; }
+.st-record span { font-size: 2.25rem; letter-spacing: .04em; margin-right: 1rem; color: #d3dcdd; }
+.st-form {
+  width: 2.9rem;
+  height: 2.9rem;
+  font-size: 1.95rem;
+  line-height: 1.4;
+  border-bottom: .22rem solid currentColor;
+  color: #c9c5bf;
+}
+.st-form-w { color: var(--jade); }
+.st-form-l { color: var(--fire); }
+.st-score {
+  display: flex;
+  gap: 3.2rem;
+  align-items: center;
+  font-size: 11rem;
+  line-height: 1.18;
+  padding-bottom: 1.2rem;
+}
+.st-score-divider {
+  width: .25rem;
+  height: 7rem;
+  background: linear-gradient(transparent, #e7bb74, transparent);
+  transform: rotate(19deg);
+}
+.st-score .st-versus { font-size: 8.2rem; }
+.st-winner { color: var(--gold); }
+
+/* Inside pages leave the return clock and the bottom story strip in place. */
+.st-view h2 {
+  position: absolute;
+  top: 17rem;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3rem;
+  font-size: 7.6rem;
+}
+.st-columns {
+  --accent: var(--jade);
+  --tint: #17403c;
+  position: absolute;
+  top: 30rem;
+  left: 11rem;
+  right: 11rem;
+  height: 56rem;
+  display: flex;
+  gap: 8rem;
+  justify-content: center;
+}
+.st-roster, .st-profile, .st-picks, .st-recap {
+  flex: 0 1 81rem;
+  min-width: 0;
+  border-top: .23rem solid var(--accent);
+  border-bottom: .12rem solid var(--rule);
+  background: linear-gradient(172deg, var(--tint), #071019e8 38%, #050c138c);
+}
+.st-roster:nth-child(2), .st-profile:nth-child(2), .st-picks:nth-child(2),
+.st-leader-line > :last-child, .st-recap:nth-child(2) {
+  --accent: var(--fire);
+  --tint: #54231c;
+}
+.st-roster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 10.5rem;
+  grid-auto-rows: minmax(0, 1fr);
+}
+.st-mini-crest { width: 7rem; height: 7rem; font-size: 3.2rem; }
+.st-mini-crest.ov-crest-has-logo { box-shadow: none; background: none; }
+.st-roster-head, .st-row, .st-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 2.4rem;
+  padding: 0 3.2rem;
+}
+.st-roster-head .st-team-name { font-size: 3.8rem; }
+.st-roster-head .st-longer { font-size: 3rem; }
+.st-row {
+  font-family: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  border: 0;
+  min-width: 0;
+  font-size: 3.3rem;
+  font-weight: 500;
+  border-top: .1rem solid #ebcc932e;
+  animation: st-line-in .48s ease-out both;
+}
+.st-stage button { cursor: pointer; }
+.st-stage button:focus-visible { outline: .2rem solid var(--gold); }
+.ov-preview button.st-row:hover, .ov-preview .st-leader:hover, .ov-preview .st-pick:hover { background-color: #faeac312; }
+.st-row:nth-child(3) { animation-delay: .06s; }
+.st-row:nth-child(4) { animation-delay: .12s; }
+.st-row:nth-child(5) { animation-delay: .18s; }
+.st-row:nth-child(6) { animation-delay: .24s; }
+.st-person { flex: 1 1 auto; }
+.st-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  position: relative;
+  height: 6.2rem;
+  width: 6.2rem;
+  color: var(--accent);
+  font-size: 2.9rem;
+  background: linear-gradient(135deg, var(--tint), #09121c);
+  box-shadow: inset 0 0 0 .15rem #eed9b238;
+}
+.st-rank { width: 6.2rem; height: 6.2rem; object-fit: contain; }
+.st-role { color: #dbd4c6; font-size: 2.25rem; max-width: 52%; }
+.st-profile { padding: 3.2rem; }
+.st-profile-head { padding: 0; gap: 3rem; }
+.st-profile-head .st-label { color: var(--accent); }
+.st-player { flex: 1; min-width: 0; }
+.st-alias { font-size: 5.6rem; font-weight: 600; line-height: 1.34; }
+.st-player .st-role { max-width: 100%; }
+.st-profile .st-avatar { width: 13rem; height: 13rem; font-size: 6.4rem; }
+.st-line, .st-feature {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  text-align: center;
+}
+.st-line {
+  margin: 3rem 0;
+  height: 12rem;
+  background: linear-gradient(90deg, transparent, #cfd9e410 50%, transparent);
+  border-block: .12rem solid #dfb48043;
+}
+.st-number { flex: 1; }
+.st-number strong { font-size: 4.8rem; line-height: 1.2; font-weight: 600; }
+.st-number .st-label { font-size: 1.6rem; letter-spacing: .1em; margin-top: .7rem; }
+.st-pool { display: flex; margin-top: 1.2rem; gap: 1.6rem; }
+.st-hero {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 33%;
+  min-width: 0;
+  font-size: 2.2rem;
+  line-height: 1.2;
+  justify-content: flex-end;
+  padding: 1rem 1.4rem;
+  height: 13.2rem;
+  background: linear-gradient(140deg, var(--tint), #131b23);
+  position: relative;
+  isolation: isolate;
+  border-bottom: .2rem solid var(--accent);
+}
+.st-hero small { font-size: 1.8rem; color: #d5d9dd; margin-top: .35rem; }
+.st-hero::before, .st-hero .st-art {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: linear-gradient(transparent 30%, #000c 73%);
+}
+.st-hero .st-art { z-index: -2; }
+.st-medal { height: 11rem; }
+.st-season { align-self: center; width: 100%; }
+.st-season .st-line { height: 20.5rem; margin: 0 0 5rem; border-color: var(--rule); }
+.st-season .st-number strong { font-size: 8.2rem; }
+.st-season .st-label { font-size: 2.15rem; }
+.st-feature {
+  margin: auto;
+  width: 130rem;
+  gap: 3rem;
+  text-align: left;
+  background: linear-gradient(90deg, #92602e3d, #171a23bd, #6046291a);
+  height: 21.5rem;
+  padding-right: 2.5rem;
+}
+.st-feature .st-art { width: 38rem; height: 100%; object-fit: cover; }
+.st-feature > div:first-of-type { width: 35rem; padding-left: 2rem; }
+.st-feature .st-label { font-size: 1.85rem; }
+.st-feature strong, .st-feature .st-number strong { font-size: 4.6rem; }
+.st-feature .st-number { text-align: center; }
+
+/* Each team gets a strip of five hero portraits. The player's name and
+   record sit below the image so missing CDN artwork keeps its caption. */
+.st-stage[data-scene="Heroes"] .st-columns { flex-direction: column; gap: 3.5rem; }
+.st-picks {
+  display: flex;
+  gap: 1.8rem;
+  min-height: 0;
+  justify-content: center;
+  padding: 0 1.8rem 0 0;
+}
+.st-picks .st-roster-head {
+  flex: 0 0 28rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.8rem;
+  padding: 0 .5rem;
+  text-align: center;
+  min-width: 0;
+}
+.st-picks .st-mini-crest { width: 9.4rem; height: 9.4rem; font-size: 4.8rem; }
+.st-picks .st-team-name { font-size: 3.2rem; -webkit-line-clamp: 3; }
+.st-picks .st-long { font-size: 2.6rem; }
+.st-pick, .st-leader {
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-shadow: inherit;
+  min-width: 0;
+}
+.st-pick {
+  flex: 0 1 27rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .65rem;
+  align-items: stretch;
+  animation: st-line-in .45s ease-out both;
+}
+.st-pick-art {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  height: 15rem;
+  background: linear-gradient(135deg, var(--tint), #070e15);
+  border-bottom: .25rem solid var(--accent);
+}
+.st-pick-art::before, .st-pick-art .st-art {
+  position: absolute;
+  content: "";
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -1;
+  background: linear-gradient(transparent 42%, #000e);
+}
+.st-pick-art .st-art { z-index: -2; }
+.st-pick-art strong {
+  position: absolute;
+  bottom: .8rem;
+  width: 100%;
+  font-size: 2.3rem;
+  font-weight: 500;
+}
+.st-pick .st-person { flex: none; font-size: 3rem; font-weight: 600; line-height: 1.3; }
+.st-pick .st-label { color: var(--accent); font-size: 1.6rem; letter-spacing: .08em; }
+.st-pick .st-label:empty { height: 2.4rem; }
+
+/* Mirrored leader lanes. Both bars in a row use the same maximum. */
+.st-leaders { display: grid; grid-template-rows: repeat(5, 1fr); width: 100%; }
+.st-leader-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 27rem minmax(0, 1fr);
+  align-items: center;
+}
+.st-leader-line > :first-child, .st-leader-line > :last-child {
+  min-width: 0;
+  height: 100%;
+  padding: 0 2.6rem;
+  border: none;
+  background: linear-gradient(90deg, transparent, #deeaff0f);
+}
+.st-leader-line > :last-child {
+  flex-direction: row-reverse;
+  text-align: right;
+  background: linear-gradient(270deg, transparent, #deeaff0f);
+}
+.st-leader-line .st-roster-head { color: var(--accent); border-bottom: .17rem solid; }
+.st-leader-line > .st-label { text-align: center; letter-spacing: .1em; font-size: 1.95rem; }
+.st-leader-line:first-child .st-label { color: #c6d2db; font-size: 1.65rem; }
+.st-leader {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 2rem;
+  text-align: left;
+}
+.st-leader-text { flex: 1; min-width: 0; font-size: 3.3rem; font-weight: 600; line-height: 1.15; }
+.st-leader-text small { color: #cad4d8; font-size: 2rem; font-weight: 400; }
+.st-leader strong { color: var(--accent); font-size: 5.2rem; font-weight: 600; }
+.st-meter, .st-leader::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  height: .38rem;
+  right: 0;
+  background: linear-gradient(90deg, var(--tint), var(--accent));
+  transform-origin: right;
+  animation: st-measure .8s cubic-bezier(.2,.72,.2,1) both;
+}
+.st-leader::before { width: 100%; background: #dde7f117; }
+.st-leader:last-child .st-meter {
+  left: 0;
+  background: linear-gradient(270deg, var(--tint), var(--accent));
+  transform-origin: left;
+}
+@keyframes st-measure { from { transform: scaleX(0); } }
+
+/* The result comes from the recorded game, even when sides change for
+   the next one. Keep the three K/D/A columns lined up for easy reading. */
+.st-stage[data-scene="Game recap"] .st-columns { gap: 5rem; }
+.st-recap {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 11rem 4rem;
+  grid-auto-rows: minmax(0, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+.st-recap-head, .st-recap-name { display: flex; align-items: center; gap: 1.6rem; }
+.st-recap-head { padding: 0 2.4rem; gap: 2.2rem; }
+.st-recap-team { flex: 1; min-width: 0; }
+.st-recap-team .st-label { color: var(--accent); font-size: 1.65rem; margin-bottom: .4rem; }
+.st-recap-team .st-team-name { font-size: 3.8rem; }
+.st-recap-team .st-long { font-size: 3rem; }
+.st-recap .st-number { flex: none; text-align: center; color: var(--accent); }
+.st-recap .st-number .st-label { margin-top: 0; font-size: 1.45rem; color: inherit; }
+.st-victory, .st-mvp {
+  display: inline-block;
+  flex: none;
+  font: 700 1.6rem/1.5 Arial, sans-serif;
+  letter-spacing: .1em;
+  color: #271b0d;
+  padding: 0 .8rem;
+  background: linear-gradient(#ffedb9, #d8a158);
+  text-shadow: none;
+}
+.st-victory { margin-left: 1.8rem; }
+.st-recap-fields, .st-recap-row {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) repeat(3, 5.8rem) 13rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 2.4rem;
+  text-align: center;
+}
+.st-recap-fields { font-size: 1.65rem; letter-spacing: .08em; background: #02071055; }
+.st-recap-fields span:nth-child(2) { text-align: left; }
+.st-recap-row {
+  font-size: 3.1rem;
+  border-top: .1rem solid #ebcc932e;
+  animation: st-line-in .48s ease-out both;
+}
+.st-recap-row > span:last-child { color: var(--gold); font-size: 2.75rem; }
+.st-recap-row:nth-child(4), .st-pick:nth-child(3) { animation-delay: .05s; }
+.st-recap-row:nth-child(5), .st-pick:nth-child(4) { animation-delay: .1s; }
+.st-recap-row:nth-child(6), .st-pick:nth-child(5) { animation-delay: .15s; }
+.st-recap-row:nth-child(7), .st-pick:nth-child(6) { animation-delay: .2s; }
+.st-recap-art {
+  position: relative;
+  background: var(--tint);
+  color: var(--accent);
+  height: 6.2rem;
+  line-height: 6.2rem;
+  font-size: 2.6rem;
+}
+.st-recap-art .st-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.st-recap-person { min-width: 0; text-align: left; line-height: 1.23; font-size: 2.85rem; }
+.st-recap-person strong { flex: 0 1 auto; font-weight: 500; }
+.st-recap-person small { font-size: 2rem; color: #b6c6cd; margin-top: .15rem; }
+.st-recap-team .st-team-name, .st-pick-art strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st-foot {
+  bottom: 3.7rem;
+  height: 6.2rem;
+  padding-top: 1.2rem;
+  border-top: .15rem solid var(--rule);
+  gap: 4rem;
+}
+.st-crawl {
+  font-size: 2.55rem;
+  font-weight: 500;
+  color: #ebdfcf;
+  display: flex;
+  align-items: center;
+  gap: 2.1rem;
+  min-width: 0;
+}
+.st-crawl::before {
+  content: "";
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #ffe8a7 48%, #b08449 50%);
+  box-shadow: 0 0 0 .3rem #0d181d, 0 0 0 .4rem #ffe0a38c;
+  margin-left: .7rem;
+}
+.st-crawl:empty::before { display: none; }
+.st-crawl span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  animation: st-line-in .62s ease-out both;
+}
+.st-domain { font-size: 2.2rem; flex: none; }
+.st-nav {
+  position: absolute;
+  top: 89.3rem;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  gap: 3.4rem;
+}
+.st-key {
+  position: relative;
+  padding: 1rem .8rem;
+  background: none;
+  border: 0;
+  color: #9eabb4;
+  font: 500 2.3rem/1.35 "Oswald", sans-serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-shadow: inherit;
+}
+.st-key[aria-pressed="true"] { color: var(--gold); }
+.st-held .st-key[aria-pressed="true"]::before {
+  position: absolute;
+  top: 1.85rem;
+  left: -.9rem;
+  content: "";
+  width: .3rem;
+  height: 1.6rem;
+  border-inline: .3rem solid;
+}
+.st-running::after {
+  content: "";
+  position: absolute;
+  height: .22rem;
+  width: 100%;
+  left: 0;
+  bottom: 0;
+  transform-origin: left;
+  background: var(--gold);
+  animation: ov-progress var(--duration) linear both;
+}
+.st-hidden *, .st-hidden *::after, .st-hidden *::before { animation-play-state: paused; }
+
+@keyframes st-beacons {
+  0%, 40%, 100% { opacity: .2; }
+  19%, 65% { opacity: .97; }
+  72% { opacity: .53; }
+  80% { opacity: .75; }
+}
+@keyframes st-drift {
+  0% { opacity: 0; transform: translate(0, 0) rotate(18deg); }
+  18%, 63% { opacity: .78; }
+  100% { opacity: 0; transform: translate(8rem, -58rem) rotate(117deg); }
+}
+@keyframes st-reveal {
+  from { opacity: .04; transform: translateY(1.4rem); }
+}
+@keyframes st-line-in {
+  from { opacity: 0; transform: translateX(-1.5rem); }
+}
+@keyframes st-unfurl {
+  from { transform: translateY(-4rem); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-stage *, .st-stage *::after, .st-stage *::before { animation: none; transition: none; }
+  .st-sparks, .st-running::after { display: none; }
+}
+
+/* Standalone Twitch scenes use the full height of the painting. */
+.st-station .st-valley {
+  background:
+    linear-gradient(#0b111c5c, transparent 33%, #060c12b5 69%, #070e15 98%),
+    url("/brand/league-valley.webp") 60% 0 / cover no-repeat;
+}
+.st-station .st-valley::before {
+  background:
+    radial-gradient(ellipse 14rem 15rem at 24% 19%, #91ffdc79, transparent),
+    radial-gradient(ellipse 16rem 17rem at 75% 21%, #ff681991, transparent);
+}
+.st-station .st-mast {
+  top: 17rem;
+  height: auto;
+  justify-content: center;
+}
+.st-station .st-brand {
+  text-align: center;
+  flex-direction: column;
+  gap: 1.8rem;
+  max-width: none;
+  filter: drop-shadow(0 .3rem 1.8rem #070b12);
+  animation: st-unfurl .84s ease-out;
+}
+.st-station .st-brand strong, .st-station .st-fixture, .st-station .st-mast::after { display: none; }
+.st-station .st-seal { width: 30rem; height: 25rem; }
+.st-seal.ov-emblem-lighten { width: auto; }
+.st-station .st-label {
+  color: #ffe7b3;
+  font-size: 2.55rem;
+  letter-spacing: .27em;
+  text-shadow: 0 .2rem .45rem #000, 0 .5rem 1.1rem #000;
+}
+.st-station .st-title {
+  left: 11rem;
+  width: 170rem;
+  top: 50rem;
+  animation: st-reveal .84s ease-out;
+}
+.st-station .st-title h1 { font-size: 14rem; }
+.st-station .st-domain { font-size: 3rem; }
+.st-station .st-crawl { font-size: 3rem; }
+@media (prefers-reduced-motion: reduce) {
+  .st-station .st-brand, .st-station .st-title { animation: none; }
+}
