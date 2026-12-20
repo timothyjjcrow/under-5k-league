@@ -32,9 +32,14 @@ export function ScoreEditor({
   const [left, setLeft] = useState(String(homeScore));
   const [right, setRight] = useState(String(awayScore));
   const [mode, setMode] = useState<"ruling" | "played" | null>(forfeit ? "ruling" : null);
+  const [ticketMissing, setTicketMissing] = useState(false);
   const ruling = mode === "ruling";
   const missingBoxScore = canFinishWithoutStats && mode === "played";
-  const changed = left !== String(homeScore) || right !== String(awayScore) || ruling !== forfeit || missingBoxScore;
+  const converting = missingBoxScore && forfeit;
+  const scoreChanged = left !== String(homeScore) || right !== String(awayScore);
+  const showTicketReason = missingBoxScore || (!imported && (!completed || forfeit || scoreChanged));
+  const played = missingBoxScore || (showTicketReason && ticketMissing);
+  const changed = scoreChanged || ruling !== forfeit || played;
   const error = missingBoxScore && (Number(left) < playedHome || Number(right) < playedAway)
     ? "Keep the imported win in the final score."
     : scorePreviewError(bestOf, left === "" ? NaN : Number(left), right === "" ? NaN : Number(right),
@@ -44,8 +49,15 @@ export function ScoreEditor({
     { team: home, side: "home", score: left, set: setLeft },
     { team: away, side: "away", score: right, set: setRight },
   ];
-  const options = (!imported || missingBoxScore) && bestOf <= 5 ? finalScoreChoices(bestOf)
+  const options = (!imported || (missingBoxScore && !converting)) && bestOf <= 5 ? finalScoreChoices(bestOf)
     .filter(([a, b]) => (!winnerRequired || a !== b) && a >= playedHome && b >= playedAway) : [];
+  const playedNote = [
+    converting && "This removes the forfeit and keeps the score and winner.",
+    ticketMissing && "The match page will explain that the league ticket was missing.",
+    imported && "All imported stats stay intact.",
+    "Automatic imports stop for this series. Discord can announce the played result.",
+    consequence,
+  ].filter(Boolean).join(" ");
   return (
     <>
       <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 max-sm:basis-full sm:min-w-64">
@@ -62,7 +74,7 @@ export function ScoreEditor({
               max={bestOf}
               required
               value={score}
-              readOnly={saving}
+              readOnly={saving || converting}
               onChange={event => set(event.target.value)}
               className="h-11 w-14 shrink-0 rounded-md border border-line bg-surface-2 px-1 text-center text-base font-semibold tabular-nums"
             />
@@ -92,31 +104,53 @@ export function ScoreEditor({
         {canFinishWithoutStats ? (
           <label className="flex min-h-11 items-center gap-1.5 text-xs text-fg">
             <input type="checkbox" name="missingBoxScore" disabled={saving} checked={missingBoxScore}
-              onChange={e => setMode(e.target.checked ? "played" : null)} className="size-4 accent-[var(--color-brand)]" />
+              onChange={e => {
+                if (forfeit) {
+                  setLeft(String(homeScore));
+                  setRight(String(awayScore));
+                }
+                setTicketMissing(false);
+                setMode(e.target.checked ? "played" : forfeit ? "ruling" : null);
+              }} className="size-4 accent-[var(--color-brand)]" />
             Played game without stats
+          </label>
+        ) : null}
+        {showTicketReason ? (
+          <label className="flex min-h-11 items-center gap-1.5 text-xs text-fg">
+            <input type="checkbox" name="ticketMissing" disabled={saving} checked={ticketMissing}
+              onChange={e => {
+                setTicketMissing(e.target.checked);
+                if (ruling) setMode(null);
+              }} className="size-4 accent-[var(--color-brand)]" />
+            League ticket was missing
           </label>
         ) : null}
         <label className="flex min-h-11 items-center gap-1.5 text-xs text-muted">
           <input type="checkbox" name="forfeit" disabled={saving} checked={ruling} required={imported && !missingBoxScore}
-            onChange={e => setMode(e.target.checked ? "ruling" : null)} className="size-4 accent-[var(--color-brand)]" />
+            onChange={e => {
+              setTicketMissing(false);
+              setMode(e.target.checked ? "ruling" : null);
+            }} className="size-4 accent-[var(--color-brand)]" />
           forfeit / ruling
         </label>
         <SubmitButton
           className="min-h-11 grow sm:ml-auto sm:grow-0"
           variant={changed && !error ? "primary" : "secondary"}
-          disabled={missingBoxScore && !!error}
-          confirm={missingBoxScore
-            ? `Save this played result?\n\n${summary}\n\nThe imported game and its stats stay intact. Automatic imports stop for this series. Discord can announce the normal series result.`
+          disabled={played && !!error}
+          confirm={played
+            ? `Save this played result?\n\n${summary}\n\n${playedNote}`
             : `Record this final score?\n\n${summary}\n\n${error ?? "Automatic result imports stop for this series. Discord can announce the result."} ${consequence}${ruling && !imported ? " Booked standins will be told to stand down." : ""}`}
         >
-          {missingBoxScore ? "Save played result" : imported ? "Save ruling" : "Save as final"}
+          {played ? "Save played result" : imported ? "Save ruling" : "Save as final"}
         </SubmitButton>
       </div>
       {imported ? (
         <span className="w-full text-xs text-muted">
           The imported games currently account for {playedHome}–{playedAway}.{" "}
-          {canFinishWithoutStats && !ruling
-            ? "If both games were played, verify the missing result before saving. The imported game keeps its stats."
+          {canFinishWithoutStats
+            ? forfeit
+              ? "If the full series was played, select Played game without stats to remove the forfeit and keep this score."
+              : "Verify the missing results before saving. All imported stats stay intact."
             : "A ruling may add awarded wins, but cannot erase a played win."}
         </span>
       ) : null}

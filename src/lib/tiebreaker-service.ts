@@ -14,7 +14,7 @@ import { singleEliminationPlan } from "./single-elimination";
 import { UserFacingError } from "./user-facing-error";
 import { describeScrimConflict, findConfirmedScrimConflict, scrimConflictFix } from "./scrim-schedule-conflict";
 import { raceHook } from "./race-hook";
-import { resultAnnouncedKey, stampResultChange, tiebreakerDrawKey, tiebreakerGamesArchiveKey, weekReminderKey } from "./settings";
+import { missingTicketKey, resultAnnouncedKey, stampResultChange, tiebreakerDrawKey, tiebreakerGamesArchiveKey, weekReminderKey } from "./settings";
 import { isSerializationConflict } from "./prisma-errors";
 
 // Same snapshot as the admin's playoff/tiebreaker confirmation. Child rows
@@ -250,7 +250,7 @@ export async function clearTiebreakerWeek(seasonId: string, expectedRevision?: s
       await tx.dotaMatchClaim.deleteMany({ where: { kind: DOTA_MATCH_KIND.LEAGUE, dotaMatchId: { in: games.map((g) => g.dotaMatchId) } } });
     }
     await tx.setting.deleteMany({ where: { OR: [
-      { key: { in: ids.map(resultAnnouncedKey) } },
+      { key: { in: ids.flatMap(id => [resultAnnouncedKey(id), missingTicketKey(id)]) } },
       ...[...new Set(extra.map((m) => m.week))].map((week) => ({ key: { startsWith: `${weekReminderKey(seasonId, week)}:` } })),
     ] } });
     await tx.match.deleteMany({ where: { seasonId, phase: MATCH_PHASE.TIEBREAKER } });

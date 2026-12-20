@@ -12,6 +12,7 @@ import { singleSearchParam } from "@/lib/search-params";
 import { matchMetadata } from "@/lib/link-preview-metadata";
 import { waitingForResultNote } from "@/lib/match-hosting";
 import { matchResultsOpen } from "@/lib/league-lifecycle";
+import { getSetting, missingTicketKey } from "@/lib/settings";
 import { groupPlayoffRounds, matchRoundLabel } from "@/lib/schedule";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
@@ -87,10 +88,10 @@ export default async function MatchDetailPage({
   if (!match) notFound();
 
   const games = parseMatchGames(match);
-  // The sole imported game could be either game of the completed series.
-  const partialStats = match.status === "COMPLETED" && !match.forfeit &&
-    match.phase === "REGULAR" && match.bestOf === 2 &&
-    match.homeScore + match.awayScore === 2 && games.length === 1;
+  // A missing import can be anywhere in the series. Never infer map numbers.
+  const manualStats = match.status === "COMPLETED" && !match.forfeit &&
+    games.length < match.homeScore + match.awayScore;
+  const partialStats = manualStats && games.length > 0;
   const requested = singleSearchParam(query.stream);
   // Async server component: capture request time once for the overdue-result
   // explanation; this is not client render state.
@@ -99,7 +100,7 @@ export default async function MatchDetailPage({
   // Start the match panels alongside the record book. Only an upcoming
   // fixture's preview needs the book. Await it here because that cached
   // read once hung the stream inside a card's Suspense.
-  const [recordBook, postseason, coverage, highlights, plans, alert] = await Promise.all([
+  const [recordBook, postseason, coverage, highlights, plans, alert, ticketNote] = await Promise.all([
     games.length === 0 && match.status !== "COMPLETED" && match.season.isActive
       ? loadRecordWatchBook()
       : null,
@@ -110,6 +111,7 @@ export default async function MatchDetailPage({
     loadMatchHighlights(match, viewer, renderedAt, singleSearchParam(query.angle)),
     getCastPlans(canPlanCast(match, renderedAt) ? [id] : [], viewer?.id, renderedAt),
     getMatchLiveAlert(match, viewer?.id, renderedAt),
+    manualStats ? getSetting(missingTicketKey(match.id)) : null,
   ]);
   const championPresentation = resolveChampionPresentation(
     match.season,
@@ -381,13 +383,15 @@ export default async function MatchDetailPage({
               description={
                 match.forfeit
                   ? "This is an administrative ruling; no Dota game was recorded for this series."
-                  : "The final result is official, but detailed OpenDota box-score data is unavailable."
+                  : ticketNote === "1"
+                    ? "The series was played. The league ticket was missing, so game stats are unavailable."
+                    : "The final result is official, but detailed OpenDota box-score data is unavailable."
               }
             />
           </SiteResult>
         ) : (
           <SiteResult>
-            <MatchGames match={match} games={games} viewer={viewer} partialStats={partialStats} />
+            <MatchGames match={match} games={games} viewer={viewer} partialStats={partialStats} ticketMissing={ticketNote === "1"} />
           </SiteResult>
         )}
       </section>

@@ -2,9 +2,15 @@ import { describe, expect, it } from "vitest";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { decodeGamePlayers } from "@/lib/player-stats";
 import { playerIndices } from "./box-score-order";
-import { gameDuration, matchCalendar, seriesPlayers, teamNetWorth } from "./match-summary";
+import { boxScoreLabel, gameDuration, matchCalendar, seriesPlayers, teamNetWorth } from "./match-summary";
 
 describe("match summary", () => {
+  it("labels partial imports without guessing which games were unticketed", () => {
+    expect(boxScoreLabel(0, 1, true)).toBe("Imported game");
+    expect(boxScoreLabel(1, 2, true)).toBe("Imported game 2 of 2");
+    expect(boxScoreLabel(1, 3, false)).toBe("Game 2");
+  });
+
   it("shows clocks without inventing a duration for a missing import", () => {
     expect(gameDuration(0)).toBeNull();
     expect(gameDuration(61)).toBe("1:01");

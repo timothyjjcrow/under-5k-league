@@ -78,16 +78,20 @@ Captain report, admin import, league feed and roster scan all end in
 
 ## Manual import controls
 
-- **A played Bo2 can finish with one box score.** If one game of a regular
-  season Bo2 has imported and the other was played without accessible stats,
-  verify the missing result first. In Admin tools select **Played game without
-  stats**, enter the final score and use **Save played result**. The final
-  must include the imported win. It counts as played for standings, Elo and
-  the result announcement. The imported stats stay intact. The missing game
-  has no fabricated player lines or Dota match claim. Weekly honors still
-  require complete box scores.
-  **Reopen for import** restores the score from the one imported game and
-  resumes sync. If the missing box score becomes available, add it by ID.
+- **Played series with missing stats.** Verify the final score first. For a
+  regular-season Bo2 or playoff Bo3 with some games imported and neither
+  team clinching from those imports, select **Played game without stats** in
+  Admin tools. Enter a final score that includes every imported win. A
+  previously ruled final can be converted in place at the same score and
+  winner until the usual round locks apply.
+- **League ticket was missing** records the confirmed reason on the match
+  page and in the audit log. Leave it unchecked for a delayed feed or
+  unknown cause. With zero imports you can select this option directly.
+  Choose **Save played result**. Standings, Elo and Discord treat the result
+  as played. All imported stats remain intact. Missing games get no player
+  lines or Dota match claims. Weekly honors still require complete stats.
+- **Reopen for import** restores the imported score, clears the ticket note
+  and resumes sync. Add recovered games by ID while corrections are open.
   Use **forfeit / ruling** only for an actual awarded result.
 - **One control, two callers.** `MatchImportControls`
   (`src/components/match-import-controls.tsx`) takes its server actions as

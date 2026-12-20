@@ -27,6 +27,7 @@ import {
   draftTeamsPingPrefix,
   fixtureImportCooldownResource,
   importSkipKey,
+  missingTicketKey,
   parsePlayoffRoundAnnouncedKey,
   playoffRoundAnnouncedKey,
   playoffRoundAnnouncedPrefix,
@@ -70,6 +71,7 @@ describe("stored Setting key formats", () => {
     expect(signupsOpenAnnouncedKey("s1")).toBe("signupsOpenAnnounced:s1");
     expect(outPingPrefix("m1")).toBe("outPing:m1:");
     expect(resultNudgeKey("m1", 3)).toBe("resultNudge:m1:3");
+    expect(missingTicketKey("m1")).toBe("missingTicket:m1");
     expect(resultNudgePrefix("m1")).toBe("resultNudge:m1:");
     expect(outPingThrottleKey("m1", 2, "u1")).toBe("outPing:m1:2:u1");
     expect(outPingThrottleKey("m1", 2, "u1").startsWith(outPingPrefix("m1"))).toBe(
@@ -110,6 +112,7 @@ describe("stored Setting key formats", () => {
       signupsOpenAnnouncedKey("s1"),
       outPingPrefix("m1"),
       resultNudgePrefix("m1"),
+      missingTicketKey("m1"),
       checkinNudgePrefix("m1"),
       providerCooldownResourcePrefix("open-dota-match-scan", "m1"),
       providerCooldownResourcePrefix(

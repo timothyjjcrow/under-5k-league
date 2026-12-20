@@ -213,6 +213,11 @@ export function resultAnnouncedKey(matchId: string): string {
   return `${RESULT_ANNOUNCED_PREFIX}${matchId}`;
 }
 
+/** Explicit admin confirmation, never inferred from an absent OpenDota game. */
+export function missingTicketKey(matchId: string): string {
+  return `missingTicket:${matchId}`;
+}
+
 /**
  * Exactly-once marker for the "we couldn't find your games" nudge to a
  * fixture's captains (result-nudge-service), one per kickoff: the schedule
@@ -541,6 +546,7 @@ export function seasonSettingScopeWhere(
   ];
   const matchScope = matchIds.flatMap<Prisma.SettingWhereInput>((matchId) => [
     { key: resultAnnouncedKey(matchId) },
+    { key: missingTicketKey(matchId) },
     { key: { startsWith: resultNudgePrefix(matchId) } },
     { key: { startsWith: outPingPrefix(matchId) } },
     { key: { startsWith: checkinNudgePrefix(matchId) } },

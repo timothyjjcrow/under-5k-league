@@ -45,6 +45,7 @@ import {
   playoffRoundBuiltKey,
   playoffRoundBuiltPrefix,
   resultAnnouncedKey,
+  missingTicketKey,
   stampResultChange,
   weekReminderKey,
 } from "./settings";
@@ -298,7 +299,7 @@ async function removePostseason(
     await tx.setting.deleteMany({
       where: {
         key: {
-          in: postseasonMatches.map((match) => resultAnnouncedKey(match.id)),
+          in: postseasonMatches.flatMap(({ id }) => [resultAnnouncedKey(id), missingTicketKey(id)]),
         },
       },
     });

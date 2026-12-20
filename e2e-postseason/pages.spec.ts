@@ -5,6 +5,7 @@ import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
 import {
   expectNoHorizontalOverflow,
   trackPageErrors,
+  untilHydrated,
 } from "../e2e-mid/helpers";
 
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -229,6 +230,88 @@ test("mid-playoffs renders the real bracket and supports tracing a run", async (
   ).toBeVisible();
 
   assertNoErrors();
+});
+
+test("an admin can correct a ruled Bo3 to a played 1–2 when the league ticket was missing", async ({
+  page,
+}) => {
+  test.slow();
+  await reseed(page, "playoffs");
+  const assertNoErrors = trackPageErrors(page);
+  const db = new PrismaClient({ datasources: { db: { url: POSTSEASON_DB_URL } } });
+  try {
+    // The seed's only sweep is the decided semifinal. Swap the sides so its
+    // winner is away, keep one real box score and leave the other semi open.
+    const semi = await db.match.findFirstOrThrow({
+      where: { phase: "PLAYOFF", bestOf: 3, status: "COMPLETED", homeScore: 2, awayScore: 0 },
+      include: { games: { orderBy: { startTime: "asc" } } },
+    });
+    const [game, second] = semi.games;
+    const where = { id: semi.id };
+    const ruled = await db.match.update({
+      where,
+      data: {
+        homeTeamId: semi.awayTeamId, awayTeamId: semi.homeTeamId,
+        homeScore: 1, awayScore: 2, forfeit: true, completedAt: new Date(),
+        games: { delete: { id: second.id } },
+      },
+      include: { homeTeam: true, awayTeam: true },
+    });
+    expect(game.winnerTeamId).toBe(ruled.awayTeamId);
+    await expireFixtureCache(page);
+
+    await page.goto("/api/auth/dev?name=Postseason%20Admin&admin=1");
+    await page.goto(`/matches/${semi.id}#match-admin`);
+    const tools = page.locator("#match-admin");
+    const score = page.locator("#series-score");
+    const games = page.locator("#match-games");
+    const ruling = tools.getByRole("checkbox", { name: "forfeit / ruling" });
+    const played = tools.getByRole("checkbox", { name: "Played game without stats" });
+    await expect(score).toContainText(/forfeit/i);
+    await expect(ruling).toBeChecked();
+    await untilHydrated(page, played);
+    await played.check();
+    await expect(ruling).not.toBeChecked();
+    await tools.getByRole("checkbox", { name: "League ticket was missing" }).check();
+    await expectNoHorizontalOverflow(page, "desktop Bo3 correction");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoHorizontalOverflow(page, "mobile Bo3 correction");
+    page.once("dialog", (dialog) => dialog.accept());
+    await tools.getByRole("button", { name: "Save played result" }).click();
+    await expect(games).toContainText(/league ticket was missing/i);
+
+    await page.reload();
+    await expect(score.getByRole("img", {
+      name: `${ruled.homeTeam.name} 1, ${ruled.awayTeam.name} 2`, exact: true,
+    })).toBeVisible();
+    await expect(score).not.toContainText(/forfeit/i);
+    await expect(games).toContainText(/league ticket was missing/i);
+    await expect(games.getByRole("link", { name: /OpenDota/ })).toHaveAttribute(
+      "href", `https://www.opendota.com/matches/${game.dotaMatchId}`,
+    );
+    await expect(games.locator('a[href^="/players/"]')).toHaveCount(10);
+    const read = () => db.match.findUniqueOrThrow({ where, include: { games: true } });
+    expect(await read()).toMatchObject({
+      status: "COMPLETED", forfeit: false, homeScore: 1, awayScore: 2,
+      winnerTeamId: ruled.awayTeamId, games: [game],
+    });
+    await expectNoHorizontalOverflow(page, "mobile played Bo3 with one box score");
+
+    const reopen = tools.getByRole("button", { name: "Reopen for import" });
+    await untilHydrated(page, reopen);
+    page.once("dialog", (dialog) => dialog.accept());
+    await reopen.click();
+    await expect(score.getByRole("img", { name: / 0, .+ 1$/ })).toBeVisible();
+    await expect(games).not.toContainText(/league ticket was missing/i);
+    expect(await read()).toMatchObject({
+      status: "LIVE", forfeit: false, homeScore: 0, awayScore: 1,
+      winnerTeamId: null, games: [game],
+    });
+    assertNoErrors();
+  } finally {
+    await db.$disconnect();
+    await reseed(page, "playoffs");
+  }
 });
 
 test("postseason admin controls expose only safe phase and bracket recovery", async ({

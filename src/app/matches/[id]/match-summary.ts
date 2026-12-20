@@ -4,6 +4,12 @@ import { seriesEstimateMinutes } from "@/lib/series-lengths";
 import { resolveSiteUrl } from "@/lib/site-url";
 import type { MatchPageGame, MatchPageMatch } from "./load";
 
+/** In a partial series the import order need not be the actual game number. */
+export function boxScoreLabel(index: number, count: number, partial: boolean) {
+  if (!partial) return `Game ${index + 1}`;
+  return count === 1 ? "Imported game" : `Imported game ${index + 1} of ${count}`;
+}
+
 // Use the same event identity and revision as the subscription feed.
 export function matchCalendar(
   match: Pick<MatchPageMatch, "id" | "createdAt" | "scheduleRevision" | "bestOf" | "scheduledAt">,

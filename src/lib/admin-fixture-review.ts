@@ -1,4 +1,5 @@
 import { shiftMatchNight } from "./schedule";
+import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import { playedSeriesFinalError, seriesScoreError } from "./standings";
 
 export const MATCH_FINDER_ID = "adm-fixture-finder";
@@ -50,17 +51,42 @@ export function weekMoves<T extends Fixture>(
   return { currentMoves, laterMoves, moves, revision };
 }
 
-export function scoreRevision(match: Fixture & {
+type ScoreFixture = Fixture & {
   homeTeamId: string; awayTeamId: string; status: string; bestOf: number;
   homeScore: number; awayScore: number; forfeit: boolean; winnerTeamId: string | null;
   games: { id: string; winnerTeamId: string | null }[];
-}) {
+};
+
+export function scoreRevision(match: ScoreFixture) {
   return JSON.stringify([
     match.id, match.scheduledAt?.getTime(), match.scheduleRevision,
     match.homeTeamId, match.awayTeamId, match.status, match.bestOf,
     match.homeScore, match.awayScore, match.forfeit, match.winnerTeamId,
     match.games.map(game => [game.id, game.winnerTeamId]).sort(),
   ]);
+}
+
+/** The editor and both write transactions must agree on exactly which
+ * imported wins can be carried through a manual finish and restored later. */
+export function partialSeries(match: ScoreFixture & { phase: string }) {
+  const { games, homeTeamId, awayTeamId, homeScore, awayScore, bestOf, phase } = match;
+  const playedHome = games.filter(game => game.winnerTeamId === homeTeamId).length;
+  const playedAway = games.filter(game => game.winnerTeamId === awayTeamId).length;
+  const supported = (phase === MATCH_PHASE.REGULAR && bestOf === 2) ||
+    ((phase === MATCH_PHASE.PLAYOFF || phase === MATCH_PHASE.FINAL) && bestOf === 3);
+  const undecided = supported && games.length > 0 && games.length < bestOf &&
+    playedHome + playedAway === games.length && Math.max(playedHome, playedAway) < 2;
+  const live = undecided && match.status === MATCH_STATUS.LIVE && !match.forfeit &&
+    match.winnerTeamId === null && homeScore === playedHome && awayScore === playedAway;
+  const winner = homeScore === awayScore ? null : homeScore > awayScore ? homeTeamId : awayTeamId;
+  const final = undecided && match.status === MATCH_STATUS.COMPLETED &&
+    homeScore >= playedHome && awayScore >= playedAway && match.winnerTeamId === winner &&
+    !playedSeriesFinalError(bestOf, homeScore, awayScore);
+  return {
+    playedHome, playedAway,
+    canFinishWithoutStats: live || (final && match.forfeit),
+    partialFinal: final && !match.forfeit,
+  };
 }
 
 export function finalScoreChoices(bestOf: number) {

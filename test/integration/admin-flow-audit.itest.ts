@@ -61,6 +61,7 @@ import { loadImportSkips } from "@/lib/match-import";
 import {
   getSetting,
   honorsAnnouncedKey,
+  missingTicketKey,
   resultAnnouncedKey,
   resultNudgeKey,
   setSetting,
@@ -2424,6 +2425,135 @@ describe("regular Bo2 with one missing box score", () => {
     const res = await reopenMatch(empty, fd({ matchId: live.id, expectedScore: scoreRevision(final) }));
     expect(res?.error).toMatch(/imported games/i);
     expect(await read(live.id)).toEqual(final);
+  });
+});
+
+describe("played playoff Bo3 with missing box scores", () => {
+  const read = (id: string) => prisma.match.findUniqueOrThrow({
+    where: { id }, include: { games: { orderBy: { dotaMatchId: "asc" } } },
+  });
+
+  async function setup(state: "ruled" | "split") {
+    const { season, matches: [target, sibling] } = await seasonWithSchedule(SEASON_STATUS.PLAYOFFS);
+    // Keep another series in this round open so a save cannot advance the bracket yet.
+    for (const [index, match] of [target, sibling].entries()) {
+      await prisma.match.update({
+        where: { id: match.id },
+        data: { phase: MATCH_PHASE.PLAYOFF, bestOf: 3, bracketSlot: `R0M${index}` },
+      });
+    }
+    const game = await addGameToMatch(target.id, "889021", target.awayTeamId);
+    await prisma.game.update({
+      where: { id: game.id },
+      data: { durationSecs: 2877, players: JSON.stringify([{ kills: 14, assists: 5 }]) },
+    });
+    if (state === "split") await addGameToMatch(target.id, "889022", target.homeTeamId);
+    await recomputeSeries(target.id);
+    const score = { matchId: target.id, expectedActiveSeasonId: season.id, homeScore: "1", awayScore: "2" };
+    if (state === "ruled") {
+      const ruling = await recordResult(empty, fd({ ...score, forfeit: "on" }));
+      expect(ruling?.error).toBeUndefined();
+    }
+    const before = await read(target.id);
+    const fields = { ...score, expectedScore: scoreRevision(before), missingBoxScore: "on" };
+    return { before, sibling, fields };
+  }
+
+  it("also records an unticketed series with no imports and creates no game rows", async () => {
+    const { matches: [target] } = await seasonWithSchedule();
+    const match = await read(target.id);
+    const fields = {
+      matchId: target.id, expectedScore: scoreRevision(match), ticketMissing: "on",
+      homeScore: "2", awayScore: "0",
+    };
+    expect((await recordResult(empty, fd({ ...fields, forfeit: "on" })))?.error).toBeTruthy();
+    expect((await recordResult(empty, fd({ ...fields, expectedScore: "" })))?.error).toMatch(/reload/i);
+    expect((await recordResult(empty, fd(fields)))?.error).toBeUndefined();
+    const final = await read(target.id);
+    expect(final).toMatchObject({
+      status: MATCH_STATUS.COMPLETED, homeScore: 2, awayScore: 0, games: [],
+      winnerTeamId: target.homeTeamId, forfeit: false,
+    });
+    expect(await getSetting(missingTicketKey(target.id))).toBe("1");
+    expect((await reopenMatch(empty, fd({
+      matchId: target.id, expectedScore: scoreRevision(final),
+    })))?.error).toBeUndefined();
+    expect(await getSetting(missingTicketKey(target.id))).toBeNull();
+  });
+
+  it("corrects a 1–2 ruling to a played result and reopens to the imported 0–1", async () => {
+    const { before, fields } = await setup("ruled");
+    expect(before).toMatchObject({ forfeit: true, winnerTeamId: before.awayTeamId });
+    vi.mocked(getWebhookUrl).mockResolvedValueOnce("https://discord.test/api/webhooks/1/token");
+    vi.mocked(sendDiscordMessage).mockClear();
+
+    const result = await recordResult(empty, fd({ ...fields, ticketMissing: "on" }));
+    expect(result?.error).toBeUndefined();
+    const final = await read(before.id);
+    expect(final).toMatchObject({
+      status: MATCH_STATUS.COMPLETED, homeScore: 1, awayScore: 2,
+      winnerTeamId: before.awayTeamId, forfeit: false, completedAt: before.completedAt,
+    });
+    expect(await getSetting(missingTicketKey(final.id))).toBe("1");
+    expect(final.games).toEqual(before.games);
+    const audit = await prisma.adminAction.findMany({ where: { action: "recordResult" } });
+    expect(audit.some(row => /league ticket/i.test(row.summary))).toBe(true);
+    const posts = vi.mocked(sendDiscordMessage).mock.calls.map(([body]) => body);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toContain("1–2");
+    expect(posts[0]).not.toMatch(/forfeit/i);
+
+    const reopened = await reopenMatch(empty, fd({ matchId: final.id, expectedScore: scoreRevision(final) }));
+    expect(reopened?.error).toBeUndefined();
+    const restored = await read(before.id);
+    expect(restored).toMatchObject({
+      status: MATCH_STATUS.LIVE, homeScore: 0, awayScore: 1,
+      winnerTeamId: null, forfeit: false, completedAt: null,
+    });
+    expect(restored.games).toEqual(before.games);
+    expect(await getSetting(resultAnnouncedKey(before.id))).toBeNull();
+    expect(await getSetting(missingTicketKey(before.id))).toBeNull();
+  });
+
+  it("requires the current ruling and preserves its score, winner and downstream round", async () => {
+    const { before, sibling, fields } = await setup("ruled");
+    const noRevision = fd(fields);
+    noRevision.delete("expectedScore");
+    expect((await recordResult(empty, noRevision))?.error).toMatch(/reload/i);
+    const invalid: Record<string, string>[] = [
+      { expectedScore: "stale" }, { missingBoxScore: "false" }, { forfeit: "on" },
+      { homeScore: "2", awayScore: "1" }, { homeScore: "0" },
+    ];
+    for (const change of invalid) {
+      expect((await recordResult(empty, fd({ ...fields, ...change })))?.error).toBeTruthy();
+    }
+    expect(await read(before.id)).toEqual(before);
+    await recordMatch(sibling.id, 2, 0);
+    expect(await advancePlayoffBracket(before.seasonId)).toBe(true);
+    expect((await recordResult(empty, fd(fields)))?.error).toMatch(/already advanced the bracket/i);
+    expect(await read(before.id)).toEqual(before);
+  });
+
+  it("keeps both wins when finishing a live 1–1 and restores both imports on reopen", async () => {
+    const { before, fields } = await setup("split");
+    expect(before).toMatchObject({ status: MATCH_STATUS.LIVE, homeScore: 1, awayScore: 1 });
+    for (const scores of [{ homeScore: "0", awayScore: "2" }, { homeScore: "2", awayScore: "0" }]) {
+      expect((await recordResult(empty, fd({ ...fields, ...scores })))?.error).toBeTruthy();
+    }
+    expect(await read(before.id)).toEqual(before);
+    expect((await recordResult(empty, fd(fields)))?.error).toBeUndefined();
+    const final = await read(before.id);
+    expect(final).toMatchObject({
+      status: MATCH_STATUS.COMPLETED, homeScore: 1, awayScore: 2,
+      winnerTeamId: before.awayTeamId, forfeit: false,
+    });
+    expect(final.games).toEqual(before.games);
+    expect((await reopenMatch(empty, fd({
+      matchId: final.id, expectedScore: scoreRevision(final),
+    })))?.error).toBeUndefined();
+    const restored = await read(before.id);
+    expect(restored).toMatchObject({ status: MATCH_STATUS.LIVE, homeScore: 1, awayScore: 1, winnerTeamId: null });
+    expect(restored.games).toEqual(before.games);
   });
 });
 

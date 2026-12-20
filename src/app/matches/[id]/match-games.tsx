@@ -12,7 +12,7 @@ import {
   PlayerLink,
   textLink,
 } from "@/components/ui";
-import { seriesPlayers, teamNetWorth } from "./match-summary";
+import { boxScoreLabel, seriesPlayers, teamNetWorth } from "./match-summary";
 import { BoxScoreOrder, type SortStats } from "./box-score-order";
 import { NetWorthAdvantage, SidePlayers } from "./box-score";
 import type { MatchPageGame, MatchPageMatch, MatchViewer } from "./load";
@@ -25,11 +25,13 @@ export async function MatchGames({
   match,
   games,
   partialStats,
+  ticketMissing,
   viewer,
 }: {
   match: MatchPageMatch;
   games: MatchPageGame[];
   partialStats: boolean;
+  ticketMissing: boolean;
   viewer: MatchViewer;
 }) {
   const userIds = [
@@ -56,14 +58,19 @@ export async function MatchGames({
     <>
       {partialStats ? (
         <p className="text-sm text-muted">
-          Stats are available for one of the two games. An admin recorded the other result by hand.
+          {match.homeScore + match.awayScore === 2
+            ? "Stats are available for one of the two games."
+            : `Stats are available for ${games.length} of the ${match.homeScore + match.awayScore} games.`}{" "}
+          {ticketMissing
+            ? "The league ticket was missing, so an admin entered the final score."
+            : "An admin entered the final score."}
         </p>
       ) : null}
       {totals.some((team) => team.rows.length) ? (
         <Card>
           <AutoOpenDetails id="series-totals" className="group/totals scroll-mt-24">
             <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-              <span>Series totals <span className="font-normal text-muted">· {games.length} games</span></span>
+              <span>{partialStats ? "Imported game totals" : "Series totals"} <span className="font-normal text-muted">· {games.length} games</span></span>
               <span aria-hidden className="text-muted group-open/totals:rotate-180">▾</span>
             </summary>
             <div className="grid gap-5 border-t border-line-soft p-4 md:grid-cols-2">
@@ -92,7 +99,7 @@ export async function MatchGames({
         </Card>
       ) : null}
       {games.map((g, i) => {
-        const gameLabel = partialStats ? "Imported game" : `Game ${i + 1}`;
+        const gameLabel = boxScoreLabel(i, games.length, partialStats);
         const radiant = g.parsed.filter((p) => p.isRadiant);
         const dire = g.parsed.filter((p) => !p.isRadiant);
         const winnerName = g.winnerTeamId

@@ -41,7 +41,7 @@ import {
 import { announceSeasonBreak } from "@/lib/season-break-announcement";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { regularScheduleRevision } from "@/lib/schedule-revision";
-import { scoreRevision, weekBaseline, weekMoves } from "@/lib/admin-fixture-review";
+import { partialSeries, scoreRevision, weekBaseline, weekMoves } from "@/lib/admin-fixture-review";
 import { formatProblems, formatToken, parseFormatChoice } from "@/lib/season-builder";
 import { playedSeriesFinalError, seriesScoreError } from "@/lib/standings";
 import {
@@ -99,6 +99,7 @@ import { fixtureLogName, logAdminAction } from "@/lib/admin-log";
 import { fixtureLogLabel } from "@/lib/admin-log-copy";
 import {
   championAnnouncedKey,
+  missingTicketKey,
   resultAnnouncedKey,
   stampResultChange,
   weekReminderKey,
@@ -1187,20 +1188,6 @@ async function guardPlayoffCover(
   }
 }
 
-/** Only a single, attributable win can support a partial Bo2 result. */
-function importedBo2Score(
-  match: Pick<Match, "phase" | "bestOf" | "forfeit" | "homeTeamId" | "awayTeamId"> & {
-    games: { winnerTeamId: string | null }[];
-  },
-) {
-  if (
-    match.phase !== MATCH_PHASE.REGULAR || match.bestOf !== 2 ||
-    match.forfeit || match.games.length !== 1
-  ) return null;
-  const score = deriveSeriesProjection(match, match.games);
-  return score.homeScore + score.awayScore === 1 ? score : null;
-}
-
 /** Record a match result (series score). Sets winner + completed status. */
 export async function recordResult(
   _prev: ActionResult,
@@ -1216,13 +1203,14 @@ export async function recordResult(
   // and lets performance-only power rankings skip it.
   const forfeit = bool(formData, "forfeit");
   const missingBoxScore = bool(formData, "missingBoxScore");
-  if (missingBoxScore && forfeit) {
+  const ticketMissing = bool(formData, "ticketMissing");
+  if ((missingBoxScore || ticketMissing) && forfeit) {
     return { error: "A played result with a missing box score cannot also be a forfeit." };
   }
-  if (missingBoxScore && !["homeScore", "awayScore"].every(
-    key => /^[012]$/.test(str(formData, key).trim()),
+  if ((missingBoxScore || ticketMissing) && !["homeScore", "awayScore"].every(
+    key => /^\d{1,2}$/.test(str(formData, key).trim()),
   )) {
-    return { error: "Enter both scores for the played Bo2." };
+    return { error: "Enter both scores for the played series." };
   }
   const expectedActiveSeasonId = str(formData, "expectedActiveSeasonId").trim();
 
@@ -1255,6 +1243,7 @@ export async function recordResult(
     seasonId: string;
     phase: string;
     week: number;
+    importedCount: number;
     homeTeamId: string;
     awayTeamId: string;
     homeName: string;
@@ -1324,7 +1313,7 @@ export async function recordResult(
         }
         const resultLock = await matchResultLockReason(tx, match);
         if (resultLock) throw new ResultWriteError(resultLock);
-        if ((missingBoxScore || formData.has("expectedScore")) &&
+        if ((missingBoxScore || ticketMissing || formData.has("expectedScore")) &&
             str(formData, "expectedScore") !== scoreRevision(match)) {
           throw new ResultWriteError(
             "The kickoff, score or imported games changed since you opened this row. Reload and check the current result.",
@@ -1355,18 +1344,17 @@ export async function recordResult(
           : playedSeriesFinalError(match.bestOf, homeScore, awayScore);
         if (currentScoreError) throw new ResultWriteError(currentScoreError);
         if (missingBoxScore) {
-          const imported = importedBo2Score(match);
-          if (
-            !imported || match.status !== MATCH_STATUS.LIVE ||
-            match.homeScore !== imported.homeScore || match.awayScore !== imported.awayScore ||
-            match.winnerTeamId !== null
-          ) {
+          const { canFinishWithoutStats, playedHome, playedAway } = partialSeries(match);
+          if (!canFinishWithoutStats) {
             throw new ResultWriteError(
-              "A missing box score requires a live regular-season Bo2 with one imported win.",
+              "Check the imported games. Only an unfinished set of imports in a regular Bo2 or playoff Bo3 can be completed this way.",
             );
           }
-          if (homeScore < imported.homeScore || awayScore < imported.awayScore) {
-            throw new ResultWriteError("The final score must include the imported game win.");
+          if (match.forfeit && (homeScore !== match.homeScore || awayScore !== match.awayScore)) {
+            throw new ResultWriteError("Keep the recorded score when converting a ruling to a played result.");
+          }
+          if (homeScore < playedHome || awayScore < playedAway) {
+            throw new ResultWriteError("The final score must include every imported win.");
           }
         } else if (match.games.length > 0 && !forfeit) {
           throw new ResultWriteError(
@@ -1426,7 +1414,9 @@ export async function recordResult(
         await guardPlayoffCover(tx, match, winnerTeamId);
         const wasCancelled = cancelledBeforeKickoff({ ...match, _count: { games: match.games.length } });
         // A later correction to a forfeit score keeps the date it was cancelled.
-        const completedAt = wasCancelled && forfeit ? match.completedAt : new Date();
+        const convertingRuling = missingBoxScore && match.forfeit;
+        const completedAt = (wasCancelled && forfeit) || (convertingRuling && match.completedAt)
+          ? match.completedAt : new Date();
         const applied = await tx.match.updateMany({
           where: {
             id: match.id,
@@ -1509,10 +1499,14 @@ export async function recordResult(
         // check, while a crash after this commit leaves a completedAt-backed
         // recovery candidate for the unattended worker.
         await tx.setting.deleteMany({
-          where: { key: resultAnnouncedKey(match.id) },
+          where: { key: { in: [resultAnnouncedKey(match.id), missingTicketKey(match.id)] } },
         });
+        if (ticketMissing) {
+          await tx.setting.create({ data: { key: missingTicketKey(match.id), value: "1" } });
+        }
         return {
           seasonId: match.seasonId,
+          importedCount: match.games.length,
           phase: match.phase,
           week: match.week,
           homeTeamId: match.homeTeamId,
@@ -1556,9 +1550,18 @@ export async function recordResult(
   const requestsNote = outcome.cancelledRequests
     ? `${outcome.cancelledRequests} standin request(s) cancelled`
     : "";
+  const missingCount = homeScore + awayScore - outcome.importedCount;
+  const statsNote = missingBoxScore
+    ? missingCount === 1 ? "one box score missing" : `${missingCount} box scores missing`
+    : "";
+  const reason = ticketMissing ? "league ticket was missing" : "";
   await logAdminAction({
     action: "recordResult",
-    summary: `Recorded ${outcome.homeName} ${homeScore}–${awayScore} ${outcome.awayName} (week ${outcome.week})${forfeit ? " — forfeit" : ""}${missingBoxScore ? " — one box score missing, imported game kept" : ""}${requestsNote ? `; ${requestsNote}` : ""}`,
+    summary: [
+      `Recorded ${outcome.homeName} ${homeScore}–${awayScore} ${outcome.awayName} (week ${outcome.week})`,
+      forfeit && "forfeit", missingBoxScore && snapshot.forfeit && "ruling corrected to played",
+      statsNote && `${statsNote}, imported stats kept`, reason, requestsNote,
+    ].filter(Boolean).join(" — "),
     seasonId: outcome.seasonId,
   });
   // Use the same leased marker + durable outbox path as imported results.
@@ -1626,7 +1629,9 @@ export async function recordResult(
   }
   refresh();
   return {
-    message: `Result saved · ${homeScore}–${awayScore}${forfeit ? " (forfeit / ruling)" : ""}${missingBoxScore ? " · one box score missing" : ""}${requestsNote ? ` · ${requestsNote}` : ""}${tiebreakerPending ? ". The next tiebreaker game is pending automatic retry; reload the schedule before playing." : ""}`,
+    message: [`Result saved · ${homeScore}–${awayScore}${forfeit ? " (forfeit / ruling)" : ""}`, statsNote, reason, requestsNote]
+      .filter(Boolean).join(" · ") +
+      (tiebreakerPending ? ". The next tiebreaker game is pending automatic retry; reload the schedule before playing." : ""),
   };
 }
 
@@ -1706,8 +1711,8 @@ export async function autoDetectAction(
  * imported after all.
  *
  * All imports refuse completed fixtures. Restore a hand-scored fixture to
- * scheduled, or a regular Bo2 with one missing box score to its imported
- * live score. Other imported series still require a game correction.
+ * scheduled, or a partially imported played final to its imported live
+ * score. Other imported series still require a game correction.
  */
 export async function reopenMatch(
   _prev: ActionResult,
@@ -1722,7 +1727,7 @@ export async function reopenMatch(
     seasonId: string;
     week: number;
     uncrownedFinal: boolean;
-    keptGame: boolean;
+    keptGames: number;
     requestsCancelled: number;
   };
   try {
@@ -1804,11 +1809,9 @@ export async function reopenMatch(
         if (match.status !== MATCH_STATUS.COMPLETED) {
           throw new ResultWriteError("That match isn't marked final");
         }
-        const imported = importedBo2Score(match);
-        if (match.games.length > 0 && (
-          !imported || match.homeScore + match.awayScore !== 2 ||
-          match.homeScore < imported.homeScore || match.awayScore < imported.awayScore
-        )) {
+        const imported = partialSeries(match).partialFinal
+          ? deriveSeriesProjection(match, match.games) : null;
+        if (match.games.length > 0 && !imported) {
           throw new ResultWriteError(
             "This match has imported games — remove those instead; the series recomputes itself",
           );
@@ -1863,7 +1866,7 @@ export async function reopenMatch(
             id: match.id,
             status: MATCH_STATUS.COMPLETED,
             games: imported
-              ? { some: match.games[0], every: { id: match.games[0].id } }
+              ? { some: match.games[0], every: { OR: match.games } }
               : { none: {} },
             season: {
               isActive: true,
@@ -1938,7 +1941,7 @@ export async function reopenMatch(
         // command. A crash cannot expose a reopened result while derived
         // coordination state still presents its old awards as authoritative.
         await tx.setting.deleteMany({
-          where: { key: resultAnnouncedKey(match.id) },
+          where: { key: { in: [resultAnnouncedKey(match.id), missingTicketKey(match.id)] } },
         });
         if (match.phase === MATCH_PHASE.REGULAR) {
           await markWeekHonorsStale(tx, match.seasonId, match.week);
@@ -1948,7 +1951,7 @@ export async function reopenMatch(
           seasonId: match.seasonId,
           week: match.week,
           uncrownedFinal: crownedFinalCorrection,
-          keptGame: !!imported,
+          keptGames: match.games.length,
           requestsCancelled: staleRequests.length,
         };
       },
@@ -1971,9 +1974,10 @@ export async function reopenMatch(
   const requestNote = reopened.requestsCancelled
     ? ` · ${reopened.requestsCancelled} standin request(s) cancelled`
     : "";
+  const keptNote = reopened.keptGames === 1 ? "imported game kept" : "imported games kept";
   await logAdminAction({
     action: "reopenMatch",
-    summary: `${reopened.uncrownedFinal ? "Un-crowned the champion and reopened the grand final" : `Reopened a week ${reopened.week} match that had been marked final`}${reopened.keptGame ? " — imported game kept for missing box score recovery" : ""}${requestNote}`,
+    summary: `${reopened.uncrownedFinal ? "Un-crowned the champion and reopened the grand final" : `Reopened a week ${reopened.week} match that had been marked final`}${reopened.keptGames ? ` — ${keptNote} for missing box score recovery` : ""}${requestNote}`,
     seasonId: reopened.seasonId,
   });
   refreshGames();
@@ -1981,8 +1985,8 @@ export async function reopenMatch(
     message:
       (reopened.uncrownedFinal
         ? "Champion retracted and grand final reopened — correct the result to crown the winner again"
-        : reopened.keptGame
-          ? "Match reopened · imported game kept · ready to import the missing game"
+        : reopened.keptGames
+          ? `Match reopened · ${keptNote} · ready to import missing games`
           : "Match reopened — its games can be imported now") + requestNote,
   };
 }
@@ -2242,7 +2246,7 @@ export async function removeGame(
         // honors marker stays present but becomes stale below, so the eventual
         // replacement is explicitly labelled as a correction in Discord.
         await tx.setting.deleteMany({
-          where: { key: resultAnnouncedKey(match.id) },
+          where: { key: { in: [resultAnnouncedKey(match.id), missingTicketKey(match.id)] } },
         });
         if (match.phase === MATCH_PHASE.REGULAR) {
           await markWeekHonorsStale(tx, match.seasonId, match.week);

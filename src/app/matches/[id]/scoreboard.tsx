@@ -11,7 +11,7 @@ import {
   matchLobbyHosts,
   type LobbyHostCaptain,
 } from "@/lib/match-hosting";
-import { gameDuration, matchCalendar } from "./match-summary";
+import { boxScoreLabel, gameDuration, matchCalendar } from "./match-summary";
 import { seriesStalled } from "@/lib/schedule";
 import { calledItCount, pickemControlFor } from "@/lib/pickem";
 import type { ChampionPresentation } from "@/lib/champion-presentation";
@@ -429,7 +429,7 @@ export async function MatchScoreboard({
                     className="flex min-h-12 w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-surface/80 px-2 py-2 text-sm transition-colors hover:border-muted hover:bg-surface-2 sm:w-auto sm:max-w-full sm:px-4"
                   >
                     <span className="shrink-0 font-semibold">
-                      {partialStats ? "Imported game" : `Game ${index + 1}`}
+                      {boxScoreLabel(index, games.length, partialStats)}
                     </span>
                     {winner ? (
                       <>

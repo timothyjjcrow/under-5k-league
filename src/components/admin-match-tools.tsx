@@ -10,7 +10,7 @@ import {
   REGISTRATION_TYPE,
   SEASON_STATUS,
 } from "@/lib/constants";
-import { MATCH_FINDER_ID, scoreRevision } from "@/lib/admin-fixture-review";
+import { MATCH_FINDER_ID, partialSeries, scoreRevision } from "@/lib/admin-fixture-review";
 import {
   adminMayAgreeToRequest,
   matchCoverIssues,
@@ -309,17 +309,7 @@ export function MatchResultRow({
   const resultCorrectionOpen = resultOpen && !correctionBlockedByLaterRound;
   const importedFinal =
     m.games.length > 0 && m.status === MATCH_STATUS.COMPLETED && !m.forfeit;
-  const playedHome = m.games.filter(game => game.winnerTeamId === m.homeTeamId).length;
-  const playedAway = m.games.filter(game => game.winnerTeamId === m.awayTeamId).length;
-  const singleBo2Win =
-    m.phase === MATCH_PHASE.REGULAR && m.bestOf === 2 && !m.forfeit &&
-    m.games.length === 1 && playedHome + playedAway === 1;
-  const canFinishWithoutStats =
-    singleBo2Win && m.status === MATCH_STATUS.LIVE && m.winnerTeamId === null &&
-    m.homeScore === playedHome && m.awayScore === playedAway;
-  const partialFinal =
-    singleBo2Win && importedFinal && m.homeScore + m.awayScore === 2 &&
-    m.homeScore >= playedHome && m.awayScore >= playedAway;
+  const { playedHome, playedAway, canFinishWithoutStats, partialFinal } = partialSeries(m);
   const championIsFinalParticipant =
     seasonStatus === SEASON_STATUS.COMPLETE &&
     m.phase === MATCH_PHASE.FINAL &&
@@ -383,7 +373,7 @@ export function MatchResultRow({
                   : "The bracket does not have one sole authoritative latest final. Use the dedicated playoff recovery controls to restore a single consistent final before targeted title correction is available."
               : null
       : partialFinal
-        ? "One game was entered by hand. The imported game still has its box score."
+        ? "An admin entered the final score. All imported stats are intact."
         : `Score derived from ${m.games.length} imported game${m.games.length === 1 ? "" : "s"}. Remove the incorrect game below; the series recomputes automatically.`;
   return (
     <div
@@ -465,22 +455,22 @@ export function MatchResultRow({
           hidden={{ matchId: m.id, expectedActiveSeasonId, expectedScore: resultKey }}
         >
           <span>
-            {partialFinal
-              ? "If the missing game becomes available, reopen the series to import it."
-              : championshipFinalCorrection
-                ? conflictingChampionFinal
-                  ? "Recorded by hand — the stored champion conflicts with this winner."
-                  : "Recorded by hand — this result crowned the champion."
+            {championshipFinalCorrection
+              ? conflictingChampionFinal
+                ? "Recorded by hand — the stored champion conflicts with this winner."
+                : "Recorded by hand — this result crowned the champion."
+              : partialFinal
+                ? "Reopen the series when the missing stats are available."
                 : "Recorded by hand — no games imported."}
           </span>
           <SubmitButton
             variant="ghost"
             size="sm"
             confirm={
-              partialFinal
-                ? "Reopen this series for import? This clears the manually entered win and keeps the imported win and all its stats."
-                : championshipFinalCorrection
-                  ? `${conflictingChampionFinal ? "Retract the inconsistent champion" : "Retract the champion"} and reopen only the grand final? The hand-entered score is cleared; earlier playoff rounds stay intact.`
+              championshipFinalCorrection
+                ? `${conflictingChampionFinal ? "Retract the inconsistent champion" : "Retract the champion"} and reopen only the grand final? The hand-entered score is cleared. Earlier playoff rounds and imported games stay intact.`
+                : partialFinal
+                  ? `Reopen this series for import? This restores the imported score of ${playedHome}–${playedAway} and keeps all imported stats.`
                   : "Reopen this match so its real games can be imported? The hand-entered score is cleared."
             }
           >
