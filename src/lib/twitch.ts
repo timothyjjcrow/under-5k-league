@@ -156,11 +156,11 @@ export function liveStreamsFromHelix(
 ): Map<string, TwitchLiveStream> | null {
   const page = json as { data?: unknown; pagination?: { cursor?: unknown } } | null;
   if (!Array.isArray(page?.data)) return null;
-  if (
-    page.pagination !== undefined &&
-    (!page.pagination || typeof page.pagination !== "object" ||
-      Array.isArray(page.pagination) || page.pagination.cursor !== undefined)
-  ) return null;
+  const { pagination } = page;
+  if (pagination !== undefined &&
+      (!pagination || typeof pagination !== "object" || Array.isArray(pagination))) return null;
+  const cursor = pagination?.cursor;
+  if (cursor !== undefined && (typeof cursor !== "string" || !cursor.trim())) return null;
   const streams = new Map<string, TwitchLiveStream>();
   const seen = new Set<string>();
   for (const row of page.data) {
@@ -186,6 +186,10 @@ export function liveStreamsFromHelix(
       title: typeof s.title === "string" ? s.title : "",
     });
   }
+  // Twitch sometimes sends a cursor even when every requested user is live.
+  // Each row above matches a distinct requested user, so only a missing ID
+  // could still be on another page. Never infer offline from a partial page.
+  if (cursor !== undefined && streams.size !== requested.size) return null;
   return streams;
 }
 

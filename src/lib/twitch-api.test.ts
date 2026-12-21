@@ -30,6 +30,31 @@ afterEach(() => {
 });
 
 describe("fetchLiveStreams", () => {
+  it("keeps every live channel when Twitch includes a cursor after all requested IDs", async () => {
+    const { fetchLiveStreams } = await import("./twitch-api");
+    const other = { ...stream, id: "9001", user_id: "456", user_login: "another", game_id: "", game_name: "" };
+    http.mockResolvedValueOnce(Response.json({ data: [other, stream], pagination: { cursor: "next" } }))
+      .mockResolvedValueOnce(Response.json({ data: [stream], pagination: { cursor: "next" } }));
+
+    const batch = await fetchLiveStreams(["123", "456", "123"]);
+    expect(batch?.get("123")?.gameId).toBe("29595");
+    expect(batch?.get("456")?.gameId).toBe("");
+    expect((await fetchLiveStreams(["123"]))?.get("123")?.streamId).toBe("9000");
+    expect(http).toHaveBeenCalledTimes(3); // token and two complete lookups
+  });
+
+  it("never counts a missing channel as offline on an incomplete or invalid page", async () => {
+    const { fetchLiveStreams } = await import("./twitch-api");
+    for (const data of [[stream], [stream, stream], [stream, { ...stream, id: "9001", user_id: "999" }]]) {
+      http.mockResolvedValueOnce(Response.json({ data, pagination: { cursor: "next" } }));
+      expect(await fetchLiveStreams(["123", "456"])).toBeNull();
+    }
+    for (const cursor of [null, 42, "", "  "]) {
+      http.mockResolvedValueOnce(Response.json({ data: [stream], pagination: { cursor } }));
+      expect(await fetchLiveStreams(["123"])).toBeNull();
+    }
+  });
+
   it("looks up the whole batch by Twitch id and keeps non-Dota distinct from offline", async () => {
     const { fetchLiveStreams } = await import("./twitch-api");
     http.mockResolvedValueOnce(Response.json({
