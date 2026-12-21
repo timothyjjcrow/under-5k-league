@@ -150,6 +150,10 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   Sections are `<Card id>` with `scroll-mt-24` under the `h-16` header.
   `e2e/rules.spec.ts` checks the sections, the jump links and no overflow at
   320, 390 and 768px.
+- **In-game conduct** comes first at `/rules#in-game-conduct` in both leagues. Admins
+  enforce the policy on in-game toxicity, including all-chat insults, taunts
+  and BM pauses (pausing to mock another player). They choose a warning or
+  an immediate ban, even on a first offense.
 - **Admin-ruled rules are written policy, not code.** Tim approved them on
   2026-10-25, adapted from the RD2L rulebook with its penalty ladders
   dropped: Being on time (`#match-day`: lateness forfeits, the forfeit-claim

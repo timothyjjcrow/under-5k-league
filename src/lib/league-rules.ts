@@ -547,6 +547,19 @@ function fairPlaySection(): RuleSection {
   };
 }
 
+function inGameConductSection(): RuleSection {
+  return {
+    id: "in-game-conduct",
+    title: "In-game conduct",
+    rules: [
+      "This is an amateur league where people come to play competitive Dota and unwind. We expect everyone to handle frustration like an adult.",
+      "In-game toxicity isn't allowed. That includes insulting players in all-chat, taunting teammates or opponents, and pausing the game to mock another player (a BM pause).",
+      "Our volunteer admins don't have time to review every game or settle every argument. If they have to step in because of your behavior, they decide whether to warn you or ban you from the league. You can be banned without warning, even on your first offense.",
+      "Win or lose, treat everyone with respect and have fun.",
+    ],
+  };
+}
+
 function conductSection(): RuleSection {
   return {
     id: "conduct",
@@ -646,6 +659,7 @@ export function leagueRules({
     basis: basisLine(season, config.name),
     defaults: season === null,
     sections: [
+      inGameConductSection(),
       // Withdrawals can shrink the bracket below the format's: the length
       // and rounds printed are the ones Start playoffs will build.
       formatSection(
