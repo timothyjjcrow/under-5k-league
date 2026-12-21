@@ -43,12 +43,38 @@ describe("fetchLiveStreams", () => {
     expect(http).toHaveBeenCalledTimes(3); // token and two complete lookups
   });
 
+  it("checks the last page before calling anyone offline in a mixed batch", async () => {
+    const { fetchLiveStreams } = await import("./twitch-api");
+    const first = { data: [stream], pagination: { cursor: "p+/=&" } };
+    http.mockResolvedValueOnce(Response.json(first))
+      .mockResolvedValueOnce(Response.json({ data: [], pagination: {} }))
+      .mockResolvedValueOnce(Response.json(first))
+      .mockResolvedValueOnce(Response.json({ data: [{ ...stream, id: "9001", user_id: "456", user_login: "other" }] }));
+
+    const mixed = await fetchLiveStreams(["123", "456"]);
+    expect(mixed?.get("123")?.gameId).toBe("29595");
+    expect(mixed?.has("456")).toBe(false);
+    expect(http).toHaveBeenLastCalledWith(
+      "https://api.example.test/helix/streams?first=100&user_id=123&user_id=456&after=p%2B%2F%3D%26",
+      expect.objectContaining({ signal: http.mock.calls[1][1]?.signal }),
+    );
+    expect((await fetchLiveStreams(["123", "456"]))?.get("456")?.streamId).toBe("9001");
+  });
+
   it("never counts a missing channel as offline on an incomplete or invalid page", async () => {
     const { fetchLiveStreams } = await import("./twitch-api");
-    for (const data of [[stream], [stream, stream], [stream, { ...stream, id: "9001", user_id: "999" }]]) {
-      http.mockResolvedValueOnce(Response.json({ data, pagination: { cursor: "next" } }));
-      expect(await fetchLiveStreams(["123", "456"])).toBeNull();
+    const first = { data: [stream], pagination: { cursor: "next" } };
+    for (const next of [
+      new Response(null, { status: 503 }),
+      Response.json({ data: [{ ...stream, id: "9002" }] }),
+      Response.json({ data: [{ ...stream, user_id: "456" }] }),
+      Response.json({ data: [{ ...stream, id: "9001", user_id: "999" }] }),
+      Response.json({ data: [{ ...stream, id: "9001", user_id: "456" }], pagination: { cursor: "more" } }),
+    ]) {
+      http.mockResolvedValueOnce(Response.json(first)).mockResolvedValueOnce(next);
+      expect(await fetchLiveStreams(["123", "456", "789"])).toBeNull();
     }
+    expect(http).toHaveBeenCalledTimes(11); // one token and at most two pages per lookup
     for (const cursor of [null, 42, "", "  "]) {
       http.mockResolvedValueOnce(Response.json({ data: [stream], pagination: { cursor } }));
       expect(await fetchLiveStreams(["123"])).toBeNull();
