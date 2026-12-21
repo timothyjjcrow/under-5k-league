@@ -125,12 +125,14 @@ describe("leagueRules", () => {
   it("leaves the choice of a warning or an immediate ban to admins in both leagues", () => {
     for (const config of [US, EU]) {
       const conduct = section(build({ config }), "in-game-conduct");
+      expect(conduct).toContain("come back to season after season");
+      expect(conduct).toContain("If you make games toxic for others, you're not welcome here.");
       expect(conduct).toContain("insulting players in all-chat");
       expect(conduct).toContain("taunting teammates or opponents");
       expect(conduct).toContain("pausing the game to mock another player (a BM pause)");
       expect(conduct).toContain("admins don't have time to review every game");
       expect(conduct).toContain(
-        "they decide whether to warn you or ban you from the league",
+        "they decide whether to warn you or ban you from the community",
       );
       expect(conduct).toContain(
         "You can be banned without warning, even on your first offense.",

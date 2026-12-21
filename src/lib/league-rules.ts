@@ -552,10 +552,10 @@ function inGameConductSection(): RuleSection {
     id: "in-game-conduct",
     title: "In-game conduct",
     rules: [
-      "This is an amateur league where people come to play competitive Dota and unwind. We expect everyone to handle frustration like an adult.",
-      "In-game toxicity isn't allowed. That includes insulting players in all-chat, taunting teammates or opponents, and pausing the game to mock another player (a BM pause).",
-      "Our volunteer admins don't have time to review every game or settle every argument. If they have to step in because of your behavior, they decide whether to warn you or ban you from the league. You can be banned without warning, even on your first offense.",
-      "Win or lose, treat everyone with respect and have fun.",
+      "We're building a Dota community that people want to come back to season after season. Everyone in this amateur league should be able to compete, unwind and have fun without putting up with toxicity.",
+      "Handle frustration like an adult and treat everyone with respect. In-game toxicity is against the rules. That includes insulting players in all-chat, taunting teammates or opponents, and pausing the game to mock another player (a BM pause).",
+      "Our volunteer admins don't have time to review every game or settle every argument. If they have to step in because of your behavior, they decide whether to warn you or ban you from the community. You can be banned without warning, even on your first offense.",
+      "If you make games toxic for others, you're not welcome here. Win or lose, be someone people want to play with again.",
     ],
   };
 }
