@@ -145,24 +145,24 @@ export type TwitchLiveStream = TwitchChannelInfo & {
 };
 
 /**
- * One complete Get Streams response, indexed by broadcaster. Missing channels
- * will be treated as offline, so a partial or malformed page is an unknown
- * result for the entire batch. No game filter here: a player already live in
- * another category needs different guidance from one who has yet to start.
+ * Validate a Get Streams page against the requested broadcasters and any
+ * previous results. Only a completed lookup can establish that an absent
+ * channel is offline. Include other categories so Studio can explain them.
  */
-export function liveStreamsFromHelix(
+export function liveStreamPageFromHelix(
   json: unknown,
   requested: ReadonlySet<string>,
-): Map<string, TwitchLiveStream> | null {
+  previous?: ReadonlyMap<string, TwitchLiveStream>,
+): { streams: Map<string, TwitchLiveStream>; cursor: string | null } | null {
   const page = json as { data?: unknown; pagination?: { cursor?: unknown } } | null;
   if (!Array.isArray(page?.data)) return null;
-  if (
-    page.pagination !== undefined &&
-    (!page.pagination || typeof page.pagination !== "object" ||
-      Array.isArray(page.pagination) || page.pagination.cursor !== undefined)
-  ) return null;
-  const streams = new Map<string, TwitchLiveStream>();
-  const seen = new Set<string>();
+  const { pagination } = page;
+  if (pagination !== undefined &&
+      (!pagination || typeof pagination !== "object" || Array.isArray(pagination))) return null;
+  const cursor = pagination?.cursor;
+  if (cursor !== undefined && (typeof cursor !== "string" || !cursor.trim())) return null;
+  const streams = new Map(previous);
+  const seen = new Set(Array.from(streams.values(), (stream) => stream.streamId));
   for (const row of page.data) {
     if (!row || typeof row !== "object") return null;
     const s = row as Record<string, unknown>;
@@ -186,7 +186,7 @@ export function liveStreamsFromHelix(
       title: typeof s.title === "string" ? s.title : "",
     });
   }
-  return streams;
+  return { streams, cursor: cursor ?? null };
 }
 
 /** Each channel in a Helix `GET /channels` answer that has the fields we use. */

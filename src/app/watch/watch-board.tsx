@@ -11,6 +11,7 @@ import { usePlayerWidth } from "@/components/stream-player";
 import { useTvPlayer } from "@/components/tv-player";
 import { SiteSpoilerToggle, SpoilerToggle, useSpoilers } from "@/components/tv-spoilers";
 import { countTvEvent } from "@/lib/tv-events";
+import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { Button, Card, LinkArrow, buttonClasses, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
 import { signInHref } from "@/lib/sign-in";
@@ -227,7 +228,7 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
       {match === null && <p role="status">This series link is invalid. Choose a live game below.</p>}
       {ended && (
         <p role="status" className="text-sm text-muted">
-          @{ended.login} is no longer sharing {ended.match ? ended.match.home + " vs " + ended.match.away : "this player stream"}.
+          The stream from @{ended.login}{ended.match && ` for ${ended.match.home} vs ${ended.match.away}`} is unavailable on {LEAGUE_CONFIG.name} TV.
           {alternate && (fits
             ? <button type="button" className={link + " mx-2"} onClick={() => watch(alternate, active.length > 0)}>
                 Continue with @{alternate.login}

@@ -258,7 +258,7 @@ export default function TvStage({ session, update, stop }: StageProps) {
         <div className={styles.toolbar}>
           <h2 className="mr-1 flex items-center gap-2 font-display text-xl font-semibold">
             {primary && <span className="size-2 rounded-full bg-danger" aria-hidden />}
-            {solo ? "One video" : multi ? "Multiview" : primary ? "Watching now" : "Stream ended"}
+            {solo ? "One video" : multi ? "Multiview" : primary ? "Watching now" : "Stream unavailable on TV"}
             {multi && <span className="text-sm font-normal tabular-nums text-muted">{active.length}/4</span>}
           </h2>
           {!!available.length && <TvChannelPicker available={available} playing={ordered.map(s => s.stream)} choose={choose} />}

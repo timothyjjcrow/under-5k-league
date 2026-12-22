@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { STREAM_RECONNECT_MS } from "../src/lib/match-stream";
+import { LEAGUE_CONFIG } from "../src/lib/league-config";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
@@ -167,6 +168,7 @@ test("the TV badge and player expire together while Twitch checks are paused", a
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(badge).toHaveCount(0);
     await expect(frame).toHaveCount(0);
+    await expect(guide).toContainText(`The stream from @${login} is unavailable on ${LEAGUE_CONFIG.name} TV.`);
     await expect(page.getByRole("heading", { name: "No live streams" })).toBeVisible();
     await expect(guide).toHaveAttribute("data-tv-cursor", expired.streamCursor);
   } finally {

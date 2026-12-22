@@ -14,7 +14,7 @@ import {
   channelInfosFromHelix,
   EVENTSUB_TYPES,
   isTwitchId,
-  liveStreamsFromHelix,
+  liveStreamPageFromHelix,
   subscriptionsFromHelix,
   twitchIdentityFromUsers,
   type EventsubSubscription,
@@ -159,14 +159,25 @@ export async function fetchLiveStreams(
   }
   const deadline = AbortSignal.timeout(TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([deadline, signal]) : deadline;
-  const res = await helix("/streams?" + query.toString(), { signal: requestSignal });
-  if (!res?.ok) return null;
-  try {
-    const page: unknown = await res.json();
-    return requestSignal.aborted ? null : liveStreamsFromHelix(page, ids);
-  } catch {
-    return null;
+  // Twitch can send a cursor even when all live channels fit on page one.
+  // With at most 100 requested IDs, allow one continuation to confirm any
+  // absences. A failed or unfinished lookup must never end a broadcast.
+  let previous: Map<string, TwitchLiveStream> | undefined;
+  for (let page = 0; page < 2; page++) {
+    const res = await helix("/streams?" + query.toString(), { signal: requestSignal });
+    if (!res?.ok) return null;
+    try {
+      const result = liveStreamPageFromHelix(await res.json(), ids, previous);
+      if (!result || requestSignal.aborted) return null;
+      if (!result.cursor || result.streams.size === ids.size) return result.streams;
+      if (!result.streams.size) return null;
+      previous = result.streams;
+      query.set("after", result.cursor);
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
 export type SubscribeResult = "created" | "exists" | "failed";
