@@ -1,16 +1,23 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
-import { ContextBackLink } from "@/components/context-back-link";
+import { LiveWatchLink } from "./live-watch-link";
+import { Landscape } from "@/components/landscape/landscape";
+import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
+import { SavePlayer } from "@/components/player-shortlist";
 import { PlayerSeasonCard } from "@/components/player-season-card";
+import { ProfileCareerLinks } from "@/components/profile-career-links";
+import type { ProfileCareerScope } from "@/lib/career-links";
 import { ShareButton } from "@/components/share-button";
 import { DiscordTag } from "@/components/discord-tag";
 import {
   Avatar,
   Badge,
+  HeroIcon,
   LinkArrow,
   RoleBadges,
   textLink,
 } from "@/components/ui";
-import { heroPortrait, type Hero } from "@/lib/heroes";
+import { heroById, heroPagePath, heroPortrait, type Hero } from "@/lib/heroes";
 import {
   championTitles,
   playerCardHasContent,
@@ -23,7 +30,18 @@ import {
   type PoolPub,
   type PubActivity,
 } from "@/lib/pub-stats";
-import { roleLabels } from "@/lib/roles";
+import { DOTA_ROLES, parseRoles, rolesAccessibleName } from "@/lib/roles";
+import { cn, initials } from "@/lib/utils";
+import styles from "./profile-header.module.css";
+
+type RecentGame = {
+  matchId: string;
+  gameId: string;
+  heroId: number;
+  opponent: string;
+  won: boolean;
+  kda: string;
+};
 
 /**
  * A joined player's profile header: the back link, then the banner with their
@@ -35,8 +53,12 @@ export function ProfileHeader({
   user,
   isSelf,
   poolListed,
+  poolSeasonId,
   canSeeLeagueContact,
   comparable,
+  hasBroadcast,
+  careerScope,
+  recentGames = [],
   signatureHero,
   isCaptain,
   isStandin,
@@ -50,7 +72,9 @@ export function ProfileHeader({
   accountId,
   card,
   signupAbout,
+  follow,
 }: {
+  follow?: React.ReactNode;
   user: {
     id: string;
     name: string;
@@ -65,13 +89,18 @@ export function ProfileHeader({
   /** An active season exists, so the menus list /players (site-nav). With
    *  none, the pool is empty and the menus hide it; so does the back link. */
   poolListed: boolean;
+  poolSeasonId?: string;
   /** The shared league-contact policy (canViewLeagueContact): the Discord
    *  tokens and the private-match-data flag are members-only. */
   canSeeLeagueContact: boolean;
   /** Has an imported league game, so the Compare page can list them. */
   comparable: boolean;
-  /** Banner backdrop: their most-played or first favorite hero. */
-  signatureHero: Hero | null;
+  hasBroadcast?: boolean;
+  careerScope?: ProfileCareerScope | null;
+  /** In the selected match history, newest first. */
+  recentGames?: RecentGame[];
+  /** Keep a self-reported favorite distinct from recorded game history. */
+  signatureHero: { hero: Hero; label: "Most played" | "Favorite" } | null;
   isCaptain: boolean;
   isStandin: boolean;
   wantsCaptainNow: boolean;
@@ -91,122 +120,150 @@ export function ProfileHeader({
   /** What they wrote about themselves on the signup. */
   signupAbout: string | null;
 }) {
-  const roles = roleLabels(signup?.roles);
+  const positions = parseRoles(signup?.roles);
+  const roles = DOTA_ROLES.filter(({ key }) => positions.includes(key));
   const titles = championTitles(card.titles);
+  const hasLinks = Boolean(follow || hasBroadcast || user.profileUrl || accountId || canSeeLeagueContact);
+  const showPubRecord = pubScout && pubHasWindow(pubScout);
+  const longBio =
+    signupAbout &&
+    (signupAbout.length > 280 || signupAbout.split("\n").length > 4);
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        {poolListed ? (
-          <ContextBackLink href="/players" className={textLink("text-sm")}>
-            ← All players
-          </ContextBackLink>
-        ) : null}
-        <span className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
-          {/* Compare lists players with an imported league game (the same
-              trusted lines as gameRows); anyone else, such as a standin who
-              never played, would open onto "Player unavailable". */}
-          {comparable ? (
-            <Link
-              href={`/players/compare?a=${user.id}`}
-              className={textLink("text-sm")}
-            >
-              Compare vs… <LinkArrow />
-            </Link>
+      <div className={cn("landscape-band", styles.cover)}>
+        <Landscape place="grove" />
+        <div className="landscape-tools">
+          <SourceBackLink />
+          {poolListed ? (
+            <ContextBackLink href="/players" className={textLink("inline-flex min-h-11 items-center text-sm max-[340px]:text-xs")}>
+              ← All players
+            </ContextBackLink>
           ) : null}
-          <ShareButton path={`/players/${user.id}`} title={user.name} />
-        </span>
-      </div>
-      <div className="relative overflow-hidden rounded-[var(--radius)] border border-line bg-gradient-to-br from-surface-2/70 via-surface/50 to-surface/30 shadow-sm">
-        {/* Signature hero portrait fading in from the right. */}
-        {signatureHero ? (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-y-0 right-0 w-2/3 sm:w-1/2"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={heroPortrait(signatureHero)}
-              alt=""
-              className="profile-hero-bg h-full w-full object-cover object-center opacity-30"
-            />
-          </div>
-        ) : null}
-        {/* Ambient graphics shared with the home hero for brand cohesion. */}
+          <span>
+            {poolSeasonId && <SavePlayer seasonId={poolSeasonId} id={user.id} name={user.name} compact />}
+            {/* Compare lists players with an imported league game (the same
+                trusted lines as gameRows); anyone else, such as a standin who
+                never played, would open onto "Player unavailable". */}
+            {comparable ? (
+              <Link
+                href={`/players/compare?a=${user.id}`}
+                className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
+              >
+                Compare <LinkArrow />
+              </Link>
+            ) : null}
+            <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
+          </span>
+        </div>
         <div
-          aria-hidden
-          className="hero-grid pointer-events-none absolute inset-0 opacity-50"
-        />
-        <div
-          aria-hidden
-          className="animate-hero-glow pointer-events-none absolute -left-8 top-0 h-40 w-40 -translate-y-1/3 rounded-full bg-brand/20 blur-3xl"
-        />
-        <div
-          aria-hidden
-          className="animate-hero-glow-alt pointer-events-none absolute -right-8 bottom-0 h-40 w-40 translate-y-1/3 rounded-full bg-accent/15 blur-3xl"
-        />
-        <div className="relative flex flex-wrap items-center gap-5 p-6">
-          <Avatar
-            name={user.name}
-            src={user.avatar}
-            size={88}
-            className="shrink-0 shadow-lg shadow-black/40 ring-2 ring-line/80"
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="font-display text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
-                {user.name}
-              </h1>
-              {user.role === "ADMIN" ? (
-                <Badge tone="accent">Admin</Badge>
-              ) : null}
-              {isCaptain ? <Badge tone="accent">Captain</Badge> : null}
-              {isStandin ? <Badge tone="info">Standin</Badge> : null}
-              {wantsCaptainNow ? (
-                <Badge tone="neutral">Wants to captain</Badge>
-              ) : null}
-              {/* Every title they won, newest first: three, then a count.
-                  A long season name wraps inside its badge. */}
-              {titles.shown.map((title, i) => (
-                <Badge
-                  // Two seasons may share a name.
-                  key={`${i}-${title}`}
-                  tone="accent"
-                  className="max-w-full [overflow-wrap:anywhere]"
-                >
-                  <span aria-hidden>🏆</span> {title}
-                </Badge>
-              ))}
-              {titles.more.length > 0 ? (
-                <Badge tone="accent" title={titles.more.join(", ")}>
-                  +{titles.more.length} more
-                  <span className="sr-only">
-                    {` titles: ${titles.more.join(", ")}`}
-                  </span>
-                </Badge>
-              ) : null}
-            </div>
-            {subtitle || editSignupLink ? (
-              <div className="mt-1 text-sm text-muted">
-                {subtitle}
-                {subtitle && editSignupLink ? " · " : null}
-                {editSignupLink ? (
-                  <Link href="/me" className={textLink()}>
-                    Edit your signup <LinkArrow />
-                  </Link>
+          className={cn(
+            "grid",
+            playerCardHasContent(card) && styles.withCard,
+          )}
+        >
+          <div className={styles.banner}>
+            {signatureHero ? (
+              <SignatureHero {...signatureHero} />
+            ) : null}
+            <div className={styles.identity}>
+              <Avatar
+                name={user.name}
+                src={user.avatar}
+                userId={user.id}
+                size={72}
+                className="rounded-xl bg-surface-2 font-display text-2xl font-bold text-fg shadow-lg ring-2 ring-accent/60 ring-offset-2 ring-offset-bg max-sm:h-14! max-sm:w-14!"
+              />
+              <div className="min-w-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                  <h1 className={cn(
+                    "font-display font-bold leading-[1.12] tracking-tight text-white [overflow-wrap:anywhere]",
+                    user.name.length > 20
+                      ? "text-2xl sm:text-3xl xl:text-4xl"
+                      : "text-4xl sm:text-5xl xl:text-6xl",
+                  )}>
+                    {user.name}
+                  </h1>
+                  <LiveWatchLink playerId={user.id} />
+                  {/* Every title they won, newest first: three, then a count.
+                      A long season name wraps inside its badge. */}
+                  {titles.shown.map((title, i) => (
+                    <Badge
+                      // Two seasons may share a name.
+                      key={`${i}-${title}`}
+                      tone="accent"
+                      className="max-w-full [overflow-wrap:anywhere]"
+                    >
+                      <span aria-hidden>🏆</span> {title}
+                    </Badge>
+                  ))}
+                  {titles.more.length > 0 ? (
+                    <Badge tone="accent" title={titles.more.join(", ")}>
+                      +{titles.more.length} more
+                      <span className="sr-only">
+                        {` titles: ${titles.more.join(", ")}`}
+                      </span>
+                    </Badge>
+                  ) : null}
+                </div>
+                {subtitle || editSignupLink ? (
+                  <div className="mt-1 text-sm text-muted">
+                    {subtitle}
+                    {subtitle && editSignupLink ? " · " : null}
+                    {editSignupLink ? (
+                      <Link href="/me" className={textLink()}>
+                        Edit your signup <LinkArrow />
+                      </Link>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
-            ) : null}
-            {/* gap-y-2, not gap-y-1.5: every link in this row carries
-                TAP_SAFE, which grows the hit box 4px above and below, so two
-                wrapped rows need >=8px between them. At 6px the Dotabuff and
-                OpenDota boxes overlapped by 2px (measured) and OpenDota
-                painted last, so a tap on the bottom edge of Dotabuff opened
-                OpenDota. Same rule player-pool.tsx already states: hit boxes
-                may touch, never overlap. */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
-              {/* Their MMR and medal are on their season card. */}
-              {roles.length > 0 ? <RoleBadges roles={signup?.roles} /> : null}
-              {pubScout && pubHasWindow(pubScout) ? (
+              <div className="col-span-full flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+                {isSelf && <Link href="/me/coach" className={textLink("inline-flex min-h-11 items-center text-sm")}>My coach <LinkArrow /></Link>}
+                {user.role === "ADMIN" ? (
+                  <Badge tone="accent">Admin</Badge>
+                ) : null}
+                {isCaptain ? <Badge tone="accent">Captain</Badge> : null}
+                {isStandin ? <Badge tone="info">Standin</Badge> : null}
+                {wantsCaptainNow ? (
+                  <Badge tone="neutral">Wants to captain</Badge>
+                ) : null}
+                {roles.length > 0 ? (
+                  <span
+                    role="img"
+                    aria-label={rolesAccessibleName(signup?.roles) ?? undefined}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-medium text-fg"
+                  >
+                    {roles.map(({ key, label }) => (
+                      <span key={key} className="inline-flex items-center gap-1">
+                        <RoleBadges roles={key} /> {label}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
+              </div>
+              {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} compact />}
+              <SiteResult>
+                {recentGames.length > 0 ? <LatestGames games={recentGames} /> : null}
+              </SiteResult>
+            </div>
+          </div>
+          {playerCardHasContent(card) ? (
+            <PlayerSeasonCard
+              facts={card}
+              roleText={profileCardRoleText(card, {
+                captain: isCaptain,
+                standin: isStandin,
+              })}
+              className="self-start rounded-xl border-white/15 bg-surface/95 shadow-lg"
+            />
+          ) : null}
+        </div>
+      </div>
+      <div className="mt-3 overflow-hidden rounded-[var(--radius)] border border-line-soft bg-surface empty:hidden">
+        {hasLinks || showPubRecord || pubLast?.quiet ? (
+          <div className="space-y-3 bg-bg/35 px-4 py-2 sm:px-5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
+              {showPubRecord ? (
                 <span
                   className="tabular-nums"
                   title={pubTitle(pubScout, nowMs)}
@@ -224,6 +281,11 @@ export function ProfileHeader({
                   last played {pubLast.label} · MMR may be stale
                 </span>
               ) : null}
+              {hasBroadcast && (
+                <Link href={"/watch/archive?player=" + encodeURIComponent(user.id)} className={textLink("inline-flex min-h-11 items-center")}>
+                  Match broadcasts →
+                </Link>
+              )}
               {user.profileUrl ? (
                 <a
                   href={user.profileUrl}
@@ -278,6 +340,7 @@ export function ProfileHeader({
                   </span>
                 )
               ) : null}
+              {follow && <div className="ml-auto min-w-0 max-w-full">{follow}</div>}
             </div>
             {canSeeLeagueContact && user.fhUnavailable === true ? (
               /* Members-only operational flag, like the Discord tokens
@@ -303,50 +366,100 @@ export function ProfileHeader({
               </p>
             ) : null}
           </div>
-          {playerCardHasContent(card) ? (
-            // basis-full below lg: this card and the name column are flex
-            // siblings, and the column carries `min-w-0` (it must, or a long
-            // name widens the page). min-w-0 sets its min-content
-            // contribution to ZERO, so the row can never overflow and
-            // `flex-wrap` NEVER FIRES — the card would keep its full width
-            // and the name column absorb the whole shortfall. The team box
-            // that sat here first shipped that way: measured at 375px the
-            // name column was 12px wide, and `[overflow-wrap:anywhere]` on
-            // the h1 rendered the player's name ONE CHARACTER PER LINE.
-            // Taking the card out of the line is the fix that cannot
-            // backfire: the floor has to go on the item that is ALLOWED to
-            // shrink, and a min-width on the name column instead overflows
-            // the page below ~320px. The card's own max-width sits INSIDE
-            // this wrapper: on the flex item it would clamp the 100% basis
-            // the row wraps on, and a tablet would fit the card beside a
-            // name column squeezed to nothing. From lg the row has room for
-            // the card's 20rem beside a name column of ~29rem.
-            <div className="min-w-0 basis-full lg:w-80 lg:basis-auto">
-              <PlayerSeasonCard
-                facts={card}
-                roleText={profileCardRoleText(card, {
-                  captain: isCaptain,
-                  standin: isStandin,
-                })}
-                className="max-w-md"
-              />
-            </div>
-          ) : null}
-          {signupAbout ? (
-            // Their own words, once, under the header. Full width so a
-            // long answer wraps instead of squeezing the name.
-            <dl className="basis-full border-t border-line/60 pt-4 text-sm">
-              <div className="min-w-0">
-                <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+        ) : null}
+        {signupAbout ? (
+          <div className="border-t border-line-soft px-4 sm:px-6">
+            {longBio ? (
+              <details className="group">
+                <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-sm text-sm font-semibold text-fg">
                   About
-                </dt>
-                <dd className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">
+                  <span className="flex items-center gap-2 text-xs font-medium text-info">
+                    <span className="group-open:hidden">Read full bio</span>
+                    <span className="hidden group-open:inline">Close bio</span>
+                    <span aria-hidden className="group-open:rotate-180">⌄</span>
+                  </span>
+                </summary>
+                <p className="max-w-prose pb-5 text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
+                  {signupAbout}
+                </p>
+              </details>
+            ) : (
+              <dl className="grid gap-1 py-4 text-sm sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-4">
+                <dt className="font-semibold text-muted">About</dt>
+                <dd className="max-w-prose leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
                   {signupAbout}
                 </dd>
-              </div>
-            </dl>
-          ) : null}
-        </div>
+              </dl>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function SignatureHero({ hero, label }: { hero: Hero; label: string }) {
+  return (
+    <Link
+      href={heroPagePath(hero)}
+      className={styles.signature}
+      aria-label={`${label} hero, ${hero.name}. View league stats`}
+    >
+      <span aria-hidden className="relative grid size-8 sm:h-9 sm:w-14 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-2 font-display font-semibold">
+        {initials(hero.name)}
+        <span
+          className="absolute inset-0 bg-cover bg-center"
+          style={{ backgroundImage: `url("${heroPortrait(hero)}")` }}
+        />
+      </span>
+      <span className="min-w-0 text-xs sm:text-sm font-semibold leading-tight [overflow-wrap:anywhere]">
+        <span className="block text-xs font-normal text-muted">{label}</span>
+        {hero.name} <LinkArrow />
+      </span>
+    </Link>
+  );
+}
+
+function LatestGames({ games }: { games: RecentGame[] }) {
+  return (
+    <div className={styles.games}>
+      <a
+        href="#player-matches"
+        className={textLink("inline-flex min-h-9 items-center gap-1 text-xs font-medium text-fg")}
+      >
+        <span>Latest<span className="max-[370px]:sr-only"> games</span></span>
+        <span aria-hidden>↓</span>
+      </a>
+      <div role="group" aria-label="Recent league games, newest first" className="flex flex-wrap gap-1 min-[371px]:gap-1.5">
+        {games.map((game, i) => {
+          const hero = heroById(game.heroId);
+          const result = game.won ? "Win" : "Loss";
+          const label = `${result} as ${hero?.name ?? "unknown hero"} vs ${game.opponent} · ${game.kda}`;
+          return (
+            <Link
+              key={game.gameId}
+              href={`/matches/${game.matchId}#game-${game.gameId}`}
+              title={label}
+              aria-label={`${i === 0 ? "Latest game" : `Recent game ${i + 1}`}, ${label}, open box score`}
+              className={cn(
+                "relative grid size-9 place-items-center rounded-lg border bg-bg/85 transition-colors hover:border-white sm:size-11",
+                game.won ? "border-success/60" : "border-danger/70",
+              )}
+            >
+              {hero ? (
+                <HeroIcon hero={hero} size={26} title={label} className="rounded" />
+              ) : (
+                <span aria-hidden className="text-sm font-medium text-muted">?</span>
+              )}
+              <span aria-hidden className={cn(
+                "absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded border bg-bg text-[11px] font-bold",
+                game.won ? "border-success/60 text-success" : "border-danger/60 text-danger-soft",
+              )}>
+                {game.won ? "W" : "L"}
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );
@@ -365,42 +478,45 @@ export function UnjoinedProfile({
 }) {
   return (
     <div className="space-y-6">
-      <div>
+      <div className={cn("landscape-band", styles.cover)}>
+        <Landscape place="grove" />
         {poolListed ? (
-          <div className="mb-3">
+          <div className="landscape-tools">
             <ContextBackLink href="/players" className={textLink("text-sm")}>
               ← All players
             </ContextBackLink>
           </div>
         ) : null}
-        <div className="flex flex-wrap items-center gap-5 rounded-[var(--radius)] border border-line bg-gradient-to-br from-surface-2/70 via-surface/50 to-surface/30 p-6 shadow-sm">
-          <Avatar
-            name={user.name}
-            src={user.avatar}
-            size={88}
-            className="shrink-0 shadow-lg shadow-black/40 ring-2 ring-line/80"
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="font-display text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
-                {user.name}
-              </h1>
-              {user.role === "ADMIN" ? (
-                <Badge tone="accent">Admin</Badge>
+        <div className={styles.banner}>
+          <div className={styles.identity}>
+            <Avatar
+              name={user.name}
+              src={user.avatar}
+              size={72}
+              className="rounded-xl bg-surface-2 font-display text-2xl font-bold text-fg ring-1 ring-white/25 max-sm:h-14! max-sm:w-14!"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h1 className="font-display text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
+                  {user.name}
+                </h1>
+                {user.role === "ADMIN" ? (
+                  <Badge tone="accent">Admin</Badge>
+                ) : null}
+              </div>
+              <p className="mt-1 text-sm text-muted">
+                Hasn&apos;t joined a season yet
+              </p>
+              {isSelf ? (
+                <p className="mt-2.5 text-sm text-muted">
+                  Your profile fills in once you sign up for a season or play an
+                  inhouse.{" "}
+                  <Link href="/me" className={textLink()}>
+                    Go to My account <LinkArrow />
+                  </Link>
+                </p>
               ) : null}
             </div>
-            <p className="mt-1 text-sm text-muted">
-              Hasn&apos;t joined a season yet
-            </p>
-            {isSelf ? (
-              <p className="mt-2.5 text-sm text-muted">
-                Your profile fills in once you sign up for a season or play an
-                inhouse.{" "}
-                <Link href="/me" className={textLink()}>
-                  Go to My account <LinkArrow />
-                </Link>
-              </p>
-            ) : null}
           </div>
         </div>
       </div>

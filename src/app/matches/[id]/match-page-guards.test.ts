@@ -316,20 +316,24 @@ describe("match page check-in reminder", () => {
     );
     expect(PAGE).toMatch(/nudgeTeamId && checkinOpen\s*\? teamAvailability\(/);
     expect(PAGE).toMatch(/\.unansweredUserIds\.filter\(\(id\) => id !== viewer!\.id\)/);
-    expect(PAGE).toMatch(/nudgeTeamId && nudgeWaiting > 0 && \(await getWebhookUrl\(\)\)/);
+    expect(PAGE).toContain("previewCheckinNudge(match, nudgeTeamId, nudgeWaiting, previewNow)");
+    const service = sourceFile("src/lib/checkin-nudge-service.ts").text;
+    expect(service).toContain("!waiting.length || !discordMutationsAllowed() || !(await getWebhookUrl())");
     expect(PAGE).toContain("{nudge && s.teamId === nudge.teamId ? (");
     // The control is shared with the Captains page.
     expect(PAGE).toContain(
       "<CheckinNudgeControl matchId={match.id} nudge={nudge} />",
     );
-    expect(NUDGE).toMatch(/action=\{remindUnansweredCheckins\}\s*hidden=\{\{ matchId \}\}/);
+    expect(NUDGE).toContain("expectedAudience: nudge.fingerprint");
   });
 
-  it("is a single press with no confirm, and says when the next one is allowed", () => {
+  it("shows recipients before sending and says when the next reminder is allowed", () => {
     expect(NUDGE).toMatch(
       /action=\{remindUnansweredCheckins\}[\s\S]{0,300}<SubmitButton variant="secondary" size="sm">/,
     );
-    expect(PAGE).toContain("checkinNudgeBlockedSince(");
+    expect(NUDGE).toContain("Review Discord reminder");
+    expect(NUDGE).toContain("Send one reminder");
+    expect(sourceFile("src/lib/checkin-nudge-service.ts").text).toContain("checkinNudgeBlockedSince(");
     expect(NUDGE).toContain("You can send another from");
   });
 });
@@ -367,9 +371,11 @@ describe("match page admin tools", () => {
     );
     expect(ADMIN.match(/\{\.\.\.matchCorrectionContext\(m, data\.matches\)\}/g))
       .toHaveLength(3);
-    // The same standin pool on both pages.
-    expect(TOOLS).toContain("where: adminStandinPoolWhere(match.seasonId),");
-    expect(ADMIN).toContain("where: adminStandinPoolWhere(seasonId),");
+    // Both cards and the admin overview use the same fixture-level rule.
+    expect(TOOLS).toContain("loadMatchStandinPool(match)");
+    expect(sourceFile("src/app/standins/cover-card.tsx").text).toContain("loadMatchStandinPool(match)");
+    expect(sourceFile("src/lib/standin-pool.ts").text).toContain("standinPoolForMatch(");
+    expect(sourceFile("src/components/admin/standin-controls.tsx").text).toContain("standinPoolForMatch(");
   });
 
   it("gives the admin standin picker the captain picker's rules", () => {
@@ -406,13 +412,25 @@ describe("match page admin tools", () => {
     );
   });
 
-  it("locks a live series' standin instead of offering a remove that fails", () => {
-    // removeStandinGuarded refuses every removal once a game is imported, for
-    // the admin path too. Same note as the captain's card.
-    expect(TOOLS).toContain("const seriesStarted = m.games.length > 0;");
+  it("locks only a standin who played, instead of offering a remove that fails", () => {
+    // removeStandinGuarded refuses to remove a standin who played (or may
+    // have played) a recorded game of the series, for the admin path too;
+    // any other booking keeps "remove", mid-series too. Both callers read the
+    // service's own rule (lockedStandinBookings). Same note as the captain's card.
     expect(TOOLS).toMatch(
-      /\{seriesStarted \? \([\s\S]*?Locked: series already started[\s\S]*?\) : \(\s*<ActionForm action=\{removeStandin\}>/,
+      /\{locks\.has\(a\.id\) \? \([\s\S]*?standinLockLabel\(locks\.get\(a\.id\)!\)[\s\S]*?\) : \(\s*<ActionForm action=\{removeStandin\}>/,
     );
+    expect(TOOLS).toContain(
+      "const standinLocks = lockedStandinBookings(match.games, match.standins);",
+    );
+    expect(TOOLS).toMatch(/<StandinMatchBlock[\s\S]*?locks=\{standinLocks\}/);
+    expect(sourceFile("src/components/admin/standin-controls.tsx").text).toContain(
+      "locks={data.standinLocks}",
+    );
+    expect(sourceFile("src/components/admin/season-admin-data.ts").text).toMatch(
+      /lockedStandinBookings\(\s*startedSeriesGames\.filter/,
+    );
+    expect(TOOLS).not.toContain("Locked: series already started");
   });
 
   it("points every Needs attention item at the match page's admin tools", () => {
@@ -487,7 +505,15 @@ describe("match page shared reads", () => {
         /prisma\.(season|draft)\.|prisma\.match\.findUnique|getSessionUser\(/,
       );
     }
-    expect(CARD("page.tsx")).toContain("const match = await loadMatch(id);");
+    // Metadata and the page use the same request-cached fixture, including
+    // the playoff bracket used for their round label.
+    expect(CARD("page.tsx").match(/loadMatch\(id\)/g)).toHaveLength(2);
+    expect(CARD("page.tsx").match(/loadPostseason\(match\)/g)).toHaveLength(2);
+    expect(CARD("load.ts")).toContain("export const loadMatch = cache(");
+    expect(CARD("load.ts")).toContain("export const loadPostseason = cache(");
+    expect(CARD("page.tsx")).toMatch(
+      /const \[match, viewer, query\] = await Promise\.all\(\[\s*loadMatch\(id\),\s*getSessionUser\(\),/,
+    );
     expect(CARD("load.ts")).toMatch(
       /export function loadDraftStatus\([^)]*\) \{\s*return getSeasonDraftStatus\(/,
     );

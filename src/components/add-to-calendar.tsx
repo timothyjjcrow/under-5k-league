@@ -6,7 +6,7 @@
 // offers the team whose fixtures are on screen (the ?team= filter, else the
 // reader's own team), with the whole league one tap away.
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { buttonClasses } from "@/components/ui";
 import { calendarFeedLinks } from "@/lib/calendar-links";
@@ -14,26 +14,18 @@ import { scheduleFilterTeamId } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
 const OPTION =
-  "flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-sm text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60";
+  "league-menu-item flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-sm text-fg hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60";
 
 export function AddToCalendar({
   site,
   teams,
   initialTeamId,
-  align = "start",
 }: {
   /** Canonical site origin, resolved on the server. */
   site: string;
   teams: { id: string; name: string }[];
   /** The reader's own team, offered when the URL picks none. */
   initialTeamId?: string | null;
-  /**
-   * Which edge of the button the menu lines up with. "start" follows where
-   * the button actually sits: its left edge when the button is on the left
-   * half of the screen, its right edge otherwise. "end" suits one kept at
-   * the right edge of a card.
-   */
-  align?: "start" | "end";
 }) {
   const params = useSearchParams();
   const teamId = scheduleFilterTeamId(
@@ -44,25 +36,42 @@ export function AddToCalendar({
   const team = teams.find((entry) => entry.id === teamId) ?? null;
   const [wholeLeague, setWholeLeague] = useState(false);
   const [open, setOpen] = useState(false);
-  const [fromRight, setFromRight] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+  useLayoutEffect(() => {
+    const menu = panel.current;
+    const trigger = root.current;
+    if (!open || !menu || !trigger) return;
+
+    // The same button sits at the right of a team card or beside the league
+    // time on Schedule. Without a time it can be flush with the left edge.
+    const align = () => {
+      const right = trigger.getBoundingClientRect().right;
+      menu.style.right = Math.min(0, right - menu.offsetWidth - 16) + "px";
+    };
+    align();
+    // The document reserves space for the phone dock via scroll-padding.
+    // Scroll only as far as needed, leaving the trigger in reach.
+    menu.scrollIntoView({ block: "nearest", behavior: "instant" });
+    const closeOutside = (event: Event) => {
+      if (!trigger.contains(event.target as Node)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.isComposing || event.key !== "Escape") return;
       setOpen(false);
       button.current?.focus();
     };
-    document.addEventListener("pointerdown", onPointer);
+    window.addEventListener("resize", align);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("resize", align);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -82,32 +91,30 @@ export function AddToCalendar({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => {
-          // Measure rather than trust a breakpoint: Schedule's page title
-          // keeps the button beside the heading from about 460px, well below
-          // `sm`, and a left-anchored menu there ran 167px off the screen.
-          if (!open && button.current) {
-            const box = button.current.getBoundingClientRect();
-            setFromRight(box.left + box.width / 2 > window.innerWidth / 2);
-          }
-          setOpen((value) => !value);
-        }}
-        className={buttonClasses("secondary", "sm")}
+        onClick={() => setOpen((value) => !value)}
+        className={buttonClasses("secondary", "sm", "league-menu-trigger")}
       >
         Add to calendar
+        <svg
+          aria-hidden="true"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={cn("motion-safe:transition-transform", open && "rotate-180")}
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </button>
       {open ? (
         <div
+          ref={panel}
           id={panelId}
-          className={cn(
-            "absolute top-full z-30 mt-2 rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30",
-            align === "end"
-              ? "right-0 w-[min(20rem,calc(100vw-4rem))]"
-              : cn(
-                  "w-[min(20rem,calc(100vw-2rem))]",
-                  fromRight ? "right-0" : "left-0",
-                ),
-          )}
+          className="league-popover absolute right-0 top-full z-30 mt-2 max-h-[calc(100dvh-var(--mobile-dock-height)-9rem)] w-[min(20rem,calc(100vw-4rem))] scroll-mt-32 overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
         >
           {team ? (
             <div
@@ -162,9 +169,9 @@ export function AddToCalendar({
               </a>
             </li>
           </ul>
-          <p className="px-3 pb-1 pt-2 text-xs leading-relaxed text-muted">
+          <p className="px-3 pb-1 pt-2 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
             {chosen ? `${chosen.name}'s matches` : "Every league match"}. Apple,
-            Outlook and Google keep moved matches up to date; a downloaded
+            Outlook and Google follow schedule changes. A downloaded
             file is a one-time copy.
           </p>
         </div>

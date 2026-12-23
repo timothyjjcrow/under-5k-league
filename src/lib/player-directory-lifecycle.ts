@@ -103,7 +103,7 @@ const COUNT = new Intl.NumberFormat("en-US");
 
 /**
  * The page title's subtitle: the season and the shape of the pool in one
- * line ("Season 7 · 37 players and 3 standins · average 2,580 MMR"), so the
+ * line ("Season 7 · 37 players and 3 standins · Player average 2,580 MMR"), so the
  * list starts high on a phone. An average with no known MMR is left out,
  * never "0".
  */
@@ -111,18 +111,21 @@ export function poolSubtitle(input: {
   seasonName: string;
   players: number;
   standins: number;
+  /** Rostered volunteers are included in both counts. */
+  playoffVolunteers?: number;
   averageMmr: number;
 }): string {
   const count = (n: number, one: string, many: string) =>
     `${COUNT.format(n)} ${n === 1 ? one : many}`;
-  const who =
-    input.standins > 0
-      ? `${count(input.players, "player", "players")} and ${count(input.standins, "standin", "standins")}`
-      : count(input.players, "player", "players");
+  const players = count(input.players, "player", "players");
+  const standins = count(input.standins, "standin", "standins");
+  const who = input.playoffVolunteers
+    ? `${players} · ${standins} (${COUNT.format(input.playoffVolunteers)} also rostered)`
+    : input.standins > 0 ? `${players} and ${standins}` : players;
   return [
     input.seasonName,
     who,
-    input.averageMmr > 0 ? `average ${COUNT.format(input.averageMmr)} MMR` : null,
+    input.averageMmr > 0 ? `Player average ${COUNT.format(input.averageMmr)} MMR` : null,
   ]
     .filter(Boolean)
     .join(" · ");

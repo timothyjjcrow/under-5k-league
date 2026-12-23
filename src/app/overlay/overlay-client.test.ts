@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { OVERLAY_REVISION } from "@/lib/stream-overlay-page";
+import { describe, expect, it, vi } from "vitest";
+import { OVERLAY_REVISION, overlayPath } from "@/lib/stream-overlay-page";
 import type { OverlayPlayer, StreamOverlayPayload } from "@/lib/stream-overlay";
+import { leagueNotes, spotlightPair } from "./stage.js";
 import {
   CARD_SECONDS,
   REFRESH_BUCKET_MS,
   SYNC_POLL_MS,
   cardQueue,
   countdownText,
+  delayedFrames,
+  sourceKey,
+  sourceSettings,
   matchStatus,
   overlayOptions,
   overlayRevision,
@@ -16,7 +20,9 @@ import {
   safeImageUrl,
 } from "./overlay-client.js";
 
-const SOURCE = readFileSync(new URL("./overlay-client.js", import.meta.url), "utf8");
+const SOURCE = ["overlay-client", "stage", "scorebug", "player-strip", "frame", "corner"]
+  .map((name) => readFileSync(new URL(`./${name}.js`, import.meta.url), "utf8"))
+  .join("\n");
 /** The code without its comments, for the source rules below. */
 const CODE = SOURCE.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
@@ -52,6 +58,21 @@ const player = (over: Partial<OverlayPlayer>): OverlayPlayer => ({
 });
 
 describe("overlayOptions", () => {
+  it("reads the selected controls from source and preview links, ignoring unrelated layout options", () => {
+    const options = { side: "away", seconds: 15, notes: false } as const;
+    for (const id of ["channel", "series"]) {
+      const source = overlayPath(id, "both", options);
+      expect(overlayOptions(new URL(source, "https://league.test").search))
+        .toEqual({ ...overlayOptions(""), preview: false, ...options });
+      const preview = overlayPath(id, "both", { ...options, preview: true });
+      expect(overlayOptions(new URL(preview, "https://league.test").search))
+        .toEqual({ ...overlayOptions(""), preview: true, ...options });
+      expect(overlayPath(id, "players", options)).toBe(`/overlay/${id}?widget=players&side=away&seconds=15`);
+      expect(overlayPath(id, "matchup", options)).toBe(`/overlay/${id}?widget=matchup&notes=0`);
+      expect(overlayPath(id, "both", { side: "both", seconds: 9, notes: true })).toBe(`/overlay/${id}`);
+    }
+  });
+
   it("defaults to both layouts, both sides and the usual card time", () => {
     expect(overlayOptions("")).toEqual({
       widget: "both",
@@ -59,19 +80,49 @@ describe("overlayOptions", () => {
       seconds: CARD_SECONDS.fallback,
       preview: false,
       notes: true,
+      radiant: "home",
+      minutes: 5,
+      gap: 220,
+      top: 70,
+      feed: "auto",
+      rest: 0,
     });
   });
 
   it("reads each option, ignoring case and spaces", () => {
     expect(
       overlayOptions("?widget=Players&side=away&seconds=12&preview=1&notes=0"),
-    ).toEqual({ widget: "players", side: "away", seconds: 12, preview: true, notes: false });
+    ).toMatchObject({ widget: "players", side: "away", seconds: 12, preview: true, notes: false });
+  });
+
+  it("uses only known widgets, teams and bounded integer HUD positions", () => {
+    expect(overlayOptions("?widget=hud&radiant=away&dock=wings")).toMatchObject({
+      widget: "hud", radiant: "away", gap: 960, top: 0,
+    });
+    expect(overlayOptions("?widget=hud&radiant=away&radiant=home&gap=10000&top=110")).toMatchObject({
+      radiant: "home", gap: 1700, top: 110,
+    });
+    expect(overlayOptions("?widget=bad&gap=-1&top=NaN")).toMatchObject({
+      widget: "both", gap: 220, top: 70,
+    });
+    expect(overlayOptions("?widget=break&minutes=0")).toMatchObject({
+      widget: "break", minutes: 0, seconds: 12,
+    });
+    expect(overlayOptions("?widget=break&minutes=999").minutes).toBe(60);
+    expect(overlayOptions("?widget=break&minutes=-1").minutes).toBe(5);
   });
 
   it("treats a repeated or unknown value as unset", () => {
     expect(overlayOptions("?widget=matchup&widget=players").widget).toBe("both");
     expect(overlayOptions("?side=left").side).toBe("both");
     expect(overlayOptions("?seconds=abc").seconds).toBe(CARD_SECONDS.fallback);
+  });
+
+  it("bounds corner pauses, validates feeds and keeps the frame in continuous rotation", () => {
+    expect(overlayOptions("?widget=corner&rest=180&feed=teams")).toMatchObject({ feed: "teams", rest: 120 });
+    expect(overlayOptions("?widget=frame&rest=60&feed=league")).toMatchObject({ feed: "league", rest: 0 });
+    expect(overlayOptions("?widget=corner&rest=-1&feed=bad")).toMatchObject({ feed: "auto", rest: 0 });
+    expect(overlayOptions("?widget=recap")).toMatchObject({ widget: "recap", seconds: 12 });
   });
 
   it("keeps the card time within its bounds", () => {
@@ -195,6 +246,28 @@ describe("player cards", () => {
     expect(cardQueue(players, "away").map((p) => p.id)).toEqual(["b"]);
   });
 
+  it("puts the Radiant lineup first without reversing players or switching a pinned team", () => {
+    const roster = [players[0], players[2], players[1], player({ id: "d", side: "away" })];
+    expect(cardQueue(roster, "both", "away").map((p) => p.id)).toEqual(["b", "d", "a", "c"]);
+    expect(cardQueue(roster, "both", "home").map((p) => p.id)).toEqual(["a", "c", "b", "d"]);
+    expect(cardQueue(roster, "home", "away").map((p) => p.id)).toEqual(["a", "c"]);
+    expect(cardQueue(roster, "away", "home").map((p) => p.id)).toEqual(["b", "d"]);
+  });
+
+  it("pairs players in side order, cycling even with an empty or shorter lineup", () => {
+    const data = { players, notes: ["First meeting"] } as StreamOverlayPayload;
+    expect(spotlightPair(data, "away", 1).map((p) => p.id)).toEqual(["b", "c"]);
+    expect(spotlightPair({ ...data, players: [players[1]] }, "home", 6)).toEqual([players[1]]);
+    expect(spotlightPair({ ...data, players: [] }, "home", 1)).toEqual([]);
+    expect(leagueNotes(data)).toEqual(data.notes);
+    const facts = { games: 0, kills: 0, topHero: null, uniqueHeroes: 0, radiantWins: 0, mostKills: 0, teams: 2, completedSeries: 0 };
+    expect(leagueNotes({ ...data, facts })).toEqual(data.notes);
+    const notes = leagueNotes({ ...data, facts: { ...facts, games: 4, kills: 200, radiantWins: 1 } });
+    expect(notes.join(" ")).toContain("1 of 4");
+    expect(notes.join(" ")).toContain("50.0 combined kills");
+    expect(notes.join(" ")).not.toContain("different heroes");
+  });
+
   it("resumes on the same player after new data, else the same place", () => {
     expect(resumeIndex(players, "c", 0)).toBe(2);
     expect(resumeIndex(players, "gone", 1)).toBe(1);
@@ -213,12 +286,16 @@ describe("player cards", () => {
     expect(playerTags(player({ standin: true }))).toEqual(["Standin"]);
   });
 
-  it("loads only https images and the site's own medal and brand files", () => {
+  it("loads only https images and the site's own artwork", () => {
     expect(safeImageUrl("https://avatars.steamstatic.com/a.jpg")).toBe(true);
     expect(safeImageUrl("/ranks/rank_icon_5.png")).toBe(true);
     expect(safeImageUrl("/brand/ggd2l-nav.png")).toBe(true);
     expect(safeImageUrl(`/team-logos/${"c".repeat(64)}.png`)).toBe(true);
     expect(safeImageUrl("/team-logos/../api/x.png")).toBe(false);
+    expect(safeImageUrl("/teams/logos/radiant.png")).toBe(true);
+    for (const url of ["/API/any.svg", "//images.invalid/x.png", "/brand/../api/any.jpg", "/%61pi/x.png"]) {
+      expect(safeImageUrl(url)).toBe(false);
+    }
     expect(safeImageUrl("http://example.com/a.png")).toBe(false);
     expect(safeImageUrl("javascript:alert(1)")).toBe(false);
     expect(safeImageUrl("/api/admin/season-export")).toBe(false);
@@ -233,14 +310,15 @@ describe("the overlay's code", () => {
     }
   });
 
-  it("only ever reads the result status and its own data, never writes", () => {
+  it("only reads its selection, result status and public data, never writes", () => {
     // Every call's address, as written: the helper's own definition aside.
     const fetched = [...CODE.matchAll(/getJson\(\s*(["`][^"`]*["`])/g)].map((m) => m[1]);
     expect(fetched).toEqual([
+      '"/api/overlay-source"',
       '"/api/sync"',
-      "`/api/overlay/${encodeURIComponent(config.matchId)}/${revision}`",
+      "`/api/overlay/${encodeURIComponent(matchId)}/${revision}`",
     ]);
-    expect(CODE.match(/getJson\(/g)).toHaveLength(2);
+    expect(CODE.match(/getJson\(/g)).toHaveLength(3);
     expect(CODE).not.toMatch(/method\s*:/);
     expect(CODE.match(/\bfetch\(/g)).toHaveLength(1);
   });
@@ -254,5 +332,50 @@ describe("the overlay's code", () => {
     // /api/sync's CDN copy lasts 30 seconds (src/app/api/sync/route.ts).
     expect(SYNC_POLL_MS).toBeGreaterThanOrEqual(30_000);
     expect(REFRESH_BUCKET_MS).toBeGreaterThanOrEqual(10 * 60_000);
+  });
+});
+
+describe("the permanent overlay", () => {
+  it("sends the private key only to the source lookup and never in a URL", () => {
+    const token = "c123." + "a".repeat(43);
+    expect(sourceKey("#" + token)).toEqual(token);
+    for (const invalid of ["", "#", token, "#../" + token, "#" + token + "&b=1"]) {
+      expect(sourceKey(invalid)).toBeNull();
+    }
+    expect(CODE).toContain('getJson("/api/overlay-source", key)');
+    expect(CODE).toContain('credentials: "omit"');
+    expect(CODE).toContain('redirect: "error"');
+    expect(CODE).not.toMatch(/console\.|location\.search.*token/);
+  });
+
+  it("requires a valid selection and whole seconds in the configured range", () => {
+    expect(sourceSettings({ matchId: "abc", delaySeconds: 600 })).toEqual({ matchId: "abc", delayMs: 600000 });
+    expect(sourceSettings({ matchId: null, delaySeconds: 0 })).toEqual({ matchId: null, delayMs: 0 });
+    for (const matchId of ["", "x/../x", "x?test", 1, undefined]) {
+      expect(sourceSettings({ matchId, delaySeconds: 1 })).toBeNull();
+    }
+    for (const delaySeconds of [-1, 601, NaN, null, 1.2, "90"]) {
+      expect(sourceSettings({ matchId: "a", delaySeconds })).toBeNull();
+    }
+  });
+
+  it("delays each update individually and cancels the old queue on a switch", () => {
+    vi.useFakeTimers();
+    try {
+      const draw = vi.fn();
+      const frames = delayedFrames(draw);
+      frames.queue("opening", 90_000);
+      vi.advanceTimersByTime(60_000);
+      frames.queue("game two", 90_000);
+      expect(draw).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(30_000);
+      expect(draw.mock.calls).toEqual([["opening"]]);
+      frames.clear();
+      frames.queue("new match", 0);
+      vi.advanceTimersByTime(90_000);
+      expect(draw.mock.calls).toEqual([["opening"], ["new match"]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

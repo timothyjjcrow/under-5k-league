@@ -2103,7 +2103,7 @@ export async function assignStandin(
   });
   if (!res.ok) return { error: res.error };
   // The standin must HEAR about their game night — best-effort, never blocks.
-  await sendDiscordMessage(res.announcement, res.mentions);
+  await sendDiscordMessage(res.announcement, res.mentions, { dedupeKey: res.noticeKey });
   await logAdminAction({
     action: "assignStandin",
     summary: res.summary,
@@ -2137,7 +2137,7 @@ export async function approveStandinRequestAsAdmin(
     actingUserId: admin.id,
   });
   if (!res.ok) return { error: res.error };
-  await sendDiscordMessage(res.announcement, res.mentions);
+  await sendDiscordMessage(res.announcement, res.mentions, { dedupeKey: res.noticeKey });
   await logAdminAction({
     action: "approveStandinRequestAsAdmin",
     summary: res.summary,
@@ -2165,7 +2165,7 @@ export async function declineStandinRequestAsAdmin(
     actingUserId: admin.id,
   });
   if (!res.ok) return { error: res.error };
-  await sendDiscordMessage(res.announcement, res.mentions);
+  await sendDiscordMessage(res.announcement, res.mentions, { dedupeKey: res.noticeKey });
   await logAdminAction({
     action: "declineStandinRequestAsAdmin",
     summary: res.summary,
@@ -2214,7 +2214,7 @@ export async function removeStandin(
     actingUserId: admin.id,
   });
   if (!res.ok) return { error: res.error };
-  await sendDiscordMessage(res.announcement, res.mentions);
+  await sendDiscordMessage(res.announcement, res.mentions, { dedupeKey: res.noticeKey });
   await logAdminAction({
     action: "removeStandin",
     summary: res.summary,

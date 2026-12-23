@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { setInhouseNightRsvpAction } from "@/app/actions/inhouse-night-rsvp";
+import { offerLinkCopy } from "@/components/manual-link";
 import { pushToast } from "@/components/toaster";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "@/components/ui";
 import {
@@ -109,7 +110,8 @@ export function CopyInhouseNightInvite({
         } catch {
           // Clipboard access is permission-gated; never claim a copy that
           // didn't happen.
-          pushToast("error", `Couldn't copy: the invite link is ${url}`);
+          setCopied(false);
+          offerLinkCopy(url);
         }
       }}
     >

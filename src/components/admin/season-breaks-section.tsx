@@ -31,6 +31,7 @@ function breaksPlan(season: Season, data: AdminData) {
     lastRegularWeek || format.regularWeeks,
     undefined,
     parseBreakDates(season.breakDates),
+    Math.max(0, ...data.matches.filter(m => m.phase === MATCH_PHASE.TIEBREAKER).map(m => m.week)),
   );
 }
 
@@ -45,6 +46,9 @@ export function SeasonBreaks({ season, data, nowMs }: { season: Season; data: Ad
         week: match.week,
         status: match.status,
         scheduledAt: match.scheduledAt,
+        forfeit: match.forfeit,
+        completedAt: match.completedAt,
+        _count: { games: match.games.length },
       }))}
       nowMs={nowMs}
     />

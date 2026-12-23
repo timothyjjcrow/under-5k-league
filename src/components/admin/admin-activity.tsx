@@ -32,10 +32,10 @@ export async function AdminActivity() {
             {rows.map((r) => (
               <li
                 key={r.id}
-                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg border border-line px-3 py-1.5 text-sm"
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg border border-line px-3 py-1.5 text-sm [overflow-wrap:anywhere]"
               >
                 <span className="font-medium">{r.actorName}</span>
-                <span className="min-w-0 flex-1 text-muted">{r.summary}</span>
+                <span className="min-w-0 flex-1 basis-52 text-muted">{r.summary}</span>
                 <LocalTime
                   ts={r.createdAt.getTime()}
                   variant="short"
@@ -46,9 +46,16 @@ export async function AdminActivity() {
             ))}
           </ul>
         )}
-        <Link href="/admin/activity" className={textLink()}>
-          All admin activity →
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4 text-sm">
+          <Link href="/admin/activity" className={textLink("min-h-11 content-center")}>
+            All admin activity →
+          </Link>
+          {rows.length > 0 ? (
+            <Link href="/admin/activity?topic=stops" className={textLink("min-h-11 content-center")}>
+              Stops &amp; reversals →
+            </Link>
+          ) : null}
+        </div>
       </CardBody>
     </AdminSection>
   );

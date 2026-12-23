@@ -120,3 +120,49 @@ test("an admin bans a queued player, /inhouse lists it, and a lift lets them bac
     await db.$disconnect();
   }
 });
+
+test("an open room offers Join after a ban expires and after medal approval", async ({ page }) => {
+  test.setTimeout(180_000);
+  // Exercise the real held poll and response. Shorten only the idle hold so
+  // each permission change doesn't cost two production 25-second waits.
+  await page.route("**/api/inhouse", (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.action === "state" && body.holdMs > 1000) {
+      return route.continue({ postData: JSON.stringify({ ...body, holdMs: 1000 }) });
+    }
+    return route.continue();
+  });
+  const steamId = "76561198077000457";
+  const user = await db.user.create({ data: { steamId, name: "Eligibility player", rankTier: 45 } });
+  try {
+    const ban = await db.inhouseBan.create({
+      data: {
+        userId: user.id, reason: "Timed fixture ban", bannedById: "fixture",
+        bannedByName: "Fixture", endsAt: new Date(Date.now() + 3_600_000),
+      },
+    });
+    await page.goto(`/api/auth/dev?name=Eligibility+player&steamId=${steamId}&redirect=/inhouse`);
+    const join = page.getByRole("button", { name: /Join queue/ });
+    await expect(page.getByText(/You're banned from inhouse games until/).first()).toBeVisible();
+    await expect(join).toHaveCount(0);
+    await db.inhouseBan.update({ where: { id: ban.id }, data: { endsAt: new Date(Date.now() - 1) } });
+    await expect(join).toBeVisible({ timeout: 80_000 });
+
+    await db.user.update({ where: { id: user.id }, data: { rankTier: 80 } });
+    await page.goto("/inhouse");
+    await expect(page.getByText(/your Immortal medal puts you above it/).first()).toBeVisible();
+    await expect(join).toHaveCount(0);
+    await db.medalApproval.create({
+      data: { userId: user.id, rankTier: 80, status: "APPROVED", mmr: 4200, decidedAt: new Date() },
+    });
+    await expect(join).toBeVisible({ timeout: 80_000 });
+    await join.click();
+    await expect.poll(() => db.inhouseQueueEntry.findUnique({ where: { userId: user.id } }))
+      .toMatchObject({ mmr: 4200 });
+  } finally {
+    await db.inhouseQueueEntry.deleteMany({ where: { userId: user.id } });
+    await db.user.delete({ where: { id: user.id } });
+    await page.request.post("/api/test/cache");
+    await db.$disconnect();
+  }
+});

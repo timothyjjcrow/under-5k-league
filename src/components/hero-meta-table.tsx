@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "@/components/app-link";
 import { META_WIN_RATE_MIN_PICKS } from "@/lib/hero-meta";
 import type { Hero } from "@/lib/heroes";
@@ -11,6 +12,10 @@ export type HeroMetaTableRow = {
   /** The hero's page: its games and builds (heroPagePath). */
   href: string;
   picks: number;
+  pickRate: number;
+  kda: number;
+  averages: number[];
+  players: number;
   wins: number;
   losses: number;
   /** Whole-number percent of picks that won. */
@@ -20,22 +25,26 @@ export type HeroMetaTableRow = {
   topPlayer: { userId: string | null; name: string; games: number } | null;
 };
 
-type SortKey = "picks" | "winRate" | "name";
+type SortKey = "picks" | "winRate" | "name" | "kda";
 
-function compare(sort: SortKey, a: HeroMetaTableRow, b: HeroMetaTableRow) {
+function compare(sort: SortKey, reverse: boolean, a: HeroMetaTableRow, b: HeroMetaTableRow) {
   const byName = a.hero.name.localeCompare(b.hero.name);
-  if (sort === "name") return byName;
+  const direction = reverse ? -1 : 1;
+  if (sort === "name") return direction * byName;
+  if (sort === "kda") {
+    return direction * (b[sort] - a[sort]) || b.picks - a.picks || byName;
+  }
   if (sort === "winRate") {
     // Heroes with too few picks to place go last: a 1-0 hero is "100%" and
     // would head the table. Then exact wins/picks, then the bigger sample.
     return (
       Number(placesByWinRate(b)) - Number(placesByWinRate(a)) ||
-      b.wins * a.picks - a.wins * b.picks ||
+      direction * (b.wins * a.picks - a.wins * b.picks) ||
       b.picks - a.picks ||
       byName
     );
   }
-  return b.picks - a.picks || b.winRate - a.winRate || byName;
+  return direction * (b.picks - a.picks) || b.winRate - a.winRate || byName;
 }
 
 /** Enough picks for its win rate to mean something in a ranking. */
@@ -52,22 +61,25 @@ function SortHeader({
   label,
   align,
   sort,
+  reverse,
   onSort,
 }: {
   sortKey: SortKey;
   label: string;
   align: "left" | "right";
   sort: SortKey;
+  reverse: boolean;
   onSort: (key: SortKey) => void;
 }) {
   const active = sort === sortKey;
+  const ascending = (sortKey === "name") !== reverse;
   return (
     <th
       scope="col"
       aria-sort={
-        active ? (sortKey === "name" ? "ascending" : "descending") : undefined
+        active ? (ascending ? "ascending" : "descending") : undefined
       }
-      className={`py-1.5 font-medium ${align === "right" ? "px-2 text-right" : "pl-4 pr-2 text-left"}`}
+      className={`py-1.5 font-medium ${align === "right" ? "px-1 text-right @2xl:px-2" : "pl-2 pr-1 text-left @2xl:pl-4 @2xl:pr-2"}`}
     >
       <button
         type="button"
@@ -76,7 +88,7 @@ function SortHeader({
       >
         {label}
         <span aria-hidden="true" className="w-2.5 text-center">
-          {active ? (sortKey === "name" ? "↑" : "↓") : ""}
+          {active ? (ascending ? "↑" : "↓") : ""}
         </span>
       </button>
     </th>
@@ -84,14 +96,14 @@ function SortHeader({
 }
 
 /**
- * A thin bar beside a figure, from sm (a phone's columns have no room).
+ * A thin bar beside a figure, from @2xl (a phone's columns have no room).
  * Decorative: the figure beside it is the value.
  */
 function CellBar({ percent, tone }: { percent: number; tone: string }) {
   return (
     <span
       aria-hidden="true"
-      className="hidden h-1.5 w-full max-w-20 shrink overflow-hidden rounded-full bg-surface-3/65 sm:block"
+      className="hidden h-1.5 w-full max-w-20 shrink overflow-hidden rounded-full bg-surface-3/65 @2xl:block"
     >
       <span
         className={`block h-full rounded-full ${tone}`}
@@ -103,38 +115,69 @@ function CellBar({ percent, tone }: { percent: number; tone: string }) {
 
 /** Every picked hero in one short table, sortable by picks, win % or name. */
 export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
-  const [sort, setSort] = useState<SortKey>("picks");
-  const sorted = [...rows].sort((a, b) => compare(sort, a, b));
+  const params = useSearchParams();
+  const performance = params.get("view") === "performance";
+  const allowed: SortKey[] = performance ? ["picks", "name", "kda"] : ["picks", "name", "winRate"];
+  const sort = allowed.find(key => params.get("sort") === key) ?? "picks";
+  const reverse = params.get("reverse") === "1";
+  const sorted = [...rows].sort((a, b) => compare(sort, reverse, a, b));
+  function update(view: boolean, key: SortKey, inverted: boolean) {
+    const url = new URL(location.href);
+    if (view) url.searchParams.set("view", "performance");
+    else url.searchParams.delete("view");
+    if (key === "picks") url.searchParams.delete("sort");
+    else url.searchParams.set("sort", key);
+    if (inverted) url.searchParams.set("reverse", "1");
+    else url.searchParams.delete("reverse");
+    history.replaceState(null, "", url);
+  }
+  const onSort = (key: SortKey) => update(performance, key, sort === key && !reverse);
+  const sorting = { sort, reverse, onSort };
   const maxPicks = Math.max(1, ...rows.map((row) => row.picks));
 
   return (
-    <div className="overflow-hidden rounded-[var(--radius)] border border-line bg-surface">
+    <div id="hero-statistics" data-page-jump="Hero statistics" className="@container scroll-mt-20 rounded-[var(--radius)] border border-line bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <div role="group" aria-label="Hero statistics" className="flex rounded-lg bg-surface-2 p-1 max-sm:flex-1">
+          {["Results", "Performance"].map((label, index) => (
+            <button key={label} type="button" aria-pressed={performance === Boolean(index)}
+              onClick={() => { if (performance !== Boolean(index)) update(!performance, "picks", false); }}
+              className="min-h-10 flex-1 rounded-md px-3 text-sm font-medium text-muted hover:text-fg aria-pressed:bg-accent/15 aria-pressed:text-accent sm:min-h-8">
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted" role="status">
+          {performance ? "KDA combines all picks. Kills, deaths and assists are per game." : `Win rate rankings require ${META_WIN_RATE_MIN_PICKS}+ picks.`}
+        </p>
+      </div>
       <table className="w-full table-fixed text-sm">
         <caption className="sr-only">
-          Heroes picked this season. Choose a column heading to sort.
+          Hero {performance ? "performance" : "results"} this season. Choose a column heading to sort, then again to reverse.
         </caption>
         {/* Widths live on the cols (see StandingsTable): the phone keeps
             hero, picks and win %, with the record and top player folded
             into those cells. A display:none cell drops out of its row and
-            the cells after it slide one <col> left, so on phones Win % sits
-            on the THIRD col and the last two are the empty ones. */}
+            the cells after it slide one <col> left. The win-rate divider
+            still spans five tracks. Reserve one pixel per unused track:
+            WebKit treats zero as auto and steals width from hero names. */}
         <colgroup>
           <col />
-          <col className="w-16 sm:w-36" />
-          <col className="w-[4.5rem] sm:w-20" />
-          <col className="w-0 sm:w-36" />
-          <col className="w-0 sm:w-[30%]" />
+          <col className="w-[60px] @2xl:w-24 @5xl:w-36" />
+          <col className="w-[72px] @2xl:w-16 @5xl:w-20" />
+          <col className="w-px @2xl:w-24 @5xl:w-36" />
+          <col className="w-px @2xl:w-[32%] @5xl:w-[30%]" />
         </colgroup>
-        <thead className="border-b border-line bg-surface-2/60 text-xs text-muted">
+        <thead className="sticky top-16 z-10 border-y border-line bg-surface-2 text-xs text-muted">
           <tr>
-            <SortHeader sortKey="name" label="Hero" align="left" sort={sort} onSort={setSort} />
-            <SortHeader sortKey="picks" label="Picks" align="right" sort={sort} onSort={setSort} />
-            <th scope="col" className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">
-              W–L
+            <SortHeader sortKey="name" label="Hero" align="left" {...sorting} />
+            <SortHeader sortKey="picks" label="Picks" align="right" {...sorting} />
+            <th scope="col" className="hidden px-2 py-1.5 text-right font-medium @2xl:table-cell">
+              {performance ? "Pick %" : "W–L"}
             </th>
-            <SortHeader sortKey="winRate" label="Win %" align="right" sort={sort} onSort={setSort} />
-            <th scope="col" className="hidden px-4 py-1.5 text-left font-medium sm:table-cell">
-              Most played by
+            <SortHeader sortKey={performance ? "kda" : "winRate"} label={performance ? "KDA" : "Win %"} align="right" {...sorting} />
+            <th scope="col" className="hidden px-4 py-1.5 text-left font-medium @2xl:table-cell">
+              {performance ? "Kills / Deaths / Assists" : "Most played by"}
             </th>
           </tr>
         </thead>
@@ -142,20 +185,23 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
           {sorted.map((row, index) => (
             <Fragment key={row.hero.id}>
             <tr>
-              <th scope="row" className="py-1.5 pl-4 pr-2 text-left font-normal">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span aria-hidden="true" className="flex shrink-0">
+              <th scope="row" className="py-1.5 pl-2 pr-1 text-left font-normal @2xl:pl-4 @2xl:pr-2">
+                <div className="flex min-w-0 items-center gap-1.5 @2xl:gap-2.5">
+                  <span aria-hidden="true" className="flex shrink-0 @max-3xs:hidden">
                     <HeroIcon hero={row.hero} size={26} className="rounded" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-fg">
+                    <p className="font-medium text-fg [overflow-wrap:anywhere]">
                       <Link href={row.href} prefetch={false} className={textLink()}>
                         {row.hero.name}
                       </Link>
                     </p>
-                    {row.topPlayer ? (
-                      <p className="truncate text-xs text-muted sm:hidden">
-                        {`Top: ${row.topPlayer.name} · ${gamesLabel(row.topPlayer.games)}`}
+                    {performance ? (
+                      <p className="text-xs tabular-nums text-muted @2xl:hidden">{row.averages.join(" / ")}</p>
+                    ) : row.topPlayer ? (
+                      <p className="text-xs text-muted [overflow-wrap:anywhere] @2xl:hidden">
+                        Top · {row.topPlayer.name}{" "}
+                        <span className="whitespace-nowrap">· {gamesLabel(row.topPlayer.games)}</span>
                       </p>
                     ) : null}
                   </div>
@@ -169,28 +215,38 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
                   />
                   {/* A fixed width, so every bar starts in one column
                       whatever the number's digits. */}
-                  <span className="sm:w-7">{row.picks}</span>
+                  <span className="@2xl:w-7">{row.picks}</span>
                 </span>
               </td>
-              <td className="hidden px-2 py-1.5 text-right tabular-nums text-muted sm:table-cell">
-                {`${row.wins}–${row.losses}`}
+              <td className="hidden px-2 py-1.5 text-right tabular-nums text-muted @2xl:table-cell">
+                {performance ? `${row.pickRate}%` : `${row.wins}–${row.losses}`}
               </td>
               <td className="px-2 py-1.5 text-right tabular-nums">
-                <span className="flex items-center justify-end gap-2.5">
+                {performance ? (
+                  <span className="font-semibold text-info">
+                    {row.kda.toFixed(1)}
+                    <span className="block text-xs font-normal text-muted @2xl:hidden">{row.pickRate}% pick</span>
+                  </span>
+                ) : <span className="flex items-center justify-end gap-2.5">
                   <CellBar
                     percent={row.winRate}
                     tone={row.winRate >= 50 ? "bg-success/70" : "bg-danger/60"}
                   />
-                  <span className="sm:w-10">
+                  <span className="@2xl:w-10">
                     {row.winRate}%
-                    <span className="block text-xs text-muted sm:hidden">
+                    <span className="block text-xs text-muted @2xl:hidden">
                       {`${row.wins}–${row.losses}`}
                     </span>
                   </span>
-                </span>
+                </span>}
               </td>
-              <td className="hidden px-4 py-1.5 sm:table-cell">
-                {row.topPlayer ? (
+              <td className="hidden px-4 py-1.5 @2xl:table-cell">
+                {performance ? (
+                  <span className="flex flex-wrap items-center gap-x-3 tabular-nums">
+                    <span>{row.averages.join(" / ")}</span>
+                    <span className="text-xs text-muted">{row.players} linked {row.players === 1 ? "player" : "players"}</span>
+                  </span>
+                ) : row.topPlayer ? (
                   <span className="flex min-w-0 items-center gap-1.5">
                     {row.topPlayer.userId ? (
                       <PlayerLink userId={row.topPlayer.userId} className="truncate font-medium">

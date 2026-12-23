@@ -161,7 +161,7 @@ export function AwardChips({
 export function GradeBreakdown({ view }: { view: GradeView }) {
   return (
     <details className="group/grade mt-1.5">
-      <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1 text-[11px] text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-xs text-muted sm:min-h-8 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
         How this grade was made
         <span
           aria-hidden

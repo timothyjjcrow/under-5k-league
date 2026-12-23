@@ -198,6 +198,10 @@ test("hero meta is one table of picked heroes with an honest headline", async ({
   await expectNoHorizontalOverflow(page, "/meta");
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page, "/meta on a phone");
+  // A hidden column must not consume space just because the win-rate
+  // divider spans the desktop table. The hero gets the remaining width.
+  const hero = table.getByRole("columnheader", { name: "Hero", exact: true });
+  expect((await hero.boundingBox())!.width).toBeGreaterThan(180);
   assertNoErrors();
 });
 
@@ -278,15 +282,16 @@ test("player comparison lists real careers, normalizes invalid links, and expose
   await page.goto("/players/compare");
   const playerA = page.getByLabel("Player A");
   const playerB = page.getByLabel("Player B");
+  await untilHydrated(page, playerA);
+  await expect(playerA.locator("option").nth(3)).toBeAttached();
   const ids = await playerA
     .locator('option:not([value=""])')
     .evaluateAll((options) =>
-      options.slice(0, 2).map((option) => (option as HTMLOptionElement).value),
+      options.slice(0, 3).map((option) => (option as HTMLOptionElement).value),
     );
-  expect(ids).toHaveLength(2);
+  expect(ids).toHaveLength(3);
   // Choosing the second player opens the matchup; the Compare button is
   // for a page whose scripts haven't loaded.
-  await untilHydrated(page, playerA);
   await playerA.selectOption(ids[0]);
   await playerB.selectOption(ids[1]);
   await expect(page).toHaveURL(
@@ -302,6 +307,17 @@ test("player comparison lists real careers, normalizes invalid links, and expose
     await expect(tape.getByRole("rowheader", { name: stat })).toBeVisible();
   }
   await expect(page.getByText("stats led", { exact: true })).toBeVisible();
+  const firstTitle = (await tape.locator("caption").innerText()).trim();
+  await playerB.selectOption(ids[2]);
+  await expect(page).toHaveURL(new RegExp(`b=${ids[2]}$`));
+  await expect(tape).not.toHaveAccessibleName(firstTitle);
+  await page.goBack();
+  await expect(playerA).toHaveValue(ids[0]);
+  await expect(playerB).toHaveValue(ids[1]);
+  await expect(tape).toHaveAccessibleName(firstTitle);
+  await page.goForward();
+  await expect(playerB).toHaveValue(ids[2]);
+  await expect(tape).not.toHaveAccessibleName(firstTitle);
   // Without scripts the plain GET form still opens the same matchup.
   const plain = await page.request.get(`/players/compare?a=${ids[1]}&b=${ids[0]}`);
   expect(plain.status()).toBe(200);
@@ -879,6 +895,71 @@ test("a player profile renders career stats and the report card", async ({
     .click();
   await expect(page).toHaveURL(/\/players\/.+/);
   await expect(page.getByText("Seasons").first()).toBeVisible();
+  assertNoErrors();
+});
+
+test("a record holder's lower profile uses both sides of a desktop", async ({ page }) => {
+  // The record book and the profile stream separately, then the hash reload
+  // waits for the profile to hydrate a second time.
+  test.setTimeout(60_000);
+  const assertNoErrors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // A real record holder has both league heroes and records, so the check
+  // exercises two populated cards even when the fixture's results vary.
+  await page.goto("/records");
+  await page.getByRole("region", { name: "Player records" }).locator('a[href^="/players/"]').first().click();
+  await expect(page).toHaveURL(/\/players\/[^/]+$/);
+
+  const bounds = async (id: string) => {
+    const section = page.locator(`#${id}`);
+    await expect(section).toBeVisible();
+    return section.evaluate((element) => {
+      const { left, right, top } = element.getBoundingClientRect();
+      return { left, right, top };
+    });
+  };
+  const overview = await bounds("player-overview");
+  for (const id of ["player-about", "player-career"]) {
+    const section = await bounds(id);
+    expect(Math.abs(section.left - overview.left), `${id} left edge`).toBeLessThan(2);
+    expect(Math.abs(section.right - overview.right), `${id} right edge`).toBeLessThan(2);
+  }
+
+  const heroes = await bounds("player-heroes");
+  const records = await bounds("player-records");
+  expect(Math.abs(heroes.top - records.top), "cards share a row").toBeLessThan(2);
+  expect(heroes.right).toBeLessThan(records.left);
+  expect(Math.abs(heroes.left - overview.left)).toBeLessThan(2);
+  expect(Math.abs(records.right - overview.right)).toBeLessThan(2);
+
+  // Both cards enter the scroll observer together. The active tab should
+  // follow the chosen card, including when the reader reloads its link.
+  const nav = page.getByRole("navigation", { name: "Player sections" });
+  const expectJump = async (hash: string) => {
+    await expect(page).toHaveURL((url) => url.hash === hash);
+    // Let the observer run after the jump rather than reading the click's
+    // initial highlight before the browser has painted the two cards.
+    await page.evaluate(() => new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    ));
+    await expect(nav.locator('[aria-current="location"]')).toHaveAttribute("href", hash);
+  };
+  await untilHydrated(page, nav);
+  await nav.getByRole("link", { name: "Overview" }).click();
+  await nav.getByRole("link", { name: "Records" }).click();
+  await expectJump("#player-records");
+  await page.reload();
+  await untilHydrated(page, nav);
+  await expectJump("#player-records");
+  await nav.getByRole("link", { name: "Heroes" }).click();
+  await expectJump("#player-heroes");
+
+  // Read down into match history so the overview has fully left the
+  // observer's band. A section jump normally leaves both headings in view.
+  await page.locator("#player-matches").evaluate((el) =>
+    window.scrollBy({ top: el.getBoundingClientRect().top, behavior: "instant" }),
+  );
+  await expect(nav.getByRole("link", { name: "Matches" })).toHaveAttribute("aria-current", "location");
   assertNoErrors();
 });
 

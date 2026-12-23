@@ -1,3 +1,4 @@
+import { loserNextRound } from "@/lib/playoff-match-context";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
 import { editTeamIdentity, uploadTeamLogo } from "@/app/actions/teams";
@@ -89,6 +90,7 @@ export async function TeamDesk({
     snapshot.myReg?.status === "ACTIVE",
     true,
   );
+  const linked = roster.filter(m => m.user.discordId && canViewLeagueContact(viewer, m.userId, contact)).length;
   return (
     <div
       id={CAPTAINS_ANCHOR.team}
@@ -119,9 +121,8 @@ export async function TeamDesk({
                 Name and logo
               </h3>
               <p className="text-xs text-muted">
-                Changes save right away and are posted in the league Discord.
-                For a logo, press Upload image and pick the picture, then
-                Save team.
+                Choose Upload image to preview a logo, then Save team to publish.
+                If Discord is connected, renames are announced. Repeat captain logo edits stay quiet for 15 minutes.
               </p>
               <TeamIdentityForm
                 // Remount on a saved change so the fields start from it.
@@ -149,6 +150,10 @@ export async function TeamDesk({
               <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
                 Roster
               </h3>
+              <p className="mb-2 text-xs leading-relaxed text-muted">
+                <strong className="text-fg">{linked} of {roster.length} linked Discord.</strong>{" "}
+                Only linked accounts can receive direct mentions. Players can link Discord on their account page.
+              </p>
               <ul aria-label="Your roster" className="divide-y divide-line-soft text-sm">
                 {roster.map((m) => (
                   <li
@@ -163,12 +168,14 @@ export async function TeamDesk({
                     </PlayerLink>
                     {m.isCaptain ? <Badge tone="accent">Captain</Badge> : null}
                     <RankBadge rankTier={m.user.rankTier} />
-                    {canViewLeagueContact(viewer, m.userId, contact) &&
-                    m.user.discordName ? (
-                      <DiscordTag
-                        name={m.user.discordName}
-                        verified={!!m.user.discordId}
-                      />
+                    {canViewLeagueContact(viewer, m.userId, contact) ? (
+                      <>
+                        {m.user.discordName && (
+                          <DiscordTag name={m.user.discordName} verified={!!m.user.discordId} />
+                        )}
+                        {!m.user.discordId ? <span className="ml-auto text-xs text-muted">No Discord link</span>
+                          : !m.user.discordName ? <span className="ml-auto text-xs text-success">Linked</span> : null}
+                      </>
                     ) : null}
                   </li>
                 ))}
@@ -248,7 +255,8 @@ function Playoffs({ matches, teamId }: { matches: Match[]; teamId: string }) {
     (m) =>
       m.status === MATCH_STATUS.COMPLETED &&
       m.winnerTeamId !== null &&
-      m.winnerTeamId !== teamId,
+      m.winnerTeamId !== teamId &&
+      !loserNextRound(m),
   );
   return (
     <div className="space-y-1 text-sm">

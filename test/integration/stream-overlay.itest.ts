@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 // database: the fixture, both teams' records, tonight's players with a
 // booked standin in the seat they cover, season lines from the stored box
 // scores, and display fields only.
-vi.mock("@/lib/cached-queries", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/cached-queries")>();
+vi.mock("@/lib/public-game-snapshot", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/public-game-snapshot")>();
   // unstable_cache needs Next's runtime: read through the uncached seam.
-  return { ...actual, getSeasonGameLeaders: actual.fetchSeasonGameLeaders };
+  return { ...actual, getPublicGameSnapshot: actual.fetchPublicGameSnapshot };
 });
 
 import { MATCH_STATUS, SEASON_STATUS } from "@/lib/constants";
@@ -50,7 +50,7 @@ function boxScore(radiant: string[], dire: string[], star: string): string {
     [...radiant, ...dire].map((userId, index) => ({
       userId,
       accountId: 5000 + index,
-      heroId: userId === star ? 1 : 20 + index,
+      heroId: userId === star ? 1 : 10 + index,
       isRadiant: index < 5,
       kills: userId === star ? 11 : 2,
       deaths: userId === star ? 1 : 4,
@@ -100,6 +100,8 @@ async function setUp() {
       radiantTeamId: alphaCharlie.homeTeamId,
       direTeamId: alphaCharlie.awayTeamId,
       winnerTeamId: alphaCharlie.homeTeamId,
+      radiantScore: 31,
+      direScore: 22,
       players: alphaHome
         ? boxScore(alphaIds, fillers, alpha.captainId)
         : boxScore(fillers, alphaIds, alpha.captainId),
@@ -135,6 +137,15 @@ describe("loadStreamOverlay", () => {
     const { alpha, bravo, tonight, alphaIds, bravoIds, standin } = await setUp();
     const payload = (await loadStreamOverlay(tonight.id))!;
     expect(payload.seasonName).toBe("Season 7");
+    expect(payload.facts).toMatchObject({
+      teams: 4,
+      completedSeries: 5,
+      games: 1,
+      radiantWins: 1,
+      kills: 53,
+      mostKills: 53,
+      uniqueHeroes: 10,
+    });
     expect(payload.match).toMatchObject({
       id: tonight.id,
       round: `Week ${tonight.week}`,
@@ -185,6 +196,30 @@ describe("loadStreamOverlay", () => {
     });
     expect(captain.season).toMatchObject({ games: 1, kills: 11, deaths: 1, assists: 6, mvps: 1 });
     expect(captain.heroes[0]).toMatchObject({ name: "Anti-Mage", games: 1 });
+  });
+
+  it("opens on the last game by start time when the two sides switch and imports arrive out of order", async () => {
+    const { tonight, alpha, alphaIds, bravoIds, standin } = await setUp();
+    const { homeTeamId, awayTeamId } = tonight;
+    const bravo = [...bravoIds.slice(0, 4), standin.id];
+    const [home, away] = homeTeamId === alpha.id ? [alphaIds, bravo] : [bravo, alphaIds];
+    const game = {
+      matchId: tonight.id, radiantTeamId: awayTeamId, direTeamId: homeTeamId,
+      winnerTeamId: awayTeamId, radiantWin: true, durationSecs: 2345,
+      players: boxScore(away, home, standin.id), radiantScore: 32, direScore: 11,
+    };
+    await prisma.game.create({ data: { ...game, startTime: 200, dotaMatchId: "8000000002" } });
+    await prisma.game.create({ data: {
+      ...game, startTime: 100, dotaMatchId: "8000000001", radiantTeamId: homeTeamId, direTeamId: awayTeamId,
+      winnerTeamId: homeTeamId, players: boxScore(home, away, standin.id), durationSecs: 1453,
+    } });
+    await prisma.match.update({ where: { id: tonight.id }, data: { awayScore: 1, status: MATCH_STATUS.COMPLETED } });
+    const recap = (await loadStreamOverlay(tonight.id))!.latestGame!;
+    expect(recap).toMatchObject({
+      game: 2, radiant: "away", winner: "away", duration: 2345, homeKills: 11, awayKills: 32,
+    });
+    expect(recap.players.find((p) => p.mvp)?.name).toBe("Sub Stitute");
+    expect(recap.players.filter((p) => p.side === "home")).toHaveLength(5);
   });
 
   it("sends display fields only", async () => {

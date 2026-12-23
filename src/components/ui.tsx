@@ -117,6 +117,8 @@ export function CardHeader({
   subtitle,
   action,
   headingLevel = 3,
+  focusableHeading = false,
+  prominent = false,
   className,
 }: {
   title: React.ReactNode;
@@ -124,6 +126,10 @@ export function CardHeader({
   action?: React.ReactNode;
   /** Dashboard cards are page sections (`h2`); nested cards default to `h3`. */
   headingLevel?: 2 | 3;
+  /** Allow a section jump to focus a streamed heading before hydration. */
+  focusableHeading?: boolean;
+  /** Emphasize a main dashboard section with the SectionTitle accent. */
+  prominent?: boolean;
   className?: string;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
@@ -140,11 +146,20 @@ export function CardHeader({
         // purpose, so a caller's own px-/py- still replaces it (twMerge keeps
         // a responsive variant the caller didn't override).
         "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-line-soft px-4 py-3",
+        prominent && "items-center gap-x-3",
         className,
       )}
     >
-      <div className="min-w-0 flex-1 basis-48">
-        <Heading className="text-[0.9375rem] font-semibold leading-snug text-fg [overflow-wrap:anywhere]">
+      <div className={cn("min-w-0 flex-1", prominent ? "basis-28" : "basis-48")}>
+        <Heading
+          tabIndex={focusableHeading ? -1 : undefined}
+          className={cn(
+            "font-semibold leading-snug text-fg [overflow-wrap:anywhere]",
+            prominent
+              ? "flex items-center gap-2 text-lg before:h-4 before:w-1 before:shrink-0 before:rounded-full before:bg-accent"
+              : "text-[0.9375rem]",
+          )}
+        >
           {title}
         </Heading>
         {subtitle ? (
@@ -270,6 +285,7 @@ export function RankMedal({
     <span
       className={cn("inline-flex items-center gap-1.5", className)}
       title={spoken}
+      role="img"
       aria-label={spoken}
     >
       {medal}
@@ -310,6 +326,7 @@ export function RoleBadges({
   className,
   labelled = false,
   ranked = false,
+  columns = false,
   pillClassName,
 }: {
   roles: string | null | undefined;
@@ -328,6 +345,8 @@ export function RoleBadges({
    * name. Off by default, which renders exactly what shipped.
    */
   ranked?: boolean;
+  /** Align each position with the same numbered column across roster rows. */
+  columns?: boolean;
 }) {
   const keys = ranked ? parseRoleOrder(roles) : parseRoles(roles);
   if (keys.length === 0) return null;
@@ -346,6 +365,7 @@ export function RoleBadges({
         return (
           <span
             key={k}
+            style={columns ? { gridColumn: k } : undefined}
             aria-hidden={labelled ? true : undefined}
             title={
               role
@@ -553,11 +573,13 @@ export function KDA({
 // ---------- Avatar ----------
 
 export function Avatar({
+  userId,
   name,
   src,
   size = 36,
   className,
 }: {
+  userId?: string;
   name: string;
   src?: string | null;
   size?: number;
@@ -565,12 +587,18 @@ export function Avatar({
 }) {
   const dim = { width: size, height: size };
   if (src) {
+    // The 64px Steam rendition covers a 2x directory avatar. Leave larger
+    // portraits, other CDNs and custom URLs exactly as supplied.
+    const avatar = size <= 32
+      ? src.replace(/^(https:\/\/avatars\.steamstatic\.com\/[a-f0-9]{40})_full\.jpg$/, "$1_medium.jpg")
+      : src;
     return (
       // Steam avatars are remote user content with arbitrary hosts, so the
       // framework image optimizer cannot safely predeclare their domains.
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={src}
+        src={avatar}
+        data-player-avatar={userId ?? ""}
         alt={name}
         loading="lazy"
         decoding="async"
@@ -583,6 +611,7 @@ export function Avatar({
   // names) otherwise breaks wide ones like "MO" onto two lines at small sizes.
   return (
     <span
+      data-player-avatar={userId ?? ""}
       style={dim}
       className={cn(
         "inline-flex items-center justify-center whitespace-nowrap rounded-full bg-surface-2 text-xs font-semibold text-muted [overflow-wrap:normal]",
@@ -1004,7 +1033,9 @@ export function PageTitle({
   compact = false,
   slim = false,
   nav,
+  className,
 }: {
+  className?: string;
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
@@ -1027,7 +1058,7 @@ export function PageTitle({
 }) {
   if (compact) {
     return (
-      <div className="flex flex-wrap items-end gap-x-6 border-b border-line-soft">
+      <div className={cn("flex flex-wrap items-end gap-x-6 border-b border-line-soft", className)}>
         <h1
           className={cn(
             "pb-2 font-display text-[1.75rem] font-semibold leading-tight tracking-tight text-fg [overflow-wrap:anywhere] sm:text-4xl",
@@ -1046,7 +1077,7 @@ export function PageTitle({
     );
   }
   return (
-    <div className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-line-soft pb-4">
+    <div className={cn("page-title mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-line-soft pb-4", className)}>
       <div className="min-w-0 flex-1 basis-64">
         <h1 className="font-display text-[1.75rem] font-semibold leading-tight tracking-tight text-fg [overflow-wrap:anywhere] sm:text-4xl">
           {title}

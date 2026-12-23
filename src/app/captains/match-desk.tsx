@@ -25,6 +25,7 @@ import { CAPTAINS_ANCHOR, captainsHref } from "@/lib/captains";
 import { captainTodoCountLine } from "@/lib/captain-todos";
 import { loadCaptainNudge } from "@/lib/captains-service";
 import { loadCheckinSide } from "@/lib/checkin-side-service";
+import { checkinCountsText, type CheckinSideCounts } from "@/lib/checkin-side";
 import { MATCH_STATUS } from "@/lib/constants";
 import { matchCheckinOpen, matchResultsOpen } from "@/lib/league-lifecycle";
 import {
@@ -37,24 +38,29 @@ import { prisma } from "@/lib/prisma";
 import type { SeasonSnapshot } from "@/lib/queries";
 import { matchRoundLabel, seriesStalled } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
+import { FixtureSwitcher } from "./fixture-switcher";
 
-/** The team's unplayed fixtures: a live one first, then by week and kickoff. */
-export function openFixtures(matches: readonly Match[], teamId: string): Match[] {
-  return matches
-    .filter(
-      (m) =>
-        m.status !== MATCH_STATUS.COMPLETED &&
-        (m.homeTeamId === teamId || m.awayTeamId === teamId),
-    )
-    .sort(
-      (a, b) =>
-        Number(b.status === MATCH_STATUS.LIVE) -
-          Number(a.status === MATCH_STATUS.LIVE) ||
-        a.week - b.week ||
-        (a.scheduledAt?.getTime() ?? Infinity) -
-          (b.scheduledAt?.getTime() ?? Infinity) ||
-        a.id.localeCompare(b.id),
-    );
+function Readiness({ counts }: { counts: CheckinSideCounts }) {
+  const slots = [
+    ...Array<string>(counts.in).fill("bg-success"),
+    ...Array<string>(counts.noReply).fill("bg-muted/50"),
+    ...Array<string>(counts.out).fill("bg-danger"),
+    ...Array<string>(counts.openSeats).fill("border border-dashed border-accent"),
+  ];
+  return (
+    <a
+      href="#captain-check-in"
+      className="flex min-h-11 w-full flex-col gap-1.5 rounded-lg border border-line bg-surface/75 px-3 py-2 text-xs hover:border-info/60 hover:no-underline sm:w-auto sm:min-w-52"
+    >
+      <span className="flex items-center justify-between gap-2 font-semibold text-info">
+        Team check-ins <span className="text-sm tabular-nums text-fg">{counts.in}/{counts.of} <span aria-hidden>↓</span></span>
+      </span>
+      <span aria-hidden className="flex gap-1">
+        {slots.map((color, i) => <span key={i} className={cn("h-1.5 flex-1 rounded-sm", color)} />)}
+      </span>
+      <span className="tabular-nums text-fg">{checkinCountsText(counts)}</span>
+    </a>
+  );
 }
 
 /**
@@ -150,120 +156,87 @@ export async function MatchDesk({
       aria-labelledby="matches-title"
       className="scroll-mt-24 space-y-4"
     >
-      <h2 id="matches-title" className="font-display text-2xl font-semibold">
-        Your matches
-      </h2>
-      {fixtures.length > 1 ? (
-        <nav
-          aria-label="Pick a match"
-          className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr))]"
-        >
-          {fixtures.map((m) => {
-            const current = m.id === match.id;
-            const waiting = todoCounts.get(m.id) ?? 0;
-            return (
-              <Link
-                key={m.id}
-                href={captainsHref(
-                  { match: m.id, scrim: scrimId },
-                  CAPTAINS_ANCHOR.matches,
-                )}
-                aria-current={current ? "page" : undefined}
-                className={cn(
-                  "flex min-h-11 min-w-0 flex-col justify-center rounded-lg border px-3 py-2 text-sm",
-                  current
-                    ? "border-accent/50 bg-accent/15 text-fg"
-                    : "border-line text-muted hover:border-muted/60 hover:text-fg",
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]",
-                    current && "font-medium",
-                  )}
-                >
-                  {m.status === MATCH_STATUS.LIVE && !seriesStalled(m, nowMs) ? (
-                    <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
-                  ) : null}
-                  {matchRoundLabel(m, rounds)} · vs {nameOf(opponentOf(m))}
-                </span>
-                <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted">
-                  {seriesStalled(m, nowMs) ? (
-                    <span>Unfinished</span>
-                  ) : m.status === MATCH_STATUS.LIVE ? (
-                    <span>Live now</span>
-                  ) : m.scheduledAt ? (
-                    <LocalTime
-                      ts={m.scheduledAt.getTime()}
-                      variant="short"
-                      initial={formatLeagueMatchTime(m.scheduledAt, "short")}
-                    />
-                  ) : (
-                    <span>No kickoff yet</span>
-                  )}
-                  {waiting > 0 ? (
-                    <span className="font-medium text-accent">
-                      {captainTodoCountLine(waiting)}
-                    </span>
-                  ) : null}
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
-      ) : null}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="matches-title" className="font-display text-2xl font-semibold">
+          Your matches
+        </h2>
+        <Link href={`/teams/${teamId}#team-roster`} className={textLink("text-sm")}>
+          Team roster <LinkArrow />
+        </Link>
+      </div>
+      <FixtureSwitcher
+        title="Switch match"
+        fixtures={fixtures}
+        selectedId={match.id}
+        rounds={rounds}
+        nowMs={nowMs}
+        opponent={(m) => nameOf(opponentOf(m))}
+        href={(m) => captainsHref({ match: m.id, scrim: scrimId }, CAPTAINS_ANCHOR.matches)}
+        status={(m) => {
+          const waiting = todoCounts.get(m.id) ?? 0;
+          return waiting ? captainTodoCountLine(waiting) : null;
+        }}
+      />
 
-      <Card>
-        <CardBody className="flex flex-wrap items-center gap-3">
-          {opponent ? (
-            <TeamCrest
-              name={opponent.name}
-              seed={opponent.id}
-              logoUrl={opponent.logoUrl}
-              size={44}
-            />
-          ) : null}
-          <div className="min-w-0 flex-1 basis-48">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold uppercase tracking-wider text-muted">
-              {roundLabel}
-              {seriesStalled(match, nowMs) ? (
-                <Badge tone="accent">Unfinished</Badge>
-              ) : live ? (
-                <Badge tone="danger">Live</Badge>
-              ) : null}
-            </p>
-            <p className="font-semibold [overflow-wrap:anywhere]">
-              vs{" "}
-              <Link href={`/teams/${opponentId}`} className={textLink()}>
-                {opponent?.name ?? "TBD"}
-              </Link>
-            </p>
-            <p className="text-sm text-muted">
-              {match.scheduledAt ? (
-                <LocalTime
-                  ts={match.scheduledAt.getTime()}
-                  variant="full"
-                  initial={formatLeagueMatchTime(match.scheduledAt, "full")}
-                />
-              ) : (
-                "Kickoff not set yet: offer times in the ready check below"
-              )}
-            </p>
+      <Card className="overflow-hidden">
+        <CardBody className="flex flex-wrap items-center gap-3 bg-linear-to-r from-info/10 to-transparent sm:gap-5">
+          <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
+            {opponent ? (
+              <TeamCrest
+                name={opponent.name}
+                seed={opponent.id}
+                logoUrl={opponent.logoUrl}
+                size={50}
+              />
+            ) : null}
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold uppercase tracking-wider text-muted">
+                {roundLabel}
+                {seriesStalled(match, nowMs) ? (
+                  <Badge tone="accent">Unfinished</Badge>
+                ) : live ? (
+                  <Badge tone="danger">Live</Badge>
+                ) : null}
+              </p>
+              <p className="py-0.5 text-lg font-semibold [overflow-wrap:anywhere]">
+                vs{" "}
+                <Link href={`/teams/${opponentId}`} className={textLink()}>
+                  {opponent?.name ?? "TBD"}
+                </Link>
+              </p>
+              <p className="text-sm text-muted">
+                {match.scheduledAt ? (
+                  <LocalTime
+                    ts={match.scheduledAt.getTime()}
+                    variant="full"
+                    initial={formatLeagueMatchTime(match.scheduledAt, "full")}
+                  />
+                ) : (
+                  "Kickoff not set yet: offer times in the ready check below"
+                )}
+              </p>
+            </div>
           </div>
+          {side ? <Readiness counts={side.counts} /> : null}
           <Link
             href={`/matches/${match.id}`}
-            className={textLink("text-sm")}
+            className={textLink("inline-flex min-h-10 items-center gap-1 text-sm")}
           >
             Match page <LinkArrow />
           </Link>
         </CardBody>
         <nav
           aria-label="Captain shortcuts"
-          className="flex flex-wrap items-center gap-2 border-t border-line-soft px-4 py-3"
+          className="grid grid-cols-2 gap-2 border-t border-line-soft px-3 py-3 max-sm:[&>a]:min-h-11 max-sm:[&>a]:gap-1 max-sm:[&>a]:px-1 max-sm:[&>a]:text-center max-sm:[&>a]:text-xs sm:flex sm:flex-wrap sm:items-center sm:px-4"
         >
-          <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-muted">
-            On this page
+          <span className="col-span-full mr-1 text-xs font-semibold uppercase tracking-wider text-muted">
+            Quick actions
           </span>
+          {side ? (
+            <a href="#captain-check-in" className={buttonClasses("secondary", "sm")}>
+              Check in <span aria-hidden>↓</span>
+            </a>
+          ) : null}
           {jumps.map((jump) => {
             const href = captainCardHref(match.id, jump.anchor, true);
             return href.startsWith("#") ? (
@@ -291,24 +264,26 @@ export async function MatchDesk({
       {/* The captain's own answer, with the side's names behind the count
           (the banner draws them for a captain). */}
       {side ? (
-        <CheckinBanner
-          matchId={match.id}
-          scheduleRevision={match.scheduleRevision}
-          heading="Your check-in"
-          when={
-            match.scheduledAt
-              ? formatLeagueMatchTime(match.scheduledAt, "full")
-              : undefined
-          }
-          whenTs={match.scheduledAt?.getTime()}
-          myRsvp={
-            myRsvp && myRsvp.scheduleRevision === match.scheduleRevision
-              ? myRsvp.status
-              : null
-          }
-          viewerIsCaptain
-          side={side}
-        />
+        <div id="captain-check-in" className="scroll-mt-24">
+          <CheckinBanner
+            matchId={match.id}
+            scheduleRevision={match.scheduleRevision}
+            heading="Your check-in"
+            when={
+              match.scheduledAt
+                ? formatLeagueMatchTime(match.scheduledAt, "full")
+                : undefined
+            }
+            whenTs={match.scheduledAt?.getTime()}
+            myRsvp={
+              myRsvp && myRsvp.scheduleRevision === match.scheduleRevision
+                ? myRsvp.status
+                : null
+            }
+            viewerIsCaptain
+            side={side}
+          />
+        </div>
       ) : null}
       {nudge ? (
         <div className="rounded-[var(--radius)] border border-line bg-surface px-4 pb-3">

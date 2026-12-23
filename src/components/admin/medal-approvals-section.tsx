@@ -4,14 +4,7 @@ import { loadMedalApprovalAdminRows } from "@/lib/medal-approval-service";
 import { MEDAL_APPROVAL_STATUS } from "@/lib/constants";
 import { AdminSection } from "@/components/admin/admin-section";
 
-/**
- * The league's stream channel (broadcast.ts). Playoff and final matches link
- * to it on Home, the match page and /schedule: where they will be streamed,
- * then a live link from WATCH_OPENS_BEFORE_KICKOFF_MS before kickoff until the
- * series should be over, longer once a game is in (matchWatchWindow). One
- * link for the whole league, kept across seasons.
- */
-/** The Inhouse night card (src/components/admin/inhouse-night-controls.tsx). */
+/** Pending requests open this section automatically, even between seasons. */
 export async function MedalApprovalsSection() {
   const rows = await loadMedalApprovalAdminRows();
   const pending = rows.filter(

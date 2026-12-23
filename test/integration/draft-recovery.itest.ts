@@ -1,12 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("next/cache", () => ({
+  revalidatePath: vi.fn(),
+  revalidateTag: vi.fn(),
+  updateTag: vi.fn(),
+}));
+vi.mock("@/lib/auth", () => ({
+  requireAdmin: vi.fn(),
+  getSessionUser: vi.fn(async () => null),
+}));
 vi.mock("@/lib/discord", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/discord")>()),
   getWebhookUrl: vi.fn(async () => ""),
   sendDiscordMessage: vi.fn(async () => true),
 }));
 
+import { deliverLeagueAnnouncements, enqueueLeagueAnnouncement } from "@/lib/league-announcement-outbox";
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth";
+import { sendDiscordMessage } from "@/lib/discord";
+import {
+  pauseDraftAction,
+  resumeDraftAction,
+  voidCurrentLotAction,
+} from "@/app/actions/admin-captains-draft";
 import {
   nominatePlayer,
   pauseDraft,
@@ -36,7 +53,77 @@ async function liveDraft() {
 
 const admin = () => makeUser("Draft Admin", "ADMIN").then(sessionFor);
 
+describe("draft clock notices", () => {
+  it.each(["quiet", "announce"])("supersedes a delayed pause after resume and a %s pause", async (choice) => {
+    const { season } = await liveDraft();
+    vi.mocked(requireAdmin).mockResolvedValue(await admin());
+    const form = new FormData();
+    form.set("expectedActiveSeasonId", season.id);
+    const post = vi.mocked(sendDiscordMessage);
+    post.mockClear();
+    expect((await pauseDraftAction({}, form))?.error).toBeFalsy();
+    form.set("notice", "quiet");
+    expect((await resumeDraftAction({}, form))?.error).toBeFalsy();
+    form.set("notice", choice);
+    expect((await pauseDraftAction({}, form))?.error).toBeFalsy();
+    expect(post).toHaveBeenCalledTimes(choice === "quiet" ? 1 : 2);
+
+    // Deliver the earlier action to the queue last, after the clock is
+    // PAUSED again. Queue order alone would let the original pause through.
+    for (let i = post.mock.calls.length - 1; i >= 0; --i) {
+      const options = post.mock.calls[i][2]!;
+      await enqueueLeagueAnnouncement({
+        content: i === 0 ? "old" : "current",
+        dedupeKey: options.expiryGroup! + options.dedupeKey!,
+      });
+    }
+    const send = vi.fn(async (_content: string) => true);
+    await deliverLeagueAnnouncements({ send });
+    expect(send.mock.calls.map(([content]) => content)).toEqual(choice === "quiet" ? [] : ["current"]);
+  });
+});
+
 describe("voidCurrentLot — paused-auction recovery", () => {
+  it("keeps a short pause quiet and refuses to void a different or newer lot", async () => {
+    const { season, capA, star } = await liveDraft();
+    const operator = await admin();
+    vi.mocked(requireAdmin).mockResolvedValue(operator);
+    expect((await nominatePlayer(season.id, sessionFor(capA.user), star.id, 5)).ok).toBe(true);
+    const fd = new FormData();
+    fd.set("expectedActiveSeasonId", season.id);
+    fd.set("notice", "quiet");
+    const send = vi.mocked(sendDiscordMessage);
+    send.mockClear();
+    expect((await pauseDraftAction({}, fd))?.message).toContain("No Discord post");
+    expect((await resumeDraftAction({}, fd))?.message).toContain("No Discord post");
+    expect(send).not.toHaveBeenCalled();
+    expect(await prisma.adminAction.count({ where: {
+      seasonId: season.id, actorId: operator.id, summary: { contains: "No Discord post requested" },
+    } })).toBe(2);
+    fd.delete("notice");
+    expect((await pauseDraftAction({}, fd))?.message).toContain("queued without mentions");
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][2]).toMatchObject({
+      expiryGroup: `draft-live:${season.id}:`,
+      dedupeKey: expect.stringContaining(`clock:PAUSED:${season.id}:`),
+    });
+    const paused = await prisma.draft.findUniqueOrThrow({ where: { seasonId: season.id } });
+    fd.set("expectedNominee", star.id);
+    fd.set("expectedDraftVersion", String(paused.updatedAt.getTime() - 1));
+    fd.set("expectedLotId", paused.currentLotId ?? "");
+    expect((await voidCurrentLotAction({}, fd))?.error).toMatch(/paused lot changed/i);
+    fd.set("expectedDraftVersion", String(paused.updatedAt.getTime()));
+    fd.set("expectedLotId", "another-lot");
+    expect((await voidCurrentLotAction({}, fd))?.error).toMatch(/paused lot changed/i);
+    expect(send).toHaveBeenCalledTimes(1);
+    fd.set("expectedLotId", paused.currentLotId ?? "");
+    expect((await voidCurrentLotAction({}, fd))?.message).toContain("Voided Star");
+    expect(send).toHaveBeenCalledTimes(2);
+    send.mockResolvedValueOnce(false);
+    expect((await resumeDraftAction({}, fd))?.message).toContain("Discord announcement unavailable");
+    expect(send.mock.calls.at(-1)?.[2]?.dedupeKey).toContain(`clock:IN_PROGRESS:${season.id}:`);
+  });
+
   it("voids only the disputed lot, keeps the nominator's turn, and resumes on a fresh nomination clock", async () => {
     const { season, capA, capB, star, spare } = await liveDraft();
     const boss = await admin();

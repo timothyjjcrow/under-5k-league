@@ -243,12 +243,13 @@ export function inhouseNightEventUrl(night: InhouseNight): string | null {
 
 /**
  * After a save commits: create or update the night's Discord event, then
- * post in the inhouse channel (a new night pings the inhouse role; a move
+ * post in the inhouse channel (a new night can ping the inhouse role; a move
  * posts without a ping; a new note posts nothing). Best-effort: the caller
  * reports what happened, and nothing here undoes the save.
  */
 export async function publishInhouseNight(
   save: InhouseNightSave,
+  { mentionRole = false }: { mentionRole?: boolean } = {},
 ): Promise<InhouseNightPublication> {
   if (save.change === "unchanged") return { posted: null, event: "unchanged" };
   let night = save.night;
@@ -276,8 +277,13 @@ export async function publishInhouseNight(
   }
 
   let posted: boolean | null = null;
+  // Discord can take long enough that another admin moves or cancels the
+  // night during event creation. Do not announce the old time afterwards.
+  if (!shows((await readInhouseNight()).night, night)) {
+    return { posted: null, event };
+  }
   if (save.change === "new") {
-    const roleId = await getInhousePingRoleId();
+    const roleId = mentionRole ? await getInhousePingRoleId() : null;
     posted = await sendInhouseDiscordMessage(
       inhouseNightMessage({
         startsAtMs: night.startsAtMs,

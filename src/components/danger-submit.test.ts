@@ -63,6 +63,10 @@ const UNRECOVERABLE: Array<{ action: string; why: string }> = [
     why: "reset deletes the postseason; RSVPs/picks/bookings are not archived",
   },
   {
+    action: "convertToGroups",
+    why: "deletes cross-group fixtures whose published match links cannot be restored",
+  },
+  {
     action: "generateSchedule",
     why: "regenerate cascades away every check-in, pick and standin booking",
   },

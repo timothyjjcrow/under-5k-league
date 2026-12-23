@@ -91,7 +91,7 @@ test("admin sees the league control panel", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Admin", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("phase control")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /phase control/ })).toBeVisible();
   // Seven tabs on every admin page; the handoff is on Season.
   const tabs = page.getByRole("navigation", { name: "Admin sections" });
   await expect(tabs.getByRole("link")).toHaveCount(7);

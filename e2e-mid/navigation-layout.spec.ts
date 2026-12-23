@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
+import { LEAGUE_CONFIG } from "../src/lib/league-config";
 
 // This suite owns this exact local fixture database. Exercise every header
 // state on an evergreen page, then restore the season for the other specs.
@@ -55,6 +56,7 @@ test.afterAll(async ({ request }) => {
 
 async function expectHeaderFits(page: Page) {
   const headerRow = page.getByRole("banner").locator(":scope > div");
+  await expect(headerRow.locator('a[href="/watch"]')).toHaveText(`${LEAGUE_CONFIG.name} TV`, { useInnerText: true });
   const issues = await headerRow.evaluate((row) => {
     const controls = [...row.querySelectorAll("a, button")]
       .map((element) => ({
@@ -184,6 +186,22 @@ for (const phase of [
     }
   });
 }
+
+test("a rostered captain can reach the live TV guide and My Team at every desktop size", async ({ page }) => {
+  await page.route("**/api/sync", route => route.fulfill({ json: { tv: [
+    { login: "match_cast", matchId: "series_1", userId: "caster" },
+  ] } }));
+  await page.reload();
+  const header = page.getByRole("banner");
+  await expect(header.locator("[data-tv-live]")).toHaveAttribute("href", "/watch");
+  for (const width of [1024, 1100, 1152, 1280, 1400, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectHeaderFits(page);
+    if (width < 1152) await header.getByRole("button", { name: /^Account/ }).click();
+    await expect(header.getByRole("link", { name: "My Team", exact: true })).toBeVisible();
+    if (width < 1152) await page.keyboard.press("Escape");
+  }
+});
 
 test("desktop disclosures work by keyboard, dismiss each other, and follow links", async ({
   page,

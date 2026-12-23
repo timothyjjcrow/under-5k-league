@@ -12,6 +12,8 @@
 // Pure on purpose (no React, no Prisma): the client header, the server footer
 // and the unit tests all import it.
 
+import { LEAGUE_CONFIG } from "./league-config";
+import { ADMIN_TABS } from "./admin-tabs";
 import { CAPTAINS_HREF, CAPTAINS_LABEL } from "./captains";
 import { DRAFT_STATUS, REGISTRATION_STATUS, SEASON_STATUS } from "./constants";
 import { draftPhasePresentation, seasonPhaseLabel } from "./season-copy";
@@ -40,6 +42,8 @@ const EXPLORE_GROUP_LABEL: Record<ExploreGroup, string> = {
  * Compare players and Hall of Fame that each opened onto an empty page.
  */
 export type NavContent = {
+  /** Personal Dota streams are available in any phase with Twitch configured. */
+  playerStreams?: boolean;
   /** At least one archived season exists. */
   hasHistory: boolean;
   /** A league game has been imported, in any season. */
@@ -90,7 +94,7 @@ const always = () => true;
 // Complete instead).
 const seasonActive = ({ phase }: Pick<NavState, "phase">) => phase !== null;
 
-const teamsExist = ({ phase }: NavState) =>
+export const teamsExist = ({ phase }: Pick<NavState, "phase">) =>
   phase === SEASON_STATUS.DRAFT ||
   phase === SEASON_STATUS.REGULAR_SEASON ||
   phase === SEASON_STATUS.PLAYOFFS ||
@@ -223,6 +227,8 @@ const NAV_PAGES: readonly NavPage[] = [
   { href: "/standins", label: "Standins", group: "play", visible: standinsOpen },
   { href: "/fantasy", label: "Fantasy", group: "play", visible: fantasyListed },
   { href: "/pickem", label: "Pick'em", group: "play", visible: afterAuction },
+  { href: "/simulator", label: "Playoff simulator", group: "play",
+    visible: ({ phase }) => phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS },
   { href: "/leaders", label: "Leaders", group: "stats", visible: seasonStatsListed },
   { href: "/meta", label: "Hero meta", group: "stats", visible: seasonStatsListed },
   // Same order as the statistics pages' own tab bar (stats-nav.tsx).
@@ -232,6 +238,19 @@ const NAV_PAGES: readonly NavPage[] = [
     label: "Compare players",
     group: "stats",
     visible: gamesOnRecord,
+  },
+  {
+    href: "/watch",
+    label: `${LEAGUE_CONFIG.name} TV`,
+    group: "league",
+    visible: ({ phase, playerStreams }) =>
+      !!playerStreams || phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
+  },
+  {
+    href: "/highlights",
+    label: "Highlights",
+    group: "league",
+    visible: (state) => resultsPhase(state) || gamesOnRecord(state) || state.hasHistory,
   },
   {
     href: "/news",
@@ -451,6 +470,94 @@ export function exploreNav(state: NavState): NavSection[] {
       (page) => page.group === group && page.visible(state),
     ).map((page) => linkFor(page, state)),
   })).filter((section) => section.links.length > 0);
+}
+
+/** Search mirrors the current menus, including personal shortcuts and the
+ * table inside Schedule. A hidden page never appears in the results. */
+export function searchPages(
+  items: NavLink[],
+  sections: NavSection[],
+  userId: string | null,
+  join: JoinCta | null,
+  { admin, loginHref, phase, streaming, activeTeam }: {
+    admin?: boolean; loginHref?: string | null; phase?: string | null;
+    streaming?: boolean; activeTeam?: string | null;
+  } = {},
+): NavLink[] {
+  const pages = [...items];
+  if (streaming && sections.some(section => section.links.some(link => link.href === "/watch"))) {
+    pages.push(
+      { href: "/watch/casters", label: "Browse channels and casters" },
+      { href: "/watch?tab=upcoming", label: "Upcoming broadcasts" },
+      { href: "/watch/archive", label: "Replays" },
+    );
+    if (userId) pages.push({ href: "/watch/studio", label: "Stream or cast" });
+  }
+  if (items.some((item) => item.href === "/schedule")) {
+    pages.push({ href: "/schedule#standings", label: "Standings" });
+    if (phase === SEASON_STATUS.REGULAR_SEASON) {
+      pages.push({ href: "/rooting", label: "Who should I root for?" });
+    }
+    if (items.some(item => item.href === "/teams")) {
+      pages.push({ href: "/teams?compare=auto#compare-teams", label: "Compare teams" });
+    }
+  }
+  if (items.some((item) => item.href === "/inhouse")) {
+    pages.push(
+      { href: "/inhouse#inhouse-ladder", label: "Inhouse ladder" },
+      { href: "/inhouse#inhouse-1v1", label: "1v1 ladder" },
+      { href: "/inhouse/history", label: "Inhouse history" },
+      { href: "/inhouse/history/duels", label: "1v1 results" },
+      { href: "/inhouse#play-later", label: "Play later" },
+      { href: "/inhouse#opendota-setup", label: "Inhouse setup" },
+    );
+    if (userId) pages.push(
+      { href: "/inhouse/history?mine=1", label: "My 5v5 games" },
+      { href: "/inhouse/history/duels?mine=1", label: "My 1v1 duels" },
+    );
+  }
+  if (items.some(item => item.href === "/teams" || item.href === "/draft")) {
+    pages.push({ href: "/draft/practice", label: "Practice auction" });
+  }
+  if (userId) {
+    pages.push({ href: "/me", label: join?.href === "/me" ? join.label : "My account" });
+    pages.push(
+      { href: `/players/${userId}`, label: "My profile" },
+      { href: "/me/following", label: "Following" },
+      { href: "/me/notifications", label: "Notifications" },
+      { href: "/me/notifications/settings", label: "Notification settings" },
+      { href: "/me/availability", label: "My availability" },
+      { href: "/me/coach", label: "My coach" },
+    );
+    if (streaming) pages.push(
+      { href: "/me#profile-streaming", label: "Connect Twitch" },
+      { href: "/watch/studio#studio-obs", label: "OBS overlay" },
+    );
+    if (activeTeam) {
+      pages.push(
+        { href: `/players/${userId}/career`, label: "My career" },
+        { href: `/players/${userId}/rivals`, label: "My rivals" },
+        { href: `/players/${userId}/wrapped`, label: "My season Wrapped" },
+      );
+      if (phase && phase !== SEASON_STATUS.COMPLETE) {
+        pages.push({ href: `/teams/${activeTeam}/room`, label: "My team room" });
+      }
+    }
+  }
+  if (join && !pages.some((page) => page.href === join.href)) pages.push({ href: join.href, label: join.label });
+  pages.push(...sections.flatMap((section) => section.links));
+  if (!userId && loginHref && !pages.some((page) => page.href === loginHref)) {
+    pages.push({ href: loginHref, label: "Sign in" });
+  }
+  if (userId && admin) {
+    pages.push(
+      ...ADMIN_TABS.map((tab) => ({ href: tab.path, label: `Admin · ${tab.label}` })),
+      { href: "/admin/activity", label: "Admin · Activity" },
+      { href: "/admin/health", label: "Admin · League health" },
+      { href: "/admin/data-quality", label: "Admin · Imported-game quality" },
+    );
+  }
+  return pages;
 }
 
 /** A listed page's link, under the one name every menu uses. */

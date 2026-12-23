@@ -65,7 +65,11 @@ export function createLeagueConfig(env: LeagueEnvironment) {
 
   return {
     region,
+    lowerSemifinalTime: europe ? "16:00" : "13:00",
     name,
+    // On-air graphics should always send viewers to the public site, even
+    // when the producer is rehearsing on a fixture server.
+    broadcastHost: europe ? "eu.ggd2l.com" : "us.ggd2l.com",
     footerNote,
     // The host in every calendar event's UID (`<id>@<host>`): the league's
     // first public host, pinned. Calendar apps key events on the UID, so it
@@ -128,6 +132,21 @@ export function createLeagueConfig(env: LeagueEnvironment) {
     },
     timeZone,
     discordInviteUrl,
+    // History is still gated on an exact, public text channel in this guild.
+    weeklyNewsChannels: [
+      "community-content",
+      "announcements",
+      "general",
+      "captains-general",
+      "captains",
+      "captains-chat",
+      "captain-general",
+      ...(europe ? [] : ["dota-gamers"]),
+      "season-reviews",
+      "questions",
+      "standin-requests",
+      "🎙️-casting",
+    ],
     inhouseLeagueName,
     inhouseLeagueConfigured: Boolean(env.NEXT_PUBLIC_INHOUSE_LEAGUE_NAME?.trim()) || !europe,
     gameServerRegion: europe ? "Europe West" as const : "US East" as const,

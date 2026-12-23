@@ -92,9 +92,10 @@ function everything(rules: LeagueRules): string {
 }
 
 describe("leagueRules", () => {
-  it("covers the fifteen sections in reading order and ends on the closing line", () => {
+  it("covers the sections in reading order and ends on the closing line", () => {
     const rules = build();
     expect(rules.sections.map((s) => s.id)).toEqual([
+      "in-game-conduct",
       "format",
       "series",
       "standings",
@@ -119,6 +120,25 @@ describe("leagueRules", () => {
     }
     expect(rules.closing).toBe("Admins rule on anything not written here.");
     expect(RULES_CLOSING).toBe(rules.closing);
+  });
+
+  it("leaves the choice of a warning or an immediate ban to admins in both leagues", () => {
+    for (const config of [US, EU]) {
+      const conduct = section(build({ config }), "in-game-conduct");
+      expect(conduct).toContain("come back to season after season");
+      expect(conduct).toContain("If you make games toxic for others, you're not welcome here.");
+      expect(conduct).toContain("insulting players in all-chat");
+      expect(conduct).toContain("taunting teammates or opponents");
+      expect(conduct).toContain("pausing the game to mock another player (a BM pause)");
+      expect(conduct).toContain("admins don't have time to review every game");
+      expect(conduct).toContain(
+        "they decide whether to warn you or ban you from the community",
+      );
+      expect(conduct).toContain(
+        "You can be banned without warning, even on your first offense.",
+      );
+      expect(section(build({ config, season: null }), "in-game-conduct")).toBe(conduct);
+    }
   });
 
   it("quotes the active season's settings", () => {
@@ -787,7 +807,14 @@ describe("the rules page's claims hold in the code", () => {
     expect(service).toContain(
       "Only that team's captain (or an admin) can assign this standin",
     );
-    expect(service).toContain("Games are already imported");
+    // Removal: refused on a played match, and mid-series only for a standin
+    // who played one of its games (standinSeriesPlay, read in the transaction).
+    expect(service).toContain(
+      "This match is already played — the assignment is history",
+    );
+    expect(service).toMatch(
+      /const play = standinSeriesPlay\(games, \{[\s\S]*?if \(play !== "not_played"\) \{\s*throw new StandinRaceError\(\s*standinRemoveRefusal\(/,
+    );
   });
 
   it("takes player signups only during signups, and standins until the playoffs end", () => {
@@ -912,8 +939,8 @@ describe("the /rules page", () => {
     expect(text).toContain("section.rules.map(");
     expect(text).toContain("{rules.closing}");
     expect(text).toContain("export const dynamic = \"force-dynamic\"");
-    // One h1 (PageTitle) and an h2 per section.
-    expect(text.match(/<PageTitle\b/g)).toHaveLength(1);
+    // One page heading and an h2 per section.
+    expect(text.match(/<(?:LandscapeHeader|PageTitle|h1)\b/g)).toHaveLength(1);
     expect(text).toContain("headingLevel={2}");
   });
 
@@ -957,6 +984,8 @@ describe("the /rules page", () => {
       "@/lib/league-rules",
       "@/lib/share-metadata",
       "@/components/ui",
+      "@/components/list-finder",
+      "@/components/landscape/landscape-header",
     ]);
     for (const file of files) {
       const { texts, numbers, imports } = shownText(file);

@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
  */
 type NestedReveal = "first" | "marked";
 
-function revealSection(id: string, focus: boolean, nestedReveal: NestedReveal) {
+export function revealSection(id: string, focus: boolean, nestedReveal: NestedReveal) {
   const target = document.getElementById(id);
   if (!target) return false;
   const details =
@@ -60,6 +60,25 @@ function revealSection(id: string, focus: boolean, nestedReveal: NestedReveal) {
   }
   target.scrollIntoView({ behavior: "instant", block: "start" });
   return true;
+}
+
+/** Focus the destination of an inline jump just like a section tab. Native
+ * fragment links still work while the target or the scripts are loading. */
+export function SectionLink({ id, className, children }: {
+  id: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <a href={`#${id}`} className={className} onClick={event => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (!revealSection(id, true, "marked")) return;
+      event.preventDefault();
+      if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);
+    }}>
+      {children}
+    </a>
+  );
 }
 
 /** A streamed section must hydrate before navigation changes its open state. */
@@ -119,7 +138,12 @@ export function SectionHashReveal({
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (!mounted) return;
         const id = window.location.hash.slice(1);
-        if (id === initialHash && known.has(id)) revealSection(id, false, openNested);
+        if (id !== initialHash || !known.has(id)) return;
+        // A detail return can restore a focused row deep in this section
+        // between paints. Let that more precise position win over the
+        // section heading. Explicit jumps still go through resolveHash.
+        if (document.getElementById(id)?.contains(document.activeElement)) return;
+        revealSection(id, false, openNested);
       }));
     };
     if (document.readyState === "complete") revealAfterPaint();
@@ -161,10 +185,14 @@ export function SectionNav({
   wrap = false,
   followHash = true,
   bare = false,
+  firstVisible = false,
 }: {
   items: { id: string; label: string }[];
   label: string;
   sticky?: boolean;
+  /** Keep short sections active until they leave the reading area, even
+   * when another section streams in immediately below. */
+  firstVisible?: boolean;
   /** Which disclosure inside a target opens on a jump (see NestedReveal). */
   openNested?: NestedReveal;
   /**
@@ -262,15 +290,39 @@ export function SectionNav({
       }
     };
     const inBand = new Set<string>();
+    // Tab buttons all share a row. Track their panels so direct links into
+    // the results and keyboard tab changes both highlight the visible view.
+    const panelOwners = new WeakMap<Element, string>();
+    const sectionId = (target: Element) => panelOwners.get(target) ?? target.id;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (entry.isIntersecting) inBand.add(entry.target.id);
-          else inBand.delete(entry.target.id);
+          const id = sectionId(entry.target);
+          if (entry.isIntersecting) inBand.add(id);
+          else inBand.delete(id);
         }
-        const visible = entries.filter((entry) => entry.isIntersecting);
-        if (visible[0]) {
-          setActive(visible[0].target.id);
+        // Side-by-side sections can enter together. Keep the reader's
+        // explicit jump highlighted while its destination is in view.
+        const selected = resolvedHash.current;
+        if (inBand.has(selected)) {
+          setActive(selected);
+          return;
+        }
+        if (firstVisible) {
+          const top = items.find(item => inBand.has(item.id));
+          if (top) {
+            setActive(top.id);
+            return;
+          }
+        }
+        const entered = entries.find((entry) => entry.isIntersecting);
+        if (entered) {
+          setActive(sectionId(entered.target));
+          return;
+        }
+        const remaining = inBand.values().next().value;
+        if (remaining) {
+          setActive((current) => inBand.has(current) ? current : remaining);
           return;
         }
         const sectionTops = items.flatMap(({ id }) => {
@@ -294,7 +346,11 @@ export function SectionNav({
       items.forEach(({ id }) => {
         const target = document.getElementById(id);
         if (target && !observed.has(id)) {
-          observer.observe(target);
+          const controls = target.matches('[role="tab"]') && target.getAttribute("aria-controls");
+          const panel = controls ? document.getElementById(controls) : null;
+          if (controls && !panel) return; // Still streaming.
+          if (panel) panelOwners.set(panel, id);
+          observer.observe(panel ?? target);
           observed.add(id);
         }
       });
@@ -336,7 +392,7 @@ export function SectionNav({
       window.removeEventListener("popstate", onHashChange);
       window.removeEventListener("section-ready", observeSections);
     };
-  }, [items, openNested, followHash]);
+  }, [items, openNested, followHash, firstVisible]);
 
   return (
     <nav

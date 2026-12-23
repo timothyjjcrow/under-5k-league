@@ -1,4 +1,5 @@
 import { LocalTime } from "@/components/local-time";
+import { SiteResult } from "@/components/tv-spoilers";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import {
   playoffStatusText,
@@ -26,7 +27,7 @@ export function PlayoffStatusLine({
     status.kind === "playing" && status.when === "upcoming"
       ? status.scheduledAt
       : null;
-  return (
+  const line = (
     <p
       className={cn(
         "text-xs font-medium leading-snug [overflow-wrap:anywhere]",
@@ -58,5 +59,13 @@ export function PlayoffStatusLine({
         </>
       ) : null}
     </p>
+  );
+  if (status.kind === "playing" && !live) return line;
+  return (
+    <SiteResult fallback={status.kind === "playing" ? (
+      <p className={cn("text-xs font-medium text-danger", className)}>
+        {status.round} vs {teamName.get(status.opponentId) ?? "?"} · live
+      </p>
+    ) : null}>{line}</SiteResult>
   );
 }

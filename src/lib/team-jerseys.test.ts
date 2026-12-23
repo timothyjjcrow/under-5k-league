@@ -1,3 +1,5 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { MERCH_SHOP_URLS } from "./league-config";
 import { getTeamJersey } from "./team-jerseys";
@@ -73,6 +75,7 @@ describe("getTeamJersey", () => {
       player: "is_o",
       position: 3,
       url: "https://ggd2l-group-b-shop.fourthwall.com/products/duality-gaming-is-o-position-3-ggd2l-season-2-jersey",
+      backImage: "/merch/season-2/duality-gaming/3.webp",
     });
   });
 
@@ -82,7 +85,56 @@ describe("getTeamJersey", () => {
       player: "charliehorse",
       position: 5,
       url: "https://ggd2l-shop.fourthwall.com/products/charliehorses-team-ggd2l-season-2-jersey",
+      backImage: "/merch/season-2/first-blood/5.webp",
     });
+  });
+
+  it("names a listing's current player at the address it was created with", () => {
+    // Read from the shop on 2026-12-06: moon and Bóbr Kurwa swapped positions,
+    // ANI took Coplice's jersey, and each address stayed as it was.
+    const rejects = getTeamJersey({ id: "cmvhh7al0004nd489gnq9lfg4", roster: [] }, "us");
+    expect(
+      rejects?.products.map(({ player, position, url }) => [
+        player,
+        position,
+        url.replace(`${MERCH_SHOP_URLS.A}products/`, ""),
+      ]),
+    ).toEqual([
+      ["Winkx", 1, "ld2l-rejects-winkx-position-1-ggd2l-season-2-jersey"],
+      ["moon", 2, "ld2l-rejects-jbay7-position-3-ggd2l-season-2-jersey"],
+      ["Bóbr Kurwa", 3, "ld2l-rejects-bobr-kurwa-position-2-ggd2l-season-2-jersey"],
+      ["Slashely", 4, "ld2l-rejects-slashely-position-4-ggd2l-season-2-jersey"],
+      ["ANI", 5, "ld2l-rejects-coplice-position-5-ggd2l-season-2-jersey"],
+    ]);
+  });
+
+  it("serves a front and five backs for every set, each a web-sized square", () => {
+    const publicDir = path.join(__dirname, "..", "..", "public");
+    const files = new Set<string>();
+    for (const id of [...GROUP_A, ...GROUP_B]) {
+      const jersey = getTeamJersey({ id, roster: [] }, "us")!;
+      const team = path.posix.dirname(jersey.frontImage);
+      expect(jersey.frontImage).toMatch(/^\/merch\/season-2\/[a-z0-9-]+\/front\.webp$/);
+      for (const product of jersey.products) {
+        expect(product.backImage).toBe(`${team}/${product.position}.webp`);
+      }
+      for (const image of [jersey.frontImage, ...jersey.products.map((p) => p.backImage)]) {
+        const file = path.join(publicDir, ...image.split("/"));
+        expect(existsSync(file), image).toBe(true);
+        // 600 × 600 WebP, small enough for six on one page.
+        const bytes = readFileSync(file);
+        expect(bytes.subarray(0, 4).toString("latin1"), image).toBe("RIFF");
+        expect(bytes.subarray(8, 12).toString("latin1"), image).toBe("WEBP");
+        // An extended (transparent) WebP stores width - 1 and height - 1.
+        expect(bytes.subarray(12, 16).toString("latin1"), image).toBe("VP8X");
+        expect(bytes.readUIntLE(24, 3) + 1, image).toBe(600);
+        expect(bytes.readUIntLE(27, 3) + 1, image).toBe(600);
+        expect(statSync(file).size, image).toBeLessThan(120 * 1024);
+        files.add(image);
+      }
+    }
+    // Twelve fronts and sixty backs, none shared between teams.
+    expect(files.size).toBe(72);
   });
 
   it("finds a set by the players it was made for, whatever the team is called", () => {
@@ -102,7 +154,7 @@ describe("getTeamJersey", () => {
 
   it("ignores case and accents in a persona", () => {
     expect(
-      getTeamJersey(team("winkx", "Bobr Kurwa", "jbay7", "Someone", "Else"), "us")
+      getTeamJersey(team("winkx", "Bobr Kurwa", "MOON", "Someone", "Else"), "us")
         ?.teamName,
     ).toBe("LD2L Rejects");
   });

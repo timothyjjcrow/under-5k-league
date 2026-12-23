@@ -199,6 +199,17 @@ describe("medal", () => {
 });
 
 describe("heroes", () => {
+  it("keeps a winless league record and leaves the pub fallback separate", () => {
+    const card = facts({
+      leagueHeroes: [{ heroId: 14, games: 2, wins: 0 }],
+      pubHeroes: [{ heroId: 14 }, { heroId: 74 }],
+    });
+    expect(card.heroes).toEqual([
+      { heroId: 14, name: "Pudge", pubs: false, leagueRecord: { wins: 0, losses: 2 } },
+      { heroId: 74, name: "Invoker", pubs: true },
+    ]);
+  });
+
   it("lists league heroes first, then pub heroes marked as pubs, three at most", () => {
     const card = facts({
       leagueHeroes: [{ heroId: 14 }, { heroId: 2 }],

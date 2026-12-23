@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
+import { LEAGUE_CONFIG } from "../src/lib/league-config";
 import { MID_DB_URL } from "../playwright.midseason.config";
 
 // Never inherit DATABASE_URL: writes belong to this suite's own database.
@@ -10,7 +11,7 @@ test.afterAll(async () => {
 
 // Fantasy is not here: the fixture's rosters are locked (games are in), and
 // after the lock only managers who entered see it (tested below).
-const EXPLORE_LINKS = ["Leaders", "Hero meta", "Pick'em", "Scrims"] as const;
+const EXPLORE_LINKS = ["Leaders", "Hero meta", "Pick'em", "Scrims", "Playoff simulator", "Highlights", `${LEAGUE_CONFIG.name} TV`] as const;
 
 test("league tools live under Explore on desktop and mobile", async ({
   page,

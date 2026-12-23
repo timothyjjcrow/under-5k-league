@@ -20,7 +20,6 @@ import {
 } from "@/components/ui";
 import { getSessionUser, type SessionUser } from "@/lib/auth";
 import { INHOUSE } from "@/lib/constants";
-import { queuePresentCutoff } from "@/lib/inhouse";
 import { INHOUSE_QUEUE_INVITE_PATH } from "@/lib/inhouse-queue-invite";
 import {
   INHOUSE_NIGHT_INVITE_PATH,
@@ -45,7 +44,6 @@ import { inhouseNightEventUrl, readInhouseNight } from "@/lib/inhouse-night-serv
 import { inhouseTimeDayWord } from "@/lib/inhouse-times";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { formatLeagueMatchTime, leagueMatchTimeParts } from "@/lib/match-time";
-import { prisma } from "@/lib/prisma";
 import { signInHref } from "@/lib/sign-in";
 import { resolveSiteUrl } from "@/lib/site-url";
 
@@ -217,27 +215,23 @@ export function InhouseNightRsvpControl({
 /**
  * Home's thin bar while a night is planned or on, above everything else:
  * when it is, how many are coming, and "I'm in" (or, once it's on, the queue
- * count and a one-tap join). Home passes the current night
- * (loadCurrentInhouseNight) and renders nothing without one.
+ * count and a one-tap join). Home passes the current night and the queue
+ * count from the same read it uses for the inhouse strip.
  */
 export async function InhouseNightBar({
   user,
   night,
   nowMs,
+  queued,
 }: {
   user: SessionUser | null;
   night: InhouseNight;
   nowMs: number;
+  queued: number;
 }) {
   const on = inhouseNightPhase(night, nowMs) === "on";
-  const [rsvps, queued, needsDiscord] = await Promise.all([
+  const [rsvps, needsDiscord] = await Promise.all([
     readInhouseNightRsvps(night.id),
-    // Same presence rule as /inhouse: only recently seen players count.
-    on
-      ? prisma.inhouseQueueEntry.count({
-          where: { lastSeenAt: { gte: queuePresentCutoff(nowMs) } },
-        })
-      : Promise.resolve(0),
     on ? Promise.resolve(false) : inhouseNightNeedsDiscordFor(user?.id),
   ]);
   const mine = !!user && rsvps.players.some((player) => player.id === user.id);

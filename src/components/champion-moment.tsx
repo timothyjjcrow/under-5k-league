@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import type { ChampionFinalLine } from "@/lib/champion-moment";
 import type { SeriesRecordCounts } from "@/lib/team-matches";
@@ -53,7 +54,7 @@ export function ChampionMoment({
   className?: string;
 }) {
   const players = roster ? rosterOrder(roster) : [];
-  return (
+  const banner = (
     <div
       className={cn(
         "relative overflow-hidden rounded-[var(--radius)] border border-amber-400/50 bg-gradient-to-br from-amber-400/20 via-surface to-surface shadow-lg",
@@ -155,6 +156,7 @@ export function ChampionMoment({
       </div>
     </div>
   );
+  return <SiteResult>{banner}</SiteResult>;
 }
 
 /**
@@ -174,7 +176,7 @@ export function ChampionStrip({
   opponentName: string | null;
   className?: string;
 }) {
-  return (
+  const banner = (
     <div
       className={cn(
         "relative overflow-hidden rounded-[var(--radius)] border border-amber-400/50 bg-gradient-to-r from-amber-400/20 via-surface to-surface px-4 py-3",
@@ -208,4 +210,5 @@ export function ChampionStrip({
       </div>
     </div>
   );
+  return <SiteResult>{banner}</SiteResult>;
 }

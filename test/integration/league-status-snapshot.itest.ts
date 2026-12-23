@@ -581,7 +581,7 @@ describe("league status snapshot — a group season", () => {
 });
 
 describe("league status snapshot — the playoffs", () => {
-  it("shows the open round, who advanced, the next round and the stream", async () => {
+  it("shows playoff progress and ignores a saved league-wide stream", async () => {
     const firstMatchNight = new Date(Date.now() - 20 * DAY);
     const season = await makeSeason({
       status: SEASON_STATUS.PLAYOFFS,
@@ -620,7 +620,7 @@ describe("league status snapshot — the playoffs", () => {
         scheduledAt: new Date(Date.now() + DAY),
       },
     });
-    await setSetting(SETTING_KEYS.LEAGUE_STREAM_URL, "https://www.twitch.tv/ggd2l");
+    await setSetting("leagueStreamUrl", "https://www.twitch.tv/oldchannel");
 
     const snap = await loadLeagueStatusSnapshot();
     expect(snap.phase).toBe("PLAYOFFS");
@@ -631,9 +631,10 @@ describe("league status snapshot — the playoffs", () => {
         bestOf: 5,
         atMs: matchNightForWeek(firstMatchNight, 5).getTime(),
       },
-      stream: { platform: "Twitch", url: "https://www.twitch.tv/ggd2l" },
       bracketUrl: `${resolveSiteUrl()}/seasons/${season.id}#playoffs`,
     });
+    expect(snap.playoffs).not.toHaveProperty("stream");
+    expect(JSON.stringify(renderLeagueStatus(snap).payload)).not.toContain("twitch.tv/");
     expect(snap.playoffs!.fixtures).toEqual([
       expect.objectContaining({
         home: "Alpha",

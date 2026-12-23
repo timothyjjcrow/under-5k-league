@@ -106,6 +106,8 @@ export type AcceptedReschedule = {
 // action layer does the Discord send, so a webhook failure can never affect
 // the proposal write itself.
 export type ProposedReschedule = {
+  /** Check the offer is still open before announcing it. */
+  requestId: string;
   /** For the announcement's link to the Reschedule card. */
   matchId: string;
   homeName: string;
@@ -317,7 +319,13 @@ async function postRoundLabel(match: {
   week: number;
   bracketSlot: string | null;
 }): Promise<string | null> {
-  return (await roundLabelsForPost([match])).get(match.id) ?? null;
+  try {
+    return (await roundLabelsForPost([match])).get(match.id) ?? null;
+  } catch {
+    // The proposal, decline or lock already committed. An optional display
+    // label must never prevent the announcement or invite another submit.
+    return null;
+  }
 }
 
 /** The active season, with what every reschedule decision reads from it. */
@@ -596,7 +604,7 @@ async function acceptedFromCommit(
       phase: commit.phase,
       week: commit.week,
       bracketSlot: commit.bracketSlot,
-    }).catch(() => null),
+    }),
     outCount
       ? prisma.user
           .findMany({
@@ -637,7 +645,11 @@ export async function proposeReschedule(
   userId: string,
   matchId: string,
   proposed: Date | Date[],
-  extra: { note?: string | null } = {},
+  extra: {
+    note?: string | null;
+    /** What the captain saw when opening the picker. Null means no offer. */
+    expected?: { requestId: string | null; scheduleRevision: number };
+  } = {},
 ): Promise<ProposedReschedule> {
   const picked = Array.isArray(proposed) ? proposed : [proposed];
   for (const time of picked) assertSaneProposedTime(time);
@@ -674,6 +686,24 @@ export async function proposeReschedule(
         )
           throw new UserFacingError("Only the two captains can propose a time");
         assertMatchCanMove(activeSeason, match);
+        // Serialization protects simultaneous writes. This also catches a
+        // second submit or an old tab after a new offer or lock committed.
+        if (extra.expected) {
+          const open = await tx.rescheduleRequest.findMany({
+            where: { matchId, status: "PENDING" },
+            select: { id: true },
+            take: 2,
+          });
+          if (
+            match.scheduleRevision !== extra.expected.scheduleRevision ||
+            open.length > 1 ||
+            (open[0]?.id ?? null) !== extra.expected.requestId
+          ) {
+            throw new UserFacingError(
+              "The kickoff or ready check changed. Reload to review it before sending.",
+            );
+          }
+        }
         for (const time of times) {
           // An unscheduled SCHEDULED match may use a proposal to receive its
           // first kickoff. Once it has one, proposing that exact instant
@@ -697,7 +727,8 @@ export async function proposeReschedule(
           where: { matchId, status: "PENDING" },
           data: { status: "CANCELLED" },
         });
-        await tx.rescheduleRequest.create({
+        const request = await tx.rescheduleRequest.create({
+          select: { id: true },
           data: {
             matchId,
             proposedById: userId,
@@ -717,6 +748,7 @@ export async function proposeReschedule(
             bracketSlot: match.bracketSlot,
           },
           announcement: {
+            requestId: request.id,
             matchId: match.id,
             homeName: match.homeTeam.name,
             awayName: match.awayTeam.name,

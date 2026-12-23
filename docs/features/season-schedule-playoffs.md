@@ -72,8 +72,9 @@ admin actions in `src/app/actions/admin-season.ts`, `admin-schedule-results.ts`,
 - **A season may store its format** (`Season.formatConfig`, the season
   builder): versioned JSON, `{"v":1,"groups":2,"meet":1,"playoffs":4}`, with
   groups 1 or 2, meet once or twice and playoffs 2, 4 or 8. Null is the
-  Recommended format. `parseFormatConfig` reads this version's exact shape
-  only; anything else (a newer version's value, junk written by hand) is
+  Recommended format. Double elimination uses version 2 with an additional
+  `doubleElimination` object. `parseFormatConfig` accepts only the exact shapes
+  of versions 1 and 2. A newer version or a malformed value is
   UNREADABLE, never Recommended, because read as Recommended a season whose
   group winners play the final would seed a top 8. Pages show an UNREADABLE
   season as Recommended and /admin's attention card says why, while every
@@ -659,6 +660,39 @@ A break is a league night with no games, for a holiday (Tim's call,
   preview's one request time, and "What's at stake" before match day
   (`stakesCardTitle`, `stakes.ts`).
 
+## Double elimination
+
+- In **Admin → Matches → Season builder**, choose **Double elimination**.
+  The builder selects two groups and eight playoff places. In a season of
+  eight, one meeting per pair gives each team three matches in three weeks.
+  The seed order alternates A and B. The upper quarterfinals are A1–B4,
+  A3–B2, A2–B3 and A4–B1. The draw requires eight eligible teams.
+- For a published eight-team round robin before kickoff, use **Schedule tools
+  → Two groups of four · keep Week 1**. Review both groups and the changed
+  dates, then confirm with the season name. Each opening pair stays together.
+  All 12 surviving matches keep their IDs and sides. The conversion preserves
+  every opening check-in, booking, proposal and pick. A later booking,
+  lineup, reschedule or revised kickoff blocks a draw that would affect it.
+  Picks stay with surviving pairings. Clearing picks on cancelled pairings
+  or check-ins on changed dates requires separate confirmation of the counts.
+  The conversion checks the draw and
+  the affected records again inside a serializable transaction. It sends no
+  Discord messages. A full regeneration replaces the opening fixtures too.
+- **Playoff settings** stay editable through group play until the first
+  tiebreaker or playoff fixture. Reserve a week with `tiebreakWeek`, or
+  insert time only for actual tiebreakers. The `compact` option puts the lower
+  semifinal and lower final on the same day. Set `earlyTime` on the league
+  clock at least four hours before normal kickoff. A late result can push
+  the lower final to the next available match night.
+- `src/lib/double-elimination.ts` defines both paths and replays completed
+  rounds before advancement. Each bracket slot keeps its round and index,
+  adds a series code, and ends in `!` when `reset` is enabled. An upper loss
+  sends a team to the lower bracket. A lower loss eliminates it. With a
+  reset, a lower champion's first grand final win triggers a deciding series.
+  Advancing moves the first final to PLAYOFF and creates the deciding FINAL
+  atomically. Only the deciding winner can then receive the title. With a
+  single grand final, its winner takes the title immediately.
+
 ## Playoff bracket
 
 - **`createPlayoffBracket` builds or resets in one Serializable transaction**
@@ -666,7 +700,7 @@ A break is a league night with no games, for a holiday (Tim's call,
   separate controls, each carrying a claim (expected phase +
   `playoffSetupRevision`) re-checked inside. It needs every regular result and
   resolved ties, writes round 0 as `R0M{i}` (FINAL when one pair) in
-  `firstPlayoffWeek`, after the reserved tiebreaker week, yields
+  `firstPlayoffWeek`, after any reserved or played tiebreakers, yields
   clashing scrims, tears the old bracket down and flips to PLAYOFFS with a
   guarded `updateMany`. Slots are `R{round}M{match}`; `pickBracketSize`,
   `playoffFirstRound`, `nextRoundPairings`, `roundName` are pure in `schedule.ts`.
@@ -860,3 +894,64 @@ A break is a league night with no games, for a holiday (Tim's call,
 - **Leader boards** (`leader-board.tsx`): the server computes values and ranks;
   the client only expands the top-5 preview, and pins the viewer's row with its
   real rank when outside it.
+
+## Playoff simulator
+
+Open **Playoff simulator** in Explore or on the standings card. Team outlooks
+open it on that team. The selected team, simulated scorelines and playoff picks
+are part of the URL. **Copy for Discord** prepares a short message with a link
+that another viewer can open without signing in. It never posts to Discord.
+
+- Filter the board to the focus team's games or unpicked series. The filters
+  run in your browser and leave every pick intact.
+- Pick a score for any unfinished regular series or scheduled tiebreaker.
+  Scores preserve live wins and use played-to-completion results. No one can
+  enter an administrative ruling in the simulator. **Win out** and **Lose out**
+  use the widest available margins and appear when that outcome is possible
+  for every remaining series for the selected team.
+- **Compare scenarios** saves one projection for this league and season
+  in the current browser tab. Try other scores to compare the outcomes.
+  **Restore picks** checks the saved picks against current results.
+- The simulator uses the schedule's field projection and scenario report.
+  Each group's quota, withdrawals and official tiebreaker results apply.
+  Counts describe combinations of scores. They do not measure likelihood.
+  When the remaining outcome tree is too large, the outlook shows bounds.
+- Try scores in the projected bracket, including lower bracket games and a
+  grand final reset if the format allows it. Unresolved seeds wait for the
+  tie to be decided. A published draw and completed games take priority over
+  guesses. Changing the teams feeding a later match clears its old pick.
+- `src/lib/simulator.ts` uses stable fixture ordering and a fingerprint of
+  the draw. A moved kickoff keeps existing picks. Replacing fixtures, new
+  live scores and official results can invalidate a pick. The page warns
+  when it drops picks. No scenario is stored in the league database.
+
+## Who should I root for?
+
+During regular play open **Who should I root for?** from standings or pick
+**Rooting guide** on a team page. The guide first uses the team in the link,
+then your roster, then the first eligible team. Change teams at the top.
+When teams don't fit on screen, expand the list in either the guide or the
+simulator to see all the options without changing your picks.
+Choose a score to update the guide in place. **Review picks** lets you
+remove a single result or clear the bracket picks. **Playoff simulator**
+opens the same scenario and lets you try other results or compare outcomes.
+**Reset picks** returns to official results.
+**Copy for Discord** shares the selected team and scenario without posting.
+
+- A series can affect qualification, seeding, both or neither. The guide only
+  compares other series in the same table. It keeps live wins and freezes
+  existing picks. It links to TV when the series has verified live coverage.
+- The server reuses at most eight exact guides per process. The inputs
+  include team, fixture, time, format and score, so corrections take effect
+  immediately. The site marks score links as nofollow and excludes pick
+  combinations from crawling. Previously queued Meta-ExternalAgent requests
+  skip the calculations. Shared Discord links still open the full board.
+- With up to 4,096 possible finishes, compare each score against every other
+  legal finish of that series, keeping the other series identical. Qualifying
+  outright beats tying for entry, which beats elimination. Once qualified,
+  compare both ends of the possible seed range. A recommendation must never
+  make either comparison worse and must help at least once. If the best score
+  depends on other results, fans can inspect the counts for each score.
+- Above the limit each score shows the effect on today's standings alone.
+  Try more scores in the simulator to narrow the remaining possibilities.
+  Once tiebreaker fixtures are published the schedule takes over.

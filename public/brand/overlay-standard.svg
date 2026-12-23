@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 404" fill="none">
+  <defs>
+    <linearGradient id="g">
+      <stop stop-color="#673f22"/>
+      <stop offset=".14" stop-color="#ffe5a4"/>
+      <stop offset=".34" stop-color="#976a3c"/>
+      <stop offset=".52" stop-color="#fff1c0"/>
+      <stop offset=".7" stop-color="#b98448"/>
+      <stop offset=".86" stop-color="#f1c677"/>
+      <stop offset="1" stop-color="#53301a"/>
+    </linearGradient>
+    <linearGradient id="rail" x2="0" y2="1">
+      <stop stop-color="#815127"/>
+      <stop offset=".2" stop-color="#fff6c7"/>
+      <stop offset=".34" stop-color="#d5a05c"/>
+      <stop offset=".6" stop-color="#75411b"/>
+      <stop offset=".9" stop-color="#44271a"/>
+      <stop offset="1" stop-color="#ffd986"/>
+    </linearGradient>
+    <g id="wing">
+      <path d="M28 21v295l122 79M36 21v291l114 72M43 20v288l107 67"/>
+      <path d="M49 293l15-10-15-11 15-10-15-11 15-10-15-11M49 112l15-10-15-11 15-10-15-11 15-10-15-11" opacity=".6"/>
+      <path d="M45 27h67l-19 7H54v48zM43 303l87 55-20-25-50-25-1-18z" fill="#e4af64" opacity=".47"/>
+      <path d="M128 348l-53-45 44 26-25-28 39 26m-8 22 25 19"/>
+      <path d="M37 17H10L1 11l9-6h27z" fill="url(#g)"/>
+      <path d="M18 2h7v19h-7zm11 3h3v13h-3z" fill="url(#g)"/>
+      <path d="M40 40l-9 16-9-16V3h18z" fill="url(#g)"/>
+      <path d="M25 14h12v21l-6 10-6-10z" fill="#362419"/>
+      <path d="M31 17v23"/>
+    </g>
+  </defs>
+  <g stroke="url(#g)" stroke-width="1.55">
+    <use href="#wing"/>
+    <use href="#wing" transform="translate(300 0) scale(-1 1)"/>
+    <circle cx="150" cy="170" r="107"/>
+    <circle cx="150" cy="170" r="98" opacity=".72"/>
+    <circle cx="150" cy="170" r="102" stroke-dasharray="1 5" stroke-width="4" opacity=".6"/>
+    <path d="M150 35l13 20-13 28-13-28zM150 268l10 18-10 30-10-30zM150 354l16 25-16 24-16-24z" fill="#2f241b"/>
+    <path d="M150 47l6 10-6 14-6-14zM150 275l5 12-5 18-5-18zM150 368l8 11-8 13-8-13z" fill="#ffe6a1"/>
+    <path d="M70 29l62 18-22-18m120 0-62 18 22-18M132 318l18 27 18-27"/>
+    <path d="M39 3h222v16H39z" fill="url(#rail)"/>
+    <path d="M135 2h30l-15 25z" fill="url(#g)"/>
+  </g>
+</svg>

@@ -3,7 +3,7 @@ import type { SessionUser } from "@/lib/auth";
 import { getRecordWatchBook } from "@/lib/cached-queries";
 import { GAME_VIEW_COLUMNS } from "@/lib/game-participants";
 import { prisma } from "@/lib/prisma";
-import { parseGamePlayers } from "@/lib/player-stats";
+import { decodeGamePlayers } from "@/lib/player-stats";
 import { getSeasonDraftStatus } from "@/lib/queries";
 import { SEASON_FORMAT_SELECT } from "@/lib/season-format";
 import { STANDIN_REQUEST_STATUS } from "@/lib/constants";
@@ -19,10 +19,11 @@ import { STANDIN_REQUEST_VIEW } from "@/lib/standin-service";
  * inside their own Suspense boundaries still share one query each, and a page
  * that renders none of those cards never runs them.
  */
-export async function loadMatch(id: string) {
+export const loadMatch = cache(async function loadMatch(id: string) {
   return prisma.match.findUnique({
     where: { id },
     include: {
+      _count: { select: { broadcasts: true } },
       // Each captain's name for the scoreboard's lobby host line
       // (matchLobbyHosts): the home captain hosts, the away one is backup.
       homeTeam: { include: { captain: { select: { id: true, name: true } } } },
@@ -30,7 +31,19 @@ export async function loadMatch(id: string) {
       // The shown columns only: the participant index's copy of each box
       // score stays in the database.
       games: { orderBy: { startTime: "asc" }, select: GAME_VIEW_COLUMNS },
-      standins: { include: { standin: true, replaced: true } },
+      // Cover cards need contact details and the booking lock checks Dota
+      // identity. Neither needs a player's pub history.
+      standins: {
+        include: {
+          standin: {
+            select: {
+              id: true, name: true, discordName: true, discordId: true,
+              steamId: true, dotaAccountIdV2: true, legacyDotaAccountId: true,
+            },
+          },
+          replaced: { select: { id: true, name: true } },
+        },
+      },
       // Bookings waiting for the other captain's OK (the MMR rule): the
       // Standins card, Captain to-dos and Admin tools show them.
       standinRequests: {
@@ -56,7 +69,7 @@ export async function loadMatch(id: string) {
       },
     },
   });
-}
+});
 
 export type MatchPageMatch = NonNullable<Awaited<ReturnType<typeof loadMatch>>>;
 
@@ -65,10 +78,12 @@ export type MatchViewer = SessionUser | null;
 
 /** The match's games in play order, each with its box score decoded. */
 export function parseMatchGames(match: MatchPageMatch) {
-  return match.games.map((g) => ({
-    ...g,
-    parsed: parseGamePlayers(g.players),
-  }));
+  return match.games.map((g) => {
+    // Keep readable individual lines for inspection and identity repairs.
+    // Aggregates need ten distinct players with valid side assignments.
+    const { players, completeRoster } = decodeGamePlayers(g.players);
+    return { ...g, parsed: players, completeRoster };
+  });
 }
 
 export type MatchPageGame = ReturnType<typeof parseMatchGames>[number];
@@ -77,7 +92,7 @@ export type MatchPageGame = ReturnType<typeof parseMatchGames>[number];
  * The playoff bracket's fixtures, for the round label, the "what this series
  * decides" line and the champion badge. Only a playoff or final needs them.
  */
-export async function loadPostseason(match: { seasonId: string; phase: string }) {
+export const loadPostseason = cache(async function loadPostseason(match: { seasonId: string; phase: string }) {
   if (match.phase !== "PLAYOFF" && match.phase !== "FINAL") return [];
   return prisma.match.findMany({
     where: {
@@ -98,7 +113,7 @@ export async function loadPostseason(match: { seasonId: string; phase: string })
       awayTeam: { select: { name: true } },
     },
   });
-}
+});
 
 export type MatchPostseason = Awaited<ReturnType<typeof loadPostseason>>;
 

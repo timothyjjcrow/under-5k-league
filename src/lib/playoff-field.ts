@@ -1,7 +1,9 @@
 import { MATCH_PHASE, MATCH_STATUS } from "./constants";
+import { doubleEliminationOpeners } from "./double-elimination";
 import { playoffFirstRound, type Pairing } from "./schedule";
 import {
   groupShares,
+  parseFormatConfig,
   seasonBracketSize,
   seasonGroupKeys,
   seedGroups,
@@ -199,6 +201,8 @@ function projectGroups(
   season: FormatSource,
   tiebreakerFormat: "current" | "legacy",
 ): PlayoffFieldProjection {
+  const stored = parseFormatConfig(season.formatConfig);
+  const double = stored.kind === "CUSTOM" ? stored.knobs.doubleElimination : undefined;
   const tables = groupKeys.map((key) => {
     const members = teams.filter((team) => team.groupKey === key);
     const ids = new Set(members.map((team) => team.id));
@@ -287,8 +291,9 @@ function projectGroups(
       seeding.seededTeamIds.map((teamId, index) => [teamId, index + 1]),
     ),
     seedLabelByTeam: seeding.labels,
-    pairings:
-      bracketSize === 0 ? [] : playoffFirstRound(seeding.seededTeamIds, bracketSize),
+    pairings: double
+      ? doubleEliminationOpeners(seeding.seededTeamIds, double.reset).map(({ home, away }) => ({ home, away }))
+      : bracketSize === 0 ? [] : playoffFirstRound(seeding.seededTeamIds, bracketSize),
     seedingDeadHeatTeamIds: groups.flatMap((group) =>
       deadHeatTeamIds(group.eligibleStandings, seeded),
     ),

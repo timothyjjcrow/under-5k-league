@@ -1,3 +1,4 @@
+import { loadMatchStandinPool } from "@/lib/standin-pool";
 import { adminHref } from "@/lib/admin-tabs";
 import type { Prisma } from "@prisma/client";
 import Link from "@/components/app-link";
@@ -9,7 +10,7 @@ import {
   REGISTRATION_TYPE,
   SEASON_STATUS,
 } from "@/lib/constants";
-import { LEAGUE_CONFIG } from "@/lib/league-config";
+import { MATCH_FINDER_ID, partialSeries, scoreRevision } from "@/lib/admin-fixture-review";
 import {
   adminMayAgreeToRequest,
   matchCoverIssues,
@@ -29,6 +30,8 @@ import { type AutoCheck, autoCheckCopy, autoCheckStatus } from "@/lib/result-syn
 import {
   type StandinBooking,
   coverChoices,
+  coverBaselineMmr,
+  namedCoverBaseline,
   seatValue,
   standinApprovalReason,
   standinMmrLabel,
@@ -47,6 +50,12 @@ import {
   withdrawStandinRequestAsAdmin,
 } from "@/app/actions/admin-roster";
 import type { StandinRequestView } from "@/lib/standin-service";
+import type { DotaAccountIdentity } from "@/lib/dota-account";
+import {
+  lockedStandinBookings,
+  standinLockLabel,
+  type StandinBookingLock,
+} from "@/lib/standin-series";
 import {
   autoDetectAction,
   importGameAction,
@@ -59,10 +68,11 @@ import { cancelReschedule } from "@/app/actions/reschedule";
 import { parseRescheduleOptions } from "@/lib/reschedule-ready-check";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { AutoOpenDetails } from "@/components/auto-open-details";
-import { LocalDatetimeField } from "@/components/local-datetime-field";
+import { ScoreEditor, KickoffEditor } from "@/components/admin/fixture-editor";
 import { LocalTime } from "@/components/local-time";
 import { MatchImportControls } from "@/components/match-import-controls";
-import { Badge, Button, Card, LinkArrow, textLink } from "@/components/ui";
+import { CoverPicker, type CoverTarget } from "@/components/admin/cover-picker";
+import { Badge, Card, LinkArrow, textLink } from "@/components/ui";
 
 /**
  * One match's admin controls, shared by /admin and the match page.
@@ -78,6 +88,7 @@ import { Badge, Button, Card, LinkArrow, textLink } from "@/components/ui";
 /** The fields a result row reads from a fixture. */
 export type AdminResultRowMatch = {
   id: string;
+  scheduleRevision: number;
   homeTeamId: string;
   awayTeamId: string;
   phase: string;
@@ -115,17 +126,13 @@ type StandinBlockAssignment = {
   teamId: string;
   standinUserId: string;
   replacingUserId: string | null;
-  standin: { name: string };
+  /** The Dota account too: lockedStandinBookings reads the box scores for it. */
+  standin: { name: string } & DotaAccountIdentity;
   replaced: { name: string } | null;
 };
 
-/**
- * Who an admin can slot in as cover: registered standins PLUS undrafted full
- * players. A pool-dry draft leaves ACTIVE PLAYER signups unrostered, and
- * assignStandinGuarded accepts them, so an admin with two undrafted players
- * and an OUT on match night has cover to offer. Rostered players play for
- * their own team.
- */
+/** Unrostered players and standin signups on the admin overview.
+ * The fixture picker adds eligible playoff volunteers from the roster. */
 export function adminStandinPoolWhere(
   seasonId: string,
 ): Prisma.RegistrationWhereInput {
@@ -141,13 +148,6 @@ export function adminStandinPoolWhere(
     ],
   };
 }
-
-// min-w-0 + max-w-full are load-bearing: a <select> sizes itself to its widest
-// <option>, and as a flex item it refuses to shrink below that. Options here
-// carry player names, so one 32-char Steam name would widen the page on a
-// phone. Same class as /admin's other selects.
-const selectCls =
-  "h-9 min-w-0 max-w-full rounded-md border border-line bg-surface-2/50 px-2 text-sm outline-none focus:border-accent/60";
 
 /**
  * When the scheduled worker next looks for this match's games, or why it
@@ -222,7 +222,7 @@ export function MatchRowsHelp({
   const kickoffNote = !hasScheduled
     ? null
     : kickoffOpen
-      ? "Changing or clearing a kickoff resets that match’s check-ins, cancels its open reschedule proposals, and reopens the week’s Discord reminder."
+      ? "Changing a kickoff clears check-ins and pending time proposals. Discord can notify the captains and booked standins."
       : seasonStatus === SEASON_STATUS.COMPLETE
         ? "Kickoff times are locked because the completed season is read-only."
         : seasonStatus === SEASON_STATUS.SIGNUPS ||
@@ -233,14 +233,17 @@ export function MatchRowsHelp({
   return (
     <div className="space-y-1 text-xs text-muted">
       {canImport ? (
-        <p id={id}>
-          Enter a score by hand, or bring in the real games: Auto-fetch games
-          looks them up on OpenDota (players need &ldquo;Expose Public Match
-          Data&rdquo; on), and Add game takes a numeric Dota match ID or an
-          OpenDota/Dotabuff match URL.
-        </p>
-      ) : null}
-      {kickoffNote ? <p>{kickoffNote}</p> : null}
+        <details>
+          <summary className="min-h-11 cursor-pointer py-3 font-medium text-fg">
+            How scores, imports and Discord updates work
+          </summary>
+          <p id={id}>
+            Select a score to fill both boxes, then confirm the final result. Saving a final stops imports for that series and can announce the result on Discord.
+            Auto-fetch games needs players to expose public match data. Add game accepts a Dota match ID or an OpenDota or Dotabuff match URL.
+          </p>
+          {kickoffNote ? <p className="mt-1">{kickoffNote}</p> : null}
+        </details>
+      ) : kickoffNote ? <p>{kickoffNote}</p> : null}
       {lines.map((line) => (
         <p key={line}>{line}</p>
       ))}
@@ -306,6 +309,7 @@ export function MatchResultRow({
   const resultCorrectionOpen = resultOpen && !correctionBlockedByLaterRound;
   const importedFinal =
     m.games.length > 0 && m.status === MATCH_STATUS.COMPLETED && !m.forfeit;
+  const { playedHome, playedAway, canFinishWithoutStats, partialFinal } = partialSeries(m);
   const championIsFinalParticipant =
     seasonStatus === SEASON_STATUS.COMPLETE &&
     m.phase === MATCH_PHASE.FINAL &&
@@ -324,7 +328,7 @@ export function MatchResultRow({
     m.status === MATCH_STATUS.COMPLETED &&
     !championshipFinalCorrection;
   const canReopenManual =
-    m.games.length === 0 &&
+    (m.games.length === 0 || partialFinal) &&
     (resultCorrectionOpen || championshipFinalCorrection);
   const canCorrectImported =
     resultCorrectionOpen || championshipFinalCorrection;
@@ -344,6 +348,7 @@ export function MatchResultRow({
   // Only what is true of THIS row. The phase-wide "results are read-only"
   // reasons are printed once by the card (<MatchRowsHelp>): on a finished
   // season every regular row used to repeat the same paragraph.
+  const resultKey = scoreRevision(m);
   const rowNote = correctionBlockedByLaterRound
     ? laterRoundNote === "none"
       ? null
@@ -367,24 +372,37 @@ export function MatchResultRow({
                   ? "The recorded champion is not a participant in this completed grand final. Use the dedicated playoff recovery controls to restore a consistent bracket and title; targeted title-retraction controls stay hidden because this final cannot safely retract that team."
                   : "The bracket does not have one sole authoritative latest final. Use the dedicated playoff recovery controls to restore a single consistent final before targeted title correction is available."
               : null
-      : `Score derived from ${m.games.length} imported game${m.games.length === 1 ? "" : "s"}. Remove the incorrect game below; the series recomputes automatically.`;
+      : partialFinal
+        ? "An admin entered the final score. All imported stats are intact."
+        : `Score derived from ${m.games.length} imported game${m.games.length === 1 ? "" : "s"}. Remove the incorrect game below; the series recomputes automatically.`;
   return (
     <div
       id={id}
       className={cn(
         "space-y-2 rounded-lg border border-line px-3 py-2.5",
         // /admin's wrapped sticky jump bar is taller at lg (see AdminJump).
-        id && "scroll-mt-40 lg:scroll-mt-56",
+        id && "scroll-mt-40 target:border-accent lg:scroll-mt-56",
       )}
     >
+      {id ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted">
+          <span className={m.status === MATCH_STATUS.LIVE ? "font-semibold text-accent" : ""}>
+            {m.status === MATCH_STATUS.COMPLETED ? `Bo${m.bestOf} · Final`
+              : m.status === MATCH_STATUS.LIVE ? "Live"
+                : !m.scheduledAt ? "No time set"
+                  : m.scheduledAt.getTime() <= nowMs ? "Kickoff passed" : "Scheduled"}
+          </span>
+          <a href={`#${MATCH_FINDER_ID}`} className={textLink("py-2")}>Find match ↑</a>
+        </div>
+      ) : null}
       {!resultCorrectionOpen || importedFinal ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {label}
-          <span className="min-w-0 flex-1 text-right">{home?.name ?? "?"}</span>
+          <span className="min-w-0 flex-1 text-right [overflow-wrap:anywhere]">{home?.name ?? "?"}</span>
           <strong className="tabular-nums">
             {m.homeScore}–{m.awayScore}
           </strong>
-          <span className="min-w-0 flex-1">{away?.name ?? "?"}</span>
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{away?.name ?? "?"}</span>
           {m.status === MATCH_STATUS.COMPLETED ? (
             <Badge tone="success">
               {m.forfeit ? "final · forfeit" : "final"}
@@ -396,127 +414,64 @@ export function MatchResultRow({
         </div>
       ) : (
         <ActionForm
+          key={resultKey}
           action={recordResult}
           className="flex flex-wrap items-center gap-2 text-sm"
-          hidden={{ matchId: m.id, expectedActiveSeasonId }}
+          hidden={{ matchId: m.id, expectedActiveSeasonId, expectedScore: resultKey }}
         >
           {label}
-          {/* Keep each team name with its input. Letting two independent
-              flex-1 labels absorb the whole phone-width shortfall squeezed
-              them to 9px; a single long word then widened /admin itself. */}
-          <div className="grid min-w-0 basis-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2 sm:basis-auto sm:flex-1">
-            <label className="min-w-0 text-right">
-              <span className="mb-1 block break-words leading-tight [overflow-wrap:anywhere]">
-                {home?.name ?? "?"}
-              </span>
-              <input
-                id={`${idPrefix}home-score-${m.id}`}
-                aria-label={`${home?.name ?? "Home team"} series score`}
-                name="homeScore"
-                type="number"
-                min={0}
-                max={m.bestOf}
-                required
-                defaultValue={m.homeScore}
-                className="ml-auto block h-8 w-14 rounded-md border border-line bg-surface-2/50 px-2 text-center"
-              />
-            </label>
-            <span className="pb-2 text-muted">–</span>
-            <label className="min-w-0">
-              <span className="mb-1 block break-words leading-tight [overflow-wrap:anywhere]">
-                {away?.name ?? "?"}
-              </span>
-              <input
-                id={`${idPrefix}away-score-${m.id}`}
-                aria-label={`${away?.name ?? "Away team"} series score`}
-                name="awayScore"
-                type="number"
-                min={0}
-                max={m.bestOf}
-                required
-                defaultValue={m.awayScore}
-                className="block h-8 w-14 rounded-md border border-line bg-surface-2/50 px-2 text-center"
-              />
-            </label>
-          </div>
-          {/* The recorded score stays official for standings/gameDiff. The flag
-            badges the ruling and keeps it out of performance-only power
-            rankings. Re-saving with the box unchecked un-rules it. */}
-          <label className="flex items-center gap-1 text-xs text-muted">
-            <input
-              type="checkbox"
-              name="forfeit"
-              required={m.games.length > 0}
-              defaultChecked={m.forfeit}
-              className="h-3.5 w-3.5 accent-[var(--color-brand)]"
-            />
-            forfeit / ruling
-          </label>
-          {m.status === "COMPLETED" ? (
-            <Badge tone="success">
-              {m.forfeit ? "final · forfeit" : "final"}
-            </Badge>
-          ) : null}
-          {/* This button had NO confirm, and the score boxes default to the
-            current score — 0–0 on an unplayed match — with Enter submitting
-            from either field. Every match row on the page carries one, so a
-            stray Enter while reading marked a series FINAL at 0–0: it stops
-            auto-sync for that fixture, posts the wrong score to Discord, and
-            on a PLAYOFF row feeds advancePlayoffBracket, which is how a wrong
-            team reaches the next round. Name the teams and the score so the
-            dialog is about THIS row, and say what marking it final does. */}
-          <SubmitButton
-            variant="secondary"
-            size="sm"
-            /* Deliberately does NOT quote the score: these inputs are
-             uncontrolled, so a server-rendered string would state the STORED
-             score while the admin has typed a different one — a confirm that
-             lies about its own effect is worse than none. Name the fixture,
-             point at the boxes, and state what "final" costs. */
-            confirm={`Record the score in the boxes as the FINAL result for ${home?.name ?? "home"} v ${away?.name ?? "away"}?\n\nCheck the two score boxes first. A played series must reach its real finish; use the forfeit / ruling box only when an admin is ending it early. Marking a match final stops automatic result import for it${
-              m.phase === "PLAYOFF" || m.phase === "FINAL"
-                ? " and advances the playoff bracket"
-                : m.phase === "TIEBREAKER" && (parseTiebreakerStage(m.bracketSlot) || parseSingleTiebreakerSlot(m.bracketSlot))
-                  ? " and creates the next tiebreaker game when needed; this result locks once that dependent game exists"
-                : ""
-            }, and "Reopen for import" only undoes it while no games are attached.`}
-          >
-            {m.games.length > 0 ? "Save ruling" : "Save as final"}
-          </SubmitButton>
-          {m.games.length > 0 ? (
-            <span className="w-full text-xs text-muted">
-              The imported games currently account for {m.homeScore}–
-              {m.awayScore}. A ruling may add awarded wins, but cannot erase a
-              played win.
-            </span>
-          ) : null}
+          <ScoreEditor
+            id={m.id}
+            prefix={idPrefix}
+            home={home?.name ?? "Home team"}
+            away={away?.name ?? "Away team"}
+            bestOf={m.bestOf}
+            homeScore={m.homeScore}
+            awayScore={m.awayScore}
+            playedHome={playedHome}
+            playedAway={playedAway}
+            imported={m.games.length > 0}
+            canFinishWithoutStats={canFinishWithoutStats}
+            completed={m.status === MATCH_STATUS.COMPLETED}
+            forfeit={m.forfeit}
+            winnerRequired={m.phase !== MATCH_PHASE.REGULAR}
+            consequence={m.phase === MATCH_PHASE.FINAL
+              ? "The winner becomes champion."
+              : m.phase === MATCH_PHASE.PLAYOFF
+                ? "The bracket advances when the round is complete."
+                : m.phase === MATCH_PHASE.TIEBREAKER && (parseTiebreakerStage(m.bracketSlot) || parseSingleTiebreakerSlot(m.bracketSlot))
+                  ? "A dependent tiebreaker game locks this result once created."
+                  : ""}
+          />
         </ActionForm>
       )}
 
-      {/* A hand-entered score marks the match COMPLETED with zero games, and
-          every import path then refuses it forever — so a stray Save (these
-          boxes default to 0 and Enter submits) used to cost the series its box
-          score permanently. This is the way back. */}
+      {/* A final score closes imports. Reopen only the manual part, keeping
+          any imported game and its box score. */}
       {canReopenManual && m.status === "COMPLETED" ? (
         <ActionForm
           action={reopenMatch}
           className="flex flex-wrap items-center gap-2 text-xs text-muted"
-          hidden={{ matchId: m.id, expectedActiveSeasonId }}
+          hidden={{ matchId: m.id, expectedActiveSeasonId, expectedScore: resultKey }}
         >
           <span>
             {championshipFinalCorrection
               ? conflictingChampionFinal
                 ? "Recorded by hand — the stored champion conflicts with this winner."
                 : "Recorded by hand — this result crowned the champion."
-              : "Recorded by hand — no games imported."}
+              : partialFinal
+                ? "Reopen the series when the missing stats are available."
+                : "Recorded by hand — no games imported."}
           </span>
           <SubmitButton
             variant="ghost"
             size="sm"
             confirm={
               championshipFinalCorrection
-                ? `${conflictingChampionFinal ? "Retract the inconsistent champion" : "Retract the champion"} and reopen only the grand final? The hand-entered score is cleared; earlier playoff rounds stay intact.`
-                : "Reopen this match so its real games can be imported? The hand-entered score is cleared."
+                ? `${conflictingChampionFinal ? "Retract the inconsistent champion" : "Retract the champion"} and reopen only the grand final? The hand-entered score is cleared. Earlier playoff rounds and imported games stay intact.`
+                : partialFinal
+                  ? `Reopen this series for import? This restores the imported score of ${playedHome}–${playedAway} and keeps all imported stats.`
+                  : "Reopen this match so its real games can be imported? The hand-entered score is cleared."
             }
           >
             {championshipFinalCorrection
@@ -530,28 +485,16 @@ export function MatchResultRow({
 
       {logisticsOpen ? (
         <ActionForm
+          key={m.scheduleRevision}
           action={setMatchTime}
           className="flex flex-wrap items-center gap-2 text-xs text-muted"
-          hidden={{ matchId: m.id, expectedActiveSeasonId }}
+          hidden={{ matchId: m.id, expectedActiveSeasonId, expectedKickoff: String(m.scheduleRevision) }}
         >
-          {/* The label sits BESIDE the field, not around it: the field now
-              carries its zone name and "your time" hint, and a wrapping label
-              folds both into the box's accessible name ("Kickoff time Pacific
-              time = 9:57 AM your time"). They are its description instead.
-              Beside it on the same line, too: above it, it cost each row a
-              line. */}
-          <label htmlFor={`${idPrefix}scheduledAt-${m.id}`}>Kickoff time</label>
-          <LocalDatetimeField
+          <KickoffEditor
             id={`${idPrefix}scheduledAt-${m.id}`}
-            name="scheduledAt"
-            tsName="scheduledAtTs"
-            defaultTs={m.scheduledAt?.getTime()}
-            timeZone={LEAGUE_CONFIG.timeZone}
-            className="h-8 rounded-md border border-line bg-surface-2/50 px-2 text-xs text-fg"
+            name={`${home?.name ?? "Home"} vs ${away?.name ?? "Away"}`}
+            original={m.scheduledAt?.getTime() ?? null}
           />
-          <SubmitButton variant="secondary" size="sm">
-            {m.scheduledAt ? "Update time" : "Set time"}
-          </SubmitButton>
         </ActionForm>
       ) : (
         <p className="text-xs text-muted">
@@ -654,6 +597,7 @@ export function StandinMatchBlock({
   m,
   teams,
   pool,
+  ratings,
   bookings,
   outRsvps,
   assignments,
@@ -663,22 +607,25 @@ export function StandinMatchBlock({
   teamSize,
   assignOpen,
   viewerId,
+  locks,
 }: {
-  /** `games` decides the lock: once one is imported, removeStandinGuarded
-   *  refuses every removal (it would strip the standin from the rest of the
-   *  series), so the block says so instead of offering "remove". The kickoff
-   *  and week feed the same-night check (standinPickerBlock). */
+  /** The kickoff and week feed the same-night check (standinPickerBlock). */
   m: {
     id: string;
     homeTeamId: string;
     awayTeamId: string;
     scheduledAt: Date | null;
     week: number;
-    games: unknown[];
   };
+  /** The bookings removeStandinGuarded refuses (lockedStandinBookings): a
+   *  standin who played a recorded game of the series, or might have. Those
+   *  rows say so instead of offering "remove"; every other booking keeps it,
+   *  mid-series too. */
+  locks: ReadonlyMap<string, StandinBookingLock>;
   teams: StandinBlockTeam[];
-  /** Who can cover: adminStandinPoolWhere's registrations, MMR first. */
-  pool: { userId: string; mmr: number; user: { name: string } }[];
+  /** Who can cover: eligible registrations for this match, MMR first. */
+  pool: { userId: string; mmr: number; user: { name: string; discordId: string | null } }[];
+  ratings: ReadonlyMap<string, number>;
   /** The season's bookings on unplayed fixtures, this one included — the
    *  same list the captain's picker checks, so both pickers grey out and
    *  explain the standins the server would refuse. */
@@ -702,7 +649,6 @@ export function StandinMatchBlock({
   const home = teams.find((t) => t.id === m.homeTeamId);
   const away = teams.find((t) => t.id === m.awayTeamId);
   const asg = assignments;
-  const seriesStarted = m.games.length > 0;
   // A player already covered can't be covered again (the service refuses a
   // second cover for one seat), so don't offer them — the captain-facing card
   // has always filtered these and the admin one didn't.
@@ -771,10 +717,39 @@ export function StandinMatchBlock({
     const open = teamSize - t.members.length - filled;
     return open > 0 ? [{ team: t, open }] : [];
   });
+  // Only actual bookings remove an absentee from the cover baseline.
+  // A pending request can be withdrawn without filling that seat.
+  const booked = new Set(asg.flatMap(a => a.replacingUserId ? [a.replacingUserId] : []));
+  const targets: CoverTarget[] = openSeats.map(({ team, open }) => ({
+    id: seatValue(team.id),
+    label: `Open seat (${open} of ${teamSize} unfilled)`,
+    team: team.name,
+    emptySeat: true,
+    baselineMmr: coverBaselineMmr({ rosterMmrs: team.members.map(m => ratings.get(m.userId) ?? 0) }),
+  }));
+  for (const [team, cover] of [[home, homeCover], [away, awayCover]] as const) {
+    if (!team) continue;
+    const teammates = team.members.map(m => ({
+      userId: m.userId, name: m.user.name, mmr: ratings.get(m.userId) ?? 0,
+    }));
+    for (const { member, out } of cover.choices) {
+      const { baselineMmr, lowerOut } = namedCoverBaseline({
+        replaced: { userId: member.userId, mmr: ratings.get(member.userId) ?? null },
+        teammates, outUserIds: outIds, coveredUserIds: booked,
+      });
+      targets.push({
+        id: member.userId, team: team.name, emptySeat: false, baselineMmr,
+        lowerOutName: lowerOut?.name,
+        label: out ? `${member.user.name} (can't make it)` : member.user.name,
+      });
+    }
+  }
+  const kickoff = m.scheduledAt ? formatLeagueMatchTime(m.scheduledAt, "full") : `Week ${m.week} · no kickoff set`;
   return (
     <div className="space-y-2 rounded-lg border border-line p-3">
-      <div className="text-sm font-medium">
-        {label}: {home?.name ?? "?"} vs {away?.name ?? "?"}
+      <div className="text-sm font-medium [overflow-wrap:anywhere]">
+        {label} · {home?.name ?? "?"} vs {away?.name ?? "?"}
+        <span className="block text-xs font-normal text-muted">{kickoff}</span>
       </div>
       {(() => {
         // Only current roster members can need cover, and the OTHER
@@ -818,8 +793,12 @@ export function StandinMatchBlock({
                 ✗ Assigned standin{" "}
                 <b>{standinOut.map((r) => r.user.name).join(", ")}</b> has
                 declared OUT —{" "}
-                {seriesStarted
-                  ? "the series has started, so the booking stays; the remaining games record whoever actually plays."
+                {standinOut.every((r) =>
+                  asg.some(
+                    (a) => a.standinUserId === r.userId && locks.has(a.id),
+                  ),
+                )
+                  ? "they played (or may have played) in this series, so the booking stays; the remaining games record whoever actually plays."
                   : "remove that assignment and arrange other cover."}
               </div>
             ) : null}
@@ -841,11 +820,12 @@ export function StandinMatchBlock({
                   : `${a.standin.name} filling an open seat`}{" "}
                 · {teamName.get(a.teamId)}
               </span>
-              {seriesStarted ? (
-                // The same note as the captain's card: removal mid-series is
-                // refused by the service, so offer no button that can only fail.
+              {locks.has(a.id) ? (
+                // The same note as the captain's card: the service refuses to
+                // remove a standin who played (or may have played) a recorded
+                // game, so offer no button that can only fail.
                 <span className="ml-auto text-xs text-muted">
-                  Locked: series already started
+                  {standinLockLabel(locks.get(a.id)!)}
                 </span>
               ) : (
                 <ActionForm action={removeStandin}>
@@ -854,7 +834,7 @@ export function StandinMatchBlock({
                     variant="ghost"
                     size="sm"
                     className="text-xs text-danger-soft hover:underline"
-                    confirm={`Remove ${a.standin.name} from this match? They are told to stand down in Discord — if this was a mis-click they will have been pinged twice for nothing.`}
+                    confirm={`Remove ${a.standin.name} from this match? Discord can notify them that they are no longer needed.`}
                   >
                     remove
                   </SubmitButton>
@@ -875,7 +855,7 @@ export function StandinMatchBlock({
                 key={r.id}
                 className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs"
               >
-                <span id={descId} className="min-w-[12rem] flex-1 [overflow-wrap:anywhere]">
+                <span id={descId} className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
                   ⏳ {r.standin.name} ({standinMmrLabel(r.standinMmr)}){" "}
                   {r.replaced
                     ? r.baselinePlayer
@@ -892,7 +872,7 @@ export function StandinMatchBlock({
                   })}
                   ).
                 </span>
-                <span className="ml-auto flex shrink-0 gap-1">
+                <span className="ml-auto flex min-w-0 flex-wrap gap-1">
                   {mayAgree(r) ? (
                     <ActionForm
                       action={approveStandinRequestAsAdmin}
@@ -901,7 +881,7 @@ export function StandinMatchBlock({
                       <SubmitButton
                         variant="ghost"
                         size="sm"
-                        className="text-xs"
+                        className="min-h-11 text-xs"
                         aria-describedby={descId}
                         confirm={`Agree to ${r.standin.name} in place of the ${teamName.get(otherTeamId) ?? "other team's"} captain? The standin is booked and told on Discord.`}
                       >
@@ -916,7 +896,7 @@ export function StandinMatchBlock({
                     <SubmitButton
                       variant="ghost"
                       size="sm"
-                      className="text-xs text-danger-soft"
+                      className="min-h-11 text-xs text-danger-soft"
                       aria-describedby={descId}
                       confirm={`Decline ${r.standin.name} in place of the ${teamName.get(otherTeamId) ?? "other team's"} captain? The ${teamName.get(r.teamId) ?? "asking"} captain is told on Discord to find someone else.`}
                     >
@@ -932,7 +912,7 @@ export function StandinMatchBlock({
                     <SubmitButton
                       variant="ghost"
                       size="sm"
-                      className="text-xs text-danger-soft"
+                      className="min-h-11 text-xs text-danger-soft"
                       aria-describedby={descId}
                       confirm={`Withdraw the ${teamName.get(r.teamId) ?? "asking team's"} request for ${r.standin.name}, in their captain's place? The seat is free to book someone else, and nothing is posted on Discord.`}
                     >
@@ -948,73 +928,23 @@ export function StandinMatchBlock({
       {!assignOpen ? null : (
         <ActionForm
           action={assignStandin}
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-end gap-2"
         >
           <input type="hidden" name="matchId" value={m.id} />
-          <select
-            name="standinUserId"
-            required
-            defaultValue=""
-            aria-label="Standin"
-            className={selectCls}
-          >
-            <option value="" disabled>
-              Standin…
-            </option>
-            {/* MMR rides in the option text — the captain picker has always
-              shown it, and the any-team admin override was choosing blind. */}
-            {pickerOptions.map(({ reg: s, blocked }) => (
-              <option key={s.userId} value={s.userId} disabled={!!blocked}>
-                {blocked
-                  ? `${s.user.name} (${blocked})`
-                  : `${s.user.name} (${standinMmrLabel(s.mmr)})`}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-muted">replaces</span>
-          {/* Keyed on the pre-selection: an uncontrolled select keeps its
-              first defaultValue, so a new "can't make it" needs a remount. */}
-          <select
-            key={preselect}
-            name="replacingUserId"
-            required
-            defaultValue={preselect}
-            aria-label="Player being replaced"
-            className={selectCls}
-          >
-            <option value="" disabled>
-              Player…
-            </option>
-            {/* Open seats first: on a short roster this is the thing the admin
-              came here to do, and it used to be impossible. The `seat:` prefix
-              is unpacked by the action into a null replacingUserId + teamId. */}
-            {openSeats.length > 0 ? (
-              <optgroup label="Open roster seat">
-                {openSeats.map(({ team, open }) => (
-                  <option key={`seat-${team.id}`} value={seatValue(team.id)}>
-                    {team.name} — empty seat ({open} of {teamSize} unfilled)
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            <optgroup label={home?.name ?? "Home"}>
-              {homeCover.choices.map(({ member: mm, out }) => (
-                <option key={mm.userId} value={mm.userId}>
-                  {out ? `${mm.user.name} (can't make it)` : mm.user.name}
+          <CoverPicker
+            key={JSON.stringify([preselect, m.scheduledAt?.getTime(), asg.map(a => a.id), requests.map(r => r.id)])}
+            defaultTarget={preselect}
+            kickoff={kickoff}
+            targets={targets}
+            options={pickerOptions.map(({ reg: s, blocked }) => ({
+              id: s.userId, name: s.user.name, mmr: s.mmr, linked: !!s.user.discordId, blocked,
+              option: (
+                <option key={s.userId} value={s.userId} disabled={!!blocked}>
+                  {s.user.name} ({blocked ?? standinMmrLabel(s.mmr)})
                 </option>
-              ))}
-            </optgroup>
-            <optgroup label={away?.name ?? "Away"}>
-              {awayCover.choices.map(({ member: mm, out }) => (
-                <option key={mm.userId} value={mm.userId}>
-                  {out ? `${mm.user.name} (can't make it)` : mm.user.name}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-          <Button type="submit" variant="secondary" size="sm">
-            Assign
-          </Button>
+              ),
+            }))}
+          />
         </ActionForm>
       )}
     </div>
@@ -1046,6 +976,9 @@ export async function AdminMatchTools({
     seasonId: string;
     week: number;
     scheduleRevision: number;
+    /** The box scores, which say whose booking is locked
+     *  (lockedStandinBookings); load.ts reads them for the scoreboard. */
+    games: { players: string }[];
     standins: StandinBlockAssignment[];
     /** PENDING standin requests, as load.ts reads them. */
     standinRequests: StandinRequestView[];
@@ -1067,7 +1000,7 @@ export async function AdminMatchTools({
 }) {
   const season = { ...match.season, id: match.seasonId };
   if (!season.isActive) return null;
-  const [draftStatus, fixtures, teams, pool, bookingRows, outRsvps, pending] =
+  const [draftStatus, fixtures, teams, { pool }, bookingRows, outRsvps, pending] =
     await Promise.all([
       getSeasonDraftStatus(match.seasonId),
       // The season's fixtures decide whether a later round already depends
@@ -1083,16 +1016,18 @@ export async function AdminMatchTools({
           name: true,
           captainId: true,
           members: {
-            select: { userId: true, user: { select: { name: true } } },
+            select: {
+              userId: true,
+              user: { select: {
+                name: true,
+                registrations: { where: { seasonId: match.seasonId }, select: { mmr: true } },
+              } },
+            },
             orderBy: { createdAt: "asc" },
           },
         },
       }),
-      prisma.registration.findMany({
-        where: adminStandinPoolWhere(match.seasonId),
-        select: { userId: true, mmr: true, user: { select: { name: true } } },
-        orderBy: { mmr: "desc" },
-      }),
+      loadMatchStandinPool(match),
       // The season's bookings on unplayed fixtures, for the picker's
       // already-booked / same-night check (the captain's picker reads the same).
       prisma.standinAssignment.findMany({
@@ -1162,6 +1097,7 @@ export async function AdminMatchTools({
     (assignOpen ||
       match.standins.length > 0 ||
       match.standinRequests.length > 0);
+  const standinLocks = lockedStandinBookings(match.games, match.standins);
   // A server component renders once per request; the auto-check line is a
   // snapshot, like the same line on /admin.
   // eslint-disable-next-line react-hooks/purity
@@ -1251,7 +1187,10 @@ export async function AdminMatchTools({
                 action={cancelReschedule}
                 hidden={{ requestId: pending.id }}
               >
-                <SubmitButton variant="secondary" size="sm">
+                <SubmitButton
+                  variant="secondary"
+                  confirm="Clear these proposed times? The existing kickoff stays in place and no Discord post goes out."
+                >
                   Clear
                 </SubmitButton>
               </ActionForm>
@@ -1262,6 +1201,9 @@ export async function AdminMatchTools({
               m={match}
               teams={teams}
               pool={pool}
+              ratings={new Map(teams.flatMap(team => team.members.map(member => [
+                member.userId, member.user.registrations[0]?.mmr ?? 0,
+              ] as const)))}
               bookings={bookings}
               outRsvps={outRsvps}
               assignments={match.standins}
@@ -1270,6 +1212,7 @@ export async function AdminMatchTools({
               teamSize={season.teamSize}
               assignOpen={assignOpen}
               viewerId={viewerId}
+              locks={standinLocks}
               label="Standins"
             />
           ) : null}

@@ -38,6 +38,6 @@ describe("the schedule jump bar", () => {
       expect(registration).toContain(call);
       expect(nav.split(call)).toHaveLength(2);
     }
-    expect(nav).toContain("[items, openNested, followHash]");
+    expect(nav).toContain("[items, openNested, followHash, firstVisible]");
   });
 });

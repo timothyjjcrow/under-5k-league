@@ -59,6 +59,7 @@ function snap(over: Partial<LeagueStatusSnapshot> = {}): LeagueStatusSnapshot {
       players: `${SITE}/players`,
       teams: `${SITE}/teams`,
       schedule: `${SITE}/schedule`,
+      watch: `${SITE}/watch`,
       hallOfFame: `${SITE}/hall-of-fame`,
       inhouse: `${SITE}/inhouse`,
     },
@@ -479,6 +480,7 @@ describe("regular season card", () => {
     expect(text.indexOf("**Week 2 highlights**")).toBeGreaterThan(text.indexOf("**Standings**"));
     expect(buttons(c.components)).toEqual([
       ["Schedule", `${SITE}/schedule`],
+      ["GGD2L TV", `${SITE}/watch`],
       ["Teams", `${SITE}/teams`],
       ["Week 2 recap", `${SITE}/seasons/s2/weeks/2`],
     ]);
@@ -701,7 +703,7 @@ describe("group season standings", () => {
 });
 
 describe("playoffs card", () => {
-  it("lists the round with best-of and the next round, plus the stream", () => {
+  it("lists the rounds and links to the bracket and schedule", () => {
     const c = container(
       snap({
         phase: "PLAYOFFS",
@@ -720,7 +722,6 @@ describe("playoffs card", () => {
             }),
           ],
           next: { round: "Grand final", bestOf: 5, atMs: T0 + 7 * 86_400_000 },
-          stream: { platform: "Twitch", url: "https://www.twitch.tv/ggd2l" },
           bracketUrl: `${SITE}/seasons/s2#playoffs`,
         },
       }),
@@ -735,7 +736,8 @@ describe("playoffs card", () => {
     expect(text).toContain("**Up next** · Grand final, best of 5");
     expect(buttons(c.components)).toEqual([
       ["Bracket", `${SITE}/seasons/s2#playoffs`],
-      ["Watch on Twitch", "https://www.twitch.tv/ggd2l"],
+      ["Schedule", `${SITE}/schedule`],
+      ["GGD2L TV", `${SITE}/watch`],
     ]);
   });
 });

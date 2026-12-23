@@ -6,6 +6,8 @@
 // the actions judge with the same pure functions (season-builder.ts), so the
 // card never offers a season the schedule won't build.
 
+import { DoubleEliminationControls } from "./double-elimination-controls";
+import { validDoubleSettings } from "@/lib/double-elimination";
 import { useId, useState } from "react";
 import { generateSchedule } from "@/app/actions/admin-schedule-results";
 import { saveSeasonFormat } from "@/app/actions/admin-season";
@@ -26,6 +28,7 @@ import {
   type FormatEditMode,
 } from "@/lib/season-builder";
 import {
+  defaultDoubleSettings,
   describeSeasonFormat,
   parseFormatConfig,
   recommendedKnobs,
@@ -125,7 +128,7 @@ export function SeasonFormatBuilder({
   const nightDefault =
     firstMatchNightTs !== null && firstMatchNightTs >= nowMs ? firstMatchNightTs : null;
   const [typedNightTs, setTypedNightTs] = useState<number | null | undefined>(undefined);
-  const ids = { groups: useId(), meet: useId(), playoffs: useId(), night: useId() };
+  const ids = { bracket: useId(), groups: useId(), meet: useId(), playoffs: useId(), night: useId() };
 
   const count = countFinal ? teamCount : previewCount;
   const knobs = choice.recommended ? (recommendedKnobs(count) ?? choice.knobs) : choice.knobs;
@@ -179,6 +182,7 @@ export function SeasonFormatBuilder({
         groups: String(knobs.groups),
         meet: String(knobs.meet),
         playoffs: String(knobs.playoffs),
+        ...(knobs.doubleElimination ? { doubleElimination: JSON.stringify(knobs.doubleElimination) } : {}),
       };
 
   const pick = (next: Partial<FormatKnobs>) =>
@@ -226,7 +230,8 @@ export function SeasonFormatBuilder({
     : "";
 
   const showSave = mode === "OPEN" || keepsFixtures;
-  const saveDisabled = unchanged || (countFinal && errors.length > 0);
+  const saveDisabled = unchanged || (countFinal && errors.length > 0) ||
+    (!!knobs.doubleElimination && !validDoubleSettings(knobs.doubleElimination));
 
   return (
     <section
@@ -319,7 +324,11 @@ export function SeasonFormatBuilder({
                     name={ids[row.key]}
                     className="accent-[var(--color-brand)]"
                     checked={knobs[row.key] === value}
-                    onChange={() => pick({ [row.key]: value })}
+                    onChange={() => pick({
+                      [row.key]: value,
+                      ...((row.key === "groups" && value !== 2) || (row.key === "playoffs" && value !== 8)
+                        ? { doubleElimination: undefined } : {}),
+                    })}
                   />
                   {row.label(value)}
                 </label>
@@ -327,6 +336,31 @@ export function SeasonFormatBuilder({
             </div>
           </fieldset>
         ))}
+        <fieldset className="min-w-0">
+          <legend className="text-xs font-semibold uppercase tracking-wide text-muted">Playoff bracket</legend>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <label className={optionClass(!knobs.doubleElimination)}>
+              <input type="radio" name={ids.bracket} className="accent-[var(--color-brand)]"
+                checked={!knobs.doubleElimination}
+                onChange={() => pick({ doubleElimination: undefined })} />
+              Single elimination
+            </label>
+            <label className={optionClass(!!knobs.doubleElimination)}>
+              <input type="radio" name={ids.bracket} className="accent-[var(--color-brand)]"
+                checked={!!knobs.doubleElimination}
+                onChange={() => pick({ groups: 2, playoffs: 8, doubleElimination: defaultDoubleSettings(nightTs === null ? null : new Date(nightTs)) })} />
+              Double elimination
+            </label>
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            Double elimination selects two groups and four playoff places per group.
+            Choosing another group or playoff size switches back to single elimination.
+          </p>
+        </fieldset>
+        {knobs.doubleElimination && (
+          <DoubleEliminationControls settings={knobs.doubleElimination}
+            onChange={(doubleElimination) => pick({ doubleElimination })} />
+        )}
       </div>
 
       <section aria-label="Season preview" className="mt-4 min-w-0 border-t border-line pt-3">
@@ -340,7 +374,7 @@ export function SeasonFormatBuilder({
             <p className="mt-1 text-xs text-muted">{describeSeasonFormat(preview.format)}</p>
             <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[
-                ["Weeks", errors.length > 0 ? "—" : COUNT.format(preview.format.totalWeeks)],
+                [knobs.doubleElimination?.reset ? "Weeks with reset" : "Weeks", errors.length > 0 ? "—" : COUNT.format(preview.format.totalWeeks)],
                 ["Matches per team", matchesLabel(preview.format.matchesPerTeam)],
                 [
                   "Groups",

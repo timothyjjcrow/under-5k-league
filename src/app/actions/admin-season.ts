@@ -4,7 +4,7 @@
 // reactivate it, move its phase, and save the settings forms on its card
 // (name, MMR limit, draft settings, match night, series lengths, Valve league
 // id) and the roll call's open switch. Also the site-wide "sign out all users"
-// switch, the next season's signup date on Home and the league's stream link.
+// switch and the next season's signup date on Home.
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -28,6 +28,7 @@ import {
   type SeasonStatus,
 } from "@/lib/constants";
 import {
+  compactNightProblem,
   SEASON_FORMAT_SELECT,
   formatName,
   parseFormatConfig,
@@ -61,11 +62,11 @@ import {
 } from "@/lib/season-handoff";
 import { draftClocksLine, normalizeDraftClocks } from "@/lib/draft";
 import { draftSetupLockedMessage, draftSetupOpen } from "@/lib/draft-setup";
-import { normalizeStreamUrl, streamEmbed } from "@/lib/broadcast";
 import { parseLeagueId } from "@/lib/dota";
 import { clampInt, localDate, str } from "@/lib/form";
 import {
   nextSeasonDateProblem,
+  parseNextSeasonPlan,
   serializeNextSeasonPlan,
 } from "@/lib/next-season";
 import { formatLeagueTime } from "@/lib/zoned-time";
@@ -76,7 +77,6 @@ import { productionDeleteBackupError } from "@/lib/backup-receipt.mjs";
 import {
   SETTING_KEYS,
   seasonSettingScopeWhere,
-  setSetting,
   stampResultChange,
 } from "@/lib/settings";
 import { publishDraftRoomChange } from "@/lib/draft-room-version";
@@ -333,26 +333,32 @@ export async function createSeason(
   }
   // Rule P (draft-room-version.ts): the draft room shows the active season.
   await publishDraftRoomChange();
+  const quiet = str(formData, "signupNotice") === "quiet";
   await logAdminAction({
     action: "createSeason",
     summary:
       (handoff.archivedSeason
         ? `Created "${name}" after closing "${handoff.archivedSeason.name}"`
         : `Created "${name}" from the offseason`) +
+      (quiet ? " · No Discord post requested" : "") +
       (unpinned.length > 0
         ? `; unpinned ${unpinned.length} news post${unpinned.length === 1 ? "" : "s"} from before last season's final`
         : ""),
     seasonId: handoff.newSeasonId,
   });
   // Post-commit and best-effort: the season exists whatever Discord says.
+  let announced = false;
   try {
-    await announceSignupsOpenOnce(handoff.newSeasonId);
+    if (!quiet) announced = await announceSignupsOpenOnce(handoff.newSeasonId);
   } catch {
     console.error("[admin] SIGNUPS_OPEN_ANNOUNCEMENT_FAILED");
   }
   refresh();
   const note = unpinnedNewsNote(unpinned);
-  return { message: note ? `Created ${name}. ${note}` : `Created ${name}` };
+  const notice = quiet ? "No Discord post requested." : formData.has("signupNotice")
+    ? announced ? "Signup announcement accepted for Discord without mentions." : "No new Discord post queued. Check Discord settings before sharing manually."
+    : "";
+  return { message: [note ? `Created ${name}. ${note}` : `Created ${name}${notice ? "." : ""}`, notice].filter(Boolean).join(" ") };
 }
 
 /** Close a valid completed season without immediately opening signups. */
@@ -761,6 +767,9 @@ export async function setSeasonPhase(
       error:
         "The active season changed while this phase control was open — reload before moving the league.",
     };
+  }
+  if (formData.has("expectedPhase") && str(formData, "expectedPhase") !== season.status) {
+    return { error: "Another admin moved the league to a different phase. Refresh to review the current step." };
   }
   if (season.status === target) {
     return { error: `The season is already in ${PHASE_LABELS[target]}` };
@@ -1269,6 +1278,7 @@ export async function saveSeasonFormat(
     groups: str(formData, "groups"),
     meet: str(formData, "meet"),
     playoffs: str(formData, "playoffs"),
+    doubleElimination: str(formData, "doubleElimination"),
   });
   if (!choice) {
     return {
@@ -1299,7 +1309,7 @@ export async function saveSeasonFormat(
             await Promise.all([
               tx.season.findUnique({
                 where: { id: seasonId },
-                select: { isActive: true, status: true, ...SEASON_FORMAT_SELECT },
+                select: { isActive: true, status: true, firstMatchNight: true, ...SEASON_FORMAT_SELECT },
               }),
               tx.draft.findUnique({ where: { seasonId }, select: { status: true } }),
               tx.team.findMany({ where: { seasonId }, select: { groupKey: true } }),
@@ -1357,6 +1367,10 @@ export async function saveSeasonFormat(
               );
             }
           }
+          if (after?.doubleElimination) {
+            const timing = compactNightProblem(after.doubleElimination, season.firstMatchNight);
+            if (timing) throw new FormatSaveRefusal(timing);
+          }
           // The first write: a stale form still refuses without a half-save.
           if (!(await updateRenderedSeason(claim, { formatConfig: nextConfig }, tx))) {
             return null;
@@ -1366,7 +1380,9 @@ export async function saveSeasonFormat(
           // cut (a custom layout equal to Recommended) moves nothing.
           const cutMoved =
             state.mode === "BUILT" && before?.playoffSpots !== after?.playoffSpots;
-          if (cutMoved) await stampResultChange(tx);
+          if (cutMoved || (state.mode === "BUILT" && (before?.doubleElimination || after?.doubleElimination))) {
+            await stampResultChange(tx);
+          }
           return {
             teamCount: teams.length,
             built: state.mode === "BUILT",
@@ -1658,13 +1674,9 @@ export async function setNextSeasonDate(
   }
   const problem = nextSeasonDateProblem(when.getTime(), Date.now());
   if (problem) return { error: problem };
-  await setSetting(
-    SETTING_KEYS.NEXT_SEASON_PLAN,
-    serializeNextSeasonPlan({
-      seasonId: season.id,
-      signupsAtMs: when.getTime(),
-    }),
-  );
+  if (!await saveSeasonPlan(formData, season.id, when.getTime())) {
+    return { error: "The countdown changed. Refresh to review the date on Home." };
+  }
   const label = formatLeagueTime(when);
   await logAdminAction({
     action: "setNextSeasonDate",
@@ -1677,15 +1689,47 @@ export async function setNextSeasonDate(
   };
 }
 
+// A second admin may have updated the public countdown or opened signups.
+// Compare the date shown to this admin in the same transaction as the write.
+async function saveSeasonPlan(form: FormData, seasonId: string, signupsAtMs: number | null) {
+  const key = SETTING_KEYS.NEXT_SEASON_PLAN;
+  try {
+    return await retrySerializable(() => prisma.$transaction(async tx => {
+      const active = await tx.season.findMany({
+        where: { isActive: true }, take: 2,
+        select: { id: true, status: true },
+      });
+      if (active.length !== 1 || active[0].id !== seasonId || active[0].status !== SEASON_STATUS.COMPLETE) return false;
+      const row = await tx.setting.findUnique({ where: { key } });
+      const current = parseNextSeasonPlan(row?.value ?? null, seasonId);
+      if (form.has("expectedDate") && str(form, "expectedDate") !== String(current?.signupsAtMs ?? "")) return false;
+      if (signupsAtMs === null) {
+        if (!current) return false;
+        await tx.setting.delete({ where: { key } });
+      } else {
+        const value = serializeNextSeasonPlan({ seasonId, signupsAtMs });
+        await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+      }
+      return true;
+    }, { isolationLevel: "Serializable" }));
+  } catch (error) {
+    if (isUniqueViolation(error) || isSerializationConflict(error)) return false;
+    throw error;
+  }
+}
+
 /** Take the next season's date off Home; it says "coming soon" again. */
 export async function clearNextSeasonDate(
   _prev: ActionResult,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<ActionResult> {
   const admin = await adminOrError();
   if ("error" in admin) return admin;
-  await setSetting(SETTING_KEYS.NEXT_SEASON_PLAN, "");
   const season = await getActiveSeason();
+  if (!season || (formData.has("expectedActiveSeasonId") && str(formData, "expectedActiveSeasonId") !== season.id)
+    || !await saveSeasonPlan(formData, season.id, null)) {
+    return { error: "The season or countdown changed. Refresh before clearing the date." };
+  }
   await logAdminAction({
     action: "clearNextSeasonDate",
     summary:
@@ -1694,54 +1738,4 @@ export async function clearNextSeasonDate(
   });
   refresh();
   return { message: "Next season's date cleared: Home says coming soon" };
-}
-
-/**
- * Set or clear the league's stream channel (/admin's Match stream card).
- * Playoff and final matches link to it: "Streamed on Twitch" before kickoff,
- * "Live now · Watch on Twitch" through the series, with a player on the match
- * page when the link names something one can show (broadcast.ts). It belongs
- * to the league, not a season, so it needs no active season and survives the
- * handoff. Blank clears it; anything else must pass normalizeStreamUrl, and
- * the toast says what was stored.
- */
-export async function setLeagueStreamUrl(
-  _prev: ActionResult,
-  formData: FormData,
-): Promise<ActionResult> {
-  const admin = await adminOrError();
-  if ("error" in admin) return admin;
-  const result = normalizeStreamUrl(str(formData, "streamUrl"));
-  if ("error" in result) return { error: result.error };
-  const season = await getActiveSeason();
-  if (!result.stream) {
-    await setSetting(SETTING_KEYS.LEAGUE_STREAM_URL, "");
-    await logAdminAction({
-      action: "setLeagueStreamUrl",
-      summary: "Removed the league stream link; matches show no watch links",
-      seasonId: season?.id ?? null,
-    });
-    refresh();
-    return { message: "Stream link removed: matches show no watch links" };
-  }
-  await setSetting(SETTING_KEYS.LEAGUE_STREAM_URL, result.stream.url);
-  await logAdminAction({
-    action: "setLeagueStreamUrl",
-    summary: `Set the league stream link to ${result.stream.url}`,
-    seasonId: season?.id ?? null,
-  });
-  refresh();
-  const saved = `Stream link saved: playoff and final matches now link to ${result.stream.url}`;
-  // A link no player can show (a YouTube @handle, a site page) still links
-  // out; say so, and what would play.
-  if (streamEmbed(result.stream)) {
-    return { message: `${saved}, and play it on the site while live` };
-  }
-  return {
-    message: `${saved}. It can't play on the site: ${
-      result.stream.platform === "YouTube"
-        ? "use the live video's link or a youtube.com/channel/UC… link for that"
-        : "use the channel's own link for that"
-    }`,
-  };
 }

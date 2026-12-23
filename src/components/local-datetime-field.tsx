@@ -25,8 +25,9 @@
 // shows what the entry is on theirs.
 
 import { useEffect, useId, useRef } from "react";
+import { DateTimeInput } from "./date-time-input";
+import { wallClock } from "./date-time-picker";
 import {
-  epochToZonedDatetimeLocal,
   yourTimeHint,
   zonedDatetimeLocalToEpoch,
   zoneLabel,
@@ -100,17 +101,12 @@ export function LocalDatetimeField({
     // because only the browser can render the instant in the viewer's zone.
     // Minute precision: a seconds-precise `min` would become the step base
     // and mark every whole-minute entry as invalid.
-    const toInputValue = (ms: number) => {
-      if (timeZone) return epochToZonedDatetimeLocal(ms, timeZone);
-      const d = new Date(ms);
-      const pad = (n: number) => String(n).padStart(2, "0");
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    };
+    const toInputValue = (ms: number) => wallClock(ms, timeZone);
     const applyPrefill = () => {
       if (defaultTs == null || input.value) return;
       input.value = toInputValue(defaultTs);
     };
-    if (minTs != null) input.min = toInputValue(minTs);
+    if (minTs != null) input.min = toInputValue(Math.ceil(minTs / 60_000) * 60_000);
     else input.removeAttribute("min");
     if (maxTs != null) input.max = toInputValue(maxTs);
     else input.removeAttribute("max");
@@ -168,26 +164,9 @@ export function LocalDatetimeField({
     };
   }, [defaultTs, minTs, maxTs, timeZone]);
 
-  if (!timeZone) {
-    return (
-      <>
-        <input
-          ref={inputRef}
-          type="datetime-local"
-          id={id}
-          name={name}
-          required={required}
-          defaultValue={defaultValue}
-          className={className}
-          aria-describedby={describedBy}
-        />
-        <input ref={hiddenRef} type="hidden" name={tsName} />
-      </>
-    );
-  }
-  return (
-    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-      <input
+  const field = (
+    <>
+      <DateTimeInput
         ref={inputRef}
         type="datetime-local"
         id={id}
@@ -195,11 +174,18 @@ export function LocalDatetimeField({
         required={required}
         defaultValue={defaultValue}
         className={className}
-        aria-describedby={[zoneId, hintId, describedBy]
-          .filter(Boolean)
-          .join(" ")}
+        timeZone={timeZone}
+        aria-describedby={timeZone ? [zoneId, hintId, describedBy].filter(Boolean).join(" ") : describedBy}
       />
+      {/* On a hidden input React writes defaultValue back over the epoch
+          when a preview re-renders. Only sync() owns this value. */}
       <input ref={hiddenRef} type="hidden" name={tsName} />
+    </>
+  );
+  if (!timeZone) return field;
+  return (
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+      {field}
       <span id={zoneId} className="text-xs text-muted">
         {zoneLabel(timeZone)}
       </span>

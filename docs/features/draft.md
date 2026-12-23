@@ -636,3 +636,28 @@ room (`room-wait.ts`, `room-version.ts`, `inhouse-room-cache.ts`'s
   followed by a move out of the window or a clear, never silences the real
   draft night's reminder (`draft-reminder.itest.ts`). `startDraft` invalidates
   any pending reminder; deleting a season sweeps `draftReminderPrefix`.
+
+## Practice auction (`/draft/practice`)
+
+Teams, Players and the draft room link to a separate browser-only auction.
+It never submits a nomination or bid to the live service. A recorded draft
+uses its opening order, budgets and eligible pool, intersected with public
+full-player registrations. Before the draft, roll call and budget projections
+apply. A legacy season without opening receipts is labeled reconstructed.
+A custom captain lineup recalculates budgets with the season's own weighting.
+
+The player chooses a seat, bidding strategies and a repeatable seed. Each
+nomination and bid uses the league's minimum, reserve and rotation rules.
+Players can bid manually, pass on one lot, simulate the rest, undo, redo or
+rewind to any nomination. Between lots, **Skip to my turn** passes on
+rival nominations until it reaches your turn or a shortlisted player.
+You decide whether to bid. Undo reverses the whole skip in one step.
+
+The tab keeps the shortlist and auction in session storage. On reload,
+validation replays the auction against the eligible pool and opening funds.
+A normal reload preserves one step each of undo and redo. The tab drops
+those extra snapshots first if the save would exceed
+500,000 characters. **Retry with my shortlist** reuses the same settings,
+seed and targets. Comparison assigns at most one position per player.
+Discord copy is a labeled mock roster with a link to start a practice run.
+There are no bot posts and no writes to league tables.

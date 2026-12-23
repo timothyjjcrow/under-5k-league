@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   removeFromDuelQueue: vi.fn(),
   voidDuelResult: vi.fn(),
   pollInhouseState: vi.fn(),
+  pollInhouseJoinEligibility: vi.fn(),
   holdInhouseRoomPoll: vi.fn(),
   readInhouseRoomVersion: vi.fn(),
   publishInhouseRoomChange: vi.fn(),
@@ -73,6 +74,9 @@ vi.mock("@/lib/inhouse-duel-service", () => ({
   cancelDuel: mocks.cancelDuel,
   removeFromDuelQueue: mocks.removeFromDuelQueue,
   voidDuelResult: mocks.voidDuelResult,
+}));
+vi.mock("@/lib/inhouse-join-eligibility", () => ({
+  pollInhouseJoinEligibility: mocks.pollInhouseJoinEligibility,
 }));
 vi.mock("@/lib/inhouse-room-state", () => ({
   pollInhouseState: mocks.pollInhouseState,
@@ -206,6 +210,23 @@ describe("POST /api/inhouse request boundary", () => {
     expect(mocks.publishInhouseRoomChange).not.toHaveBeenCalled();
   });
 
+  it("reads eligibility only for a requested signed-in viewer, using their session ID", async () => {
+    const eligibility = { userId: user.id, checkedAt: state.now, fixedMmr: null, mmrHint: null, joinRefusal: null };
+    mocks.pollInhouseJoinEligibility.mockResolvedValue(eligibility);
+    const ordinary = await POST(request({ action: "state" }));
+    expect(await ordinary.json()).not.toHaveProperty("eligibility");
+    expect(mocks.pollInhouseJoinEligibility).not.toHaveBeenCalled();
+
+    const explicit = await POST(request({ action: "state", checkEligibility: true, userId: "someone-else" }));
+    expect(await explicit.json()).toHaveProperty("eligibility", eligibility);
+    expect(mocks.pollInhouseJoinEligibility).toHaveBeenCalledExactlyOnceWith(user.id);
+
+    mocks.getSessionUser.mockResolvedValue(null);
+    const publicRoom = await POST(request({ action: "state", checkEligibility: true }));
+    expect(await publicRoom.json()).not.toHaveProperty("eligibility");
+    expect(mocks.pollInhouseJoinEligibility).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects malformed JSON instead of silently running a state poll", async () => {
     const response = await POST(rawRequest("{not-json"));
 
@@ -293,7 +314,7 @@ describe("POST /api/inhouse request boundary", () => {
       syncBoard: false,
     });
     expect(mocks.revalidateTag).toHaveBeenCalledOnce();
-    expect(mocks.revalidateTag).toHaveBeenCalledWith("automation-gate:v18", {
+    expect(mocks.revalidateTag).toHaveBeenCalledWith("automation-gate:v22", {
       expire: 0,
     });
   });
@@ -305,7 +326,7 @@ describe("POST /api/inhouse request boundary", () => {
 
     expect(response.status).toBe(400);
     expect(mocks.getInhouseState).not.toHaveBeenCalled();
-    expect(mocks.revalidateTag).toHaveBeenCalledWith("automation-gate:v18", {
+    expect(mocks.revalidateTag).toHaveBeenCalledWith("automation-gate:v22", {
       expire: 0,
     });
   });
@@ -316,7 +337,7 @@ describe("POST /api/inhouse request boundary", () => {
     await expect(POST(request({ action: "leave" }))).rejects.toThrow(
       "read failed",
     );
-    expect(mocks.revalidateTag).toHaveBeenCalledWith("automation-gate:v18", {
+    expect(mocks.revalidateTag).toHaveBeenCalledWith("automation-gate:v22", {
       expire: 0,
     });
   });
@@ -333,7 +354,7 @@ describe("POST /api/inhouse request boundary", () => {
     // Maintenance is the poll's call, never the route's own.
     expect(mocks.getInhouseState).not.toHaveBeenCalled();
     expect(mocks.revalidateTag).toHaveBeenCalledOnce();
-    expect(mocks.revalidateTag).toHaveBeenCalledWith("automation-gate:v18", {
+    expect(mocks.revalidateTag).toHaveBeenCalledWith("automation-gate:v22", {
       expire: 0,
     });
   });

@@ -135,12 +135,14 @@ describe("the Captains page reuses the site's own controls", () => {
     const service = read("src/lib/captains-service.ts");
     expect(service).toMatch(/\.unansweredUserIds\.filter\(\s*\(id\) => id !== viewerId,?\s*\)/);
     expect(service).toContain("matchNightRoster(");
-    expect(service).toContain("await getWebhookUrl()");
-    expect(service).toContain("checkinNudgeBlockedSince(");
+    expect(service).toContain("previewCheckinNudge(");
+    const preview = read("src/lib/checkin-nudge-service.ts");
+    expect(preview).toContain("await getWebhookUrl()");
+    expect(preview).toContain("checkinNudgeBlockedSince(");
   });
 
   it("draws /scrims' own forms, with its join rule", () => {
-    for (const control of ["<ScrimPostForm />", "<ScrimJoinButton", "<ScrimCancelButton"]) {
+    for (const control of ["<ScrimPostForm events={events} teamId=", "<ScrimJoinButton", "<ScrimCancelButton"]) {
       expect(PAGE).toContain(control);
       expect(read("src/app/scrims/page.tsx")).toContain(control);
     }

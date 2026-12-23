@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 test("during the season How it works asks newcomers to stand in", async ({
   page,
@@ -7,6 +7,8 @@ test("during the season How it works asks newcomers to stand in", async ({
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/how-it-works");
   const main = page.locator("#main");
+  await expect(main.getByText("Standin signups open", { exact: true })).toBeVisible();
+  await expect(main.locator('[aria-current="step"]')).toContainText("Weekly matches and playoffs");
   // Player signups are closed mid-season; standins can still sign up. The
   // rule is Home's "Register as a standin" rule.
   // Dev login is on in e2e, so sign-in goes through /login (with only Steam
@@ -23,5 +25,40 @@ test("during the season How it works asks newcomers to stand in", async ({
   ).toHaveCount(0);
   await main.getByRole("link", { name: "inhouses", exact: true }).click();
   await expect(page).toHaveURL(/\/inhouse$/);
+  await page.goto("/login?next=/me");
+  await expect(main).toContainText("Standin signups are open for");
+  assertNoErrors();
+});
+
+test("a shared match offers guest access while preserving the Steam return path", async ({ page }) => {
+  const next = encodeURIComponent("/matches/fixture-1?via=invite#check-in");
+  await page.goto(`/login?next=${next}`);
+  const main = page.locator("#main");
+  await expect(main.getByRole("link", { name: "Sign in through Steam" }))
+    .toHaveAttribute("href", `/api/auth/steam?next=${next}`);
+  await expect(main.getByRole("link", { name: /View the match as a guest/ }))
+    .toHaveAttribute("href", "/matches/fixture-1");
+});
+
+test("My account previews a match day without saving an absence", async ({ page }) => {
+  // stage.ts assigns this captain a timed, scheduled fixture.
+  const assertNoErrors = trackPageErrors(page);
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/api/auth/dev?name=Flow+Captain&steamId=76561190000991001&redirect=/me");
+  const nav = page.getByRole("navigation", { name: "Account sections" });
+  await nav.getByRole("link", { name: "Away dates" }).click();
+  // While streaming, React briefly holds a hidden copy outside main.
+  const card = page.locator("#main").locator("#profile-away");
+  await expect(card).toBeInViewport();
+  const shortcut = card.getByRole("button", { name: /^Use this day/ }).first();
+  await untilHydrated(page, shortcut);
+  await shortcut.click();
+  await expect(card.getByRole("button", { name: /Mark me out for/ })).toBeEnabled();
+  await expect(card.getByText("Will be out", { exact: true }).first()).toBeVisible();
+  await expectNoHorizontalOverflow(page, "Away preview at 320px");
+  await card.getByRole("button", { name: "Clear dates" }).click();
+  await expect(card.getByLabel("Away from")).toHaveValue("");
+  await expect(card.getByLabel("Back on")).toHaveValue("");
+  await expect(card.getByRole("button", { name: "Mark me out" })).toBeDisabled();
   assertNoErrors();
 });

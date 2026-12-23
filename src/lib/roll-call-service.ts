@@ -33,6 +33,7 @@ import { nextSlotOccurrence } from "./match-night-poll";
 import { matchNightPollOpen } from "./match-night-poll-service";
 import { prisma } from "./prisma";
 import { isUniqueViolation } from "./prisma-errors";
+import { waitingContact, type WaitingContact } from "./roll-call-reminder";
 import {
   buildRollCallView,
   draftSeatCount,
@@ -292,6 +293,7 @@ export type AdminRollCall = {
    * else the site name. Admin-only: it carries Discord ids and handles.
    */
   waitingMentions: string;
+  waitingContacts: WaitingContact[];
 };
 
 export async function loadAdminRollCall(nowMs: number): Promise<AdminRollCall | null> {
@@ -301,6 +303,10 @@ export async function loadAdminRollCall(nowMs: number): Promise<AdminRollCall | 
   const view = state.night
     ? await viewOf({ ...state, night: state.night }, null, nowMs)
     : null;
+  const waitingContacts = await contactsOf(
+    view?.waiting ?? [],
+    new Set(view?.line?.captains.map(c => c.player.id)),
+  );
   return {
     seasonId: season.id,
     seasonUpdatedAt: season.updatedAt,
@@ -313,25 +319,22 @@ export async function loadAdminRollCall(nowMs: number): Promise<AdminRollCall | 
       pollDecidesNight: state.pollDecidesNight,
     }),
     view,
-    waitingMentions: await mentionsOf(view?.waiting ?? []),
+    waitingContacts,
+    waitingMentions: waitingContacts.map(c => c.mention ?? c.plain).join(" "),
   };
 }
 
-async function mentionsOf(players: readonly RollCallPlayer[]): Promise<string> {
-  if (players.length === 0) return "";
+async function contactsOf(
+  players: readonly RollCallPlayer[],
+  captains: Set<string>,
+): Promise<WaitingContact[]> {
+  if (players.length === 0) return [];
   const contacts = await prisma.user.findMany({
     where: { id: { in: players.map((p) => p.id) } },
     select: { id: true, discordId: true, discordName: true },
   });
   const byId = new Map(contacts.map((c) => [c.id, c]));
-  return players
-    .map((player) => {
-      const contact = byId.get(player.id);
-      if (contact?.discordId) return `<@${contact.discordId}>`;
-      if (contact?.discordName) return `@${contact.discordName}`;
-      return player.name;
-    })
-    .join(" ");
+  return players.map(p => waitingContact(p.name, captains.has(p.id), byId.get(p.id)));
 }
 
 /**

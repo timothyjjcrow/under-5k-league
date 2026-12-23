@@ -2,6 +2,8 @@ import { MATCH_STATUS } from "@/lib/constants";
 import { standinAssignmentOpen } from "@/lib/league-lifecycle";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
 import { standinHubPath } from "@/lib/standin-offer";
+import { STANDIN_MMR_ALLOWANCE, standinMmrLabel } from "@/lib/standin";
+import { lockedStandinBookings, standinLockLabel } from "@/lib/standin-series";
 import { loadSideNeeds } from "@/lib/standin-offer-service";
 import Link from "@/components/app-link";
 import {
@@ -66,6 +68,8 @@ export async function StandinSection({
   );
   const toAnswer = requests.filter((r) => r.teamId !== myTeamId);
   const mine = requests.filter((r) => r.teamId === myTeamId);
+  const complete = match.status === MATCH_STATUS.COMPLETED;
+  const locks = lockedStandinBookings(match.games, match.standins);
   const cta =
     toAnswer.length > 0 && assignOpen
       ? "Answer on the Standins page"
@@ -79,7 +83,9 @@ export async function StandinSection({
     <Card id={MATCH_ANCHOR.standins} className="scroll-mt-24">
       <CardHeader
         title="Standins"
-        subtitle="Booking, offers and requests are all on the Standins page."
+        subtitle={complete ? "Standins booked for this match." : match.games.length
+          ? "Changes apply to the remaining games in this series."
+          : "Review offers, book cover and answer requests on the Standins page."}
       />
       <CardBody className="space-y-2 text-sm">
         {need ? (
@@ -96,6 +102,11 @@ export async function StandinSection({
                   : `${need.offerCount} standins said they can play.`}
               </strong>
             ) : null}
+            <span className="mt-1 block text-xs text-muted">
+              {need.baselineMmr
+                ? `${need.seats > 1 ? "Best fit" : "Direct booking"} up to ${standinMmrLabel(need.baselineMmr + STANDIN_MMR_ALLOWANCE)}. Higher or unknown MMR needs approval.`
+                : "Seat MMR unknown. Every pick needs approval."}
+            </span>
           </p>
         ) : null}
         {toAnswer.map((r) => (
@@ -117,9 +128,9 @@ export async function StandinSection({
           </p>
         ))}
         {match.standins.length > 0 ? (
-          <ul className="space-y-1">
+          <ul className="space-y-1.5">
             {match.standins.map((a) => (
-              <li key={a.id} className="[overflow-wrap:anywhere]">
+              <li key={a.id} className="rounded-lg border border-line bg-surface-2/40 px-3 py-2 [overflow-wrap:anywhere]">
                 <PlayerLink userId={a.standin.id} className="font-semibold">
                   {a.standin.name}
                 </PlayerLink>{" "}
@@ -128,22 +139,27 @@ export async function StandinSection({
                   {" · "}
                   {teamNameOf(a.teamId)}
                 </span>
+                {!complete && locks.has(a.id) ? (
+                  <span className="mt-0.5 block text-xs text-muted">{standinLockLabel(locks.get(a.id)!)}</span>
+                ) : null}
               </li>
             ))}
           </ul>
         ) : !need && requests.length === 0 ? (
           <p className="text-muted">No standins booked for this match.</p>
         ) : null}
-        <Link
-          href={standinHubPath(match.id)}
-          className={buttonClasses(
-            need || toAnswer.length > 0 ? "accent" : "secondary",
-            "sm",
-            "mt-1",
-          )}
-        >
-          {cta} <LinkArrow />
-        </Link>
+        {!complete ? (
+          <Link
+            href={standinHubPath(match.id)}
+            className={buttonClasses(
+              need || toAnswer.length > 0 ? "accent" : "secondary",
+              "sm",
+              "mt-1 min-h-11",
+            )}
+          >
+            {cta} <LinkArrow />
+          </Link>
+        ) : null}
       </CardBody>
     </Card>
   );

@@ -2,12 +2,14 @@
 
 import Link from "@/components/app-link";
 import { usePathname } from "next/navigation";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
 import {
+  canReturnToList,
   isLeagueDetail,
-  isLeagueList,
   navigationContextKey,
   parseNavigationContext,
+  sectionHash,
+  sourceLabel,
   SAVE_LIST_CONTEXT_EVENT,
   type NavigationContext,
 } from "@/lib/navigation-context";
@@ -29,10 +31,13 @@ export function ContextBackLink({
   href,
   children,
   className,
+  onlyOnReturn = false,
 }: {
   href: string;
   children: ReactNode;
   className?: string;
+  /** Additional route back to the source alongside the permanent season link. */
+  onlyOnReturn?: boolean;
 }) {
   const pathname = usePathname();
   const raw = useSyncExternalStore(
@@ -41,6 +46,8 @@ export function ContextBackLink({
     serverSnapshot,
   );
   const context = parseNavigationContext(raw, href);
+  if (onlyOnReturn && (!context || new URL(context.anchorHref, "https://league.invalid").pathname !== pathname))
+    return null;
   return (
     <Link
       href={context?.href ?? href}
@@ -56,9 +63,38 @@ export function ContextBackLink({
   );
 }
 
+/** An extra way back to the previous page, alongside the usual directory
+ * link. The saved destination must match both ends of this exact visit. */
+export function SourceBackLink() {
+  const pathname = usePathname();
+  const raw = useSyncExternalStore(subscribe, () => storedContext(pathname), serverSnapshot);
+  const context = parseNavigationContext(raw, null);
+  if (!context || new URL(context.anchorHref, "https://league.invalid").pathname !== pathname) return null;
+  const label = sourceLabel(new URL(context.href, "https://league.invalid").pathname);
+  if (!label) return null;
+  return (
+    <Link href={context.href} scroll={false} data-context-back
+      className="inline-flex min-h-10 items-center text-sm font-medium text-info hover:underline"
+      onNavigate={() => { pendingReturn = context; }}>
+      ← {label}
+    </Link>
+  );
+}
+
 /** One small listener remembers list context for all existing entity links. */
 export function NavigationContextTracker() {
   const pathname = usePathname();
+  // Next 16.4 can retain a first-load fragment in its production route
+  // cache. Correct the address before streamed section links read it.
+  useLayoutEffect(() => {
+    const url = new URL(location.href);
+    const fragment = sectionHash(url.hash);
+    if (fragment !== url.hash) {
+      url.hash = fragment;
+      history.replaceState(null, "", url);
+    }
+  }, [pathname]);
+
   useEffect(() => {
     function remember(event: MouseEvent) {
       if (
@@ -84,14 +120,14 @@ export function NavigationContextTracker() {
       const destination = new URL(link.href, location.href);
       if (
         destination.origin !== location.origin ||
-        !isLeagueDetail(destination.pathname) ||
+        (!isLeagueDetail(destination.pathname) && destination.pathname !== "/players/compare") ||
         destination.pathname === location.pathname
       )
         return;
       try {
         const key = navigationContextKey(destination.pathname);
         sessionStorage.removeItem(key);
-        if (!isLeagueList(location.pathname) || !link.closest("#main")) return;
+        if (!canReturnToList(location.pathname, destination.pathname) || !link.closest("#main")) return;
         // Flush a directory's debounced URL before a quick result click.
         window.dispatchEvent(new Event(SAVE_LIST_CONTEXT_EVENT));
         const anchors = Array.from(
@@ -165,6 +201,9 @@ export function NavigationContextTracker() {
     observer.observe(document.getElementById("main") ?? document.body, {
       childList: true,
       subtree: true,
+      // A restored tab or opened week can reveal its link without adding nodes.
+      attributes: true,
+      attributeFilter: ["hidden", "open"],
     });
     window.addEventListener("pointerdown", stop, { once: true });
     window.addEventListener("keydown", stop, { once: true });

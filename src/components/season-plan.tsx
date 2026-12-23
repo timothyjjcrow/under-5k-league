@@ -8,12 +8,13 @@ import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { SeasonPlanStep } from "@/lib/season-format";
 import { cn } from "@/lib/utils";
 
-function PlanDate({ date }: { date: Date }) {
+function PlanDate({ date, timed = false }: { date: Date; timed?: boolean }) {
+  const variant = timed ? "full" : "date";
   return (
     <LocalTime
       ts={date.getTime()}
-      variant="date"
-      initial={formatLeagueMatchTime(date, "date")}
+      variant={variant}
+      initial={formatLeagueMatchTime(date, variant)}
     />
   );
 }
@@ -56,7 +57,7 @@ export function SeasonPlanList({
           </li>
         ) : (
         <li
-          key={`${step.kind}-${step.fromWeek}`}
+          key={`${step.kind}-${step.fromWeek}-${step.label}`}
           className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
         >
           <span className="font-medium text-fg">{step.label}</span>
@@ -71,7 +72,11 @@ export function SeasonPlanList({
                   <PlanDate date={step.to} />
                 </>
               ) : (
-                <PlanDate date={step.from} />
+                <PlanDate
+                  date={step.from}
+                  timed={step.kind === "PLAYOFF" && plan.some((other) =>
+                    other !== step && other.kind === "PLAYOFF" && other.fromWeek === step.fromWeek)}
+                />
               )}
             </span>
           ) : null}
@@ -109,9 +114,9 @@ export function SeasonPlanFold({
         className,
       )}
     >
-      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-1.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
-        <span className="font-medium text-fg">Season plan</span>
-        <span className="min-w-0 text-muted">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-x-1.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
+        <span className="shrink-0 font-medium text-fg">Season plan</span>
+        <span className="min-w-0 text-xs text-muted sm:text-sm">
           · {formatLine}
           {playoffs?.from ? (
             <>
@@ -119,9 +124,9 @@ export function SeasonPlanFold({
             </>
           ) : null}
         </span>
-        <span aria-hidden className="ml-auto text-xs text-info group-open:hidden">
-          Show
-        </span>
+        <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto shrink-0 text-muted transition-transform group-open:rotate-180">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </summary>
       <p className="text-xs text-muted">{description}</p>
       <SeasonPlanList plan={plan} className="mt-2 pb-2" />

@@ -174,6 +174,8 @@ export type StatusFixture = {
   reschedule: StatusReschedule | null;
   /** Playoffs: what the decided series means ("go to the grand final"). */
   outcome: string | null;
+  /** Label for a fixture on a mixed upper/lower playday. */
+  series?: string;
 };
 
 export type StatusWeek = {
@@ -228,8 +230,7 @@ export type StatusHighlights = {
 export type StatusPlayoffs = {
   round: string;
   fixtures: StatusFixture[];
-  next: { round: string; bestOf: number; atMs: number | null } | null;
-  stream: { platform: string; url: string } | null;
+  next: { round: string; bestOf: number; atMs: number | null; showTime?: boolean } | null;
   bracketUrl: string;
 };
 
@@ -286,6 +287,7 @@ export type LeagueStatusSnapshot = {
     players: string;
     teams: string;
     schedule: string;
+    watch: string;
     hallOfFame: string;
     inhouse: string;
   };
@@ -445,6 +447,7 @@ export function fixtureLines(
   const home = n(f.home, 40);
   const away = n(f.away, 40);
   const lines: string[] = [];
+  if (f.series) lines.push(`-# ${f.series}`);
   if (f.state === "FINAL") {
     const score = `\`${f.homeScore}–${f.awayScore}\``;
     const h = f.winner === "HOME" ? `**${home}**` : home;
@@ -795,6 +798,7 @@ function seasonCard(s: LeagueStatusSnapshot): Component[] {
   pushNight(blocks, s);
   const buttons = [
     linkButton("Schedule", s.urls.schedule),
+    linkButton(`${s.leagueName} TV`, s.urls.watch),
     linkButton("Teams", s.urls.teams),
   ];
   if (s.highlights?.recapUrl) {
@@ -815,7 +819,7 @@ function playoffsCard(s: LeagueStatusSnapshot): Component[] {
       blocks.push(divider(), fixturesBlock("", p.fixtures, { showBestOf: true }));
     }
     if (p.next) {
-      const at = p.next.atMs === null ? "" : ` · ${ts(p.next.atMs, "D")}`;
+      const at = p.next.atMs === null ? "" : ` · ${ts(p.next.atMs, p.next.showTime ? "f" : "D")}`;
       blocks.push(
         divider(),
         textDisplay(
@@ -827,10 +831,10 @@ function playoffsCard(s: LeagueStatusSnapshot): Component[] {
   pushBreak(blocks, s);
   pushPoll(blocks, s);
   pushNight(blocks, s);
+  // The card can outlast a broadcast. The TV guide resolves live coverage
+  // whenever someone opens it, even if the league card has not changed.
   const buttons = p ? [linkButton("Bracket", p.bracketUrl)] : [];
-  if (p?.stream) {
-    buttons.push(linkButton(`Watch on ${p.stream.platform}`, p.stream.url));
-  }
+  buttons.push(linkButton("Schedule", s.urls.schedule), linkButton(`${s.leagueName} TV`, s.urls.watch));
   blocks.push(divider(), buttonRow(buttons));
   return blocks.filter((b): b is Component => b !== null);
 }

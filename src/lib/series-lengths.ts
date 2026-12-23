@@ -15,8 +15,8 @@ export type SeriesLengthPhase = (typeof SERIES_LENGTH_PHASES)[number]["phase"];
 
 /**
  * How long a best-of-N series plausibly runs, in minutes: one rough hour per
- * possible game, plus warm-up slack. The calendar feed's event length and the
- * match stream's "Live now" window (broadcast.ts) both use it.
+ * possible game, plus warm-up slack. The calendar and overdue-result
+ * reminders use this estimate.
  */
 export function seriesEstimateMinutes(bestOf: number): number {
   return bestOf * 60 + 30;

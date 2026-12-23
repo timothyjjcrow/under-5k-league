@@ -1,3 +1,8 @@
+import { nextFollowAlertAt } from "./follow-delivery";
+import { twitchConfigured } from "./twitch";
+import { streamMonitorWhere } from "./match-stream";
+import { nextCastReminderAt } from "./cast-reminders";
+import { LIVE_BOARD_STATE, readBroadcastBoard } from "./live-stream-board-layout";
 import { unstable_cache } from "next/cache";
 import {
   AUTO_SYNC,
@@ -13,6 +18,7 @@ import {
   WEEK_REMINDER,
 } from "./constants";
 import { SCRIM_FEED_CLOSES_AFTER_MS, scrimFeedWindow } from "./scrim-window";
+import { webhookIdOf } from "./discord";
 import { normalizeDiscordWebhookUrl } from "./discord-webhook.mjs";
 import { discordMutationsAllowed } from "./discord-mutation-policy";
 import { databaseNow } from "./database-time";
@@ -30,6 +36,7 @@ import { getGuildConfig } from "./discord-roles";
 import { prisma } from "./prisma";
 import { parseSingleTiebreakerSlot, parseTiebreakerStage } from "./tiebreaker-format";
 import { singleEliminationPlan } from "./single-elimination";
+import { doubleEliminationRound, isDoubleSlot } from "./double-elimination";
 import {
   autoSyncClosesAt,
   autoSyncOpensAt,
@@ -103,6 +110,7 @@ export const AUTOMATION_GATE_REASONS = [
   "TIEBREAKER_REPAIR",
   "ANNOUNCEMENT_RETRY",
   "BOARD",
+  "MATCH_STREAMS",
 ] as const;
 
 export type AutomationGateReason =
@@ -265,6 +273,9 @@ export type AutomationGateInputs = {
   globalAnnouncementMarkers: Array<{ key: string; value: string }>;
   /** Result of a fresh canonical board digest probe on cache fills. */
   boardNeedsSync: boolean;
+  matchStreams?: boolean;
+  castReminderAt?: number | null;
+  followAlertAt?: number | null;
   /**
    * Candidate rows of the games the last league-feed pass waited on
    * (`LEAGUE_FEED_WAIT`), read only while that pass's claim still stands.
@@ -387,19 +398,34 @@ function outboxWakeAt(
   return appDeadline(claimedAt + claimLeaseMs + 1);
 }
 
-function latestPlayoffRound(matches: AutomationGateMatch[]) {
+function playoffNeedsAdvancement(matches: AutomationGateMatch[]): boolean {
   const playoff = matches.filter(
     (match) =>
       match.phase === MATCH_PHASE.PLAYOFF || match.phase === MATCH_PHASE.FINAL,
   );
-  if (playoff.length === 0) return [];
+  if (playoff.length === 0) return false;
+  // A completed lower-bracket match may be alone in its round. The same
+  // plan that builds it distinguishes an actionable step from a partial one.
+  if (playoff.some((m) => isDoubleSlot(m.bracketSlot))) {
+    return doubleEliminationRound(playoff) !== null;
+  }
   const roundOf = (slot: string | null) => {
     if (!slot) return 0;
     const match = PLAYOFF_SLOT_PATTERN.exec(slot);
     return match ? Number(match[1]) : 0;
   };
   const maxRound = Math.max(...playoff.map((match) => roundOf(match.bracketSlot)));
-  return playoff.filter((match) => roundOf(match.bracketSlot) === maxRound);
+  const latest = playoff.filter((match) => roundOf(match.bracketSlot) === maxRound);
+  return (
+    (latest.length > 1 || latest[0]?.phase === MATCH_PHASE.FINAL) &&
+    latest.every(
+      (match) =>
+        match.status === MATCH_STATUS.COMPLETED &&
+        !!match.winnerTeamId &&
+        (match.winnerTeamId === match.homeTeamId ||
+          match.winnerTeamId === match.awayTeamId),
+    )
+  );
 }
 
 /** A decided BO1 stage needs its next fixture, never another league week. */
@@ -1115,21 +1141,8 @@ export function computeAutomationGateSnapshot(
     addCandidate(candidates, nowMs, nowMs, "TIEBREAKER_REPAIR");
   }
 
-  if (season?.status === SEASON_STATUS.PLAYOFFS) {
-    const latest = latestPlayoffRound(season.matches);
-    if (
-      latest.length > 0 &&
-      latest.every(
-        (match) =>
-          match.status === MATCH_STATUS.COMPLETED &&
-          !!match.winnerTeamId &&
-          (match.winnerTeamId === match.homeTeamId ||
-            match.winnerTeamId === match.awayTeamId),
-      ) &&
-      (latest.length > 1 || latest[0]?.phase === MATCH_PHASE.FINAL)
-    ) {
-      addCandidate(candidates, nowMs, nowMs, "PLAYOFF_REPAIR");
-    }
+  if (season?.status === SEASON_STATUS.PLAYOFFS && playoffNeedsAdvancement(season.matches)) {
+    addCandidate(candidates, nowMs, nowMs, "PLAYOFF_REPAIR");
   }
 
   const retryThrottle = nextThrottleAt(
@@ -1281,6 +1294,17 @@ export function computeAutomationGateSnapshot(
     }
   }
 
+  // Private kickoff reminders are independent of live streams and the
+  // public league webhook. An overdue, unclaimed reminder wakes now.
+  if (inputs.followAlertAt != null) addCandidate(candidates, nowMs, inputs.followAlertAt, "REMINDER");
+  if (inputs.castReminderAt != null) {
+    addCandidate(candidates, nowMs, inputs.castReminderAt, "REMINDER");
+  }
+
+  // Both selected matches and active player streams need a minute check,
+  // including evenings without a scheduled game.
+  if (inputs.matchStreams) addCandidate(candidates, nowMs, nowMs, "MATCH_STREAMS");
+
   const boardAt = boardWakeAt(inputs.settings, nowMs, inputs.boardNeedsSync);
   if (boardAt !== null) addCandidate(candidates, nowMs, boardAt, "BOARD");
 
@@ -1421,6 +1445,8 @@ export async function loadAutomationGateSnapshot(
     inhouseOutboxes,
     inhouseBans,
     inhouseRegrades,
+    castReminderAt,
+    followAlertAt,
   ] = await Promise.all([
     prisma.setting.findMany({
       where: {
@@ -1429,6 +1455,8 @@ export async function loadAutomationGateSnapshot(
             key: {
               in: [
                 SETTING_KEYS.DISCORD_WEBHOOK_URL,
+                SETTING_KEYS.LIVE_WEBHOOK_URL,
+                LIVE_BOARD_STATE,
                 SETTING_KEYS.LEAGUE_AUTO_SYNC_AT,
                 SETTING_KEYS.LEAGUE_FEED_WAIT,
                 SETTING_KEYS.ROSTER_AUTO_SYNC_AT,
@@ -1566,6 +1594,8 @@ export async function loadAutomationGateSnapshot(
       take: 100,
       select: { key: true, value: true },
     }),
+    season ? nextCastReminderAt(nowMs) : null,
+    season ? nextFollowAlertAt(nowMs) : null,
   ]);
 
   const settings = Object.fromEntries(
@@ -1590,6 +1620,12 @@ export async function loadAutomationGateSnapshot(
       (row.value.startsWith(ANNOUNCE_FAILED_PREFIX) ||
         row.value.startsWith(ANNOUNCEMENT_CLAIM_PREFIX)),
   );
+  // Keep a grouped post awake for one closing edit after the final
+  // selection goes away. Do not loop on an old inaccessible webhook.
+  const liveBoard = readBroadcastBoard(settings[LIVE_BOARD_STATE]);
+  const closeBoard = !!liveBoard?.matches.length && discordMutationsAllowed() &&
+    liveBoard.updatedAt > nowMs - 12 * 60 * 60_000 &&
+    liveBoard.webhookId === webhookIdOf(normalizeDiscordWebhookUrl(settings[SETTING_KEYS.LIVE_WEBHOOK_URL]));
   const boardNeedsSync = await inhouseBoardNeedsSync(
     settings[SETTING_KEYS.INHOUSE_BOARD],
     nowMs,
@@ -1634,6 +1670,12 @@ export async function loadAutomationGateSnapshot(
       outboxClock,
       globalAnnouncementMarkers,
       boardNeedsSync,
+      castReminderAt,
+      followAlertAt,
+      matchStreams: closeBoard || (twitchConfigured() && !!await prisma.streamChannel.findFirst({
+        where: streamMonitorWhere(nowMs, !!normalizeDiscordWebhookUrl(settings[SETTING_KEYS.LIVE_WEBHOOK_URL])),
+        select: { id: true },
+      })),
       leagueFeedWaitRows,
     },
     nowMs,

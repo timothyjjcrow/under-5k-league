@@ -9,8 +9,7 @@ import { loadCheckinSide } from "@/lib/checkin-side-service";
 import { signInHref } from "@/lib/sign-in";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { matchNightRoster, teamAvailability } from "@/lib/availability";
-import { checkinNudgeBlockedSince } from "@/lib/checkin-nudge-service";
-import { getWebhookUrl } from "@/lib/discord";
+import { previewCheckinNudge } from "@/lib/checkin-nudge-service";
 import {
   canViewLeagueContact,
   canViewNamedMatchAvailability,
@@ -34,6 +33,20 @@ import { ScoutingReport } from "./scouting-report";
 import { StakesBanner } from "./stakes-banner";
 import { TaleOfTheTape } from "./tale-of-the-tape";
 
+async function loadPreviewRoster(match: MatchPageMatch) {
+  // The captain first, then the most expensive signing (rosterOrder, as on
+  // /teams): by price alone the $0 captain was listed last.
+  const members = rosterOrder(await loadRosters(match));
+  const regs = await prisma.registration.findMany({
+    where: {
+      seasonId: match.seasonId,
+      userId: { in: members.map((m) => m.userId) },
+    },
+    select: { userId: true, roles: true, mmr: true },
+  });
+  return { members, regs };
+}
+
 // Pre-match scouting: rosters, recent form, prior meetings, and who's
 // confirmed for match night — shown until the first game is recorded.
 export async function MatchPreview({
@@ -54,8 +67,11 @@ export async function MatchPreview({
     match.homeTeam.captainId,
     match.awayTeam.captainId,
   );
-  const [rosterRows, seasonMatches, seasonTeams, rsvps] = await Promise.all([
-    loadRosters(match),
+  const [
+    { members, regs }, seasonMatches, seasonTeams, rsvps,
+    draftStatus, myPrediction, viewerRegistration,
+  ] = await Promise.all([
+    loadPreviewRoster(match),
     prisma.match.findMany({
       where: { seasonId: match.seasonId },
       orderBy: MATCH_LIST_ORDER,
@@ -75,28 +91,6 @@ export async function MatchPreview({
           select: { userId: true, status: true },
         })
       : Promise.resolve([]),
-  ]);
-  // The captain first, then the most expensive signing (rosterOrder, as on
-  // /teams): by price alone the $0 captain was listed last.
-  const members = rosterOrder(rosterRows);
-  const regs = await prisma.registration.findMany({
-    where: {
-      seasonId: match.seasonId,
-      userId: { in: members.map((m) => m.userId) },
-    },
-    select: { userId: true, roles: true, mmr: true },
-  });
-  const regByUser = new Map(regs.map((r) => [r.userId, r]));
-  const rosterMmrs = (teamId: string) =>
-    members
-      .filter((m) => m.teamId === teamId)
-      .map((m) => regByUser.get(m.userId)?.mmr ?? 0);
-  const rsvpByUser = new Map(rsvps.map((r) => [r.userId, r.status]));
-
-  // Mirror setAvailability's decisive capability gate: an RSVP is about one
-  // published, upcoming match night. LIVE readiness is its own banner
-  // (LiveSeriesCheckin), including after the first game's import.
-  const [draftStatus, myPrediction, viewerRegistration] = await Promise.all([
     loadDraftStatus(match),
     // Signed-in only: the Matchup card's pick tray (pickemControlFor below).
     viewer
@@ -115,6 +109,13 @@ export async function MatchPreview({
         })
       : Promise.resolve(null),
   ]);
+  const regByUser = new Map(regs.map((r) => [r.userId, r]));
+  const rosterMmrs = (teamId: string) =>
+    members
+      .filter((m) => m.teamId === teamId)
+      .map((m) => regByUser.get(m.userId)?.mmr ?? 0);
+  const rsvpByUser = new Map(rsvps.map((r) => [r.userId, r.status]));
+
   // Each captain's Discord handle, for the people allowed league contact:
   // admins, active registrants (standins included, who need to reach the
   // captain they cover for) and the two captains of this match.
@@ -168,12 +169,6 @@ export async function MatchPreview({
     );
   const isParticipant =
     !!viewer && checkinOpen && activeNightRoster.has(viewer.id);
-  // The banner's side line (counts only: the Matchup card below already
-  // names each answer for the captains who may see them).
-  const checkinSideView =
-    isParticipant && viewer
-      ? await loadCheckinSide({ matchId: match.id, viewer, names: false })
-      : null;
   const myRsvp = viewer ? (rsvpByUser.get(viewer.id) ?? null) : null;
   // A captain's optional "Remind the N who haven't answered" under their own
   // side: shown only while check-in is open, someone else on their side owes
@@ -190,21 +185,17 @@ export async function MatchPreview({
       ? teamAvailability(
           nightRoster(nudgeTeamId),
           rsvps,
-        ).unansweredUserIds.filter((id) => id !== viewer!.id).length
-      : 0;
-  const nudge =
-    nudgeTeamId && nudgeWaiting > 0 && (await getWebhookUrl())
-      ? {
-          teamId: nudgeTeamId,
-          waiting: nudgeWaiting,
-          sentAt: await checkinNudgeBlockedSince(
-            match.id,
-            nudgeTeamId,
-            match.scheduleRevision,
-            previewNow,
-          ),
-        }
-      : null;
+        ).unansweredUserIds.filter((id) => id !== viewer!.id)
+      : [];
+  const [checkinSideView, nudge] = await Promise.all([
+    // The Matchup card already names each answer for authorized captains.
+    isParticipant && viewer
+      ? loadCheckinSide({ matchId: match.id, viewer, names: false })
+      : null,
+    nudgeTeamId && nudgeWaiting.length
+      ? previewCheckinNudge(match, nudgeTeamId, nudgeWaiting, previewNow)
+      : null,
+  ]);
   // Same rule as the dashboard's This-week cards. The season gate mirrors
   // /pickem's canPlay: savePrediction only ever writes to the ACTIVE season,
   // so an archived fixture must never render live buttons.
@@ -298,6 +289,7 @@ export async function MatchPreview({
       <StakesBanner
         match={match}
         seasonMatches={seasonMatches}
+        teams={seasonTeams}
         nowMs={previewNow}
       />
 

@@ -1,8 +1,11 @@
 import Link from "@/components/app-link";
 import type { ReactNode } from "react";
-import { HeroVideo } from "@/components/hero-video";
+import { SectionNav } from "@/components/section-nav";
+import { Landscape } from "@/components/landscape/landscape";
+import styles from "./hero.module.css";
 import { Badge, LinkArrow, TeamCrest, textLink } from "@/components/ui";
 import type { SessionUser } from "@/lib/auth";
+import { focusSlate, type SlateMatch } from "@/lib/schedule";
 import { GAME_SERVER_REGION } from "@/lib/constants";
 import type { DefendingChampion } from "@/lib/official-champion";
 import {
@@ -84,21 +87,8 @@ export function HeroStat({
   );
 }
 
-/**
- * The hero is a two-column marquee: the season's identity on the left, and ONE
- * control slot on the right holding whatever this viewer, in this phase, is
- * actually meant to do — the signup CTA, the draft-room door, or (mid-season,
- * where there used to be no call to action at all) their own match check-in.
- *
- * Three things it deliberately keeps from the old centred version: every
- * ambient layer, the phase Badge's exact text node, and the season name as the
- * page's only <h1>. What it drops is 60px of vertical padding and the
- * centre-alignment, which is what made ~250px of prime space carry no action.
- *
- * `aside` is optional — phases without a viewer action let the identity column
- * take the full width. Anything passed as `aside` MUST render something; that
- * is why MyNextMatch has a no-match branch.
- */
+/** Season information on the left, with the viewer's action or check-in
+ * on the right. An aside must always render something, even on a bye. */
 export function Hero({
   phase,
   phaseLabel,
@@ -125,125 +115,91 @@ export function Hero({
   rail?: ReactNode;
 }) {
   const live = active ?? (!!phase && phase !== "COMPLETE");
-  const leagueDashboard = phase === "REGULAR_SEASON";
   const control =
-    aside ?? (action ? <HeroActions>{action}</HeroActions> : null);
+    aside ??
+    (action ? (
+      <HeroActions compact={phase === "REGULAR_SEASON"}>{action}</HeroActions>
+    ) : null);
   return (
-    <section className="relative overflow-hidden rounded-[var(--radius)] border border-line bg-gradient-to-b from-surface-2/70 to-surface/40">
-      {/* Looping background video — fades in/out at the loop seam to hide the jump. */}
-      <HeroVideo />
-      {/* Themed tint over the video for contrast + palette cohesion. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface/40 via-bg/45 to-surface/75"
-      />
-      {/* Layered ambient background: masked grid + dual neon glows. Cropping
-          them into a shorter box makes them read MORE, not less. */}
-      <div
-        aria-hidden
-        className="hero-grid pointer-events-none absolute inset-0 opacity-20"
-      />
-      <div
-        aria-hidden
-        className="animate-hero-glow pointer-events-none absolute left-1/3 top-0 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand/25 blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="animate-hero-glow-alt pointer-events-none absolute -right-12 bottom-0 h-48 w-48 translate-y-1/3 rounded-full bg-accent/20 blur-3xl"
-      />
-      <div
-        className={cn(
-          // p-4/p-6: the 2026-09 overhaul's density. The hero was the tallest
-          // thing on every phase's first screen, and most of its height was
-          // padding around a badge, a title and one control.
-          "relative grid gap-5 p-4 sm:p-6",
-          leagueDashboard
-            ? "grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-x-10"
-            : control
-              ? "lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-center lg:gap-10"
-              : "text-center",
-        )}
-      >
-        <div
-          className={cn(
-            "min-w-0",
-            control || leagueDashboard ? "" : "mx-auto max-w-2xl",
-          )}
-        >
+    <section
+      id={phase === "REGULAR_SEASON" ? "season-overview" : undefined}
+      className={cn(styles.hero, "scroll-mt-32 bg-bg")}
+      data-phase={phase}
+    >
+      <div className={styles.banner}>
+        <Landscape place="home" />
+        <div className={styles.copy}>
           <div
             className={cn(
-              "flex flex-wrap items-center gap-2",
-              control || leagueDashboard ? "" : "justify-center",
+              styles.eyebrow,
+              "flex flex-wrap items-center gap-x-3 gap-y-1.5",
             )}
           >
             {phase ? (
-              <Badge tone={seasonPhaseTone(phase)}>
+              <Badge
+                tone={seasonPhaseTone(phase)}
+                className="gap-1.5 px-2.5 py-1 font-semibold"
+              >
                 {live ? (
                   <span
                     aria-hidden
-                    className="animate-live-pulse mr-0.5 inline-block h-1.5 w-1.5 rounded-full bg-current"
+                    className="h-1.5 w-1.5 rounded-full bg-current"
                   />
                 ) : null}
                 {phaseLabel ?? seasonPhaseLabel(phase)}
               </Badge>
             ) : null}
-            {/* Persistent league fact: the Dota region every game is played on.
-                It rode its own centred row before, costing a whole line for a
-                value that never changes. */}
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/60 px-2.5 py-1 text-xs font-medium text-muted">
-              <span aria-hidden>🌐</span>
-              {/* The label hides visually on a phone, so the badge row stays
-                  one line beside the phase badge; screen readers keep it. */}
-              <span className="max-sm:sr-only">Game servers:</span>
-              <span className="font-semibold text-fg">
-                {GAME_SERVER_REGION}
-              </span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-fg max-md:rounded-full max-md:bg-bg/80 max-md:px-2 max-md:py-1">
+              <svg
+                aria-hidden
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <ellipse cx="12" cy="12" rx="4.5" ry="10" />
+                <path d="M2 12h20" />
+              </svg>
+              <span className="sr-only">Game servers: </span>
+              {GAME_SERVER_REGION}
             </span>
           </div>
-          <h1 className="mt-2.5 font-display text-3xl font-bold tracking-tight sm:text-4xl xl:text-[2.75rem]">
+          <h1
+            className={cn(
+              styles.title,
+              "font-display font-bold text-white [overflow-wrap:anywhere]",
+            )}
+          >
             {title}
           </h1>
-          {!leagueDashboard && subtitle ? (
-            <p className="mt-1.5 max-w-xl text-muted sm:text-[1.0625rem]">
-              {subtitle}
-            </p>
+          {phase !== "REGULAR_SEASON" && subtitle ? (
+            <p className="mt-2 text-sm leading-relaxed text-fg">{subtitle}</p>
           ) : null}
-          {!leagueDashboard ? pitch : null}
-          {leagueDashboard && action ? (
-            <div className="mt-4 flex flex-wrap gap-2 [&>a]:min-h-11 [&>a]:px-4 [&>a]:py-2 [&>a]:text-sm">
-              {action}
-            </div>
-          ) : null}
-          {/* Mid-season with a panel of the viewer's own, the progress rides
-              under the title and the panel takes the right half. It used to
-              span a third row of its own below both. */}
-          {leagueDashboard && aside && meta ? (
-            <div className="mt-4">{meta}</div>
-          ) : null}
-          {meta && !leagueDashboard ? (
+          {pitch}
+          {meta ? (
             <div
               className={cn(
-                "mt-4 flex flex-wrap items-center gap-x-6 gap-y-2",
-                control ? "" : "justify-center",
+                styles.stats,
+                "mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 sm:mt-5",
               )}
             >
               {meta}
             </div>
           ) : null}
         </div>
-        {leagueDashboard ? (
-          aside || meta ? (
-            <div className="min-w-0">{aside ?? meta}</div>
-          ) : null
-        ) : control ? (
-          <div className="min-w-0">{control}</div>
+        {control ? (
+          <div className={cn(styles.panel, !aside && styles.actions)}>
+            {control}
+          </div>
         ) : null}
       </div>
-      {/* The season stepper used to be its own full-width band restating the
-          phase badge two rows above it. As the hero's footer rail it costs no
-          extra band and reads as part of the same object. */}
       {rail ? (
-        <div className="relative border-t border-line/70 bg-bg/30 px-4 py-2.5 sm:px-6">
+        <div
+          className={cn(styles.rail, "max-lg:has-[[data-shortcuts]]:hidden")}
+        >
           {rail}
         </div>
       ) : null}
@@ -251,110 +207,151 @@ export function Hero({
   );
 }
 
-/** CTA buttons in the control slot: full-width and stacked, so a two-button
- *  phase reads as a primary + a secondary rather than two equal halves. */
-function HeroActions({ children }: { children: ReactNode }) {
+function HeroActions({
+  children,
+  compact,
+}: {
+  children: ReactNode;
+  compact: boolean;
+}) {
   return (
-    <div className="flex flex-col gap-2.5 [&>a]:w-full [&>a]:justify-center">
+    <div
+      className={cn(
+        "flex flex-col gap-2 text-sm [&>a]:w-full [&>a]:px-3 [&>a]:font-semibold [&>a]:shadow-sm",
+        compact &&
+          "flex-row flex-wrap [&>a]:h-11 [&>a]:flex-auto [&>a]:w-auto [&>a]:px-2 [&>a]:text-sm [&>a>span[aria-hidden]]:hidden",
+      )}
+    >
       {children}
     </div>
   );
 }
 
-// A slim stepper showing where the season is in its lifecycle. Real list
-// semantics: a screen reader hears "Season progress, list, 5 items" and the
-// active phase is announced via aria-current — the ticks/digits/connectors
-// are purely visual (aria-hidden) with sr-only state text on each label.
-export function SeasonTimeline({ phase }: { phase: string }) {
-  const current = PHASE_ORDER.findIndex((p) => p === phase);
-  const next = current >= 0 ? PHASE_ORDER[current + 1] : undefined;
+/** Keep a short route between the long sections on narrow screens. Outside
+ * the hero so the bar can follow the page as the match list scrolls away. */
+export function DashboardNav({ matches }: { matches: SlateMatch[] }) {
+  const items = [
+    { id: "season-overview", label: "Season" },
+    ...(focusSlate("REGULAR_SEASON", matches).slate.length
+      ? [{ id: "this-week", label: "Matches" }]
+      : []),
+    { id: "standings", label: "Standings" },
+    ...(matches.some((m) => m.status === "COMPLETED")
+      ? [{ id: "results", label: "Results" }]
+      : []),
+  ];
   return (
-    // No frame of its own: it renders inside the hero's footer rail, which owns
-    // the border and the background.
-    <div>
-      {/* Phones show the current step only: five steps across 390px pushed
-          the page down for what the phase badge already says. The full list
-          stays for screen readers, so this line is hidden from them. */}
-      {current >= 0 ? (
-        <p
+    <div
+      className={cn(
+        styles.mobileNav,
+        "z-20 -mt-3 bg-bg/95 backdrop-blur-lg lg:hidden [@media(min-height:640px)]:sticky [@media(min-height:640px)]:top-16 [&_li]:grow [&_a]:w-full [&_a]:justify-center [&_a]:px-1 max-[370px]:[&_a]:text-[13px]",
+      )}
+    >
+      <SectionNav
+        items={items}
+        openNested="marked"
+        label="Dashboard sections"
+      />
+    </div>
+  );
+}
+
+/** One short row. On a phone the phase badge already supplies the current
+ * step, so the rail emphasizes what's next. */
+export function SeasonTimeline({
+  phase,
+  matches,
+}: {
+  phase: string;
+  matches: SlateMatch[];
+}) {
+  // With the rail stacked below the fixtures, it can take many swipes to
+  // find the table. Offer direct jumps only to available sections.
+  const shortcuts = phase === "REGULAR_SEASON" && matches.length > 0;
+  const current = PHASE_ORDER.findIndex((p) => p === phase);
+  const next = PHASE_ORDER[current + 1];
+  return (
+    <>
+      {shortcuts ? null : (
+        <div
           aria-hidden
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:hidden"
+          className="flex items-center justify-between gap-2 text-xs sm:hidden"
         >
-          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-accent bg-accent/15 text-[11px] font-semibold text-accent">
-            {current + 1}
-          </span>
-          <span className="font-medium text-fg">{PHASE_STEP[phase]}</span>
+          <div className="flex gap-1">
+            {PHASE_ORDER.map((p, i) => (
+              <span
+                key={p}
+                className={cn(
+                  "h-1 w-4 rounded-full",
+                  i <= current ? "bg-accent" : "bg-line",
+                )}
+              />
+            ))}
+          </div>
           <span className="text-muted">
-            Step {current + 1} of {PHASE_ORDER.length}
-            {next ? ` · Next: ${PHASE_STEP[next]}` : ""}
+            {next ? (
+              <>
+                Next up{" "}
+                <strong className="ml-1 font-semibold text-fg">
+                  {PHASE_STEP[next]}
+                </strong>
+              </>
+            ) : (
+              "Season complete"
+            )}
           </span>
-        </p>
-      ) : null}
+        </div>
+      )}
       <ol
         aria-label="Season progress"
-        className={cn("flex items-start", current >= 0 && "max-sm:sr-only")}
+        data-shortcuts={shortcuts ? "" : undefined}
+        className={cn(
+          "flex items-center",
+          shortcuts ? "max-lg:sr-only" : "max-sm:sr-only",
+        )}
       >
         {PHASE_ORDER.map((p, i) => {
-          const done = current >= 0 && i < current;
+          const done = i < current;
           const isCurrent = i === current;
           return (
             <li
               key={p}
               aria-current={isCurrent ? "step" : undefined}
-              className="flex flex-1 flex-col items-center gap-1.5"
+              className={cn(
+                "flex items-center gap-2 text-xs font-medium",
+                i > 0 && "flex-1",
+                isCurrent ? "text-accent" : "text-muted",
+              )}
             >
-              <div aria-hidden className="flex w-full items-center">
-                <div
+              {i > 0 ? (
+                <span
+                  aria-hidden
                   className={cn(
-                    "h-0.5 flex-1 rounded",
-                    i === 0
-                      ? "opacity-0"
-                      : current >= 0 && i <= current
-                        ? "bg-success/50"
-                        : "bg-line",
+                    "mx-2 h-px flex-1",
+                    i <= current ? "bg-accent/50" : "bg-line",
                   )}
                 />
-                <div
-                  className={cn(
-                    "grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[11px] font-semibold",
-                    isCurrent
-                      ? "border-accent bg-accent/15 text-accent"
-                      : done
-                        ? "border-success/50 bg-success/10 text-success"
-                        : "border-line bg-surface-2 text-muted",
-                  )}
-                >
-                  {done ? "✓" : i + 1}
-                </div>
-                <div
-                  className={cn(
-                    "h-0.5 flex-1 rounded",
-                    i === PHASE_ORDER.length - 1
-                      ? "opacity-0"
-                      : current >= 0 && i < current
-                        ? "bg-success/50"
-                        : "bg-line",
-                  )}
-                />
-              </div>
+              ) : null}
               <span
+                aria-hidden
                 className={cn(
-                  "text-center text-[11px] leading-tight",
-                  isCurrent ? "font-medium text-fg" : "text-muted",
+                  "grid size-5 place-items-center rounded-full border font-semibold",
+                  isCurrent
+                    ? "border-accent bg-accent text-bg"
+                    : done
+                      ? "border-accent/40 text-accent"
+                      : "border-line",
                 )}
               >
-                {PHASE_STEP[p]}
-                {done ? (
-                  <span className="sr-only"> (done)</span>
-                ) : isCurrent ? (
-                  <span className="sr-only"> (current)</span>
-                ) : null}
+                {done ? "✓" : i + 1}
               </span>
+              {PHASE_STEP[p]}
+              {done && <span className="sr-only"> (done)</span>}
             </li>
           );
         })}
       </ol>
-    </div>
+    </>
   );
 }
 
@@ -387,7 +384,10 @@ export function DefendingChampionLine({
       <span>Defending champions:</span>
       <Link
         href={`/seasons/${champion.seasonId}`}
-        className={cn(textLink(), "min-w-0 font-medium [overflow-wrap:anywhere]")}
+        className={cn(
+          textLink(),
+          "min-w-0 font-medium [overflow-wrap:anywhere]",
+        )}
       >
         {champion.teamName} ({champion.seasonName}) <LinkArrow />
       </Link>
@@ -411,10 +411,8 @@ export function LeaguePitch({
 }) {
   return (
     <>
-      <p className="mt-1.5 max-w-xl text-muted sm:text-[1.0625rem]">
-        {leaguePitch()}
-      </p>
-      <p className="mt-1.5 max-w-xl text-sm text-muted">
+      <p className="mt-2 text-sm leading-relaxed text-fg">{leaguePitch()}</p>
+      <p className="mt-1.5 text-sm text-muted">
         {leagueEligibilityLine(matchNight, pollOpen)}
       </p>
     </>

@@ -21,12 +21,14 @@ import { LeagueNews, PinnedNotices } from "./news";
  * next season gets announced.
  */
 export function OffseasonView({
+  tvCursor,
   user,
   latestSeason,
   defending,
   top,
   inhouseInTop = false,
 }: {
+  tvCursor?: string;
   user: SessionUser | null;
   /** The newest archived season, if any. */
   latestSeason: { id: string; name: string; status: string } | null;
@@ -40,7 +42,7 @@ export function OffseasonView({
   inhouseInTop?: boolean;
 }) {
   return (
-    <div className="mx-auto max-w-2xl py-10">
+    <div className="mx-auto max-w-2xl py-10" data-tv-cursor={tvCursor}>
       {top ? <div className="mb-6">{top}</div> : null}
       <Hero
         phase={null}

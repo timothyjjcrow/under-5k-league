@@ -52,6 +52,17 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
     .getByRole("status")
     .filter({ hasText: "Navigation feedback check" });
   await expect(toast).toBeVisible();
+  await page.evaluate(() => {
+    for (const message of ["Navigation feedback check", "Saved again", "Saved again"]) {
+      window.dispatchEvent(new CustomEvent("ld2l-toast", { detail: { type: "success", message } }));
+    }
+  });
+  const latest = page.getByRole("status").filter({ hasText: "Saved again" });
+  await expect(latest).toHaveCount(1);
+  await expect(latest).toBeVisible();
+  await expect(toast).toBeHidden();
+  await latest.getByRole("button", { name: "Dismiss" }).click();
+  await expect(toast).toBeVisible();
   const toastBounds = (await toast.boundingBox())!;
   expect(toastBounds.y + toastBounds.height).toBeLessThan(
     (await dock.boundingBox())!.y,
@@ -97,17 +108,23 @@ test("match return restores an opened past week and the clicked scoreboard posit
     .getByRole("article", { name: / · Final score$/ })
     .first()
     .getByRole("link", { name: /^Match page ?: / });
-  await details.evaluate((link) =>
+  await details.evaluate((link) => {
     window.scrollTo({
       top: window.scrollY + link.getBoundingClientRect().top - 350,
       behavior: "instant",
-    }),
-  );
-  const anchorTop = (await details.boundingBox())!.y;
+    });
+    // The week can still be scrolling when Playwright starts its click.
+    // Measure where the reader actually left the list.
+    link.addEventListener("click", () => {
+      sessionStorage.setItem("test:match-link-top", String(link.getBoundingClientRect().top));
+    }, { once: true });
+  });
   const href = await details.getAttribute("href");
   const listUrl = page.url();
   await details.click();
   await expect(page).toHaveURL(/\/matches\//);
+  const anchorTop = await page.evaluate(() => parseFloat(sessionStorage.getItem("test:match-link-top") ?? ""));
+  expect(Number.isFinite(anchorTop)).toBe(true);
   const back = page.locator("#main a[data-context-back]");
   await expect(back).toHaveAttribute(
     "href",

@@ -31,14 +31,16 @@ export async function refreshLeagueRoles(
 export async function syncLeagueRolesFromWorker(
   changed: boolean,
   options: { nowMs?: number; deadlineAtMs?: number } = {},
-): Promise<void> {
+): Promise<{ forbidden: boolean }> {
+  let forbidden = false;
   let failure: unknown = null;
   for (const look of [syncStandinRoleFromWorker, syncCaptainRoleFromWorker]) {
     try {
-      await look(changed, options);
+      if (await look(changed, options) === "forbidden") forbidden = true;
     } catch (error) {
       failure ??= error;
     }
   }
   if (failure !== null) throw failure;
+  return { forbidden };
 }

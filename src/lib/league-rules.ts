@@ -23,6 +23,8 @@ import {
 } from "./constants";
 import { BUDGET_FULL_EFFECT_GAP, draftClocks } from "./draft";
 import { eligibilityText, resultsCopy } from "./how-it-works";
+import { DOUBLE_BRACKET } from "./double-elimination";
+import { zoneLabel } from "./zone-label";
 import { LEAGUE_CONFIG } from "./league-config";
 import { matchResultsOpen } from "./league-lifecycle";
 import {
@@ -122,7 +124,7 @@ export type LeagueRulesInput = {
    */
   formatFinal?: boolean;
   /** The deployment's identity. Tests pass `createLeagueConfig({...})`. */
-  config?: Pick<typeof LEAGUE_CONFIG, "name" | "gameServerRegion">;
+  config?: Pick<typeof LEAGUE_CONFIG, "name" | "gameServerRegion"> & { timeZone?: string };
 };
 
 export type RuleSection = {
@@ -275,6 +277,16 @@ export function regularScheduleMade(fixtures: readonly { phase: string }[]): boo
  * (`final`) it is a plan.
  */
 function formatSection(format: SeasonFormat | null, final: boolean): RuleSection {
+  if (format?.doubleElimination) {
+    return { id: "format", title: "Season format", rules: [
+      describeSeasonFormat(format),
+      "Each group has its own standings. Only matches within that group count toward its seeds.",
+      format.doubleElimination.tiebreakWeek
+        ? "The week after groups is reserved for tiebreakers. If no tie needs it, teams have that week off."
+        : "Playoffs follow the group stage. If a seed is still tied, teams play tiebreakers first and the playoffs move back.",
+      seasonLengthPhrase(format) + ".",
+    ] };
+  }
   const rules = [
     `The admins choose each season's format before its schedule is made. Unless they choose otherwise, the number of teams sets it: ${formatSteps()}.`,
     "Groups are drawn when the schedule is made: teams are ranked by their roster's average signup MMR and dealt A, B, B, A, A, B… so both groups get the same spread. An admin can swap one team from each group before the first result.",
@@ -344,7 +356,23 @@ function standingsSection(s: CarriedSeasonSettings): RuleSection {
 function playoffsSection(
   teamCount: number | null,
   format: SeasonFormat | null,
+  timeZone: string = LEAGUE_CONFIG.timeZone,
 ): RuleSection {
+  const double = format?.doubleElimination;
+  if (double) {
+    const openers = DOUBLE_BRACKET.filter(s => s.round === 0).map(s => s.from.join(" vs "));
+    return { id: "playoffs", title: "Playoffs", rules: [
+      "Eight teams start in the upper bracket. A loss there sends your team to the lower bracket. A loss in the lower bracket ends your run.",
+      `The number after each group letter is the finishing place. The upper quarterfinals are ${openers.join(", ")}.`,
+      "The upper final winner advances straight to the grand final. The team that loses the upper final plays the lower semifinal winner for the other spot.",
+      double.compact
+        ? `The lower semifinal starts at ${double.earlyTime} ${zoneLabel(timeZone)}. The lower final follows that day at the usual match time.`
+        : "The lower semifinal and lower final are on separate match nights.",
+      double.reset
+        ? "The upper bracket winner needs one series win to take the title. If the lower bracket winner wins the first grand final series, both teams have one loss and play a deciding series on the next match night."
+        : "The winner of the grand final takes the title in one series.",
+    ] };
+  }
   const groups = format?.kind === "GROUPS";
   const size =
     teamCount !== null && teamCount >= 2 && format
@@ -406,10 +434,11 @@ function rostersSection(s: CarriedSeasonSettings): RuleSection {
       `Teams have ${plural(s.teamSize, "player")}, the captain included.`,
       "After the auction, admins can sign undrafted players into open seats and release players, until the season ends.",
       `A signed player can be at most ${STANDIN_MMR_ALLOWANCE.toLocaleString("en-US")} MMR above the player they replace (the latest player released from that team whose seat is still open). When the site doesn't know one of the two MMRs, it counts as over. An admin can sign them over that, and the announcement shows both MMRs.`,
-      "Anyone with an active signup who isn't on a roster can stand in: standins and undrafted players alike.",
+      "Standins and undrafted players with an active signup can cover matches.",
+      "Once the bracket is posted, players and captains whose teams missed the cut or were knocked out can join the standin pool in My account. They keep their original roster spots. Teams still in the lower bracket and withdrawn teams are ineligible.",
       "Standins are arranged on the Standins page. A game that needs a standin lists itself there, standins say they can play, and that team's captain picks from everyone who did or from anyone in the pool. Admins can book for any team. One standin per seat.",
       `A standin can't be booked for two matches within ${plural(STANDIN_CONFLICT_HOURS, "hour")} of each other.`,
-      "Cover can be booked from the end of the auction until the series is over, and removed until the series' first game is in.",
+      "Cover can be booked from the end of the auction until the series is over. A booking can be removed until then too, unless the standin has played one of the series' games.",
       "A booked standin who says they can't make it before the match gives the seat back: their captain is told and the game is listed again.",
       `A standin can be at most ${STANDIN_MMR_ALLOWANCE.toLocaleString("en-US")} MMR above the player they cover, by signup MMR. A captain books a standin within that straight away.`,
       `A standin more than ${STANDIN_MMR_ALLOWANCE.toLocaleString("en-US")} MMR above needs the other captain to agree on the Standins page. The standin isn't booked until they do, and the seat waits until they answer or the request is withdrawn.`,
@@ -425,6 +454,7 @@ function rostersSection(s: CarriedSeasonSettings): RuleSection {
 function matchNightSection(
   matchNight: string | null,
   poll: boolean,
+  reserveTiebreaker: boolean,
 ): RuleSection {
   const fixtures = span(FIXTURE_CONFLICT_WINDOW_MS);
   const scrims = span(SCRIM_COLLISION_WINDOW_MS);
@@ -449,7 +479,9 @@ function matchNightSection(
       // RESCHEDULE_MAX_AHEAD_MS) catch a mistyped date, not a league rule,
       // so they stay in the refusal toast and off the page.
       `A proposed time can't be ${clash}.`,
-      "A regular-season match has to be played before the tiebreaker week, the week ahead of the playoffs.",
+      reserveTiebreaker
+        ? "A regular-season match has to be played before the tiebreaker week, the week ahead of the playoffs."
+        : "Group matches must finish before the first postseason night.",
       "A series that has started can't be moved.",
       "Admins can also move a match or a whole week. That clears its check-ins, so everyone answers again.",
     ],
@@ -511,6 +543,19 @@ function fairPlaySection(): RuleSection {
       "No coaches or other outsiders in the game or the hero draft.",
       "No cheating tools and no exploiting bugs.",
       `No stream sniping. If you stream your own game, use at least ${plural(WRITTEN_RULES.STREAM_DELAY_MINUTES, "minute")} of delay.`,
+    ],
+  };
+}
+
+function inGameConductSection(): RuleSection {
+  return {
+    id: "in-game-conduct",
+    title: "In-game conduct",
+    rules: [
+      "We're building a Dota community that people want to come back to season after season. Everyone in this amateur league should be able to compete, unwind and have fun without putting up with toxicity.",
+      "Handle frustration like an adult and treat everyone with respect. In-game toxicity is against the rules. That includes insulting players in all-chat, taunting teammates or opponents, and pausing the game to mock another player (a BM pause).",
+      "Our volunteer admins don't have time to review every game or settle every argument. If they have to step in because of your behavior, they decide whether to warn you or ban you from the community. You can be banned without warning, even on your first offense.",
+      "If you make games toxic for others, you're not welcome here. Win or lose, be someone people want to play with again.",
     ],
   };
 }
@@ -614,6 +659,7 @@ export function leagueRules({
     basis: basisLine(season, config.name),
     defaults: season === null,
     sections: [
+      inGameConductSection(),
       // Withdrawals can shrink the bracket below the format's: the length
       // and rounds printed are the ones Start playoffs will build.
       formatSection(
@@ -624,10 +670,10 @@ export function leagueRules({
       ),
       seriesSection(settings),
       standingsSection(settings),
-      playoffsSection(activeTeams, activeFormat),
+      playoffsSection(activeTeams, activeFormat, config.timeZone),
       forfeitsSection(settings),
       rostersSection(settings),
-      matchNightSection(matchNight, matchNightPoll),
+      matchNightSection(matchNight, matchNightPoll, activeFormat?.doubleElimination?.tiebreakWeek ?? true),
       hostingSection(ticket, config),
       matchDaySection(),
       pausesSection(),

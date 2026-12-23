@@ -1,4 +1,6 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
+import { LiveWatchLink } from "./live-watch-link";
 import { LocalTime } from "@/components/local-time";
 import { TeamCrest } from "@/components/ui";
 import { formatLeagueMatchTime } from "@/lib/match-time";
@@ -71,9 +73,14 @@ function BracketGame({ game, doubleElimination, admin }: { game: TiebreakerBrack
       </div>
       <div className="p-2">
         <p className="px-2 pt-1 text-xs text-muted">{game.title} · BO{game.bestOf}</p>
-        <BracketSide side={game.home} score={game.homeScore} winner={game.winnerTeamId != null && game.winnerTeamId === game.home.teamId} />
-        <div className="mx-2 border-t border-line-soft" />
-        <BracketSide side={game.away} score={game.awayScore} winner={game.winnerTeamId != null && game.winnerTeamId === game.away.teamId} />
+        <SiteResult fallback={<>
+          <BracketSide side={game.home} score={null} winner={false} />
+          <BracketSide side={game.away} score={null} winner={false} />
+        </>}>
+          <BracketSide side={game.home} score={game.homeScore} winner={game.winnerTeamId != null && game.winnerTeamId === game.home.teamId} />
+          <div className="mx-2 border-t border-line-soft" />
+          <BracketSide side={game.away} score={game.awayScore} winner={game.winnerTeamId != null && game.winnerTeamId === game.away.teamId} />
+        </SiteResult>
       </div>
       <div className="space-y-2 border-t border-line-soft px-3 py-3 text-xs">
         {game.scheduledAt ? (
@@ -83,7 +90,12 @@ function BracketGame({ game, doubleElimination, admin }: { game: TiebreakerBrack
         {doubleElimination && game.status !== "not-needed" ? <p className="leading-relaxed text-muted">{gameRoutes[game.number]}</p> : null}
         {game.matchId ? admin ? (
           <a className="inline-block py-1 font-medium text-info hover:underline" href={`#admin-tiebreaker-match-${game.matchId}`}>Manage {game.bestOf === 1 ? "game" : "series"} →</a>
-        ) : <Link className="inline-block py-1 font-medium text-info hover:underline" href={`/matches/${game.matchId}`}>Match details →</Link> : null}
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Link className="inline-block py-1 font-medium text-info hover:underline" href={`/matches/${game.matchId}`}>Match details →</Link>
+            <LiveWatchLink matchIds={[game.matchId]} />
+          </div>
+        ) : null}
       </div>
     </article>
   );

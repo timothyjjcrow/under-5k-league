@@ -1,3 +1,4 @@
+import { unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
 import nextConfig from "../../next.config";
 import { TEAM_LOGO_UPLOAD_MAX_BYTES } from "./team-logo-upload";
@@ -30,5 +31,25 @@ describe("global response security headers", () => {
     expect(headers.get("Strict-Transport-Security")).toContain(
       "includeSubDomains",
     );
+  });
+
+  it("only allows same-site embedding for the public chooser preview", async () => {
+    for (const [path, preview] of [
+      ["/overlay/abc123?widget=hud&embed=1", true],
+      ["/overlay/league?embed=1", true],
+      ["/overlay/channel?embed=1", false],
+      ["/overlay/series?preview=1", false],
+      ["/overlay/series?embed=0", false],
+      ["/overlay?embed=1", false],
+      ["/watch/studio?embed=1", false],
+    ] as const) {
+      const response = await unstable_getResponseFromNextConfig({
+        url: "https://league.test" + path, nextConfig,
+      });
+      expect(response.headers.get("X-Frame-Options"), path).toBe(preview ? "SAMEORIGIN" : "DENY");
+      expect(response.headers.get("Content-Security-Policy"), path).toContain(
+        preview ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+      );
+    }
   });
 });

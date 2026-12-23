@@ -76,6 +76,15 @@ async function scheduleFixtures(seasonId: string) {
 beforeEach(() => vi.mocked(sendDiscordMessage).mockClear());
 
 describe("setSeasonPhase — an unfinished auction can't be stranded", () => {
+  it("rejects a form from a different phase without a Discord post", async () => {
+    const season = await makeSeason({ status: SEASON_STATUS.DRAFT });
+    const form = phaseForm(SEASON_STATUS.REGULAR_SEASON, season.id);
+    form.set("expectedPhase", SEASON_STATUS.SIGNUPS);
+    expect((await setSeasonPhase({}, form))?.error).toMatch(/another admin/i);
+    expect(await statusOf(season.id)).toBe(SEASON_STATUS.DRAFT);
+    expect(sendDiscordMessage).not.toHaveBeenCalled();
+  });
+
   it("refuses to leave DRAFT while the auction is LIVE", async () => {
     const season = await makeSeason({
       teamSize: 3,

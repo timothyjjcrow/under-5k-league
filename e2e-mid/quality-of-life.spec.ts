@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { LEAGUE_CONFIG } from "../src/lib/league-config";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 // This suite writes only to the explicitly configured disposable fixture.
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
@@ -213,7 +213,6 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/meta");
-  const initialUrl = page.url();
   const table = page.getByRole("table");
   const rows = table.locator("tbody tr");
   const heroNames = () =>
@@ -229,6 +228,11 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThan(1);
 
+  await untilHydrated(page, table);
+  // Sorting updates the shareable URL without reloading or adding a Back step.
+  const navigation = () => page.evaluate(() => [performance.timeOrigin, history.length]);
+  const initialNavigation = await navigation();
+
   // Most picked first by default.
   const picksHeader = table.getByRole("columnheader", { name: "Picks" });
   await expect(picksHeader).toHaveAttribute("aria-sort", "descending");
@@ -237,12 +241,15 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
 
   await table.getByRole("button", { name: "Hero", exact: true }).click();
   await expect(table.getByRole("columnheader", { name: "Hero", exact: true })).toHaveAttribute("aria-sort", "ascending");
+  await expect(page).toHaveURL("/meta?sort=name");
   await expect(picksHeader).not.toHaveAttribute("aria-sort", /.+/);
   const names = await heroNames();
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
 
   await table.getByRole("button", { name: "Win %", exact: true }).click();
-  await expect(table.getByRole("columnheader", { name: "Win %" })).toHaveAttribute("aria-sort", "descending");
+  const winRateHeader = table.getByRole("columnheader", { name: "Win %" });
+  await expect(winRateHeader).toHaveAttribute("aria-sort", "descending");
+  await expect(page).toHaveURL("/meta?sort=winRate");
 
   // Every hero nobody has picked is listed once, behind one summary line.
   const unpicked = page.locator("details").filter({
@@ -256,8 +263,10 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
   expect(listed).toHaveLength(count);
   expect(listed.some((name) => names.includes(name))).toBe(false);
 
-  expect(page.url()).toBe(initialUrl);
+  expect(await navigation()).toEqual(initialNavigation);
   await expectNoHorizontalOverflow(page, "hero table");
+  await page.reload();
+  await expect(winRateHeader).toHaveAttribute("aria-sort", "descending");
   noErrors();
 });
 
@@ -377,6 +386,14 @@ test("news and admin history paginate while old news hashes still resolve", asyn
       })),
     });
     await page.goto("/news");
+    const news = page.getByRole("search", { name: "League news" });
+    await news.getByRole("searchbox").fill("pagination FIXTURE");
+    await news.getByRole("button", { name: "Search" }).click();
+    await expect(page.locator("#main article")).toHaveCount(20);
+    await page.getByRole("link", { name: "Older announcements →" }).click();
+    await expect(page.locator("#main article")).toHaveCount(2);
+    await expect(news.getByRole("searchbox")).toHaveValue("pagination FIXTURE");
+    await news.getByRole("link", { name: "Clear search" }).click();
     await expect(page.locator("#main article")).toHaveCount(20);
     await page.getByRole("link", { name: "Older announcements →" }).click();
     await expect(
@@ -390,6 +407,8 @@ test("news and admin history paginate while old news hashes still resolve", asyn
     await page.goto(
       "/api/auth/dev?name=QoL+Admin&steamId=76561190000991999&admin=1&redirect=/admin/activity",
     );
+    await expect(page.getByRole("searchbox", { name: /Search actions/ })).toBeVisible();
+    await page.getByText("Season, action, admin & dates", { exact: true }).click();
     await page.getByLabel("Actor name contains").fill(`QoL ${suffix}`);
     await page.getByRole("button", { name: "Filter activity" }).click();
     await expect(
@@ -439,9 +458,19 @@ test("scrim history pages preserve full team records and invalid season links fa
     await page.goto(`/scrims?season=${seasonId}`);
     await expect(page.locator('#history a[href^="/scrims/"]')).toHaveCount(20);
     await expect(page.locator("#team-stats")).toContainText("22-0-0");
+    await page.setViewportSize({ width: 320, height: 900 });
+    await expectNoHorizontalOverflow(page, "scrim history with 22 results");
+    const teamFilter = page.locator("#history").getByRole("combobox", { name: "Scrim history team" });
+    await page.locator(`#team-stats a[href*="team=${teams[0].id}"]`).click();
+    await expect(teamFilter).toHaveValue(teams[0].id);
     await page.getByRole("link", { name: "Older results →" }).click();
     await expect(page.locator('#history a[href^="/scrims/"]')).toHaveCount(2);
     await expect(page.locator("#team-stats")).toContainText("22-0-0");
+    await expect(teamFilter).toHaveValue(teams[0].id);
+    await page.locator('#history a[href^="/scrims/"]').first().click();
+    await page.getByRole("link", { name: "Scrim history" }).click();
+    await expect(teamFilter).toHaveValue(teams[0].id);
+    await expect(page.locator('#history a[href^="/scrims/"]')).toHaveCount(2);
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/scrims/${ids[0]}`);

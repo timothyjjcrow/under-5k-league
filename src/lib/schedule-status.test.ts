@@ -1,3 +1,4 @@
+import { AUTO_SYNC } from "./constants";
 import { describe, expect, it } from "vitest";
 import {
   captainOverdueResults,
@@ -194,6 +195,7 @@ describe("standingsCaption", () => {
 
 describe("captainOverdueResults", () => {
   const freshFrom = Date.parse("2026-09-20T00:00:00Z");
+  const now = freshFrom + AUTO_SYNC.WINDOW_HOURS * 3600_000;
   const fixture = (
     id: string,
     kickoff: string | null,
@@ -205,6 +207,7 @@ describe("captainOverdueResults", () => {
     }> = {},
   ) => ({
     id,
+    week: 1,
     phase: "REGULAR",
     status: "SCHEDULED",
     scheduledAt: kickoff ? new Date(kickoff) : null,
@@ -216,6 +219,7 @@ describe("captainOverdueResults", () => {
   it("lists the captain's own unreported fixtures past the sync window, oldest first", () => {
     const due = captainOverdueResults(
       [
+        fixture("stalled", "2026-09-12T01:00:00Z", { status: "LIVE" }),
         fixture("later", "2026-09-13T01:00:00Z"),
         fixture("earlier", "2026-09-06T01:00:00Z", {
           homeTeamId: "them",
@@ -224,9 +228,9 @@ describe("captainOverdueResults", () => {
       ],
       new Set(["mine"]),
       "REGULAR_SEASON",
-      freshFrom,
+      now,
     );
-    expect(due.map((m) => m.id)).toEqual(["earlier", "later"]);
+    expect(due.map((m) => m.id)).toEqual(["earlier", "stalled", "later"]);
   });
 
   it("leaves out fresh, untimed, started, finished and other teams' fixtures", () => {
@@ -234,7 +238,7 @@ describe("captainOverdueResults", () => {
       [
         fixture("fresh", "2026-09-21T01:00:00Z"),
         fixture("untimed", null),
-        fixture("live", "2026-09-06T01:00:00Z", { status: "LIVE" }),
+        fixture("live", "2026-09-21T01:00:00Z", { status: "LIVE" }),
         fixture("done", "2026-09-06T01:00:00Z", { status: "COMPLETED" }),
         fixture("others", "2026-09-06T01:00:00Z", {
           homeTeamId: "a",
@@ -243,7 +247,7 @@ describe("captainOverdueResults", () => {
       ],
       new Set(["mine"]),
       "REGULAR_SEASON",
-      freshFrom,
+      now,
     );
     expect(due).toEqual([]);
   });
@@ -253,15 +257,15 @@ describe("captainOverdueResults", () => {
     const semi = fixture("semi", "2026-09-06T01:00:00Z", { phase: "PLAYOFF" });
     const mine = new Set(["mine"]);
     expect(
-      captainOverdueResults([regular, semi], mine, "PLAYOFFS", freshFrom).map(
+      captainOverdueResults([regular, semi], mine, "PLAYOFFS", now).map(
         (m) => m.id,
       ),
     ).toEqual(["semi"]);
     expect(
-      captainOverdueResults([regular, semi], mine, "COMPLETE", freshFrom),
+      captainOverdueResults([regular, semi], mine, "COMPLETE", now),
     ).toEqual([]);
     expect(
-      captainOverdueResults([regular], new Set(), "REGULAR_SEASON", freshFrom),
+      captainOverdueResults([regular], new Set(), "REGULAR_SEASON", now),
     ).toEqual([]);
   });
 

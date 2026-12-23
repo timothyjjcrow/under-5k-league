@@ -276,7 +276,9 @@ persisted `Match.createdAt` DTSTAMP values and strict active-team filters.
 - _Standins_: guards in `src/lib/standin-service.ts` (Serializable
   transactions forming a deliberate write-skew triad with the withdraw and
   sign-free-agent paths), the pure same-night conflict and MMR rules in
-  `src/lib/standin.ts`. Captains self-serve on `/standins`, the one place
+  `src/lib/standin.ts`, and in `src/lib/standin-series.ts` whether a booked
+  standin played a recorded game of the series (only those stay locked
+  mid-series). Captains self-serve on `/standins`, the one place
   standins are coordinated (`src/app/standins/`, actions in
   `src/app/actions/standins.ts`; every other page and post links the game
   there); admins get the any-team override on /admin and in the match
@@ -742,7 +744,10 @@ Rules that follow from the layering:
 - **HTTP security boundary.** `next.config.ts` applies `DENY` framing,
   `nosniff`, strict-origin referrers, HSTS, a restrictive Permissions Policy,
   and the hydration-safe CSP baseline `base-uri 'self'; form-action 'self';
-  frame-ancestors 'none'; object-src 'none'` to every response. Script/style
+  frame-ancestors 'none'; object-src 'none'` by default. The OBS picker uses
+  one read-only preview. Public `/overlay/[id]` sources with `embed=1`
+  allow only same-origin framing (`SAMEORIGIN` and `frame-ancestors 'self'`).
+  Private Studio channels and regular source URLs keep `DENY`. Script/style
   CSP directives are deliberately not claimed: Next hydration still uses
   inline assets and there is not yet a nonce pipeline.
 
@@ -760,7 +765,7 @@ phone tab bar and the footer); most pages still render if visited directly.
 | `/captains`        | Captains: a captain runs their team. Needs you across every open match; per fixture the check-in banner, Remind, the match page's Captain tools (ready check, the standins summary linking `/standins`, lobby and reporting); scrims (post, cancel, join, and for the booked scrim that is open its lobby setup, guests, results fallback and End series); team name and logo, roster contacts, coaches; before the auction is done, the draft card (budget, seats, pool, clocks) | Sitting captain of the active season, SIGNUPS to PLAYOFFS (`captainsPageOpen`); nav right after My Team | `captainTodos` per open match (`loadCaptainTodoRows`), the chosen match (`loadMatch`), the season snapshot and matches, the team's scrims and staff, the chosen scrim with its lineups and games |
 | `/players`         | Compact player pool (standins as rows), filter sidebar, row scouting cards; URL filters        | Always                                                                                             | 4 inline queries → client `PlayerPool`                                                                        |
 | `/players/[id]`    | Player profile: career stats, report card, achievements, seasons, inhouse card                 | Always                                                                                             | Indexed `getPlayerGameFacts` two-pass read; cached `getRecordWatchBook`                                       |
-| `/players/compare` | Two-player career comparison as a two-sided tape with a stats-led tally; a GET form whose second pick opens the matchup; invalid/missing/same-player states | Always                                                                                             | Trusted `getAllGameScores`, `meetings`; metadata uses the same career eligibility                             |
+| `/players/compare` | Two-player career comparison as a two-sided tape with a stats-led tally; a GET form whose second pick opens the matchup; invalid/missing/same-player states | Always                                                                                             | Cached career directory, indexed participant histories and `meetings`. Metadata uses the same career eligibility                             |
 | `/teams`           | Teams index + power rankings + draft recap                                                     | Nav from DRAFT                                                                                     | Standings order post-results; `powerRankings`                                                                 |
 | `/teams/[id]`      | Team detail: scenario card, roster, matches, scrims (coming up, recent results, practice record), hero pool, H2H, captain's name/logo form | Always (archived works)                                                                            | `seasonScenarioReport`, cached season scan                                                                    |
 | `/draft`           | Live auction room                                                                              | Active season; redirects to /teams after DRAFT unless the auction is live/paused                   | Polls `/api/draft/tick`                                                                                       |
@@ -796,7 +801,8 @@ uploaded through the team form (`uploadTeamLogo`), served from the
 ([players-and-registration](features/players-and-registration.md#team-identity)).
 
 API routes (one per `route.ts` under `src/app/api/`): `/api/auth/steam` +
-`/callback`, `/api/auth/discord` + `/callback`, `/api/auth/dev`,
+`/callback`, `/api/auth/discord` + `/callback`, `/api/auth/twitch` +
+`/callback` (Connect Twitch on /me, live stream alerts), `/api/auth/dev`,
 `/api/auth/logout`, `/api/auth/refresh` (same-origin POST, always an empty
 `no-store` 204; `refreshSessionCookie` re-issues a due session that
 `getSessionUser` still accepts) — auth (§2);
@@ -886,7 +892,7 @@ the box answers each request; room state remains personalized and `no-store`.
 
 ## 6. Database models
 
-40 models in `prisma/schema.prisma`, committed on the sqlite provider
+55 models in `prisma/schema.prisma` (`grep -c "^model "`), committed on the sqlite provider
 (`scripts/switch-db-provider.mjs` swaps to postgresql at build). SQLite has no
 enums, so every status column is a string whose allowed values live in
 `src/lib/constants.ts`. Uniques double as concurrency guards throughout.
@@ -1033,6 +1039,17 @@ enums, so every status column is a string whose allowed values live in
   the medal rule
   ([players-and-registration](features/players-and-registration.md#medal-approvals),
   [smurf check](features/players-and-registration.md#smurf-check)).
+- `StreamChannel` — a player's connected Twitch channel (one per player, one
+  player per channel: `twitchUserId` @unique), its login and display name,
+  independent settings for Discord alerts (`announce`) and public player
+  listings on Home and TV (`shareDota`, off by default), and when Twitch last
+  confirmed it is watching it (`watchedAt`). `LiveStream` — one broadcast
+  (unique on Twitch's stream id): start and end, title and category, and its
+  #live post (`postClaimedAt` claim, `messageId` + `webhookId`, `pinged`).
+  The channel's optional `matchId` and `matchSelectedAt` track the player's
+  chosen series. A broadcast carries its last confirmation (`verifiedAt`)
+  and Discord content digest (`postDigest`). Both rows cascade from the
+  player ([discord](features/discord.md#live-streams)).
 - `InhouseNightRsvp` — a player's "I'm in" for the planned inhouse night
   (which needs a linked Discord account), keyed by (`nightId`, `userId`). `nightId` is the night's id inside its
   Setting row, not a foreign key; rows cascade from their player, only the
@@ -1180,6 +1197,8 @@ an expired RUNNING lease before taking ownership.
 | Board repaint (`syncInhouseBoard`) | PATCHes the pinned Discord queue board when its semantic digest changes | Scheduled `syncInhouse`; a signed-in state poll that wins the 2s room claim, as the maintenance winner or when its per-instance board check is due (new version, presence change, 60s, or a throttled/failed edit) | Pre-POST CAS reservation + 30s lease; ambiguous/no-id POST requires explicit admin recovery; digest gate; `inhouseBoardAt` (10s); permanent gone handling |
 | Standin and Captain roles (`syncLeagueRole` in `league-role-service.ts`, a spec per role) | Gives and takes the Discord Standin role so it matches `holdsStandinRole` (the active season's ACTIVE unrostered STANDIN signups, and its free agents once the auction is done), and the Captain role so it matches `holdsCaptainRole` (the captains of the active season's teams that haven't withdrawn) | After the response of admin actions, the player actions in `registration.ts` and the Discord link callback (`refreshLeagueRoles`, both roles); the auction's completion; the maintenance pass after a pass that imported, sold or built a round, else every 10 minutes (`syncLeagueRolesFromWorker`, each role in turn); Admin → Discord → **Sync Standin role now** and **Sync Captain role now** (`reconcileLeagueRole`, a live read of every member) | Each rule against its ledger (`standinRoleState`, `captainRoleState`), writing only the difference; a new Captain role id first takes it off past captains; `standinRoleAt` / `captainRoleAt` spam floors (5s); at most 60 writes per pass; role writes paced from Discord's rate headers; no gate wake |
 | Status card repaint (`syncLeagueStatus`) | PATCHes the #schedule league status card when what it says changes | After the response of admin actions and the player actions that move it (`refreshLeagueStatus`); the maintenance pass after a pass that imported, sold, built a round or started an inhouse night, every pass during a live draft, else every 10 minutes (`syncLeagueStatusFromWorker`) | The board's contract: pre-POST CAS reservation + 30s lease, digest gate, `leagueStatusAt` (5s, doubling per failure to 300s), permanent gone handling; read-only snapshot; no gate wake of its own (time-only changes wait for the 10-minute look or the hourly hard wake) |
+| Match and player streams (`syncMatchStreams` in `match-stream-service.ts`) | Batch-checks live status and category, updates public scores and expires selections | Minute worker for selected matches and active or recently ended broadcasts shared on TV or through configured Discord alerts (`MATCH_STREAMS`) | Per-channel settings, observed timestamps and one Discord post claim per broadcast |
+| Live stream upkeep (`syncLiveStreamsFromWorker` in `live-stream-service.ts`) | Retries a #live post that failed, re-reads a stream's unknown category, closes a stream still open past 49 hours, watches connected channels Twitch isn't watching yet, and once a day deletes this league's subscriptions for channels nobody connects and re-subscribes missing ones | The maintenance pass, after the Discord roles, at most every 5 minutes and only once a channel is connected (`liveStreamCheckAt`; the daily check is `liveStreamWatchAt`). The posts themselves come from Twitch's EventSub deliveries (`POST /api/twitch/eventsub`), not from here | The `postClaimedAt` claim and its 2-minute lease (one post per broadcast); claims on `endedAt: null`; only subscriptions whose callback is this league's own; no gate wake |
 | Session epoch (`src/lib/session-epoch.ts`) | Invalidates all signed sessions | Admin `revokeAllSessions` | 30s in-process cache; tokens carry the epoch minted into them |
 
 `GET /api/sync` is intentionally absent from this table: it only reads
@@ -1304,7 +1323,9 @@ permission; duplicate instances cannot multiply the roster fan-out.
    fourth, the status card's (`leagueStatusWebhookUrl`), has no fallback: the
    card is one self-editing Components V2 message in #schedule
    (`league-status.ts` render, `league-status-snapshot.ts` read,
-   `league-status-service.ts` service). Every
+   `league-status-service.ts` service). A fifth, #live's
+   (`liveWebhookUrl`), has no fallback either: live stream posts, edited when
+   the stream ends ([discord](features/discord.md#live-streams)). Every
    send pins API v10 and `allowed_mentions: {parse: []}` — mentions happen
    only through an explicit server-chosen `MentionAllowlist`; untrusted names
    pass through `escapeDiscordText` (`src/lib/discord-escape.ts`). Webhook
@@ -1316,7 +1337,8 @@ permission; duplicate instances cannot multiply the roster fan-out.
    Standin role kept on the season's standins and free agents
    (`setStandinRole`, driven by `standin-role-service.ts`), the Captain role
    kept on the season's captains (`setCaptainRole`, driven by
-   `captain-role-service.ts`), the OAuth
+   `captain-role-service.ts`), the self-serve Live Pings toggle
+   (`setLivePingRole`), the OAuth
    `guilds.join`, a direct message to the one person who must act
    (`sendDirectMessage`: a medal approval's request and answer), and the
    `getPingHealth` diagnostic (hierarchy + permission math). Role assignment needs **Manage
@@ -1334,6 +1356,19 @@ permission; duplicate instances cannot multiply the roster fan-out.
    token exchange. Configured webhook messages send public player, team,
    schedule, and result data plus explicit user mentions to Discord. Unlinking
    a local account cannot erase messages already delivered there.
+
+**Twitch** (`src/lib/twitch.ts` pure, `src/lib/twitch-api.ts` calls, env
+`TWITCH_CLIENT_ID` + `TWITCH_CLIENT_SECRET` + `TWITCH_EVENTSUB_SECRET`, all
+three or none): Connect Twitch is a scope-less OAuth sign-in that proves a
+player's channel and keeps only its id, login and display name (the token is
+dropped); an app access token subscribes each connected channel to EventSub
+(stream.online, stream.offline, channel.update v2) by webhook to `POST
+/api/twitch/eventsub`, which checks the HMAC signature and the 10-minute
+replay window before reading anything; Helix `GET /channels` reads a stream's
+title and category. Helix `GET /streams` verifies match and player broadcasts. Each
+league uses its own settings and touches only subscriptions with its own
+callback. Without the env the feature is
+invisible ([discord](features/discord.md#live-streams)).
 
 The overarching failure-tolerance rule: **a Discord failure can never fail or
 roll back a database write.** League-channel work uses the globally ordered

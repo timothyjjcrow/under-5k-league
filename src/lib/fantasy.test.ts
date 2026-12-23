@@ -160,6 +160,14 @@ describe("pointsByPlayer + fantasyStandings", () => {
     expect(fantasyTotalsByPlayer(games).get("a")).toMatchObject({ games: 2, wins: 1, impacts: { economy: 0, playmaking: 1, pressure: 0 } });
   });
 
+  it("gives managers tied on displayed points the same place", () => {
+    const standings = fantasyStandings(
+      ["c", "b", "a"].map((managerId) => ({ managerId, pickUserIds: [managerId] })),
+      new Map([["c", 2], ["b", 4], ["a", 4]]),
+    );
+    expect(standings.map((row) => [row.managerId, row.rank])).toEqual([["a", 1], ["b", 1], ["c", 3]]);
+  });
+
   it("ranks fantasy rosters with per-pick breakdowns", () => {
     const pts = pointsByPlayer(games);
     const standings = fantasyStandings(

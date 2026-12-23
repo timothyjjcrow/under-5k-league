@@ -15,7 +15,7 @@ export function fantasyWindowTiles(input: {
   /** The viewer's place in the standings, when they entered. */
   mine: { rank: number; points: number } | null;
   /** First place in the standings, when anyone entered. */
-  leader: Scored | null;
+  leader: (Scored & { count?: number }) | null;
   /** The league player with the most points, once any game is scored. */
   topPlayer: Scored | null;
   /** League players with at least one scored game. */
@@ -50,11 +50,13 @@ export function fantasyWindowTiles(input: {
         value: `#${input.mine.rank}`,
         hint: `${input.mine.points} points`,
       }
-    : input.leader && input.leader.points > 0
+    : input.leader && input.playersScored > 0
       ? {
-          label: "Leader",
+          label: (input.leader.count ?? 1) > 1 ? "Joint leaders" : "Leader",
           value: String(input.leader.points),
-          hint: `${input.leader.name}'s points`,
+          hint: (input.leader.count ?? 1) > 1
+            ? `${input.leader.count} managers tied for first`
+            : `${input.leader.name}'s points`,
         }
       : {
           label: "Players scored",

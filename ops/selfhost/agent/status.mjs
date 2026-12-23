@@ -140,5 +140,6 @@ export async function status(ctx, { meminfo = "/proc/meminfo" } = {}) {
     // Real 5xx; the maintenance page's own 503s are counted apart.
     serverErrors24h: errors.serverErrors,
     maintenance503s24h: errors.maintenance503s,
+    errorBreakdown24h: errors.breakdown,
   };
 }

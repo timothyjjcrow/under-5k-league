@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { expectNoHorizontalOverflow, untilHydrated } from "../e2e-mid/helpers";
 import { gradeGame } from "../src/lib/player-grades";
 
 // Explicitly pinned to Playwright's disposable database, never an .env URL.
@@ -165,6 +166,30 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     await expect(
       page.getByRole("button", { name: "void", exact: true }),
     ).toHaveCount(0);
+    const dates = page.getByRole("combobox", { name: "Jump to a date on this page" });
+    const [anchor] = await dates.selectOption({ index: 2 });
+    await page.getByRole("button", { name: "Jump", exact: true }).click();
+    await expect(page.locator(`#${anchor}`)).toBeFocused();
+    await expect(page.locator(`#${anchor}`)).toBeInViewport();
+    await expect(page).toHaveURL(new RegExp(`#${anchor}$`));
+    await dates.selectOption({ label: "Games 41–50" });
+    const browse = page.getByRole("navigation", { name: "Browse results" });
+    await browse.getByRole("button", { name: "Jump", exact: true }).click();
+    await expect(history.locator(":scope > li").nth(40)).toBeFocused();
+    await expect(browse).toBeInViewport();
+    await browse.getByRole("link", { name: /Filters/ }).click();
+    await expect(page.locator("#history-search")).toBeInViewport();
+    // A player can jump to an old result by match ID without knowing its page.
+    const search = page.getByRole("search", { name: "Search inhouse games" });
+    await search.getByRole("searchbox").fill("8990000000");
+    await search.getByRole("button", { name: "Search" }).click();
+    await expect(history.locator(":scope > li")).toHaveCount(1);
+    await expect(history.locator(`#result-${lobbyId(0)}`)).toBeVisible();
+    await expect(page.getByRole("link", { name: "1v1 results" })).toHaveAttribute(
+      "href", "/inhouse/history/duels?q=8990000000",
+    );
+    await page.getByRole("link", { name: "Clear filters" }).click();
+    await expect(history.locator(":scope > li")).toHaveCount(100);
     await page.getByRole("link", { name: "Older games" }).click();
     await expect(history.locator(":scope > li")).toHaveCount(2);
     await page
@@ -242,11 +267,99 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     await page.goto("/inhouse");
     const ladder = page.getByRole("region", { name: "Inhouse ladder" });
     await expect(ladder.getByText("102 games played")).toBeVisible();
+    const findPlayer = ladder.getByRole("searchbox");
+    await untilHydrated(page, findPlayer);
+    const ember = ladder.locator("tbody tr").filter({ hasText: "Ember" });
+    const originalRank = await ember.locator("td").first().textContent();
+    await ladder.getByRole("combobox", { name: /Sort/ }).selectOption("name");
+    const first = ladder.locator("tbody tr").first();
+    await expect(first).toContainText("Ancient Apparition");
+    // A table can fit the viewport while sharing the player's space with
+    // invisible columns. Check the actual room for a multi-word name.
+    for (const width of [320, 390, 430, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      const cell = first.getByRole("rowheader");
+      await expect(cell).toBeVisible();
+      expect((await cell.boundingBox())!.width).toBeGreaterThanOrEqual(100);
+      const name = cell.getByText(names.at(-1)!, { exact: true });
+      await expect(name).toBeVisible();
+      expect(await name.evaluate((el) => el.getClientRects().length)).toBeLessThanOrEqual(
+        width === 320 ? 4 : 2,
+      );
+      await expectNoHorizontalOverflow(page, `inhouse ladder at ${width}px`);
+    }
+    await expect(ember.locator("td").first()).toHaveText(originalRank!);
+    await findPlayer.fill("ember");
+    await expect(ladder.locator("tbody tr")).toHaveCount(1);
+    await expect(ladder.locator("tbody tr")).toContainText("Ember");
+    await ladder.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(ladder.locator("tbody tr")).toHaveCount(10);
+    await ladder.getByRole("combobox", { name: /Sort/ }).selectOption("rank");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const nav = page.getByRole("navigation", { name: "Inhouse sections" });
+    await ladder.locator("tbody tr").last().scrollIntoViewIfNeeded();
+    await expect(nav).toBeInViewport();
+    await nav.getByRole("link", { name: "1v1" }).click();
+    await expect(page.locator("#inhouse-1v1")).toBeInViewport();
+    await nav.getByRole("link", { name: "Queue" }).click();
+    await expect(page.locator("#live-room")).toBeInViewport();
+    await page.setViewportSize({ width: 1440, height: 900 });
     const directory = process.env.INHOUSE_UI_CAPTURE_DIR;
     if (directory)
       await ladder.screenshot({
         path: path.join(directory, "ladder-1440.png"),
       });
+
+    // Saving is a browser preference. A saved-only list keeps the official
+    // rank and can jump straight back to that player's place in the field.
+    const save = ember.getByRole("button", { name: /^Save Ember / });
+    const saved = ladder.getByRole("button", { name: /Show saved players/ });
+    const detailsButton = ember.getByRole("button", { name: "Ladder details for Ember" });
+    await save.click();
+    await expect(save).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await saved.click();
+    await expect(ladder.locator("tbody tr")).toHaveCount(1);
+    await expect(ember.locator("td").first()).toHaveText(originalRank!);
+    await expectNoHorizontalOverflow(page, "saved ladder at tablet width");
+    await detailsButton.click();
+    const details = page.getByRole("dialog", { name: "Ladder details for Ember" });
+    await expect(details).toContainText(/Elo (ahead of|behind) #|Same Elo as #/);
+    await details.getByRole("button", { name: /After game 3,/ }).click();
+    await expect(details.getByText(/Game 3 · .* Elo/)).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(details.getByRole("button", { name: /After game 2,/ })).toBeFocused();
+    await details.getByRole("button", { name: "Show on ladder" }).click();
+    await expect(saved).toHaveAttribute("aria-pressed", "false");
+    await expect(detailsButton).toBeFocused();
+    await expect(detailsButton).toBeInViewport();
+    await save.click();
+    await expect(saved).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await detailsButton.click();
+    await details.getByRole("link", { name: /All 5v5 games/ }).click();
+    await expect(page.getByText("Games with Ember")).toBeVisible();
+    await expect(page.getByText("Ember won").first()).toBeVisible();
+    await expect(page.getByText("Ember lost").first()).toBeVisible();
+    // Let the queue above the ladder load *after* the initial return. Its
+    // final height must not push the selected player below the viewport.
+    let showRoom!: () => void;
+    const ready = new Promise<void>((resolve) => { showRoom = resolve; });
+    await page.route("**/api/inhouse", async (route) => {
+      await ready;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await page.getByRole("link", { name: "Back to ladder" }).click();
+      await expect(detailsButton).toBeFocused();
+    } finally {
+      showRoom();
+    }
+    await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeVisible();
+    await expect(ladder).toBeInViewport();
+    await expect(detailsButton).toBeInViewport();
+    await expect(ember).toHaveAttribute("id", "inhouse-ladder-row");
 
     await page.goto(
       `/api/auth/dev?name=History+Admin&steamId=76561190000008899&admin=1&redirect=${encodeURIComponent(`/inhouse/history?game=${lobbyId(0)}`)}`,
@@ -293,8 +406,9 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     ).toBe("CANCELLED");
 
     // Signed in as Ember, who played every game on team 1, each row says how
-    // it went for them.
-    await page.goto("/inhouse/history");
+    // it went for them. Filter to shared games with another player.
+    await page.goto("/inhouse/history?q=moonlight&mine=1");
+    await expect(search.getByRole("checkbox", { name: "My games only" })).toBeChecked();
     await expect(
       page.locator(`#result-${lobbyId(98)}`).getByText("You won", {
         exact: true,

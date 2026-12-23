@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 // Discord-link persistence + the callback decision core (reschedule-service
 // pattern: all guards live here, deps injected, integration-tested in
 // test/integration/discord-link.itest.ts; the route handlers stay thin).
@@ -13,9 +14,11 @@ import {
 } from "./discord-oauth";
 import {
   getGuildConfig,
+  getLivePingRoleConfig,
   getRoleConfig,
   joinGuild,
   primeMembershipMemo,
+  setLivePingRole,
   setPingRole,
   type GuildJoin,
 } from "./discord-roles";
@@ -23,7 +26,7 @@ import { discordMutationsAllowed } from "./discord-mutation-policy";
 import { refreshLeagueRoles } from "./discord-league-roles";
 import { isUniqueViolation } from "./prisma-errors";
 
-type Db = Pick<PrismaClient, "user">;
+type Db = Pick<PrismaClient, "user" | "castPlan" | "$transaction">;
 
 export type LinkResult =
   | {
@@ -62,10 +65,30 @@ export async function linkDiscordAccount(
   ]);
   if (holder && holder.id !== userId) return { ok: false, error: "taken" };
   try {
-    await db.user.update({
+    await db.$transaction([db.user.update({
       where: { id: userId },
-      data: { discordId: profile.discordId, discordName: profile.discordName },
-    });
+      data: {
+        discordId: profile.discordId,
+        discordName: profile.discordName,
+        // Consent belongs to the linked identity. Rotate it in the same
+        // write so changing back later cannot revive old reminders.
+        followRules: {
+          updateMany: {
+            where: { discordId: { not: profile.discordId } },
+            data: { discordId: null, revision: randomUUID() },
+          },
+        },
+        castInterests: {
+          updateMany: [
+            { where: { reminderDiscordId: { not: profile.discordId } }, data: { reminderDiscordId: null } },
+            { where: { liveDiscordId: { not: profile.discordId } }, data: { liveDiscordId: null } },
+          ],
+        },
+      },
+    }), db.castPlan.updateMany({
+      where: { channel: { userId }, openingDiscordId: { not: profile.discordId } },
+      data: { openingDiscordId: null },
+    })]);
     // KNOWN LIMIT: `prior` is a pre-update read, so two of the SAME user's
     // callbacks racing with different new accounts can each miss the other's
     // id and leave one replaced account holding the ping role. Accepted: the
@@ -92,10 +115,24 @@ export async function unlinkDiscordAccount(
   db: Db,
   userId: string,
 ): Promise<void> {
-  await db.user.update({
+  await db.$transaction([db.user.update({
     where: { id: userId },
-    data: { discordId: null, discordName: "" },
-  });
+    data: {
+      discordId: null,
+      discordName: "",
+      followRules: {
+        updateMany: { where: { discordId: { not: null } }, data: { discordId: null, revision: randomUUID() } },
+      },
+      castInterests: {
+        updateMany: {
+          where: { OR: [{ reminderDiscordId: { not: null } }, { liveDiscordId: { not: null } }] },
+          data: { reminderDiscordId: null, liveDiscordId: null },
+        },
+      },
+    },
+  }), db.castPlan.updateMany({
+    where: { channel: { userId }, openingDiscordId: { not: null } }, data: { openingDiscordId: null },
+  })]);
 }
 
 // ---------- Callback core ----------
@@ -155,9 +192,14 @@ const DEFAULT_DEPS: CallbackDeps = {
   },
   stripPingRole: async (discordId) => {
     if (!discordMutationsAllowed()) return;
-    const cfg = await getRoleConfig();
-    if (!cfg) return; // no ping role configured — nothing to strip
-    await setPingRole(discordId, false, cfg);
+    // Both opt-in pings go with the account: the inhouse ping and Live
+    // Pings. A role that isn't configured has nothing to strip.
+    const [cfg, liveCfg] = await Promise.all([
+      getRoleConfig(),
+      getLivePingRoleConfig(),
+    ]);
+    if (cfg) await setPingRole(discordId, false, cfg);
+    if (liveCfg) await setLivePingRole(discordId, false, liveCfg);
   },
   syncLeagueRoles: (discordId) =>
     refreshLeagueRoles({ retryNow: [discordId] }),

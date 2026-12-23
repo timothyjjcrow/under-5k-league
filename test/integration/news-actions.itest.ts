@@ -30,6 +30,7 @@ import {
   postNewsToDiscord,
 } from "@/lib/discord";
 import { newsDiscordPostingMark } from "@/lib/news";
+import { newsVersion } from "@/lib/news-version";
 import { onceAt, setRaceHook } from "@/lib/race-hook";
 import { prisma } from "@/lib/prisma";
 import { makeUser, ON_POSTGRES, raceN, sessionFor } from "./factories";
@@ -225,11 +226,17 @@ describe("news admin actions", () => {
     );
     expect(postNewsToDiscord).not.toHaveBeenCalled();
 
+    const unconfirmed = createForm("44444444-4444-4444-8444-444444444444", {
+      postToDiscord: "on", pingEveryone: "on",
+    });
+    expect((await createNewsPost({}, unconfirmed))?.error).toMatch(/confirm/i);
+    expect(postNewsToDiscord).not.toHaveBeenCalled();
     const loud = await createNewsPost(
       {},
       createForm("44444444-4444-4444-8444-444444444444", {
         postToDiscord: "on",
         pingEveryone: "on",
+        confirmEveryone: "on",
       }),
     );
     expect(loud?.message).toMatch(/with an @everyone ping\.$/);
@@ -683,3 +690,53 @@ describe("the Discord copy follows the post's lifecycle", () => {
     expect(await storedCopy(post.id)).toBe("888");
   });
 });
+
+it("keeps an intervening news edit on the site and in Discord", async () => {
+  await createNewsPost({}, createForm());
+  const saved = await prisma.newsPost.findFirstOrThrow();
+  const old = form({ postId: saved.id, title: "A stale edit", body: saved.body, version: newsVersion(saved) });
+  await prisma.newsPost.update({ where: { id: saved.id }, data: { title: "Latest edit" } });
+  expect((await updateNewsPost({}, old))?.error).toMatch(/another admin/i);
+  expect((await deleteNewsPost({}, old))?.error).toMatch(/another admin/i);
+  expect((await prisma.newsPost.findFirstOrThrow()).title).toBe("Latest edit");
+  expect(editNewsOnDiscord).not.toHaveBeenCalled();
+  expect(deleteNewsFromDiscord).not.toHaveBeenCalled();
+});
+
+it.each(["title", "body"] as const)(
+  "preserves a rival %s change committed between the news version check and the save",
+  async (field) => {
+    await createNewsPost({}, createForm());
+    const post = await prisma.newsPost.findFirstOrThrow();
+    setRaceHook(
+      onceAt("news.updateNewsPost.beforeTextClaim", async () => {
+        await prisma.newsPost.update({
+          where: { id: post.id },
+          data: { [field]: "Newer announcement" },
+        });
+      }),
+    );
+    const result = await updateNewsPost(
+      {},
+      form({
+        postId: post.id,
+        title: "Overlapping edit",
+        body: "Do not overwrite the other admin's work.",
+        version: newsVersion(post),
+      }),
+    );
+
+    expect(result?.error).toMatch(/another admin/i);
+    const current = await prisma.newsPost.findUniqueOrThrow({
+      where: { id: post.id },
+    });
+    expect(current).toMatchObject({
+      title: post.title,
+      body: post.body,
+      [field]: "Newer announcement",
+      discordMessageId: post.discordMessageId,
+    });
+    expect(editNewsOnDiscord).not.toHaveBeenCalled();
+    expect(postNewsToDiscord).toHaveBeenCalledTimes(1);
+  },
+);

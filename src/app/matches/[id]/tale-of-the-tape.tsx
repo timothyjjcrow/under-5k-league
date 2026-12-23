@@ -152,8 +152,8 @@ export async function TaleOfTheTape({
           </colgroup>
           <thead>
             <tr className="border-b border-line-soft">
-              <th scope="col" className="px-3 py-2.5 text-left sm:px-4">
-                <span className="flex min-w-0 items-center gap-2">
+              <th scope="col" className="px-3 py-2.5 text-left max-[28rem]:pr-0 sm:px-4">
+                <span className="flex min-w-0 items-center gap-2 max-[28rem]:flex-col max-[28rem]:items-start max-[28rem]:gap-1">
                   <TeamCrest
                     name={home.name}
                     seed={home.id}
@@ -161,7 +161,7 @@ export async function TaleOfTheTape({
                     size={22}
                     className="rounded-md"
                   />
-                  <span className="line-clamp-2 min-w-0 font-semibold leading-tight [overflow-wrap:anywhere]">
+                  <span className="line-clamp-2 min-w-0 font-semibold leading-tight [overflow-wrap:anywhere] max-[28rem]:line-clamp-3">
                     {home.name}
                   </span>
                 </span>
@@ -169,8 +169,8 @@ export async function TaleOfTheTape({
               <th scope="col" className="py-2.5">
                 <span className="sr-only">Stat</span>
               </th>
-              <th scope="col" className="px-3 py-2.5 text-right sm:px-4">
-                <span className="flex min-w-0 flex-row-reverse items-center gap-2">
+              <th scope="col" className="px-3 py-2.5 text-right max-[28rem]:pl-0 sm:px-4">
+                <span className="flex min-w-0 flex-row-reverse items-center gap-2 max-[28rem]:flex-col max-[28rem]:items-end max-[28rem]:gap-1">
                   <TeamCrest
                     name={away.name}
                     seed={away.id}
@@ -178,7 +178,7 @@ export async function TaleOfTheTape({
                     size={22}
                     className="rounded-md"
                   />
-                  <span className="line-clamp-2 min-w-0 font-semibold leading-tight [overflow-wrap:anywhere]">
+                  <span className="line-clamp-2 min-w-0 font-semibold leading-tight [overflow-wrap:anywhere] max-[28rem]:line-clamp-3">
                     {away.name}
                   </span>
                 </span>

@@ -105,6 +105,7 @@ test("mutating verbs hold the agent lock; read-only verbs never take it", async 
   writeFileSync(box.layout.liveJson("us"), JSON.stringify({ slot: "a", id: ID, sha: SHA, promotedAt: "2026-10-16T15:00:00.000Z", previous: null }));
   box.on((command, args) => (command.endsWith("/systemd-run") && args.includes("scripts/validate-prod-env.mjs") ? { lines: [ENV_GATE_LINE] } : undefined));
   assert.deepEqual((await run(["envcheck", "us"])).body, { ok: true, problems: [] });
+  writeFileSync(path.join(box.layout.caddyLogs, "us.access.json"), "");
   assert.deepEqual((await run(["cron-requests", "us", "0"])).body, { ok: true, count: 0 });
   assert.deepEqual((await run(["logs", "us", "0"])).body, []);
   await run(["cron-requests", "us", "0"]);

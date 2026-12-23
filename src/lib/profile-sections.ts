@@ -6,6 +6,8 @@
 export type ProfileData = {
   /** At least one trusted imported league game. */
   leagueGames: boolean;
+  /** An approved clip featuring this player, from any season. */
+  highlights: boolean;
   /** An economy average (net worth or GPM) from those games. */
   economy: boolean;
   /** At least one game graded against OpenDota's benchmarks. */
@@ -38,9 +40,6 @@ type ProfileSections = {
   scouting: boolean;
   heroes: boolean;
   records: boolean;
-  /** With no league games the band joins the main column, so a new player's
-   *  page never leaves its left column empty beside a full rail. */
-  profileInMain: boolean;
   /** With no league games the inhouse card leads the page (it is their one
    *  real record); otherwise it sits with the rest of their career. */
   inhouseInOverview: boolean;
@@ -56,7 +55,7 @@ export function profileSections(data: ProfileData): ProfileSections {
   const profile = data.pubScouting || data.heroes || records;
   const inhouseInOverview = !data.leagueGames && data.inhouse;
   const inhouseInCareer = data.inhouse && !inhouseInOverview;
-  const career = data.achievements || data.seasons || inhouseInCareer;
+  const career = data.leagueGames || data.achievements || data.seasons || inhouseInCareer;
   return {
     matches: data.leagueGames,
     performance,
@@ -66,13 +65,13 @@ export function profileSections(data: ProfileData): ProfileSections {
     scouting: data.pubScouting,
     heroes: data.heroes,
     records,
-    profileInMain: profile && !data.leagueGames,
     inhouseInOverview,
     inhouseInCareer,
     career,
     nav: [
       { id: "player-overview", label: "Overview" },
       ...(data.leagueGames ? [{ id: "player-matches", label: "Matches" }] : []),
+      ...(data.highlights ? [{ id: "player-highlights", label: "Highlights" }] : []),
       ...(performance
         ? [{ id: "player-performance", label: "Performance" }]
         : []),

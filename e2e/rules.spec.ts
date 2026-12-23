@@ -9,6 +9,7 @@ import {
 // teams of 5, a 4,500 soft MMR limit). Every sentence comes from leagueRules
 // (src/lib/league-rules.ts); this checks the page renders it whole.
 const SECTIONS = [
+  "In-game conduct",
   "Season format",
   "Series format",
   "Standings and tiebreakers",
@@ -42,6 +43,10 @@ test("Rules puts the league's rules on one page, from the season's settings", as
   }
   await expect(main).toContainText("How");
   await expect(main).toContainText(`plays Season 1.`);
+  const conduct = main.locator("#in-game-conduct");
+  await expect(conduct).toContainText("insulting players in all-chat");
+  await expect(conduct).toContainText("BM pause");
+  await expect(conduct).toContainText("banned without warning");
   await expect(main).toContainText(
     "Regular season: best of 2. Playoffs: best of 3. Grand final: best of 5.",
   );

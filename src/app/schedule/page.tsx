@@ -1,5 +1,9 @@
+import { cn } from "@/lib/utils";
+import { doubleRoundName, doubleSlotLabel, isDoubleSlot } from "@/lib/double-elimination";
+import { FixtureStrip } from "./fixture-strip";
 import { adminHref } from "@/lib/admin-tabs";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
+import { ScheduleHeader } from "./schedule-header";
 import { AddToCalendar } from "@/components/add-to-calendar";
 import { resolveSiteUrl } from "@/lib/site-url";
 import {
@@ -13,7 +17,9 @@ import { playoffRaceGroups, type PlayoffVerdict } from "@/lib/home-slate";
 import { AnalysisDisclosure } from "@/components/analysis-disclosure";
 import { leagueProgress, progressSummary } from "@/lib/league-progress";
 import Link from "@/components/app-link";
+import { rootingGuideHref } from "@/lib/rooting-link";
 import { getActiveSeason } from "@/lib/season";
+import { getSeasonMatches, getViewerRegistration } from "@/lib/queries";
 import {
   fixturesMatchNightLabel,
   pollCanDecideMatchNight,
@@ -51,7 +57,6 @@ import {
   type ViewTab,
 } from "@/components/view-tabs";
 import {
-  MATCH_LIST_ORDER,
   byeTeamsByWeek,
   checkinCountsShown,
   byKickoff,
@@ -89,9 +94,13 @@ import {
 import { matchCheckinOpen, postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { adminSeasonCards } from "@/lib/admin-sections";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
-import { matchWatchWindow } from "@/lib/broadcast";
+import { getCastPlans } from "@/lib/cast-planning";
+import { castPlanSummary } from "@/lib/tv-plans";
+import { getMatchStreams } from "@/lib/match-stream-service";
+import { streamListingCursor } from "@/lib/result-sync-status";
+import { StreamDirectory } from "@/components/match-streams";
+import { groupBroadcasts, tvPath } from "@/lib/tv-discovery";
 import { AUTO_SYNC } from "@/lib/constants";
-import { getLeagueStream } from "@/lib/queries";
 import { CheckinBanner } from "@/components/checkin-banner";
 import { loadCheckinSide } from "@/lib/checkin-side-service";
 import {
@@ -116,14 +125,14 @@ import {
   standingsSections,
   tableMovement,
 } from "@/lib/season-groups";
-import { SectionNav } from "@/components/section-nav";
+import { SectionHashReveal, SectionNav } from "@/components/section-nav";
 import { weekWrapPath } from "@/lib/week-wrap";
 import {
   Card,
   CardBody,
   CardHeader,
   EmptyState,
-  PageTitle,
+  LinkArrow,
   ScheduleCallout,
   SectionTitle,
   TeamCrest,
@@ -134,18 +143,13 @@ import {
   canViewAvailabilitySummary,
   hasActiveLeagueParticipation,
 } from "@/lib/visibility";
-import type { Match, StandinAssignment, User } from "@prisma/client";
+import type { Match } from "@prisma/client";
 import { MATCH_ANCHOR, matchAnchorPath } from "@/lib/match-anchors";
 
 // The link preview names the page and the season.
 export function generateMetadata() {
   return seasonPageMetadata("schedule");
 }
-
-type MatchStandin = StandinAssignment & {
-  standin: User;
-  replaced: User | null;
-};
 
 // Both delegate to formatLeagueMatchTime: these strings are LocalTime
 // hydration snapshots, the league's clock with its zone named until the
@@ -212,11 +216,11 @@ function emptyScheduleCopy(status: string, draftStatus?: string | null) {
 }
 
 export default async function SchedulePage() {
-  const season = await getActiveSeason();
+  const [season, viewer] = await Promise.all([getActiveSeason(), getSessionUser()]);
   if (!season) {
     return (
       <div>
-        <PageTitle title="Schedule" />
+        <ScheduleHeader title="Schedule" />
         <EmptyState
           title="No active season"
           description="There is no live league schedule right now. Browse past seasons or join an inhouse game while the next season is prepared."
@@ -235,27 +239,55 @@ export default async function SchedulePage() {
     );
   }
 
-  const viewer = await getSessionUser();
-  const [viewerRegistration, viewerTeamRole] = viewer
-    ? await Promise.all([
-        prisma.registration.findUnique({
-          where: {
-            seasonId_userId: { seasonId: season.id, userId: viewer.id },
-          },
-          select: { status: true },
-        }),
-        prisma.team.findFirst({
-          where: {
-            seasonId: season.id,
-            OR: [
-              { captainId: viewer.id },
-              { members: { some: { userId: viewer.id } } },
-            ],
-          },
-          select: { id: true },
-        }),
-      ])
-    : [null, null];
+  // Public fixtures and proposals can load during the viewer checks. Only
+  // signed-in players use the roster for check-ins and their own team links.
+  const [
+    teams, matches, assignments, members, viewerRegistration, viewerTeamRole,
+    draft, pollOpen, coverage, pendingReschedules,
+  ] =
+    await Promise.all([
+      prisma.team.findMany({ where: { seasonId: season.id } }),
+      getSeasonMatches(season.id),
+      prisma.standinAssignment.findMany({
+        where: { match: { seasonId: season.id } },
+        select: {
+          matchId: true, teamId: true, standinUserId: true, replacingUserId: true,
+          standin: { select: { name: true } }, replaced: { select: { name: true } },
+        },
+      }),
+      viewer ? prisma.teamMember.findMany({
+        where: { seasonId: season.id },
+        select: { teamId: true, userId: true },
+      }) : [],
+      viewer ? getViewerRegistration(season.id, viewer.id) : null,
+      viewer ? prisma.team.findFirst({
+        where: {
+          seasonId: season.id,
+          OR: [
+            { captainId: viewer.id },
+            { members: { some: { userId: viewer.id } } },
+          ],
+        },
+        select: { id: true },
+      }) : null,
+      prisma.draft.findUnique({
+        where: { seasonId: season.id },
+        select: { status: true },
+      }),
+      pollCanDecideMatchNight(season) ? matchNightPollOpen() : false,
+      // Private channel settings and sharing choices now belong to Studio.
+      getMatchStreams(),
+      prisma.rescheduleRequest.findMany({
+        where: {
+          match: { seasonId: season.id, status: { not: "COMPLETED" } },
+          status: "PENDING",
+        },
+        select: {
+          matchId: true, proposedTime: true, options: true,
+          proposedBy: { select: { name: true } },
+        },
+      }),
+    ]);
   const showRsvpSummaries = canViewAvailabilitySummary(
     viewer,
     hasActiveLeagueParticipation(
@@ -263,41 +295,19 @@ export default async function SchedulePage() {
       !!viewerTeamRole,
     ),
   );
-  const [teams, matches, assignments, members, rsvps, draft, pollOpen] =
-    await Promise.all([
-      prisma.team.findMany({ where: { seasonId: season.id } }),
-      prisma.match.findMany({
-        where: { seasonId: season.id },
-        orderBy: MATCH_LIST_ORDER,
-      }),
-      prisma.standinAssignment.findMany({
-        where: { match: { seasonId: season.id } },
-        include: { standin: true, replaced: true },
-      }),
-      prisma.teamMember.findMany({
-        where: { seasonId: season.id },
-        select: { teamId: true, userId: true },
-      }),
-      showRsvpSummaries
-        ? prisma.matchAvailability.findMany({
-            where: { match: { seasonId: season.id } },
-            select: { matchId: true, userId: true, status: true, scheduleRevision: true },
-          })
-        : Promise.resolve([]),
-      prisma.draft.findUnique({
-        where: { seasonId: season.id },
-        select: { status: true },
-      }),
-      pollCanDecideMatchNight(season) ? matchNightPollOpen() : false,
-    ]);
-  const pendingReschedules = await prisma.rescheduleRequest.findMany({
-    where: {
-      // A proposal on a finished match can't be answered — no chip for it.
-      match: { seasonId: season.id, status: { not: "COMPLETED" } },
-      status: "PENDING",
-    },
-    include: { proposedBy: { select: { name: true } } },
-  });
+  const checkinMatches = new Set(showRsvpSummaries ? matches
+    .filter(m => matchCheckinOpen(season.status, draft?.status, m.status, m.scheduledAt))
+    .map(m => m.id) : []);
+  const [rsvps, castPlans] = await Promise.all([
+    checkinMatches.size
+      ? prisma.matchAvailability.findMany({
+          where: { matchId: { in: [...checkinMatches] }, match: { seasonId: season.id } },
+          select: { matchId: true, userId: true, status: true, scheduleRevision: true },
+        })
+      : [],
+    // One batch for the whole schedule, including this viewer’s alert state.
+    getCastPlans(matches.filter((m) => m.status === "SCHEDULED" && m.scheduledAt).map((m) => m.id), viewer?.id),
+  ]);
   // Structured, not preformatted: the chip's tooltip must render the proposed
   // time in the viewer's timezone (the client formats from the epoch).
   const rescheduleByMatch = new Map(
@@ -322,9 +332,17 @@ export default async function SchedulePage() {
     arr.push(m.userId);
     rosterByTeam.set(m.teamId, arr);
   }
+  const standinsByMatch = new Map<string, typeof assignments>();
+  for (const a of assignments) {
+    const arr = standinsByMatch.get(a.matchId) ?? [];
+    arr.push(a);
+    standinsByMatch.set(a.matchId, arr);
+  }
+  const broadcasts = new Map(groupBroadcasts(coverage?.streams ?? []).map(group => [group[0].match.id, group]));
+  const revisionByMatch = new Map(matches.map((m) => [m.id, m.scheduleRevision]));
   const rsvpsByMatch = new Map<string, { userId: string; status: string }[]>();
   for (const r of rsvps) {
-    if (r.scheduleRevision !== matches.find((match) => match.id === r.matchId)?.scheduleRevision) continue;
+    if (r.scheduleRevision !== revisionByMatch.get(r.matchId)) continue;
     const arr = rsvpsByMatch.get(r.matchId) ?? [];
     arr.push(r);
     rsvpsByMatch.set(r.matchId, arr);
@@ -334,14 +352,10 @@ export default async function SchedulePage() {
   const sideRoster = (m: Match, teamId: string): string[] =>
     matchNightRoster(
       rosterByTeam.get(teamId) ?? [],
-      assignments.filter((a) => a.matchId === m.id && a.teamId === teamId),
+      (standinsByMatch.get(m.id) ?? []).filter((a) => a.teamId === teamId),
     );
   const rsvpFor = (m: Match) => {
-    if (!showRsvpSummaries) return undefined;
-    if (
-      !matchCheckinOpen(season.status, draft?.status, m.status, m.scheduledAt)
-    )
-      return undefined;
+    if (!checkinMatches.has(m.id)) return undefined;
     const homeRoster = sideRoster(m, m.homeTeamId);
     const awayRoster = sideRoster(m, m.awayTeamId);
     return {
@@ -406,7 +420,7 @@ export default async function SchedulePage() {
     matches,
     captainTeamIds,
     season.status,
-    freshFrom,
+    scheduleNow,
   );
   const reportDueIds = new Set(reportDue.map((m) => m.id));
   const myRsvp = myNextMatch
@@ -421,20 +435,25 @@ export default async function SchedulePage() {
     myNextMatch && viewer
       ? await loadCheckinSide({ matchId: myNextMatch.id, viewer })
       : null;
-  const standinsByMatch = new Map<string, MatchStandin[]>();
-  for (const a of assignments) {
-    const arr = standinsByMatch.get(a.matchId) ?? [];
-    arr.push(a);
-    standinsByMatch.set(a.matchId, arr);
-  }
   const playoffField = projectPlayoffField(teams, matches, season);
   const standings = playoffField.standings;
+  const rootingHref = rootingGuideHref(
+    season, playoffField, matches, viewerTeam?.withdrawn ? undefined : viewerTeam?.id,
+  );
   // A tie mid-season is just a tie. Only once the regular season is over (or
   // tiebreaker fixtures exist) does it get a tiebreaker badge that holds back
   // its seeds and the projected matchups.
   const shownDeadHeatTeamIds = publicDeadHeatTeamIds(playoffField, matches);
   // One table per group in a group-stage season (null: the one table).
-  const tableGroups = playoffField.groups ? standingsSections(playoffField) : null;
+  const gridSections = standingsSections(playoffField);
+  const tableGroups = playoffField.groups ? gridSections : null;
+  // Match cards use the same group-local positions as the tables. Avoid
+  // suggesting a rank when the whole group is still level before week one.
+  const rankByTeam = new Map(gridSections.flatMap(({ standings: rows }) =>
+    rows.some((row) => row.played)
+      ? rows.map((row, i) => [row.teamId, i + 1] as const)
+      : [],
+  ));
   const groupOfTeam = new Map(teams.map((team) => [team.id, team.groupKey]));
   // Last 5 and the streak chips from one list in play order (Home's rule).
   const { form: teamForm, streaks: teamStreaks } = standingsForm(
@@ -482,6 +501,7 @@ export default async function SchedulePage() {
             Math.max(...regular.map((m) => m.week)),
             undefined,
             parseBreakDates(season.breakDates),
+            Math.max(0, ...tiebreakers.map((m) => m.week)),
           ),
         }
       : null;
@@ -514,11 +534,6 @@ export default async function SchedulePage() {
       ? teamName.get(championPresentation.championTeamId)
       : null;
 
-  // The league stream, read only when a playoff or final row could link it.
-  const stream = playoff.some((m) => matchWatchWindow(m, season.isActive))
-    ? await getLeagueStream()
-    : null;
-
   // Serialize weeks for the client-side ScheduleWeeks (filter chips +
   // collapsible weeks). Dates preformatted server-side. Shared with the
   // playoff round list below so RSVP/standin/reschedule chips work everywhere.
@@ -549,7 +564,8 @@ export default async function SchedulePage() {
             away: fixtureStake(stakesReport?.teams.get(m.awayTeamId), m.id),
           }
         : null;
-    const watchWindow = stream ? matchWatchWindow(m, season.isActive) : null;
+    const plan = castPlans[m.id];
+    const channels = broadcasts.get(m.id) ?? [];
     return {
       id: m.id,
       homeTeamId: m.homeTeamId,
@@ -581,10 +597,16 @@ export default async function SchedulePage() {
       unfinished: seriesStalled(m, scheduleNow),
       homeWin: m.winnerTeamId === m.homeTeamId,
       awayWin: m.winnerTeamId === m.awayTeamId,
+      whenDate: m.scheduledAt ? formatLeagueMatchTime(m.scheduledAt, "date") : null,
       whenFull: fmtWhen(m.scheduledAt),
       whenShort: m.scheduledAt ? fmtWhenShort(m.scheduledAt) : null,
       whenTs: m.scheduledAt?.getTime() ?? null,
       isFinalPhase: m.phase === "FINAL",
+      playoffLabel: doubleSlotLabel(m.bracketSlot) ?? undefined,
+      ...(m.phase === "REGULAR" && m.status !== "COMPLETED" ? {
+        homeRank: rankByTeam.get(m.homeTeamId),
+        awayRank: rankByTeam.get(m.awayTeamId),
+      } : {}),
       ...(m.phase === "REGULAR" && playoffField.groups
         ? { groupLabel: `Group ${groupOfTeam.get(m.homeTeamId) ?? ""}` }
         : {}),
@@ -602,7 +624,13 @@ export default async function SchedulePage() {
         away: pickRsvp(rsvp.away.summary, rsvp.away.expected),
       },
       reschedulePending: rescheduleByMatch.get(m.id) ?? null,
-      watch: stream && watchWindow ? { stream, window: watchWindow } : null,
+      // A reschedule can land between the fixture and planning reads.
+      castPlan: plan && plan.scheduledAt === m.scheduledAt?.toISOString()
+        ? { ...castPlanSummary(plan), controls: viewer ? { listing: plan, viewerId: viewer.id } : undefined }
+        : undefined,
+      liveStream: channels.length
+        ? { href: tvPath(m.id, channels[0].login), name: channels[0].name, more: channels.length - 1 }
+        : null,
     };
   };
   // The week's league night = its earliest kickoff (headers stay scannable
@@ -677,12 +705,16 @@ export default async function SchedulePage() {
     };
   });
   const tiebreakerBrackets = buildTiebreakerBrackets({ projection: playoffField, teams, matches });
+  const doubleDraw = playoff.some((m) => isDoubleSlot(m.bracketSlot));
   const playoffRoundViews: WeekView[] = playoffGrouping.rounds.map((r) => {
     const night = earliestScheduled(r.matches);
     const seriesLengths = [...new Set(r.matches.map((m) => m.bestOf))];
+    const name = doubleDraw ? doubleRoundName(r.round) : roundName(r.round, playoffGrouping.totalRounds);
     return {
       week: r.matches[0]?.week ?? r.round + 1,
-      label: `${roundName(r.round, playoffGrouping.totalRounds)}${seriesLengths.length === 1 ? ` · Best of ${seriesLengths[0]}` : ""}`,
+      // Compact playdays have two independent disclosures on one date.
+      roundKey: doubleDraw ? Math.min(...playoff.map((m) => m.week)) + r.round : undefined,
+      label: `${name}${seriesLengths.length === 1 ? ` · Best of ${seriesLengths[0]}` : ""}`,
       completed: r.matches.filter((m) => m.status === "COMPLETED").length,
       total: r.matches.length,
       isCurrent: false,
@@ -831,6 +863,7 @@ export default async function SchedulePage() {
     .map((t) => ({ id: t.id, name: t.name, logoUrl: t.logoUrl }));
   const regularWeeks = (
     <ScheduleWeeks
+      seasonId={season.id}
       weeks={orderScheduleWeeks(weekViews, progress.focusWeek)}
       // The page opens on the whole league, with the reader's own series
       // first in each week and marked; "My team" in the filter narrows it.
@@ -955,11 +988,14 @@ export default async function SchedulePage() {
             ) : (
               <>
                 {regularWeeks}
-                {hasTimes ? (
-                  <p className="text-xs text-muted">
-                    Kickoffs are shown in your time zone.
-                  </p>
-                ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-x-3">
+                  {hasTimes ? (
+                    <p className="text-xs text-muted">Kickoffs are shown in your time zone.</p>
+                  ) : null}
+                  <a href="#fixtures" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+                    ↑ Week filters
+                  </a>
+                </div>
               </>
             )}
           </section>
@@ -972,14 +1008,13 @@ export default async function SchedulePage() {
     playoffField.eligibleTeamIds.length > 2 &&
     standings.some((s) => s.played > 0);
   const showHeadToHead = hasFixtures && teams.length > 1;
-  const gridSections = standingsSections(playoffField);
   // The table, the head-to-head grid and the playoff race are three views of
   // one card, so the grid gets the card's whole width instead of a fold in a
   // 30rem rail (where a group of six scrolled sideways inside a rail that
   // scrolled down). The tabs keep the old fold ids, so links and the jump
   // bar still land on (and select) each view.
   const standingsTabs: ViewTab[] = [
-    { key: "table", label: "Table" },
+    { key: "table", label: "Table", anchor: "standings-table" },
     ...(showHeadToHead
       ? [{ key: "grid", label: "Head-to-head", anchor: "head-to-head" }]
       : []),
@@ -1033,7 +1068,7 @@ export default async function SchedulePage() {
                   clinch={clinchFromReport(stakesReport)}
                   playoffScenarios={stakesReport?.forecast?.basis === "final" ? stakesReport.teams : undefined}
                   viewerTeamId={[...myTeamIds][0]}
-                  movement={tableMovement(standingsSections(playoffField), matches)}
+                  movement={tableMovement(gridSections, matches)}
                 />
               </ViewTabPanel>
               {showHeadToHead ? (
@@ -1056,6 +1091,7 @@ export default async function SchedulePage() {
                           </h3>
                         ) : null}
                         <SeasonGrid
+                          remember
                           teamIds={section.standings.map((s) => s.teamId)}
                           {...(section.title ? { groupTitle: section.title } : {})}
                           teamName={teamName}
@@ -1072,6 +1108,7 @@ export default async function SchedulePage() {
               {showPlayoffRace ? (
                 <ViewTabPanel tab="race" className="p-3 sm:p-4">
                   <PlayoffPicture
+                    places={playoffField.bracketSize}
                     standings={playoffField.eligibleStandings}
                     projectedPairings={playoffField.pairings}
                     seedLabelByTeam={playoffField.seedLabelByTeam}
@@ -1084,6 +1121,29 @@ export default async function SchedulePage() {
                   />
                 </ViewTabPanel>
               ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft px-4 text-sm">
+                <a href="#standings" className={textLink("inline-flex min-h-11 items-center")}>
+                  ↑ Standings views
+                </a>
+                {season.status !== "COMPLETE" && playoffField.bracketSize > 0 && (
+                  <Link href="/simulator" className={textLink("inline-flex min-h-11 items-center")}>
+                    Playoff simulator <LinkArrow />
+                  </Link>
+                )}
+                {rootingHref && (
+                  <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center")}>
+                    Who should I root for?
+                  </Link>
+                )}
+                {standings.length > 1 && (
+                  <Link href="/teams?compare=auto#compare-teams" className={textLink("inline-flex min-h-11 items-center")}>
+                    Compare teams
+                  </Link>
+                )}
+                <a href="#fixtures" className={textLink("inline-flex min-h-11 items-center")}>
+                  {postseasonPhase ? "Regular season results" : "Browse fixtures"} <LinkArrow />
+                </a>
+              </div>
             </CardBody>
           </Card>
         </ViewTabs>
@@ -1096,13 +1156,13 @@ export default async function SchedulePage() {
   // A jump bar to each section, in page order, for the phone and tablet
   // reader: mid-season the standings sat under every week, about 3,000px
   // down a phone. From xl the regular season shows them first.
-  // The bar leaves the URL's hash to the page (the browser's own anchor
-  // scroll and each fold's opener), and a chip opens only its own section,
-  // never a card's inner disclosures. The head-to-head and playoff-race
-  // chips land on the standings card's tabs, which select themselves.
+  // Direct links need a scroll after streaming, including on layouts without
+  // the jump bar. Leave individual week and round links to their own folds.
+  // Only open the requested section, never its unrelated disclosures.
   const tiebreakerJump = showTiebreakers
     ? { id: "tiebreakers", label: "Tiebreakers" }
     : null;
+  const preview = seasonPlanView?.format.doubleElimination;
   const jumpItems = [
     postseasonSection ? { id: "playoff-bracket", label: "Bracket" } : null,
     tiebreakersSettled ? null : tiebreakerJump,
@@ -1112,15 +1172,37 @@ export default async function SchedulePage() {
           label: postseasonPhase ? "Regular season" : "Fixtures",
         }
       : null,
-    hasFixtures ? { id: "standings", label: "Standings" } : null,
+    // Focus the table tab to switch back from analysis. The card keeps
+    // #standings for external links and seasons without a tab row.
+    hasFixtures
+      ? {
+          id: standingsTabs.length > 1 ? "standings-table" : "standings",
+          label: "Standings",
+        }
+      : null,
     showHeadToHead ? { id: "head-to-head", label: "Head-to-head" } : null,
     showPlayoffRace ? { id: "playoff-analysis", label: "Playoff race" } : null,
     tiebreakersSettled ? tiebreakerJump : null,
+    preview ? { id: "playoff-bracket", label: "Bracket" } : null,
   ].filter((item): item is { id: string; label: string } => item !== null);
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className={cn("space-y-5", standingsBand && jumpItems.length >= 3 && "schedule-with-tabs")}
+      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
+      <SectionHashReveal
+        ids={[
+          "streams",
+          "standings",
+          "standings-table",
+          "head-to-head",
+          "playoff-analysis",
+          "fixtures",
+          "this-week",
+          "playoff-bracket",
+        ]}
+        openNested="marked"
+      />
+      <ScheduleHeader
         title={
           season.status === "COMPLETE"
             ? "Season results"
@@ -1130,20 +1212,12 @@ export default async function SchedulePage() {
                 ? "Schedule & Standings"
                 : "Schedule"
         }
-        // The week and the series count stand in for the progress ring the
-        // home page carries: this page leads with the fixtures themselves.
-        // The weekly slot is quoted in the league's zone; each fixture's own
-        // kickoff renders in the reader's.
-        subtitle={[
-          season.name,
-          season.status === "REGULAR_SEASON" ? progressSummary(progress) : null,
-          hasTimes && season.status !== "COMPLETE" && matchNight
-            ? `Match night ${matchNight}`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        action={
+        season={season.name}
+        progress={season.status === "REGULAR_SEASON" ? progressSummary(progress) : null}
+        // The weekly slot uses the league's zone. Each fixture shows
+        // its own kickoff in the reader's zone.
+        matchNight={season.status !== "COMPLETE" ? matchNight : null}
+        calendar={
           hasTimes ? (
             <AddToCalendar
               site={resolveSiteUrl()}
@@ -1154,8 +1228,16 @@ export default async function SchedulePage() {
         }
       />
 
+      {coverage ? <StreamDirectory coverage={coverage} schedule signedIn={!!viewer} /> : null}
+      {standingsBand ? (
+        <FixtureStrip weeks={weekViews} viewerTeamId={[...myTeamIds][0]} nowMs={scheduleNow} />
+      ) : null}
       {jumpItems.length >= 3 ? (
-        <div className={standingsBand ? "xl:hidden" : undefined}>
+        <div className={cn(
+          "max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-[13px] max-sm:[&_ul]:justify-between",
+          jumpItems.length === 4 && "max-[370px]:[&_ul]:grid max-[370px]:[&_ul]:grid-cols-2 max-[370px]:[&_a]:w-full max-[370px]:[&_a]:justify-center",
+          standingsBand && "schedule-section-links xl:hidden",
+        )}>
           <SectionNav
             items={jumpItems}
             label="Schedule sections"
@@ -1236,6 +1318,18 @@ export default async function SchedulePage() {
             <div className="text-muted">
               {`${pendingMsg} Standings & playoff seeding update once they're entered.`}
             </div>
+            <details className="mt-1">
+              <summary className="min-h-11 cursor-pointer py-3 font-medium">View overdue matches</summary>
+              <ul className="divide-y divide-line-soft">
+                {progress.awaiting.map((m) => (
+                  <li key={m.id}>
+                    <Link href={`/matches/${m.id}`} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+                      Week {m.week} · {teamName.get(m.homeTeamId)} vs {teamName.get(m.awayTeamId)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </div>
         </div>
       ) : null}
@@ -1314,6 +1408,16 @@ export default async function SchedulePage() {
         />
       ) : null}
 
+      {preview ? (
+        <AnalysisDisclosure
+          id="playoff-bracket"
+          title="Double-elimination bracket"
+          description="See where each group finish leads and how teams reach the grand final."
+        >
+          <Bracket rounds={[]} championTeamId={null} preview={{ reset: preview.reset }} />
+        </AnalysisDisclosure>
+      ) : null}
+
       {showTiebreakers && tiebreakersSettled ? (
         <ScheduleFold
           id="tiebreakers"
@@ -1349,13 +1453,13 @@ function ReportResultPrompt({
     <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-accent/40 bg-accent/10 px-4 py-3 text-sm">
       <div className="min-w-[14rem] flex-1">
         <div className="font-medium [overflow-wrap:anywhere]">
-          Your {label} result against {opponent} hasn&apos;t come through
+          Your {label} series against {opponent} {match.status === "LIVE" ? "is unfinished" : "is missing its result"}
         </div>
         <div className="text-muted">
-          It didn&apos;t import by itself. Report it from the match page
-          (auto-fetch, or paste the Dota match ID) so it counts.
+          {match.status === "LIVE" ? "Report the remaining game" : "Report the result"} from the match page
+          using auto-fetch or the Dota match ID.
           {more > 0
-            ? ` ${more} more of your results ${more === 1 ? "is" : "are"} missing too; each is marked “Result needed” below.`
+            ? ` ${more} more of your results ${more === 1 ? "is" : "are"} outstanding.`
             : ""}
         </div>
       </div>
@@ -1384,6 +1488,7 @@ const RACE_GROUP: Record<
 // card's panel: it used to be a second card inside it, with twelve equal
 // tiles in table order.
 function PlayoffPicture({
+  places,
   standings,
   projectedPairings,
   seedLabelByTeam,
@@ -1394,6 +1499,7 @@ function PlayoffPicture({
   tiebreakerError,
   viewerTeamId,
 }: {
+  places: number;
   standings: ReturnType<typeof computeStandings>;
   /** The field's first round (`projectPlayoffField().pairings`): A1–B4… in groups. */
   projectedPairings: Pairing[];
@@ -1416,6 +1522,8 @@ function PlayoffPicture({
   const pairings =
     pendingTeamIds.length > 0 || tiebreakerError ? [] : projectedPairings;
   const groups = playoffRaceGroups(order, report, viewerTeamId);
+  const qualified = groups.find((group) => group.key === "in")?.teamIds.length ?? 0;
+  const remaining = places - qualified;
   const scenarios = groups.flatMap((group) =>
     group.teamIds.flatMap((teamId) => report?.teams.get(teamId) ?? []),
   );
@@ -1442,6 +1550,27 @@ function PlayoffPicture({
           data-testid="playoff-race-groups"
           className="space-y-5"
         >
+          {groups.length > 1 ? (
+            <div className="space-y-2">
+              <div aria-hidden className="flex h-2 gap-1 overflow-hidden rounded-full">
+                {groups.map(({ key, teamIds }) => (
+                  <span
+                    key={key}
+                    className={key === "in" ? "bg-success" : key === "open" ? "bg-accent" : "bg-muted/50"}
+                    style={{ flex: teamIds.length }}
+                  />
+                ))}
+              </div>
+              <p className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium tabular-nums">
+                {groups.map(({ key, teamIds }) => (
+                  <span key={key} className={RACE_GROUP[key].tone}>
+                    {teamIds.length} {key === "in" ? "qualified" : key === "out" ? "eliminated"
+                      : remaining > 0 ? `chasing ${remaining} ${remaining === 1 ? "place" : "places"}` : "still competing"}
+                  </span>
+                ))}
+              </p>
+            </div>
+          ) : null}
           {groups.map((group) => {
             const copy = RACE_GROUP[group.key];
             return (
@@ -1463,7 +1592,7 @@ function PlayoffPicture({
                     {copy.note}
                   </span>
                 </h3>
-                <ul className="mt-2 grid items-start gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(15rem,100%),1fr))]">
+                <ul className="mt-2 grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))]">
                   {group.teamIds.map((teamId) => {
                     const scenario = report!.teams.get(teamId)!;
                     const name = teamName.get(teamId) ?? "?";
@@ -1511,7 +1640,7 @@ function PlayoffPicture({
                             </p>
                           </div>
                         ) : (
-                          <div className="mt-1">
+                          <div className="mt-1 [&_dl]:border-t [&_dl]:border-line-soft [&_dl]:pt-2">
                             <PlayoffOutlook
                               scenario={scenario}
                               teamNames={teamName}

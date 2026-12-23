@@ -29,6 +29,7 @@ export function AdminCaptainRole({
       roleId={status.roleId}
       roleIdNote={status.isDefault ? "(the league's own role)" : undefined}
       botReady={status.botReady}
+      forbidden={status.forbidden}
       mutationsAllowed={mutationsAllowed}
       countAttr="data-captain-role-count"
       count={
@@ -43,15 +44,12 @@ export function AdminCaptainRole({
       awayWords={["captain wasn't", "captains weren't"]}
       unlinkedNames={status.unlinkedNames}
     >
-      Every team captain this season holds it, which opens the captains&apos;
-      channel to them. Adding, removing or changing a captain moves it, a
-      withdrawn team&apos;s captain loses it, and the end of the season takes
-      it off everyone. When the site first keeps a role it also clears it from
-      earlier seasons&apos; captains who aren&apos;t captaining now (the role
-      was handed out by hand before). Save it blank to have the site leave the
-      role alone. In <b>Server Settings → Roles</b> the bot&apos;s own role has
-      to sit above Captain. <b>Sync Captain role now</b> reads every captain
-      the league has had from the server and fixes anything changed by hand.
+      This role opens the captains’ channel. It follows the active captain of
+      each team through handovers and ends at team withdrawal or season end.
+      First sync also clears earlier captains who no longer qualify.
+      Save a blank role to stop managing it. In <b>Server Settings → Roles</b>,
+      put the bot above Captain. <b>Sync Captain role now</b> checks current
+      and past captains and corrects manual changes.
     </AdminDiscordRole>
   );
 }

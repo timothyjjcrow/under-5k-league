@@ -114,6 +114,12 @@ export function validateProductionEnv(env) {
   if (env.DISCORD_API_BASE !== undefined) {
     errors.push("DISCORD_API_BASE is test-only and must be unset in production");
   }
+  // The Twitch seams would send the app's client secret to another host.
+  for (const key of ["TWITCH_API_BASE", "TWITCH_ID_BASE"]) {
+    if (env[key] !== undefined) {
+      errors.push(`${key} is test-only and must be unset in production`);
+    }
+  }
 
   const pooledTarget = postgresTarget(env.DATABASE_URL);
   const directTarget = postgresTarget(env.DIRECT_URL);
@@ -253,6 +259,29 @@ export function validateProductionEnv(env) {
   if (discordOauthConfigured !== discordOauthSecretConfigured) {
     errors.push(
       "DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET must either both be set or both be unset",
+    );
+  }
+
+  // Live stream alerts (docs/features/discord.md#live-streams): the Twitch
+  // app's id and secret, and the secret Twitch signs each delivery with.
+  // All three or none; the webhook secret has Twitch's own shape.
+  const twitchKeys = [
+    "TWITCH_CLIENT_ID",
+    "TWITCH_CLIENT_SECRET",
+    "TWITCH_EVENTSUB_SECRET",
+  ];
+  const twitchSet = twitchKeys.filter((key) => !!env[key]);
+  if (twitchSet.length > 0 && twitchSet.length < twitchKeys.length) {
+    errors.push(
+      "TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET and TWITCH_EVENTSUB_SECRET must all be set or all be unset",
+    );
+  }
+  if (
+    env.TWITCH_EVENTSUB_SECRET &&
+    !/^[\x21-\x7e]{10,100}$/.test(env.TWITCH_EVENTSUB_SECRET)
+  ) {
+    errors.push(
+      "TWITCH_EVENTSUB_SECRET must be 10 to 100 printable ASCII characters (Twitch's rule)",
     );
   }
 

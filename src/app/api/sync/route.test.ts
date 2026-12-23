@@ -39,6 +39,14 @@ describe("public result status route", () => {
     });
   });
 
+  it("carries the public TV index independently of live games without changing cursors", async () => {
+    const tv = [{ userId: "player", login: "pub", matchId: null }];
+    snapshot.mockResolvedValue({ watch: false, cursor: null, streamCursor: "current", tv });
+    expect(await (await GET()).json()).toEqual({
+      updated: false, watch: false, cursor: null, streamCursor: "current", tv,
+    });
+  });
+
   it("stays quiet when no workflow needs the fast client cadence", async () => {
     snapshot.mockResolvedValue({ watch: false, cursor: null });
 

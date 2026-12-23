@@ -54,11 +54,12 @@ const YEAR = "public, max-age=31536000, immutable";
 // Everything except the flag's own key, with the async route tables resolved
 // so two loads compare by value.
 async function withoutTypescript(config: NextConfig) {
-  const { typescript: _typescript, redirects, headers, ...rest } = config;
+  const { typescript: _typescript, redirects, headers, rewrites, ...rest } = config;
   return {
     ...rest,
     redirects: await redirects?.(),
     headers: await headers?.(),
+    rewrites: await rewrites?.(),
   };
 }
 
@@ -121,6 +122,17 @@ describe("the league's artwork and medals", () => {
     }
     // Whatever else is added under public/brand.
     expect(await cacheControlFor(config, "/brand/banner.png")).toBe(DAILY);
+  });
+
+  it("keeps the team pages' jersey pictures a day", async () => {
+    const config = await configFor(undefined);
+    for (const file of [
+      "/merch/season-2/ld2l-rejects/front.webp",
+      "/merch/season-2/ld2l-rejects/2.webp",
+    ]) {
+      expect(existsSync(publicFile(file)), file).toBe(true);
+      expect(await cacheControlFor(config, file), file).toBe(DAILY);
+    }
   });
 
   it("keeps the full-size medals a day and the 72px copies a year", async () => {

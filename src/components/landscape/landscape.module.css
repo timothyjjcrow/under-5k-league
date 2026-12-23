@@ -1,0 +1,153 @@
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  isolation: isolate;
+  pointer-events: none;
+  --vista: var(--full-painting);
+  background: var(--color-bg) var(--vista) var(--focal-point, var(--anchor)) /
+    cover no-repeat;
+}
+.scene > canvas,
+.scene::after,
+.twilight {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.scene::after {
+  content: "";
+  background: var(--veil);
+}
+.twilight {
+  opacity: 0;
+  background: linear-gradient(#172552, #78c3ff 30%, #569ddf 70%, #244885);
+}
+/* Multiply the luminance of the valley by the colour of the night sky. */
+.twilight::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--vista) var(--focal-point, 59% 12%) / cover;
+  filter: grayscale(0.85);
+  mix-blend-mode: multiply;
+}
+.controls {
+  position: absolute;
+  z-index: 2;
+  top: var(--controls-top, 0.75rem);
+  right: var(--controls-right, 0.75rem);
+  display: flex;
+  gap: 0.4rem;
+}
+.button {
+  display: grid;
+  place-items: center;
+  --target: 2.625rem;
+  width: var(--target);
+  height: var(--target);
+  flex-shrink: 0;
+  cursor: pointer;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(6 14 28 / 82%);
+  border: 1px solid rgb(220 237 255 / 28%);
+  box-shadow: 0 2px 8px #020a2033;
+}
+.button:hover,
+.button:focus-visible {
+  background: #111e32;
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+/* Match the responsive image hints in preloadLandscape. */
+@media (width < 48rem) {
+  .scene {
+    --vista: var(--small-painting);
+  }
+}
+
+/* The outer pocket stays still when the home sky switch changes. */
+@media (pointer: coarse), (width < 40rem) {
+  .button {
+    --target: 2.75rem;
+  }
+}
+.controls button:focus-visible {
+  outline: 2px solid #ffd088;
+  outline-offset: 2px;
+}
+.auto {
+  position: absolute;
+  right: calc(100% + 0.4rem);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 0.8rem;
+  min-height: 2.75rem;
+  color: white;
+  background: rgb(6 14 28 / 85%);
+  border: 1px solid #dce5ff52;
+  border-radius: 2rem;
+}
+.auto:is(:hover, :focus-visible) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+@media (width < 48rem) {
+  .auto {
+    top: calc(0.5rem - var(--controls-top));
+    right: calc(100cqi - var(--inset) * 2);
+    transform: translateX(100%);
+  }
+}
+
+/* The active auction is intentionally very short. Even in its smallest
+   band the lantern should fit above the table and stay clear of the title. */
+.scene[data-landscape="draft"] {
+  container: landscape-frame / size;
+  --max-inset: 73cqw;
+  --horizon-line: 42%;
+  --crop-offset: -0.27;
+}
+
+/* Only compact screens need the extra room for the subject beside the
+   title. On desktop let one painting and one unmasked canvas fill the
+   whole band, even on ultrawide displays. */
+@container landscape-frame (width < 64rem) and (aspect-ratio > 4 / 1) {
+  .scene::before,
+  .scene canvas {
+    --edge: min(100cqw - 400cqh, var(--max-inset, 42cqw));
+    --span: calc(100cqw - var(--edge));
+  }
+  .scene::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--vista) no-repeat;
+    background-size: calc(100cqw + 2 * var(--edge)) auto;
+    background-position-y: calc(
+      var(--horizon-line, 58%) + var(--crop-offset, 0) * (100cqh - var(--span) / 3)
+    );
+  }
+  .scene canvas {
+    padding-left: var(--edge);
+    background: var(--vista) no-repeat content-box;
+    background-position: inherit;
+    background-size: cover;
+    mask-image: linear-gradient(
+      90deg,
+      transparent calc(var(--edge) + 0.25 * var(--span)),
+      black calc(var(--edge) + 0.4 * var(--span))
+    );
+  }
+}
+
+/* Center the lamp in the shallow strip above the live auction. */
+@media (width >= 64rem) {
+  .scene[data-landscape="draft"] {
+    background-position: 72% 36%;
+  }
+}

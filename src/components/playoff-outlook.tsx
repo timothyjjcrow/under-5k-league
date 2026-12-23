@@ -277,19 +277,27 @@ export function PlayoffOutlook({
     >
       <p data-testid="playoff-status" className="font-medium text-fg">{playoffStatusLine(scenario)}</p>
       {paths.length > 0 ? (
-        <dl data-testid="playoff-paths" className="space-y-1.5">
+        <dl
+          data-testid="playoff-paths"
+          className={compact ? "grid gap-1" : "space-y-1.5"}
+        >
           {paths.map((path) => (
             <div
               key={path.key}
               className={cn(
-                "grid gap-2",
-                // The folded "Any result" label is wider than Win/Draw/Loss.
+                "grid",
+                compact ? "gap-1" : "gap-2",
+                // Keep each possible result on its own line. A draw can
+                // have a longer explanation than the other two outcomes.
                 path.key === "any"
                   ? "grid-cols-[auto_minmax(0,1fr)]"
                   : "grid-cols-[3rem_minmax(0,1fr)]",
               )}
             >
-              <dt className="font-semibold text-accent">{path.label}</dt>
+              <dt className={cn("font-semibold", path.key === "win"
+                ? "text-success" : path.key === "loss" ? "text-danger-soft" : "text-accent")}>
+                {path.label}
+              </dt>
               <dd className="text-muted">{path.description}</dd>
             </div>
           ))}

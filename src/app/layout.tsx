@@ -5,10 +5,13 @@ import type { Metadata, Viewport } from "next";
 // system sans for readability.
 import { oswaldVariables } from "./fonts/oswald";
 import "./globals.css";
+import { SiteResultsProvider } from "@/components/tv-spoilers";
+import { TvPlayerProvider } from "@/components/tv-player";
 import { SiteHeader } from "@/components/site-header";
 import { InviteRefCapture } from "@/components/invite-ref-capture";
 import { TRANSLATION_DOM_GUARD } from "@/lib/translation-dom-guard";
 import { SiteFooter } from "@/components/site-footer";
+import { ManualLinkDialog } from "@/components/manual-link";
 import { Toaster } from "@/components/toaster";
 import { ResultSyncPing } from "@/components/result-sync-ping";
 import { NavigationContextTracker } from "@/components/context-back-link";
@@ -34,6 +37,7 @@ import {
 } from "@/lib/queries";
 import { captainsPageOpen } from "@/lib/captains";
 import { joinSeasonCta, type NavContent } from "@/lib/site-nav";
+import { twitchConfigured } from "@/lib/twitch";
 import { siteDescription } from "@/lib/link-preview";
 import { getTeamHueStyleSheet } from "@/lib/team-hue-snapshot";
 
@@ -71,36 +75,10 @@ export const viewport: Viewport = {
   themeColor: "#0b0f17",
 };
 
-export default async function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
-  const [user, season, hasHistory, publicReadSignals, leagueContent, teamHueCss] =
-    await Promise.all([
-      getSessionUser(),
-      getActiveSeason(),
-      getPublicHasHistory(null),
-      // This is the causality boundary for ResultSyncPing's first heartbeat.
-      // If a concurrent request changes a result after this render, even a
-      // heartbeat that loses the import claim can see the cursor advance and
-      // refresh the stale RSC payload.
-      getPublicReadSignals(),
-      // The statistics pages and the Hall of Fame are only offered once they
-      // have something to show: one game row and the Hall of Fame's own
-      // champion test, behind the shared snapshot.
-      getPublicLeagueContent(null),
-      // Crest colours are decoration: without them crests use their
-      // fallback hue, so a failure here must never take the page down.
-      getTeamHueStyleSheet().catch(() => ""),
-    ]);
-  const resultCursorAtRender = publicReadSignals.resultChangedAt;
-  // Draft night during Signups: link the draft room before Start.
-  const draftRoomSoon = draftNightSoon(
-    season?.status,
-    season?.draftAt?.getTime(),
-    // One time snapshot for this render.
-    // eslint-disable-next-line react-hooks/purity
-    Date.now(),
-  );
+// Start the season and viewer lookups as soon as their keys are available,
+// even while the public history, statistics and crest snapshots refresh.
+async function loadNavigation() {
+  const [user, season] = await Promise.all([getSessionUser(), getActiveSeason()]);
   // The draft status, the viewer's signup and their fantasy entry are
   // request-cached (queries.ts): Home's page and link preview reuse them.
   const [myTeam, draftStatus, registration, seriesLive, seasonHasGames, fantasyEntered, sessionRefreshDue] =
@@ -153,7 +131,47 @@ export default async function RootLayout({
       // (<SessionRefresh>): a token check, no database.
       user ? getSessionRefreshDue() : false,
     ]);
+  return {
+    user, season, myTeam, draftStatus, registration, seriesLive, seasonHasGames,
+    fantasyEntered, sessionRefreshDue,
+  };
+}
+
+export default async function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  const [navigation, hasHistory, publicReadSignals, leagueContent, teamHueCss] =
+    await Promise.all([
+      loadNavigation(),
+      getPublicHasHistory(null),
+      // This is the causality boundary for ResultSyncPing's first heartbeat.
+      // If a concurrent request changes a result after this render, even a
+      // heartbeat that loses the import claim can see the cursor advance and
+      // refresh the stale RSC payload.
+      getPublicReadSignals(),
+      // The statistics pages and the Hall of Fame are only offered once they
+      // have something to show: one game row and the Hall of Fame's own
+      // champion test, behind the shared snapshot.
+      getPublicLeagueContent(null),
+      // Crest colours are decoration: without them crests use their
+      // fallback hue, so a failure here must never take the page down.
+      getTeamHueStyleSheet().catch(() => ""),
+    ]);
+  const {
+    user, season, myTeam, draftStatus, registration, seriesLive, seasonHasGames,
+    fantasyEntered, sessionRefreshDue,
+  } = navigation;
+  const resultCursorAtRender = publicReadSignals.resultChangedAt;
+  // Draft night during Signups: link the draft room before Start.
+  const draftRoomSoon = draftNightSoon(
+    season?.status,
+    season?.draftAt?.getTime(),
+    // One time snapshot for this render.
+    // eslint-disable-next-line react-hooks/purity
+    Date.now(),
+  );
   const navContent: NavContent = {
+    playerStreams: twitchConfigured(),
     hasHistory,
     hasGames: leagueContent.hasGames,
     hasChampion: leagueContent.hasChampion,
@@ -189,36 +207,40 @@ export default async function RootLayout({
         </a>
         {/* Remembers whose invite link opened this browser (invite-credit.ts). */}
         <InviteRefCapture />
-        <SiteHeader
-          // Display fields only: the header is a client component, so the
-          // whole session user (Steam id included) would ship in its props.
-          user={
-            user
-              ? { id: user.id, name: user.name, avatar: user.avatar, role: user.role }
-              : null
-          }
-          phase={season?.status ?? null}
-          seasonName={season?.name ?? null}
-          myTeamId={myTeam?.teamId ?? null}
-          captaining={
-            !!user &&
-            !!season &&
-            myTeam?.team.captainId === user.id &&
-            captainsPageOpen(season, myTeam.team)
-          }
-          draftStatus={draftStatus}
-          content={navContent}
-          join={join}
-          seriesLive={seriesLive}
-          draftRoomSoon={draftRoomSoon}
-          seasonId={season?.id ?? null}
-        />
-        <main
-          id="main"
-          className="mx-auto w-full max-w-7xl flex-1 px-4 pb-10 pt-5 sm:px-6 sm:pt-6 lg:px-8"
-        >
-          {children}
-        </main>
+        <SiteResultsProvider>
+          <SiteHeader
+            // Display fields only: the header is a client component, so the
+            // whole session user (Steam id included) would ship in its props.
+            user={
+              user
+                ? { id: user.id, name: user.name, avatar: user.avatar, role: user.role }
+                : null
+            }
+            phase={season?.status ?? null}
+            seasonName={season?.name ?? null}
+            myTeamId={myTeam?.teamId ?? null}
+            rostered={!!myTeam && !myTeam.team.withdrawn}
+            streaming={twitchConfigured()}
+            captaining={
+              !!user &&
+              !!season &&
+              myTeam?.team.captainId === user.id &&
+              captainsPageOpen(season, myTeam.team)
+            }
+            draftStatus={draftStatus}
+            content={navContent}
+            join={join}
+            seriesLive={seriesLive}
+            draftRoomSoon={draftRoomSoon}
+            seasonId={season?.id ?? null}
+          />
+          <main
+            id="main"
+            className="mx-auto w-full max-w-7xl flex-1 px-4 pb-10 pt-5 sm:px-6 sm:pt-6 lg:px-8"
+          >
+            <TvPlayerProvider>{children}</TvPlayerProvider>
+          </main>
+        </SiteResultsProvider>
         <SiteFooter
           seasonName={season?.name ?? null}
           phase={season?.status ?? null}
@@ -226,6 +248,7 @@ export default async function RootLayout({
           content={navContent}
         />
         <Toaster />
+        <ManualLinkDialog />
         <NavigationContextTracker />
         {/* Observe worker progress so parked pages refresh after results land. */}
         <ResultSyncPing initialCursor={resultCursorAtRender} />

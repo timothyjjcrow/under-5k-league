@@ -3,8 +3,25 @@ import type { Prisma } from "@prisma/client";
 // Pure + testable.
 
 import { AUTO_SYNC, MATCH_PHASE, MATCH_STATUS } from "./constants";
+import {
+  DOUBLE_BRACKET, doubleRoundName, doubleSlotCode, doubleSlotLabel,
+  doubleSlotReset, doubleSlotRound, isDoubleSlot,
+} from "./double-elimination";
 import { LEAGUE_CONFIG } from "./league-config";
 import { dateAtWallTime, wallTime, zoneFormatter as timeFormatter } from "./zoned-time";
+
+/** A ruling recorded before kickoff with no games cancels the calendar event. */
+export function cancelledBeforeKickoff(match: {
+  status: string;
+  forfeit?: boolean;
+  completedAt?: Date | null;
+  scheduledAt: Date | null;
+  _count?: { games: number };
+}): boolean {
+  return match.status === MATCH_STATUS.COMPLETED && match.forfeit === true &&
+    match._count?.games === 0 && !!match.completedAt && !!match.scheduledAt &&
+    match.completedAt.getTime() < match.scheduledAt.getTime();
+}
 
 export type Pairing = { home: string; away: string };
 
@@ -481,7 +498,9 @@ export function matchRoundLabel(
   options: { bestOf?: boolean } = {},
 ): string {
   let label: string;
-  if (match.phase === MATCH_PHASE.FINAL) label = "Grand final";
+  const doubleLabel = doubleSlotLabel(match.bracketSlot);
+  if (doubleLabel) label = doubleLabel;
+  else if (match.phase === MATCH_PHASE.FINAL) label = "Grand final";
   else if (match.phase === MATCH_PHASE.PLAYOFF) {
     const round = bracketRoundOf(match);
     label =
@@ -514,6 +533,8 @@ export function roundGroupLabel(
   const first = matches[0];
   if (!first) return "";
   const groupName = (m: RoundLabelMatch): string => {
+    const doubleRound = doubleSlotRound(m.bracketSlot);
+    if (doubleRound !== null) return doubleRoundName(doubleRound);
     if (m.phase === MATCH_PHASE.PLAYOFF) {
       const round = bracketRoundOf(m);
       return round !== null && totalRounds > round + 1
@@ -537,6 +558,11 @@ export function nextPlayoffRoundName(
   match: RoundLabelMatch,
   totalRounds: number,
 ): string | null {
+  const code = doubleSlotCode(match.bracketSlot);
+  if (code) {
+    if (code === "GF") return null;
+    return DOUBLE_BRACKET.find((s) => s.from.includes(`W:${code}`))?.label ?? null;
+  }
   if (match.phase !== MATCH_PHASE.PLAYOFF) return null;
   const round = bracketRoundOf(match);
   if (round === null || totalRounds <= round + 1) return null;
@@ -787,7 +813,7 @@ export function scheduleFilterTeamId(
 
 /** Match index encoded in a bracket slot like "R2M1" (null when absent). */
 export function slotIndex(slot: string | null | undefined): number | null {
-  const m = slot?.match(/M(\d+)$/);
+  const m = slot?.match(isDoubleSlot(slot) ? /M(\d+):/ : /M(\d+)$/);
   return m ? Number(m[1]) : null;
 }
 
@@ -803,10 +829,15 @@ export function bracketSkeleton<T extends { bracketSlot: string | null }>(
 ): { totalRounds: number; rounds: { round: number; slots: (T | null)[] }[] } {
   const firstRound = matches.filter((m) => slotRound(m.bracketSlot) === 0);
   if (firstRound.length === 0) return { totalRounds: 0, rounds: [] };
-  const totalRounds = bracketRounds(firstRound.length * 2);
+  const double = firstRound.find((m) => isDoubleSlot(m.bracketSlot));
+  const totalRounds = double
+    ? (doubleSlotReset(double.bracketSlot) ? 7 : 6)
+    : bracketRounds(firstRound.length * 2);
 
   const rounds = Array.from({ length: totalRounds }, (_, round) => {
-    const count = firstRound.length >> round;
+    const count = double
+      ? DOUBLE_BRACKET.filter((s) => s.round === round).length
+      : firstRound.length >> round;
     const slots: (T | null)[] = new Array(count).fill(null);
     const inRound = matches
       .filter((m) => slotRound(m.bracketSlot) === round)
@@ -839,8 +870,10 @@ export function groupPlayoffRounds<T extends { bracketSlot: string | null }>(
   const firstRoundCount = matches.filter(
     (m) => slotRound(m.bracketSlot) === 0,
   ).length;
-  const totalRounds =
-    firstRoundCount > 0 ? bracketRounds(firstRoundCount * 2) : 0;
+  const double = matches.find((m) => isDoubleSlot(m.bracketSlot));
+  const totalRounds = double
+    ? (doubleSlotReset(double.bracketSlot) ? 7 : 6)
+    : firstRoundCount > 0 ? bracketRounds(firstRoundCount * 2) : 0;
   const roundNums = [
     ...new Set(matches.map((m) => slotRound(m.bracketSlot))),
   ].sort((a, b) => a - b);

@@ -1,11 +1,15 @@
 // The league's shape for any number of teams. Admins choose a season's
 // layout in the season builder (Tim's call, 2026-10-24); unless they do, the
 // Recommended format follows the team count (the 2026-10-19 rule): one table
-// up to nine teams, two groups from ten. Every season keeps the week after
-// its regular season for tiebreakers. Pure + testable, and safe to import
+// up to nine teams, two groups from ten. Double elimination can skip the
+// tiebreaker week if no ties need play. Pure + testable, and safe to import
 // from client code.
 
+import { DEFAULT_DOUBLE_SETTINGS, doubleRoundName, validDoubleSettings, type DoubleEliminationSettings } from "./double-elimination";
+import { LEAGUE_CONFIG } from "./league-config";
+import { dateAtWallTime, wallTime, zoneFormatter } from "./zoned-time";
 import {
+  FIXTURE_CONFLICT_WINDOW_MS,
   breakCoversNight,
   matchNightForWeek,
   pickBracketSize,
@@ -45,7 +49,8 @@ export type SeasonFormat = {
   /** Playoff spots each group sends (the whole bracket for one table). */
   qualifiersPerGroup: number;
   playoffRounds: number;
-  /** The week kept for tiebreakers, straight after the regular season. */
+  doubleElimination?: DoubleEliminationSettings;
+  /** Week reserved for tiebreakers, or zero when scheduled only as needed. */
   tiebreakerWeek: number;
   /** The week the first playoff round is played. */
   firstPlayoffWeek: number;
@@ -80,6 +85,8 @@ export type FormatKnobs = {
   meet: number;
   /** Teams in the playoff bracket, a power of two. */
   playoffs: number;
+  /** Eight teams from two groups. Absent for every single-elimination season. */
+  doubleElimination?: DoubleEliminationSettings;
 };
 
 /**
@@ -110,8 +117,8 @@ export function recommendedKnobs(teamCount: number): FormatKnobs | null {
 /**
  * The season `knobs` make for `teamCount` teams, or null below two teams:
  * groups split as evenly as possible, largest first, each a round robin on
- * the same match nights, and one week after the regular season kept for
- * tiebreakers, so the playoff dates are known the day the schedule is made.
+ * the same match nights. Reserve a tiebreaker week unless the selected
+ * double-elimination format schedules tiebreakers only as needed.
  * It doesn't judge the knobs; the caller passes settings that fit.
  */
 export function buildSeasonFormat(
@@ -129,7 +136,10 @@ export function buildSeasonFormat(
     ...groupSizes.map((size) => roundsFor(size, doubleRound)),
   );
   const matches = groupSizes.map((size) => (size - 1) * knobs.meet);
-  const playoffRounds = Math.round(Math.log2(knobs.playoffs));
+  const double = knobs.doubleElimination;
+  const playoffRounds = double ? (double.reset ? 7 : 6) : Math.round(Math.log2(knobs.playoffs));
+  const reserve = double?.tiebreakWeek ?? true;
+  const first = firstPlayoffWeek(regularWeeks, 0, reserve);
   return {
     teamCount,
     kind: groupSizes.length > 1 ? "GROUPS" : "TABLE",
@@ -140,9 +150,10 @@ export function buildSeasonFormat(
     playoffSpots: knobs.playoffs,
     qualifiersPerGroup: knobs.playoffs / groupSizes.length,
     playoffRounds,
-    tiebreakerWeek: regularWeeks + 1,
-    firstPlayoffWeek: regularWeeks + 2,
-    totalWeeks: regularWeeks + 1 + playoffRounds,
+    ...(double ? { doubleElimination: double } : {}),
+    tiebreakerWeek: reserve ? regularWeeks + 1 : 0,
+    firstPlayoffWeek: first,
+    totalWeeks: first + playoffRounds - 1 - (double?.compact ? 1 : 0),
   };
 }
 
@@ -193,8 +204,11 @@ export function parseFormatConfig(raw: string | null): StoredFormat {
   const allowed = (key: keyof typeof STORED_KNOBS) =>
     (STORED_KNOBS[key] as readonly unknown[]).includes(fields[key]);
   if (
-    Object.keys(fields).sort().join(",") !== "groups,meet,playoffs,v" ||
-    fields.v !== FORMAT_VERSION ||
+    !(fields.v === FORMAT_VERSION && Object.keys(fields).sort().join(",") === "groups,meet,playoffs,v") &&
+    !(fields.v === 2 && Object.keys(fields).sort().join(",") === "doubleElimination,groups,meet,playoffs,v" &&
+      fields.groups === 2 && fields.playoffs === 8 && validDoubleSettings(fields.doubleElimination))
+  ) return { kind: "UNREADABLE" };
+  if (
     !allowed("groups") ||
     !allowed("meet") ||
     !allowed("playoffs")
@@ -207,6 +221,7 @@ export function parseFormatConfig(raw: string | null): StoredFormat {
       groups: fields.groups as number,
       meet: fields.meet as number,
       playoffs: fields.playoffs as number,
+      ...(validDoubleSettings(fields.doubleElimination) ? { doubleElimination: fields.doubleElimination } : {}),
     },
   };
 }
@@ -221,11 +236,15 @@ export const FORMAT_UNREADABLE_MESSAGE =
  */
 export function serializeFormatConfig(knobs: FormatKnobs | null): string | null {
   if (!knobs) return null;
+  const d = knobs.doubleElimination;
   return JSON.stringify({
-    v: FORMAT_VERSION,
+    v: d ? 2 : FORMAT_VERSION,
     groups: knobs.groups,
     meet: knobs.meet,
     playoffs: knobs.playoffs,
+    ...(d ? { doubleElimination: {
+      reset: d.reset, compact: d.compact, earlyTime: d.earlyTime, tiebreakWeek: d.tiebreakWeek,
+    } } : {}),
   });
 }
 
@@ -336,7 +355,8 @@ export function seasonBracketSize(
  * (`resolveSeasonFormat` counts every team); only what is shown does.
  */
 export function withBracket(format: SeasonFormat, bracketSize: number): SeasonFormat {
-  if (bracketSize < 2 || bracketSize >= format.playoffSpots) return format;
+  // Double elimination has a fixed eight-slot draw. Starting short is refused.
+  if (format.doubleElimination || bracketSize < 2 || bracketSize >= format.playoffSpots) return format;
   const playoffRounds = Math.round(Math.log2(bracketSize));
   return {
     ...format,
@@ -364,8 +384,62 @@ export function formatBracketSize(format: SeasonFormat, eligibleCount: number): 
 export function firstPlayoffWeek(
   lastRegularWeek: number,
   lastTiebreakerWeek: number,
+  reserveTiebreaker = true,
 ): number {
-  return Math.max(lastRegularWeek + 2, lastTiebreakerWeek + 1);
+  return Math.max(lastRegularWeek + (reserveTiebreaker ? 2 : 1), lastTiebreakerWeek + 1);
+}
+
+function earlyKickoff(night: Date, earlyTime: string, timeZone: string | null): Date {
+  const zone = zoneFormatter(timeZone ?? "UTC");
+  const local = new Date(wallTime(night, zone));
+  const [hour, minute] = earlyTime.split(":").map(Number);
+  return dateAtWallTime(local.setUTCHours(hour, minute, 0, 0), zone);
+}
+
+/** Start five hours before the season's normal league-local kickoff. */
+export function defaultDoubleSettings(
+  firstNight: Date | null,
+  timeZone: string = LEAGUE_CONFIG.timeZone,
+): DoubleEliminationSettings {
+  if (!firstNight) return { ...DEFAULT_DOUBLE_SETTINGS, earlyTime: LEAGUE_CONFIG.lowerSemifinalTime };
+  const local = new Date(wallTime(firstNight, zoneFormatter(timeZone)));
+  if (local.getUTCHours() < 5) return { ...DEFAULT_DOUBLE_SETTINGS, compact: false };
+  local.setUTCHours(local.getUTCHours() - 5);
+  return { ...DEFAULT_DOUBLE_SETTINGS, earlyTime: local.toISOString().slice(11, 16) };
+}
+
+export function compactNightProblem(
+  settings: DoubleEliminationSettings,
+  firstNight: Date | null,
+  timeZone: string | null = LEAGUE_CONFIG.timeZone,
+): string | null {
+  if (!settings.compact || !firstNight) return null;
+  if (!validDoubleSettings(settings)) return "Choose a valid early kickoff.";
+  const early = earlyKickoff(firstNight, settings.earlyTime, timeZone);
+  return firstNight.getTime() - early.getTime() < FIXTURE_CONFLICT_WINDOW_MS
+    ? "Set the lower semifinal at least four hours before the normal match time or use separate weeks."
+    : null;
+}
+
+// Playdays 4 and 5 can share one date. Keep their separate bracket rounds
+// and use the league clock even if the host or the admin is in another zone.
+function doubleWeek(first: number, round: number, settings: DoubleEliminationSettings) {
+  return first + round - (settings.compact && round >= 4 ? 1 : 0);
+}
+
+export function doubleEliminationNight(
+  firstMatchNight: Date,
+  lastRegularWeek: number,
+  round: number,
+  settings: DoubleEliminationSettings,
+  breaks: readonly string[],
+  timeZone: string | null = LEAGUE_CONFIG.timeZone,
+): { week: number; scheduledAt: Date } {
+  const week = doubleWeek(firstPlayoffWeek(lastRegularWeek, 0, settings.tiebreakWeek), round, settings);
+  const night = roundNight(firstMatchNight, week, breaks, timeZone);
+  const scheduledAt = settings.compact && round === 3
+    ? earlyKickoff(night, settings.earlyTime, timeZone) : night;
+  return { week, scheduledAt };
 }
 
 /** One team for the group draw: its roster's average signup MMR, if known. */
@@ -540,6 +614,7 @@ export function seasonPlan(
   lastRegularWeek: number = format.regularWeeks,
   timeZone?: string | null,
   breaks: readonly string[] = [],
+  lastTiebreakerWeek = 0,
 ): SeasonPlanStep[] {
   const night = (week: number) =>
     firstMatchNight ? roundNight(firstMatchNight, week, breaks, timeZone) : null;
@@ -556,7 +631,8 @@ export function seasonPlan(
     from: night(fromWeek),
     to: night(toWeek),
   });
-  const tiebreakerWeek = lastRegularWeek + 1;
+  const double = format.doubleElimination;
+  const first = firstPlayoffWeek(lastRegularWeek, lastTiebreakerWeek, double?.tiebreakWeek ?? true);
   const plan: SeasonPlanStep[] = [
     step(
       "REGULAR",
@@ -564,20 +640,23 @@ export function seasonPlan(
       1,
       lastRegularWeek,
     ),
-    step("TIEBREAKER", "Tiebreakers", tiebreakerWeek, tiebreakerWeek),
-    ...Array.from({ length: format.playoffRounds }, (_, round) =>
-      step(
-        "PLAYOFF",
-        roundName(round, format.playoffRounds),
-        tiebreakerWeek + 1 + round,
-        tiebreakerWeek + 1 + round,
-      ),
-    ),
+    ...(first > lastRegularWeek + 1
+      ? [step("TIEBREAKER", "Tiebreakers", lastRegularWeek + 1, first - 1)] : []),
+    ...Array.from({ length: format.playoffRounds }, (_, round) => {
+      if (!double) return step("PLAYOFF", roundName(round, format.playoffRounds), first + round, first + round);
+      const week = doubleWeek(first, round, double);
+      const label = doubleRoundName(round) + (round === 6 ? " (if needed)" : "");
+      const result = step("PLAYOFF", label, week, week);
+      if (result.from && double.compact && round === 3 && validDoubleSettings(double)) {
+        result.from = result.to = earlyKickoff(result.from, double.earlyTime, timeZone === undefined ? LEAGUE_CONFIG.timeZone : timeZone);
+      }
+      return result;
+    }),
   ];
   if (!firstMatchNight || breaks.length === 0) return plan;
   // Walk the league nights up to the last round's; each one a break covers
   // goes in before the first step it delays, after any break before it.
-  const lastRound = tiebreakerWeek + format.playoffRounds;
+  const lastRound = plan[plan.length - 1].toWeek;
   const lastSlot = roundSlot(firstMatchNight, lastRound, breaks, timeZone);
   let rounds = 1;
   for (let slot = 2; slot <= lastSlot; slot += 1) {
@@ -664,12 +743,24 @@ export function describeSeasonFormat(format: SeasonFormat): string {
       : format.doubleRound
         ? `Everyone plays everyone twice over ${weeks}`
         : `Everyone plays everyone once over ${weeks}`;
+  const double = format.doubleElimination;
+  if (double) {
+    const final = double.reset
+      ? "If the lower bracket winner wins the grand final, a second series decides the title."
+      : "One grand final decides the title.";
+    return `${formatName(format)}. ${play}. The top four from each group enter double elimination. ${final}`;
+  }
   return `${formatName(format)}. ${play}, then ${playoffEntrantsPhrase(format)} play ${playoffRoundsPhrase(format)}.`;
 }
 
 /** "9 weeks in all: 5 group weeks, the tiebreaker week and 3 playoff weeks". */
 export function seasonLengthPhrase(format: SeasonFormat): string {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const double = format.doubleElimination;
+  if (double) {
+    const base = format.totalWeeks - Number(double.reset);
+    return `${base} weeks scheduled · ${format.regularWeeks} group weeks${double.tiebreakWeek ? " · 1 tiebreaker week" : ""} · ${double.compact ? 5 : 6} playoff weeks${double.reset ? " · 1 more for a reset if needed" : ""}${double.tiebreakWeek ? "" : " · tied seeds may need another week"}`;
+  }
   return `${plural(format.totalWeeks, "week")} in all: ${plural(
     format.regularWeeks,
     format.kind === "GROUPS" ? "group week" : "regular week",

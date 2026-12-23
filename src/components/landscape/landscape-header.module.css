@@ -1,0 +1,327 @@
+.header {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  /* Give an ultrawide crop enough height for its subject without
+     pushing league controls below the fold on short displays. */
+  --panorama-height: min(12.5vw, 30svh);
+  min-height: clamp(12rem, min(20vw, 37svh), max(21rem, var(--panorama-height)));
+  --landscape-fade: 79%;
+  margin-bottom: 1.25rem;
+  padding-block: 1.75rem 1rem;
+  background: var(--color-bg);
+  --color-muted: #d1dbea;
+  --color-info: #abd5ff;
+  --veil:
+    linear-gradient(
+      90deg,
+      #081120b8,
+      #081120db 19%,
+      #081120ad 42%,
+      transparent 65%
+    ),
+    linear-gradient(0deg, #060f2066, transparent 36%);
+}
+.copy {
+  width: 46%;
+  text-shadow: 0 1px 6px #01091e;
+  overflow-wrap: anywhere;
+}
+.copy h1 {
+  font-size: clamp(2rem, 3.2vw, 3rem);
+  line-height: 1.15;
+  color: white;
+  text-wrap: balance;
+}
+.copy > p {
+  font-size: 0.9375rem;
+  margin-top: 0.425rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+  color: var(--color-muted);
+}
+.actions {
+  margin-top: 0.75rem;
+}
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  height: auto;
+  max-width: 100%;
+  gap: 0.375rem;
+}
+.header[data-guide] {
+  --veil:
+    linear-gradient(90deg, #081120bf 4%, #081120df 35%, #081120cc 45%, transparent 68%),
+    linear-gradient(0deg, #060c1e99, transparent 60%);
+}
+.header[data-guide] [data-landscape] {
+  background-position: 72% 36%;
+}
+.header[data-guide] h1 {
+  margin-top: 0.45rem;
+}
+.header[data-compact] {
+  min-height: clamp(10rem, min(18vw, 34svh), max(19rem, var(--panorama-height)));
+  margin-bottom: 0.875rem;
+  padding-block: 1.25rem 0.875rem;
+}
+.header[data-compact] .copy {
+  width: 50%;
+}
+.header[data-compact] h1 {
+  font-size: clamp(1.875rem, 2.8vw, 2.5rem);
+}
+.header[data-compact] .copy > p {
+  margin-top: 0.25rem;
+  line-height: 1.4;
+}
+.header[data-compact] .actions {
+  margin-top: 0.5rem;
+}
+
+/* Keep the principal subject in view as the band gets wider. */
+@media (width >= 40rem) {
+  .header [data-landscape="orchard"] {
+    background-position: 71% 76%;
+  }
+  .header [data-landscape="ridge"] {
+    background-position: 71% 48%;
+  }
+  .header [data-landscape="mill"] {
+    background-position: 70% 11%;
+  }
+  .header[data-detail] [data-landscape="inhouse"] {
+    background-position: 68% 14%;
+  }
+  .header[data-detail] [data-landscape="match"] {
+    background-position: 51.5% 26%;
+  }
+}
+@media (40rem <= width < 64rem) {
+  .header .copy,
+  .header[data-compact] .copy {
+    width: 55%;
+  }
+  .header,
+  .header[data-compact],
+  .header[data-guide] {
+    --veil: linear-gradient(90deg, #081120fa, #081120df 50%, transparent 72%);
+  }
+  .header [data-landscape="orchard"] {
+    background-position: 52% 80%;
+  }
+}
+
+/* Detail pages leave more space for the comparison, game log or results. */
+.header[data-detail] {
+  min-height: clamp(9rem, 13vw, 15rem);
+  padding-block: 0.875rem;
+}
+.header[data-detail] h1 {
+  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+}
+.header[data-detail] .copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+.header[data-detail] .copy > p {
+  width: 100%;
+  margin: 0;
+}
+.header[data-detail] .actions {
+  margin-top: 0;
+}
+.header[data-detail] .actions button {
+  min-height: 2.75rem;
+}
+
+/* Fade into the heading below the horizon on narrow screens. */
+@media (width < 40rem) {
+  .header,
+  .header[data-compact],
+  .header[data-guide] {
+    --horizon: clamp(5.8rem, 26vw, 8.25rem);
+    --veil: linear-gradient(
+      transparent calc(var(--horizon) - 2.5rem),
+      #0d17278c var(--horizon),
+      #0d1727f2 calc(var(--horizon) + 2.25rem),
+      #0d1727 calc(var(--horizon) + 3rem)
+    );
+    padding-block: var(--horizon) 0;
+    --landscape-fade: 73%;
+    min-height: 9rem;
+    align-items: flex-start;
+    margin-bottom: 1rem;
+  }
+  .header [data-landscape] {
+    height: min(100%, calc(var(--horizon) + 3rem));
+    background-position: 72% 43%;
+  }
+  .header:has(
+    :is(
+      [data-landscape="orchard"],
+      [data-landscape="library"],
+      [data-landscape="harbor"],
+      [data-landscape="mill"],
+      [data-landscape="summit"],
+      [data-landscape="bells"]
+    )
+  ) {
+    --horizon: clamp(6.75rem, 31vw, 9.5rem);
+  }
+  .header :is([data-landscape="orchard"], [data-landscape="library"]) {
+    background-position: 63% 100%;
+    height: calc(var(--horizon) + 1.5rem);
+    --landscape-fade: 82%;
+    --veil: linear-gradient(0deg, var(--color-bg), transparent 29%),
+      linear-gradient(38deg, #091524ea, transparent 48%);
+  }
+  .header [data-landscape="ridge"] {
+    background-position: 58% 50%;
+  }
+  .header[data-guide] [data-landscape] {
+    background-position: 72% 24%;
+  }
+  .header[data-detail] [data-landscape="match"] {
+    background-position: 50% 12%;
+  }
+  .header[data-detail] .copy {
+    justify-content: space-between;
+    column-gap: 0.375rem;
+  }
+  .header[data-detail] .copy:not(:has(p)) .actions a {
+    border-radius: 0.625rem;
+    padding-inline: 0.625rem;
+    background: #081526ed;
+    border: 1px solid #d5e8ff45;
+  }
+  .header[data-detail]:has([data-landscape="match"]) {
+    --horizon: clamp(5rem, 20vw, 7rem);
+    --veil: linear-gradient(
+      180deg,
+      transparent 33%,
+      #0d1727d9 60%,
+      #0d1727 83%
+    );
+  }
+  .header[data-detail] [data-landscape="inhouse"] {
+    background-position: 65% 12%;
+  }
+  .header[data-guide] {
+    --horizon: clamp(6rem, 25vw, 8rem);
+    --veil: linear-gradient(
+      180deg,
+      transparent 38%,
+      #0d1727e6 66%,
+      #0d1727 90%
+    );
+  }
+  .header .copy,
+  .header[data-compact] .copy {
+    width: 100%;
+  }
+  .copy h1,
+  .header[data-compact] h1 {
+    font-size: clamp(1.75rem, 7.4vw, 2rem);
+    text-shadow:
+      0 1px 5px #071222,
+      0 1px 12px #071222bd;
+  }
+  .copy > p,
+  .header[data-compact] .copy > p {
+    font-size: 0.875rem;
+    margin-top: 0.375rem;
+  }
+  .actions {
+    margin-top: 0.5rem;
+  }
+  .actions > div {
+    column-gap: 0.75rem;
+    row-gap: 0.25rem;
+  }
+}
+@media (width < 23rem) {
+  .actions > div {
+    column-gap: 0.5rem;
+  }
+  .actions a {
+    font-size: 0.8125rem;
+  }
+  .actions a[aria-label="Compare teams"] {
+    padding-inline: 0.5rem;
+  }
+}
+
+@media (width >= 40rem) {
+  .header [data-landscape] {
+    container: landscape-frame / size;
+  }
+  .header [data-landscape="harbor"] {
+    /* Align the water even though the sails need a high crop. */
+    --horizon-line: 63%;
+    --crop-offset: -0.58;
+    background-position: 70% 5%;
+  }
+  .header [data-landscape="orchard"] {
+    --horizon-line: 69%;
+    --crop-offset: 0.07;
+  }
+  .header [data-landscape="summit"] {
+    --horizon-line: 63%;
+  }
+  .header [data-landscape="library"] {
+    --horizon-line: 68%;
+    background-position: 71% 88%;
+  }
+  .header [data-landscape="relay"] {
+    background-position: 68% 28%;
+  }
+  .header [data-landscape="forge"] {
+    background-position: 73% 17%;
+  }
+  .header [data-landscape="bells"] {
+    background-position: 73% 31%;
+  }
+}
+
+/* A single full-width crop shows less of the sky on wide monitors.
+   Use percentage anchors so the canvas can follow the same crop. */
+@media (width >= 100rem) {
+  /* Keep the shade behind the centered text column, letting motion show
+     through the extra space to its left. */
+  .header,
+  .header[data-guide] {
+    --veil:
+      radial-gradient(
+        ellipse 62rem 130% at calc(50% - 19rem) 86%,
+        #081120eb,
+        #081120c9 38%,
+        #08112059 70%,
+        transparent
+      ),
+      linear-gradient(0deg, #060f2066, transparent 48%);
+  }
+  .header [data-landscape="ridge"] {
+    background-position: 71% 31%;
+  }
+  .header [data-landscape="harbor"] {
+    background-position: 70% 27%;
+  }
+  .header [data-landscape="mill"] {
+    background-position: 70% 35%;
+  }
+  .header [data-landscape="orchard"] {
+    background-position: 71% 72%;
+  }
+  .header [data-landscape="library"] {
+    background-position: 71% 68%;
+  }
+  .header [data-landscape="forge"] {
+    background-position: 73% 43%;
+  }
+}

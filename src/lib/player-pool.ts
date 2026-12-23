@@ -406,8 +406,7 @@ export type FilterablePlayer = {
   drafted?: boolean;
 };
 
-/** The /players status chips: the lib's draft-status filter plus the two
- *  registration types, "player" (full players only) and "standin". */
+/** The /players status chips. A full player may also volunteer as a standin. */
 export type PoolStatusFilter = "all" | "drafted" | "free" | "player" | "standin";
 
 // --- The /players page's filters ----------------------------------------------
@@ -442,6 +441,8 @@ export type PoolPageFilter = {
   /** Positions "1".."5"; a row matches when it lists ANY of them. Empty = all. */
   roles: readonly string[];
   status: PoolStatusFilter;
+  /** A particular roster is a narrower alternative to the status chips. */
+  teamId: string;
   captainOnly: boolean;
   mmr: MmrRange;
   history: PoolHistoryFilter;
@@ -458,6 +459,7 @@ export const EMPTY_POOL_FILTER: PoolPageFilter = {
   query: "",
   roles: [],
   status: "all",
+  teamId: "",
   captainOnly: false,
   mmr: NO_MMR_RANGE,
   history: "any",
@@ -470,6 +472,7 @@ export const EMPTY_POOL_FILTER: PoolPageFilter = {
  *  per row (`poolRowFacts`) rather than per keystroke. */
 export type PoolRowFacts = {
   standin: boolean;
+  teamId: string | undefined;
   /** Played on a league team in an earlier season (`lastSeason`). */
   returning: boolean;
   inhouse: boolean;
@@ -484,6 +487,7 @@ export function poolRowFacts(
   scout: PoolScout | undefined,
   standinIds: ReadonlySet<string>,
   nowMs: number,
+  teamId?: string,
 ): PoolRowFacts {
   const heroIds = new Set<number>(
     parseHeroList(player.favoriteHeroes).matched.map((h) => h.id),
@@ -493,6 +497,7 @@ export function poolRowFacts(
   const activity = scout?.pub ? pubLastPlayed(scout.pub, nowMs) : null;
   return {
     standin: standinIds.has(player.userId),
+    teamId,
     returning: !!scout?.lastSeason,
     inhouse: !!scout?.inhouse,
     inactive: !!activity?.quiet,
@@ -561,6 +566,22 @@ export function mmrRangeLabel(range: MmrRange): string | null {
 
 const MMR_FORMAT = new Intl.NumberFormat("en-US");
 
+/** A playoff volunteer is still drafted. A standin-only signup can't be
+ * signed as a free agent. Use the same rules for the chips and their counts. */
+function matchesPoolStatus(
+  status: PoolStatusFilter,
+  row: FilterablePlayer,
+  facts: PoolRowFacts,
+): boolean {
+  switch (status) {
+    case "all": return true;
+    case "standin": return facts.standin;
+    case "drafted": return !!row.drafted;
+    case "player": return !!row.drafted || !facts.standin;
+    case "free": return !row.drafted && !facts.standin;
+  }
+}
+
 /** Whether one row passes the filter, leaving out `skip` (to count that
  *  facet's own options). `heroIds` is the query's heroes, computed once. */
 function poolRowMatches(
@@ -581,15 +602,9 @@ function poolRowMatches(
     const listed = parseRoles(row.roles);
     if (!filter.roles.some((r) => listed.includes(r))) return false;
   }
-  if (skip !== "status" && filter.status !== "all") {
-    // A standin is never rostered, so "drafted" and "free" are about full
-    // players: a free agent is someone a captain can sign, and
-    // signFreeAgent refuses standins.
-    if (filter.status === "standin" && !facts.standin) return false;
-    if (filter.status !== "standin" && facts.standin) return false;
-    if (filter.status === "drafted" && !row.drafted) return false;
-    if (filter.status === "free" && row.drafted) return false;
-  }
+  // Choosing a status clears the roster, so its chip counts ignore both.
+  if (skip !== "status" && filter.teamId && facts.teamId !== filter.teamId) return false;
+  if (skip !== "status" && !matchesPoolStatus(filter.status, row, facts)) return false;
   if (skip !== "captain" && filter.captainOnly && !row.wantsCaptain) {
     return false;
   }
@@ -656,6 +671,8 @@ export function poolFacetCounts<
   }
   const mmrRows = without("mmr");
   const status = without("status");
+  const countStatus = (value: PoolStatusFilter) =>
+    status.filter((x) => matchesPoolStatus(value, x.row, x.facts)).length;
   const history = without("history");
   return {
     roles,
@@ -663,10 +680,10 @@ export function poolFacetCounts<
       (band) => mmrRows.filter(({ row }) => mmrInRange(row.mmr, band)).length,
     ),
     status: {
-      player: status.filter((x) => !x.facts.standin).length,
-      standin: status.filter((x) => x.facts.standin).length,
-      drafted: status.filter((x) => !x.facts.standin && x.row.drafted).length,
-      free: status.filter((x) => !x.facts.standin && !x.row.drafted).length,
+      player: countStatus("player"),
+      standin: countStatus("standin"),
+      drafted: countStatus("drafted"),
+      free: countStatus("free"),
     },
     captain: without("captain").filter((x) => x.row.wantsCaptain).length,
     history: {
@@ -684,6 +701,7 @@ export function poolFilterActive(filter: PoolPageFilter): boolean {
   return (
     filter.query.trim() !== "" ||
     filter.roles.length > 0 ||
+    filter.teamId !== "" ||
     filter.status !== "all" ||
     filter.captainOnly ||
     filter.mmr.min != null ||
@@ -699,6 +717,10 @@ export function poolFilterActive(filter: PoolPageFilter): boolean {
  *  button that opens it, where the panel is folded away. */
 export function poolPanelFilterCount(filter: PoolPageFilter): number {
   return [
+    filter.roles.length > 0,
+    filter.status !== "all",
+    filter.captainOnly,
+    filter.teamId !== "",
     filter.mmr.min != null || filter.mmr.max != null,
     filter.history !== "any",
     filter.inhouseOnly,
@@ -707,8 +729,8 @@ export function poolPanelFilterCount(filter: PoolPageFilter): number {
   ].filter(Boolean).length;
 }
 
-/** The /players sorts: the shared three, plus two the draft room never has. */
-export type PoolPageSort = PoolSort | "inhouse" | "newest";
+/** The pool adds reverse name and MMR sorts, inhouse and newest to the shared sorts. */
+export type PoolPageSort = PoolSort | "inhouse" | "newest" | "mmr-low" | "name-desc";
 
 /**
  * Order the kept rows. MMR, medal and name go through the shared lib;
@@ -720,6 +742,13 @@ export function sortPoolPage<T extends FilterablePlayer & { userId: string }>(
   sort: PoolPageSort,
   ctx: { scout: PoolScoutInfo; signedUpAt: Readonly<Record<string, number>> },
 ): T[] {
+  // A missing signup MMR isn't a low one. Keep it last in both directions.
+  if (sort === "mmr-low") {
+    return [...rows].sort((a, b) =>
+      a.mmr > 0 && b.mmr > 0 ? a.mmr - b.mmr : Number(b.mmr > 0) - Number(a.mmr > 0),
+    );
+  }
+  if (sort === "name-desc") return [...rows].sort((a, b) => b.name.localeCompare(a.name));
   const base = filterAndSortPlayers([...rows], {
     sort: sort === "inhouse" || sort === "newest" ? "mmr" : sort,
   });
@@ -736,6 +765,7 @@ export function sortPoolPage<T extends FilterablePlayer & { userId: string }>(
  *  something, and a stale link never filters by a control that isn't there. */
 export type PoolFilterGates = {
   captainSelectionOpen: boolean;
+  teams?: ReadonlyMap<string, string>;
   /** The draft has rostered someone, and the phase shows draft status. */
   draftStatus: boolean;
   anyStandin: boolean;
@@ -747,8 +777,10 @@ export type PoolFilterGates = {
 
 const SORT_PARAMS: readonly PoolPageSort[] = [
   "mmr",
+  "mmr-low",
   "rank",
   "name",
+  "name-desc",
   "inhouse",
   "newest",
 ];
@@ -764,7 +796,9 @@ export function readPoolParams(
   params: { get(name: string): string | null },
   gates: PoolFilterGates,
 ): { filter: PoolPageFilter; sort: PoolPageSort } {
-  const status = params.get("status");
+  const requestedTeam = params.get("team") ?? "";
+  const teamId = gates.draftStatus && gates.teams?.has(requestedTeam) ? requestedTeam : "";
+  const status = teamId ? null : params.get("status");
   const sortRaw = params.get("sort");
   const sort: PoolPageSort =
     sortRaw === "inhouse"
@@ -779,6 +813,7 @@ export function readPoolParams(
     filter: {
       query: params.get("q") ?? "",
       roles: parseRoles(params.get("pos")),
+      teamId,
       status:
         status === "standin" || status === "player"
           ? gates.anyStandin
@@ -808,6 +843,7 @@ export function readPoolParams(
 export function poolParamsQuery(
   filter: PoolPageFilter,
   sort: PoolPageSort,
+  openScout?: string | null,
 ): string {
   const sp = new URLSearchParams();
   if (filter.query) sp.set("q", filter.query);
@@ -815,12 +851,14 @@ export function poolParamsQuery(
   if (sort !== "mmr") sp.set("sort", sort);
   if (filter.captainOnly) sp.set("cap", "1");
   if (filter.status !== "all") sp.set("status", filter.status);
+  if (filter.teamId) sp.set("team", filter.teamId);
   const mmr = mmrRangeParam(filter.mmr);
   if (mmr) sp.set("mmr", mmr);
   if (filter.history !== "any") sp.set("history", filter.history);
   if (filter.inhouseOnly) sp.set("inhouse", "1");
   if (filter.discordOnly) sp.set("discord", "1");
   if (filter.hideInactive) sp.set("active", "1");
+  if (openScout) sp.set("scout", openScout);
   // "pos=4,5" reads better in a shared link than "pos=4%2C5", and a comma
   // is legal in a query; URLSearchParams reads it back either way.
   return sp.toString().replace(/%2C/gi, ",");

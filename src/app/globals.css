@@ -1,26 +1,27 @@
 @import "tailwindcss";
+@import "./menus.css";
 
 @theme {
   --color-bg: #0b0f17;
-  --color-surface: #121a29;
+  --color-surface: #121a27;
   --color-surface-2: #1a2437;
   /* A third elevation step. Needed for two jobs the first two can't do: an
      OPAQUE table-header background (a translucent one lets scrolled rows show
      through), and letting one card on a page read as louder without inventing
      a new border colour. */
   --color-surface-3: #212d44;
-  --color-line: #303d54;
+  --color-line: #2d3a50;
   /* A quieter hairline for rules INSIDE a dense table or list. `--color-line`
      at full strength draws a box around every row; this reads as a rule. Was
      hand-written as `divide-line/60` in half a dozen places. */
   --color-line-soft: #222e42;
   --color-fg: #e8edf5;
-  --color-muted: #a2aec2;
+  --color-muted: #adb9cd;
   /* White text clears WCAG AA at normal button sizes (4.58:1). */
   --color-brand: #dc3434;
   --color-brand-fg: #ffffff;
-  --color-accent: #f2b134;
-  --color-success: #3fb950;
+  --color-accent: #ffbb50;
+  --color-success: #4bc968;
   --color-danger: #e5534b;
   /* Danger as TEXT on a danger-tinted chip (a lost or live result). Plain
      danger there is 4.3:1, under AA for the chips' small type; this is 5.6:1.
@@ -31,12 +32,9 @@
      this darker red is 5.6:1 and stays distinct from the brand-red primary
      button, so "Withdraw team" never looks like the page's main action. */
   --color-danger-strong: #c42b2b;
-  /* Link blue. Was #4c8dff, which fell to 4.1:1 on the raised cards
-     (surface-3, the LIVE match card) once link colours applied at all; this
-     keeps every blue link above AA (4.8:1 on the darkest card, 6.9:1 on bg). */
-  --color-info: #609aff;
-  /* Blue TEXT on a blue-tinted Badge. Link blue there is 4.4:1 on surface-2
-     at the badges' 12px; this is 5.6:1 (5.0:1 even on surface-3). */
+  /* Links stand out against table rows and raised cards. */
+  --color-info: #80b4ff;
+  /* Blue text on tinted badges. */
   --color-info-soft: #82b1ff;
 
   --font-sans:
@@ -83,6 +81,23 @@
 }
 .mobile-discovery {
   bottom: calc(var(--mobile-dock-height) + 0.5rem);
+  /* Keep both the top bar and the dock clear in landscape too. */
+  max-height: calc(100dvh - var(--mobile-dock-height) - max(4.75rem, env(safe-area-inset-top) + 0.75rem));
+  scroll-padding-top: 4rem;
+}
+
+/* Keep regular-season fixtures and standings one tap apart. Leave short
+   screens and the two-row phone layout their full reading space. */
+@media (370px <= width < 80rem) and (min-height: 680px) {
+  .schedule-section-links {
+    position: sticky;
+    top: 4rem;
+    z-index: 20;
+    background: var(--color-bg);
+  }
+  .schedule-with-tabs :is(#fixtures, #this-week, #standings, #standings-table, #head-to-head, #playoff-analysis, #tiebreakers) {
+    scroll-margin-top: 7.75rem;
+  }
 }
 .league-toasts {
   bottom: calc(var(--mobile-dock-height) + 1rem);
@@ -100,6 +115,93 @@ body {
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
+}
+
+/* Use the available page width, excluding the scrollbar. A band breaks out of
+   its centered column, then puts the same space back inside for its text.
+   The canvas fills the padding box without moving links or form controls. */
+body:has(.landscape-band) {
+  container-type: inline-size;
+}
+.landscape-band {
+  margin-inline: calc(50% - 50cqi);
+  padding-inline: calc(50cqi - 50%);
+  border: 0;
+  border-radius: 0;
+}
+/* Fade the picture and its moving layers together. The underlying page
+   colour continues below even when a narrow layout stacks the text. */
+.landscape-band > [data-landscape]::after {
+  background:
+    linear-gradient(180deg, transparent var(--landscape-fade, 68%), var(--color-bg)),
+    var(--veil, none);
+}
+.landscape-band > [aria-hidden][data-team-hue] {
+  /* The team colours fade with the painted scene. */
+  mask-image: linear-gradient(black 52%, transparent);
+}
+#main:has(
+  > .landscape-band:first-child,
+  > :first-child > .landscape-band:first-child,
+  .landscape-tools
+) {
+  padding-top: 0;
+}
+
+/* Return links and actions are part of the scene. Keep them in flow so
+   additional captain or archive links can take a second line. */
+.landscape-band:has(> .landscape-tools) {
+  overflow: clip;
+}
+.landscape-tools {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  width: 100%;
+  padding-block: 0.375rem;
+  --color-info: #c2e0ff;
+  --color-muted: #cbd9e9;
+  text-shadow: 0 1px 4px #020a15;
+}
+.landscape-tools::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0 calc(50% - 50vw) -2.25rem;
+  background: linear-gradient(#070e19ed, #070e19b8 calc(100% - 2.75rem), transparent);
+}
+.landscape-tools > span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1rem;
+  margin-left: auto;
+}
+.landscape-tools :is(a, button) {
+  /* Cancel negative inline-link margins so adjacent rows never overlap. */
+  margin-block: 0;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+}
+@media (width < 40rem) {
+  .landscape-tools,
+  .landscape-tools > span:last-child {
+    column-gap: 0.5rem;
+  }
+  .landscape-tools {
+    padding-block: 0.125rem;
+  }
+}
+
+@media (width < 23rem) {
+  .landscape-tools :is(a, button) {
+    font-size: 0.8125rem;
+  }
 }
 
 /* Several dense forms intentionally remove the browser's default outline to
@@ -135,30 +237,6 @@ body {
     html {
       scroll-behavior: auto;
     }
-  }
-}
-
-/* ---------- Hero / ambient graphics ---------- */
-
-/* Looping hero background video — dimmed and masked so it fades into the card
-   edges (an atmosphere layer, not a hard rectangle). */
-.hero-video {
-  -webkit-mask-image: radial-gradient(
-    ellipse 100% 92% at 50% 42%,
-    #000 45%,
-    transparent 100%
-  );
-  mask-image: radial-gradient(
-    ellipse 100% 92% at 50% 42%,
-    #000 45%,
-    transparent 100%
-  );
-}
-
-/* Respect reduced-motion: drop the moving video, keep the static gradient. */
-@media (prefers-reduced-motion: reduce) {
-  .hero-video {
-    display: none;
   }
 }
 
@@ -418,7 +496,11 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
+    /* A nonzero duration creates transitions even on plain layout elements
+       (transition-property defaults to all). The old sizes then survive a
+       frame after rotation and throw section jumps behind sticky headers. */
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 }
 
@@ -491,5 +573,39 @@ body {
     select
   ) {
     min-height: 44px;
+  }
+}
+
+/* The shared calendar trigger replaces the browser icon after hydration.
+   Keep the editable segments and native validation in the same field. */
+.picker-field {
+  padding-right: 2.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.picker-field::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.picker-field::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+html:has(dialog:modal), html:has(#mobile-discovery) {
+  overflow: hidden;
+}
+
+/* Echo the dashboard's gold section markers without changing title height. */
+.page-title {
+  background: linear-gradient(90deg, var(--color-accent) 0 2.5rem, transparent 2.5rem)
+    left bottom / 100% 2px no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog:modal {
+    animation: league-dialog-in 140ms ease-out;
+  }
+  @keyframes league-dialog-in {
+    from { opacity: 0; translate: 0 4px; }
+    to { opacity: 1; translate: 0 0; }
   }
 }

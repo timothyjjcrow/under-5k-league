@@ -31,7 +31,7 @@ import { importGameForMatch } from "@/lib/match-import";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import { runResultSync } from "@/lib/result-sync-service";
 import { setRaceHook } from "@/lib/race-hook";
-import { generateRegularSchedule, makeSeason, makeTeam, makeUser, recordMatch } from "./factories";
+import { anonymousBoxScorePlayers, generateRegularSchedule, makeSeason, makeTeam, makeUser, recordMatch } from "./factories";
 
 function form(values: Record<string, string>) {
   const data = new FormData();
@@ -88,7 +88,7 @@ async function mockGame(match: { seasonId: string; homeTeamId: string; awayTeamI
   }
   vi.mocked(fetchOpenDotaMatch).mockResolvedValue({
     match_id: id, radiant_win: true, duration: 2000, start_time: 1,
-    radiant_score: 30, dire_score: 20, players,
+    radiant_score: 30, dire_score: 20, players: [...players, ...anonymousBoxScorePlayers(3, 3)],
   });
 }
 

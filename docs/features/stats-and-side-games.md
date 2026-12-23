@@ -512,6 +512,27 @@ only `scrim-lobby-password.ts`. Keep scrims (Tim's decision).
 
 ## League news
 
+The Codex task on the operator's Mac checks each site for a finished week.
+It can publish once per active season and match week, at least an hour
+after the last result, including rescheduled games. Every series must be
+final and at least one must be played. Compact lower brackets wait for both
+series and a grand final waits for a confirmed champion. Recovery looks back
+seven days. The app's scheduled result worker does not write articles.
+
+`weekly-news-service.ts` supplies the writer with verified game data, recent
+announcements and [public discussion](discord.md#weekly-news). The reporter
+writes the story and a separate editor checks it against those sources. On
+submission, the site rechecks the cited excerpts and links. It recalculates
+the official report revision in the same transaction that records the
+article and its `weeklyNews:<seasonId>:<week>` receipt. If the results have
+changed, the writer needs a fresh report. The receipt survives deletion so
+a replay cannot restore an unwanted article. Admins can make corrections in
+the editor. Later imports do not overwrite their edits.
+
+See the [newsletter workflow](weekly-news.md) for the local runner.
+
+### Admin announcements
+
 - **News has no season**: the admin card (`src/app/actions/news.ts`) always
   renders; every change writes `logAdminAction`. Create is idempotent via a
   `newsPostRequest:<uuid>` Setting committed with the post (it survives
@@ -543,3 +564,93 @@ only `scrim-lobby-password.ts`. Keep scrims (Tim's decision).
   post frees the mark; Edit's "Also post to Discord" is the only retry, and
   every save of a tracked post re-PATCHes it. A mark past
   `NEWS_DISCORD_POST_STALE_MS` means "check the channel first".
+
+## Player careers
+
+Use **Player card** in a profile header or **Career stats & player card** in
+its Career section. The all-time view and each season have their own URL at
+`/players/[id]/career`. **Download PNG** saves the same regional 1200 × 630
+card that a shared Discord link previews. **Copy for Discord** prepares the
+caption and link on the device. The site never posts them automatically.
+
+- Choose a season to scope game totals, achievements, top clips, teammates,
+  opponents and personal bests. Profile shortcuts keep your selected season,
+  including archived seasons. Each personal best shows its round and links
+  to the game's box score.
+  The timeline keeps the rest of the career in view for comparison. Missing
+  data stays blank and a missing season returns 404.
+- `career-data.ts` uses trusted appearances and the same team history and
+  title rule as the profile. A roster spot or booked stand-in shift alone
+  never adds a game. A promoted captain keeps their original auction sale.
+  Voided sales and captain budget deductions are excluded.
+- **In game** adds recorded league game durations. Time, damage, healing
+  and last-hit totals require complete data for the selected games. Pick
+  a standout performance or a single-game achievement to see the box score.
+  A player can earn **Lifesaver** with 5,000 hero healing, **Demolition**
+  with 5,000 tower damage, **Heavy hitter** with 40,000 hero damage or
+  **Always there** with 75% kill participation on at least 12 team kills.
+- The profile, career card and Wrapped keep other activity separate from
+  league results. A current active signup can show a favorite hero and a
+  dated OpenDota snapshot with up to 100 recent pub results. The all-time
+  most-played pub hero and the separate all-mode sample (including Turbo)
+  each have their own labels. No lifetime account totals are published.
+- Completed inhouse 5v5s and verified 1v1s have separate all-time records.
+  Select either record on the page to see the player’s history. Switching
+  league seasons leaves these records and the current pub snapshot alone.
+- The page and card share the same calculation. These pages follow the
+  player profile’s noindex rule. Accounts without a public season row or
+  trusted game have no career page or card.
+
+## Teammates and rivals
+
+Open **Teammates and rivals** on a career, or select a player in the career’s
+most frequent lists. The player comparison links to their shared games.
+A match has a captain comparison when a trusted box score shows both listed
+captains on opposite sides. The team page links to its captain’s history
+when that player has a recorded appearance during the season.
+
+- `/players/[id]/rivals` accepts a season and an optional peer. Switch sides,
+  see both records, select a hero or open the original game. Changing seasons
+  keeps the selected peer even when no games match. When the same pair
+  played together and against each other, choose which meetings to see.
+  Each meeting includes both players' kills, deaths and assists. Copy for
+  Discord preserves the player, season, pairing and selected side. Search
+  and other game filters stay on the device.
+- Each game uses the players’ actual Radiant and Dire assignments. Wins belong
+  to the first player. A pair can appear on both sides of the directory.
+  Chemistry and toughest rival rankings require at least three games on that
+  side. A playoff rematch requires two distinct playoff or final series.
+- Captain history uses team records and valid designations at roster entry,
+  with no assumption about who captained a particular game. Only dated games
+  can establish that two players faced each other after teaming up.
+- Enemy hero counts include opponents without a linked league account.
+  These are results against a lineup containing the hero, across all lanes.
+
+## Season Wrapped
+
+Each player’s **Season Wrapped** is a public, shareable recap of one season
+with imported games. Open it from the Career section of a player profile,
+the player card, a recent match-night summary or your personal link on the
+season page. A season still underway says **Season so far**.
+
+- `/players/[id]/wrapped` opens the newest season the player actually played
+  in. Select another season to see its own games. The story has four to
+  eleven slides. Highlights can include a standout game, hero records,
+  time played, personal bests, achievements, recent pubs and inhouses.
+  Open a game from the recap or the recent results to see its box score.
+  A single match with someone never establishes a recurring partnership
+  or rivalry.
+- Use the arrows, swipe or focus the story and press Left, Right, Home or
+  End. Pause and resume at any time. Background tabs and off-screen slides
+  pause. Opening a shared slide or using reduced motion starts paused.
+  Changing slides updates the link in the browser without fetching the story
+  again. Follow a slide to the game, pairing, achievements or player card
+  behind it. The transcript and slide links work without JavaScript.
+- **Copy for Discord** prepares a link to the selected season and slide.
+  **Download slide** saves the same 1200 × 630 PNG used in link previews.
+  The career card and Wrapped posters share bounded rendering and caching.
+  Before reusing a career card or pub poster the server rechecks signup
+  visibility. Both responses request that browsers skip caching. A file
+  someone has already downloaded or shared remains in their hands.
+  Removing the result behind a shared chapter falls back to that season’s
+  current story if the player still has games in it.

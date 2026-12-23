@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getGuildConfig, memoGuildMembership } from "@/lib/discord-roles";
-import { REGISTRATION_STATUS, REGISTRATION_TYPE } from "@/lib/constants";
+import { DISCORD_INVITE_URL, REGISTRATION_STATUS, REGISTRATION_TYPE } from "@/lib/constants";
 import { Card, CardBody, DiscordButton, buttonClasses } from "@/components/ui";
 import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
 import { discordConsentText } from "@/lib/account-page";
@@ -49,8 +49,9 @@ export function DiscordSetupCard({
    *  the copy names the captains who would book them. */
   unrostered?: boolean;
 }) {
-  // Nothing configured at all: the invite still works, so still worth asking.
+  if (!linkAvailable && !DISCORD_INVITE_URL) return null;
   const oneClick = linkAvailable && autoJoins;
+  const twoSteps = !oneClick && linkAvailable && !!DISCORD_INVITE_URL;
 
   return (
     <Card>
@@ -61,20 +62,14 @@ export function DiscordSetupCard({
               navigation — the page's outline jumped h1 straight to the h3s of
               cards further down, skipping both this and the signup card. */}
           <h2 className="font-display text-lg font-semibold">
-            {oneClick
-              ? "You're signed up — one step left"
-              : linkAvailable
-                ? "You're signed up — two things left"
-                : "You're signed up — one step left"}
+            {twoSteps ? "Join and link Discord" : linkAvailable ? "Link Discord" : "Join the league Discord"}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            The league runs on Discord: scheduling, match-night check-ins and
-            standin scrambles all happen there.{" "}
             {isCaptain
-              ? "As a captain, you coordinate the whole team there; right now your players and league admins have no reliable way to reach you."
+              ? "Coordinate match times, check-ins and standins with your team and league admins on Discord."
               : unrostered
-                ? "Right now a captain who books you as a standin has no way to reach you."
-                : "Right now your captain has no way to reach you."}
+                ? "Captains use Discord to reach you when they need a standin."
+                : "Your captain uses Discord to coordinate match times, check-ins and standins."}
           </p>
         </div>
 
@@ -85,13 +80,13 @@ export function DiscordSetupCard({
             </a>
           ) : (
             <>
-              <DiscordButton label="1. Join the server" />
+              <DiscordButton label={twoSteps ? "1. Join the server" : "Join the server"} />
               {linkAvailable ? (
                 <a
                   href={linkHref(next)}
                   className={buttonClasses("primary", "md")}
                 >
-                  2. Link your account
+                  {twoSteps ? "2. Link your account" : "Link your account"}
                 </a>
               ) : null}
             </>
@@ -134,6 +129,7 @@ export function DiscordJoinCard({
   handle?: string | null;
 }) {
   const pending = membership === "pending";
+  const hasAction = !!DISCORD_INVITE_URL || (!pending && linkAvailable);
   return (
     <Card>
       <CardBody className="space-y-3">
@@ -145,13 +141,22 @@ export function DiscordJoinCard({
           </h2>
           <p className="mt-1 text-sm text-muted">
             {pending
-              ? "You're in the league's Discord, but until you accept its rules nothing can reach you — no match pings, no scheduling, no standin scrambles."
-              : `The Discord account you linked${handle ? ` (@${handle})` : ""} isn't in the league's server — that's where scheduling, check-ins and standin scrambles happen, and nothing can reach you until it is. Already in the server on a different account? The button below re-links whichever account your browser is signed into, so one click fixes both.`}
+              ? "Accept the rules in Discord to receive match reminders, schedule updates and standin requests."
+              : `Your linked Discord account${handle ? ` (@${handle})` : ""} needs to join the league server to receive match reminders and standin requests.`}
+            {!pending && linkAvailable
+              ? " Already joined with another account? Sign into it in your browser before continuing. This will link that account instead."
+              : null}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!pending && linkAvailable ? (
+          {!hasAction ? (
+            <p className="text-sm text-fg">
+              {pending
+                ? "Open the league server in Discord and accept the rules at the top."
+                : "Ask a league admin for a Discord invite."}
+            </p>
+          ) : !pending && linkAvailable ? (
             /* Re-running the OAuth link re-consents guilds.join with a fresh
                token — a genuine one-click join for an already-linked player.
                This card only renders when a bot is configured (membership is
@@ -177,11 +182,9 @@ export function DiscordJoinCard({
           )}
         </div>
 
-        <p className="text-xs text-muted">
-          {pending
-            ? "The rules screen is at the top of the server — one click and you're reachable."
-            : "Your handle is already verified; this just puts you where the league talks."}
-        </p>
+        {hasAction && pending ? (
+          <p className="text-xs text-muted">The rules are at the top of the server.</p>
+        ) : null}
       </CardBody>
     </Card>
   );

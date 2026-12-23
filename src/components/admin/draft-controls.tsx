@@ -5,16 +5,16 @@ import { DRAFT_STATUS, SEASON_STATUS } from "@/lib/constants";
 import {
   refreshPlayerData,
   randomizeDraftOrder,
-  setDraftNight,
   undoLastSaleAction,
   abortDraftAction,
   pauseDraftAction,
   resumeDraftAction,
   voidCurrentLotAction,
 } from "@/app/actions/admin-captains-draft";
-import { formatLeagueTime } from "@/lib/zoned-time";
-import { LEAGUE_CONFIG } from "@/lib/league-config";
-import { LocalDatetimeField } from "@/components/local-datetime-field";
+import { draftChannelReady } from "@/lib/draft-notifications";
+import { DraftNightEditor } from "./draft-night-editor";
+import { DraftClockControls } from "./draft-clock-controls";
+import { DraftInvite } from "./draft-invite";
 import { formatProblems, knobsLabel } from "@/lib/season-builder";
 import { parseFormatConfig, teamCountSeasonNote } from "@/lib/season-format";
 import { DangerSubmit } from "@/components/danger-submit";
@@ -67,7 +67,7 @@ import { formatBuilderAnchor } from "@/components/admin/season-admin-rules";
  * Signups and their teams kept in Teams, both on People. Once the season
  * has moved past the draft the card folds to what it sold.
  */
-export function DraftControls({
+export async function DraftControls({
   season,
   data,
 }: {
@@ -83,6 +83,10 @@ export function DraftControls({
   const setupOpen = draftSetupOpen(season.status, data.draft?.status);
   const draftPaused = data.draft?.status === DRAFT_STATUS.PAUSED;
   const draftComplete = data.draft?.status === DRAFT_STATUS.COMPLETE;
+  const channel = (setupOpen || draftLive || draftPaused) && await draftChannelReady();
+  const pausedPlayer = draftPaused && data.draft?.nominatedUserId
+    ? data.players.find(p => p.userId === data.draft?.nominatedUserId)?.user.name
+    : null;
   const confirmationCounts = draftReadinessCounts(
     data.players,
     season.draftRevision,
@@ -187,11 +191,28 @@ export function DraftControls({
   const startDisabled = !setupOpen || !canStart;
   // Named last in the confirm, as in the draft room, but only as of this
   // page load: /admin doesn't poll.
-  const captainsAwayLine = missingCaptainsConfirmLine(
-    data.teams
-      .filter((t) => !data.captainsInRoom.has(t.captainId))
-      .map((t) => t.captain.name),
-    "pageLoad",
+  const away = data.teams
+    .filter(t => !data.captainsInRoom.has(t.captainId))
+    .map(t => t.captain.name);
+  const captainsAwayLine = missingCaptainsConfirmLine(away, "pageLoad");
+  const shortTeams = data.teams.filter(t => t.members.length < season.teamSize);
+  const draftActivity = (
+    <Link
+      href={`/admin/activity?topic=draft&season=${encodeURIComponent(season.id)}`}
+      className={textLink("inline-flex min-h-11 items-center text-sm")}
+    >
+      Review draft activity →
+    </Link>
+  );
+  const rosterSummary = (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <Link href="/teams" className={textLink("content-center min-h-11")}>Review rosters</Link>
+      {shortTeams.length > 0 ? (
+        <Link href={adminHref("adm-roster")} className={textLink("content-center min-h-11")}>
+          Fill open seats on {shortTeams.length} team{shortTeams.length === 1 ? "" : "s"} →
+        </Link>
+      ) : null}
+    </div>
   );
 
   // Once the season has moved past the draft, the auction is a record: the
@@ -211,13 +232,17 @@ export function DraftControls({
             : { tone: "accent" as const, label: "Not ready" }
           : { tone: "neutral" as const, label: "Not run" };
   const subtitle = draftLive
-    ? "The auction is live. Pause parks both clocks if a dispute needs settling."
+    ? "Pause stops both clocks. Open the room to follow bids in real time."
     : draftPaused
-      ? "The auction is paused: nothing can sell until Resume."
+      ? pausedPlayer
+        ? `Paused on ${pausedPlayer} at $${data.draft?.currentBid}. Resume restarts the bid clock. Voiding cancels this lot.`
+        : "No sale can close while paused. Resume starts a fresh clock."
       : draftComplete
-        ? `The auction is finished: ${boughtCount} player${boughtCount === 1 ? "" : "s"} bought.`
+        ? `Auction finished · ${boughtCount} player${boughtCount === 1 ? "" : "s"} bought.`
         : setupOpen
-          ? "Make captains in Signups on People, check the preflight, then start the auction."
+          ? channel
+            ? "Starting the auction starts the clock and mentions linked captains on Discord."
+            : "Discord announcements are off. Share the room with captains before starting."
           : draftSetupLockedMessage(season.status, data.draft?.status);
 
   // What the auction can do now. On draft night that is the room and the
@@ -225,44 +250,36 @@ export function DraftControls({
   const actions = (
     <div className="flex flex-wrap items-center gap-2 empty:hidden">
       {draftLive || draftPaused ? (
-        <Link href="/draft" className={buttonClasses("accent", "sm")}>
+        <Link href="/draft" className={buttonClasses("accent", "sm", "min-h-11")}>
           Go to draft room →
         </Link>
       ) : null}
-      {draftLive ? (
-        <ActionForm
-          action={pauseDraftAction}
-          hidden={{ expectedActiveSeasonId: season.id }}
-        >
-          <SubmitButton variant="secondary" size="sm">
-            Pause auction
-          </SubmitButton>
-        </ActionForm>
-      ) : null}
-      {data.draft?.status === "PAUSED" ? (
-        <ActionForm
-          action={resumeDraftAction}
-          hidden={{ expectedActiveSeasonId: season.id }}
-        >
-          <SubmitButton variant="accent" size="sm">
-            Resume auction
-          </SubmitButton>
-        </ActionForm>
+      {draftLive || draftPaused ? (
+        <DraftClockControls
+          seasonId={season.id}
+          paused={draftPaused}
+          pauseAction={pauseDraftAction}
+          resumeAction={resumeDraftAction}
+          channel={channel}
+        />
       ) : null}
       {data.draft?.status === DRAFT_STATUS.PAUSED &&
       data.draft.nominatedUserId ? (
         <ActionForm
           action={voidCurrentLotAction}
-          hidden={{ expectedActiveSeasonId: season.id }}
+          hidden={{
+            expectedActiveSeasonId: season.id,
+            expectedDraftVersion: String(data.draft.updatedAt.getTime()),
+            expectedLotId: data.draft.currentLotId ?? "",
+            expectedNominee: data.draft.nominatedUserId,
+          }}
         >
           <SubmitButton
-            variant="secondary"
+            variant="danger"
+            className="min-h-11"
             size="sm"
             confirm={voidLotConfirm({
-              playerName:
-                data.players.find(
-                  (p) => p.userId === data.draft?.nominatedUserId,
-                )?.user.name ?? null,
+              playerName: pausedPlayer ?? null,
               nominatorName:
                 data.teams.find(
                   (t) => t.id === data.draft?.nominatorTeamId,
@@ -281,6 +298,7 @@ export function DraftControls({
           nothing to undo, and the click could only be refused. */}
       {draftStarted &&
       season.status === SEASON_STATUS.DRAFT &&
+      !data.draft?.nominatedUserId &&
       lastAuctionSale ? (
         <ActionForm
           action={undoLastSaleAction}
@@ -288,10 +306,12 @@ export function DraftControls({
             expectedActiveSeasonId: season.id,
             expectedSaleMembershipId: lastAuctionSale.membershipId,
           }}
+          className="flex flex-wrap items-center gap-2"
         >
           <SubmitButton
             variant="secondary"
             size="sm"
+            className="min-h-11"
             /* The COMPLETE case is the one the old copy hid. This button
                renders whenever the draft has started, something has
                sold and the season is still in DRAFT — which includes a
@@ -313,22 +333,14 @@ export function DraftControls({
           >
             Undo last sale
           </SubmitButton>
+          <span className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">
+            {lastAuctionSale.name} · ${lastAuctionSale.price} · {lastAuctionSale.teamName}
+            {draftComplete ? " · reopens the auction" : ""}
+          </span>
         </ActionForm>
       ) : null}
       {setupOpen ? (
         <>
-          <ActionForm
-            action={randomizeDraftOrder}
-            hidden={{ expectedActiveSeasonId: season.id }}
-          >
-            <SubmitButton
-              variant="secondary"
-              size="sm"
-              disabled={captainCount < 2}
-            >
-              Randomize order
-            </SubmitButton>
-          </ActionForm>
           {/* The confirm's Discord reachability line needs a (memoised)
               Discord lookup, and this card renders on the blocking path
               — so the button appears instantly with the base confirm and
@@ -360,6 +372,9 @@ export function DraftControls({
               />
             </Suspense>
           </StartDraftConfirmLine>
+          <Link href="/draft" className={buttonClasses("secondary", "sm", "min-h-11")}>
+            Open waiting room
+          </Link>
         </>
       ) : null}
       {/* Off while the auction is live or paused: it rewrites the
@@ -368,7 +383,7 @@ export function DraftControls({
           for right before a draft. */}
       {profileSyncAllowed(data.draft?.status) ? (
         <ActionForm action={refreshPlayerData}>
-          <SubmitButton variant="secondary" size="sm">
+          <SubmitButton variant="secondary" size="sm" className="min-h-11">
             Refresh player data now
           </SubmitButton>
         </ActionForm>
@@ -446,13 +461,8 @@ export function DraftControls({
         <CardBody className="space-y-3">
           {actions}
           {abort}
-          <p className="text-xs text-muted">
-            Rosters are locked. See{" "}
-            <Link href="/teams" className={textLink()}>
-              the teams
-            </Link>
-            ; top up a short roster with Roster moves on People.
-          </p>
+          {rosterSummary}
+          {draftActivity}
         </CardBody>
       </AdminSection>
     );
@@ -478,20 +488,76 @@ export function DraftControls({
             and the pool sentence here is the same one the Start-draft confirm
             prints (seatFitSentence). */}
         {setupOpen ? (
-          <div className="rounded-lg border border-line bg-surface-2/40 px-4 py-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-sm font-medium text-fg">Draft preflight</h3>
-                <p className="mt-0.5 text-xs text-muted">
-                  Captains, the pool and an existing roster can block Start.
-                  Everything else here is a warning.
-                </p>
-              </div>
-              <Badge tone={canStart ? "success" : "accent"}>
-                {canStart ? "Can start" : "Action needed"}
-              </Badge>
-            </div>
-            <ul className="mt-3 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <h3 className="text-sm font-semibold text-fg">Draft preflight</h3>
+            {!canStart && startBlocker ? (
+              <p className="mt-2 rounded-md border border-accent/30 bg-accent/5 p-3 text-sm text-accent">
+                Start unavailable: {startBlocker}{" "}
+                <Link
+                  href={adminHref(rosterAlreadyBuilt ? "adm-roster" : captainCount >= 2 && draftLine ? "adm-roll-call" : "adm-signups")}
+                  className={textLink("underline underline-offset-4")}
+                >
+                  {rosterAlreadyBuilt ? "Check rosters" : captainCount >= 2 && draftLine ? "Check roll call" : "Review signups"} →
+                </Link>
+              </p>
+            ) : null}
+            <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                ["Captains", captainCount, captainCount < 2],
+                ["In room at load", `${captainCount - away.length}/${captainCount}`, away.length > 0],
+                ["Draft pool", poolCount, poolCount === 0],
+                ["Seats to fill", seats.openSeats, seats.shortfall > 0 || seats.overflow > 0],
+              ].map(([label, count, warning]) => (
+                <div key={String(label)} className="rounded-lg border border-line bg-surface-2/50 px-3 py-2">
+                  <dt className="text-xs text-muted">{label}</dt>
+                  <dd className={cn("font-display text-2xl font-semibold tabular-nums", warning ? "text-accent" : "text-fg")}>{count}</dd>
+                </div>
+              ))}
+            </dl>
+            <ul className="mt-2 grid grid-cols-1 gap-2 text-xs leading-relaxed sm:grid-cols-2">
+              <li className="min-w-0 rounded-md border border-line/70 px-3 py-2 text-muted sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <b className="text-sm text-fg">Nomination order</b>
+                    {data.teams[0] ? (
+                      <p>First up · <strong className="text-fg">{data.teams[0].captain.name}</strong>
+                        {data.teams[1] ? ` · then ${data.teams[1].captain.name}` : ""}</p>
+                    ) : <p>Choose at least two captains to shuffle the order.</p>}
+                  </div>
+                  <ActionForm action={randomizeDraftOrder} hidden={{ expectedActiveSeasonId: season.id }}>
+                    <SubmitButton
+                      variant="secondary" size="sm" className="min-h-11" disabled={captainCount < 2}
+                      confirm={`Shuffle all ${captainCount} captains? ${data.teams[0]?.captain.name} is first now. The room will show the new order immediately. No Discord post.`}
+                    >
+                      Randomize order
+                    </SubmitButton>
+                  </ActionForm>
+                </div>
+                {captainCount > 0 ? (
+                  <details>
+                    <summary className="min-h-11 cursor-pointer content-center text-sm font-medium text-info">
+                      View order · {away.length === 0 ? "all in room" : `${away.length} away at page load`}
+                    </summary>
+                    <ol className="grid min-w-0 gap-1 sm:grid-cols-2">
+                      {data.teams.map((team, index) => {
+                        const present = data.captainsInRoom.has(team.captainId);
+                        return (
+                          <li key={team.id} className="flex items-center gap-2 rounded-md bg-surface-2/50 p-2">
+                            <span className="w-5 shrink-0 text-center font-semibold tabular-nums">{index + 1}</span>
+                            <span className="min-w-0 flex-1">
+                              <strong className="block text-sm text-fg">{team.captain.name}</strong>
+                              {team.name}
+                            </span>
+                            <span className={present ? "text-success" : "text-accent"}>{present ? "In room" : "Away"}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <p className="mt-1">Presence is a snapshot. <Link href="/draft" className={textLink("underline underline-offset-4")}>Check the live room →</Link></p>
+                  </details>
+                ) : null}
+                <DraftInvite key={season.draftRevision} draftAt={season.draftAt?.getTime() ?? null} />
+              </li>
               <li className="rounded-md border border-line/70 px-3 py-2 text-muted">
                 <b className="text-fg">Captains:</b> {captainCount} designated
                 {captainCount < 2
@@ -503,7 +569,7 @@ export function DraftControls({
                   ? `. Budgets are MMR-weighted (±${season.budgetMmrWeight}%), so lower-MMR captains get more to spend.`
                   : null}
                 {season.budgetMmrWeight > 0 && captainCount >= 2 ? " " : ". "}
-                <a href={adminHref("adm-signups")} className={textLink()}>
+                <a href={adminHref("adm-signups")} className={textLink("underline underline-offset-4")}>
                   Make captains in Signups
                 </a>
                 .
@@ -524,7 +590,7 @@ export function DraftControls({
                 {draftLine ? (
                   <>
                     .{" "}
-                    <a href={adminHref("adm-roll-call")} className={textLink()}>
+                    <a href={adminHref("adm-roll-call")} className={textLink("underline underline-offset-4")}>
                       See the line in Roll call
                     </a>
                     .
@@ -535,7 +601,7 @@ export function DraftControls({
                 <li
                   className={cn(
                     "rounded-md border border-line/70 px-3 py-2 sm:col-span-2",
-                    draftLine.captainsNotIn.length > 0 ? "text-danger" : "text-muted",
+                    draftLine.captainsNotIn.length > 0 ? "text-accent" : "text-muted",
                   )}
                 >
                   <b className="text-fg">Captains locked in:</b>{" "}
@@ -559,44 +625,21 @@ export function DraftControls({
                           ? "the layout is the one saved in the season builder."
                           : "Recommended follows that count."
                       }`}{" "}
-                  <a href={adminHref(formatBuilderAnchor(season, data))} className={textLink()}>
+                  <a href={adminHref(formatBuilderAnchor(season, data))} className={textLink("underline underline-offset-4")}>
                     Change it in Season format
                   </a>
                   .
                 </li>
               ) : null}
               <li className="rounded-md border border-line/70 px-3 py-2 text-muted sm:col-span-2">
-                <ActionForm
-                  action={setDraftNight}
-                  hidden={{ expectedActiveSeasonId: season.id }}
-                  className="flex flex-wrap items-end gap-2"
-                >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <label htmlFor="draftAt" className="text-xs text-muted">
-                      <b className="text-fg">Draft night</b> (optional):
-                      shown with countdowns on the dashboard, /me and the draft
-                      room, and announced to Discord
-                    </label>
-                    <LocalDatetimeField
-                      id="draftAt"
-                      name="draftAt"
-                      tsName="draftAtTs"
-                      defaultTs={season.draftAt?.getTime()}
-                      timeZone={LEAGUE_CONFIG.timeZone}
-                      className="h-8 rounded-md border border-line bg-surface-2/50 px-2 text-xs text-fg"
-                    />
-                  </div>
-                  <SubmitButton variant="secondary" size="sm">
-                    {season.draftAt ? "Update draft night" : "Set draft night"}
-                  </SubmitButton>
-                  {/* League time, like the box beside it: the admin's own
-                      clock is what hid a mis-entered night before. */}
-                  {season.draftAt ? (
-                    <span className="text-xs text-muted">
-                      Currently {formatLeagueTime(season.draftAt)}
-                    </span>
-                  ) : null}
-                </ActionForm>
+                <DraftNightEditor
+                  key={season.draftRevision}
+                  seasonId={season.id}
+                  revision={season.draftRevision}
+                  scheduled={season.draftAt?.getTime() ?? null}
+                  ready={confirmationCounts.ready}
+                  channel={channel}
+                />
               </li>
               <li className="rounded-md border border-line/70 px-3 py-2 text-muted sm:col-span-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -626,16 +669,16 @@ export function DraftControls({
                   )}
                 </div>
                 {season.draftAt && confirmationCounts.total > 0 ? (
-                  <details id="adm-draft-confirmations" className="mt-1.5">
-                    <summary className="cursor-pointer text-xs text-muted hover:text-fg">
-                      Show who
+                  <details id="adm-draft-confirmations" className="mt-1.5 scroll-mt-32">
+                    <summary className="min-h-11 cursor-pointer content-center text-sm font-medium text-info hover:text-fg">
+                      Show who needs to confirm
                     </summary>
                     <div className="mt-1.5 space-y-1">
                       {(
                         [
-                          ["Ready", readyConfirmation, "text-success"],
-                          ["Waiting on", awaitingConfirmation, "text-fg"],
                           ["Must reconfirm", staleConfirmation, "text-accent"],
+                          ["Waiting on", awaitingConfirmation, "text-fg"],
+                          ["Ready", readyConfirmation, "text-success"],
                         ] as const
                       ).map(([label, regs, tone]) =>
                         regs.length > 0 ? (
@@ -643,11 +686,10 @@ export function DraftControls({
                             <span className={cn("font-medium", tone)}>
                               {label} ({regs.length}):
                             </span>{" "}
-                            <ul aria-label={label} className="inline">
-                              {regs.map((p, i) => (
-                                <li key={p.id} className="inline">
+                            <ul aria-label={label} className="my-1 grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-4">
+                              {regs.map(p => (
+                                <li key={p.id} className="rounded bg-surface-2/60 px-2 py-1">
                                   {p.user.name}
-                                  {i < regs.length - 1 ? ", " : ""}
                                 </li>
                               ))}
                             </ul>
@@ -671,29 +713,17 @@ export function DraftControls({
                   <b className="text-fg">League ticket:</b> not set. Valve
                   needs about 15 days to issue one; without it, league games
                   may not reach OpenDota.{" "}
-                  <a href="#adm-league" className={textLink()}>
+                  <a href="#adm-league" className={textLink("underline underline-offset-4")}>
                     Set the league id →
                   </a>
                 </li>
               ) : null}
             </ul>
-            {!canStart && startBlocker ? (
-              <p className="mt-2 text-xs font-medium text-accent">
-                Start unavailable: {startBlocker}
-              </p>
-            ) : null}
           </div>
         ) : null}
-          {draftComplete ? (
-            <p className="text-xs text-muted">
-              ✅ Draft complete — rosters are locked. See{" "}
-              <Link href="/teams" className={textLink()}>
-                the teams
-              </Link>
-              ; top up short rosters with Roster moves on People.
-            </p>
-          ) : null}
+          {draftComplete ? rosterSummary : null}
           {abort}
+          {draftActivity}
         </CardBody>
       </Card>
     </AdminAnchor>

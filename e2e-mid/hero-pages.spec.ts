@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 // The hero pages (/meta/<hero>): the search on Hero meta, one hero's games
 // with the items each player finished with, and items on the match page's
@@ -36,6 +36,40 @@ test("Hero meta links each hero to a page of its games and builds", async ({ pag
   assertNoErrors();
 });
 
+test("hero performance and an item's games survive reload on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The counts and filters must also work when external portraits are unavailable.
+  await page.route("https://cdn.cloudflare.steamstatic.com/**", route => route.abort());
+  await page.goto("/meta");
+  const performance = page.getByRole("button", { name: "Performance", exact: true });
+  await untilHydrated(page, performance);
+  await performance.click();
+  await page.getByRole("button", { name: "KDA", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("columnheader", { name: "KDA" })).toHaveAttribute("aria-sort", "descending");
+  const results = page.getByRole("button", { name: "Results", exact: true });
+  await untilHydrated(page, results);
+  await results.click();
+  await expect(page.getByRole("columnheader", { name: "Picks" })).toHaveAttribute("aria-sort", "descending");
+  await page.getByRole("table").locator("tbody tr th a").first().click();
+  const item = page.getByRole("list", { name: "Most-built items" }).getByRole("button").first();
+  await untilHydrated(page, item);
+  const tally = (await item.textContent())!.match(/(\d+)W (\d+)L/);
+  expect(tally).not.toBeNull();
+  const count = Number(tally![1]) + Number(tally![2]);
+  await item.click();
+  const matches = page.locator("#hero-games ol > li");
+  await expect(matches).toHaveCount(count);
+  await expect(page.getByRole("combobox", { name: "Finished item" })).toBeFocused();
+  await page.reload();
+  await expect(matches).toHaveCount(count);
+  const clear = page.getByRole("button", { name: "Clear filters" });
+  await untilHydrated(page, clear);
+  await clear.click();
+  await expect(page.getByRole("combobox", { name: "Finished item" })).toHaveValue("");
+  await expectNoHorizontalOverflow(page, "hero build filter");
+});
+
 test("the hero search finds a hero by shorthand and opens its page", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/meta");
@@ -43,6 +77,12 @@ test("the hero search finds a hero by shorthand and opens its page", async ({ pa
   await search.fill("am");
   const matches = page.getByRole("list", { name: "Matching heroes" });
   await expect(matches.getByRole("link").first()).toHaveText("Anti-Mage");
+  await search.press("ArrowDown");
+  await expect(matches.getByRole("link").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("am");
+  await expect(matches).toBeHidden();
   await search.press("Enter");
   await expect(page).toHaveURL(/\/meta\/anti-mage$/);
   await expect(page.getByRole("heading", { name: "Anti-Mage", level: 1 })).toBeVisible();

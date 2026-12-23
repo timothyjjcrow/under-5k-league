@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { offerLinkCopy } from "@/components/manual-link";
+import { standinMessage, type StandinShare } from "./standin-message";
 import { pushToast } from "@/components/toaster";
 import { buttonClasses, type ButtonSize, type ButtonVariant } from "@/components/ui";
 import { standinOfferPath } from "@/lib/standin-offer";
+import { cn } from "@/lib/utils";
 import {
   STANDIN_GAME_COOKIE,
   STANDIN_GAME_MAX_AGE_SECONDS,
@@ -26,18 +29,20 @@ export function CopyStandinLink({
   variant = "ghost",
   size = "sm",
   className,
+  game,
 }: {
   matchId: string;
   teamId: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
   className?: string;
+  game?: StandinShare;
 }) {
   const [copied, setCopied] = useState(false);
-  return (
+  const link = (
     <button
       type="button"
-      className={buttonClasses(variant, size, className)}
+      className={buttonClasses(variant, size, cn(game && "min-h-10 max-sm:px-2 max-sm:text-xs", className))}
       onClick={async () => {
         const url = `${window.location.origin}${standinOfferPath(matchId, teamId)}`;
         try {
@@ -45,22 +50,85 @@ export function CopyStandinLink({
           setCopied(true);
           pushToast(
             "success",
-            "Copied. Paste it in Discord: a standin who opens it can accept this game in one tap.",
+            "Link copied. A standin can open it and tap Accept to join the captain’s list.",
           );
           setTimeout(() => setCopied(false), 2500);
         } catch {
           // Clipboard access is permission-gated; never claim a copy that
           // didn't happen.
-          pushToast("error", `Couldn't copy: the standin link is ${url}`);
+          setCopied(false);
+          offerLinkCopy(url);
         }
       }}
     >
-      <span aria-hidden>{copied ? "✓" : "🔗"}</span>
+      {game ? null : <span aria-hidden>{copied ? "✓" : "🔗"}</span>}
       {copied ? "Copied!" : "Copy standin link"}
     </button>
   );
+  if (!game) return link;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {link}
+      <CopyStandinMessage
+        key={`${matchId}-${teamId}-${game.kickoffMs}-${game.seats}`}
+        matchId={matchId}
+        teamId={teamId}
+        game={game}
+      />
+    </div>
+  );
 }
 
+function CopyStandinMessage({
+  matchId,
+  teamId,
+  game,
+}: {
+  matchId: string;
+  teamId: string;
+  game: StandinShare;
+}) {
+  const [manual, setManual] = useState("");
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={buttonClasses("secondary", "sm", "min-h-10 max-sm:px-2 max-sm:text-xs")}
+        onClick={async () => {
+          const draft = standinMessage(game, window.location.origin, matchId, teamId);
+          try {
+            await navigator.clipboard.writeText(draft);
+            setManual("");
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 3000);
+          } catch {
+            setCopied(false);
+            setManual(draft);
+          }
+        }}
+      >
+        Copy for Discord
+      </button>
+      <span role="status" className={copied ? "text-xs text-success" : "sr-only"}>
+        {copied ? "Message copied with kickoff and link. Nothing sent." : null}
+      </span>
+      {manual ? (
+        <label className="w-full text-sm">
+          <span role="alert">Clipboard unavailable. Select and copy the Discord message below.</span>
+          <textarea
+            readOnly
+            value={manual}
+            rows={5}
+            onFocus={(event) => event.currentTarget.select()}
+            onClick={(event) => event.currentTarget.select()}
+            className="mt-1 block w-full rounded-lg border border-line bg-bg p-2 text-base"
+          />
+        </label>
+      ) : null}
+    </>
+  );
+}
 
 /**
  * "Register as a standin" on a game, for a signed-in visitor with no signup:
@@ -73,10 +141,12 @@ export function CopyStandinLink({
 export function RegisterForStandinGame({
   matchId,
   teamId,
+  scheduleRevision,
   className,
 }: {
   matchId: string;
   teamId: string;
+  scheduleRevision: number;
   className?: string;
 }) {
   return (
@@ -84,7 +154,7 @@ export function RegisterForStandinGame({
       href="/me#profile-signup"
       className={buttonClasses("accent", "md", className)}
       onClick={() => {
-        const value = standinGameValue({ matchId, teamId });
+        const value = standinGameValue({ matchId, teamId, scheduleRevision });
         if (!value) return;
         try {
           document.cookie = `${STANDIN_GAME_COOKIE}=${value}; path=/; max-age=${STANDIN_GAME_MAX_AGE_SECONDS}; samesite=lax`;

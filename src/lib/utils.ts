@@ -6,6 +6,13 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** Match player and team names consistently across league directories. */
+export function normalizeRosterName(value: string) {
+  return value.trim().toLowerCase().normalize("NFD")
+    .replace(/\p{M}|['’]/gu, "")
+    .replace(/\s+/g, " ");
+}
+
 export function initials(name: string): string {
   return name
     .split(/\s+/)

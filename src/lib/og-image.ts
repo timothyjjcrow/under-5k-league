@@ -4,6 +4,7 @@
 // src/components/og-card.tsx.
 
 import { MATCH_STATUS } from "./constants";
+import { HEROES, heroPortrait } from "./heroes";
 import { seriesResultText } from "./link-preview";
 import { seriesStalled } from "./schedule";
 import {
@@ -52,8 +53,13 @@ const OG_IMAGE_HOSTS = new Set([
   "steamcdn-a.akamaihd.net",
 ]);
 
+// Only the portraits the site already draws. Never allow arbitrary paths,
+// redirects, query strings or hosts supplied by a user on the asset CDN.
+const OG_HERO_PORTRAITS = new Set(HEROES.map(heroPortrait));
+
 export function ogImageUrlAllowed(raw: string | null | undefined): boolean {
   if (!raw) return false;
+  if (OG_HERO_PORTRAITS.has(raw)) return true;
   let url: URL;
   try {
     url = new URL(raw);

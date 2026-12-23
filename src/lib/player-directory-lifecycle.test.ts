@@ -164,6 +164,12 @@ describe("profileWantsCaptain", () => {
 });
 
 describe("poolSubtitle", () => {
+  it("shows how many playoff volunteers count as both players and standins", () => {
+    expect(
+      poolSubtitle({ seasonName: "S1", players: 30, standins: 4, playoffVolunteers: 2, averageMmr: 0 }),
+    ).toBe("S1 · 30 players · 4 standins (2 also rostered)");
+  });
+
   it("says the season and the pool's shape in one line", () => {
     expect(
       poolSubtitle({
@@ -172,7 +178,7 @@ describe("poolSubtitle", () => {
         standins: 3,
         averageMmr: 2580,
       }),
-    ).toBe("Season 7 · 37 players and 3 standins · average 2,580 MMR");
+    ).toBe("Season 7 · 37 players and 3 standins · Player average 2,580 MMR");
   });
   it("counts in the singular, and leaves out standins and an unknown average", () => {
     expect(

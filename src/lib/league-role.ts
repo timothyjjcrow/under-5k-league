@@ -35,6 +35,8 @@ export type LeagueRoleLedger = {
   /** Discord ids that should hold it but weren't in the server when last
    *  tried, with when (epoch ms). Retried after LEAGUE_ROLE_AWAY_RETRY_MS. */
   away: Record<string, number>;
+  /** The last role write was refused by Discord (HTTP 403). */
+  forbidden?: true;
 };
 
 /**
@@ -91,7 +93,7 @@ export function parseLeagueRoleLedger(
       }
     }
   }
-  return { roleId, held, away };
+  return { roleId, held, away, ...(parsed.forbidden === true && { forbidden: true }) };
 }
 
 export function serializeLeagueRoleLedger(ledger: LeagueRoleLedger): string {
@@ -101,6 +103,7 @@ export function serializeLeagueRoleLedger(ledger: LeagueRoleLedger): string {
     roleId: ledger.roleId,
     held: [...new Set(ledger.held)].sort(),
     away,
+    ...(ledger.forbidden && { forbidden: true }),
   });
 }
 

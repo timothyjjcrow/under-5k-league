@@ -283,19 +283,31 @@ test("a drill record counts only for its league, when it says ok and has a time"
   assert.equal(readDrillRecord(box.ctx, "us"), null);
 });
 
-test("status counts the maintenance page's 503s apart from real 5xx", async () => {
+test("status keeps raw 24-hour counts and reports automation retries separately", async () => {
   const box = makeBox();
-  const line = (atMs, status, headers) => JSON.stringify({
+  const line = (atMs, status, headers, uri = "/") => JSON.stringify({
     ts: atMs / 1000, status, resp_headers: headers,
-    request: { host: "eu.ggd2l.com", uri: "/", method: "GET" },
+    request: { host: "eu.ggd2l.com", uri, method: "GET" },
   });
   const page = { "Retry-After": ["600"], "Cache-Control": ["no-store"], "X-Robots-Tag": ["noindex, nofollow"] };
   const file = path.join(box.layout.caddyLogs, "eu.access.json");
-  writeFileSync(file, `${[line(T0 - 60_000, 503, page), line(T0 - 50_000, 503, page), line(T0 - 40_000, 502, {})].join("\n")}\n`);
+  const probe = "/api/health/automation";
+  writeFileSync(file, [
+    line(T0 - 86_400_001, 503, {}, probe),
+    line(T0 - 60_000, 503, page),
+    line(T0 - 50_000, 503, page),
+    line(T0 - 40_000, 502, {}),
+    line(T0 - 20_000, 503, {}, probe),
+    line(T0 - 15_000, 503, {}, probe),
+  ].join("\n"));
   utimesSync(file, T0 / 1000, T0 / 1000);
   const result = await status(box.ctx, { meminfo: path.join(box.root, "missing") });
-  assert.equal(result.serverErrors24h, 1);
+  assert.equal(result.serverErrors24h, 3);
   assert.equal(result.maintenance503s24h, 2);
+  assert.deepEqual(result.errorBreakdown24h.byHost.eu, { other5xx: 1, automationProbe503s: 2, automationProbeGroups: 1 });
+  assert.equal(result.errorBreakdown24h.other5xx, 1);
+  assert.equal(result.errorBreakdown24h.automationProbe503s, 2);
+  assert.equal(result.errorBreakdown24h.automationProbeGroups, 1);
 });
 
 // 2026-10-19: prepare and bot-deploy made the clone's folder with

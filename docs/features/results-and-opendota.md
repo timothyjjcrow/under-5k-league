@@ -78,6 +78,21 @@ Captain report, admin import, league feed and roster scan all end in
 
 ## Manual import controls
 
+- **Played series with missing stats.** Verify the final score first. For a
+  regular-season Bo2 or playoff Bo3 with some games imported and neither
+  team clinching from those imports, select **Played game without stats** in
+  Admin tools. Enter a final score that includes every imported win. A
+  previously ruled final can be converted in place at the same score and
+  winner until the usual round locks apply.
+- **League ticket was missing** records the confirmed reason on the match
+  page and in the audit log. Leave it unchecked for a delayed feed or
+  unknown cause. With zero imports you can select this option directly.
+  Choose **Save played result**. Standings, Elo and Discord treat the result
+  as played. All imported stats remain intact. Missing games get no player
+  lines or Dota match claims. Weekly honors still require complete stats.
+- **Reopen for import** restores the imported score, clears the ticket note
+  and resumes sync. Add recovered games by ID while corrections are open.
+  Use **forfeit / ruling** only for an actual awarded result.
 - **One control, two callers.** `MatchImportControls`
   (`src/components/match-import-controls.tsx`) takes its server actions as
   props: the admin's `importGameAction`/`autoDetectAction`
@@ -171,8 +186,9 @@ Captain report, admin import, league feed and roster scan all end in
   in an action, `invalidateAutomationGateBestEffort()` elsewhere) or the worker
   may sleep until `AUTOMATION_GATE_HARD_HORIZON_MS`. Give a new automated step
   its own wake in the gate, and bump `AUTOMATION_GATE_VERSION` and its key when
-  the snapshot shape or deadline rules change (`automation-gate-constants.ts`,
-  currently 17). Version, cache key, tag and the tests that pin them move
+  the snapshot shape or deadline rules change (`automation-gate-constants.ts`).
+  The `MATCH_STREAMS` wake covers selected matches and active player broadcasts
+  even between seasons. Version, cache key, tag and the tests that pin them move
   together. When two branches each bumped it, the merge takes a number above
   both, so neither build's cached decision is trusted.
 - **Isolate steps and name failures.** Each `runResultSync` step checks its
@@ -333,13 +349,14 @@ Tested in `test/integration/player-data-refresh.itest.ts`.
   `PLAYER_DATA_REFRESH_ACCOUNTS` accounts from pure `pickStaleAccounts`
   (`pub-stats.ts`: this season's signups, never-fetched, then oldest; a
   current snapshot skipped via `pubStatsDue`, which also counts one from
-  before the scouting counts as due; last refused account last), then
-  `PLAYER_DATA_REFRESH_GAMES` games through `enrichStoredGames`.
-- **Back off at the first refusal.** No retry: the first refused call stops the
-  pass, records the account in `playerDataRefreshFailedUser` and writes a
-  future time into `playerDataRefreshAt`, adding
-  `PLAYER_DATA_REFRESH_BACKOFF_MS`. A refusal is normal, not a degraded run;
-  only an exception reports `PLAYER_DATA_REFRESH_FAILED`.
+  before the scouting counts as due), then `PLAYER_DATA_REFRESH_GAMES`
+  games through `enrichStoredGames`.
+- **Retry failed accounts after other stale players.** The last week's
+  unsuccessful lookups are kept in `playerDataRefreshFailedUser`. A pass uses
+  spare places to retry them oldest attempt first. A missing account (404 or
+  410) leaves the rest of the pass running. A provider failure, such as a rate
+  limit or timeout, stops the pass and adds `PLAYER_DATA_REFRESH_BACKOFF_MS`
+  to the shared throttle.
 - **Hands off during a live or paused auction** (`profileSyncAllowed`): the
   draft room re-reads medals and names every poll. The admin button is hidden
   and refuses then too.

@@ -186,6 +186,20 @@ describe("migration SQL safety gate", () => {
       "20261122120000_season_breaks",
       "20261127120000_smurf_check",
       "20261201120000_team_logo_upload",
+      "20261208120000_standin_offer_revision",
+      "20261211120000_live_streams",
+      "20261215090000_match_streams",
+      "20261215180000_match_stream_kind",
+      "20261215190000_permanent_overlay",
+      "20261215200000_community_highlights",
+      "20261215210000_cast_planning",
+      "20261215220000_team_room",
+      "20261215230000_player_play_times",
+      "20261216000000_league_follows",
+      "20261217000000_playoff_standin",
+      "20261217120000_player_streams",
+      "20261217190000_broadcast_history",
+      "20261218000000_notification_preferences",
     ]);
   });
 

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { homePageSource } from "../../test/support/source-files";
+import { LEAGUE_CONFIG } from "./league-config";
 import { seasonPhaseLabel } from "./season-copy";
 import {
   DRAFT_STATUS,
@@ -121,9 +122,11 @@ describe("site navigation", () => {
       "League",
     ]);
     expect(full.map((section) => section.links.map((l) => l.label))).toEqual([
-      ["Scrims", "Standins", "Fantasy", "Pick'em"],
+      ["Scrims", "Standins", "Fantasy", "Pick'em", "Playoff simulator"],
       ["Leaders", "Hero meta", "Record book", "Compare players"],
       [
+        `${LEAGUE_CONFIG.name} TV`,
+        "Highlights",
         "League news",
         "How it works",
         "Rules",
@@ -131,6 +134,15 @@ describe("site navigation", () => {
         "Season history",
       ],
     ]);
+  });
+
+  it("offers the broadcast guide when league matches can be streamed", () => {
+    for (const phase of PHASES) {
+      expect(exploreHrefs(state(phase, null, { playerStreams: true }))).toContain("/watch");
+      expect(exploreHrefs(state(phase)).includes("/watch")).toBe(
+        phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
+      );
+    }
   });
 
   // The Standins page lists games that need cover, so the menus offer it
@@ -781,13 +793,7 @@ describe("links to the player pool", () => {
   it("the profile back link follows the Players menu entry", () => {
     const read = (p: string) =>
       readFileSync(path.join(__dirname, "..", "..", p), "utf8");
-    const header = read("src/components/profile-header.tsx");
-    const backLinks = header.match(/<ContextBackLink href="\/players"/g) ?? [];
-    expect(backLinks.length).toBe(2);
-    expect(
-      header.match(/\{poolListed \? \(\s*(<div className="mb-3">\s*)?<ContextBackLink href="\/players"/g)
-        ?.length ?? 0,
-    ).toBe(2);
+    // profile-header.test.ts checks the rendered links for both profile types.
     const page = read("src/app/players/[id]/page.tsx");
     expect(page.match(/poolListed=\{!!season\}/g)?.length ?? 0).toBe(2);
     // The same condition as the menu entry: an active season exists.

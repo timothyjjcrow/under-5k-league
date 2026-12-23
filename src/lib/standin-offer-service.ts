@@ -3,8 +3,8 @@
 // rules are standin-offer.ts; booking an offer is assignStandinGuarded, which
 // deletes the booked standin's offers in that match in its own transaction.
 //
-// An offer is advisory. It holds no seat, so nothing here is a guarded claim:
-// the unique key makes a second tap a no-op, every reader drops offers from
+// An offer holds no seat. It commits only for the kickoff the volunteer saw.
+// The unique key makes a second tap a no-op, every reader drops offers from
 // players the booking rules would refuse (`eligible`), and the booking itself
 // re-checks everything.
 
@@ -21,10 +21,13 @@ import { standinOfferedMessage, type MentionAllowlist } from "./discord";
 import { mentionUsers } from "./discord-mentions";
 import { isPlayoffPhase, standinAssignmentOpen } from "./league-lifecycle";
 import { roundLabelsForPost } from "./playoff-rounds";
-import { isUniqueViolation } from "./prisma-errors";
+import { isSerializationConflict, isUniqueViolation } from "./prisma-errors";
+import { raceHook } from "./race-hook";
 import { getSeasonDraftStatus } from "./queries";
 import { getActiveSeason } from "./season";
 import { standinConflict } from "./standin";
+import { loadEliminatedTeamIds } from "./standin-elimination";
+import { canCoverFromRoster } from "./standin-pool";
 import {
   sortStandinOffers,
   standinBoardWindow,
@@ -57,7 +60,7 @@ const BOARD_MATCH_SELECT = {
     select: { teamId: true, standinUserId: true, replacingUserId: true },
   },
   standinOffers: {
-    select: { teamId: true, userId: true, createdAt: true },
+    select: { teamId: true, userId: true, createdAt: true, scheduleRevision: true },
   },
 } satisfies Prisma.MatchSelect;
 
@@ -66,6 +69,9 @@ type BoardMatch = Prisma.MatchGetPayload<{ select: typeof BOARD_MATCH_SELECT }>;
 /** One side of a fixture that still needs someone, as the board lists it. */
 export type StandinBoardNeed = StandinSideNeed & {
   matchId: string;
+  scheduleRevision: number;
+  homeTeamId: string;
+  awayTeamId: string;
   teamId: string;
   teamName: string;
   captainId: string;
@@ -96,9 +102,11 @@ async function needsFor(
   const teamIds = [
     ...new Set(matches.flatMap((m) => [m.homeTeamId, m.awayTeamId])),
   ];
-  const offerUserIds = [
-    ...new Set(matches.flatMap((m) => m.standinOffers.map((o) => o.userId))),
-  ];
+  const offerUserIds = [...new Set(matches.flatMap((match) =>
+    match.standinOffers
+      .filter((offer) => offer.scheduleRevision === match.scheduleRevision)
+      .map((offer) => offer.userId),
+  ))];
   const [members, outs, labels, offerers] = await Promise.all([
     prisma.teamMember.findMany({
       where: { seasonId: season.id, teamId: { in: teamIds } },
@@ -171,10 +179,11 @@ async function needsFor(
       ]);
       const listed = sortStandinOffers(
         match.standinOffers.filter((o) => {
-          if (o.teamId !== teamId || taken.has(o.userId)) return false;
+          if (o.scheduleRevision !== match.scheduleRevision || o.teamId !== teamId || taken.has(o.userId)) return false;
           const offerer = offerers.get(o.userId);
           return (
             !!offerer &&
+            (!offerer.seat || canCoverFromRoster(offerer.seat, offerer.seat.eliminated, match)) &&
             !offerer.bookedSlots.some(
               (slot) => slot.matchId !== match.id && standinConflict(match, slot),
             )
@@ -184,6 +193,9 @@ async function needsFor(
       needs.push({
         ...need,
         matchId: match.id,
+        scheduleRevision: match.scheduleRevision,
+        homeTeamId: match.homeTeamId,
+        awayTeamId: match.awayTeamId,
         teamId,
         teamName: team.name,
         captainId: team.captainId,
@@ -202,16 +214,37 @@ async function needsFor(
   return needs;
 }
 
-/**
- * The offerers a booking could still take: an ACTIVE signup and no roster
- * seat (any ACTIVE unrostered signup can cover, whatever its type), each with
- * the unplayed fixtures they are already booked on, for the same-night rule.
- */
+type OfferSeat = {
+  teamId: string;
+  playoffStandin: boolean;
+  eliminated: ReadonlySet<string>;
+};
+
+/** The viewer and the captain's list use the same live playoff eligibility. */
+async function loadOfferSeats(
+  seasonId: string,
+  userIds: string[],
+): Promise<Map<string, OfferSeat>> {
+  const seats = await prisma.teamMember.findMany({
+    where: { seasonId, userId: { in: userIds } },
+    select: {
+      userId: true, teamId: true, playoffStandin: true,
+      season: { select: { id: true, isActive: true, status: true } },
+    },
+  });
+  if (!seats.length) return new Map();
+  const eliminated = await loadEliminatedTeamIds(prisma, seats[0].season);
+  return new Map(seats.map(({ userId, teamId, playoffStandin }) => [
+    userId, { teamId, playoffStandin, eliminated },
+  ]));
+}
+
+/** Active offerers, their roster seats and their existing commitments. */
 async function loadOfferers(
   seasonId: string,
   userIds: readonly string[],
 ): Promise<
-  Map<string, { bookedSlots: { matchId: string; scheduledAt: Date | null; week: number }[] }>
+  Map<string, { seat?: OfferSeat; bookedSlots: { matchId: string; scheduledAt: Date | null; week: number }[] }>
 > {
   if (userIds.length === 0) return new Map();
   const ids = [...userIds];
@@ -224,10 +257,7 @@ async function loadOfferers(
       },
       select: { userId: true },
     }),
-    prisma.teamMember.findMany({
-      where: { seasonId, userId: { in: ids } },
-      select: { userId: true },
-    }),
+    loadOfferSeats(seasonId, ids),
     prisma.standinAssignment.findMany({
       where: {
         standinUserId: { in: ids },
@@ -240,13 +270,12 @@ async function loadOfferers(
       },
     }),
   ]);
-  const rostered = new Set(seats.map((s) => s.userId));
   return new Map(
     signups
-      .filter((s) => !rostered.has(s.userId))
       .map((s) => [
         s.userId,
         {
+          seat: seats.get(s.userId),
           bookedSlots: bookings
             .filter((b) => b.standinUserId === s.userId)
             .map((b) => ({
@@ -335,6 +364,7 @@ export async function loadSideNeeds(
 export type StandinBoardSummaryNeed = Pick<
   StandinBoardNeed,
   | "matchId"
+  | "scheduleRevision"
   | "teamId"
   | "teamName"
   | "opponentName"
@@ -347,7 +377,7 @@ export type StandinBoardSummary = {
   count: number;
   first: StandinBoardSummaryNeed | null;
   /**
-   * Every game, soonest first. Home matches the viewer's own offers (read
+   * Every side, soonest first. Home matches the viewer's own offers (read
    * fresh, never from this cache) against it.
    */
   needs: StandinBoardSummaryNeed[];
@@ -378,13 +408,18 @@ export function loadStandinBoardSummary(
     (all): StandinBoardSummary => {
       const needs = all.map((n) => ({
         matchId: n.matchId,
+        scheduleRevision: n.scheduleRevision,
         teamId: n.teamId,
         teamName: n.teamName,
         opponentName: n.opponentName,
         scheduledAt: n.scheduledAt,
         seats: n.seats,
       }));
-      return { count: needs.length, first: needs[0] ?? null, needs };
+      return {
+        count: new Set(needs.map((need) => need.matchId)).size,
+        first: needs[0] ?? null,
+        needs,
+      };
     },
   );
   summaryMemo.set(key, { atMs: nowMs, summary });
@@ -399,15 +434,13 @@ export function loadStandinBoardSummary(
 export type StandinOfferViewer = {
   activeSignup: boolean;
   rostered: boolean;
-  /**
-   * The team of their roster seat this season, or null. A rostered player
-   * can't stand in, but their own side's game is theirs to share.
-   */
+  /** A teammate can share their side's link. */
   rosterTeamId: string | null;
+  seat?: OfferSeat;
   /** Signup MMR; 0 = unknown, or no signup. */
   mmr: number;
   commitments: StandinOfferCommitment[];
-  /** `${matchId}:${teamId}` for every list they are on. */
+  /** The match, side and kickoff revision for each current offer. */
   offered: ReadonlySet<string>;
 };
 
@@ -427,15 +460,12 @@ export async function loadStandinOfferViewer(
       awayTeam: { select: { name: true } },
     },
   } as const;
-  const [signup, seat, bookings, requests, offers] = await Promise.all([
+  const [signup, seats, bookings, requests, offers] = await Promise.all([
     prisma.registration.findUnique({
       where: { seasonId_userId: { seasonId, userId } },
       select: { status: true, mmr: true },
     }),
-    prisma.teamMember.findUnique({
-      where: { seasonId_userId: { seasonId, userId } },
-      select: { teamId: true },
-    }),
+    loadOfferSeats(seasonId, [userId]),
     prisma.standinAssignment.findMany({
       where: { standinUserId: userId, match: unplayed },
       select: { matchId: true, teamId: true, match: slot },
@@ -452,7 +482,7 @@ export async function loadStandinOfferViewer(
     }),
     prisma.standinOffer.findMany({
       where: { userId, match: unplayed },
-      select: { matchId: true, teamId: true },
+      select: { matchId: true, teamId: true, scheduleRevision: true, match: { select: { scheduleRevision: true } } },
     }),
   ]);
   const commitment = (
@@ -468,8 +498,10 @@ export async function loadStandinOfferViewer(
     kind,
   });
   const activeSignup = signup?.status === REGISTRATION_STATUS.ACTIVE;
+  const seat = seats.get(userId);
   return {
     activeSignup,
+    seat,
     rostered: !!seat,
     rosterTeamId: seat?.teamId ?? null,
     mmr: activeSignup ? (signup?.mmr ?? 0) : 0,
@@ -482,7 +514,9 @@ export async function loadStandinOfferViewer(
         ),
       ),
     ],
-    offered: new Set(offers.map((o) => offerKey(o.matchId, o.teamId))),
+    offered: new Set(offers
+      .filter((o) => o.scheduleRevision === o.match.scheduleRevision)
+      .map((o) => `${offerKey(o.matchId, o.teamId)}:${o.scheduleRevision}`)),
   };
 }
 
@@ -495,8 +529,9 @@ export function standingOn(
     signedIn: !!viewer,
     activeSignup: viewer?.activeSignup ?? false,
     rostered: viewer?.rostered ?? false,
+    playoffVolunteer: !!viewer?.seat && canCoverFromRoster(viewer.seat, viewer.seat.eliminated, need),
     mmr: viewer?.mmr ?? 0,
-    offered: viewer?.offered.has(offerKey(need.matchId, need.teamId)) ?? false,
+    offered: viewer?.offered.has(`${offerKey(need.matchId, need.teamId)}:${need.scheduleRevision}`) ?? false,
     need,
     commitments: viewer?.commitments ?? [],
   });
@@ -516,6 +551,11 @@ export type StandinOfferResult =
         announcement: string;
         mentions: MentionAllowlist | undefined;
         throttleKey: string;
+        matchId: string;
+        teamId: string;
+        scheduleRevision: number;
+        captainId: string;
+        volunteerId: string;
       };
     };
 
@@ -531,7 +571,12 @@ function offerPingKey(matchId: string, teamId: string, revision: number) {
  * offer over the MMR allowance is taken: the captain's pick then asks the
  * other captain, as it would from the pool.
  */
+const KICKOFF_CHANGED = "The kickoff changed. Check the new time before saying you can play.";
+const POOL_CHANGED = "Your standin eligibility changed. Reload the Standins page before offering.";
+
 export async function offerToStandIn(opts: {
+  /** Older forms and callers can only attest to the original kickoff. */
+  scheduleRevision?: number;
   matchId: string;
   teamId: string;
   userId: string;
@@ -548,6 +593,9 @@ export async function offerToStandIn(opts: {
     return { ok: false, error: "That game isn't in the current season" };
   if (teamId !== match.homeTeamId && teamId !== match.awayTeamId)
     return { ok: false, error: "That team isn't in this match" };
+  const scheduleRevision = opts.scheduleRevision ?? 0;
+  if (match.scheduleRevision !== scheduleRevision)
+    return { ok: false, error: KICKOFF_CHANGED };
   const draftStatus = await getSeasonDraftStatus(season.id);
   if (!standinAssignmentOpen(season.status, draftStatus, match.status)) {
     return {
@@ -585,9 +633,48 @@ export async function offerToStandIn(opts: {
   }
   if (standing.kind !== "open") return { ok: false, error: "Sign in required" };
 
+  await raceHook("standin.offer.beforeWrite");
   try {
-    await prisma.standinOffer.create({ data: { matchId, teamId, userId } });
+    const refusal = await prisma.$transaction(async (tx) => {
+      // Leaving the playoff pool deletes offers in the transaction that
+      // clears the opt-in. Re-read that seat here so a stale form can't
+      // recreate an offer after the player left or the draw changed.
+      const where = { seasonId_userId: { seasonId: season.id, userId } };
+      const [current, signup, seat] = await Promise.all([
+        tx.match.findUnique({
+          where: { id: matchId },
+          select: {
+            status: true, scheduleRevision: true, phase: true,
+            homeTeamId: true, awayTeamId: true,
+            season: { select: {
+              id: true, status: true, isActive: true,
+              draft: { select: { status: true } },
+            } },
+          },
+        }),
+        tx.registration.findUnique({ where, select: { status: true } }),
+        tx.teamMember.findUnique({ where, select: { teamId: true, playoffStandin: true } }),
+      ]);
+      if (!current || current.status === MATCH_STATUS.COMPLETED ||
+          current.scheduleRevision !== scheduleRevision) return KICKOFF_CHANGED;
+      if (!current.season.isActive || current.season.id !== season.id ||
+          !standinAssignmentOpen(current.season.status, current.season.draft?.status, current.status) ||
+          (current.homeTeamId !== teamId && current.awayTeamId !== teamId) ||
+          signup?.status !== REGISTRATION_STATUS.ACTIVE) return POOL_CHANGED;
+      if (seat && !canCoverFromRoster(seat, await loadEliminatedTeamIds(tx, current.season), current)) {
+        return POOL_CHANGED;
+      }
+      const key = { matchId, teamId, userId };
+      const renewed = await tx.standinOffer.updateMany({
+        where: { ...key, scheduleRevision: { lt: scheduleRevision } },
+        data: { scheduleRevision, createdAt: new Date() },
+      });
+      if (!renewed.count) await tx.standinOffer.create({ data: { ...key, scheduleRevision } });
+      return null;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (refusal) return { ok: false, error: refusal };
   } catch (e) {
+    if (isSerializationConflict(e)) return { ok: false, error: "This game just changed. Reload and check the current list." };
     // Two taps: the unique key keeps one row, and the second is just "in".
     if (isUniqueViolation(e)) {
       return { ok: true, message: `You're already on the list for ${need.teamName}.` };
@@ -598,6 +685,9 @@ export async function offerToStandIn(opts: {
     ok: true,
     message: standinOfferedToast(need.teamName),
     post: {
+      matchId, teamId, scheduleRevision,
+      captainId: need.captainId,
+      volunteerId: userId,
       announcement: standinOfferedMessage({
         standinName: standin?.name ?? "A standin",
         standinMmr: viewer.mmr,
@@ -611,7 +701,7 @@ export async function offerToStandIn(opts: {
         whenMs: need.scheduledAt?.getTime() ?? null,
         matchId,
       }),
-      mentions: await mentionUsers([need.captainId]),
+      mentions: await mentionUsers([need.captainId]).catch(() => undefined),
       throttleKey: offerPingKey(matchId, teamId, match.scheduleRevision),
     },
   };
@@ -622,12 +712,13 @@ export async function offerToStandIn(opts: {
  * match, and a row already gone (booked, or a second tap) is not an error.
  */
 export async function withdrawStandinOffer(opts: {
+  scheduleRevision?: number;
   matchId: string;
   teamId: string;
   userId: string;
 }): Promise<{ ok: true; message: string }> {
   const gone = await prisma.standinOffer.deleteMany({
-    where: { matchId: opts.matchId, teamId: opts.teamId, userId: opts.userId },
+    where: { matchId: opts.matchId, teamId: opts.teamId, userId: opts.userId, scheduleRevision: opts.scheduleRevision ?? 0 },
   });
   return {
     ok: true,

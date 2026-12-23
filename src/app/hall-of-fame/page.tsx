@@ -1,3 +1,5 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { SeasonBrowseLink } from "@/components/season-scope";
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
 import { getCareerFacts } from "@/lib/cached-queries";
@@ -14,6 +16,7 @@ import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { shareMetadata } from "@/lib/share-metadata";
+import { GrandFinalLink } from "@/components/grand-final-link";
 import { SectionNav } from "@/components/section-nav";
 import { cn } from "@/lib/utils";
 import {
@@ -25,7 +28,6 @@ import {
   EmptyState,
   buttonClasses,
   LinkArrow,
-  PageTitle,
   PlayerLink,
   SectionTitle,
   TeamCrest,
@@ -84,9 +86,9 @@ function BoardCard({ board, userOf }: { board: Board; userOf: Map<string, User> 
                   <Avatar name={user?.name ?? "Former player"} src={user?.avatar} size={28} />
                   <div className="min-w-0 flex-1">
                     {user ? (
-                      <PlayerLink userId={row.userId} className="block truncate text-sm font-semibold">{user.name}</PlayerLink>
+                      <PlayerLink userId={row.userId} className="block text-sm font-semibold [overflow-wrap:anywhere]">{user.name}</PlayerLink>
                     ) : <span className="block truncate text-sm font-semibold text-muted">Former player</span>}
-                    {detail ? <p className="truncate text-xs text-muted">{detail}</p> : null}
+                    {detail ? <p className="text-xs text-muted">{detail}</p> : null}
                   </div>
                   <strong className={cn("shrink-0 font-display text-lg tabular-nums", first && "text-accent")}>{board.format(row.value)}</strong>
                 </li>
@@ -118,6 +120,7 @@ export default async function HallOfFamePage() {
         id: true, seasonId: true, phase: true, bracketSlot: true,
         status: true, winnerTeamId: true, homeTeamId: true,
         awayTeamId: true, scheduledAt: true,
+        homeScore: true, awayScore: true, forfeit: true,
       },
     }),
     prisma.draft.findFirst({
@@ -138,12 +141,12 @@ export default async function HallOfFamePage() {
     seasonMatches.push(match);
     matchesBySeason.set(match.seasonId, seasonMatches);
   }
-  const champions = seasons
-    .map((season) => ({
-      season,
-      teamId: resolveChampionPresentation(season, matchesBySeason.get(season.id) ?? []).championTeamId,
-    }))
-    .filter((row): row is { season: typeof seasons[number]; teamId: string } => Boolean(row.teamId));
+  const champions = seasons.flatMap((season) => {
+    const series = matchesBySeason.get(season.id) ?? [];
+    const presentation = resolveChampionPresentation(season, series);
+    const teamId = presentation.championTeamId;
+    return teamId ? [{ season, teamId, presentation, series }] : [];
+  });
 
   // A hall of fame starts with a champion. Before one exists every board
   // would be empty or repeat this season's Leaders, so the page is just
@@ -151,15 +154,26 @@ export default async function HallOfFamePage() {
   if (champions.length === 0) {
     return (
       <div>
-        <PageTitle
+        <LandscapeHeader
+          scene="summit"
           title="Hall of Fame"
           subtitle="The teams that lifted the trophy and the players who built lasting careers."
         />
+        <div className="rounded-[var(--radius)] bg-[radial-gradient(ellipse_at_top,var(--color-surface-3),transparent_80%)]">
         <EmptyState
+          icon={<Trophy />}
           title="No champion yet"
-          description="The Hall of Fame opens when a season crowns its champion. Until then, Leaders and the Record book follow the season."
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
+          description={matches.length
+            ? "The first champion will take this spot. Follow the teams in contention or explore the league’s individual performances."
+            : "The first season champion will appear here after the grand final."}
+          action={matches.length === 0 ? <SeasonBrowseLink /> :
+            <div className="grid max-w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-center">
+              {activeSeason && (activeSeason.status === "REGULAR_SEASON" || activeSeason.status === "PLAYOFFS") ? (
+                <Link href={activeSeason.status === "PLAYOFFS" ? "/schedule#playoff-bracket" : "/schedule#standings"}
+                  className={buttonClasses("accent", "sm", "col-span-2 min-h-11")}>
+                  {activeSeason.status === "PLAYOFFS" ? "Playoff bracket" : "Standings"} <LinkArrow />
+                </Link>
+              ) : null}
               <Link href="/leaders" className={buttonClasses("secondary", "sm")}>
                 Leaders <LinkArrow />
               </Link>
@@ -169,6 +183,7 @@ export default async function HallOfFamePage() {
             </div>
           }
         />
+        </div>
       </div>
     );
   }
@@ -260,10 +275,19 @@ export default async function HallOfFamePage() {
   const showPickem = hasRows([oracleBoard]);
   const boards = [...careerBoards, ...performanceBoards, oracleBoard];
 
+  const finalistIds = new Set(championTeamIds);
+  for (const { presentation, series } of champions) {
+    const final = series.find((m) => m.id === presentation.authoritativeFinalId);
+    if (final) {
+      finalistIds.add(final.homeTeamId);
+      finalistIds.add(final.awayTeamId);
+    }
+  }
   const teams = await prisma.team.findMany({
-    where: { id: { in: championTeamIds } },
+    where: { id: { in: [...finalistIds] } },
     select: { id: true, name: true, logoUrl: true },
   });
+  const teamName = new Map(teams.map((team) => [team.id, team.name]));
   const teamOf = new Map(teams.map((team) => [team.id, team]));
   const championRosterIds = memberships
     .filter((member) => championTeamIds.includes(member.teamId))
@@ -289,7 +313,8 @@ export default async function HallOfFamePage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle
+      <LandscapeHeader
+        scene="summit"
         title="Hall of Fame"
         subtitle="The teams that lifted the trophy and the players who built lasting careers."
         action={
@@ -302,28 +327,42 @@ export default async function HallOfFamePage() {
 
       {shownSections.length > 1 ? (
         <SectionNav
+          sticky
           label="Hall of Fame sections"
           items={shownSections.map(([id, label]) => ({ id, label }))}
         />
       ) : null}
 
-      <section id="champions" className="scroll-mt-24 space-y-3">
+      <section id="champions" className="scroll-mt-24 space-y-3 lg:scroll-mt-32">
         <SectionTitle aside="Only verified completed-season titles">Champion history</SectionTitle>
         {/* A lone last champion takes the whole row (with one title so
             far, the card sat in the left half of an empty row). */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:[&>:last-child:nth-child(odd)]:col-span-2">
-          {champions.map(({ season, teamId }) => {
+          {champions.map(({ season, teamId, presentation, series }) => {
             const team = teamOf.get(teamId);
             const roster = memberships.filter((member) => member.teamId === teamId);
             return (
-              <Card key={season.id}>
-                <CardBody>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">{season.name}</p>
-                  <div className="mt-3 flex items-center gap-3">
+              <Card key={season.id} className="min-w-0 border-accent/30">
+                <CardBody className="bg-gradient-to-br from-accent/[0.06] to-transparent [overflow-wrap:anywhere]">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-accent">
+                      <Trophy /> {season.name}
+                    </p>
+                    <Link href={`/seasons/${season.id}`} className={textLink("my-0 inline-flex min-h-9 items-center text-sm")}>
+                      View season →
+                    </Link>
+                  </div>
+                  <div className="mt-2 flex items-center gap-3">
                     <TeamCrest name={team?.name ?? "Champion"} seed={teamId} logoUrl={team?.logoUrl} size={48} />
                     <div className="min-w-0">
-                      <h3 className="truncate font-display text-xl font-bold">{team?.name ?? "Archived champion"}</h3>
-                      <Link href={`/seasons/${season.id}`} className="text-xs font-semibold text-info hover:underline">View season →</Link>
+                      <h3 className="font-display text-2xl font-bold">
+                        {team ? (
+                          <Link href={`/teams/${teamId}`} className="inline-block min-h-8 hover:text-info">
+                            {team.name}
+                          </Link>
+                        ) : "Archived champion"}
+                      </h3>
+                      <GrandFinalLink presentation={presentation} matches={series} teamName={teamName} />
                     </div>
                   </div>
                   {roster.length > 0 ? (
@@ -332,7 +371,7 @@ export default async function HallOfFamePage() {
                       {roster.map((member) => {
                         const user = userOf.get(member.userId);
                         return user ? (
-                          <PlayerLink key={member.userId} userId={member.userId} className="rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium">{user.name}</PlayerLink>
+                          <PlayerLink key={member.userId} userId={member.userId} className="my-0 inline-flex min-h-9 max-w-full items-center rounded-full border border-line bg-surface-2 px-3 py-1 text-sm font-medium">{user.name}</PlayerLink>
                         ) : null;
                       })}
                     </div>
@@ -345,7 +384,7 @@ export default async function HallOfFamePage() {
       </section>
 
       {showCareer ? (
-        <section id="career" className="scroll-mt-24 space-y-3">
+        <section id="career" className="scroll-mt-24 space-y-3 lg:scroll-mt-32">
           <SectionTitle aside="Team results across every season">Career honors</SectionTitle>
           <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
             {careerBoards.map((board) => <BoardCard key={board.id} board={board} userOf={userOf} />)}
@@ -354,7 +393,7 @@ export default async function HallOfFamePage() {
       ) : null}
 
       {showPerformance ? (
-        <section id="performance" className="scroll-mt-24 space-y-3">
+        <section id="performance" className="scroll-mt-24 space-y-3 lg:scroll-mt-32">
           <SectionTitle aside="Trusted imported box scores only">Game performance</SectionTitle>
           <p className="text-sm leading-relaxed text-muted">
             Impact points are the Player of the Week score: {impactPointsRule()}.
@@ -366,7 +405,7 @@ export default async function HallOfFamePage() {
       ) : null}
 
       {showPickem ? (
-        <section id="prediction" className="scroll-mt-24 space-y-3">
+        <section id="prediction" className="scroll-mt-24 space-y-3 lg:scroll-mt-32">
           <SectionTitle aside="Correct calls across every season">Pick&apos;em</SectionTitle>
           <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
             <BoardCard board={oracleBoard} userOf={userOf} />
@@ -392,5 +431,16 @@ export default async function HallOfFamePage() {
         </p>
       ) : null}
     </div>
+  );
+}
+
+function Trophy() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 40 40" fill="none" className="size-9 shrink-0 text-accent"
+      stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 8H4c0 9 4 13 11 13M30 8h6c0 9-4 13-11 13M20 25v6m-6 1h12l3 4H11z" />
+      <path d="M10 4h20c0 13-3 21-10 21S10 17 10 4Z" fill="currentColor" fillOpacity=".16" />
+      <path d="m20 9 1.5 3 3.5.5-2.5 2.4.6 3.6-3.1-1.7-3.1 1.7.6-3.6-2.5-2.4 3.5-.5z" stroke="none" fill="currentColor" />
+    </svg>
   );
 }

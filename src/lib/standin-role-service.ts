@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { singleActiveSeason } from "./season";
+import { loadEliminatedTeamIds } from "./standin-elimination";
 import { SETTING_KEYS } from "./settings";
 import { getStandinRoleConfig, setStandinRole, type RoleConfig } from "./discord-roles";
 import { getStandinRoleId } from "./discord";
@@ -28,7 +29,7 @@ import {
 // write. A new role id starts with an empty ledger and leaves the old role
 // where it is.
 
-/** Everything the rule needs about the active season, in four reads. */
+/** Everything the rule needs about the active season and its current bracket. */
 export async function loadStandinRoleTargets(): Promise<{
   seasonId: string | null;
   targets: StandinRoleTargets;
@@ -40,6 +41,7 @@ export async function loadStandinRoleTargets(): Promise<{
       take: 2,
       select: {
         id: true,
+        isActive: true,
         status: true,
         draft: { select: { status: true } },
       },
@@ -52,7 +54,7 @@ export async function loadStandinRoleTargets(): Promise<{
     status: active.status,
     draftStatus: active.draft?.status ?? null,
   };
-  const [signups, members, teams] = await Promise.all([
+  const [signups, members, teams, eliminated] = await Promise.all([
     prisma.registration.findMany({
       where: { seasonId: active.id },
       select: {
@@ -64,17 +66,21 @@ export async function loadStandinRoleTargets(): Promise<{
     }),
     prisma.teamMember.findMany({
       where: { seasonId: active.id },
-      select: { userId: true },
+      select: { userId: true, teamId: true, playoffStandin: true },
     }),
     prisma.team.findMany({
       where: { seasonId: active.id },
       select: { captainId: true },
     }),
+    loadEliminatedTeamIds(prisma, active),
   ]);
   const rostered = new Set<string>([
     ...members.map((m) => m.userId),
     ...teams.map((t) => t.captainId),
   ]);
+  const volunteers = new Set(members
+    .filter((m) => m.playoffStandin && eliminated.has(m.teamId))
+    .map((m) => m.userId));
   return {
     seasonId: active.id,
     targets: standinRoleTargets(
@@ -85,6 +91,7 @@ export async function loadStandinRoleTargets(): Promise<{
         type: s.type,
         status: s.status,
         rostered: rostered.has(s.userId),
+        playoffVolunteer: volunteers.has(s.userId),
       })),
     ),
   };
@@ -147,6 +154,7 @@ export type StandinRoleStatus = {
   roleId: string | null;
   /** Bot token and guild are set. */
   botReady: boolean;
+  forbidden: boolean;
   /** Signups the rule gives the role to, linked or not. */
   holders: number;
   standins: number;
@@ -170,6 +178,7 @@ export async function getStandinRoleStatus(): Promise<StandinRoleStatus> {
   return {
     roleId: status.roleId,
     botReady: status.botReady,
+    forbidden: status.forbidden,
     holders: targets.holders.length + targets.unlinkedUserIds.length,
     standins: targets.standins,
     unlinkedNames: unlinked.map((u) => u.name),

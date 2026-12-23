@@ -4,6 +4,7 @@ import {
   getCaptainRoleId,
   getInhouseBanRoleId,
   getInhousePingRoleId,
+  getLivePingRoleId,
   getStandinRoleId,
 } from "./discord";
 import type { DiscordReachFunnel, ReachPlayer } from "./discord-reach";
@@ -23,10 +24,10 @@ import {
 // ticks a box on /me and we add the role over the REST API.
 //
 // This is the ONE place the app uses a bot token, and it stays deliberately
-// tiny: role add and remove (the inhouse ping, inhouse ban, Standin and
-// Captain roles), the inhouse night's server event (create, edit,
-// delete, interested count), a direct message to one person who must act
-// (sendDirectMessage: a medal approval's request and answer) and reads; no
+// tiny: role add and remove (the inhouse ping, Live Pings, inhouse ban,
+// Standin and Captain roles), the inhouse night's server event (create, edit,
+// delete, interested count), a direct message to one account
+// (sendDirectMessage: medal approvals and opt-in kickoff reminders) and reads; no
 // gateway connection, no background process, no slash commands. The token is a bearer credential
 // under the same rule as the webhook URL — server-only, never rendered, never
 // logged, never returned to the browser.
@@ -117,6 +118,19 @@ export async function getCaptainRoleConfig(): Promise<RoleConfig | null> {
   return { ...guild, roleId };
 }
 
+/**
+ * Token, guild and the Live Pings role (getLivePingRoleId), or null: the /me
+ * toggle then hides. Null also where Discord writes are off.
+ */
+export async function getLivePingRoleConfig(): Promise<RoleConfig | null> {
+  if (!discordMutationsAllowed()) return null;
+  const guild = getGuildConfig();
+  if (!guild) return null;
+  const roleId = await getLivePingRoleId();
+  if (!roleId) return null;
+  return { ...guild, roleId };
+}
+
 /** True when the site can offer the opt-in at all (bot token + guild + role). */
 export async function pingOptInAvailable(): Promise<boolean> {
   return discordMutationsAllowed() && (await getRoleConfig()) !== null;
@@ -127,6 +141,7 @@ async function call(
   path: string,
   method: "GET" | "PUT" | "POST" | "PATCH" | "DELETE",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<Response | null> {
   // Preview may carry the real bot token so membership/health GETs can be
   // acceptance-tested. Block writes here, at the shared transport boundary,
@@ -141,10 +156,11 @@ async function call(
         "content-type": "application/json",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(4000),
+      signal: signal ?? AbortSignal.timeout(4000),
+      ...(signal && { cache: "no-store", redirect: "error" }),
     });
   } catch {
-    if (process.env.NODE_ENV !== "production") {
+    if (!signal && process.env.NODE_ENV !== "production") {
       console.warn("[discord] bot call failed");
     }
     return null;
@@ -558,6 +574,24 @@ export async function setPingRole(
   return setMemberRole(discordId, on, cfg);
 }
 
+/** The per-player claimThrottle key behind the Live Pings toggle on /me,
+ *  under INHOUSE_PING_TOGGLE_THROTTLE_SECONDS like the inhouse one. */
+export function livePingToggleKey(userId: string): string {
+  return `livePingToggle:${userId}`;
+}
+
+/**
+ * Add or remove the Live Pings role (getLivePingRoleConfig): the ping role's
+ * own idempotent call, on another role.
+ */
+export async function setLivePingRole(
+  discordId: string,
+  on: boolean,
+  cfg: RoleConfig,
+): Promise<RoleChange> {
+  return setMemberRole(discordId, on, cfg);
+}
+
 /**
  * Add or remove the inhouse ban role (getInhouseBanRoleConfig): the same one
  * idempotent call as the ping role, on another role. `forbidden` means the
@@ -642,24 +676,26 @@ async function setMemberRole(
  * `closed`: Discord won't deliver it (the person blocks DMs from server
  * members, or shares no server with the bot), which retrying never fixes.
  */
-export type DirectMessageResult = "ok" | "unconfigured" | "closed" | "failed";
+export type DirectMessageResult = "ok" | "unconfigured" | "closed" | "failed" | "canceled";
 
 /**
  * Send one direct message from the bot to one Discord account: open (or
- * reuse) the DM channel, then post. For the one person who must act, never
- * a broadcast. Mentions are parsed nowhere, so nothing in `content` pings.
- * Best-effort: never throws.
+ * reuse) the DM channel, then post. Mentions are disabled. Callers with a
+ * delivery deadline may share one signal across both calls and re-check
+ * consent before the POST. Transport failures return a result. An error in
+ * that caller-owned consent check propagates without sending.
  */
 export async function sendDirectMessage(
   discordId: string,
   content: string,
+  options?: { signal: AbortSignal; stillWanted: () => Promise<boolean> },
 ): Promise<DirectMessageResult> {
   const cfg = getGuildConfig();
   if (!cfg || !discordMutationsAllowed()) return "unconfigured";
   if (!/^\d{5,25}$/.test(discordId)) return "failed";
   const opened = await call(cfg, "/users/@me/channels", "POST", {
     recipient_id: discordId,
-  });
+  }, options?.signal);
   if (!opened) return "failed";
   if (opened.status === 403) return "closed";
   if (!opened.ok) return "failed";
@@ -672,10 +708,11 @@ export async function sendDirectMessage(
   if (typeof channelId !== "string" || !/^\d{5,25}$/.test(channelId)) {
     return "failed";
   }
+  if (options && (options.signal.aborted || !await options.stillWanted())) return "canceled";
   const sent = await call(cfg, `/channels/${channelId}/messages`, "POST", {
     content: content.slice(0, 2000),
     allowed_mentions: { parse: [] },
-  });
+  }, options?.signal);
   if (!sent) return "failed";
   if (sent.ok) return "ok";
   // 50007: "Cannot send messages to this user" (DMs closed).
@@ -948,8 +985,12 @@ type Fetched = { ok: boolean; status: number; data: unknown };
  * nothing. Letting a 400 through as data is exactly the bug that made this
  * whole check report a false failure on every server it ran on.
  */
-async function getJson(cfg: GuildConfig, path: string): Promise<Fetched | null> {
-  const res = await call(cfg, path, "GET");
+async function getJson(
+  cfg: GuildConfig,
+  path: string,
+  signal?: AbortSignal,
+): Promise<Fetched | null> {
+  const res = await call(cfg, path, "GET", undefined, signal);
   if (!res) return null;
   let data: unknown = null;
   try {
@@ -958,6 +999,83 @@ async function getJson(cfg: GuildConfig, path: string): Promise<Fetched | null> 
     data = null;
   }
   return { ok: res.ok, status: res.status, data };
+}
+
+const VIEW_AND_READ = BigInt("1024") | BigInt("65536");
+const SNOWFLAKE = /^\d{17,20}$/;
+
+function permissionBits(value: unknown): bigint | null {
+  return typeof value === "string" && /^\d{1,20}$/.test(value) ? BigInt(value) : null;
+}
+
+type TextChannel = {
+  id: string;
+  guild_id: string;
+  name: string;
+  type: number;
+  nsfw?: boolean;
+  permission_overwrites: { id: string; type: number; allow: string; deny: string }[];
+};
+
+// A bot with elevated permissions can see private channels. Check the guild's
+// @everyone permissions after applying the channel's own role override.
+function publicHistory(channel: TextChannel, base: bigint): boolean {
+  if (channel.nsfw || !Array.isArray(channel.permission_overwrites)) return false;
+  const overrides = channel.permission_overwrites.filter((row) => row?.id === channel.guild_id);
+  if (overrides.length === 0) return (base & VIEW_AND_READ) === VIEW_AND_READ;
+  const [override] = overrides;
+  const allow = permissionBits(override.allow);
+  const deny = permissionBits(override.deny);
+  if (overrides.length !== 1 || override.type !== 0 || allow === null || deny === null) return false;
+  return (((base & ~deny) | allow) & VIEW_AND_READ) === VIEW_AND_READ;
+}
+
+/** Resolve exact names within this guild, or the explicit history allowlist
+ * when supplied. No fallback for ambiguous, private or missing channels. */
+export async function resolvePublicTextChannels(
+  cfg: GuildConfig,
+  names: readonly string[],
+  signal: AbortSignal,
+  ids?: readonly string[],
+  resolvedNames?: Map<string, string>,
+): Promise<string[] | null> {
+  const targets = new Set(ids ?? names.map((name) => name.replace(/^#/, "")));
+  if (signal.aborted || !SNOWFLAKE.test(cfg.guildId)) return null;
+  if (!targets.size || ids?.some((id) => !SNOWFLAKE.test(id))) return [];
+  const [roles, channels] = await Promise.all([
+    getJson(cfg, `/guilds/${cfg.guildId}/roles`, signal),
+    getJson(cfg, `/guilds/${cfg.guildId}/channels`, signal),
+  ]);
+  if (
+    signal.aborted || !roles?.ok || !Array.isArray(roles.data) ||
+    !channels?.ok || !Array.isArray(channels.data)
+  ) return null;
+
+  const base = permissionBits(roles.data.find((role) => role?.id === cfg.guildId)?.permissions);
+  if (base === null) return null;
+  const textChannels: TextChannel[] = channels.data.filter((channel) =>
+    channel?.guild_id === cfg.guildId && channel.type === 0 &&
+    typeof channel.id === "string" && SNOWFLAKE.test(channel.id),
+  );
+  const found: string[] = [];
+  for (const target of targets) {
+    const matches = textChannels.filter((channel) => (ids ? channel.id : channel.name) === target);
+    if (matches.length === 1 && publicHistory(matches[0], base)) {
+      found.push(matches[0].id);
+      resolvedNames?.set(matches[0].id, matches[0].name);
+    }
+  }
+  return found;
+}
+
+/** Read a page from a channel returned by resolvePublicTextChannels. */
+export function readDiscussionPage(
+  cfg: GuildConfig,
+  channelId: string,
+  before: string,
+  signal: AbortSignal,
+) {
+  return getJson(cfg, `/channels/${channelId}/messages?limit=100&before=${before}`, signal);
 }
 
 // tsconfig targets ES2017, so BigInt LITERALS (8n) don't compile — see the
@@ -1275,4 +1393,48 @@ export async function reachabilityNote(userId: string): Promise<string> {
   } catch {
     return "";
   }
+}
+
+// Weekly news is a link in one specific public room. Never fall back to a
+// league webhook (it may target a completely different channel).
+async function communityContent(signal: AbortSignal) {
+  const cfg = getGuildConfig();
+  if (!cfg || !discordMutationsAllowed() || signal.aborted) return null;
+  const channels = await resolvePublicTextChannels(cfg, ["community-content"], signal);
+  return channels?.length === 1 ? { cfg, channel: channels[0] } : null;
+}
+
+export async function postCommunityLink(
+  content: string,
+  nonce: string,
+  signal: AbortSignal,
+): Promise<{ messageId: string } | "retry" | "uncertain"> {
+  const target = await communityContent(signal);
+  if (!target || signal.aborted) return "retry";
+  const { cfg, channel } = target;
+  const response = await call(cfg, `/channels/${channel}/messages`, "POST", {
+    content,
+    allowed_mentions: { parse: [] },
+    flags: 1 << 12, // SUPPRESS_NOTIFICATIONS
+    nonce,
+    enforce_nonce: true,
+  }, signal);
+  // A lost response can mean the post is already visible. Don't blindly
+  // repeat it after Discord's short nonce deduplication window has elapsed.
+  if (!response || response.status >= 500) return "uncertain";
+  if (!response.ok) return "retry";
+  const sent = await response.json().catch(() => null);
+  if (sent?.channel_id !== channel || typeof sent.id !== "string" || !SNOWFLAKE.test(sent.id)) {
+    return "uncertain";
+  }
+  return { messageId: sent.id };
+}
+
+export async function deleteCommunityLink(messageId: string): Promise<"deleted" | "failed"> {
+  const signal = AbortSignal.timeout(4000);
+  const target = await communityContent(signal);
+  if (!target || !SNOWFLAKE.test(messageId)) return "failed";
+  const response = await call(target.cfg,
+    `/channels/${target.channel}/messages/${messageId}`, "DELETE", undefined, signal);
+  return response?.ok ? "deleted" : "failed";
 }

@@ -1,9 +1,11 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { SeasonBrowseLink } from "@/components/season-scope";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
-import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { getActiveSeason } from "@/lib/season";
 import type { Metadata } from "next";
-import { getAllGameScores } from "@/lib/cached-queries";
+import { getCompareDirectory } from "@/lib/cached-queries";
 import {
   summarizePlayerGames,
   type PlayerGameLine,
@@ -22,13 +24,16 @@ import {
 import { fantasyPoints } from "@/lib/fantasy";
 import { killParticipationByPlayer } from "@/lib/leader-ranking";
 import { ComparePicker } from "@/components/compare-picker";
-import { getPlayerGameFacts } from "@/lib/player-game-history";
+import { ContextBackLink } from "@/components/context-back-link";
+import { CopyPostLink } from "@/components/copy-post-link";
+import { SectionNav } from "@/components/section-nav";
+import { fetchGamesForPlayers } from "@/lib/game-participants";
 import { loadPlayoffRoundsBySeason } from "@/lib/playoff-rounds";
 import { matchRoundLabel } from "@/lib/schedule";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { LocalTime } from "@/components/local-time";
 import Link from "@/components/app-link";
-import { heroById } from "@/lib/heroes";
+import { heroById, heroPagePath } from "@/lib/heroes";
 import { cn, formatNetWorth } from "@/lib/utils";
 import {
   Avatar,
@@ -37,26 +42,19 @@ import {
   CardHeader,
   EmptyState,
   HeroIcon,
-  PageTitle,
   PlayerLink,
   RankBadge,
   textLink,
 } from "@/components/ui";
 import { StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { shareMetadata } from "@/lib/share-metadata";
+import { rivalPath } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
 
 type CompareSearchParams = {
   a?: string | string[];
   b?: string | string[];
 };
-
-const decodedCareerGames = cache(async () =>
-  (await getAllGameScores()).map((game) => ({
-    game,
-    decoded: decodeGamePlayers(game.players),
-  })),
-);
 
 export async function generateMetadata({
   searchParams,
@@ -67,14 +65,8 @@ export async function generateMetadata({
   const a = singleSearchParam(query.a);
   const b = singleSearchParam(query.b);
   if (a && b && a !== b) {
-    const participantIds = new Set(
-      (await decodedCareerGames()).flatMap(({ decoded }) =>
-        trustedGamePlayers(decoded).flatMap((line) =>
-          line.userId ? [line.userId] : [],
-        ),
-      ),
-    );
-    if (!participantIds.has(a) || !participantIds.has(b)) {
+    const { participantIds } = await getCompareDirectory();
+    if (!participantIds.includes(a) || !participantIds.includes(b)) {
       return shareMetadata(
         "Compare players",
         `Compare two ${LEAGUE_CONFIG.name} players across every imported league game, including careers, heroes, and shared results.`,
@@ -114,40 +106,10 @@ export default async function ComparePage({
   const aId = aParam ?? undefined;
   const bId = bParam ?? undefined;
 
-  // The selector represents league careers, not site accounts. Parse the
-  // cached all-time scan once, retain only mapped participants with at least
-  // one valid line, and reuse that same representation for both summaries and
-  // meetings below.
-  const decodedGames = await decodedCareerGames();
-  const invalidLines = decodedGames.reduce(
-    (total, row) => total + row.decoded.invalidLines,
-    0,
-  );
-  const malformedGames = decodedGames.filter(
-    (row) => row.decoded.malformed,
-  ).length;
-  const unusableGames = decodedGames.filter(
-    (row) => !row.decoded.malformed && !row.decoded.completeRoster,
-  ).length;
-  const unmappedLines = decodedGames.reduce(
-    (total, row) =>
-      total + row.decoded.players.filter((player) => !player.userId).length,
-    0,
-  );
-  const games: {
-    radiantWin: boolean;
-    lines: ReturnType<typeof decodeGamePlayers>["players"];
-  }[] = decodedGames.map(({ game, decoded }) => ({
-    radiantWin: game.radiantWin,
-    lines: trustedGamePlayers(decoded),
-  }));
-  const participantIds = new Set(
-    games.flatMap((game) =>
-      game.lines.flatMap((line) => (line.userId ? [line.userId] : [])),
-    ),
-  );
+  const { participantIds, invalidLines, malformedGames, unusableGames, unmappedLines } =
+    await getCompareDirectory();
   const users = await prisma.user.findMany({
-    where: { id: { in: [...participantIds] } },
+    where: { id: { in: participantIds } },
     select: { id: true, name: true, avatar: true, rankTier: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
@@ -155,7 +117,7 @@ export default async function ComparePage({
   const a = aId ? userOf.get(aId) : undefined;
   const b = bId ? userOf.get(bId) : undefined;
   // Only the selects' starting value changes; nothing runs until Compare.
-  const viewer = await getSessionUser();
+  const [viewer, season] = await Promise.all([getSessionUser(), getActiveSeason()]);
   const { a: defaultA, b: defaultB } = compareDefaults({
     aParam: aId,
     bParam: bId,
@@ -167,6 +129,14 @@ export default async function ComparePage({
   });
   const invalidSelection = malformedSelection || (!!aId && !a) || (!!bId && !b);
   const comparable = !!a && !!b && a.id !== b.id;
+  const games = comparable
+    ? (await fetchGamesForPlayers([a.id, b.id])).map((game) => ({
+        matchId: game.matchId,
+        startTime: game.startTime,
+        radiantWin: game.radiantWin,
+        lines: trustedGamePlayers(decodeGamePlayers(game.players)),
+      }))
+    : [];
   const linesByUser = new Map<string, PlayerGameLine[]>();
   for (const game of games) {
     for (const player of game.lines) {
@@ -194,22 +164,7 @@ export default async function ComparePage({
     : null;
   const met = comparable ? meetings(games, a!.id, b!.id) : null;
 
-  // The series they shared, so the head-to-head can link each match page.
-  // Read from A's indexed game history (the profile's read), not the all-games
-  // scan, which carries no match ids.
-  const shared =
-    met && (met.opposite.games > 0 || met.together.games > 0)
-      ? sharedSeries(
-          (await getPlayerGameFacts(a!.id)).map((game) => ({
-            matchId: game.matchId,
-            startTime: game.startTime,
-            radiantWin: game.radiantWin,
-            lines: trustedGamePlayers(decodeGamePlayers(game.players)),
-          })),
-          a!.id,
-          b!.id,
-        )
-      : [];
+  const shared = comparable ? sharedSeries(games, a.id, b.id) : [];
   const sharedMatches = shared.length
     ? await prisma.match.findMany({
         where: { id: { in: shared.map((series) => series.matchId) } },
@@ -321,10 +276,16 @@ export default async function ComparePage({
   );
 
   return (
-    <div className="space-y-5">
-      <PageTitle
+    <div className="space-y-3.5">
+      <LandscapeHeader
+        scene="ridge"
+        detail
         title="Compare players"
-        subtitle="Pick two players — careers, heroes, and their head-to-head"
+        action={season ? (
+          <ContextBackLink href="/players" className={textLink("text-sm")}>
+            ← All players
+          </ContextBackLink>
+        ) : null}
       />
       <StatsNav active="compare" />
       <StatsDataNotice
@@ -338,19 +299,43 @@ export default async function ComparePage({
         <Card>
           <CardBody>
             <ComparePicker
-              players={users.map((u) => ({ id: u.id, name: u.name }))}
+              key={JSON.stringify([defaultA, defaultB])}
+              seasonId={season?.id ?? null}
+              players={users.map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }))}
               defaultA={defaultA}
               defaultB={defaultB}
             />
-            <p className="mt-2 text-xs text-muted">
-              Only players with at least one imported league game are listed.
-            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+              <p className="text-xs text-muted">
+                Players with imported league games only.
+              </p>
+              {comparable ? (
+                <CopyPostLink
+                  key={`${a.id}-${b.id}`}
+                  path={`/players/compare?${new URLSearchParams({ a: a.id, b: b.id })}`}
+                  title={`${a.name} vs ${b.name}`}
+                />
+              ) : null}
+            </div>
           </CardBody>
         </Card>
       ) : null}
 
+      {comparable ? (
+        <SectionNav
+          sticky
+          openNested="marked"
+          label="Comparison sections"
+          items={[
+            { id: "compare-meetings", label: "Head-to-head" },
+            { id: "compare-careers", label: "Career stats" },
+            { id: "compare-heroes", label: "Heroes" },
+          ]}
+        />
+      ) : null}
       {users.length === 0 ? (
         <EmptyState
+          action={<SeasonBrowseLink />}
           title="No player careers yet"
           description="Player comparison opens once league games are imported and attributed."
         />
@@ -362,7 +347,7 @@ export default async function ComparePage({
       ) : !a || !b ? (
         <EmptyState
           title="Pick two players"
-          description="Choose both players above to see the matchup."
+          description="Choose two players to compare their careers, hero pools and head-to-head record."
         />
       ) : a.id === b.id ? (
         <EmptyState
@@ -377,7 +362,7 @@ export default async function ComparePage({
         // taller numbers card grow the heroes' row, not the head-to-head's.
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
           {met && (met.opposite.games > 0 || met.together.games > 0) && (
-            <Card className="min-w-0 lg:col-start-2 lg:row-start-1">
+            <Card id="compare-meetings" className="min-w-0 scroll-mt-36 lg:col-start-2 lg:row-start-1">
               <CardHeader headingLevel={2} title="Head-to-head" />
               <CardBody className="space-y-1 text-sm">
                 {met.opposite.games > 0 && (
@@ -410,23 +395,26 @@ export default async function ComparePage({
                 {teammateSeries.length > 0 ? (
                   <SeriesLinks series={teammateSeries} label="as teammates" />
                 ) : null}
+                <Link href={rivalPath(a.id, null, b.id) + "#meetings"} data-rival-compare-entry
+                  className={textLink("inline-flex min-h-11 items-center")}>
+                  Shared games and hero matchups →
+                </Link>
               </CardBody>
             </Card>
           )}
 
           {met && met.opposite.games === 0 && met.together.games === 0 ? (
-            <Card className="min-w-0 lg:col-start-2 lg:row-start-1">
+            <Card id="compare-meetings" className="min-w-0 scroll-mt-36 lg:col-start-2 lg:row-start-1">
               <CardHeader headingLevel={2} title="Head-to-head" />
               <CardBody>
                 <p className="text-sm text-muted">
-                  No shared games yet — they have not played together or against
-                  each other in an imported league game.
+                  These players haven’t shared a league game yet.
                 </p>
               </CardBody>
             </Card>
           ) : null}
 
-          <Card className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <Card id="compare-careers" className="min-w-0 scroll-mt-36 lg:col-start-1 lg:row-span-2 lg:row-start-1">
             <CardHeader
               headingLevel={2}
               title="Career numbers"
@@ -436,24 +424,26 @@ export default async function ComparePage({
               {/* Each name heads its own column of figures: A's at the left
                   edge, B's mirrored to the right edge, and between them how
                   many of the lines below each one leads. */}
-              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3">
+              <div className="mb-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 max-[28rem]:items-start max-[28rem]:gap-1.5">
                 {[a, b].map((u, i) => (
                   <div
                     key={u.id}
                     className={cn(
-                      "flex min-w-0 items-center gap-2.5",
-                      i === 1 && "col-start-3 flex-row-reverse text-right",
+                      "flex min-w-0 items-center gap-2.5 max-[28rem]:flex-col max-[28rem]:gap-1",
+                      i === 1
+                        ? "col-start-3 flex-row-reverse text-right max-[28rem]:items-end"
+                        : "max-[28rem]:items-start",
                     )}
                   >
                     <Avatar name={u.name} src={u.avatar} size={36} />
-                    <span className="min-w-0">
-                      {/* Two lines before a cut: two-up on a phone, one
-                          line left "Roshan's …" beside "The Playe…". */}
+                    <span className="min-w-0 max-[28rem]:max-w-full">
+                      {/* Stack the portrait above the name on a phone so both
+                          players retain the width of their own stat column. */}
                       <PlayerLink
                         userId={u.id}
                         className="block font-semibold"
                       >
-                        <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                        <span className="line-clamp-2 [overflow-wrap:anywhere] max-[28rem]:line-clamp-3">
                           {u.name}
                         </span>
                       </PlayerLink>
@@ -540,13 +530,13 @@ export default async function ComparePage({
                 </tbody>
               </table>
               <p className="mt-3 text-xs leading-relaxed text-muted">
-                Green marks the better figure; games and wins are context and
-                never count. Impact is the Player of the Week score per game.
+                Green marks the better figure. The tally excludes total games and wins.
+                Impact is the Player of the Week score per game.
               </p>
             </CardBody>
           </Card>
 
-          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:col-start-2 lg:row-start-2">
+          <div id="compare-heroes" className="grid min-w-0 scroll-mt-36 grid-cols-1 gap-4 sm:grid-cols-2 lg:col-start-2 lg:row-start-2">
             {[
               { u: a, s: sumA! },
               { u: b, s: sumB! },
@@ -565,10 +555,17 @@ export default async function ComparePage({
                             key={h.heroId}
                             className="flex items-center gap-2 text-sm"
                           >
-                            {hero ? <HeroIcon hero={hero} size={24} /> : null}
-                            <span className="min-w-0 flex-1 truncate">
-                              {hero?.name ?? `Hero #${h.heroId}`}
-                            </span>
+                            {hero ? (
+                              <Link
+                                href={heroPagePath(hero)}
+                                className="flex min-h-9 min-w-0 flex-1 items-center gap-2 hover:text-info hover:underline"
+                              >
+                                <span aria-hidden><HeroIcon hero={hero} size={24} /></span>
+                                <span className="[overflow-wrap:anywhere]">{hero.name}</span>
+                              </Link>
+                            ) : (
+                              <span className="min-w-0 flex-1">Hero #{h.heroId}</span>
+                            )}
                             {sharedHeroes.has(h.heroId) ? (
                               <span className="shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">
                                 Both

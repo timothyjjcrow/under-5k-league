@@ -1,5 +1,11 @@
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { LocalDatetimeField } from "@/components/local-datetime-field";
+import type { Commitment } from "./schedule-preview";
+import { ScrimTimePicker } from "./scrim-time-picker";
+import { SCRIM_MAX_AHEAD_MS, SCRIM_PAST_GRACE_MS } from "@/lib/scrim-window";
+import { getWebhookUrl } from "@/lib/discord";
+import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
+import { getSetting } from "@/lib/settings";
+import { SCRIM_POST_PING_THROTTLE_SECONDS, scrimPostPingKey } from "@/lib/scrim-discord";
 import { Card, CardBody, CardHeader, PlayerLink } from "@/components/ui";
 import {
   addTeamCoach,
@@ -17,37 +23,55 @@ export const SCRIM_INPUT_CLASS =
   "h-10 rounded-lg border border-line bg-surface-2/50 px-3 text-sm text-fg outline-none focus:border-accent/60";
 
 /** "Post availability": a time and a format another captain can claim. */
-export function ScrimPostForm() {
+export async function ScrimPostForm({ events, teamId, nowMs }: {
+  events: Commitment[];
+  teamId: string;
+  nowMs: number;
+}) {
+  const [channel, last] = await Promise.all([getWebhookUrl(), getSetting(scrimPostPingKey(teamId))]);
+  const recent = last != null && nowMs - Date.parse(last) < SCRIM_POST_PING_THROTTLE_SECONDS * 1000;
   return (
     <ActionForm
       action={createScrim}
-      className="flex flex-col gap-3 sm:flex-row sm:items-end"
+      className="flex flex-wrap items-end gap-3"
     >
-      {/* A datetime needs about 18rem; stretched across the card it pushed
-          Format and Post to the far edge. A flex column, not space-y: the
-          field's hidden twin is the last child, so space-y put a margin
-          under the visible box and lifted it 6px above Format and Post. */}
-      <label className="flex min-w-0 flex-col gap-1.5 text-sm sm:w-72">
-        <span className="block text-xs font-medium text-muted">
-          Available date and time
-        </span>
-        <LocalDatetimeField
-          name="scheduledAt"
-          tsName="scheduledAtTs"
-          required
-          className={`${SCRIM_INPUT_CLASS} w-full`}
-        />
-      </label>
+      <ScrimTimePicker events={events} minTs={nowMs - SCRIM_PAST_GRACE_MS} maxTs={nowMs + SCRIM_MAX_AHEAD_MS} />
       <label className="flex flex-col gap-1.5 text-sm">
         <span className="block text-xs font-medium text-muted">Format</span>
-        <select name="bestOf" defaultValue="1" className={SCRIM_INPUT_CLASS}>
+        <select name="bestOf" defaultValue="1" className={`${SCRIM_INPUT_CLASS} min-h-11`}>
           <option value="1">Best of 1</option>
           <option value="2">Best of 2</option>
           <option value="3">Best of 3</option>
           <option value="5">Best of 5</option>
         </select>
       </label>
-      <SubmitButton>Post availability</SubmitButton>
+      <div className="min-w-0 max-w-full max-sm:basis-full">
+        {channel && discordMutationsAllowed() ? (
+          <label className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-xs font-medium text-muted">Announce this slot</span>
+            <select key={String(recent)} name="announcement"
+              defaultValue={recent ? "site" : "ping"}
+              className={`${SCRIM_INPUT_CLASS} min-h-11 w-full text-base sm:text-sm`}>
+              {!recent && <option value="ping">Discord · ping captains</option>}
+              <option value="channel">Discord · no pings</option>
+              <option value="site">List on site only</option>
+            </select>
+          </label>
+        ) : (
+          <>
+            <input type="hidden" name="announcement" value="disconnected" />
+            <p className="text-xs text-muted">Listed on the site. Discord announcements are off.</p>
+          </>
+        )}
+      </div>
+      <SubmitButton className="max-sm:flex-1 max-sm:px-2">Post availability</SubmitButton>
+      {channel && discordMutationsAllowed() && (
+        <p className="basis-full text-xs leading-relaxed text-muted sm:order-last">
+          {recent ? "Your team recently pinged captains. Extra slots default to site only for the rest of the hour."
+            : "All slots appear on the site. Your team can ping other available captains once per hour."}
+          {" "}Bookings and cancellations still notify the captains involved.
+        </p>
+      )}
     </ActionForm>
   );
 }
@@ -107,7 +131,7 @@ export function TeamCoachesCard({
     <Card id={id} tone="quiet">
       <CardHeader
         title={`${team.name} coaches`}
-        subtitle="Coaches must have signed into the site once. They can manage your side’s casual guest IDs and fetch scrim results, but cannot post, claim, or cancel scrims."
+        subtitle="Coaches can read and edit everything in your private team room, including drafts, tactics and notes. They can manage guest IDs and fetch results. The coach role does not allow posting, claiming or cancelling scrims. Coaches must have signed in once."
         headingLevel={headingLevel}
       />
       <CardBody className="space-y-4">

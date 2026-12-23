@@ -1,67 +1,49 @@
 "use client";
 
-// One click on /admin → the returning-player reminder is on the clipboard,
-// built at click time with window.location.origin (the InviteLink rule).
-// Same shape as ChaseCopy: the admin's paste is the send, so the site never
-// mass-mentions anyone by itself.
-
 import { useState } from "react";
-// returning-players, never the service: that one imports prisma, and this is
-// a client bundle.
-import {
-  returningReminderMessage,
-  type ReturningPlayers,
-} from "@/lib/returning-players";
-import { pushToast } from "@/components/toaster";
-import { buttonClasses } from "@/components/ui";
+import type { ReturningPlayers } from "@/lib/returning-players";
+import { returningDrafts } from "@/lib/signup-reminders";
+import { SignupCopyPreview } from "./admin/signup-copy-preview";
 
-export function ReturningCopy({
-  players,
-  seasonName,
-  signedUp,
-}: {
+export function ReturningCopy({ players, seasonName, signedUp }: {
   players: ReturningPlayers;
   seasonName: string;
   signedUp: number;
 }) {
-  const [copied, setCopied] = useState(false);
-  // Clipboard access can be denied; the fallback renders the text.
-  const [fallbackText, setFallbackText] = useState<string | null>(null);
+  const [origin, setOrigin] = useState("");
+  const [mention, setMention] = useState(false);
+  const linked = players.notBack.filter(p => p.discordId && /^\d{17,20}$/.test(p.discordId));
+  const messages = origin ? returningDrafts(players, {
+    seasonName, signedUp, signupUrl: origin + "/me",
+  }, mention) : [];
   return (
-    <>
-      <button
-        type="button"
-        className={buttonClasses("secondary", "sm")}
-        onClick={async () => {
-          const text = returningReminderMessage(players, {
-            seasonName,
-            signedUp,
-            signupUrl: `${window.location.origin}/me`,
-          });
-          if (!text) return;
-          try {
-            await navigator.clipboard.writeText(text);
-            setCopied(true);
-            setFallbackText(null);
-            pushToast("success", "Reminder copied — paste it into Discord.");
-          } catch {
-            setFallbackText(text);
-            pushToast("error", "Clipboard blocked — select and copy the text below.");
-          }
-        }}
-      >
-        {copied ? "Copied ✓" : "Copy returning-player reminder"}
-      </button>
-      {fallbackText !== null ? (
-        <textarea
-          readOnly
-          value={fallbackText}
-          rows={6}
-          className="mt-1 w-full rounded-lg border border-line bg-surface-2/50 px-3 py-2 font-mono text-xs"
-          aria-label="Returning-player reminder — select and copy"
-          onFocus={(e) => e.currentTarget.select()}
-        />
+    <details
+      className="w-full min-w-0 space-y-2 rounded-lg border border-line bg-surface-2/40 px-3 py-1 text-sm open:pb-3"
+      onToggle={event => {
+        setMention(false);
+        setOrigin(event.currentTarget.open ? window.location.origin : "");
+      }}
+    >
+      <summary className="min-h-11 cursor-pointer content-center font-medium text-info">
+        Preview returning-player reminder
+      </summary>
+      <p className="text-xs text-muted">
+        Only players with no signup this season are included. Removed and withdrawn players are skipped.
+        Copy and paste into Discord to send.
+      </p>
+      {linked.length > 0 ? (
+        <label className="flex min-h-11 cursor-pointer items-center gap-2">
+          <input type="checkbox" checked={mention} className="size-4 accent-accent"
+            onChange={event => setMention(event.target.checked)} />
+          Mention linked accounts ({linked.length})
+        </label>
       ) : null}
-    </>
+      {mention ? (
+        <p className="text-xs text-accent [overflow-wrap:anywhere]">
+          Pasting can ping {linked.map(p => p.name).join(", ")}.
+        </p>
+      ) : null}
+      <SignupCopyPreview key={origin + mention} messages={messages} label="returning-player reminder" />
+    </details>
   );
 }

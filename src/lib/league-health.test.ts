@@ -390,6 +390,20 @@ describe("post kinds", () => {
     expect(postKind("mystery:123")).toBe("other");
   });
 
+  it("groups captain posts by workflow without putting queue or recipient IDs in the report", () => {
+    expect(postsByKind([
+      "standin-removed:m:t:p:a", "standin-offer:m:t:2:c:p:123", "standin-request:r:c:2",
+      "standin-booked:a:2", "scrim-posted:s", "scrim-claimed:s",
+      "ready-check:r", "match-time:m:2",
+      "rsvp:m:t:1:p:OUT:123",
+    ])).toEqual([
+      { key: "rsvp", label: "Availability changes", count: 1 },
+      { key: "match-time", label: "Ready checks and kickoff changes", count: 2 },
+      { key: "standin", label: "Standin offers and cover", count: 4 },
+      { key: "scrim", label: "Scrim offers and bookings", count: 2 },
+    ]);
+  });
+
   it("counts sent posts by kind in a fixed order, leaving out kinds with none", () => {
     expect(
       postsByKind([

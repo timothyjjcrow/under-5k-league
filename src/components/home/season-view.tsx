@@ -1,6 +1,9 @@
+import { SiteResult } from "@/components/tv-spoilers";
+import { isDoubleSlot, doubleRoundName } from "@/lib/double-elimination";
+import { loserNextRound } from "@/lib/playoff-match-context";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
-import { Fragment, Suspense, type ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Bracket } from "@/components/bracket";
 import { RegularSeasonProgress } from "@/components/league-progress";
 import { LocalTime } from "@/components/local-time";
@@ -58,6 +61,7 @@ import { getSeasonHonorReadiness } from "@/lib/honors-readiness-service";
 import { MyMatchNightCard } from "./my-match-night";
 import { weekWrapPath } from "@/lib/week-wrap";
 import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
+import { rootingGuideHref } from "@/lib/rooting-link";
 import { leagueProgress } from "@/lib/league-progress";
 import { predictionOpen } from "@/lib/pickem";
 import {
@@ -199,11 +203,19 @@ export function seasonHero(
       field.eligibleTeamIds.length,
       field,
     );
+    const myTeam = user
+      ? snapshot.teams.find((t) => t.members.some((m) => m.userId === user.id))
+      : undefined;
     const plan = regularSeasonPlan(snapshot, matches, field.bracketSize);
     meta = (
       <>
-        <RegularSeasonProgress progress={leagueProgress(matches, progressNow)} />
+        <RegularSeasonProgress
+          progress={leagueProgress(matches, progressNow)}
+        />
         <PlayoffRaceLine
+          rootingHref={rootingGuideHref(
+            season, field, matches, myTeam?.withdrawn ? undefined : myTeam?.id,
+          )}
           race={playoffRace(report, field.bracketSize)}
           places={playoffPlacesPhrase(
             field.bracketSize,
@@ -215,9 +227,6 @@ export function seasonHero(
         />
       </>
     );
-    const myTeam = user
-      ? snapshot.teams.find((t) => t.members.some((m) => m.userId === user.id))
-      : undefined;
     const myGroup = myTeam
       ? field.groups?.find((group) =>
           group.standings.some((row) => row.teamId === myTeam.id),
@@ -226,8 +235,9 @@ export function seasonHero(
     const myTable = myGroup?.standings ?? field.standings;
     const myPlace = myTeam ? tablePlace(myTable, myTeam.id) : null;
     if (myTeam && myPlace && !myTeam.withdrawn) {
-      const scenario =
-        playoffOutlookShown(matches) ? report?.teams.get(myTeam.id) : undefined;
+      const scenario = playoffOutlookShown(matches)
+        ? report?.teams.get(myTeam.id)
+        : undefined;
       const next = scenario?.nextMatchId
         ? matches.find((m) => m.id === scenario.nextMatchId)
         : undefined;
@@ -262,7 +272,7 @@ export function seasonHero(
     );
     const losers = new Set(
       playoff
-        .filter((m) => m.status === "COMPLETED" && m.winnerTeamId)
+        .filter((m) => m.status === "COMPLETED" && m.winnerTeamId && !loserNextRound(m))
         .map((m) =>
           m.winnerTeamId === m.homeTeamId ? m.awayTeamId : m.homeTeamId,
         ),
@@ -302,8 +312,7 @@ export function seasonHero(
           teams={snapshot.teams}
           championTeamId={championTeamId}
           standin={
-            isActiveReg &&
-            snapshot.myReg?.type === REGISTRATION_TYPE.STANDIN
+            isActiveReg && snapshot.myReg?.type === REGISTRATION_TYPE.STANDIN
           }
         />
       </Suspense>
@@ -335,7 +344,11 @@ function regularSeasonPlan(
   const lastRegularWeek = matches
     .filter((m) => m.phase === "REGULAR")
     .reduce((max, m) => Math.max(max, m.week), 0);
-  const resolvedFormat = resolveSeasonFormat(season, teams, lastRegularWeek > 0);
+  const resolvedFormat = resolveSeasonFormat(
+    season,
+    teams,
+    lastRegularWeek > 0,
+  );
   const planFormat = resolvedFormat && withBracket(resolvedFormat, bracketSize);
   return planFormat && lastRegularWeek > 0 && season.status === "REGULAR_SEASON"
     ? {
@@ -346,6 +359,7 @@ function regularSeasonPlan(
           lastRegularWeek,
           undefined,
           parseBreakDates(season.breakDates),
+          Math.max(0, ...matches.filter((m) => m.phase === "TIEBREAKER").map((m) => m.week)),
         ),
       }
     : null;
@@ -359,32 +373,33 @@ function regularSeasonPlan(
  * state, not the league's.
  */
 function PlayoffRaceLine({
+  rootingHref,
   race,
   places,
   playoffsFrom,
 }: {
+  rootingHref: string | null;
   race: ReturnType<typeof playoffRace>;
   /** `playoffPlacesPhrase`, for a race nothing has decided yet. */
   places: string | null;
   playoffsFrom: Date | null;
 }) {
-  if (!race && !places && !playoffsFrom) return null;
+  if (!race && !places && !playoffsFrom && !rootingHref) return null;
   const parts = race ? playoffRaceParts(race) : [];
   return (
-    <div className="mt-3 text-sm leading-relaxed">
-      <p>
+    <div className="mt-1 w-full text-sm leading-relaxed">
+      <p className="flex flex-wrap items-baseline gap-x-2">
         <Link
           href="/schedule#playoff-analysis"
           className={cn(TAP_SAFE, "font-semibold text-fg hover:text-info")}
         >
           Playoff race
         </Link>
-        {/* Plain inline text with dot separators, so a phone wraps it like a
-            sentence instead of stacking one part per line. */}
-        {parts.map((part, index) => (
-          <Fragment key={part.key}>
-            <span className="text-muted">{index === 0 ? " " : " · "}</span>
+        {/* Keep a short race breakdown together when the heading wraps. */}
+        <span className="flex flex-wrap gap-x-2">
+          {parts.map((part) => (
             <span
+              key={part.key}
               className={cn(
                 "whitespace-nowrap",
                 part.key === "in"
@@ -396,16 +411,20 @@ function PlayoffRaceLine({
             >
               {part.text}
             </span>
-          </Fragment>
-        ))}
+          ))}
+        </span>
+        {rootingHref && (
+          <Link href={rootingHref} className={textLink()}>
+            Who should I root for?
+          </Link>
+        )}
       </p>
       {places || playoffsFrom ? (
-        <p className="text-xs text-muted">
+        <p className="flex flex-wrap gap-x-2 text-xs leading-relaxed text-muted">
           {places}
-          {places && playoffsFrom ? " · " : null}
           {playoffsFrom ? (
             <span className="whitespace-nowrap">
-              {places ? "playoffs" : "Playoffs"} from{" "}
+              Playoffs from{" "}
               <LocalTime
                 ts={playoffsFrom.getTime()}
                 variant="date"
@@ -498,55 +517,26 @@ function MyStanding({
   );
 }
 
-// Fallback for the mid-season dashboard. It MUST mirror the real bands, or
-// the page paints one layout and then visibly rearranges into another. The
-// regular season: This week and the standings, then (a rail from xl) the
-// team / Coming up / Recent results band and the side games. The playoffs:
-// one column, This week, the bracket, then the same band and side games.
-export function SeasonViewSkeleton({ playoffs = false }: { playoffs?: boolean }) {
-  const railColumn = (
-    <>
-      <div className="grid items-start gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))]">
-        {Array.from({ length: 2 }).map((_, i) => (
-          <CardSkeleton key={i} rows={3} className="min-w-0" />
-        ))}
-      </div>
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr))]">
-        {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="skeleton h-16 rounded-[var(--radius)]" />
-        ))}
-      </div>
-    </>
-  );
-  if (playoffs) {
-    return (
-      <div className="space-y-5">
-        <CardSkeleton rows={3} />
-        <CardSkeleton rows={6} />
-        {railColumn}
-      </div>
-    );
-  }
+// The calendar, standings and recaps each take a full row, so the loading
+// state has the same reading order as the streamed dashboard.
+export function SeasonViewSkeleton({
+  playoffs = false,
+}: {
+  playoffs?: boolean;
+}) {
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem]">
-      <div className="min-w-0 space-y-5">
-        <CardSkeleton rows={4} />
-        <CardSkeleton rows={6} />
-      </div>
-      <div className="min-w-0 space-y-5">{railColumn}</div>
+    <div className="space-y-5">
+      <CardSkeleton rows={playoffs ? 3 : 4} />
+      <CardSkeleton rows={6} />
+      <CardSkeleton rows={2} />
     </div>
   );
 }
 
-/**
- * The band's short lists: one column in the rail or on a phone, two once the
- * card itself is 36rem wide (the playoffs' full-width band), so a four-row
- * list doesn't stand twice as tall as the card beside it. Rules are borders
- * on the cells, since a divide-y can't draw a two-column grid.
- */
-const LIST_GRID = "@xl:grid @xl:grid-cols-2";
-const LIST_CELL =
-  "min-w-0 border-t border-line-soft first:border-t-0 @xl:[&:nth-child(2)]:border-t-0 @xl:odd:border-r";
+// Reduce to two cells when upcoming series and results share the row.
+const LIST_GRID =
+  "grid grid-cols-1 gap-px bg-line-soft @xl:grid-cols-2 @5xl:grid-cols-4";
+const LIST_CELL = "min-w-0 bg-surface";
 
 /** A list row that is one link: full-width hover and an inset focus ring. */
 const ROW_LINK =
@@ -564,7 +554,7 @@ function currentRoundLabel(playoff: Match[]): string | null {
   const live = open.some(
     (m) => slotRound(m.bracketSlot) === round && m.status === "LIVE",
   );
-  const name = roundName(round, total);
+  const name = isDoubleSlot(first[0].bracketSlot) ? doubleRoundName(round) : roundName(round, total);
   return live ? `${name} underway` : name;
 }
 
@@ -572,6 +562,7 @@ export async function SeasonView({
   snapshot,
   userId,
   matches,
+  streamAction,
   gamesOnRecord,
   championTeamId,
   showCheckins,
@@ -581,6 +572,7 @@ export async function SeasonView({
   snapshot: SeasonSnapshot;
   userId?: string;
   matches: Match[];
+  streamAction?: string;
   gamesOnRecord: number;
   championTeamId: string | null;
   showCheckins: boolean;
@@ -663,10 +655,11 @@ export async function SeasonView({
   // break can still delay something; in the playoffs, the bracket's.
   const seasonBreaks = parseBreakDates(season.breakDates);
   const playoffWeeks = playoffMatches.map((m) => m.week);
+  const compact = resolveSeasonFormat(season, teams, true)?.doubleElimination?.compact;
   const lastPlannedRound = seasonPlanView
     ? Math.max(...seasonPlanView.plan.map((step) => step.toWeek))
     : playoffWeeks.length > 0
-      ? Math.min(...playoffWeeks) + playoffRounds - 1
+      ? Math.min(...playoffWeeks) + playoffRounds - 1 - Number(!!compact)
       : 0;
 
   const recentResults = matches
@@ -716,9 +709,7 @@ export async function SeasonView({
           select: { matchId: true, pickedTeamId: true },
         })
       : [];
-  const myPicks = new Map(
-    viewerPicks.map((p) => [p.matchId, p.pickedTeamId]),
-  );
+  const myPicks = new Map(viewerPicks.map((p) => [p.matchId, p.pickedTeamId]));
   const picksMade = openPickemIds.filter((id) => myPicks.has(id)).length;
   const fantasyLocked = season.fantasyLockedAt != null || gamesOnRecord > 0;
   const picksMissing = pickemOpen - picksMade;
@@ -735,11 +726,6 @@ export async function SeasonView({
         : false,
   });
 
-  // The side-game band renders BELOW the table (in the rail from xl). It used
-  // to sit above both the standings and This-week, so the secondary loop
-  // (pick'em, fantasy) got the first full-width band on the page while the
-  // primary one — your match, your team, the table — started below it.
-  //
   // It only offers what is live: Pick'em while a fixture is open for picks,
   // Fantasy by the menus' rule, and Inhouse always (it runs any night). The
   // Leaders and Hero meta tiles are gone: they repeated the menus. The
@@ -747,46 +733,49 @@ export async function SeasonView({
   // lobby is on); Home used to print a static Inhouse tile AND that strip
   // under it. auto-fit, because the count runs from one to three (none when
   // the queue line leads the page and nothing else is live).
-  const sideGames = pickemOpen > 0 || showFantasy || inhouseTile ? (
-    <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr))]">
-      {pickemOpen > 0 ? (
-        <SideGameLink
-          href="/pickem"
-          icon="🔮"
-          title="Pick'em"
-          hint={
-            userId
-              ? picksMissing > 0
-                ? `${picksMissing} pick${picksMissing === 1 ? "" : "s"} to make — call it`
-                : "All picks in — oracle board"
-              : `${pickemOpen} ${pickemOpen === 1 ? "match" : "matches"} open — call it`
-          }
-        />
-      ) : null}
-      {showFantasy ? (
-        <SideGameLink
-          href="/fantasy"
-          icon="🧙"
-          title="Fantasy"
-          hint={fantasyLocked ? "Rosters locked — standings" : "Build your five"}
-        />
-      ) : null}
-      {inhouseTile ? (
-        <Suspense
-          fallback={
-            <SideGameLink
-              href="/inhouse"
-              icon="⚔️"
-              title="Inhouse"
-              hint="Pick-up 5v5s, any night"
-            />
-          }
-        >
-          <InhouseStrip variant="tile" />
-        </Suspense>
-      ) : null}
-    </div>
-  ) : null;
+  const sideGames =
+    pickemOpen > 0 || showFantasy || inhouseTile ? (
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr))]">
+        {pickemOpen > 0 ? (
+          <SideGameLink
+            href="/pickem"
+            icon="🔮"
+            title="Pick'em"
+            hint={
+              userId
+                ? picksMissing > 0
+                  ? `${picksMissing} pick${picksMissing === 1 ? "" : "s"} to make — call it`
+                  : "All picks in — oracle board"
+                : `${pickemOpen} ${pickemOpen === 1 ? "match" : "matches"} open — call it`
+            }
+          />
+        ) : null}
+        {showFantasy ? (
+          <SideGameLink
+            href="/fantasy"
+            icon="🧙"
+            title="Fantasy"
+            hint={
+              fantasyLocked ? "Rosters locked — standings" : "Build your five"
+            }
+          />
+        ) : null}
+        {inhouseTile ? (
+          <Suspense
+            fallback={
+              <SideGameLink
+                href="/inhouse"
+                icon="⚔️"
+                title="Inhouse"
+                hint="Pick-up 5v5s, any night"
+              />
+            }
+          >
+            <InhouseStrip variant="tile" />
+          </Suspense>
+        ) : null}
+      </div>
+    ) : null;
 
   // The viewer's own team card, in the playoffs only: where the team stands
   // in the bracket. Mid-season there is none: the hero's "Where you stand"
@@ -796,12 +785,9 @@ export async function SeasonView({
   // title still under review) means no card: the hero's panel covers those.
   const myPlayoffStatus =
     season.status === "PLAYOFFS" && myTeam
-      ? (playoffStatuses(
-          [myTeam],
-          matches,
-          championTeamId,
-          seasonViewNow,
-        ).get(myTeam.id) ?? null)
+      ? (playoffStatuses([myTeam], matches, championTeamId, seasonViewNow).get(
+          myTeam.id,
+        ) ?? null)
       : null;
   const myPlayoffCard =
     myTeam && myPlayoffStatus ? (
@@ -818,9 +804,7 @@ export async function SeasonView({
     </Link>
   );
 
-  // The dashboard's first column: this week's games, then the table (in
-  // the playoffs, the bracket).
-  const mainColumn = (
+  const slate = (
     <>
       {/* The viewer's own last series, for a few days after it (renders
           nothing otherwise, hence the null fallback). */}
@@ -852,11 +836,7 @@ export async function SeasonView({
             m.status === "SCHEDULED" && m.scheduledAt ? [m.scheduledAt] : [],
           )}
           lastRound={lastPlannedRound}
-          tiebreakerRound={
-            matches
-              .filter((m) => m.phase === "REGULAR")
-              .reduce((max, m) => Math.max(max, m.week), 0) + 1
-          }
+          tiebreakerRound={seasonPlanView?.plan.find((step) => step.kind === "TIEBREAKER")?.fromWeek}
           nowMs={seasonViewNow}
         />
       ) : null}
@@ -867,9 +847,11 @@ export async function SeasonView({
         <ThisWeek
           season={season}
           matches={matches}
+          streamAction={streamAction}
           teams={teams}
           teamName={teamName}
           teamLogoUrl={teamLogoUrl}
+          table={season.status === "REGULAR_SEASON" ? standings : undefined}
           report={outlookShown ? report : null}
           showCheckins={showCheckins}
           myPicks={userId ? myPicks : null}
@@ -880,307 +862,308 @@ export async function SeasonView({
           viewerTeamId={myTeam?.id}
         />
       </Suspense>
-
-      {showBracket ? (
-        // overflow-hidden on the CARD: Bracket's root is `overflow-x-auto` over
-        // a `min-w-max` row, and Chrome propagates that inner width into the
-        // page scroll area through the card (CLAUDE.md's SeasonGrid rule). All
-        // four <Bracket> call sites were missing it.
-        <Card className="overflow-hidden">
-          <CardHeader
-            headingLevel={2}
-            title="Playoff bracket"
-            action={
-              // The regular-season table decides nothing once the bracket is
-              // drawn, so Home links it on Schedule instead of printing it.
-              <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {regularSeasonTableLink}
-                <Link
-                  href="/schedule#playoff-bracket"
-                  className={textLink("text-sm")}
-                >
-                  Full bracket <LinkArrow />
-                </Link>
-              </div>
-            }
-          />
-          <CardBody className="p-0 pt-4">
-            <Bracket
-              rounds={bracketRoundsView}
-              championTeamId={championTeamId}
-            />
-          </CardBody>
-        </Card>
-      ) : season.status === "PLAYOFFS" ? (
-        <Card>
-          <CardHeader headingLevel={2} title="Playoff bracket" />
-          <CardBody>
-            <EmptyState
-              title="Waiting for the bracket"
-              description="The league is in Playoffs, but the first-round fixtures haven't been drawn yet. The regular-season table decides the seeds."
-              action={
-                <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">
-                  {regularSeasonTableLink}
-                  <Link
-                    href="/schedule#playoff-bracket"
-                    className={textLink("text-sm")}
-                  >
-                    Playoff schedule <LinkArrow />
-                  </Link>
-                </div>
-              }
-            />
-          </CardBody>
-        </Card>
-      ) : (
-        /* THE DASHBOARD BAND: the table, full width. The viewer's stakes
-           card used to sit beside it, but it is a third of the table's height,
-           which left a hole under it; it lives in the band below now. */
-        <div className="min-w-0 space-y-3">
-          {seasonPlanView ? (
-            <SeasonPlanFold
-              plan={seasonPlanView.plan}
-              formatLine={formatName(seasonPlanView.format)}
-              description={describeSeasonFormat(seasonPlanView.format)}
-            />
-          ) : null}
-          <Card>
-            <CardHeader
-              headingLevel={2}
-              title="Standings"
-              action={
-                <Link
-                  href="/schedule#standings"
-                  className={textLink("text-sm")}
-                >
-                  Full standings <LinkArrow />
-                </Link>
-              }
-            />
-            <CardBody className="p-0">
-              <SeasonStandings
-                groups={playoffField.groups ? standingsSections(playoffField) : null}
-                standings={standings}
-                totalTeams={standings.length}
-                eligibleTeams={playoffField.eligibleTeamIds.length}
-                teamName={teamName}
-                teamLogoUrl={teamLogoUrl}
-                withdrawnIds={
-                  new Set(teams.filter((t) => t.withdrawn).map((t) => t.id))
-                }
-                formByTeam={teamForm}
-                streakByTeam={teamStreaks}
-                playoffCut={playoffField.bracketSize}
-                playoffSeedByTeam={playoffField.seedByTeam}
-                unresolvedPlayoffTeamIds={publicDeadHeatTeamIds(
-                  playoffField,
-                  matches,
-                )}
-                clinch={clinchFromReport(report)}
-                playoffScenarios={report?.forecast?.basis === "final" ? report.teams : undefined}
-                viewerTeamId={myTeam?.id}
-                movement={tableMovement(standingsSections(playoffField), matches)}
-              />
-            </CardBody>
-          </Card>
-        </div>
-      )}
-
     </>
   );
 
-  // The second column: in the playoffs the viewer's team card (where it
-  // stands in the bracket; mid-season the hero says where they stand); then
-  // what comes after this slate and what just finished:
-  // short plain lists with a link to the rest; then the side games. From xl
-  // it is a rail beside the table, where the auto-fit band below stacks into
-  // one column; narrower, it follows the table and the band spreads its
-  // cards across the width. auto-fit, because any card can be missing
-  // (nothing left to play, nothing played yet), and items-start so the
-  // shorter card doesn't stretch into an empty box. There is no week-by-week
-  // results grid here: the table's form column and Recent results already
-  // say it, and Schedule keeps the full grid.
-  const railColumn = (
-    <>
-      {myPlayoffCard || upcoming.length > 0 || recentResults.length > 0 ? (
-        <div className="grid items-start gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))]">
-          {myPlayoffCard}
-          {upcoming.length > 0 ? (
-            <Card className="@container min-w-0 overflow-hidden">
-              <CardHeader
-                headingLevel={2}
-                title="Coming up"
-                subtitle="After this week's slate"
-              />
-              <ul className={LIST_GRID}>
-                {upcoming.map((m) => (
-                  <li key={m.id} className={LIST_CELL}>
-                    <Link
-                      href={`/matches/${m.id}`}
-                      className={cn(ROW_LINK, "px-4 py-2.5")}
-                    >
-                      <p className="text-xs text-muted">
-                        {matchRoundLabel(m, playoffRounds)}
-                        {m.scheduledAt ? (
-                          <>
-                            {" · "}
-                            <LocalTime
-                              ts={m.scheduledAt.getTime()}
-                              variant="full"
-                              initial={fmtWhen(m.scheduledAt) ?? ""}
-                            />
-                          </>
-                        ) : null}
-                      </p>
-                      <p className="mt-0.5 font-medium leading-snug [overflow-wrap:anywhere]">
-                        {teamName.get(m.homeTeamId) ?? "?"}{" "}
-                        <span className="font-normal text-muted">vs</span>{" "}
-                        {teamName.get(m.awayTeamId) ?? "?"}
-                      </p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+  const tableOrBracket = showBracket ? (
+    // overflow-hidden on the CARD: Bracket's root is `overflow-x-auto` over
+    // a `min-w-max` row, and Chrome propagates that inner width into the
+    // page scroll area through the card (CLAUDE.md's SeasonGrid rule). All
+    // four <Bracket> call sites were missing it.
+    <Card className="overflow-hidden">
+      <CardHeader
+        headingLevel={2}
+        prominent
+        title="Playoff bracket"
+        action={
+          // The regular-season table decides nothing once the bracket is
+          // drawn, so Home links it on Schedule instead of printing it.
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {regularSeasonTableLink}
+            <Link
+              href="/schedule#playoff-bracket"
+              className={textLink("text-sm")}
+            >
+              Full bracket <LinkArrow />
+            </Link>
+          </div>
+        }
+      />
+      <CardBody className="p-0 pt-4">
+        <Bracket rounds={bracketRoundsView} championTeamId={championTeamId} />
+      </CardBody>
+    </Card>
+  ) : season.status === "PLAYOFFS" ? (
+    <Card>
+      <CardHeader headingLevel={2} prominent title="Playoff bracket" />
+      <CardBody>
+        <EmptyState
+          title="Waiting for the bracket"
+          description="The league is in Playoffs, but the first-round fixtures haven't been drawn yet. The regular-season table decides the seeds."
+          action={
+            <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">
+              {regularSeasonTableLink}
               <Link
-                href="/schedule#fixtures"
-                className={textLink(
-                  "my-0 block rounded-none border-t border-line-soft px-4 py-2.5 text-xs font-medium focus-visible:ring-inset",
-                )}
+                href="/schedule#playoff-bracket"
+                className={textLink("text-sm")}
               >
-                Full schedule <LinkArrow />
+                Playoff schedule <LinkArrow />
               </Link>
-            </Card>
-          ) : null}
+            </div>
+          }
+        />
+      </CardBody>
+    </Card>
+  ) : (
+    /* THE DASHBOARD BAND: the table, full width. The viewer's stakes
+           card used to sit beside it, but it is a third of the table's height,
+           which left a hole under it; it lives in the band below now. */
+    <div className="min-w-0 space-y-3">
+      <Card id="standings" className="scroll-mt-20">
+        <CardHeader
+          headingLevel={2}
+          focusableHeading
+          prominent
+          title="Standings"
+          action={
+            <Link href="/schedule#standings" className={textLink("text-sm")}>
+              Full standings <LinkArrow />
+            </Link>
+          }
+        />
+        <CardBody className="p-0">
+          <SeasonStandings
+            sideBySide
+            groups={
+              playoffField.groups ? standingsSections(playoffField) : null
+            }
+            standings={standings}
+            totalTeams={standings.length}
+            eligibleTeams={playoffField.eligibleTeamIds.length}
+            teamName={teamName}
+            teamLogoUrl={teamLogoUrl}
+            withdrawnIds={
+              new Set(teams.filter((t) => t.withdrawn).map((t) => t.id))
+            }
+            formByTeam={teamForm}
+            streakByTeam={teamStreaks}
+            playoffCut={playoffField.bracketSize}
+            playoffSeedByTeam={playoffField.seedByTeam}
+            unresolvedPlayoffTeamIds={publicDeadHeatTeamIds(
+              playoffField,
+              matches,
+            )}
+            clinch={clinchFromReport(report)}
+            playoffScenarios={
+              report?.forecast?.basis === "final" ? report.teams : undefined
+            }
+            viewerTeamId={myTeam?.id}
+            movement={tableMovement(standingsSections(playoffField), matches)}
+          />
+        </CardBody>
+      </Card>
+      {seasonPlanView ? (
+        <SeasonPlanFold
+          plan={seasonPlanView.plan}
+          formatLine={formatName(seasonPlanView.format)}
+          description={describeSeasonFormat(seasonPlanView.format)}
+        />
+      ) : null}
+    </div>
+  );
 
-          {recentResults.length > 0 ? (
-            <Card className="@container min-w-0 overflow-hidden">
-              <CardHeader headingLevel={2} title="Recent results" />
-              <ul className={LIST_GRID}>
-                {recentResults.map((m) => (
-                  <li key={m.id} className={LIST_CELL}>
-                    {/* A scoreboard row: the round, then each side on one
+  const nextMatches =
+    upcoming.length > 0 ? (
+      <Card className="@container min-w-0 overflow-hidden">
+        <CardHeader
+          headingLevel={2}
+          prominent
+          title="Coming up"
+          subtitle="After this week's slate"
+        />
+        <ul className={LIST_GRID}>
+          {upcoming.map((m) => (
+            <li key={m.id} className={LIST_CELL}>
+              <Link
+                href={`/matches/${m.id}`}
+                className={cn(ROW_LINK, "px-4 py-2.5")}
+              >
+                <p className="text-xs text-muted">
+                  {matchRoundLabel(m, playoffRounds)}
+                  {m.scheduledAt ? (
+                    <>
+                      {" · "}
+                      <LocalTime
+                        ts={m.scheduledAt.getTime()}
+                        variant="full"
+                        initial={fmtWhen(m.scheduledAt) ?? ""}
+                      />
+                    </>
+                  ) : null}
+                </p>
+                <p className="mt-0.5 font-medium leading-snug [overflow-wrap:anywhere]">
+                  {teamName.get(m.homeTeamId) ?? "?"}{" "}
+                  <span className="font-normal text-muted">vs</span>{" "}
+                  {teamName.get(m.awayTeamId) ?? "?"}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Link
+          href="/schedule#fixtures"
+          className={textLink(
+            "my-0 block rounded-none border-t border-line-soft px-4 py-2.5 text-xs font-medium focus-visible:ring-inset",
+          )}
+        >
+          Full schedule <LinkArrow />
+        </Link>
+      </Card>
+    ) : null;
+
+  const recent =
+    recentResults.length > 0 ? (
+      <Card
+        id="results"
+        className="@container min-w-0 scroll-mt-20 overflow-hidden"
+      >
+        <CardHeader headingLevel={2} focusableHeading prominent title="Recent results" />
+        <ul className={LIST_GRID}>
+          {recentResults.map((m) => (
+            <li key={m.id} className={LIST_CELL}>
+              {/* A scoreboard row: the round, then each side on one
                         line with its score. It used to be three roomy rows
                         per series. */}
-                    <Link
-                      href={`/matches/${m.id}`}
-                      className={cn(ROW_LINK, "px-4 py-2")}
-                    >
-                      <p className="mb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                        <span>
-                          {matchRoundLabel(m, playoffRounds)} ·{" "}
-                          {m.forfeit ? "Forfeit" : "Final score"}
-                        </span>
-                        <UpsetChip upset={recentUpsets.get(m.id)} />
-                      </p>
-                      {[
-                        { id: m.homeTeamId, score: m.homeScore },
-                        { id: m.awayTeamId, score: m.awayScore },
-                      ].map((side) => (
-                        <div
-                          key={side.id}
-                          className="flex min-w-0 items-center gap-2 py-0.5"
-                        >
-                          <TeamCrest
-                            name={teamName.get(side.id) ?? "?"}
-                            seed={side.id}
-                            logoUrl={teamLogoUrl.get(side.id)}
-                            size={18}
-                            className="shrink-0 rounded"
-                          />
-                          <span
-                            className={cn(
-                              "min-w-0 flex-1 truncate",
-                              m.winnerTeamId === side.id
-                                ? "font-semibold"
-                                : "text-muted",
-                            )}
-                          >
-                            {teamName.get(side.id) ?? "?"}
-                          </span>
-                          <span
-                            className={cn(
-                              "w-7 shrink-0 rounded text-center font-display text-base leading-6 tabular-nums",
-                              m.winnerTeamId === side.id
-                                ? "bg-success/15 text-success"
-                                : "bg-surface-2 text-muted",
-                            )}
-                          >
-                            {side.score}
-                          </span>
-                        </div>
-                      ))}
-                      <p className="sr-only">
-                        {recentResultSpoken(
-                          m.winnerTeamId
-                            ? (teamName.get(m.winnerTeamId) ?? "Winning team")
-                            : null,
-                          recentUpsets.has(m.id),
-                        )}
-                      </p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
               <Link
-                href="/schedule#fixtures"
-                className={textLink(
-                  "my-0 block rounded-none border-t border-line-soft px-4 py-2.5 text-xs font-medium focus-visible:ring-inset",
-                )}
+                href={`/matches/${m.id}`}
+                className={cn(ROW_LINK, "px-4 py-2")}
               >
-                All results <LinkArrow />
+                <SiteResult fallback={
+                  <span className="block py-2 text-sm">
+                    <span className="mb-1 block text-xs text-muted">{matchRoundLabel(m, playoffRounds)}</span>
+                    {teamName.get(m.homeTeamId)} vs {teamName.get(m.awayTeamId)}
+                  </span>
+                }>
+                  <p className="mb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                    <span>
+                      {matchRoundLabel(m, playoffRounds)} ·{" "}
+                      {m.forfeit ? "Forfeit" : "Final score"}
+                    </span>
+                    <UpsetChip upset={recentUpsets.get(m.id)} />
+                  </p>
+                  {[
+                    { id: m.homeTeamId, score: m.homeScore },
+                    { id: m.awayTeamId, score: m.awayScore },
+                  ].map((side) => (
+                    <div
+                      key={side.id}
+                      className="flex min-w-0 items-center gap-2 py-0.5"
+                    >
+                      <TeamCrest
+                        name={teamName.get(side.id) ?? "?"}
+                        seed={side.id}
+                        logoUrl={teamLogoUrl.get(side.id)}
+                        size={22}
+                        className="shrink-0 rounded"
+                      />
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 [overflow-wrap:anywhere]",
+                          m.winnerTeamId === side.id
+                            ? "font-semibold"
+                            : "text-muted",
+                        )}
+                      >
+                        {teamName.get(side.id) ?? "?"}
+                      </span>
+                      <span
+                        className={cn(
+                          "w-7 shrink-0 rounded text-center font-display text-base leading-6 tabular-nums",
+                          m.winnerTeamId === side.id
+                            ? "bg-success/15 text-success"
+                            : "bg-surface-2 text-muted",
+                        )}
+                      >
+                        {side.score}
+                      </span>
+                    </div>
+                  ))}
+                  <p className="sr-only">
+                    {recentResultSpoken(
+                      m.winnerTeamId
+                        ? (teamName.get(m.winnerTeamId) ?? "Winning team")
+                        : null,
+                      recentUpsets.has(m.id),
+                    )}
+                  </p>
+                </SiteResult>
               </Link>
-            </Card>
-          ) : null}
+            </li>
+          ))}
+        </ul>
+        <Link
+          href={
+            season.status === "REGULAR_SEASON" &&
+            matches.every((m) => m.phase === "REGULAR")
+              ? "/schedule?week=results&team=all#fixtures"
+              : "/schedule#fixtures"
+          }
+          className={textLink(
+            "my-0 block rounded-none border-t border-line-soft px-4 py-2.5 text-xs font-medium focus-visible:ring-inset",
+          )}
+        >
+          All results <LinkArrow />
+        </Link>
+      </Card>
+    ) : null;
+
+  // Pair a regular week's games with the latest scores. Only spend a column
+  // on results when it will fill it. On phones the standings come second.
+  const pairScores = season.status === "REGULAR_SEASON" &&
+    slateIds.size >= 4 && slateIds.size <= 6 && recentResults.length === 4;
+  const recap = pairScores ? null : recent;
+  return (
+    <div className="min-w-0 space-y-5 max-lg:[&_:is(#this-week,#standings,#results)]:scroll-mt-32" data-dashboard>
+      {pairScores ? (
+        <div className="grid min-w-0 grid-cols-1 gap-5 min-[1160px]:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] min-[1160px]:has-[[data-slate-size='1']]:grid-cols-1 min-[1160px]:has-[[data-slate-size='2']]:grid-cols-1">
+          <div className="min-w-0 space-y-5">{slate}</div>
+          <div className="min-w-0 max-[1160px]:order-last [&>#results]:flex [&>#results]:h-full [&>#results]:flex-col [&_ul]:flex-1 [&_li>a]:flex [&_li>a]:h-full [&_li>a]:flex-col [&_li>a]:justify-center">{recent}</div>
+          <div className="col-span-full min-w-0">{tableOrBracket}</div>
+        </div>
+      ) : (
+        <>
+          {slate}
+          {tableOrBracket}
+        </>
+      )}
+      {myPlayoffCard || recap || nextMatches ? (
+        <div className="grid items-start gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(22rem,100%),1fr))]">
+          {myPlayoffCard}
+          {recap}
+          {nextMatches}
         </div>
       ) : null}
       {sideGames}
-    </>
-  );
-
-  // The week's upset and honors (a line each) and the news: under the table
-  // from xl, and last on a phone, after the rail's cards.
-  const closing = (
-    <>
-      {weekUpset ? (
-        <WeekHighlights
-          label={matchRoundLabel(weekUpset.match, playoffRounds)}
-          match={weekUpset.match}
-          upset={weekUpset.upset}
-          teamName={teamName}
-        />
-      ) : null}
-      <Suspense fallback={null}>
-        <WeeklyHonorsLine
-          seasonId={season.id}
-          teams={teams}
-          teamName={teamName}
-        />
-      </Suspense>
-      {rail}
-    </>
-  );
-
-  // The playoffs keep one column: the bracket needs the page's full width
-  // (a two-sided bracket is five 208px rounds), and beside a rail it
-  // scrolled sideways on every laptop.
-  if (season.status === "PLAYOFFS") {
-    return (
-      <div className="space-y-5">
-        {mainColumn}
-        {railColumn}
-        {closing}
+      <div className="grid items-start gap-5 empty:hidden [grid-template-columns:repeat(auto-fit,minmax(min(23rem,100%),1fr))]">
+        <SiteResult>
+          {weekUpset ? (
+            <WeekHighlights
+              label={matchRoundLabel(weekUpset.match, playoffRounds)}
+              match={weekUpset.match}
+              upset={weekUpset.upset}
+              teamName={teamName}
+            />
+          ) : null}
+          <Suspense fallback={null}>
+            <WeeklyHonorsLine
+              seasonId={season.id}
+              teams={teams}
+              teamName={teamName}
+            />
+          </Suspense>
+        </SiteResult>
+        {rail}
       </div>
-    );
-  }
-  // From xl: the table's column, then the rail spanning both rows, then the
-  // closing block back in the first column. `auto 1fr` rows hand a tall
-  // rail's extra height to the second row, so the closing block starts right
-  // under the table instead of below a gap.
-  return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[auto_1fr]">
-      <div className="min-w-0 space-y-5">{mainColumn}</div>
-      <div className="min-w-0 space-y-5 xl:row-span-2">{railColumn}</div>
-      <div className="min-w-0 space-y-5">{closing}</div>
     </div>
   );
 }
@@ -1224,13 +1207,16 @@ async function WeeklyHonorsLine({
   return (
     <section
       aria-labelledby="home-weekly-honors"
-      className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-2 rounded-[var(--radius)] border border-line bg-surface/60 px-4 py-3 text-sm"
+      className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-2 rounded-[var(--radius)] border border-line bg-linear-to-br from-accent/5 to-surface px-4 py-3 text-sm"
     >
-      <h2 id="home-weekly-honors" className="text-sm font-semibold">
+      <h2
+        id="home-weekly-honors"
+        className="w-full font-display text-xl font-semibold text-accent"
+      >
         Week {latest.week} honors
       </h2>
       {potw ? (
-        <p className="min-w-0 [overflow-wrap:anywhere]">
+        <p className="w-full min-w-0 [overflow-wrap:anywhere]">
           <span aria-hidden>⭐ </span>
           <span className="text-muted">Player of the Week:</span>{" "}
           <PlayerLink userId={potw.id} className="font-medium">
@@ -1239,14 +1225,14 @@ async function WeeklyHonorsLine({
           {best ? (
             <span className="text-muted">
               {" "}
-              (best game {best.kills}/{best.deaths}/{best.assists} on{" "}
-              {bestHero})
+              (best game {best.kills}/{best.deaths}/{best.assists} on {bestHero}
+              )
             </span>
           ) : null}
         </p>
       ) : null}
       {honors.team ? (
-        <p className="min-w-0 [overflow-wrap:anywhere]">
+        <p className="w-full min-w-0 [overflow-wrap:anywhere]">
           <span aria-hidden>🛡️ </span>
           <span className="text-muted">Team of the Week:</span>{" "}
           <Link

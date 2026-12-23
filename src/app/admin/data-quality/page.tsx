@@ -1,3 +1,5 @@
+import { FinderText, ListFinder } from "@/components/list-finder";
+import { matchAnchorPath, MATCH_ANCHOR } from "@/lib/match-anchors";
 import { AdminTabs } from "@/components/admin/admin-frame";
 import Link from "@/components/app-link";
 import { notFound, redirect } from "next/navigation";
@@ -5,12 +7,7 @@ import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { gameQualityReasons } from "@/lib/admin-attention";
 import { singleSearchParam } from "@/lib/search-params";
-import {
-  Card,
-  CardBody,
-  PageTitle,
-  textLink,
-} from "@/components/ui";
+import { Card, CardBody, PageTitle, textLink } from "@/components/ui";
 
 export const metadata = { title: "Imported-game quality" };
 
@@ -42,6 +39,8 @@ export default async function DataQualityPage({
       players: true,
       match: {
         select: {
+          week: true,
+          season: { select: { name: true } },
           homeTeam: { select: { name: true } },
           awayTeam: { select: { name: true } },
         },
@@ -49,10 +48,17 @@ export default async function DataQualityPage({
     },
     orderBy: { id: "desc" },
   });
-  const issues = games.flatMap((game) => {
-    const reasons = gameQualityReasons(game.players);
-    return reasons.length ? [{ game, reasons }] : [];
+  const issues = games.flatMap(({ players, ...game }) => {
+    const reasons = gameQualityReasons(players);
+    return reasons.length ? [{ ...game, reasons }] : [];
   });
+  // One stop per series, even when several games need the same correction.
+  const series = new Map<string, typeof issues>();
+  for (const issue of issues) {
+    const group = series.get(issue.matchId) ?? [];
+    group.push(issue);
+    series.set(issue.matchId, group);
+  }
   return (
     <div className="space-y-6">
       <PageTitle
@@ -61,34 +67,78 @@ export default async function DataQualityPage({
       />
       <AdminTabs active="system" />
       <p className="text-sm text-muted">
-        Different reports require different data. These diagnostics identify
-        affected games without changing results. Inspect the match before using
-        its existing import or attribution controls.
+        {games.length - issues.length} games passed these checks. {series.size}{" "}
+        series need review. Inspect the affected games together before changing
+        an import or a player assignment.
       </p>
       {issues.length ? (
-        <ul className="space-y-3">
-          {issues.map(({ game, reasons }) => (
-            <li key={game.id}>
-              <Card>
-                <CardBody className="space-y-2 text-sm">
-                  <Link
-                    href={`/matches/${game.matchId}`}
-                    className={textLink()}
-                  >
-                    {game.match.homeTeam?.name ?? "TBD"} vs{" "}
-                    {game.match.awayTeam?.name ?? "TBD"} · Dota game{" "}
-                    {game.dotaMatchId}
-                  </Link>
-                  <ul className="list-disc space-y-1 pl-5 text-muted">
-                    {reasons.map((reason) => (
-                      <li key={reason}>{reason}</li>
-                    ))}
-                  </ul>
-                </CardBody>
-              </Card>
-            </li>
-          ))}
-        </ul>
+        <ListFinder
+          label="Search imported games"
+          placeholder="Team, week, game ID or issue"
+          indexLabel="Series to review"
+          className="space-y-3"
+          ordered
+          entries={Array.from(series, ([id, group]) => {
+            const { match } = group[0];
+            const title = `${match.homeTeam?.name ?? "TBD"} vs ${match.awayTeam?.name ?? "TBD"}`;
+            const week = `Week ${match.week}`;
+            const anchor = `series-${id}`;
+            return {
+              id: anchor,
+              label: `${week} · ${title}`,
+              keywords: [
+                match.season.name,
+                ...group.flatMap((game) => [game.dotaMatchId, ...game.reasons]),
+              ].join(" "),
+              content: (
+                <li
+                  key={id}
+                  id={anchor}
+                  className="scroll-mt-56 lg:scroll-mt-24"
+                >
+                  <Card>
+                    <CardBody className="space-y-2 text-sm [overflow-wrap:anywhere]">
+                      <p className="text-xs text-muted">
+                        <FinderText text={`${match.season.name} · ${week}`} />
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-x-3">
+                        <h2 className="text-base font-semibold">
+                          <Link href={`/matches/${id}`} className={textLink()}>
+                            <FinderText text={title} />
+                          </Link>
+                        </h2>
+                        <Link
+                          href={matchAnchorPath(id, MATCH_ANCHOR.admin)}
+                          className={textLink(
+                            "inline-flex min-h-11 items-center",
+                          )}
+                        >
+                          Review match →
+                        </Link>
+                      </div>
+                      <ul className="divide-y divide-line-soft">
+                        {group.map((game) => (
+                          <li key={game.id} className="space-y-1 py-2">
+                            <p className="font-semibold tabular-nums">
+                              <FinderText
+                                text={`Dota game ${game.dotaMatchId}`}
+                              />
+                            </p>
+                            {game.reasons.map((reason) => (
+                              <p key={reason} className="text-muted">
+                                <FinderText text={reason} />
+                              </p>
+                            ))}
+                          </li>
+                        ))}
+                      </ul>
+                    </CardBody>
+                  </Card>
+                </li>
+              ),
+            };
+          })}
+        />
       ) : (
         <p className="text-muted">
           No box-score quality issues found in this scope.

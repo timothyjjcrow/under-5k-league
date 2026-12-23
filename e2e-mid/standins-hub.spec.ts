@@ -217,6 +217,57 @@ test("a standin offers, the captain picks on the same page, and a drop-out lists
   });
 });
 
+test("a moved kickoff requires the volunteer to reconfirm before the captain can book from the list", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await withFixture(request, async (f) => {
+    const link = `/standins?match=${f.matchId}&team=${f.homeId}`;
+    const hub = `/standins?match=${f.matchId}`;
+    const card = page.locator(`#accept-${f.matchId}-${f.homeId}`);
+    const cover = page.locator(`#cover-${f.matchId}`);
+    const book = cover.getByRole("button", { name: `Book ${f.standin.name}`, exact: true });
+    const offers = (revision: number) => db.standinOffer.count({
+      where: { matchId: f.matchId, userId: f.standin.id, scheduleRevision: revision },
+    });
+    await login(page, f.standin, link);
+    await untilHydrated(page, card);
+    await card.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect.poll(() => offers(0)).toBe(1);
+
+    await login(page, f.captain, hub);
+    await untilHydrated(page, cover);
+    await expect(book).toBeVisible();
+    // Keep the captain's original form open while the fixture moves and the
+    // same rostered player confirms they're still out for the new kickoff.
+    await db.$transaction([
+      db.match.update({
+        where: { id: f.matchId },
+        data: { scheduledAt: new Date(Date.now() + 3 * 86400_000), scheduleRevision: { increment: 1 } },
+      }),
+      db.matchAvailability.updateMany({
+        where: { matchId: f.matchId, userId: f.out.id },
+        data: { scheduleRevision: 1, status: "OUT" },
+      }),
+    ]);
+    await book.click();
+    await expect(page.getByText(/That offer is no longer current for this kickoff/).first()).toBeVisible();
+    expect(await db.standinAssignment.count({ where: { matchId: f.matchId } })).toBe(0);
+    await page.reload();
+    await expect(cover).toContainText(f.out.name);
+    await expect(book).toHaveCount(0);
+
+    await login(page, f.standin, link);
+    await untilHydrated(page, card);
+    await expect(card).not.toContainText("You accepted");
+    await card.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect.poll(() => offers(1)).toBe(1);
+    await login(page, f.captain, hub);
+    await untilHydrated(page, cover);
+    await book.click();
+    await expect(cover).toContainText(`${f.standin.name} in for ${f.out.name}`);
+    expect(await db.standinOffer.count({ where: { matchId: f.matchId } })).toBe(0);
+  });
+});
+
 // Tim, 2026-11-20: any player on the team can copy the game's standin link,
 // as the captain can. The teammate's own side leads the list with the link
 // where a standin would see "I can play", and the player who is out is sent

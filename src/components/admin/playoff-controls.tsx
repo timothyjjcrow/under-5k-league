@@ -13,12 +13,18 @@ import { schedulableAdminTiebreakerGroups } from "@/components/admin-tiebreaker-
 import { playoffPlacesPhrase } from "@/lib/season-groups";
 import { DangerSubmit } from "@/components/danger-submit";
 import {
+  bracketSkeleton,
   roundName,
   slotRound,
   groupPlayoffRounds,
   hasLaterBracketRound,
+  upcomingRoundNight,
 } from "@/lib/schedule";
-import { projectPlayoffField } from "@/lib/playoff-field";
+import { bracketShapeProblem, projectPlayoffField } from "@/lib/playoff-field";
+import { doubleRoundName, doubleSlotLabel, isDoubleSlot } from "@/lib/double-elimination";
+import { compactNightProblem, firstPlayoffWeek, FORMAT_UNREADABLE_MESSAGE, parseFormatConfig } from "@/lib/season-format";
+import { parseBreakDates } from "@/lib/season-breaks";
+import { formatLeagueTime } from "@/lib/zoned-time";
 import { playoffSetupRevision } from "@/lib/playoff-command";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import {
@@ -60,6 +66,9 @@ function PlayoffSeries({
   nowMs: number;
 }) {
   const { totalRounds } = groupPlayoffRounds(playoff);
+  const { rounds } = bracketSkeleton(playoff);
+  const double = playoff.some(m => isDoubleSlot(m.bracketSlot));
+  const names = new Map(data.teams.map(t => [t.id, t.name]));
   const toPlay = playoff.filter((m) => m.status !== MATCH_STATUS.COMPLETED);
   const decided = playoff.filter((m) => m.status === MATCH_STATUS.COMPLETED);
   // Labelled by round so the admin entering a bracket-advancing result can
@@ -81,7 +90,7 @@ function PlayoffSeries({
       importHelpId="adm-import-help-playoffs"
       label={
         <Link href={`/matches/${m.id}`} className={textLink("shrink-0 text-xs")}>
-          {roundName(slotRound(m.bracketSlot), totalRounds)}
+          {doubleSlotLabel(m.bracketSlot) ?? roundName(slotRound(m.bracketSlot), totalRounds)}
         </Link>
       }
     />
@@ -91,6 +100,52 @@ function PlayoffSeries({
   );
   return (
     <div className="space-y-2">
+      {rounds.length ? (
+        <div className="grid min-w-0 items-start gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Bracket progress">
+          {rounds.map(({ round, slots }) => {
+            const recorded = slots.filter(m => m?.status === MATCH_STATUS.COMPLETED).length;
+            return (
+              <section key={round} className="min-w-0 rounded-lg border border-line bg-surface-2/30 p-2">
+                <h3 className="flex items-center justify-between gap-2 px-1 pb-1 text-xs font-semibold">
+                  {double ? doubleRoundName(round) : roundName(round, totalRounds)}
+                  {double && round === 6 && !slots[0] ? " (if needed)" : ""}
+                  <span className={recorded === slots.length ? "text-success" : "text-accent"}>
+                    {recorded}/{slots.length} final
+                  </span>
+                </h3>
+                <ul className="divide-y divide-line">
+                  {slots.map((m, index) => m ? (
+                    <li key={m.id}>
+                      <a
+                        href={`#${adminMatchRowId(m.id)}`}
+                        className="block rounded-md px-1 py-2 text-xs hover:bg-surface-2 focus-visible:bg-surface-2"
+                      >
+                        {[m.homeTeamId, m.awayTeamId].map((id, side) => (
+                          <span key={side} className={`flex items-baseline justify-between gap-2 leading-5 ${id === m.winnerTeamId ? "font-semibold text-success" : ""}`}>
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{names.get(id) ?? "?"}</span>
+                            <strong className="tabular-nums">
+                              {m.status === MATCH_STATUS.SCHEDULED ? "–" : side === 0 ? m.homeScore : m.awayScore}
+                            </strong>
+                          </span>
+                        ))}
+                        {m.status !== MATCH_STATUS.COMPLETED ? (
+                          <span className="text-accent">
+                            {m.status === MATCH_STATUS.LIVE ? "Live"
+                              : !m.scheduledAt ? "Set a kickoff"
+                                : m.scheduledAt.getTime() <= nowMs ? "Result due" : formatLeagueTime(m.scheduledAt)} →
+                          </span>
+                        ) : m.forfeit ? <span className="text-muted">Ruling</span> : null}
+                      </a>
+                    </li>
+                  ) : (
+                    <li key={index} className="px-1 py-2 text-xs text-muted">{double ? "Awaiting results" : "Awaiting winners"}</li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      ) : null}
       <MatchRowsHelp
         id="adm-import-help-playoffs"
         seasonStatus={season.status}
@@ -167,22 +222,60 @@ export function PlayoffControls({
     (count, m) => count + m.games.length,
     0,
   );
+  const latestTie = Math.max(0, ...tiebreakerMatches.map(m => m.scheduledAt?.getTime() ?? 0));
+  const stored = parseFormatConfig(season.formatConfig);
+  const double = stored.kind === "CUSTOM" ? stored.knobs.doubleElimination : undefined;
+  const openingWeek = firstPlayoffWeek(
+    Math.max(0, ...status.weeks.map(w => w.week)),
+    Math.max(0, ...tiebreakerMatches.map(m => m.week)),
+    double?.tiebreakWeek ?? true,
+  );
+  const openingNight = season.firstMatchNight
+    ? upcomingRoundNight(season.firstMatchNight, openingWeek, parseBreakDates(season.breakDates), Math.max(nowMs, latestTie + 1))
+    : null;
+  const openingTime = openingNight ? formatLeagueTime(openingNight) : "Set kickoff times after seeding";
+  const timing = double && compactNightProblem(double, season.firstMatchNight);
+  const fieldError = stored.kind === "UNREADABLE"
+    ? FORMAT_UNREADABLE_MESSAGE
+    : double && (bracketSize !== 8 || playoffField.groups?.length !== 2)
+      ? "Double elimination needs eight eligible teams in two groups."
+      : timing ?? bracketShapeProblem(playoffField);
+  const losses: [number, string][] = [
+    [playoffMatches.filter(m => m.status === MATCH_STATUS.COMPLETED).length, "final result"],
+    [playoffMatches.reduce((n, m) => n + m.availability.length, 0), "check-in"],
+    [playoffMatches.reduce((n, m) => n + m.standins.length, 0), "standin booking"],
+    [playoffMatches.reduce((n, m) => n + m.predictions.length, 0), "pick"],
+    [playoffMatches.reduce((n, m) => n + m.reschedules.filter(r => r.status === "PENDING").length, 0), "open time proposal"],
+    [data.standinRequests.filter(r => playoffMatches.some(m => m.id === r.matchId)).length, "standin request"],
+  ];
+  const resetLosses = losses.filter(([n]) => n > 0)
+    .map(([n, label]) => `${n} ${label}${n === 1 ? "" : "s"}`).join(" · ");
   const unresolvedTeams = playoffField.seedingDeadHeatTeamIds.map(
     (teamId) => teamNameById.get(teamId) ?? teamId,
   );
   const tiebreakerLockedReason =
     playoffField.tiebreakers.error ??
-    (unresolvedTeams.length > 0
+    (unresolvedTeams.length > 0 || !playoffField.tiebreakers.resolved
       ? playoffField.tiebreakers.pending
         ? "Complete every scheduled tiebreaker series before starting playoffs."
         : "Schedule the tiebreaker week to settle playoff qualification and seeding."
-      : null);
+      : fieldError);
   const schedulableTiebreakers = schedulableAdminTiebreakerGroups(playoffField.tiebreakers);
   const scheduleTiebreakersOpen =
     season.status === SEASON_STATUS.REGULAR_SEASON &&
     status.allComplete &&
     playoffMatches.length === 0 &&
     schedulableTiebreakers.length > 0;
+  // Only the opening draw uses the next league night. Follow-up games
+  // belong to that same week and depend on when earlier results arrive.
+  const firstTieTime = scheduleTiebreakersOpen && !tiebreakerMatches.length && season.firstMatchNight
+    ? upcomingRoundNight(
+        season.firstMatchNight,
+        Math.max(0, ...data.matches.map(m => m.week)) + 1,
+        parseBreakDates(season.breakDates),
+        Math.max(nowMs, ...data.matches.map(m => (m.scheduledAt?.getTime() ?? 0) + 1)),
+      )
+    : null;
   const champion = championPresentation.championTeamId
     ? data.teams.find((t) => t.id === championPresentation.championTeamId)
     : null;
@@ -235,7 +328,9 @@ export function PlayoffControls({
       <CardHeader
         headingLevel={2}
         title="Playoffs"
-        subtitle="Seed the top teams into a single-elimination bracket, then enter each series here."
+        subtitle={double
+          ? `Double elimination · Eight teams · ${double.reset ? "Grand final reset if the lower bracket winner wins" : "One grand final"}`
+          : "Seed the top teams into a single-elimination bracket, then enter each series here."}
         action={
           /* START and RESET are the same action, and used to be the same
              button in the same pixel of the card header — so muscle memory
@@ -252,9 +347,8 @@ export function PlayoffControls({
             >
               <SubmitButton
                 variant="secondary"
-                size="sm"
                 disabled={startPlayoffsLockedReason != null}
-                confirm="Seed and start the playoff bracket?"
+                confirm={`Start playoffs with ${bracketSize} teams?\n\n${playoffField.pairings.map(pair => `${teamNameById.get(pair.home)} vs ${teamNameById.get(pair.away)}`).join("\n")}\n\n${openingTime}\nThis locks regular results, can cancel conflicting scrims and queues one bracket announcement on Discord when connected.`}
               >
                 Start playoffs
               </SubmitButton>
@@ -389,6 +483,12 @@ export function PlayoffControls({
             ) : null}
             {scheduleTiebreakersOpen ? (
               <div className="space-y-2">
+                {!tiebreakerMatches.length ? (
+                  <p className="font-medium">
+                    {firstTieTime ? `Expected opening kickoff · ${formatLeagueTime(firstTieTime)}`
+                      : "No league night set. Add a kickoff in Tiebreakers after scheduling."}
+                  </p>
+                ) : null}
                 <ul className="space-y-1 text-xs text-muted">
                   {schedulableTiebreakers
                     .flatMap((group) => group.drawRequired ? [
@@ -416,6 +516,9 @@ export function PlayoffControls({
                     later games appear as their participants are decided.
                   </p>
                 ) : null}
+                <p className="text-xs text-muted">
+                  Scheduling publishes these matches on the site without a separate Discord post. Check the kickoff for reminders.
+                </p>
                 <ActionForm
                   action={scheduleTiebreakerWeek}
                   hidden={{
@@ -461,6 +564,34 @@ export function PlayoffControls({
             ) : null}
           </div>
         ) : null}
+        {playoffMatches.length === 0 && status.completed > 0 && !tiebreakerLockedReason && playoffField.pairings.length > 0 ? (
+          <section className="space-y-2 rounded-lg border border-line bg-surface-2/30 p-3">
+            <h3 className="flex flex-wrap justify-between gap-1 font-semibold">
+              {status.allComplete ? "Opening matchups" : "Projected matchups"}
+              <span className="text-xs font-normal text-muted">
+                Week {openingWeek} · Bo{playoffField.pairings.length === 1 ? season.finalBestOf : season.playoffBestOf}
+              </span>
+            </h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {playoffField.pairings.map(({ home, away }) => (
+                <div key={home} className="space-y-1 rounded-md border border-line bg-surface p-2">
+                  {[home, away].map(team => (
+                    <div key={team} className="flex items-baseline gap-2 text-sm">
+                      <span className="min-w-7 text-center text-xs font-semibold text-accent">
+                        {playoffField.seedLabelByTeam.get(team)}
+                      </span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{teamNameById.get(team)}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted">
+              {openingNight ? "Expected kickoff · " : ""}{openingTime}.{" "}
+              {status.allComplete ? "Starting locks the table and queues one Discord announcement with the pairings when connected. Conflicting scrims may be cancelled." : "Seeds can change until the last regular result is in."}
+            </p>
+          </section>
+        ) : null}
         {playoffMatches.length > 0 ? (
           <div className="space-y-3">
             <p className="text-muted">
@@ -468,7 +599,7 @@ export function PlayoffControls({
                 ? champion
                   ? `Postseason complete. The bracket and ${champion.name}'s title are preserved here; use the grand-final correction below for a final-series error, or “Fix the bracket” for an earlier-round or seeding error.`
                   : "The season is marked Complete, but no authoritative champion is available. Use the phase control or “Fix the bracket” to reconcile the final before publishing a title."
-                : `${playoffMatches.length} playoff match(es) created. Enter each series' score below; the bracket advances and crowns the champion automatically.`}
+                : `${playoffMatches.length} playoff series scheduled. Enter each score below. The bracket advances and crowns the champion automatically.`}
             </p>
             <PlayoffSeries
               season={season}
@@ -490,11 +621,17 @@ export function PlayoffControls({
                 Fix the bracket
               </summary>
               <div className="space-y-3 pb-3">
+                {resetLosses ? (
+                  <div className="rounded-md border border-danger/40 bg-danger/10 p-3 text-xs text-danger-soft">
+                    <strong className="mb-1 block">Both options remove</strong>
+                    {resetLosses}
+                  </div>
+                ) : null}
                 <p className="text-xs text-muted">
                   Only for a seeding mistake, a wrong result in an earlier
                   round, or a regular-season result that needs correcting. Both
                   remove playoff data, and each asks you to type the season
-                  name first.
+                  name first. Discord can announce the change and notify any booked standins separately.
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-2/30 px-3 py-2">
                   <div className="min-w-0 flex-1">
@@ -514,7 +651,7 @@ export function PlayoffControls({
                       disabled={resetPlayoffsLockedReason != null}
                       title="Reset the playoff bracket?"
                       consequences={[
-                        `All ${playoffMatches.length} playoff match(es) are deleted and reseeded from the current standings.`,
+                        `The current playoff bracket (${playoffMatches.length} series) is deleted and reseeded from the current standings.`,
                         ...(playoffGameCount
                           ? [
                               `Their ${playoffGameCount} imported game(s) go too — postseason box scores, MVPs, fantasy points and record-book entries with them.`,
@@ -530,7 +667,7 @@ export function PlayoffControls({
                       recovery={
                         playoffGameCount
                           ? "The OpenDota match IDs of the deleted games are archived in this card, so their box scores can be re-imported one at a time."
-                          : "The bracket itself reseeds from the standings, so nothing is lost if no games have been imported yet."
+                          : "The bracket reseeds from the standings. Manually recorded scores, check-ins, bookings and picks cannot be restored."
                       }
                     >
                       Reset playoffs
@@ -554,7 +691,7 @@ export function PlayoffControls({
                       token={season.name}
                       title="Return to the regular season?"
                       consequences={[
-                        `All ${playoffMatches.length} playoff match(es) are removed; earlier regular-season matches and standings remain.`,
+                        `The current playoff bracket (${playoffMatches.length} series) is removed; earlier regular-season matches and standings remain.`,
                         ...(playoffGameCount
                           ? [
                               `${playoffGameCount} imported playoff game(s), their box scores, fantasy points and record entries are removed.`,
@@ -592,7 +729,9 @@ export function PlayoffControls({
                         .map((pairing) => `${playoffField.seedLabelByTeam.get(pairing.home) ?? "?"}–${playoffField.seedLabelByTeam.get(pairing.away) ?? "?"}`)
                         .join(", ")}), from ${playoffField.eligibleTeamIds.length} eligible team(s)`
                     : `Will seed the top ${bracketSize} of ${playoffField.eligibleTeamIds.length} eligible team(s) by standings`
-                }${data.teams.length !== playoffField.eligibleTeamIds.length ? `; ${data.teams.length - playoffField.eligibleTeamIds.length} withdrawn team(s) keep their results but cannot take a seed` : ""}. Start this after the regular season is finished; round one plays the week after the tiebreaker week.`}
+                }${data.teams.length !== playoffField.eligibleTeamIds.length ? `; ${data.teams.length - playoffField.eligibleTeamIds.length} withdrawn team(s) keep their results but cannot take a seed` : ""}. ${double && !double.tiebreakWeek
+                  ? "Round one follows the group stage unless a tied seed needs a tiebreaker."
+                  : "Start this after the regular season is finished; round one plays the week after the tiebreaker week."}`}
           </p>
         )}
         {data.tiebreakerArchive.length > 0 ? (

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { getSetting, SETTING_KEYS } from "./settings";
 import { resolveSiteUrl } from "./site-url";
 import { MATCH_ANCHOR, matchAnchorPath } from "./match-anchors";
-import { splitLinks } from "./linkify";
+import { newsCopy } from "./news-preview";
 import { escapeDiscordText } from "./discord-escape";
 import {
   DISCORD_CONTENT_MAX,
@@ -561,11 +561,10 @@ export function matchResultMessage(m: {
    *  data, a ticketless lobby, a forfeit) has none, so its page shows no box
    *  score and the link must not promise one. */
   hasGames?: boolean;
-  /** Set for a knockout playoff series before the grand final: the winner
-   *  moves on to `nextRound` (null when the bracket can't name it) and the
-   *  loser is out. The grand final gets no such line — crowning the champion
-   *  is the champion post's job. */
-  knockout?: { nextRound: string | null };
+  /** A loss ends the run only if there is no lower bracket destination. */
+  knockout?: { nextRound: string | null; lowerRound?: string | null };
+  /** A lower bracket win forces a deciding series in a reset draw. */
+  resetRequired?: boolean;
   /** An all-time player record set in this series (brokenPlayerRecord),
    *  added as one line. Riding the result post means no extra send and no
    *  second once-only marker. */
@@ -586,13 +585,22 @@ export function matchResultMessage(m: {
   const loser = homeWon ? away : home;
   const line = `⚔️ **${m.label}:** ${home} ${m.homeScore}–${m.awayScore} ${away}`;
   const byForfeit = m.forfeit ? " by forfeit" : "";
-  const tail = !winner
-    ? `${line} — a draw!`
-    : m.knockout
-      ? `${line} — **${winner}** advance${m.knockout.nextRound ? ` to ${roundPhrase(m.knockout.nextRound)}` : ""}${byForfeit}; ${loser} are eliminated.`
-      : m.forfeit
-        ? `${line} — **${winner}** take the series by forfeit.`
-        : `${line} — **${winner}** take the series!`;
+  let tail: string;
+  if (!winner) {
+    tail = `${line} — a draw!`;
+  } else if (m.resetRequired) {
+    tail = `${line} — **${winner}** force a grand final reset${byForfeit}. Both teams play a deciding series.`;
+  } else if (m.knockout) {
+    const next = m.knockout.nextRound ? ` to ${roundPhrase(m.knockout.nextRound)}` : "";
+    const loss = m.knockout.lowerRound
+      ? `. ${loser} move to ${roundPhrase(m.knockout.lowerRound)}.`
+      : `; ${loser} are eliminated.`;
+    tail = `${line} — **${winner}** advance${next}${byForfeit}${loss}`;
+  } else {
+    tail = m.forfeit
+      ? `${line} — **${winner}** take the series by forfeit.`
+      : `${line} — **${winner}** take the series!`;
+  }
   // Only promise a box score when a game was actually imported: a manual
   // score (forfeit or not) opens on "no games recorded".
   const link = `${m.hasGames ? "Box score" : "Match page"}: <${resolveSiteUrl()}/matches/${m.matchId}>`;
@@ -672,17 +680,18 @@ export function playoffRoundSetMessage(m: {
   seasonId: string;
   /** roundName(): "Grand final", "Semifinals", "Quarterfinals", "Round N". */
   roundName: string;
-  fixtures: { home: string; away: string; whenMs: number | null }[];
+  fixtures: { home: string; away: string; whenMs: number | null; series?: string | null }[];
 }): string {
   const lines = m.fixtures.map((f) => {
     const when =
       f.whenMs != null && Number.isFinite(f.whenMs)
         ? ` — <t:${Math.floor(f.whenMs / 1000)}:F> (<t:${Math.floor(f.whenMs / 1000)}:R>)`
         : " — kickoff time still to be set";
-    return `• **${name(f.home)}** vs **${name(f.away)}**${when}`;
+    const series = f.series ? `${name(f.series)} · ` : "";
+    return `• ${series}**${name(f.home)}** vs **${name(f.away)}**${when}`;
   });
   // "Semifinals are set", "Grand final is set", "Round 3 is set".
-  const verb = /s$/.test(m.roundName) ? "are" : "is";
+  const verb = /s$| and /.test(m.roundName) ? "are" : "is";
   return `🏁 **${name(m.seasonName)} ${m.roundName.toLowerCase()} ${verb} set!**\n${lines.join("\n")}\nBracket: <${seasonBracketUrl(m.seasonId)}>`;
 }
 
@@ -1356,6 +1365,7 @@ export function standinRequestDeclinedMessage(m: {
  * that need nothing from them (the seat filled, the fixture went) post nothing.
  */
 export type StandinRequestCancelReason =
+  | "PLAYOFF_POOL_LEFT"
   | "STANDIN_LEFT"
   | "STANDIN_SIGNED"
   | "PLAYER_RELEASED";
@@ -1385,7 +1395,9 @@ export function standinRequestCancelledMessage(m: {
     ? `standing in for **${name(m.replacedName)}** on **${name(m.teamName)}**`
     : `filling an open seat on **${name(m.teamName)}**`;
   const why =
-    m.reason === "STANDIN_LEFT"
+    m.reason === "PLAYOFF_POOL_LEFT"
+      ? `${standin} left the playoff standin pool`
+      : m.reason === "STANDIN_LEFT"
       ? `${standin} left the league`
       : m.reason === "STANDIN_SIGNED"
         ? `${standin} was signed to a team`
@@ -1519,7 +1531,7 @@ export function rescheduleDeclinedMessage(m: {
  *  answer instead: it is the week's first nudge, when a whole side may not
  *  have answered yet, and it splits across posts rather than truncating
  *  (weekReminderAnnouncements). */
-const WAITING_SHOWN = 8;
+export const WAITING_SHOWN = 8;
 
 export type WeekReminderFixture = {
   matchId: string;
@@ -2239,26 +2251,7 @@ export function testMessage(): string {
  * Given the post id, the link deep-links to that specific post (/news#id).
  */
 export function newsMessage(title: string, body: string, id?: string): string {
-  // Pull the first GIF/image/video out of the body so it's never lost to the
-  // 200-char snippet truncation, and append the *normalized* direct URL on its
-  // own trailing line where Discord reliably auto-embeds it (a pasted Giphy/
-  // Tenor page link is rewritten to its direct media URL — see normalizeMediaUrl).
-  const tokens = splitLinks(body);
-  const media = tokens.find((t) => t.type === "image" || t.type === "video");
-  const prose = tokens
-    .filter((t) => t !== media)
-    .map((t) => t.value)
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
-  const snippet =
-    prose.length > 200 ? `${prose.slice(0, 199).trimEnd()}…` : prose;
-  const link = `${resolveSiteUrl()}/news${id ? `#${id}` : ""}`;
-  const lines = [`📣 **${title}**`];
-  if (snippet) lines.push(snippet);
-  lines.push(`More: <${link}>`);
-  if (media) lines.push(media.value);
-  return lines.join("\n");
+  return newsCopy(title, body, `${resolveSiteUrl()}/news${id ? `#${id}` : ""}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -2390,6 +2383,23 @@ export async function getLeagueStatusWebhookUrl(): Promise<string | null> {
 }
 
 /**
+ * Where live stream posts go (live-stream-service.ts): its own webhook, made
+ * in the league's #live channel. No fallback to the league webhook: go-live
+ * posts in the feed would bury both. Unset = no posts.
+ */
+export async function getLiveWebhookUrl(): Promise<string | null> {
+  return runtimeWebhookUrl(await getSetting(SETTING_KEYS.LIVE_WEBHOOK_URL));
+}
+
+/**
+ * The role a #live post may ping ("Live Pings"), or null: posts then ping
+ * nobody. Members give it to themselves in Discord's onboarding or on /me.
+ */
+export async function getLivePingRoleId(): Promise<string | null> {
+  return (await getSetting(SETTING_KEYS.LIVE_PING_ROLE_ID)) || null;
+}
+
+/**
  * A safe, display-only fingerprint of a webhook URL. The full URL is a bearer
  * credential (anyone holding it can post to the channel — prime phishing bait),
  * so it must NEVER be sent to the browser. This keeps a short piece of the id
@@ -2472,7 +2482,7 @@ export async function postWebhookMessage(
 async function postKeepingId(
   url: string,
   payload: WebhookPayload,
-  allowedMentions: { parse: string[] },
+  allowedMentions: { parse: string[]; roles?: string[] },
 ): Promise<{ id: string } | null> {
   const target = runtimeWebhookUrl(url);
   if (!target) return null;
@@ -2585,6 +2595,25 @@ export async function deleteWebhookMessage(
   // webhook that posted it and never deletes a stranded board through this
   // route (see inhouse-board-service), so its 404 really is "deleted".
   return (await deleteWebhookMessageResult(url, messageId)) !== "failed";
+}
+
+/**
+ * Post a #live message and keep its id, so the end of the stream can rewrite
+ * it in place. `pingRoleId` is the Live Pings role when this post may ping
+ * (livePingVerdict): it is the only mention Discord is allowed to resolve.
+ * Best-effort: null on any failure.
+ */
+export async function postLiveStreamMessage(
+  url: string,
+  content: string,
+  pingRoleId: string | null,
+): Promise<{ id: string } | null> {
+  if (!isValidDiscordContent(content)) return null;
+  return postKeepingId(
+    url,
+    { content },
+    pingRoleId ? { parse: [], roles: [pingRoleId] } : NO_MENTIONS,
+  );
 }
 
 /** How a news post's trip to Discord went. */

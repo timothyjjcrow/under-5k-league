@@ -2,6 +2,7 @@
 // from the drafted rosters under an MMR salary cap; points come from the
 // per-player stats of imported games.
 
+import { competitionRanks } from "./leader-ranking";
 import { FANTASY } from "./constants";
 
 /** The slice of a stored game stat line that fantasy scoring reads. */
@@ -241,6 +242,7 @@ export function ownershipByPlayer(
 }
 
 export type FantasyStanding = {
+  rank: number;
   managerId: string;
   points: number;
   /** Per-pick contribution, descending. */
@@ -252,7 +254,7 @@ export function fantasyStandings(
   rosters: { managerId: string; pickUserIds: string[] }[],
   playerPoints: Map<string, number>,
 ): FantasyStanding[] {
-  return rosters
+  const sorted = rosters
     .map((r) => {
       const breakdown = r.pickUserIds
         .map((id) => ({ userId: id, points: playerPoints.get(id) ?? 0 }))
@@ -264,4 +266,6 @@ export function fantasyStandings(
     .sort(
       (a, b) => b.points - a.points || a.managerId.localeCompare(b.managerId),
     );
+  const ranks = competitionRanks(sorted.map((row) => row.points));
+  return sorted.map((row, i) => ({ ...row, rank: ranks[i] }));
 }

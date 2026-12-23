@@ -133,13 +133,28 @@ export const SETTING_KEYS = {
   CAPTAIN_ROLE_STATE: "captainRoleState",
   CAPTAIN_ROLE_AT: "captainRoleAt",
   CAPTAIN_ROLE_CHECK_AT: "captainRoleCheckAt",
+  // Live stream alerts (live-stream-service.ts): the webhook made in the
+  // league's #live channel. Setting only, with no fallback: go-live posts in
+  // the league feed would bury both. Unset = no posts; streams are still
+  // recorded for the site.
+  LIVE_WEBHOOK_URL: "liveWebhookUrl",
+  // Discord role id the #live posts ping ("Live Pings"), which members give
+  // themselves in Discord's onboarding or on /me. Unset = posts ping nobody.
+  LIVE_PING_ROLE_ID: "livePingRoleId",
+  // Which streams get a post: "dota" (Dota 2 only, the default) or "any".
+  LIVE_GAMES: "liveGames",
+  // ISO timestamps (claimThrottle): the worker's look at live streams (a
+  // failed post, a stream Twitch never said ended) and its daily check that
+  // Twitch is still watching every connected channel.
+  LIVE_STREAM_CHECK_AT: "liveStreamCheckAt",
+  LIVE_STREAM_WATCH_AT: "liveStreamWatchAt",
   // ISO timestamp claimed by the automation worker's hourly player data
   // refresh (medals, scouting stats, Steam names, report-card backfill). A
   // failed OpenDota call writes a FUTURE timestamp here, which is the
   // back-off: claimThrottle refuses until it has aged a full interval.
   PLAYER_DATA_REFRESH_AT: "playerDataRefreshAt",
-  // User id whose fetch failed on the last player data refresh; the next
-  // pass tries that account last so it can't hold up everyone else.
+  // Recent unsuccessful player refreshes, as ordered [user ID, epoch ms]
+  // pairs. Older releases stored only the last failed user ID.
   PLAYER_DATA_REFRESH_FAILED_USER: "playerDataRefreshFailedUser",
   // When the next season's signups are planned to open, as JSON
   // `{seasonId, signupsAt}` (next-season.ts). Set on /admin's Season handoff
@@ -147,10 +162,6 @@ export const SETTING_KEYS = {
   // It names the season it was set during, so the handoff makes it lapse
   // without anyone deleting it. Display only: nothing acts on the date.
   NEXT_SEASON_PLAN: "nextSeasonPlan",
-  // The league's stream channel (a Twitch, YouTube or Kick link checked by
-  // broadcast.ts), set on /admin's Match stream card. Playoff and final
-  // matches link to it; absent means no watch links anywhere.
-  LEAGUE_STREAM_URL: "leagueStreamUrl",
   // The inhouse night an admin set on /admin's Inhouse night card, as JSON
   // (inhouse-night.ts): its id, start, note, revision and the Discord event's
   // id. Home and /inhouse show it until it is over; the worker posts its
@@ -200,6 +211,11 @@ export const RESULT_ANNOUNCED_PREFIX = "resultAnnounced:";
 
 export function resultAnnouncedKey(matchId: string): string {
   return `${RESULT_ANNOUNCED_PREFIX}${matchId}`;
+}
+
+/** Explicit admin confirmation, never inferred from an absent OpenDota game. */
+export function missingTicketKey(matchId: string): string {
+  return `missingTicket:${matchId}`;
 }
 
 /**
@@ -265,6 +281,10 @@ export function draftReminderKey(seasonId: string, revision: number): string {
   return `${draftReminderPrefix(seasonId)}${revision}`;
 }
 
+export function draftClockNoticeKey(seasonId: string): string {
+  return `draftClockNotice:${seasonId}`;
+}
+
 export function draftReminderPrefix(seasonId: string): string {
   return `draftReminder:${seasonId}:`;
 }
@@ -310,6 +330,15 @@ export function honorsAnnouncedKey(seasonId: string, week: number): string {
 
 export function honorsAnnouncedPrefix(seasonId: string): string {
   return `${HONORS_ANNOUNCED_PREFIX}${seasonId}:`;
+}
+
+// A weekly edition is a snapshot. Keep its receipt on edits and deletion.
+export function weeklyNewsPrefix(seasonId: string): string {
+  return `weeklyNews:${seasonId}:`;
+}
+
+export function weeklyNewsKey(seasonId: string, week: number): string {
+  return `${weeklyNewsPrefix(seasonId)}${week}`;
 }
 
 /** Merge-only archive of deleted playoff games' dotaMatchIds (JSON array). */
@@ -501,10 +530,12 @@ export function seasonSettingScopeWhere(
     { key: championAnnouncedKey(seasonId) },
     { key: signupsOpenAnnouncedKey(seasonId) },
     { key: { startsWith: weekReminderPrefix(seasonId) } },
+    { key: draftClockNoticeKey(seasonId) },
     { key: { startsWith: draftReminderPrefix(seasonId) } },
     { key: { startsWith: draftPresencePrefix(seasonId) } },
     { key: { startsWith: draftTeamsPingPrefix(seasonId) } },
     { key: { startsWith: honorsAnnouncedPrefix(seasonId) } },
+    { key: { startsWith: weeklyNewsPrefix(seasonId) } },
     { key: playoffGamesArchiveKey(seasonId) },
     { key: tiebreakerGamesArchiveKey(seasonId) },
     { key: { startsWith: tiebreakerDrawPrefix(seasonId) } },
@@ -515,6 +546,7 @@ export function seasonSettingScopeWhere(
   ];
   const matchScope = matchIds.flatMap<Prisma.SettingWhereInput>((matchId) => [
     { key: resultAnnouncedKey(matchId) },
+    { key: missingTicketKey(matchId) },
     { key: { startsWith: resultNudgePrefix(matchId) } },
     { key: { startsWith: outPingPrefix(matchId) } },
     { key: { startsWith: checkinNudgePrefix(matchId) } },
@@ -572,6 +604,13 @@ export async function claimThrottle(
     WHERE "Setting"."value" < ${staleBefore}
   `;
   return claimed > 0;
+}
+
+/** A committed action couldn't queue its post. Give back only this claim. */
+export async function releaseUnsentThrottle(key: string, nowMs: number): Promise<void> {
+  await prisma.setting.deleteMany({
+    where: { key, value: new Date(nowMs).toISOString() },
+  });
 }
 
 /**

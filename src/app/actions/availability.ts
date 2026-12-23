@@ -35,7 +35,8 @@ import {
 } from "@/lib/discord";
 import { standinReleasedToast } from "@/lib/standin-offer";
 import { mentionsOf, mentionUsers } from "@/lib/discord-mentions";
-import { claimThrottle, claimThrottleAnswer } from "@/lib/settings";
+import { claimThrottle, claimThrottleAnswer, releaseUnsentThrottle } from "@/lib/settings";
+import { rsvpNoticeKey } from "@/lib/captain-notices";
 import { MATCH_STATUS, RSVP_OUT_PING_THROTTLE_SECONDS } from "@/lib/constants";
 import { isPlayoffPhase } from "@/lib/league-lifecycle";
 import { roundLabelsForPost } from "@/lib/playoff-rounds";
@@ -231,13 +232,14 @@ export async function setAvailability(
           ])
         : undefined;
     const revision = match.scheduleRevision;
+    const nowMs = Date.now();
     let content: string | null = null;
     if (
       released &&
       (await claimThrottle(
         outPingThrottleKey(matchId, revision, user.id),
         RSVP_OUT_PING_THROTTLE_SECONDS,
-        Date.now(),
+        nowMs,
       ))
     ) {
       // A standin gave their seat back: the captain hears the seat is open
@@ -255,7 +257,7 @@ export async function setAvailability(
       (await claimThrottle(
         outPingThrottleKey(matchId, revision, user.id),
         RSVP_OUT_PING_THROTTLE_SECONDS,
-        Date.now(),
+        nowMs,
       ))
     ) {
       content = playerOutMessage(fixture);
@@ -265,19 +267,28 @@ export async function setAvailability(
         outPingThrottleKey(matchId, revision, user.id),
         outBackPingThrottleKey(matchId, revision, user.id),
         RSVP_OUT_PING_THROTTLE_SECONDS,
-        Date.now(),
+        nowMs,
       )) ||
         // An OUT announced before the key carried the revision.
         (await claimThrottleAnswer(
           legacyOutPingThrottleKey(matchId, user.id),
           outBackPingThrottleKey(matchId, revision, user.id),
           RSVP_OUT_PING_THROTTLE_SECONDS,
-          Date.now(),
+          nowMs,
         )))
     ) {
       content = playerBackInMessage(fixture);
     }
-    if (content) await sendDiscordMessage(content, mentions);
+    if (content) {
+      const queued = await sendDiscordMessage(content, mentions, {
+        dedupeKey: rsvpNoticeKey({ matchId, teamId, revision, userId: user.id, status, nowMs, released }),
+      });
+      // An OUT that never reached the queue shouldn't prompt an "after all"
+      // ping when the player changes their mind.
+      if (!queued && goingOut) {
+        await releaseUnsentThrottle(outPingThrottleKey(matchId, revision, user.id), nowMs);
+      }
+    }
   } catch {
     // The RSVP is already committed. A throttle-store or mention lookup
     // outage must not turn that successful write into a misleading 500 that
@@ -439,6 +450,7 @@ export async function remindUnansweredCheckins(
   try {
     res = await sendCheckinNudge({
       matchId: str(formData, "matchId"),
+      expectedAudience: str(formData, "expectedAudience"),
       captainId: user.id,
       nowMs: Date.now(),
     });

@@ -11,7 +11,11 @@ import { AdminAnchor } from "@/components/admin/admin-section";
 import { TiebreakerControls } from "@/components/admin/tiebreaker-controls";
 import { ScheduleControls } from "@/components/admin/schedule-controls";
 import { PlayoffControls } from "@/components/admin/playoff-controls";
-import { StandinControls } from "@/components/admin/standin-controls";
+import { StandinControls, adminCoverQueue } from "@/components/admin/standin-controls";
+import { MatchFinder, type MatchShortcut } from "@/components/admin/match-finder";
+import { matchRoundLabel, playoffTotalRounds } from "@/lib/schedule";
+import { formatLeagueTime } from "@/lib/zoned-time";
+import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { AutoSyncHealth } from "@/components/admin/auto-sync-health";
 
 export const metadata = { title: "Matches · Admin" };
@@ -37,13 +41,50 @@ export default async function AdminMatchesPage({
   const importQuery = await searchParams;
   const anyCard =
     ctx.showTiebreakers || !!cards?.schedule || !!cards?.playoffs || !!cards?.standins;
+  // Once the bracket is live, regular weeks and tie results are historical.
+  // Keep their controls reachable without making admins scroll past them.
+  const postseason = season?.status === "PLAYOFFS" || season?.status === "COMPLETE";
+  const playoffCard = season && data && cards?.playoffs ? (
+    <AdminAnchor id="adm-playoffs">
+      <PlayoffControls season={season} data={data} nowMs={nowMs} />
+    </AdminAnchor>
+  ) : null;
+  const editing = !!season && postAuctionWorkOpen(season.status, data?.draft?.status);
+  const rounds = playoffTotalRounds(data?.matches ?? []);
+  const names = new Map(data?.teams.map(team => [team.id, team.name]));
+  const queue = data && cards?.standins ? adminCoverQueue(data).problemIds : null;
+  const shortcuts: MatchShortcut[] = (data?.matches ?? []).flatMap((m): MatchShortcut[] => {
+    if (m.phase === "REGULAR" ? !cards?.schedule
+      : m.phase === "TIEBREAKER" ? !ctx.showTiebreakers : !cards?.playoffs) return [];
+    const final = m.status === "COMPLETED";
+    const live = m.status === "LIVE";
+    return [{
+      id: m.id,
+      home: names.get(m.homeTeamId) ?? "?",
+      away: names.get(m.awayTeamId) ?? "?",
+      round: matchRoundLabel(m, rounds),
+      when: m.scheduledAt ? formatLeagueTime(m.scheduledAt) : "",
+      score: final || live ? `${m.homeScore}–${m.awayScore}` : "",
+      state: final ? "Final" : live ? "Live" : !m.scheduledAt ? "No time"
+        : m.scheduledAt.getTime() <= nowMs ? "Due" : "Upcoming",
+      cover: final || !queue ? null : queue.has(m.id) ? "review"
+        : editing || m.standins.length ? "open" : null,
+    }];
+  });
   return (
-    <AdminFrame tab="matches" counts={ctx.tabCounts}>
+    <AdminFrame tab="matches" counts={ctx.tabCounts} sections={ctx.sections}>
       {/* A link to a match's result row (Overview's to-dos and Tonight, the
           match page's admin tools) lands inside a folded week. */}
       <RevealHashTarget prefix={ADMIN_MATCH_ROW_PREFIX} />
+      {shortcuts.length ? (
+        <MatchFinder
+          rows={shortcuts}
+          canMove={!!(cards?.schedule && editing && data?.matches.some(m => m.status === "SCHEDULED"))}
+        />
+      ) : null}
       {season && data ? (
         <>
+          {postseason ? playoffCard : null}
           {ctx.showTiebreakers ? (
             <AdminAnchor id="adm-tiebreakers">
               <TiebreakerControls season={season} data={data} nowMs={nowMs} />
@@ -54,11 +95,7 @@ export default async function AdminMatchesPage({
               <ScheduleControls season={season} data={data} nowMs={nowMs} />
             </AdminAnchor>
           ) : null}
-          {cards?.playoffs ? (
-            <AdminAnchor id="adm-playoffs">
-              <PlayoffControls season={season} data={data} nowMs={nowMs} />
-            </AdminAnchor>
-          ) : null}
+          {!postseason ? playoffCard : null}
           {cards?.standins ? (
             <AdminAnchor id="adm-standins">
               <StandinControls season={season} data={data} viewerId={ctx.user.id} />

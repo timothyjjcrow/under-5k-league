@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { offerLinkCopy } from "@/components/manual-link";
 import { pushToast } from "@/components/toaster";
 import { buttonClasses } from "@/components/ui";
 import { inviteUrl } from "@/lib/invite-credit";
@@ -52,7 +53,8 @@ export function InviteLink({
           // Clipboard is permission-gated and refuses outright over plain HTTP.
           // Claiming success there would have someone paste the last thing they
           // actually copied into their team's channel.
-          pushToast("error", `Couldn't copy — the link is ${url}`);
+          setCopied(false);
+          offerLinkCopy(url);
         }
       }}
     >

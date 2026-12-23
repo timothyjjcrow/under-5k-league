@@ -46,6 +46,10 @@ import { advanceTiebreakerWeek } from "./tiebreaker-service";
 import { syncInhouseBoard } from "./inhouse-board-service";
 import { syncLeagueStatusFromWorker } from "./league-status-service";
 import { syncLeagueRolesFromWorker } from "./discord-league-roles";
+import { sendDueFollowAlerts } from "./follow-delivery";
+import { sendDueCastReminders } from "./cast-reminders";
+import { syncMatchStreams } from "./match-stream-service";
+import { syncLiveStreamsFromWorker } from "./live-stream-service";
 import {
   deliverInhouseAnnouncements,
   reconcileMissingInhouseResultAnnouncements,
@@ -1434,7 +1438,7 @@ export async function runResultSync(
     skipped.push(RESULT_SYNC_SKIPPED.NOTIFICATIONS);
   } else {
     try {
-      await syncLeagueRolesFromWorker(
+      const roles = await syncLeagueRolesFromWorker(
         league.imported > 0 || draft.advanced || playoff,
         {
           deadlineAtMs:
@@ -1443,9 +1447,70 @@ export async function runResultSync(
               : options.deadlineMs - MIN_DB_STEP_MS,
         },
       );
+      if (roles.forbidden) issues.push("DISCORD_ROLE_FORBIDDEN");
     } catch (error) {
       issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
       logStepFailure("league-roles", error);
+    }
+  }
+
+  // A player may have started broadcasting before linking Twitch. Check
+  // selected channels and edit score changes even without a new event.
+  if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    try {
+      await syncMatchStreams(Date.now(), options.deadlineMs === undefined
+        ? undefined : options.deadlineMs - MIN_DISCORD_STEP_MS);
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
+      logStepFailure("match-streams", error);
+    }
+  }
+
+  // Live stream alerts (live-stream-service.ts): the upkeep EventSub can't
+  // do. Retries a #live post that failed, posts a stream whose category was
+  // unknown, closes a stream Twitch never said ended, and watches channels
+  // Twitch isn't watching yet. Throttles itself (a look every few minutes
+  // and only once a channel is connected), so no gate wake of its own, like
+  // the roles above. A Discord surface, so it shares the notification codes.
+  if (!canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    skipped.push(RESULT_SYNC_SKIPPED.NOTIFICATIONS);
+  } else {
+    try {
+      await syncLiveStreamsFromWorker(Date.now(), {
+        deadlineAtMs:
+          options.deadlineMs === undefined
+            ? undefined
+            : options.deadlineMs - MIN_DISCORD_STEP_MS,
+      });
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.NOTIFICATIONS);
+      logStepFailure("live-streams", error);
+    }
+  }
+
+  // Private kickoff DMs are opt-in per fixture. Leave room for the
+  // cursor read and let the gate wake again for any unattempted rows.
+  if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    try {
+      await sendDueCastReminders({
+        deadlineMs: options.deadlineMs === undefined ? undefined : options.deadlineMs - MIN_DB_STEP_MS,
+        signal: options.signal,
+      });
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.REMINDER);
+      logStepFailure("cast-reminders", error);
+    }
+  }
+
+  if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    try {
+      await sendDueFollowAlerts({
+        deadlineMs: options.deadlineMs === undefined ? undefined : options.deadlineMs - MIN_DB_STEP_MS,
+        signal: options.signal,
+      });
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.REMINDER);
+      logStepFailure("follow-alerts", error);
     }
   }
 

@@ -1,0 +1,71 @@
+.tree {
+  container-type: inline-size;
+}
+
+/* Each round gets a column once every match has 16rem of usable width.
+   Until then, show rounds in play order with their named feeders. */
+@container (min-width: 34rem) {
+  .stages[data-stages="2"] { --rounds: 2; --tracks: 1; --connector: ""; }
+}
+
+@container (min-width: 52rem) {
+  .stages[data-stages="3"] { --rounds: 3; --tracks: 1; --connector: ""; }
+}
+
+@container (min-width: 70rem) {
+  .stages[data-stages="4"] { --rounds: 4; --tracks: 1; --connector: ""; }
+}
+
+.stages {
+  display: grid;
+  grid-template-columns: repeat(var(--rounds, 1), minmax(0, 1fr));
+  gap: 0.75rem 2rem;
+}
+
+.round {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(var(--tracks, auto-fit), minmax(min(100%, 16rem), 1fr));
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.cell[data-join]::after,
+.cell[data-join="down"]::before {
+  content: var(--connector, none);
+  position: absolute;
+  pointer-events: none;
+  left: 100%;
+  top: 50%;
+  width: 1rem;
+  border-top: 1px solid var(--color-line);
+}
+
+.cell[data-join="across"]::after {
+  width: 2rem;
+}
+
+.cell[data-join="down"]::after,
+.cell[data-join="up"]::after {
+  height: calc(50% + 0.375rem);
+  border-right: 1px solid var(--color-line);
+}
+
+.cell[data-join="down"]::before {
+  left: calc(100% + 1rem);
+  top: calc(100% + 0.375rem);
+}
+
+.cell[data-join="up"]::after {
+  top: auto;
+  bottom: 50%;
+  border-bottom: 1px solid var(--color-line);
+  border-top: none;
+}

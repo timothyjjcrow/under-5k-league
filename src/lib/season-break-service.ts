@@ -19,6 +19,7 @@ import {
   findConfirmedScrimConflict,
   scrimConflictFix,
 } from "./scrim-schedule-conflict";
+import { assertFixtureMoveFits } from "./fixture-conflict";
 import { isSerializationConflict } from "./prisma-errors";
 import {
   breakRemoveRefusal,
@@ -138,6 +139,9 @@ export async function changeSeasonBreak(input: {
                 week: true,
                 status: true,
                 scheduledAt: true,
+                completedAt: true,
+                forfeit: true,
+                _count: { select: { games: true } },
                 homeTeamId: true,
                 awayTeamId: true,
               },
@@ -212,6 +216,9 @@ export async function changeSeasonBreak(input: {
           if (retimed.count !== 1) throw new UserFacingError(STALE);
           // A nudge or reminder queued for the old kickoff must not post.
           await invalidateMatchNudges(tx, move.id);
+        }
+        for (const move of shift.moves) {
+          await assertFixtureMoveFits(tx, season.id, move.id, teamsOf.get(move.id)!, move.to);
         }
         const movedIds = shift.moves.map((move) => move.id);
         const [rsvps, proposals] =

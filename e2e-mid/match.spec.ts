@@ -14,7 +14,12 @@ test("a completed match page renders the box score with an MVP chip", async ({
   // Past completed weeks start collapsed — expand the first (#fixtures scope:
   // the header hamburger and "Add to calendar" also have aria-expanded) and
   // open its first match.
-  await page.locator('#fixtures button[aria-expanded="false"]').first().click();
+  const fixtures = page.locator("#fixtures");
+  const collapsed = fixtures.getByRole("button", { name: /^Week \d+$/, expanded: false }).first();
+  await expect(collapsed).toBeEnabled();
+  const weekName = (await collapsed.getAttribute("aria-label"))!;
+  await collapsed.click();
+  await expect(fixtures.getByRole("button", { name: weekName, exact: true })).toHaveAttribute("aria-expanded", "true");
   // Chrome's accessible name puts a space before the card link's sr-only
   // ": Home vs Away" suffix, so the name reads "Match page : …".
   await page
@@ -53,6 +58,20 @@ test("a completed match page renders the box score with an MVP chip", async ({
     secondBox.getByRole("heading", { name: "Game 2", exact: true }),
   ).toBeInViewport();
   await expect(secondBox.getByText("Recorded net worth")).toBeVisible();
+  const sort = secondBox.getByRole("combobox", { name: "Game 2 sort players" });
+  await sort.selectOption("kills");
+  await expect(sort).toHaveValue("kills");
+  await secondBox.getByRole("navigation", { name: "Game 2 team stats" })
+    .getByRole("link", { name: /^Dire/ }).click();
+  await expect(secondBox.locator('[id^="dire-"]')).toBeInViewport();
+  // On a shared link the side must be in view after the box streams in.
+  const sideUrl = page.url();
+  await page.goto("about:blank");
+  await page.goto(sideUrl);
+  await expect(secondBox.locator('[id^="dire-"]')).toBeInViewport();
+  await secondBox.getByRole("link", { name: /All games/ }).click();
+  await expect(page.getByRole("navigation", { name: "Game box scores" })).toBeInViewport();
+  await expect(page.getByRole("link", { name: "Standings", exact: true }).first()).toHaveAttribute("href", "/schedule#standings");
   await expectNoHorizontalOverflow(page, "mobile match center box score");
 
   assertNoErrors();
@@ -88,11 +107,11 @@ test("an unplayed match page renders the preview with the scouting report", asyn
   await expect(
     page.getByRole("heading", { name: "Matchup", exact: true }),
   ).toBeVisible();
-  // A visitor's preview has two cards, so there is no jump bar: with only
-  // two places to go it would point at what is already on screen.
-  await expect(
-    page.getByRole("navigation", { name: "Match sections" }),
-  ).toHaveCount(0);
+  // Anyone can get back to the kickoff after scouting both teams.
+  const sections = page.getByRole("navigation", { name: "Match sections" });
+  await expect(sections.getByRole("link")).toHaveText(["Overview", "Matchup", "Scouting"]);
+  await sections.getByRole("link", { name: "Overview" }).click();
+  await expect(page.locator("#series-score")).toBeInViewport();
   await expect(
     page.getByRole("heading", { name: "Captain tools", exact: true }),
   ).toHaveCount(0);
@@ -155,12 +174,12 @@ test("captains can report an open series and get a clear correction handoff once
   await expect(
     page.locator("#match-games").getByRole("button", { name: "✓ I'm in" }),
   ).toBeVisible();
-  // A captain's preview has three places to go, so it gets the jump bar,
-  // and each chip is named after the card it lands on.
+  // Captains also get a shortcut to their tools.
   const matchSections = page.getByRole("navigation", {
     name: "Match sections",
   });
   await expect(matchSections.getByRole("link")).toHaveText([
+    "Overview",
     "Matchup",
     "Scouting",
     "Captain tools",
@@ -259,8 +278,11 @@ test("captains can report an open series and get a clear correction handoff once
   // A malformed reference is rejected before any OpenDota request. This also
   // proves the shared ActionForm keeps a captain's pasted value on an error
   // and returns both controls to an actionable state.
+  await matchRef.fill("https://www.opendota.com/matches/8754220001");
+  await expect(page.getByText("Add game will import match 8754220001.")).toBeVisible();
   await matchRef.fill("not-a-match");
-  await addGame.click();
+  await expect(page.getByText(/No match ID found/)).toBeVisible();
+  await matchRef.press("Enter");
   await expect(
     page
       .getByRole("alert")
@@ -282,13 +304,16 @@ test("captains can report an open series and get a clear correction handoff once
 
   // Capture the dynamically staged captain's team from the match itself, then
   // use the team filter to reach a completed fixture for the same captain.
-  const captainTeam = page.locator('#main a[href^="/teams/"]').first();
-  const captainTeamName = (await captainTeam.textContent())?.trim();
-  expect(captainTeamName).toBeTruthy();
+  // The private room shortcut also starts with /teams/. Only the
+  // scoreboard's team profile links identify the two competing sides.
+  const captainTeam = page.locator('#main a[href^="/teams/"]:not([data-room-link])').first();
+  const profileHref = await captainTeam.getAttribute("href");
+  expect(profileHref).toMatch(/^\/teams\/[a-zA-Z0-9_-]+$/);
+  const captainTeamId = profileHref!.split("/").pop();
   await page.goto("/schedule");
-  await page
-    .getByRole("combobox", { name: "Show matches for" })
-    .selectOption({ label: `My team · ${captainTeamName!}` });
+  const teamFilter = page.getByRole("combobox", { name: "Show matches for" });
+  await expect(teamFilter.getByRole("option", { name: /^My team · / })).toHaveAttribute("value", captainTeamId!);
+  await teamFilter.selectOption(captainTeamId!);
   // Filtered weeks keep the collapse rules: the team's finished earlier weeks
   // are one-line results, newest first, and each line opens its match. Scope
   // to #fixtures, clear of the separate "Your next match" check-in banner.

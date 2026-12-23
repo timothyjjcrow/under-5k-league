@@ -1,0 +1,173 @@
+.empty,
+.waiting,
+.occupied {
+  --color-muted: #d6e2f1;
+  /* Continue the stage row's background into the sky, stopping above the
+     moon. The shared bottom fade meets the same colour below the queue. */
+  --veil:
+    linear-gradient(var(--color-bg), transparent min(2rem, 12%)),
+    var(--queue-shade);
+}
+.empty {
+  /* Keep the lanterns and their reflections above the fade. */
+  --landscape-fade: 84%;
+  --queue-shade:
+    linear-gradient(90deg, #061322d9, #081524cb 25%, transparent 62%),
+    linear-gradient(transparent 45%, #08152840 74%, #081428ab);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: clamp(17rem, 40svh, 25rem);
+}
+.welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.intro {
+  text-shadow: 0 2px 5px #020912;
+}
+.entry {
+  align-self: flex-start;
+}
+.preferences {
+  display: grid;
+  align-items: center;
+  gap: 1rem;
+  grid-template-columns: minmax(16rem, 1fr) minmax(17rem, 1.15fr);
+  background: #081524e8;
+  border: 1px solid #91bee450;
+  box-shadow: 0 8px 20px #020a161a;
+  border-radius: 0.875rem;
+  padding: 0.875rem 1rem;
+}
+.preferences > div,
+.preferences [role="group"] {
+  margin-top: 0;
+}
+.preferences > div + div {
+  padding-left: 1rem;
+  border-left: 1px solid #91bee450;
+}
+.preferences [aria-pressed="true"],
+.occupied [aria-pressed="true"] {
+  color: #dafffb;
+  background: #0b494d;
+  box-shadow: inset 0 0 0 1px #66dbcd;
+}
+.preferences [aria-pressed="true"]:hover,
+.occupied [aria-pressed="true"]:hover {
+  background: #126265;
+}
+.occupied {
+  --queue-shade:
+    linear-gradient(90deg, #091526c9, #081222a8 45%, #081423c9),
+    linear-gradient(transparent, #081422d6);
+}
+.waiting {
+  --queue-shade: linear-gradient(90deg, #081423f5, #081423bd 62%, #081423eb);
+}
+/* Keep the moon and tower visible above Join, even when the picker is open. */
+@media (min-width: 68rem) {
+  .empty {
+    --focal-point: 67% 19%;
+  }
+  .welcome:has(.preferences) {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .entry:has(.preferences) {
+    align-self: auto;
+    flex: 0 0 min(61%, 41rem);
+  }
+}
+@media (min-width: 48rem) and (max-width: 67.999rem) {
+  .empty {
+    --queue-shade:
+      radial-gradient(
+        ellipse 85% 75% at left 74%,
+        #061322 22%,
+        #061322ad 67%,
+        transparent
+      ),
+      linear-gradient(transparent 15%, #08152854 60%, #081428d0);
+  }
+  .empty:has(.preferences) {
+    min-height: 23rem;
+  }
+  .entry:has(.preferences) {
+    align-self: stretch;
+  }
+}
+/* Reserve the sky only where there is room for it. Keep small text over
+   the solid footer even on phones with the browser chrome visible. */
+@media (max-width: 47.999rem) {
+  .empty {
+    --sky: clamp(5rem, 100svh - 31rem, 12rem);
+    --landscape-fade: 74%;
+    --queue-shade: linear-gradient(
+      transparent calc(var(--sky) - 4.5rem),
+      #081322a8 var(--sky),
+      var(--color-bg) calc(var(--sky) + 4rem)
+    );
+    min-height: 0;
+    padding-top: var(--sky);
+  }
+  .empty:has(.preferences) {
+    --sky: clamp(2.5rem, 100svh - 39rem, 10rem);
+  }
+  .empty [data-landscape] {
+    height: calc(var(--sky) + 4rem);
+  }
+  .welcome {
+    gap: 0.875rem;
+  }
+  .entry {
+    align-self: stretch;
+  }
+  .preferences {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .preferences > div + div {
+    margin-top: 0.875rem;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .entry a,
+  .preferences > div + div > button {
+    width: min(100%, 24rem);
+  }
+  .occupied,
+  .waiting {
+    --queue-shade:
+      linear-gradient(90deg, #081423df, #0814239d 60%, #081423c9),
+      linear-gradient(transparent, #081422ee 62%, #081422);
+  }
+}
+/* On the narrowest phones, give the five position controls enough room
+   for taps and rank badges. Keep the queue count beside its heading. */
+@media (max-width: 22.499rem) {
+  .empty {
+    padding-bottom: 0.625rem;
+  }
+  .intro > div {
+    column-gap: 0.375rem;
+  }
+  .welcome {
+    gap: 0.5rem;
+  }
+  .preferences > div + div {
+    margin-top: 0.5rem;
+  }
+  .preferences [role="group"] button {
+    width: 2rem;
+  }
+  .occupied [role="group"] > div {
+    gap: 0.375rem;
+  }
+}

@@ -15,11 +15,15 @@ import {
   type ReactNode,
 } from "react";
 import Link from "@/components/app-link";
+import { ViewerActions } from "./viewer-actions";
+import { WatchLink } from "./watch-link";
+import type { CastListing } from "@/lib/cast-planning";
+import { useHideResults, useSpoilers } from "./tv-spoilers";
 import { useSearchParams } from "next/navigation";
-import { Badge, LinkArrow, TeamCrest, textLink } from "@/components/ui";
+import { Badge, Button, LinkArrow, TeamCrest, textLink } from "@/components/ui";
+import { useTeamPins } from "@/components/team-pins";
+import { useInteractive } from "@/components/use-interactive";
 import { LocalTime, useLocalTimeText } from "@/components/local-time";
-import { WatchLink } from "@/components/watch-link";
-import type { LeagueStream, WatchWindow } from "@/lib/broadcast";
 import { cn } from "@/lib/utils";
 import { MATCH_ANCHOR, matchAnchorPath } from "@/lib/match-anchors";
 import {
@@ -46,6 +50,9 @@ export type MatchView = {
   awayTeamId: string;
   homeName: string;
   awayName: string;
+  /** Current places within the group or league, on pending fixtures only. */
+  homeRank?: number;
+  awayRank?: number;
   homeLogoUrl?: string | null;
   awayLogoUrl?: string | null;
   homeScore: number;
@@ -74,18 +81,24 @@ export type MatchView = {
   homeWin: boolean;
   awayWin: boolean;
   /** Pre-formatted on the server; null when unscheduled. */
+  whenDate: string | null;
   whenFull: string | null;
   whenShort: string | null;
   /** Epoch ms — lets the client re-render times in the viewer's timezone. */
   whenTs: number | null;
   isFinalPhase: boolean;
+  /** Distinguishes the upper and lower series on a shared playday. */
+  playoffLabel?: string;
   /** "Group A" on a group-stage fixture; unset in a one-table season. */
   groupLabel?: string;
   standins: string[];
   rsvp?: { home: RsvpSide; away: RsvpSide };
-  /** The league stream on a playoff or final match still to be played
-   *  (broadcast.ts); the row's link decides "soon" or "live" in the browser. */
-  watch?: { stream: LeagueStream; window: WatchWindow } | null;
+  /** Public advance signup summary. Even an empty plan means a series is open. */
+  castPlan?: {
+    caster?: string; count: number; interested: number; backup?: string; backupCount?: number;
+    controls?: { listing: CastListing; viewerId: string };
+  };
+  liveStream?: { href: string; name: string; more: number } | null;
   /** Pending reschedule: proposer + epoch so the tooltip renders viewer-local. */
   reschedulePending: {
     by: string;
@@ -99,6 +112,8 @@ export type MatchView = {
 
 export type WeekView = {
   week: number;
+  /** Independent disclosure key when playoff rounds share a league week. */
+  roundKey?: number;
   /** Rendered in place of "Week N" (playoff rounds: "Semifinals", "Grand final"). */
   label?: string;
   completed: number;
@@ -120,7 +135,374 @@ export type WeekView = {
   wrapHref?: string | null;
 };
 
+const statusFilters = [
+  {
+    value: "live",
+    label: "Live now",
+    empty: "No live matches",
+    test: (m: MatchView) => m.live,
+  },
+  {
+    value: "watch",
+    label: "On TV",
+    empty: "No matches are streaming",
+    test: (m: MatchView) => !!m.liveStream,
+  },
+  {
+    value: "cast",
+    label: "Needs a streamer",
+    empty: "No upcoming matches need a streamer",
+    test: (m: MatchView) => !m.liveStream && m.castPlan?.count === 0,
+  },
+  {
+    value: "open",
+    label: "Pending",
+    empty: "No pending matches",
+    test: (m: MatchView) => !m.done,
+  },
+  {
+    value: "results",
+    label: "Results",
+    empty: "No results yet",
+    test: (m: MatchView) => m.done,
+  },
+];
+
+/** Keep the chosen team on the same side all season. This is a display
+ * copy of the fixture only. Pair every score and team-specific note with
+ * its side, including live series and unsettled playoff paths. */
+function teamFirst(m: MatchView, team: string): MatchView {
+  if (m.awayTeamId !== team) return m;
+  return {
+    ...m,
+    homeTeamId: m.awayTeamId, awayTeamId: m.homeTeamId,
+    homeName: m.awayName, awayName: m.homeName,
+    homeLogoUrl: m.awayLogoUrl, awayLogoUrl: m.homeLogoUrl,
+    homeRank: m.awayRank, awayRank: m.homeRank,
+    homeWin: m.awayWin, awayWin: m.homeWin,
+    homeScore: m.awayScore, awayScore: m.homeScore,
+    rsvp: m.rsvp && { home: m.rsvp.away, away: m.rsvp.home },
+    playoffPaths: m.playoffPaths && { home: m.playoffPaths.away, away: m.playoffPaths.home },
+    playoffSettled: m.playoffSettled && { home: m.playoffSettled.away, away: m.playoffSettled.home },
+  };
+}
+
+/** A rescheduled side can play on a different night from the rest of its week. */
+function filteredWeek(week: WeekView, test: (match: MatchView) => boolean): WeekView {
+  const matches = week.matches.filter(test);
+  const first = matches.reduce<MatchView | null>((earliest, m) =>
+    m.whenTs != null && (earliest?.whenTs == null || m.whenTs < earliest.whenTs) ? m : earliest,
+  null);
+  return {
+    ...week,
+    matches,
+    nightTs: first?.whenTs ?? null,
+    nightInitial: first?.whenDate ?? null,
+  };
+}
+
+function WeekOption({ week }: { week: WeekView }) {
+  const date = useLocalTimeText(week.nightTs ?? 0, "date", week.nightInitial ?? "");
+  const hint = !week.matches.length ? "Bye" : week.nightTs != null ? date : "Time TBD";
+  return (
+    <option value={week.week}>
+      W{week.week} · {week.isCurrent && week.matches.length ? "This week" : hint}
+    </option>
+  );
+}
+
+/** What happened in a week from the chosen side's perspective. A postponed
+ * double-header still needs a count, not one of its two different results. */
+function weekSummary(week: WeekView, team: string) {
+  const matches = week.matches;
+  if (!matches.length) return { text: "Bye", detail: "bye", tone: "text-muted" };
+  if (matches.some((m) => m.live)) return { text: "Live", detail: "live now", tone: "text-danger-soft" };
+  if (team !== "all" && matches.length === 1 && matches[0].done) {
+    const m = matches[0];
+    const won = m.homeWin;
+    const lost = m.awayWin;
+    const score = `${m.homeScore}–${m.awayScore}`;
+    const text = won ? "Win" : lost ? "Loss" : "Draw";
+    return {
+      text,
+      detail: `${text} ${score} vs ${m.awayName}${m.forfeit ? " by forfeit" : ""}`,
+      tone: won ? "text-success" : lost ? "text-danger-soft" : "text-accent",
+    };
+  }
+  const done = matches.filter((m) => m.done).length;
+  return {
+    text: `${done}/${matches.length}`,
+    detail: `${done} of ${matches.length} played`,
+    tone: done === matches.length ? "text-success" : "text-muted",
+  };
+}
+
+const filterClasses =
+  "block min-h-11 w-full min-w-0 cursor-pointer truncate rounded-lg border bg-surface-2 px-2 text-sm font-medium text-fg hover:border-muted sm:px-3 lg:min-h-10";
+
+function ScheduleFilters({
+  seasonId,
+  heading,
+  teams,
+  team,
+  viewerTeamId,
+  setTeam,
+  weeks,
+  period,
+  setPeriod,
+  shown,
+}: {
+  heading?: ReactNode;
+  seasonId?: string;
+  teams: { id: string; name: string; logoUrl?: string | null }[];
+  team: string;
+  viewerTeamId?: string;
+  setTeam: (value: string) => void;
+  /** Regular weeks only, already narrowed to the selected team. */
+  weeks: WeekView[];
+  period: string;
+  setPeriod: (value: string) => void;
+  shown: number;
+}) {
+  const hideResults = useHideResults();
+  const viewerTeam = teams.find((t) => t.id === viewerTeamId);
+  const interactive = useInteractive();
+  const { pinned } = useTeamPins(seasonId ?? "");
+  const followed = seasonId ? teams.filter(t => pinned.includes(t.id)) : [];
+  const selectedTeam = teams.find((t) => t.id === team);
+  // The list leads with this week. In the picker and previous/next controls
+  // the order is always chronological, including byes.
+  const ordered = [...weeks].sort((a, b) => a.week - b.week);
+  const index = ordered.findIndex((w) => String(w.week) === period);
+  const matches = weeks.flatMap((w) => w.matches);
+  const statuses = statusFilters.map(({ value, label, test }) => ({
+    value,
+    label,
+    count: matches.filter(test).length,
+  }));
+  const live = statuses.find((status) => status.value === "live")?.count ?? 0;
+  const played = matches.filter((m) => m.done);
+  const wins = played.filter((m) => m.homeWin).length;
+  const losses = played.filter((m) => m.awayWin).length;
+  const draws = played.length - wins - losses;
+
+  return (
+    <>
+      <div className={cn(
+        "flex flex-wrap items-center justify-between gap-x-3 gap-y-2",
+        heading && "xl:sticky xl:top-16 xl:z-20 xl:bg-bg xl:py-2",
+      )}>
+        {heading}
+        {index >= 0 && ordered.length > 1 ? (
+          <div role="group" aria-label="Browse by week" className="flex gap-1">
+            {[-1, 1].map((step) => {
+              const target = ordered[index + step];
+              return (
+                <Button
+                  key={step}
+                  variant="secondary"
+                  type="button"
+                  className="w-11 px-0 text-lg sm:w-10"
+                  disabled={!target}
+                  aria-label={step < 0 ? "Previous week" : "Next week"}
+                  title={target ? `Week ${target.week}` : undefined}
+                  onClick={() => setPeriod(String(target.week))}
+                >
+                  <span aria-hidden>{step < 0 ? "←" : "→"}</span>
+                </Button>
+              );
+            })}
+          </div>
+        ) : live > 0 ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            aria-pressed={period === "live"}
+            className="text-danger-soft hover:text-danger-soft aria-pressed:bg-danger/10"
+            onClick={() => setPeriod(period === "live" ? "all" : "live")}
+          >
+            <span aria-hidden className="size-2 rounded-full bg-current" />
+            {live} live now
+          </Button>
+        ) : null}
+        {teams.length > 1 ? (
+          <div className="flex w-full min-w-0 gap-2 sm:ml-auto sm:w-auto">
+            <select
+              aria-label="Show matches for"
+              disabled={!interactive}
+              value={team}
+              onChange={(event) => setTeam(event.target.value)}
+              className={cn(
+                filterClasses,
+                "sm:w-44 md:w-56",
+                team === "all" ? "border-line" : "border-accent/60",
+              )}
+            >
+              <option value="all">All teams</option>
+              {viewerTeam ? (
+                <option value={viewerTeam.id}>My team · {viewerTeam.name}</option>
+              ) : null}
+              {teams.filter((t) => t.id !== viewerTeamId).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            {ordered.length ? (
+              <select
+                aria-label="Filter by week or status"
+                disabled={!interactive}
+                value={period}
+                onChange={(event) => setPeriod(event.target.value)}
+                className={cn(
+                  filterClasses,
+                  "min-w-36 sm:w-40 md:w-44",
+                  period === "all" ? "border-line" : "border-accent/60",
+                )}
+              >
+                <option value="all">All weeks</option>
+                <optgroup label="By status">
+                  {statuses.map(({ value, label, count }) => count || value === period ? (
+                    <option key={value} value={value}>
+                      {label} ({count})
+                    </option>
+                  ) : null)}
+                </optgroup>
+                <optgroup label="By week">
+                  {index === -1 && /^\d+$/.test(period) && (
+                    <option value={period}>Week {period} · No fixture</option>
+                  )}
+                  {ordered.map((w) => (
+                    <WeekOption key={w.week} week={w} />
+                  ))}
+                </optgroup>
+              </select>
+            ) : null}
+            <span role="status" className="sr-only">{shown} series shown</span>
+          </div>
+        ) : null}
+      </div>
+      {followed.length > 0 && (
+        <div role="group" aria-label="Pinned teams" className="flex w-full min-w-0 items-center gap-2 overflow-x-auto py-1">
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
+            <span aria-hidden className="text-accent">★</span> Pinned
+          </span>
+          {followed.map(t => (
+            <button key={t.id} type="button" aria-pressed={team === t.id}
+              onClick={() => setTeam(team === t.id ? "all" : t.id)}
+              className="inline-flex min-h-11 max-w-[68%] shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-2 text-sm font-medium hover:border-muted aria-pressed:border-accent/60 aria-pressed:bg-accent/10 aria-pressed:text-accent">
+              <TeamCrest name={t.name} seed={t.id} logoUrl={t.logoUrl ?? null} size={24} className="shrink-0 text-xs" />
+              <span className="truncate">{t.name}</span>
+              {team === t.id && <span aria-hidden>×</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {selectedTeam && matches.length > 0 && ordered.length > 1 ? (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-xl border border-line bg-surface px-3 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <TeamCrest name={selectedTeam.name} seed={selectedTeam.id} logoUrl={selectedTeam.logoUrl} size={32} className="shrink-0 rounded-lg" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold [overflow-wrap:anywhere]">{selectedTeam.name}</p>
+              <p className="text-xs text-muted">Listed first in every matchup</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+            <span className="text-muted">Season · {played.length} of {matches.length} played</span>
+            {!hideResults && !!played.length && (
+              <span role="img" aria-label={`${wins} wins, ${draws} draws, ${losses} losses`} className="flex gap-2 font-semibold">
+                <span className="text-success">{wins}W</span>
+                <span className="text-accent">{draws}D</span>
+                <span className="text-danger-soft">{losses}L</span>
+              </span>
+            )}
+          </div>
+        </div>
+      ) : null}
+      {ordered.length > 1 ? (
+        <div
+          role="group"
+          aria-label="Season by week"
+          className="grid w-full grid-cols-[repeat(auto-fit,minmax(2.75rem,1fr))] gap-1 sm:flex sm:flex-wrap sm:gap-1.5"
+        >
+          <button
+            type="button"
+            aria-label="View full season"
+            aria-pressed={period === "all"}
+            onClick={() => setPeriod("all")}
+            className="min-h-12 rounded-lg border border-line bg-surface px-1 text-sm font-semibold hover:border-muted aria-pressed:border-accent/70 aria-pressed:bg-accent/10 aria-pressed:text-accent sm:min-w-20"
+          >
+            All<span className="hidden sm:inline"> weeks</span>
+          </button>
+          {ordered.map((week) => {
+            const summary = weekSummary(week, hideResults ? "all" : team);
+            const active = period === String(week.week);
+            const label = `W${week.week}${week.isCurrent ? " · current week" : ""} · ${summary.detail}`;
+            return (
+              <button
+                key={week.week}
+                type="button"
+                aria-label={`Show ${label}`}
+                aria-pressed={active}
+                aria-current={week.isCurrent ? "date" : undefined}
+                title={label}
+                onClick={() => setPeriod(String(week.week))}
+                className="flex min-h-12 flex-col items-center justify-center gap-x-2 rounded-lg border border-line bg-surface text-sm tabular-nums hover:border-muted aria-pressed:border-accent/70 aria-pressed:bg-accent/10 sm:min-w-24 sm:flex-1 sm:py-1.5 xl:min-w-36 xl:flex-row xl:justify-between xl:px-3"
+              >
+                <span className="flex flex-col sm:gap-0.5 xl:items-start">
+                  <span className={cn("font-semibold", (week.isCurrent || active) && "text-accent")}>
+                    <span className="sm:hidden">W</span><span className="hidden sm:inline">Week </span>{week.week}
+                  </span>
+                  {week.nightTs != null && week.nightInitial && (
+                    <LocalTime variant="date" ts={week.nightTs} initial={week.nightInitial} className="hidden text-xs text-muted sm:block" />
+                  )}
+                </span>
+                <span className={cn("text-xs font-medium xl:rounded-md xl:bg-surface-2 xl:px-2 xl:py-1", summary.tone)}>{summary.text}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+// Pushes update immediately. Back/Forward over native history entries can skip
+// a useSearchParams update in Next 16.4, so read those from popstate as well.
+function useScheduleAddress() {
+  const search = useSearchParams().toString();
+  const [seen, setSeen] = useState(search);
+  const [address, setAddress] = useState(search);
+  if (seen !== search) {
+    setSeen(search);
+    setAddress(search);
+  }
+  useEffect(() => {
+    const onPopState = () => setAddress(window.location.search);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+  const update = (key: string, value: string) => {
+    const url = new URL(window.location.href);
+    if (key === "week" && value === "all") url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+    // A copied filter link should land on what was filtered, even if the
+    // reader previously jumped to a standings tab.
+    if (key === "week" || key === "team") {
+      url.hash = "fixtures";
+      const fixtures = document.getElementById("fixtures");
+      if (fixtures && fixtures.getBoundingClientRect().top < 64)
+        fixtures.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+    setAddress(url.search);
+    window.history.pushState(null, "", url.pathname + url.search + url.hash);
+  };
+  return [new URLSearchParams(address), update] as const;
+}
+
 export function ScheduleWeeks({
+  seasonId,
   weeks,
   teams,
   initialTeamId,
@@ -129,6 +511,7 @@ export function ScheduleWeeks({
   heading,
 }: {
   weeks: WeekView[];
+  seasonId?: string;
   /** A team the filter starts on when the URL names none. */
   initialTeamId?: string;
   /** The reader's own team: its series lead each week and are marked. */
@@ -139,65 +522,48 @@ export function ScheduleWeeks({
   /** The section's title, set on one line with the team filter. */
   heading?: ReactNode;
 }) {
-  const params = useSearchParams();
-  const paramTeam = params.get("team");
-  // The address's ?team as this tab last saw it, the filter's source of
-  // truth. The filter writes it with history.pushState and the select
-  // follows at once (waiting on the router, which applies a pushState in a
-  // transition, flickered the pick to "All teams" first). Back and Forward
-  // over those entries move the address without a new useSearchParams in
-  // Next 16.4, so the tab reads them itself (popstate); a router navigation
-  // that changes ?team still lands through useSearchParams.
-  const [addressTeam, setAddressTeam] = useState(paramTeam);
-  const [seenParamTeam, setSeenParamTeam] = useState(paramTeam);
-  if (paramTeam !== seenParamTeam) {
-    setSeenParamTeam(paramTeam);
-    setAddressTeam(paramTeam);
-  }
-  useEffect(() => {
-    const onPopState = () =>
-      setAddressTeam(new URLSearchParams(window.location.search).get("team"));
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  const [params, update] = useScheduleAddress();
   const filterTeam = scheduleFilterTeamId(
-    addressTeam,
+    params.get("team"),
     initialTeamId,
     teams.map((team) => team.id),
   );
-  const setFilterTeam = (team: string | null) => {
-    setAddressTeam(team ?? "all");
-    const url = new URL(window.location.href);
-    url.searchParams.set("team", team ?? "all");
-    window.history.pushState(null, "", url.pathname + url.search + url.hash);
-  };
+  const setTeam = (value: string) => update("team", value);
+  const setPeriod = (value: string) => update("week", value);
   // Per-week collapsed overrides on top of the default rule (past weeks with
   // every result in start collapsed).
   // Separate regular weeks from playoff rounds; both can appear on this page.
   // URL state also restores opened past weeks after visiting a match.
   const weekParam = weeks.some((week) => week.label) ? "rounds" : "weeks";
+  // The regular season picker never hides tiebreaker or playoff rounds.
+  const regular = weekParam === "weeks";
+  const requested = regular ? params.get("week") : null;
+  const { hidden, sitewide } = useSpoilers();
+  const interactive = useInteractive();
+  const statusFilter = statusFilters.find((s) => s.value === requested);
+  const period = requested && (statusFilter || weeks.some((w) => String(w.week) === requested))
+    ? requested
+    : "all";
   const collapsedOverride: Record<number, boolean> = {};
   for (const value of (params.get(weekParam) ?? "").split(",")) {
     if (!/^-?[1-9]\d*$/.test(value)) continue;
     const week = Math.abs(Number(value));
-    if (weeks.some((entry) => entry.week === week))
+    if (weeks.some((entry) => (entry.roundKey ?? entry.week) === week))
       collapsedOverride[week] = Number(value) < 0;
   }
   const setWeekCollapsed = (week: number, collapsed: boolean) => {
     const overrides = { ...collapsedOverride, [week]: collapsed };
-    const url = new URL(window.location.href);
-    url.searchParams.set(
+    update(
       weekParam,
       Object.entries(overrides)
         .map(([number, closed]) => `${closed ? "-" : ""}${number}`)
         .join(","),
     );
-    window.history.pushState(null, "", url.pathname + url.search + url.hash);
   };
 
   const currentWeek = weeks.find((w) => w.isCurrent)?.week;
 
-  const visibleWeeks = useMemo(() => {
+  const teamWeeks = useMemo(() => {
     if (!filterTeam)
       return weeks.map((w) => ({
         ...w,
@@ -205,12 +571,11 @@ export function ScheduleWeeks({
       }));
     return (
       weeks
-        .map((w) => ({
-          ...w,
-          matches: w.matches.filter(
-            (m) => m.homeTeamId === filterTeam || m.awayTeamId === filterTeam,
-          ),
-        }))
+        .map((w) => filteredWeek(
+          w,
+          (m) => m.homeTeamId === filterTeam || m.awayTeamId === filterTeam,
+        ))
+        .map((w) => ({ ...w, matches: w.matches.map((m) => teamFirst(m, filterTeam)) }))
         // A bye week is part of the team's season — keep it visible.
         .filter(
           (w) =>
@@ -218,65 +583,63 @@ export function ScheduleWeeks({
         )
     );
   }, [weeks, filterTeam, viewerTeamId]);
-  // The reader's team leads the list, named as theirs.
-  const viewerTeam = teams.find((team) => team.id === viewerTeamId);
+  const visibleWeeks = statusFilter
+    ? teamWeeks
+        .map((w) => ({ ...filteredWeek(w, statusFilter.test), byes: [] }))
+        .filter((w) => w.matches.length > 0)
+    : teamWeeks.filter((w) => period === "all" || String(w.week) === period);
+  const shown = visibleWeeks.reduce((sum, w) => sum + w.matches.length, 0);
 
   return (
-    <div className="space-y-4">
-      {/* The title and the filter share one row (two on a phone) instead of
-          a heading over a bordered filter card over the weeks. Each card
-          names its status in words, so the dot legend that sat beside the
-          filter went. */}
+    <div className="space-y-3">
       {heading || teams.length > 1 ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {heading}
-          {teams.length > 1 ? (
-            <label className="flex w-full min-w-0 items-center gap-2 text-sm text-muted sm:w-auto">
-              <span className="shrink-0">Show matches for</span>
-              <select
-                value={filterTeam ?? "all"}
-                onChange={(event) =>
-                  setFilterTeam(
-                    event.target.value === "all" ? null : event.target.value,
-                  )
-                }
-                className="block min-h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-3 text-sm font-medium text-fg sm:w-56 lg:min-h-10"
-              >
-                <option value="all">All teams</option>
-                {viewerTeam ? (
-                  <option value={viewerTeam.id}>
-                    My team · {viewerTeam.name}
-                  </option>
-                ) : null}
-                {teams
-                  .filter((team) => team.id !== viewerTeam?.id)
-                  .map((team) => (
-                    <option key={team.id} value={team.id}>
-                      {team.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ) : null}
+        <ScheduleFilters
+          seasonId={seasonId}
+          heading={heading}
+          teams={teams}
+          team={filterTeam ?? "all"}
+          viewerTeamId={viewerTeamId}
+          setTeam={setTeam}
+          period={period}
+          setPeriod={setPeriod}
+          weeks={regular ? teamWeeks : []}
+          shown={shown}
+        />
+      ) : null}
+
+      {visibleWeeks.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-soft bg-surface px-4 py-3 text-sm text-muted">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {statusFilter?.empty ?? "No matches"}
+            {filterTeam ? ` for ${teams.find((t) => t.id === filterTeam)?.name}` : ""}.
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => period !== "all" ? setPeriod("all") : setTeam("all")}
+          >
+            {period === "all" ? "Show every team" : "Show all weeks"}
+          </Button>
         </div>
       ) : null}
 
       <div className="space-y-3">
         {visibleWeeks.map((w, index) => {
-          const completed = filterTeam
+          const completed = filterTeam || statusFilter
             ? w.matches.filter((match) => match.done).length
             : w.completed;
-          const total = filterTeam ? w.matches.length : w.total;
+          const total = filterTeam || statusFilter ? w.matches.length : w.total;
           // The same collapse rules apply under a team filter: a finished
           // past week is one line of results, not a full card, so a player's
           // own season never buries the standings below it.
+          const key = w.roundKey ?? w.week;
           const collapsed =
-            collapsedOverride[w.week] ??
-            weekStartsCollapsed(
+            collapsedOverride[key] ??
+            (period !== String(w.week) && weekStartsCollapsed(
               { week: w.week, completed, total },
               currentWeek,
               openThrough,
-            );
+            ));
           // One kickoff for the whole week is printed once, here; a card
           // then shows a time only when its own differs.
           const sharedTs = sharedKickoffTs(w.matches);
@@ -297,9 +660,9 @@ export function ScheduleWeeks({
               </div>
             ) : null;
           return (
-            <Fragment key={w.week}>
+            <Fragment key={key}>
               {earlierHeading ? (
-                <h3 className="pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <h3 className="pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted">
                   Earlier weeks
                 </h3>
               ) : null}
@@ -313,13 +676,13 @@ export function ScheduleWeeks({
                   // playoff pages and a column beside the table mid-season.
                   "@container overflow-hidden rounded-xl border bg-surface",
                   w.isCurrent
-                    ? "scroll-mt-24 border-accent/50"
+                    ? "scroll-mt-24 border-accent/50 xl:scroll-mt-36"
                     : "border-line-soft",
                 )}
               >
                 <h3
                   className={cn(
-                    "flex items-center gap-3 px-4 py-3 sm:px-5",
+                    "flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3",
                     w.isCurrent ? "bg-accent/[0.05]" : "bg-surface-2/30",
                   )}
                 >
@@ -329,12 +692,13 @@ export function ScheduleWeeks({
                     current={w.isCurrent}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-x-3">
                       <button
                         type="button"
                         aria-label={w.label ?? `Week ${w.week}`}
                         aria-expanded={!collapsed}
-                        onClick={() => setWeekCollapsed(w.week, !collapsed)}
+                        disabled={!interactive}
+                        onClick={() => setWeekCollapsed(key, !collapsed)}
                         className="flex min-h-11 items-center gap-2 rounded text-left text-base font-semibold text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
                       >
                         <span>{w.label ?? `Week ${w.week}`}</span>
@@ -359,7 +723,7 @@ export function ScheduleWeeks({
                       {w.isCurrent ? (
                         <Badge tone="accent">This week</Badge>
                       ) : null}
-                      {w.isOverdue ? (
+                      {w.isOverdue && completed < total ? (
                         <Badge tone="accent">Results overdue</Badge>
                       ) : null}
                       {w.wrapHref ? (
@@ -377,14 +741,14 @@ export function ScheduleWeeks({
                         ts={sharedTs}
                         variant="full"
                         initial={w.matches[0].whenFull}
-                        className="block text-xs font-normal text-muted"
+                        className="block text-sm font-normal text-muted"
                       />
-                    ) : !filterTeam && w.nightTs != null && w.nightInitial ? (
+                    ) : (!filterTeam || (collapsed && completed === total)) && w.nightTs != null && w.nightInitial ? (
                       <LocalTime
                         ts={w.nightTs}
                         variant="date"
                         initial={w.nightInitial}
-                        className="block text-xs font-normal text-muted"
+                        className="block text-sm font-normal text-muted"
                       />
                     ) : null}
                     <span className="sr-only">
@@ -433,12 +797,16 @@ export function ScheduleWeeks({
                           )}
                         >
                           {w.matches.map((m) => (
-                            <li key={m.id} className="min-w-0 bg-surface">
+                            <li key={m.id} className="flex min-w-0 flex-wrap items-center bg-surface">
                               <ResultLine
                                 match={m}
+                                hideScore={sitewide || (hidden && !!m.liveStream)}
                                 mine={isViewerSeries(m, viewerTeamId)}
+                                teamSelected={!!filterTeam}
                                 showWhen={sharedTs == null}
                               />
+                              {m.liveStream && <WatchCastLink match={m} />}
+                              {m.castPlan && <CastPlanLink match={m} compact />}
                             </li>
                           ))}
                           <GridFillers count={w.matches.length} as="li" />
@@ -459,6 +827,7 @@ export function ScheduleWeeks({
                       {w.matches.map((m) => (
                         <MatchRow
                           key={m.id}
+                          hideScore={sitewide || (hidden && !!m.liveStream)}
                           match={m}
                           mine={isViewerSeries(m, viewerTeamId)}
                           showWhen={sharedTs == null}
@@ -538,7 +907,7 @@ export function ScheduleFold({
   const params = useSearchParams();
   const [initiallyOpen] = useState(
     () =>
-      (openOnFilter && (params.has("team") || params.has("weeks"))) ||
+      (openOnFilter && (params.has("team") || params.has("weeks") || params.has("week"))) ||
       params.get(rememberParam) === "open",
   );
   const fold = useRef<HTMLDetailsElement>(null);
@@ -608,7 +977,7 @@ function WeekProgress({
   const ratio = total > 0 ? Math.min(1, completed / total) : 0;
   return (
     <span
-      className="relative flex h-11 w-11 shrink-0 items-center justify-center"
+      className="relative flex size-8 shrink-0 items-center justify-center sm:size-11"
       aria-hidden
     >
       <svg
@@ -675,41 +1044,53 @@ function isViewerSeries(m: MatchView, viewerTeamId: string | undefined) {
  */
 function ResultLine({
   match: m,
+  hideScore,
   mine,
+  teamSelected,
   showWhen,
 }: {
   match: MatchView;
+  hideScore: boolean;
   mine: boolean;
+  teamSelected: boolean;
   showWhen: boolean;
 }) {
-  const scored = m.done || m.live || m.unfinished;
+  const scored = !hideScore && (m.done || m.live || m.unfinished);
+  const outcome = !hideScore && teamSelected && m.done ? (m.homeWin ? "Win" : m.awayWin ? "Loss" : "Draw") : null;
   const name = (winner: boolean) =>
-    m.done ? (winner ? "font-semibold text-fg" : "text-muted") : "text-fg";
+    !hideScore && m.done ? (winner ? "font-semibold text-fg" : "text-muted") : "text-fg";
   return (
     <Link
       href={`/matches/${m.id}`}
       prefetch={false}
       className={cn(
-        "grid min-h-11 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 px-4 py-2 text-sm transition-colors hover:bg-surface-2/60 sm:px-5",
+        "grid min-h-11 min-w-0 flex-1 basis-56 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 px-4 py-2 text-sm transition-colors hover:bg-surface-2/60 sm:px-5",
         mine && "bg-accent/[0.05] shadow-[inset_2px_0_0_var(--color-accent)]",
       )}
     >
       <span
         className={cn("text-right [overflow-wrap:anywhere]", name(m.homeWin))}
       >
+        {m.playoffLabel ? <span className="block text-xs font-normal text-muted">{m.playoffLabel}</span> : null}
         {mine ? <span className="sr-only">Your match: </span> : null}
         {m.homeName}
       </span>{" "}
       <span
         className={cn(
           "whitespace-nowrap text-center font-mono tabular-nums",
-          m.live ? "text-danger" : m.done ? "text-fg" : "text-muted",
+          scored && "min-w-11 rounded-md bg-surface-2 px-1.5 py-1 font-semibold",
+          m.live ? "text-danger-soft" : m.done ? "text-fg" : "text-muted",
         )}
       >
-        {m.live ? <span className="sr-only">live </span> : null}
-        {m.unfinished ? <span className="sr-only">unfinished </span> : null}
+        {outcome && (
+          <span className={cn("block font-sans text-xs", m.homeWin ? "text-success" : m.awayWin ? "text-danger-soft" : "text-accent")}>
+            {outcome}
+          </span>
+        )}
+        {m.live ? <span className="block font-sans text-xs">Live</span> : null}
+        {m.unfinished ? <span className="block font-sans text-xs">Unfinished</span> : null}
         {scored ? `${m.homeScore}–${m.awayScore}` : "vs"}
-        {m.done && m.forfeit ? (
+        {!hideScore && m.done && m.forfeit ? (
           <span
             aria-hidden
             title="Forfeit: this score was ruled, not played"
@@ -729,7 +1110,7 @@ function ResultLine({
       </span>{" "}
       <span className={cn("[overflow-wrap:anywhere]", name(m.awayWin))}>
         {m.awayName}
-        {m.done && m.forfeit ? (
+        {!hideScore && m.done && m.forfeit ? (
           <span className="sr-only"> (forfeit)</span>
         ) : null}
       </span>
@@ -769,12 +1150,78 @@ function RsvpBadge({ side }: { side: RsvpSide }) {
   );
 }
 
+/** Keep the cast action separate from the whole-card link and from any
+ * verified stream. Upcoming weeks still offer it when collapsed. */
+function CastPlanLink({ match: m, compact = false }: { match: MatchView; compact?: boolean }) {
+  const plan = m.castPlan;
+  const [open, setOpen] = useState(false);
+  if (!plan) return null;
+  const label = (
+    <>
+      {plan.count ? (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+          <span className="shrink-0">Planned cast · </span>
+          <span className={cn("truncate", compact ? "max-w-20" : "max-w-32")}>{plan.caster}</span>
+          {plan.count > 1 && <span className="shrink-0">+{plan.count - 1}</span>}
+        </span>
+      ) : <span>{m.liveStream ? "Broadcast plans" : "Request coverage"}</span>}
+      {plan.backup && (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+          <span className="shrink-0">{plan.count ? "Backup" : "Backup only"} · </span>
+          <span className={cn("truncate", compact ? "max-w-20" : "max-w-32")}>{plan.backup}</span>
+          {plan.backupCount && plan.backupCount > 1 && <span className="shrink-0">+{plan.backupCount - 1}</span>}
+        </span>
+      )}
+      {plan.interested > 0 && <span className="font-normal text-muted"> {plan.interested} interested</span>}
+      <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
+    </>
+  );
+  const style = textLink(cn(
+    "relative z-10 my-0 inline-flex min-h-11 min-w-0 max-w-full items-center gap-x-1.5 text-xs font-semibold",
+    compact ? "ml-auto flex-col justify-center px-3" : "flex-wrap px-1",
+  ));
+  if (!plan.controls) return (
+    <Link href={`/matches/${encodeURIComponent(m.id)}#cast-plans`} className={style}>
+      {label}
+    </Link>
+  );
+  return (
+    <>
+      <button type="button" data-broadcast-toggle={m.id} className={style} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {label}
+        <span aria-hidden className="text-muted">{open ? "−" : "+"}</span>
+      </button>
+      {open && (
+        <div data-schedule-broadcast={m.id} className={cn(
+          "relative z-10 min-w-0 basis-full border-t border-line-soft py-2 text-fg",
+          compact && "px-3",
+        )}>
+          <ViewerActions {...plan.controls} live={!!m.liveStream} expanded />
+        </div>
+      )}
+    </>
+  );
+}
+
+function WatchCastLink({ match: m }: { match: MatchView }) {
+  if (!m.liveStream) return null;
+  return (
+    <WatchLink href={m.liveStream.href}
+      className={textLink("relative z-10 my-0 inline-flex min-h-11 max-w-full items-center px-2 text-xs font-semibold text-danger-soft [overflow-wrap:anywhere]")}>
+      Watch live · {m.liveStream.name}{m.liveStream.more ? ` +${m.liveStream.more}` : ""}
+      <span className="sr-only"> ({m.homeName} vs {m.awayName})</span>
+    </WatchLink>
+  );
+}
+
 function MatchRow({
   match: m,
+  hideScore,
   mine,
   showWhen,
 }: {
   match: MatchView;
+  hideScore: boolean;
   /** The reader's own series: marked, and listed first by the caller. */
   mine: boolean;
   /** False when the week's header already states this kickoff. */
@@ -782,7 +1229,7 @@ function MatchRow({
 }) {
   const fullTime = useLocalTimeText(m.whenTs ?? 0, "full", m.whenFull ?? "");
   const status = m.done
-    ? m.forfeit
+    ? hideScore ? "Final" : m.forfeit
       ? "Forfeit"
       : "Final score"
     : m.live
@@ -811,6 +1258,7 @@ function MatchRow({
       id: m.homeTeamId,
       name: m.homeName,
       logoUrl: m.homeLogoUrl,
+      rank: m.homeRank,
       score: m.homeScore,
       winner: m.homeWin,
       rsvp: m.rsvp?.home,
@@ -821,6 +1269,7 @@ function MatchRow({
       id: m.awayTeamId,
       name: m.awayName,
       logoUrl: m.awayLogoUrl,
+      rank: m.awayRank,
       score: m.awayScore,
       winner: m.awayWin,
       rsvp: m.rsvp?.away,
@@ -834,7 +1283,7 @@ function MatchRow({
   // no time yet) and always stays in the card's accessible name.
   const showStatus = status !== "Upcoming";
   const showTop =
-    showStatus || mine || m.isFinalPhase || !!m.groupLabel || m.forfeit;
+    showStatus || mine || m.isFinalPhase || !!m.playoffLabel || !!m.groupLabel || m.forfeit;
   // The kickoff is the card's own only when the week's header can't state
   // one for everybody (a moved series, a single filtered fixture).
   const ownWhen = showWhen && m.whenFull != null && m.whenTs != null;
@@ -844,7 +1293,8 @@ function MatchRow({
     kickoffUnset ||
     !!m.reschedulePending ||
     !!m.reportResult ||
-    !!m.watch;
+    !!m.castPlan ||
+    !!m.liveStream;
   // The whole card opens the match page: its one link stretches an overlay
   // (::after) across the card, so every tap on the card lands there, and
   // screen readers hear one short, match-specific link per card instead of
@@ -878,11 +1328,11 @@ function MatchRow({
               role={m.live ? "img" : undefined}
               aria-label={
                 m.live
-                  ? `Live — series at ${m.homeScore}–${m.awayScore}`
+                  ? hideScore ? "Live" : `Live — series at ${m.homeScore}–${m.awayScore}`
                   : undefined
               }
               title={
-                m.forfeit
+                !hideScore && m.forfeit
                   ? "Forfeit — this score was ruled, not played"
                   : undefined
               }
@@ -903,13 +1353,15 @@ function MatchRow({
           ) : null}
           {m.isFinalPhase ? (
             <Badge tone="accent" className="ml-auto">
-              Grand final
+              {m.playoffLabel ?? "Grand final"}
             </Badge>
+          ) : m.playoffLabel ? (
+            <span className="ml-auto text-xs font-medium text-muted">{m.playoffLabel}</span>
           ) : null}
           {m.groupLabel ? (
-            <span className="ml-auto text-xs text-muted">{m.groupLabel}</span>
+            <span className="ml-auto rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">{m.groupLabel}</span>
           ) : null}
-          {m.forfeit ? (
+          {!hideScore && m.forfeit ? (
             <span
               className={cn("text-xs text-muted", !m.groupLabel && "ml-auto")}
             >
@@ -919,39 +1371,47 @@ function MatchRow({
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 items-center">
-        <div className="min-w-0 flex-1 space-y-1 py-2 pl-3 sm:pl-4">
+        <div className="min-w-0 flex-1 space-y-1 py-2 pl-2 sm:pl-4">
           {sides.map((side) => (
             <div
               key={side.id}
               className={cn(
                 "flex min-w-0 items-start gap-2.5 rounded-lg border border-transparent px-1.5 py-1",
-                m.done && side.winner && "border-success/10 bg-success/[0.05]",
+                !hideScore && m.done && side.winner && "border-success/10 bg-success/[0.05]",
               )}
             >
+              {!m.done && side.rank != null ? (
+                <span
+                  className="min-w-5 shrink-0 pt-1.5 text-center text-xs font-semibold tabular-nums text-muted"
+                  title={`Current ${m.groupLabel ?? "league"} rank`}
+                >
+                  <span className="sr-only">Current rank </span>#{side.rank}
+                </span>
+              ) : null}
               <TeamCrest
                 name={side.name}
                 seed={side.id}
                 logoUrl={side.logoUrl}
-                size={28}
+                size={32}
                 className="rounded-lg"
               />
               <div className="min-w-0 flex-1">
                 <span
                   className={cn(
-                    "flex min-h-9 min-w-0 items-center py-1 text-sm [overflow-wrap:anywhere]",
-                    m.done
+                    "flex min-h-7 min-w-0 items-center py-0.5 text-[15px] leading-tight [overflow-wrap:anywhere]",
+                    !hideScore && m.done
                       ? side.winner
                         ? "font-semibold text-fg"
                         : "text-muted"
-                      : "font-medium text-fg",
+                      : "font-semibold text-fg",
                   )}
                 >
                   {side.name}
                 </span>
-                {side.settled ? (
+                {!hideScore && side.settled ? (
                   <p
                     className={cn(
-                      "pb-2 text-[11px] font-medium leading-relaxed",
+                      "pb-0.5 text-xs font-medium leading-snug",
                       side.settled.tone === "success"
                         ? "text-success"
                         : side.settled.tone === "accent"
@@ -961,11 +1421,11 @@ function MatchRow({
                   >
                     {side.settled.text}
                   </p>
-                ) : side.paths && side.paths.length > 0 ? (
+                ) : !hideScore && side.paths && side.paths.length > 0 ? (
                   // The outcomes flow as one wrapping line of pairs instead
                   // of a row each: three rows per side made a two-team card
                   // about 350px tall on a phone.
-                  <dl className="flex flex-wrap gap-x-3 gap-y-0.5 pb-2 text-[11px] leading-relaxed">
+                  <dl className="flex flex-wrap gap-x-3 gap-y-0.5 pb-0.5 text-xs leading-snug">
                     {side.paths.map((path) => (
                       <div key={path.key} className="flex min-w-0 gap-1">
                         <dt className="shrink-0 font-medium text-accent">
@@ -980,7 +1440,7 @@ function MatchRow({
                 ) : null}
               </div>
               {side.rsvp ? <RsvpBadge side={side.rsvp} /> : null}
-              {m.done || m.live || m.unfinished ? (
+              {!hideScore && (m.done || m.live || m.unfinished) ? (
                 <span
                   className={cn(
                     "ml-1 w-7 shrink-0 text-center font-display text-2xl tabular-nums",
@@ -1039,16 +1499,8 @@ function MatchRow({
               <span aria-hidden>&nbsp;→</span>
             </Link>
           ) : null}
-          {m.watch ? (
-            // Above the card's stretched link (relative z-10), like Report
-            // result.
-            <WatchLink
-              stream={m.watch.stream}
-              watch={m.watch.window}
-              variant="row"
-              matchLabel={`${m.homeName} vs ${m.awayName}`}
-            />
-          ) : null}
+          {m.castPlan && <CastPlanLink match={m} />}
+          {m.liveStream && <WatchCastLink match={m} />}
         </div>
       ) : null}
       {m.standins.length > 0 ? (

@@ -27,6 +27,8 @@ export type RecordLine = {
 };
 
 export type RecordGame = {
+  /** Optional for older snapshots and callers that pass only a fixture. */
+  gameId?: string;
   matchId: string;
   seasonId: string;
   radiantWin: boolean;
@@ -38,6 +40,7 @@ export type RecordGame = {
 
 /** A record held by a single player's game line. */
 export type PlayerRecord = {
+  gameId?: string;
   key: string;
   title: string;
   emoji: string;
@@ -52,6 +55,7 @@ export type PlayerRecord = {
 
 /** A record held by a game as a whole. */
 export type GameRecord = {
+  gameId?: string;
   key: string;
   title: string;
   emoji: string;
@@ -203,6 +207,7 @@ export type RecordBook = {
  *  what fetchAllGamesForRecords selects, so both /records and the profile page
  *  can share one mapping. */
 export type StoredRecordGame = {
+  id?: string;
   matchId: string;
   radiantWin: boolean;
   durationSecs: number;
@@ -288,6 +293,7 @@ export function analyzeRecordGames(
       safeStoredGameMetric(g.radiantScore) &&
       safeStoredGameMetric(g.direScore);
     games.push({
+      gameId: g.id,
       matchId: g.matchId,
       seasonId: g.match.seasonId,
       radiantWin: g.radiantWin,
@@ -435,6 +441,7 @@ export function recordLadders(
           value,
           userId: line.userId,
           heroId: line.heroId,
+          gameId: game.gameId,
           matchId: game.matchId,
           seasonId: game.seasonId,
           won: line.isRadiant === game.radiantWin,
@@ -454,6 +461,7 @@ export function recordLadders(
         title: spec.title,
         emoji: spec.emoji,
         value,
+        gameId: game.gameId,
         matchId: game.matchId,
         seasonId: game.seasonId,
         score: `${game.radiantScore}–${game.direScore}`,
@@ -467,31 +475,40 @@ export function recordLadders(
   return { players, games: gameLadders };
 }
 
+function bestPlayerMark(
+  games: RecordGame[],
+  spec: PlayerRecordSpec,
+): PlayerRecord | null {
+  let best: PlayerRecord | null = null;
+  for (const game of games) {
+    for (const line of game.lines) {
+      if (!line.userId) continue;
+      const value = spec.metric(line);
+      if (value == null) continue;
+      if (!best || value > best.value) {
+        best = {
+          key: spec.key,
+          title: spec.title,
+          emoji: spec.emoji,
+          value,
+          userId: line.userId,
+          heroId: line.heroId,
+          gameId: game.gameId,
+          matchId: game.matchId,
+          seasonId: game.seasonId,
+          won: line.isRadiant === game.radiantWin,
+        };
+      }
+    }
+  }
+  return best;
+}
+
 /** Compute the record book. `games` must be in chronological order. */
 export function leagueRecords(games: RecordGame[]): RecordBook {
   const players: PlayerRecord[] = [];
   for (const spec of PLAYER_RECORDS) {
-    let best: PlayerRecord | null = null;
-    for (const game of games) {
-      for (const line of game.lines) {
-        if (!line.userId) continue;
-        const value = spec.metric(line);
-        if (value == null) continue;
-        if (!best || value > best.value) {
-          best = {
-            key: spec.key,
-            title: spec.title,
-            emoji: spec.emoji,
-            value,
-            userId: line.userId,
-            heroId: line.heroId,
-            matchId: game.matchId,
-            seasonId: game.seasonId,
-            won: line.isRadiant === game.radiantWin,
-          };
-        }
-      }
-    }
+    const best = bestPlayerMark(games, spec);
     if (best) players.push(best);
   }
 
@@ -507,6 +524,7 @@ export function leagueRecords(games: RecordGame[]): RecordBook {
           title: spec.title,
           emoji: spec.emoji,
           value,
+          gameId: game.gameId,
           matchId: game.matchId,
           seasonId: game.seasonId,
           score: `${game.radiantScore}–${game.direScore}`,
@@ -544,34 +562,37 @@ export type BrokenRecord = {
 };
 
 /**
- * The all-time player record a series just broke, for one line in its
- * result post. `games` is the whole book in chronological order (as
- * leagueRecords wants it) and must include the series' own games.
- *
- * Only a strict improvement counts: a mark equalled keeps its first holder,
- * and a first-ever mark (no previous value) broke nothing. Nothing is
- * reported until `minBaseGames` complete games stood outside the series.
- * When one series breaks several records, the first in book order wins
- * (kills first), because the post carries at most one line.
+ * Every strict improvement held in the current all-time book, in book order.
+ * Pass the whole book in chronological order, including the series itself.
+ * With no matchId this finds every qualifying holder for personal follows.
+ * First-ever marks and ties don't count. A qualifying series must beat at
+ * least minBaseGames complete games outside the series.
  */
+export function brokenPlayerRecords(
+  games: RecordGame[],
+  matchId?: string,
+  minBaseGames = RECORD_ANNOUNCE_MIN_GAMES,
+): BrokenRecord[] {
+  const broken: BrokenRecord[] = [];
+  if (games.length <= minBaseGames) return broken;
+  for (const spec of PLAYER_RECORDS) {
+    const record = bestPlayerMark(games, spec);
+    if (!record || (matchId !== undefined && record.matchId !== matchId)) continue;
+    const others = games.filter((game) => game.matchId !== record.matchId);
+    if (others.length < minBaseGames) continue;
+    const previous = bestPlayerMark(others, spec);
+    if (previous && record.value > previous.value) broken.push({ record, previous });
+  }
+  return broken;
+}
+
+/** Public result posts carry only the first qualifying mark, kills first. */
 export function brokenPlayerRecord(
   games: RecordGame[],
   matchId: string,
   minBaseGames = RECORD_ANNOUNCE_MIN_GAMES,
 ): BrokenRecord | null {
-  const others = games.filter((game) => game.matchId !== matchId);
-  if (others.length === games.length || others.length < minBaseGames) {
-    return null;
-  }
-  const previousOf = new Map(
-    leagueRecords(others).players.map((record) => [record.key, record]),
-  );
-  for (const record of leagueRecords(games).players) {
-    if (record.matchId !== matchId) continue;
-    const previous = previousOf.get(record.key);
-    if (previous && record.value > previous.value) return { record, previous };
-  }
-  return null;
+  return brokenPlayerRecords(games, matchId, minBaseGames)[0] ?? null;
 }
 
 const MARK_UNIT: Record<string, string> = {

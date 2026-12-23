@@ -1,0 +1,98 @@
+.hall {
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(10rem, 16vw, 18rem);
+  margin-bottom: 1rem;
+  padding-block: 1rem;
+  display: flex;
+  align-items: center;
+  background: var(--color-bg);
+  --landscape-fade: 72%;
+  color: white;
+  --veil: linear-gradient(90deg, #0b1220ad, #0b1220df 35%, transparent 57%);
+}
+
+.title {
+  width: 38%;
+  min-width: 0;
+}
+
+.title p {
+  color: #ffdb99;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.15;
+}
+
+/* A short, stable strip throughout bidding, including pauses. Apply it as
+   soon as the first live poll arrives, even before the layout refreshes. */
+.hall:is([data-clock], :has(+ [data-live-auction])) {
+  min-height: clamp(5rem, 14svh, 9rem);
+  --landscape-fade: 82%;
+  padding-block: 0.625rem;
+  margin-bottom: 0.75rem;
+  --veil: linear-gradient(90deg, #0b1220c9, #0b1220d9 30%, transparent 58%);
+}
+
+@media (width < 40rem) {
+  .hall {
+    min-height: 8rem;
+  }
+  .hall:not([data-clock], :has(+ [data-live-auction])) {
+    min-height: 9rem;
+    padding-top: 3.875rem;
+  }
+  .hall:is([data-clock], :has(+ [data-live-auction])) {
+    min-height: 4.5rem;
+    padding-block: 0.375rem;
+    margin-bottom: 0.5rem;
+  }
+  .hall,
+  .hall:is([data-clock], :has(+ [data-live-auction])) {
+    --veil: linear-gradient(90deg, #0b1220fa, #0b1220e6 44%, transparent 67%);
+  }
+  .title {
+    width: 52%;
+  }
+  .title p {
+    font-size: 0.75rem;
+    letter-spacing: 0.025em;
+  }
+  .title h1 {
+    font-size: 1.75rem;
+  }
+}
+
+@media (width < 22rem) {
+  .title p {
+    letter-spacing: 0;
+  }
+}
+
+/* In landscape on a phone, keep as much room as possible for the lot. */
+@media (height < 30rem) {
+  .hall:is([data-clock], :has(+ [data-live-auction])) {
+    min-height: 3rem;
+    margin-bottom: 0.5rem;
+    padding-block: 0.25rem;
+  }
+  .hall:is([data-clock], :has(+ [data-live-auction])) .title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .hall:is([data-clock], :has(+ [data-live-auction])) h1 {
+    order: -1;
+    flex-shrink: 0;
+    font-size: 1.5rem;
+  }
+}

@@ -1,9 +1,9 @@
 // What a caster's OBS overlay shows for one fixture: both teams with their
-// records, the series score and the rotating player cards. Pure and tested;
+// records, the series score, player cards and league facts.
 // stream-overlay-service.ts loads the rows, /api/overlay serves the result and
 // the overlay page (src/app/overlay) only draws it.
 //
-// Every fact here is already public on the match page, and it is built from
+// Every fact here is already public on the league site, and it is built from
 // the same rules (standings, seeds, form, the match-night roster, impact
 // points). The payload is a broadcast picture, so it follows the link
 // pictures' rule: no MMR, no contact detail, no check-in answer.
@@ -13,7 +13,8 @@ import { seedsFromFirstRound } from "./bracket-view";
 import { matchNightRoster } from "./availability";
 import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import { fantasyPoints } from "./fantasy";
-import { heroById, heroPortrait } from "./heroes";
+import { allHeroesKnown, heroMeta, type MetaGame } from "./hero-meta";
+import { HEROES, heroById, heroPortrait } from "./heroes";
 import { isPlayoffPhase } from "./league-lifecycle";
 import {
   decodeGamePlayers,
@@ -30,6 +31,7 @@ import type { FormatSource } from "./season-format";
 import { bracketSeedLabels, placeInTable, placeOfLabel } from "./season-groups";
 import type { MatchLike } from "./standings";
 import { crestInk, hashHue, seasonTeamHues } from "./team-hues";
+import { normalizeTeamLogoUrl } from "./team-logo";
 import {
   compareSeriesOrder,
   recentForm,
@@ -42,7 +44,7 @@ import { rosterOrder } from "./team-roster";
 import { teamInitials } from "./utils";
 import { isUploadedTeamLogoPath } from "./team-logo-upload";
 
-/** Bumped when the payload's shape changes, so a page from an older deploy
+/** Bumped on an incompatible change, so a page from an older deploy
  *  can tell it is reading something it doesn't know. */
 export const STREAM_OVERLAY_VERSION = 1;
 
@@ -50,6 +52,7 @@ export const STREAM_OVERLAY_VERSION = 1;
 const CARD_HEROES = 3;
 /** How many story lines the matchup's ticker carries at most. */
 const MAX_NOTES = 4;
+const KNOWN_HERO_IDS = new Set(HEROES.map((hero) => hero.id));
 
 export type OverlaySide = "home" | "away";
 
@@ -58,7 +61,7 @@ export type OverlayTeam = {
   name: string;
   /** The generated crest's two letters, drawn when there is no logo. */
   initials: string;
-  /** An https logo, else null (the crest is drawn instead). */
+  /** HTTPS or a local artwork path. Null draws the crest instead. */
   logoUrl: string | null;
   /** The season's crest hue, the colour every page paints this team in. */
   hue: number;
@@ -88,6 +91,41 @@ export type OverlayHero = {
   portrait: string;
   games: number;
   wins: number;
+};
+
+/** An imported game's actual sides, independent of the current lobby. */
+export type OverlayGame = {
+  game: number;
+  duration: number | null;
+  winner: OverlaySide;
+  radiant: OverlaySide;
+  homeKills: number;
+  awayKills: number;
+  players: Array<{
+    side: OverlaySide;
+    name: string;
+    hero: Pick<OverlayHero, "name" | "portrait"> | null;
+    kills: number;
+    deaths: number;
+    assists: number;
+    mvp: boolean;
+    netWorth: number | null;
+  }>;
+};
+
+export type OverlaySeasonFacts = {
+  /** Season teams that have not withdrawn. */
+  teams: number;
+  completedSeries: number;
+  /** Only complete 5v5 box scores count toward game statistics. */
+  games: number;
+  radiantWins: number;
+  kills: number;
+  /** Highest combined kill count in a single game. */
+  mostKills: number;
+  /** Hero stats use the same games and tiebreaks as /meta. */
+  uniqueHeroes: number;
+  topHero: OverlayHero | null;
 };
 
 export type OverlayPlayerSeason = {
@@ -129,6 +167,9 @@ export type StreamOverlayPayload = {
   version: typeof STREAM_OVERLAY_VERSION;
   league: string;
   seasonName: string;
+  /** Absent from older v1 responses still cached in OBS. */
+  facts?: OverlaySeasonFacts;
+  latestGame?: OverlayGame | null;
   match: {
     id: string;
     /** "Week 4", "Semifinal", "Grand final". */
@@ -215,8 +256,23 @@ export type StreamOverlayInput = {
   standins: readonly OverlayStandinRow[];
   /** Signup positions by user id (the stored "1,3" string). */
   roles: ReadonlyMap<string, string>;
-  /** The season's games: box score JSON and the winner. */
-  seasonGames: readonly { players: string; radiantWin: boolean }[];
+  /** Imported games in the same chronological order as the match page. */
+  seriesGames?: readonly {
+    id: string;
+    radiantTeamId: string | null;
+    direTeamId: string | null;
+    winnerTeamId: string | null;
+  }[];
+  /** Older imports can lack a team kill score. */
+  seasonGames: readonly {
+    id?: string;
+    matchId?: string;
+    durationSecs?: number;
+    players: string;
+    radiantWin: boolean;
+    radiantScore?: number;
+    direScore?: number;
+  }[];
 };
 
 /** An image the overlay may load: https, or a logo uploaded to this site
@@ -311,23 +367,46 @@ type SeasonLines = {
 };
 
 /**
- * Each wanted player's lines from the season's complete box scores (the
- * public stats' rule: an incomplete or malformed game counts for nobody),
- * with their impact points and Match MVPs.
+ * Decode each box score once for the player cards and the whole league.
+ * Unmapped players count towards the game totals and hero picks, too.
  */
-export function seasonLinesFor(
+export function overlayGameStats(
   userIds: ReadonlySet<string>,
-  games: readonly { players: string; radiantWin: boolean }[],
-): Map<string, SeasonLines> {
-  const out = new Map<string, SeasonLines>();
+  games: StreamOverlayInput["seasonGames"],
+  latestId?: string,
+) {
+  let latest: {
+    game: StreamOverlayInput["seasonGames"][number];
+    players: ReturnType<typeof trustedGamePlayers>;
+    mvp: string | null;
+  } | null = null;
+  const lines = new Map<string, SeasonLines>();
+  const metaGames: MetaGame[] = [];
+  let counted = 0;
+  let radiantWins = 0;
+  let kills = 0;
+  let mostKills = 0;
   for (const game of games) {
     const players = trustedGamePlayers(decodeGamePlayers(game.players));
     if (players.length === 0) continue;
+    counted++;
+    if (game.radiantWin) radiantWins++;
+    // Match the season recap's per-game fallback for legacy imports.
+    const score = game.radiantScore !== undefined && game.direScore !== undefined
+      ? game.radiantScore + game.direScore
+      : 0;
+    const total = score > 0 ? score : players.reduce((sum, line) => sum + line.kills, 0);
+    kills += total;
+    mostKills = Math.max(mostKills, total);
+    if (allHeroesKnown(players, KNOWN_HERO_IDS)) {
+      metaGames.push({ radiantWin: game.radiantWin, lines: players });
+    }
     const mvp = gameMvp(players, game.radiantWin);
+    if (latestId && game.id === latestId) latest = { game, players, mvp };
     for (const line of players) {
       if (!line.userId || !userIds.has(line.userId)) continue;
       const won = line.isRadiant === game.radiantWin;
-      const entry = out.get(line.userId) ?? { lines: [], impact: 0, mvps: 0 };
+      const entry = lines.get(line.userId) ?? { lines: [], impact: 0, mvps: 0 };
       entry.lines.push({
         isRadiant: line.isRadiant,
         radiantWin: game.radiantWin,
@@ -340,10 +419,77 @@ export function seasonLinesFor(
       });
       entry.impact += fantasyPoints(line, won);
       if (mvp === line.userId) entry.mvps += 1;
-      out.set(line.userId, entry);
+      lines.set(line.userId, entry);
     }
   }
-  return out;
+  const { rows } = heroMeta(metaGames);
+  const top = rows[0];
+  const hero = top && heroById(top.heroId);
+  return {
+    lines,
+    latest,
+    facts: {
+      games: counted,
+      radiantWins,
+      kills,
+      mostKills,
+      uniqueHeroes: rows.length,
+      topHero: hero
+        ? { name: hero.name, portrait: heroPortrait(hero), games: top.picks, wins: top.wins }
+        : null,
+    },
+  };
+}
+
+function gameRecap(
+  input: StreamOverlayInput,
+  box: ReturnType<typeof overlayGameStats>["latest"],
+): OverlayGame | null {
+  const { match, seriesGames } = input;
+  const last = seriesGames?.at(-1);
+  if (!last || !seriesGames || !box || match.forfeit || box.game.matchId !== match.id) return null;
+  // As on the match page, a missing import could be anywhere in a final
+  // series. Wait until we can identify the actual last game and its number.
+  if (match.status === MATCH_STATUS.COMPLETED && seriesGames.length < match.homeScore + match.awayScore) {
+    return null;
+  }
+  const { game, players, mvp } = box;
+  const { radiantTeamId, direTeamId, winnerTeamId } = last;
+  // A pending import or an ambiguous side assignment is not a result.
+  if (!((radiantTeamId === match.homeTeamId && direTeamId === match.awayTeamId) ||
+        (radiantTeamId === match.awayTeamId && direTeamId === match.homeTeamId)) ||
+      winnerTeamId !== (game.radiantWin ? radiantTeamId : direTeamId) ||
+      players.some((p) => p.teamId && p.teamId !== (p.isRadiant ? radiantTeamId : direTeamId))) return null;
+  const radiant = radiantTeamId === match.homeTeamId ? "home" : "away";
+  const dire = radiant === "home" ? "away" : "home";
+  const names = new Map(input.roster.map(({ user }) => [user.id, user.name]));
+  for (const { standin } of input.standins) names.set(standin.id, standin.name);
+  const hasScores = game.radiantScore != null && game.direScore != null &&
+    game.radiantScore + game.direScore > 0;
+  const kills = (isRadiant: boolean) => players.reduce(
+    (sum, p) => sum + (p.isRadiant === isRadiant ? p.kills : 0), 0);
+  const left = hasScores ? game.radiantScore! : kills(true);
+  const right = hasScores ? game.direScore! : kills(false);
+  return {
+    game: seriesGames.length,
+    duration: game.durationSecs && game.durationSecs > 0 ? game.durationSecs : null,
+    winner: game.radiantWin ? radiant : dire,
+    radiant,
+    homeKills: radiant === "home" ? left : right,
+    awayKills: radiant === "away" ? left : right,
+    players: players.map((line) => {
+      const hero = heroById(line.heroId);
+      return {
+        side: line.isRadiant ? radiant : dire,
+        // Never forward raw provider identities or private import metadata.
+        name: (line.userId && names.get(line.userId)) || hero?.name || "Player",
+        hero: hero ? { name: hero.name, portrait: heroPortrait(hero) } : null,
+        kills: line.kills, deaths: line.deaths, assists: line.assists,
+        mvp: !!mvp && line.userId === mvp,
+        netWorth: line.netWorth ?? null,
+      };
+    }),
+  };
 }
 
 function playerCard(
@@ -458,11 +604,12 @@ export function buildStreamOverlay(input: StreamOverlayInput): StreamOverlayPayl
     // Its place in its own table: its group's in a group season.
     const place = placeInTable(field, teamId);
     const seed = seeds.get(teamId);
+    const logo = normalizeTeamLogoUrl(logoUrl ?? "");
     return {
       id: teamId,
       name,
       initials: teamInitials(name),
-      logoUrl: overlayImageUrl(logoUrl),
+      logoUrl: "logoUrl" in logo ? logo.logoUrl : null,
       hue,
       ink: crestInk(hue),
       record: row && row.played > 0 ? seriesRecordText(row) : null,
@@ -517,7 +664,7 @@ export function buildStreamOverlay(input: StreamOverlayInput): StreamOverlayPayl
     away: overlaySeats(match.awayTeamId, input.roster, input.standins),
   };
   const wanted = new Set([...seats.home, ...seats.away].map((seat) => seat.user.id));
-  const lines = seasonLinesFor(wanted, input.seasonGames);
+  const { lines, facts, latest } = overlayGameStats(wanted, input.seasonGames, input.seriesGames?.at(-1)?.id);
   const players = (["home", "away"] as const).flatMap((side) =>
     seats[side].map((seat) =>
       playerCard(seat, side, input.roles.get(seat.user.id), lines.get(seat.user.id)),
@@ -528,6 +675,12 @@ export function buildStreamOverlay(input: StreamOverlayInput): StreamOverlayPayl
     version: STREAM_OVERLAY_VERSION,
     league: input.leagueName,
     seasonName: input.seasonName,
+    latestGame: gameRecap(input, latest),
+    facts: {
+      teams: input.teams.filter((team) => !team.withdrawn).length,
+      completedSeries: input.seasonMatches.filter((m) => m.status === MATCH_STATUS.COMPLETED).length,
+      ...facts,
+    },
     match: {
       id: match.id,
       round: roundOf(match),

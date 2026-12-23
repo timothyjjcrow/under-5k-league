@@ -28,6 +28,7 @@ import {
   setMatchTime,
 } from "@/app/actions/admin-schedule-results";
 import { requireAdmin, requireUser } from "@/lib/auth";
+import { loadCaptainNudge } from "@/lib/captains-service";
 import { getWebhookUrl, sendDiscordMessage } from "@/lib/discord";
 import { prisma } from "@/lib/prisma";
 import {
@@ -69,9 +70,23 @@ const AWAY_LINKED_ID = "223456789012345678";
 const EVIL = "Sneaky [free mmr](https://evil.test)";
 
 /** The action as the match page's form posts it. */
-async function nudge(matchId: string) {
+async function nudge(matchId: string, expectedAudience?: string) {
   const fd = new FormData();
   fd.set("matchId", matchId);
+  if (expectedAudience === undefined) {
+    const viewer = await requireUser();
+    const match = await prisma.match.findUnique({
+      where: { id: matchId }, include: { homeTeam: { select: { captainId: true } } },
+    });
+    if (match) {
+      const preview = await loadCaptainNudge({
+        match, viewerId: viewer.id, checkinOpen: true, nowMs: Date.now(),
+        teamId: match.homeTeam.captainId === viewer.id ? match.homeTeamId : match.awayTeamId,
+      });
+      expectedAudience = preview?.fingerprint;
+    }
+  }
+  fd.set("expectedAudience", expectedAudience ?? "");
   return (await remindUnansweredCheckins({}, fd)) ?? {};
 }
 
@@ -166,6 +181,27 @@ describe("remindUnansweredCheckins", () => {
     mockWebhook.mockResolvedValue("https://discord.test/api/webhooks/1/x");
   });
 
+  it("requires the reviewed list and rejects stale tabs without spending the reminder", async () => {
+    const s = await setup();
+    vi.mocked(requireUser).mockResolvedValue(sessionFor(s.homeCaptain));
+    const preview = await loadCaptainNudge({
+      match: s.match, teamId: s.home.id, viewerId: s.homeCaptain.id,
+      checkinOpen: true, nowMs: Date.now(),
+    });
+    expect(preview?.recipients).toEqual([
+      { name: s.linked.name, ping: true }, { name: s.unlinked.name, ping: false },
+    ]);
+    expect(JSON.stringify(preview)).not.toContain(LINKED_ID);
+    expect((await nudge(s.match.id, "")).error).toMatch(/changed/);
+    await prisma.matchAvailability.create({
+      data: { matchId: s.match.id, userId: s.linked.id, status: "IN", scheduleRevision: s.match.scheduleRevision },
+    });
+    expect((await nudge(s.match.id, preview!.fingerprint)).error).toMatch(/changed/);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect((await nudge(s.match.id)).message).toBeTruthy();
+    expect(lastSend().content).not.toContain(LINKED_ID);
+  });
+
   it("pings only the captain's own unanswered players, escaped, with the match link", async () => {
     const s = await setup();
     vi.mocked(requireUser).mockResolvedValue(sessionFor(s.homeCaptain));
@@ -174,7 +210,7 @@ describe("remindUnansweredCheckins", () => {
 
     expect(res.error).toBeUndefined();
     expect(res.message).toBe(
-      "Posted a check-in reminder in Discord for the 2 players who haven't answered. 1 of them hasn't linked Discord, so they were named without a ping.",
+      "Queued a Discord reminder for the 2 players who haven't answered. 1 of them hasn't linked Discord, so they were named without a ping.",
     );
     expect(mockSend).toHaveBeenCalledTimes(1);
     const { content, mentions } = lastSend();
@@ -191,6 +227,7 @@ describe("remindUnansweredCheckins", () => {
     // Dropped from the outbox at kickoff, and grouped so a retime or a result
     // can drop it earlier.
     expect(lastSend().options).toEqual({
+      dedupeKey: expect.any(String),
       expiresAt: s.match.scheduledAt,
       expiryGroup: `checkin-nudge:${s.match.id}:`,
     });
@@ -227,7 +264,7 @@ describe("remindUnansweredCheckins", () => {
     vi.mocked(requireUser).mockResolvedValue(sessionFor(s.awayCaptain));
     const res = await nudge(s.match.id);
     expect(res.message).toBe(
-      "Posted a check-in reminder in Discord for the 1 player who hasn't answered.",
+      "Queued a Discord reminder for the 1 player who hasn't answered.",
     );
     const { content, mentions } = lastSend();
     expect(mentions).toEqual({ users: [AWAY_LINKED_ID] });
@@ -442,7 +479,7 @@ describe("remindUnansweredCheckins", () => {
     vi.mocked(requireUser).mockResolvedValue(sessionFor(s.homeCaptain));
     mockWebhook.mockResolvedValueOnce("");
 
-    const res = await nudge(s.match.id);
+    const res = await nudge(s.match.id, "stale-tab");
     expect(res.error).toMatch(/no Discord channel/);
     expect(mockSend).not.toHaveBeenCalled();
     expect(
@@ -595,7 +632,7 @@ describe("remindUnansweredCheckins", () => {
   it("refuses a signed-out request", async () => {
     const s = await setup();
     vi.mocked(requireUser).mockRejectedValue(new Error("unauthenticated"));
-    const res = await nudge(s.match.id);
+    const res = await nudge(s.match.id, "");
     expect(res.error).toMatch(/sign in/i);
     expect(mockSend).not.toHaveBeenCalled();
   });
@@ -604,7 +641,7 @@ describe("remindUnansweredCheckins", () => {
 describe("checkinNudgeToast", () => {
   it("says who was reminded and who couldn't be pinged", () => {
     expect(checkinNudgeToast(1, 1)).toBe(
-      "Posted a check-in reminder in Discord for the 1 player who hasn't answered.",
+      "Queued a Discord reminder for the 1 player who hasn't answered.",
     );
     expect(checkinNudgeToast(1, 0)).toMatch(
       /They haven't linked Discord, so they were named without a ping\.$/,

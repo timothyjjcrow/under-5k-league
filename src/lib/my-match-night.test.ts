@@ -67,6 +67,14 @@ function game(
 const endOf = (startOffsetMin: number) => (START + startOffsetMin * 60 + 2400) * 1000;
 
 describe("myMatchNight", () => {
+  it("keeps the series game number when the player only joined for game two", () => {
+    const first = game("first", "series", 0, box({ userId: "someone-else" }));
+    const second = game("second", "series", 60);
+    const recap = myMatchNight({ userId: "u1", games: [second], seriesGames: [first, second],
+      completedMatchIds: new Set(["series"]), nowMs: endOf(60) });
+    expect(recap?.games.map((line) => line.gameNumber)).toEqual([2]);
+  });
+
   it("recaps their latest decided series, game by game", () => {
     const games = [
       game("old", "m-old", -7 * 24 * 60),
@@ -214,7 +222,7 @@ describe("Home's match-night card", () => {
       expect(text.match(/getPlayerGameFacts\(/g)).toHaveLength(1);
       // The gate reads two integers by the indexed match id, never a box score.
       expect(text).toMatch(
-        /const ended = await prisma\.game\.findMany\(\{\s*where: \{ matchId: \{ in: \[\.\.\.completed\.keys\(\)\] \} \},\s*select: \{ startTime: true, durationSecs: true \},\s*\}\);/,
+        /const ended = await prisma\.game\.findMany\(\{\s*where: \{ matchId: \{ in: \[\.\.\.completed\.keys\(\)\] \} \},\s*select: \{ id: true, matchId: true, startTime: true, durationSecs: true \},\s*\}\);/,
       );
     }
   });

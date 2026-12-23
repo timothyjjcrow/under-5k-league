@@ -77,6 +77,14 @@ const BASELINE = "test/mutation-baseline.json";
  * is also what an untested gap looks like from here.
  */
 const EQUIVALENT = new Set([
+  // The conversion and playoff settings edit re-read the active season,
+  // compare status, format and exact updatedAt, then write that same id in
+  // one SERIALIZABLE transaction. The conversion also reads all eight teams
+  // and verifies none is withdrawn or grouped before writing those exact ids.
+  // Concurrent changes conflict with these writes or precede the read, so
+  // reasserting the same predicates changes no row in a committable snapshot.
+  "src/lib/group-conversion-service.ts::applyGroupChange::formatConfig+isActive+status+updatedAt#1",
+  "src/lib/group-conversion-service.ts::convert::groupKey+withdrawn#1",
   // cancelPendingStandinRequests claims exactly the ids it has just read with
   // status PENDING, in its caller's SERIALIZABLE transaction (every caller is
   // one). A rival answer either lands before that read, so its row is not in
@@ -359,7 +367,9 @@ const FILES = [
   "src/lib/reschedule-service.ts",
   "src/lib/scrim-service.ts",
   "src/lib/standin-service.ts",
+  "src/lib/standin-offer-service.ts",
   "src/lib/playoff-service.ts",
+  "src/lib/group-conversion-service.ts",
   "src/lib/result-sync-service.ts",
   "src/lib/inhouse-board-service.ts",
   "src/lib/league-status-service.ts",
@@ -389,6 +399,14 @@ const FILES = [
   "src/lib/medal-approval-service.ts",
   "src/lib/season-break-service.ts",
   "src/lib/inhouse-regrade-service.ts",
+  "src/lib/live-stream-service.ts",
+  "src/lib/match-stream-service.ts",
+  "src/app/actions/broadcasts.ts",
+  "src/lib/broadcast-history.ts",
+  "src/lib/cast-reminders.ts",
+  "src/lib/discord-link-service.ts",
+  "src/lib/follow-delivery.ts",
+  "src/lib/notification-service.ts",
 ];
 
 /** Every guarded claim in one source file, plus its source text. */

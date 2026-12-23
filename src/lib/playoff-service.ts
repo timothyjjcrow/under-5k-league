@@ -2,11 +2,25 @@ import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { recordHistoryAction, type HistoryActor } from "./roster-history";
 import { prisma } from "./prisma";
-import { nextRoundPairings, upcomingRoundNight } from "./schedule";
+import {
+  nextRoundPairings,
+  slotIndex,
+  slotRound,
+  upcomingRoundNight,
+} from "./schedule";
+import {
+  doubleEliminationOpeners,
+  doubleEliminationRound,
+  doubleRoundName,
+  doubleSlotReset,
+  isDoubleSlot,
+} from "./double-elimination";
+import { upcomingDoubleRoundNight } from "./double-round-night";
 import { parseBreakDates } from "./season-breaks";
 import { bracketShapeProblem, projectPlayoffField } from "./playoff-field";
 import {
   FORMAT_UNREADABLE_MESSAGE,
+  compactNightProblem,
   firstPlayoffWeek,
   parseFormatConfig,
 } from "./season-format";
@@ -31,6 +45,7 @@ import {
   playoffRoundBuiltKey,
   playoffRoundBuiltPrefix,
   resultAnnouncedKey,
+  missingTicketKey,
   stampResultChange,
   weekReminderKey,
 } from "./settings";
@@ -101,11 +116,13 @@ function yieldScrimsToRound(
 async function reportScrimYields(
   seasonId: string,
   clashes: OfficialFixtureScrimClash[],
-  round: { pairs: number; scheduledAt: Date | null },
+  round: { pairs: number; scheduledAt: Date | null; doubleRound?: number },
   actor?: HistoryActor,
 ): Promise<string[]> {
   if (clashes.length === 0 || !round.scheduledAt) return [];
-  const fixtureLabel = playoffRoundLabel(round.pairs);
+  const fixtureLabel = round.doubleRound !== undefined
+    ? `the ${doubleRoundName(round.doubleRound).toLowerCase()}`
+    : playoffRoundLabel(round.pairs);
   for (const clash of clashes) {
     try {
       await sendDiscordMessage(
@@ -136,20 +153,6 @@ async function reportScrimYields(
   return sentences;
 }
 
-// Bracket slots are encoded as `R{round}M{match}` e.g. "R0M1".
-function parseSlot(slot: string | null): { round: number; match: number } {
-  if (!slot) return { round: 0, match: 0 };
-  const m = slot.match(/^R(\d+)M(\d+)$/);
-  return m
-    ? { round: Number(m[1]), match: Number(m[2]) }
-    : { round: 0, match: 0 };
-}
-
-/**
- * Seed the top teams by regular-season standings into a single-elimination
- * bracket and create the first round of playoff matches. Moves the season to
- * PLAYOFFS. Idempotent-ish: clears any prior bracket first.
- */
 /** A cover booking the teardown just deleted — display-ready so the ACTION can
  *  announce the stand-down without a second query. */
 export type StandDown = {
@@ -296,7 +299,7 @@ async function removePostseason(
     await tx.setting.deleteMany({
       where: {
         key: {
-          in: postseasonMatches.map((match) => resultAnnouncedKey(match.id)),
+          in: postseasonMatches.flatMap(({ id }) => [resultAnnouncedKey(id), missingTicketKey(id)]),
         },
       },
     });
@@ -464,7 +467,8 @@ export async function createPlayoffBracket(
             }
           }
         }
-        if (parseFormatConfig(season.formatConfig).kind === "UNREADABLE") {
+        const format = parseFormatConfig(season.formatConfig);
+        if (format.kind === "UNREADABLE") {
           throw new UserFacingError(FORMAT_UNREADABLE_MESSAGE);
         }
         const playoffField = projectPlayoffField(teams, matches, season);
@@ -495,22 +499,35 @@ export async function createPlayoffBracket(
           );
         }
 
+        const double = format.kind === "CUSTOM" ? format.knobs.doubleElimination : undefined;
+        if (double) {
+          if (playoffField.bracketSize !== 8 || playoffField.groups?.length !== 2) {
+            throw new UserFacingError("Double elimination needs eight eligible teams in two groups.");
+          }
+          const timingProblem = compactNightProblem(double, season.firstMatchNight);
+          if (timingProblem) throw new UserFacingError(timingProblem);
+        }
         const shapeProblem = bracketShapeProblem(playoffField);
         if (shapeProblem) {
           throw new UserFacingError(`${shapeProblem} Nothing was changed.`);
         }
 
-        const pairings = playoffField.pairings;
+        const opening = double
+          ? doubleEliminationOpeners(playoffField.seededTeamIds, double.reset)
+          : null;
+        if (opening && opening.length !== 4) {
+          throw new UserFacingError("Double elimination requires eight different seeds.");
+        }
+        const pairings = opening ?? playoffField.pairings;
         const lastWeekOf = (phase: string) =>
           matches
             .filter((match) => match.phase === phase)
             .reduce((max, match) => Math.max(max, match.week), 0);
-        // The week after the regular season is kept for tiebreakers, so round
-        // one plays the week after that, or after the tiebreakers if they ran
-        // long, whether or not a tie needed the week.
+        // Always wait for actual tiebreakers, even if a week for them wasn't reserved.
         const roundOneWeek = firstPlayoffWeek(
           lastWeekOf(MATCH_PHASE.REGULAR),
           lastWeekOf(MATCH_PHASE.TIEBREAKER),
+          double?.tiebreakWeek ?? true,
         );
         const phase =
           pairings.length === 1 ? MATCH_PHASE.FINAL : MATCH_PHASE.PLAYOFF;
@@ -550,7 +567,7 @@ export async function createPlayoffBracket(
             phase,
             homeTeamId: pairing.home,
             awayTeamId: pairing.away,
-            bracketSlot: `R0M${index}`,
+            bracketSlot: opening?.[index].slot ?? `R0M${index}`,
             bestOf,
             scheduledAt: playoffScheduledAt,
           })),
@@ -569,7 +586,11 @@ export async function createPlayoffBracket(
         return {
           ...removed,
           scrimClashes,
-          round: { pairs: pairings.length, scheduledAt: playoffScheduledAt },
+          round: {
+            pairs: pairings.length,
+            scheduledAt: playoffScheduledAt,
+            doubleRound: double ? 0 : undefined,
+          },
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -804,13 +825,19 @@ export async function advancePlayoffBracket(
   });
   if (playoff.length === 0) return false;
 
-  const maxRound = Math.max(
-    ...playoff.map((m) => parseSlot(m.bracketSlot).round),
-  );
+  // A double-elimination round can draw from *both* lanes and from
+  // earlier rounds. Only the complete, consistent bracket proves its next step.
+  const format = parseFormatConfig(season.formatConfig);
+  const double = format.kind === "CUSTOM" ? format.knobs.doubleElimination : undefined;
+  if (!!double !== playoff.some((m) => isDoubleSlot(m.bracketSlot))) return false;
+  const plan = double ? doubleEliminationRound(playoff) : null;
+  if (double && (!plan || doubleSlotReset(playoff[0].bracketSlot) !== double.reset)) return false;
+
+  const maxRound = Math.max(...playoff.map((m) => slotRound(m.bracketSlot)));
   const current = playoff
-    .filter((m) => parseSlot(m.bracketSlot).round === maxRound)
+    .filter((m) => slotRound(m.bracketSlot) === maxRound)
     .sort(
-      (a, b) => parseSlot(a.bracketSlot).match - parseSlot(b.bracketSlot).match,
+      (a, b) => (slotIndex(a.bracketSlot) ?? 0) - (slotIndex(b.bracketSlot) ?? 0),
     );
 
   const allDecided = current.every(
@@ -818,14 +845,10 @@ export async function advancePlayoffBracket(
   );
   if (!allDecided) return false;
 
-  // A sole latest row is a crown only when bracket construction explicitly
-  // labelled it FINAL. Treating any lone PLAYOFF as a final let the writer
-  // create a COMPLETE state every public reader immediately rejected.
-  if (current.length === 1 && current[0]?.phase !== MATCH_PHASE.FINAL) {
-    return false;
-  }
-
-  if (current.length === 1) {
+  // The lower bracket has solo rounds. Even a grand final can still
+  // require a reset, so only the explicit terminal step can crown a team.
+  if (plan ? plan.championId !== null : current.length === 1) {
+    if (current.length !== 1 || current[0].phase !== MATCH_PHASE.FINAL) return false;
     // The final is decided — crown the champion. Everything above is a cheap
     // preflight; the transaction below re-proves that this exact final is still
     // the sole latest round, is still completed, and still names the same
@@ -865,10 +888,10 @@ export async function advancePlayoffBracket(
             return null;
 
           const latestRound = Math.max(
-            ...playoffNow.map((match) => parseSlot(match.bracketSlot).round),
+            ...playoffNow.map((match) => slotRound(match.bracketSlot)),
           );
           const latest = playoffNow.filter(
-            (match) => parseSlot(match.bracketSlot).round === latestRound,
+            (match) => slotRound(match.bracketSlot) === latestRound,
           );
           const finalNow = latest.length === 1 ? latest[0] : null;
           const winnerStillValid =
@@ -879,6 +902,8 @@ export async function advancePlayoffBracket(
             (finalNow.winnerTeamId === finalNow.homeTeamId ||
               finalNow.winnerTeamId === finalNow.awayTeamId);
           if (!winnerStillValid) return null;
+          if (plan && doubleEliminationRound(playoffNow)?.championId !== finalNow.winnerTeamId)
+            return null;
 
           const crowned = await tx.season.updateMany({
             where: {
@@ -930,10 +955,12 @@ export async function advancePlayoffBracket(
     return true;
   }
 
-  const winners = current.map((m) => m.winnerTeamId as string);
-  const pairings = nextRoundPairings(winners);
-  const nextRound = maxRound + 1;
-  const phase = pairings.length === 1 ? MATCH_PHASE.FINAL : MATCH_PHASE.PLAYOFF;
+  const pairings = plan?.pairings ??
+    nextRoundPairings(current.map((m) => m.winnerTeamId as string));
+  const nextRound = plan?.round ?? maxRound + 1;
+  const isFinal = plan ? nextRound >= 5 : pairings.length === 1;
+  const phase = isFinal ? MATCH_PHASE.FINAL : MATCH_PHASE.PLAYOFF;
+  const sources = plan ? playoff : current;
 
   // Two imports can decide the round's last two series near-simultaneously —
   // both reach here with allDecided true.
@@ -987,13 +1014,21 @@ export async function advancePlayoffBracket(
               finalBestOf: true,
               firstMatchNight: true,
               breakDates: true,
+              formatConfig: true,
             },
           }),
           tx.match.findMany({
-            where: { id: { in: current.map((m) => m.id) } },
+            where: plan
+              ? { seasonId, phase: { in: [MATCH_PHASE.PLAYOFF, MATCH_PHASE.FINAL] } }
+              : { id: { in: sources.map((m) => m.id) } },
             select: {
               id: true,
               week: true,
+              scheduledAt: true,
+              phase: true,
+              bracketSlot: true,
+              homeTeamId: true,
+              awayTeamId: true,
               status: true,
               winnerTeamId: true,
             },
@@ -1005,15 +1040,21 @@ export async function advancePlayoffBracket(
         ) {
           throw new StaleBracketError();
         }
-        const winnerById = new Map(current.map((m) => [m.id, m.winnerTeamId]));
+        const sourceById = new Map(sources.map((m) => [m.id, m]));
         const inputsHold =
-          currentNow.length === current.length &&
-          currentNow.every(
-            (m) =>
+          seasonNow.formatConfig === season.formatConfig &&
+          currentNow.length === sources.length &&
+          currentNow.every((m) => {
+            const expected = sourceById.get(m.id);
+            return expected &&
               m.status === MATCH_STATUS.COMPLETED &&
               m.winnerTeamId &&
-              m.winnerTeamId === winnerById.get(m.id),
-          );
+              m.winnerTeamId === expected.winnerTeamId &&
+              m.homeTeamId === expected.homeTeamId &&
+              m.awayTeamId === expected.awayTeamId &&
+              m.phase === expected.phase &&
+              m.bracketSlot === expected.bracketSlot;
+          });
         if (!inputsHold) throw new StaleBracketError();
         // Test seam (Postgres-only): a series-length save committing after
         // this read must not leave the new round at the old length.
@@ -1024,19 +1065,33 @@ export async function advancePlayoffBracket(
             value: new Date().toISOString(),
           },
         });
-        const week = Math.max(...currentNow.map((match) => match.week)) + 1;
+        if (plan && nextRound === 6) {
+          // The first grand final is played at finalBestOf. If the lower
+          // finalist forces a reset, move the FINAL designation atomically
+          // so correction, archive and champion readers see one title match.
+          await tx.match.update({
+            where: { id: current[0].id },
+            data: { phase: MATCH_PHASE.PLAYOFF },
+          });
+        }
+        const lastWeek = Math.max(...currentNow.map((match) => match.week));
+        let week = double?.compact && nextRound === 4 ? lastWeek : lastWeek + 1;
         const bestOf =
           phase === MATCH_PHASE.FINAL
             ? seasonNow.finalBestOf
             : seasonNow.playoffBestOf;
-        const scheduledAt = seasonNow.firstMatchNight
-          ? upcomingRoundNight(
-              seasonNow.firstMatchNight,
-              week,
-              parseBreakDates(seasonNow.breakDates),
-              Date.now(),
-            )
-          : null;
+        const breaks = parseBreakDates(seasonNow.breakDates);
+        const firstNight = seasonNow.firstMatchNight;
+        let scheduledAt: Date | null = null;
+        if (firstNight && double) {
+          const night = upcomingDoubleRoundNight(
+            firstNight, currentNow, nextRound, double, breaks, Date.now(),
+          );
+          week = night.week;
+          scheduledAt = night.scheduledAt;
+        } else if (firstNight) {
+          scheduledAt = upcomingRoundNight(firstNight, week, breaks, Date.now());
+        }
         // League fixtures win. A practice scrim booked near this round's
         // night used to leave the build marker unclaimed and the round (the
         // final included) unbuilt until someone noticed and cancelled it; it
@@ -1054,7 +1109,7 @@ export async function advancePlayoffBracket(
             phase,
             homeTeamId: p.home,
             awayTeamId: p.away,
-            bracketSlot: `R${nextRound}M${i}`,
+            bracketSlot: plan?.pairings[i].slot ?? `R${nextRound}M${i}`,
             bestOf,
             // Same guard as the first round: a round created after its arithmetic
             // date has passed must roll forward, not be born already stale.
@@ -1091,6 +1146,7 @@ export async function advancePlayoffBracket(
   await reportScrimYields(seasonId, built.scrimClashes, {
     pairs: pairings.length,
     scheduledAt: built.scheduledAt,
+    doubleRound: plan?.round,
   });
   return true;
 }

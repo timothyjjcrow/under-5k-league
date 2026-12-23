@@ -197,6 +197,12 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     await expect(
       main.getByRole("link", { name: /Line up cover/ }),
     ).toHaveAttribute("href", hub);
+    await expect(shortcuts.getByRole("link", { name: "Check in" }))
+      .toHaveAttribute("href", "#captain-check-in");
+    await expect(main.getByRole("link", { name: "Team roster", exact: true }))
+      .toHaveAttribute("href", `/teams/${f.homeId}#team-roster`);
+    await expect(main.getByRole("link", { name: /Team check-ins/ }))
+      .toHaveAttribute("href", "#captain-check-in");
 
     // Needs you → the game on the Standins page → book cover there.
     const needs = main.getByRole("list", { name: "Needs you" });
@@ -206,6 +212,8 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     await expect(page).toHaveURL(new RegExp(`/standins\\?match=${f.matchId}$`));
     const standins = page.locator(`#cover-${f.matchId}`);
     await untilHydrated(page, standins);
+    await expect(standins.getByRole("link", { name: /Captain tools/ }))
+      .toHaveAttribute("href", `/captains?match=${f.matchId}#matches`);
     // Nobody has offered yet: the card says to share the game.
     await expect(standins).toContainText("Nobody has said they can play yet.");
     await standins
@@ -243,6 +251,27 @@ test("a captain runs their team from the Captains page", async ({ page, request 
       )
       .toEqual({ status: "IN" });
 
+    // The player's private team view uses this same kickoff revision and
+    // leads the captain back to the selected fixture, even at phone width.
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto(`/teams/${f.homeId}`);
+    await expect(main.locator("#team-prep").getByRole("button", { name: "✓ I'm in" }))
+      .toHaveAttribute("aria-pressed", "true");
+    const tools = main.getByRole("link", { name: "Captain tools", exact: true });
+    await expect(tools).toHaveAttribute("href", `/captains?match=${f.matchId}#matches`);
+    await expectNoHorizontalOverflow(page, "captain team prep");
+    await tools.click();
+    await expect(page.locator("#captain-check-in")).toBeVisible();
+    const brief = main.locator("summary").filter({ hasText: "Match brief for Discord" });
+    await brief.click();
+    const draft = main.getByRole("textbox", { name: "Match brief for Discord" });
+    await expect(draft).toHaveValue(/<t:\d+:F>/);
+    expect(await draft.inputValue()).toContain(`/matches/${f.matchId}>`);
+    expect(await draft.inputValue()).not.toContain(f.standin.name);
+    await expectNoHorizontalOverflow(page, "captain match brief");
+    await brief.click();
+    await page.setViewportSize({ width: 1280, height: 900 });
+
     // Move the match: a ready check sent from here.
     await main.locator("summary").filter({ hasText: "Propose new times" }).click();
     await main.locator('input[name="customTime"]').fill(await localInput(page, 3));
@@ -259,13 +288,52 @@ test("a captain runs their team from the Captains page", async ({ page, request 
 
     // Scrims: post a time, see it, cancel it.
     const scrims = page.locator("#scrims");
-    await scrims.locator('input[name="scheduledAt"]').fill(await localInput(page, 4));
+    const start = scrims.locator('input[name="scheduledAt"]');
+    const epoch = scrims.locator('input[name="scheduledAtTs"]');
+    await start.fill(await localInput(page, 2));
+    const warning = scrims.getByRole("alert").filter({ hasText: "Too close" });
+    await expect(warning.getByRole("link")).toHaveAttribute("href", `/matches/${f.matchId}`);
+    await warning.getByRole("button", { name: /^Use / }).click();
+    await expect(warning).toHaveCount(0);
+    await expect(epoch).toHaveValue(/^\d+$/);
+    await expect(scrims.getByText(/League time ·/)).toBeVisible();
+
+    // Keep an exact typed minute on dismissal. On a phone all four quarter
+    // hours should be available together, without scrolling a minute wheel.
+    const date = (await localInput(page, 4)).slice(0, 10);
+    const open = scrims.getByRole("button", { name: "Choose date and time" });
+    const picker = page.getByRole("dialog");
+    const minutes = picker.getByRole("group", { name: "Minute" });
+    await start.fill(`${date}T18:56`);
+    await open.click();
+    await minutes.getByRole("button", { name: "15", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeHidden();
+    await expect(start).toHaveValue(`${date}T18:56`);
+    await expect(epoch).toHaveValue(await page.evaluate(d => String(Date.parse(d + "T18:56")), date));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open.click();
+    await expect(picker).toBeInViewport({ ratio: 0.99 });
+    expect(await picker.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(minutes.getByRole("button")).toHaveText(["00", "15", "30", "45"]);
+    await expect(minutes).toBeInViewport({ ratio: 0.99 });
+    await picker.getByRole("group", { name: "Hour" })
+      .getByRole("button", { name: "19", exact: true }).click();
+    await minutes.getByRole("button", { name: "45", exact: true }).click();
+    await picker.getByRole("button", { name: "Apply" }).click();
+    const picked = await page.evaluate(d => Date.parse(d + "T19:45"), date);
+    await expect(start).toHaveValue(`${date}T19:45`);
+    await expect(epoch).toHaveValue(String(picked));
+    expect(await db.scrim.count({ where: { hostTeamId: f.homeId } })).toBe(0);
+    await page.setViewportSize({ width: 1280, height: 900 });
     await scrims.getByRole("button", { name: "Post availability", exact: true }).click();
     await expect(
       page.getByText("Scrim availability posted — another captain can claim it."),
     ).toBeVisible();
     const mine = scrims.getByRole("list", { name: "Your scrims" });
     await expect(mine).toContainText("Your open time");
+    expect(await db.scrim.count({ where: { hostTeamId: f.homeId, scheduledAt: new Date(picked) } })).toBe(1);
     await expect(mine).toContainText("Waiting for a team");
     page.once("dialog", (dialog) => dialog.accept());
     await mine.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -365,6 +433,15 @@ test("a captain runs their team from the Captains page", async ({ page, request 
       dock.getByRole("link", { name: "Captains", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expectNoHorizontalOverflow(page, "/captains at 390px");
+    const sections = main.getByRole("navigation", { name: "Captains sections" });
+    await untilHydrated(page, sections);
+    for (const label of ["Scrims", "Team", "Matches"]) {
+      const tab = sections.getByRole("link", { name: label, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-current", "location");
+      await expect(sections).toBeInViewport();
+      await expect(main.locator(`#${label.toLowerCase()}`)).toBeInViewport();
+    }
     noErrors();
   });
 });
@@ -396,4 +473,112 @@ test("a teammate who isn't captain gets no Captains link and a plain note", asyn
 test("a signed-out visitor is sent to sign in first", async ({ page }) => {
   await page.goto("/captains");
   await expect(page).toHaveURL(/\/login\?next=(%2F|\/)captains/);
+});
+
+test("private availability powers a captain's existing ready check without auto voting", async ({ page, request }) => {
+  test.setTimeout(100_000);
+  expect(MID_DB_URL.startsWith("file:") && MID_DB_URL.endsWith("/e2e-fixture.db")).toBe(true);
+  await withFixture(request, async f => {
+    const check = trackPageErrors(page);
+    const main = page.locator("#main");
+    const editor = main.locator("[data-time-editor]");
+    const day = main.locator('[data-time-day="1"]');
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto("/me/availability");
+    await expect(page).toHaveURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/me/availability");
+    await login(page, f.teammate, "/me");
+    await main.locator("[data-hours-entry]").click();
+    await untilHydrated(page, editor);
+    await main.locator("[data-time-zone]").selectOption("America/New_York");
+    await day.locator("[data-time-add]").click();
+    await day.locator('[data-time-start="0"]').selectOption("990");
+    await day.locator("[data-time-copy]").click();
+    await day.locator('[data-time-target="2"]').click();
+    await day.locator("[data-time-apply]").click();
+    await main.locator("[data-time-date]").fill("2010-08-19");
+    await main.locator("[data-time-out]").click();
+    await expect(editor.getByRole("alert")).toContainText("Choose today or a future date");
+    const exception = main.locator("[data-time-date]");
+    await exception.fill("2030-08-18");
+    await editor.getByRole("button", { name: "Choose date" }).click();
+    const calendar = page.getByRole("dialog");
+    await expect(calendar).toBeInViewport({ ratio: 0.99 });
+    await expect(calendar.getByRole("group", { name: "Minute" })).toHaveCount(0);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Enter");
+    await calendar.getByRole("button", { name: "Apply" }).click();
+    await expect(exception).toHaveValue("2030-08-19");
+    await main.locator("[data-time-out]").click();
+    const preview = main.locator("[data-hours-preview]");
+    await preview.locator("summary").click();
+    await expect(preview.locator("[data-hours-start]").first()).toBeVisible();
+    await preview.locator("[data-hours-format]").selectOption("7");
+    await expect(preview.getByRole("status")).toContainText("No full Bo7 fits");
+    await preview.locator("[data-hours-format]").selectOption("3");
+    await expectNoHorizontalOverflow(page, "availability on a phone");
+    page.once("dialog", dialog => dialog.dismiss());
+    await main.getByRole("link", { name: "Away dates" }).click();
+    await expect(page).toHaveURL(url => url.pathname === "/me/availability");
+    await expect(day.locator('[data-time-start="0"]')).toHaveValue("990");
+    await main.locator("[data-hours-save]").click();
+    await expect(main.locator('[data-hours-state="enabled"]')).toBeVisible();
+    await page.reload();
+    await expect(main.locator('[data-time-day="2"] [data-time-start="0"]')).toHaveValue("990");
+    await expect(main.locator('[data-time-exception="2030-08-19"]')).toBeVisible();
+    await expect(main.locator("[data-time-zone]")).toHaveValue("America/New_York");
+
+    // Another tab edited Tuesday while this tab changed Monday.
+    const where = { userId: f.teammate.id };
+    const other = JSON.parse((await db.playerPlayTimes.findUniqueOrThrow({ where })).content);
+    other.week[2][0].start = 960;
+    await db.playerPlayTimes.update({ where, data: { revision: randomUUID(), content: JSON.stringify(other) } });
+    await day.locator('[data-time-start="0"]').selectOption("930");
+    await main.locator("[data-hours-save]").click();
+    const review = main.locator("[data-hours-conflict]");
+    await expect(review).toContainText("Monday");
+    await expect(review).toContainText("Tuesday");
+    await expectNoHorizontalOverflow(page, "availability conflict on a phone");
+    await review.locator("[data-hours-combine]").click();
+    await expect(day.locator('[data-time-start="0"]')).toHaveValue("930");
+    await expect(main.locator('[data-time-day="2"] [data-time-start="0"]')).toHaveValue("960");
+    expect(JSON.parse((await db.playerPlayTimes.findUniqueOrThrow({ where })).content)).toEqual(other);
+    await main.locator("[data-hours-save]").click();
+    await expect(main.locator("[data-hours-message]")).toContainText("Your availability is saved");
+    await page.reload();
+    await expect(day.locator('[data-time-start="0"]')).toHaveValue("930");
+    await expect(main.locator('[data-time-day="2"] [data-time-start="0"]')).toHaveValue("960");
+    page.once("dialog", d => d.accept());
+    await main.locator("[data-hours-clear]").click();
+    await expect(main.locator('[data-hours-state="off"]')).toBeVisible();
+    expect(await db.playerPlayTimes.count({ where: { userId: f.teammate.id } })).toBe(0);
+
+    const shared = JSON.stringify({ zone: "Pacific/Chatham", exceptions: [],
+      week: Array.from({ length: 7 }, () => [{ start: 0, end: 1440 }]) });
+    await db.playerPlayTimes.createMany({ data: [f.captain, f.out, f.teammate, f.awayCaptain].map(u => ({
+      userId: u.id, revision: randomUUID(), content: shared,
+    })) });
+    await page.goto("/matches/" + f.matchId);
+    await expect(main.locator("[data-overlap-picks]")).toHaveCount(0);
+    expect(await page.content()).not.toContain("Pacific/Chatham");
+    await login(page, f.captain, "/captains?match=" + f.matchId);
+    const toggle = main.locator("summary").filter({ hasText: "Propose new times" });
+    await untilHydrated(page, toggle);
+    await toggle.click();
+    const overlaps = main.locator("[data-overlap-picks]");
+    await expect(overlaps).toBeVisible();
+    expect(await page.content()).not.toContain("Pacific/Chatham");
+    await overlaps.locator("[data-overlap-top]").click();
+    const offered = await overlaps.locator('[data-overlap-slot][aria-pressed="true"]').evaluateAll(nodes =>
+      nodes.map(n => Number(n.getAttribute("data-overlap-slot"))).sort((a, b) => a - b));
+    expect(offered).toHaveLength(3);
+    await expectNoHorizontalOverflow(page, "ready-check overlap picks");
+    expect(await db.rescheduleRequest.count({ where: { matchId: f.matchId } })).toBe(0);
+    await main.getByRole("button", { name: /^Send ready check/ }).click();
+    await expect(page.getByText("Ready check sent — waiting on everyone else")).toBeVisible();
+    const sent = await db.rescheduleRequest.findFirstOrThrow({ where: { matchId: f.matchId, status: "PENDING" },
+      include: { votes: true } });
+    expect(JSON.parse(sent.options!)).toEqual(offered);
+    expect(sent.votes.filter(v => v.userId !== f.captain.id)).toHaveLength(0);
+    check();
+  });
 });

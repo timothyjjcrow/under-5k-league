@@ -7,6 +7,19 @@ export const NEWS_LIMITS = {
   BODY_MAX: 4000,
 } as const;
 
+// A stable, shareable id labels the edition even after an admin edits it.
+// A null author alone could also be an announcement by a deleted account.
+export const WEEKLY_NEWS_PREFIX = "weekly-";
+
+export function weeklyNewsId(seasonId: string, phase: string, week: number): string {
+  return `${WEEKLY_NEWS_PREFIX}${phase}-${week}-${seasonId}`;
+}
+
+export function parseWeeklyNewsId(id: string) {
+  const match = /^weekly-(REGULAR|TIEBREAKER|PLAYOFF|FINAL)-([1-9]\d{0,2})-([a-zA-Z0-9_-]+)$/.exec(id);
+  return match ? { phase: match[1], week: Number(match[2]), seasonId: match[3] } : null;
+}
+
 // Klipy (unlike Giphy/Tenor) exposes no embeddable page URL: its pages sit
 // behind Cloudflare (403 to any server fetch) and its media is content-addressed
 // by hash, so a klipy.com/gifs/… link can't be resolved to a GIF. Its *direct*
@@ -95,9 +108,9 @@ export function unpinnedNewsNote(titles: readonly string[]): string | null {
 }
 
 /**
- * NewsPost.discordMessageId holds one of three things: null (the post has no
- * Discord copy), a Discord message id (the copy an edit rewrites and a delete
- * removes), or a "posting:<ms>" mark while a post to Discord is in flight.
+ * NewsPost.discordMessageId stores a numeric Discord copy id or null.
+ * "posting:<ms>" marks a send in flight. A refused weekly link stores
+ * "retry:<ISO timestamp>" until due and has no copy to edit or remove.
  * Requests claim the column with a compare-and-set before they call Discord,
  * so a double-click or two admins can't post the same announcement twice.
  */

@@ -57,6 +57,8 @@ export type InhouseRecord = {
   form: ("W" | "L")[];
   /** Rounded Elo swing of the most recent rated game (0 before any). */
   lastChange: number;
+  /** Display Elo before and after the most recent ten games, oldest first. */
+  recentElo?: number[];
 };
 
 // Personal Elo: everyone starts at 1000; each finished lobby moves every
@@ -90,6 +92,7 @@ export function summarizeInhouse(lobbies: FinishedLobby[]): InhouseRecord[] {
     rating: number; // unrounded while accumulating
     peak: number;
     lastChange: number; // unrounded while accumulating
+    recentElo: number[];
   };
   const byUser = new Map<string, Acc>();
 
@@ -108,6 +111,7 @@ export function summarizeInhouse(lobbies: FinishedLobby[]): InhouseRecord[] {
         peak: INHOUSE_ELO.START,
         form: [],
         lastChange: 0,
+        recentElo: [INHOUSE_ELO.START],
       } satisfies Acc);
     rec.name = pl.name; // keep the freshest display name/avatar
     rec.avatar = pl.avatar;
@@ -149,6 +153,8 @@ export function summarizeInhouse(lobbies: FinishedLobby[]): InhouseRecord[] {
         const result: "W" | "L" = won ? "W" : "L";
         rec.form = [result, ...rec.form].slice(0, 5);
         rec.rating += change;
+        rec.recentElo.push(Math.round(rec.rating));
+        if (rec.recentElo.length > 11) rec.recentElo.shift();
         rec.lastChange = change;
         if (rec.rating > rec.peak) rec.peak = rec.rating;
       }

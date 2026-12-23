@@ -2,7 +2,8 @@
 
 Permanent roster changes (sign, release, promote, withdraw a signup), one-match
 standin cover, and match-night check-ins. Main files:
-`src/app/actions/admin-roster.ts`, `src/lib/standin-service.ts` + `standin.ts`,
+`src/app/actions/admin-roster.ts`, `src/lib/standin-service.ts` + `standin.ts`
++ `standin-series.ts`,
 `src/app/actions/standins.ts`, `src/lib/standin-offer.ts` +
 `standin-offer-service.ts` (standin offers), the Standins page
 `src/app/standins/` (where every standin control lives), `src/lib/registration.ts`,
@@ -26,10 +27,11 @@ in `src/app/matches/[id]/`.
   `delete` dies on P2025 when two releases race) and map `isSerializationConflict`
   to "just changed, reload". Raced coverage: `standins-raced.itest.ts` (same
   seat, one open seat, same night, assign vs `releasePlayer`, assign vs
-  `leaveLeague`) and `roster-moves.itest.ts` (concurrent `signFreeAgent`s;
-  promote vs Start through seams). SQLite runs them in sequence, so only
-  `npm run test:pg` tests them. Assign vs admin `withdrawSignup` or
-  `signFreeAgent`, and removal vs a game import, have no raced test.
+  `leaveLeague`, and removal vs a game import through the in-transaction seam
+  `standin.removeStandinGuarded.afterGamesRead`) and `roster-moves.itest.ts`
+  (concurrent `signFreeAgent`s; promote vs Start through seams). SQLite runs
+  them in sequence, so only `npm run test:pg` tests them. Assign vs admin
+  `withdrawSignup` or `signFreeAgent` has no raced test.
 - **Never leave stale cover; refuse or report when a person owns the choice.**
   `matchNightRoster` swaps "covered player out, standin in", so a booking whose
   player, seat or fixture is gone counts six in a 5v5 on /schedule, the home page,
@@ -57,7 +59,7 @@ in `src/app/matches/[id]/`.
   (Tim's call, 2026-11-17; [discord](discord.md#the-standin-role)). The role
   is on every ACTIVE unrostered STANDIN signup of the active season and,
   once the auction is done, every ACTIVE unrostered PLAYER signup (a free
-  agent): `holdsStandinRole` (`standin-role.ts`). No move calls Discord
+  agent). Eligible playoff volunteers also hold the role. See `holdsStandinRole` (`standin-role.ts`). No move calls Discord
   itself: the admin actions' `refresh()`, `registration.ts`'s `refresh()`
   (signups, `leaveLeague`) and the auction's completion run a pass after the
   response that writes only what changed. So a signing (`signFreeAgent`) or
@@ -113,11 +115,14 @@ in `src/app/matches/[id]/`.
   released; the claim re-asserts `team.captainId` so a stale Release loses to a
   transfer. The signup stays ACTIVE (release plus sign is a trade), and the toast
   says to remove it too if the player left the league.
-- **Never cancel cover on a started series.** `gatherTeamAccounts` re-reads
-  bookings on every import, so deleting one mid-Bo3 drops the standin for games
-  2-3: null `teamId` lines, and the side can fall under `classifyGame`'s
-  recognizable-account floor and stop importing. Keep the row and say "the
-  remaining games record whoever actually plays".
+- **Never cancel cover on a started series automatically.** `gatherTeamAccounts`
+  re-reads bookings on every import, so deleting one mid-Bo3 drops the standin
+  for games 2-3: null `teamId` lines, and the side can fall under
+  `classifyGame`'s recognizable-account floor and stop importing. A release, a
+  signing and a standin's own "Can't make it" keep the row and say "the
+  remaining games record whoever actually plays". Only a person's Remove takes
+  one off mid-series, and only while that standin has played no recorded game
+  (below).
 - **`promoteStandinToPlayer` is the mid-season refill.** Late joiners can only
   register as standins and `signFreeAgent` refuses standins, so: promote, then
   sign (the signing announces). `promoteGateError` refuses SIGNUPS (self-serve),
@@ -157,10 +162,22 @@ in `src/app/matches/[id]/`.
 
 ## Standin cover
 
-- **Any ACTIVE, unrostered signup can cover, whatever its type.** A rostered
-  player never can: they would be in both teams' import sets. Don't relax this
-  for a withdrawn team's players (`reinstateTeam` would make them both); release
-  them instead.
+- **An ACTIVE, unrostered signup can cover, whatever its type.** During
+  playoffs, players and captains on eliminated teams can also volunteer
+  individually at `/me#playoff-standins`. The opt-in belongs to that season's
+  roster seat (`TeamMember.playoffStandin`, initially false). Their signup
+  type, roster spot, draft price and captaincy stay intact.
+- **The published bracket decides eligibility.** A team that missed the cut
+  or lost its last path to the title is out. An upper-bracket loss or a final
+  that triggers a reset leaves a path open. Neither withdrawn teams nor either
+  side of the fixture can supply volunteers. The board, pickers and role sync
+  use `standin-elimination.ts`. Offers, bookings, requests and approvals check
+  again inside their transactions. Corrections that would put a team back
+  in contention wait until its open bookings finish or are removed.
+- **Leaving withdraws offers and cancels pending requests** on unplayed
+  fixtures. Captains hear when they need a replacement. Confirmed bookings
+  remain on the Standins page and keep their check-in rights. See
+  `playoff-standins.itest.ts` and `e2e-postseason/standins.spec.ts`.
 - **Captains cover their own team; admins any team.** Guards live in
   `assignStandinGuarded` / `removeStandinGuarded`
   (`test/integration/standins.itest.ts`).
@@ -183,10 +200,23 @@ in `src/app/matches/[id]/`.
   for week-1 cover. Removal is legal in every phase and on archived seasons: it
   is cleanup, and a stale booking blocks its standin's own withdrawal. Both assign
   forms hide on the same gate but keep the booking list and Remove.
-- **Removal refuses once a series has started** (COMPLETED or games imported),
-  re-asserted in the delete's WHERE under Serializable. A mid-series swap is
-  impossible by design; the seat-taken error says so rather than pointing at a
-  Remove that refuses. Re-assigning the same standin stays legal.
+- **Mid-series, removal refuses only a standin who played** (Tim,
+  2026-12-06). A COMPLETED match refuses every removal (the delete's WHERE
+  re-asserts it). On a started series `removeStandinGuarded` reads the games'
+  box scores INSIDE its Serializable transaction and refuses when
+  `standinSeriesPlay` (`src/lib/standin-series.ts`) says "played" (a line
+  carries their user id or Dota account) or "unknown" (a box score with no
+  lines, a rejected line, or a line with no user and no account that proves it
+  isn't them). Anyone else's booking is only a plan, so it goes like a booking
+  before the first game: a game postponed to a later night needs that night's
+  cover (US Season 2, week 2). There is no read-time copy of the check, so it
+  is the one enforcement point (sabotage-checked in `standins.itest.ts`), and
+  SSI decides it against a concurrent import (`standins-raced.itest.ts`,
+  sabotage-checked by downgrading to ReadCommitted). The Standins page and
+  both admin blocks show Remove or `standinLockLabel` from the same rule
+  (`lockedStandinBookings`), and the seat-taken error says "remove that
+  assignment first to swap" only when that removal would pass
+  (`standinSwapHint`). Re-assigning the same standin stays legal.
 - **`matchNightRoster` drops cover naming someone off the roster** and keeps a
   null `replacingUserId` (an empty-seat fill). Feed it, never the raw roster, into
   check-in counts.
@@ -235,7 +265,8 @@ in `src/app/matches/[id]/`.
   booked standins who said OUT (`matchCoverIssues`). The captain's card opens with
   "✗ Out and uncovered", then "✗ N empty roster seats have nobody lined up",
   then (only once a series is under way) a booked standin who said they can't
-  make it, and shows roles and "no Discord" in the picker. The captain's
+  make it, with "Remove them below" unless every one of them played (or may
+  have), and shows roles and "no Discord" in the picker. The captain's
   to-dos say the same, empty seats included (`captainTodos`' `cover`, from
   `loadSideNeeds`, the board's own judgement), with how many standins said
   they can play ("Pick a standin"). The team's own page says the same in its
@@ -258,9 +289,9 @@ in `src/app/matches/[id]/`.
   with the game's share link. Tests: `availability.itest.ts` (both WHERE
   predicates, sabotage-checked), `away-dates.itest.ts`, and the race against
   the captain's Remove in `standins-raced.itest.ts`.
-- **Deliberately not built:** a mid-series swap tool (only if a real season needs
-  it twice), auto-cancelling partial-refill surplus bookings (surplus waiting
-  requests are closed: a request is not cover, so nobody was told to show up).
+- **Deliberately not built:** auto-cancelling partial-refill surplus bookings
+  (surplus waiting requests are closed: a request is not cover, so nobody was
+  told to show up).
 
 ## Standin offers ("I can play")
 
@@ -300,7 +331,7 @@ the rows in `StandinOffer`.
   standin best. The one exception is the accept card below, to a standin who
   could take the seat (Tim, 2026-11-21).
 - **Offer only where a booking could follow** (`standinOfferStanding`, fed by
-  `loadStandinOfferViewer`): an ACTIVE signup of either type, no roster seat,
+  `loadStandinOfferViewer`): an ACTIVE signup with no seat or an eligible playoff opt-in,
   no booking or waiting request in this match, no decline for this team in
   this match, no booking on another fixture the same night
   (`standinConflict`). Over the MMR allowance, or with an unknown MMR, the
@@ -312,7 +343,7 @@ the rows in `StandinOffer`.
 - **Offers need no guarded claim.** The unique key (match, team, user) makes
   a second tap "already on the list"; taking it back is a `deleteMany` and
   never an error. Every reader drops offers a booking would refuse (signup
-  gone, rostered since, booked or asked for in this match, booked elsewhere
+  gone, ineligible roster seat, booked or asked for in this match, booked elsewhere
   that night: `needsFor` over `loadOfferers`), so a stale row shows nowhere.
 - **A booking answers the standin's offers in that match.** Both
   transactions that create a `StandinAssignment` (`assignStandinGuarded`,
@@ -345,7 +376,7 @@ the rows in `StandinOffer`.
   opponent and the kickoff on the league's clock.
 - **Opening the link adds nobody: it opens the game's accept card** (Tim,
   2026-11-21; `StandinAcceptCard`, `src/app/standins/accept-card.tsx`). The
-  card leads the page for anyone not on a roster (`acceptAudience`: the
+  card leads the page for unrostered players and playoff volunteers (`acceptAudience`: the
   side's captain lands on their cover, a teammate on the game marked as
   theirs) and says the team, the opponent, the kickoff, each seat
   (`openSeats` from `standinSideNeed`: the players who are out by name, then
@@ -603,7 +634,8 @@ the rows in `StandinRequest`.
   reads "4/5", never "4/4". `teamAvailability.unansweredUserIds` counts anything
   but IN or OUT as no answer, so the list matches the count.
 - **`loadSidePlayerIds` decides who answers for a side**: the roster minus covered
-  seats, plus standins whose signup is ACTIVE (or absent) and who hold no seat.
+  seats, plus booked standins with no roster seat whose signup is ACTIVE (or absent).
+  A rostered standin needs an ACTIVE signup and an eliminated team at check-in.
   `setAvailability`, the "I'm away" range (`markAwayDates`), the captain reminder
   and `src/app/matches/[id]/live-series-checkin.tsx` all use it. Refusals come
   from `resolveCheckinSeat` / `checkinClosedReason`, worded once in

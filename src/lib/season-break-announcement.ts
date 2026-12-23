@@ -96,6 +96,7 @@ export async function announceSeasonBreak(outcome: SeasonBreakOutcome): Promise<
           Math.max(...regular.map((match) => match.week)),
           undefined,
           outcome.breaks,
+          Math.max(0, ...matches.filter((m) => m.phase === MATCH_PHASE.TIEBREAKER).map((m) => m.week)),
         )
       : [];
     const nightMs = outcome.night.getTime();

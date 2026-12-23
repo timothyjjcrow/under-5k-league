@@ -28,6 +28,7 @@ vi.mock("next/headers", () => ({
 import * as season from "@/app/actions/admin-season";
 import * as captainsDraft from "@/app/actions/admin-captains-draft";
 import * as roster from "@/app/actions/admin-roster";
+import * as groupConversion from "@/app/actions/admin-group-conversion";
 import * as scheduleResults from "@/app/actions/admin-schedule-results";
 import * as discord from "@/app/actions/admin-discord";
 import * as matchNightPoll from "@/app/actions/admin-match-night-poll";
@@ -58,6 +59,7 @@ const MODULES = {
   "src/app/actions/admin-captains-draft.ts": captainsDraft,
   "src/app/actions/admin-roster.ts": roster,
   "src/app/actions/admin-schedule-results.ts": scheduleResults,
+  "src/app/actions/admin-group-conversion.ts": groupConversion,
   "src/app/actions/admin-discord.ts": discord,
   "src/app/actions/admin-match-night-poll.ts": matchNightPoll,
   "src/app/actions/admin-inhouse-night.ts": inhouseNight,

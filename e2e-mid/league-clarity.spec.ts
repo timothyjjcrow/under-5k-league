@@ -75,6 +75,10 @@ test("schedule keeps analysis discoverable and labels filtered counts for the se
     page.getByRole("table", { name: /^Head-to-head results\./ }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page, "expanded league analysis");
+  await jumps.getByRole("link", { name: "Standings", exact: true }).click();
+  await expect(page.getByRole("tabpanel", { name: "Table", exact: true })).toBeInViewport();
+  await page.goBack();
+  await expect(page.getByRole("tabpanel", { name: "Head-to-head" })).toBeInViewport();
   await page
     .getByRole("combobox", { name: "Show matches for" })
     .selectOption({ label: "Dire Straits" });
@@ -105,7 +109,7 @@ test("home lists recent results as a short list that opens the underlying match"
   );
   await expect(
     card.getByRole("link", { name: "All results" }),
-  ).toHaveAttribute("href", "/schedule#fixtures");
+  ).toHaveAttribute("href", "/schedule?week=results&team=all#fixtures");
   const results = card.locator('li a[href^="/matches/"]');
   const count = await results.count();
   expect(count).toBeGreaterThan(0);

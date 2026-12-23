@@ -7,33 +7,50 @@
 // and rolls it into <lg>.access-<time>.json[.gz]. A row's id is the sha256 of
 // its line, so the same request read twice counts once.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { BIN, PUBLIC_HOST } from "./layout.mjs";
+import { AgentError, BIN, PUBLIC_HOST } from "./layout.mjs";
 
 export const CRON_PATH = "/api/cron/automation";
+const AUTOMATION_HEALTH_PATH = "/api/health/automation";
+// Cover the heartbeat's two 5 s retries and a release's 30 s recheck.
+// Anchor to the first failure so a persistent problem keeps showing up.
+const PROBE_GROUP_MS = 60_000;
 // What a crashed render or route looks like in `next start` output.
 const NEXT_ERROR_MARKERS = [/⨯/, /\bError:/, /unhandledRejection/, /uncaughtException/, /\bFATAL\b/];
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 
-function logFilesFor(dir, name, sinceMs) {
+function unavailable(required) {
+  if (required) throw new AgentError("access_log_unavailable");
+}
+
+function logFilesFor(dir, name, sinceMs, required) {
   let entries;
   try {
     entries = readdirSync(dir);
   } catch {
+    unavailable(required);
     return [];
   }
   const base = new RegExp(`^${name}\\.access(-[0-9A-Za-z.:_-]+)?\\.json(\\.gz)?$`);
+  const active = `${name}.access.json`;
+  if (!entries.includes(active)) unavailable(required);
   const files = [];
   for (const entry of entries) {
     if (!base.test(entry)) continue;
     const file = path.join(dir, entry);
     try {
       // A rolled file was last written when it rolled; nothing newer is in it.
-      if (statSync(file).mtimeMs < sinceMs) continue;
+      const stat = statSync(file);
+      if (required && entry === active) {
+        if (!stat.isFile()) throw new AgentError("access_log_unavailable");
+        accessSync(file, constants.R_OK);
+      }
+      if (stat.mtimeMs < sinceMs) continue;
     } catch {
+      unavailable(required);
       continue;
     }
     files.push(file);
@@ -41,28 +58,38 @@ function logFilesFor(dir, name, sinceMs) {
   return files.sort();
 }
 
-function readLines(file) {
+function readLines(file, required) {
   try {
     const raw = readFileSync(file);
     const text = file.endsWith(".gz") ? gunzipSync(raw).toString("utf8") : raw.toString("utf8");
     return text.split("\n").filter(Boolean);
   } catch {
+    unavailable(required);
     return [];
   }
 }
 
 /** One Caddy access-log line as { row, entry } (the row and the parsed JSON), or null. */
-function parseCaddyEntry(line, host) {
+function parseCaddyEntry(line, host, required = false, statusOnly = false) {
   let entry;
   try {
     entry = JSON.parse(line);
   } catch {
+    unavailable(required);
     return null;
   }
   const request = entry?.request;
-  if (!request || typeof request.uri !== "string" || !Number.isFinite(entry.ts)) return null;
+  if (!request || typeof request.uri !== "string" || !Number.isFinite(entry.ts)) {
+    unavailable(required);
+    return null;
+  }
   if (host && request.host && request.host.toLowerCase() !== host) return null;
   const status = Number(entry.status);
+  // Status also needs successful probes to end a retry group. Discard the
+  // rest of the day's healthy traffic before hashing or retaining anything.
+  const probe = statusOnly && host && request.method === "GET" &&
+    (request.uri === AUTOMATION_HEALTH_PATH || request.uri.startsWith(AUTOMATION_HEALTH_PATH + "?"));
+  if (statusOnly && !(status >= 500 || (probe && status >= 200 && status < 300))) return null;
   const requestPath = request.uri.split("?")[0];
   const row = {
     id: sha256(line),
@@ -71,7 +98,7 @@ function parseCaddyEntry(line, host) {
     requestPath,
     level: status >= 500 ? "error" : "info",
   };
-  return { row, entry };
+  return { row, entry, probe };
 }
 
 /** Parse one Caddy access-log line into a request row, or null. */
@@ -79,22 +106,25 @@ export function parseCaddyLine(line, host) {
   return parseCaddyEntry(line, host)?.row ?? null;
 }
 
-/** Every { row, entry } for the league's host since sinceMs, oldest first. */
-function caddyEntries({ layout, lg, sinceMs, name = lg }) {
+// Retain hashes for deduplication, never an entire day's parsed requests.
+// Scan one rotation at a time and let the caller consume each entry immediately.
+function* scanCaddy({ layout, lg, sinceMs, name = lg, required = false, statusOnly = false }) {
   const host = PUBLIC_HOST[lg] ?? null;
-  const found = new Map();
-  for (const file of logFilesFor(layout.caddyLogs, name, sinceMs)) {
-    for (const line of readLines(file)) {
-      const parsed = parseCaddyEntry(line, host);
-      if (parsed && parsed.row.timestamp >= sinceMs) found.set(parsed.row.id, parsed);
+  const seen = new Set();
+  for (const file of logFilesFor(layout.caddyLogs, name, sinceMs, required)) {
+    for (const line of readLines(file, required)) {
+      const parsed = parseCaddyEntry(line, host, required, statusOnly);
+      if (!parsed || parsed.row.timestamp < sinceMs || seen.has(parsed.row.id)) continue;
+      seen.add(parsed.row.id);
+      yield parsed;
     }
   }
-  return [...found.values()].sort((a, b) => a.row.timestamp - b.row.timestamp || a.row.id.localeCompare(b.row.id));
 }
 
 /** Every request row for the league's host since sinceMs, oldest first. */
 export function caddyRows({ layout, lg, sinceMs, name = lg }) {
-  return caddyEntries({ layout, lg, sinceMs, name }).map(({ row }) => row);
+  return Array.from(scanCaddy({ layout, lg, sinceMs, name }), ({ row }) => row)
+    .sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
 }
 
 /**
@@ -163,22 +193,55 @@ export async function leagueLogs({ layout, runner, lg, sinceMs }) {
 }
 
 export function cronRequestCount({ layout, lg, sinceMs }) {
-  return caddyRows({ layout, lg, sinceMs }).filter((row) => row.requestPath === CRON_PATH).length;
+  let count = 0;
+  for (const { row } of scanCaddy({ layout, lg, sinceMs, required: true })) {
+    if (row.requestPath === CRON_PATH) count++;
+  }
+  return count;
 }
 
-/**
- * 5xx answers in a window across both leagues and the apex redirect host, with
- * the maintenance page's own 503s counted apart: a league held in maintenance
- * answers every request with one, which is the mode working, not a fault.
- */
-export function serverErrorCounts({ layout, sinceMs }) {
-  const counts = { serverErrors: 0, maintenance503s: 0 };
-  for (const [lg, name] of [["us", "us"], ["eu", "eu"], ["apex", "apex"]]) {
-    for (const { row, entry } of caddyEntries({ layout, lg, sinceMs, name })) {
-      if (row.level !== "error") continue;
-      if (isMaintenanceResponse(entry)) counts.maintenance503s += 1;
-      else counts.serverErrors += 1;
+function countProbeGroups(probes) {
+  // Rotations can overlap. Sort only the small probe timeline, never whole requests.
+  probes.sort((a, b) => a.timestamp - b.timestamp || a.status - b.status);
+  let groups = 0;
+  let through = -Infinity;
+  for (const { timestamp, status } of probes) {
+    if (status !== 503) {
+      through = -Infinity;
+    } else if (timestamp > through) {
+      groups++;
+      through = timestamp + PROBE_GROUP_MS;
     }
   }
-  return counts;
+  return groups;
+}
+
+function emptyCounts() {
+  return { other5xx: 0, automationProbe503s: 0, automationProbeGroups: 0 };
+}
+
+// The breakdown is diagnostic only. Keep the original raw 5xx total, except
+// for the maintenance page as before. Release checks still see every row.
+export function serverErrorCounts({ layout, sinceMs }) {
+  const breakdown = { ...emptyCounts(), byHost: {} };
+  let maintenance503s = 0;
+  for (const lg of ["us", "eu", "apex"]) {
+    const counts = emptyCounts();
+    const probes = [];
+    for (const { row, entry, probe } of scanCaddy({ layout, lg, sinceMs, statusOnly: true })) {
+      const status = row.responseStatusCode;
+      if (isMaintenanceResponse(entry)) {
+        maintenance503s++;
+      } else if (probe && (status === 503 || row.level === "info")) {
+        probes.push({ timestamp: row.timestamp, status });
+        if (status === 503) counts.automationProbe503s++;
+      } else {
+        counts.other5xx++;
+      }
+    }
+    counts.automationProbeGroups = countProbeGroups(probes);
+    breakdown.byHost[lg] = counts;
+    for (const key of Object.keys(counts)) breakdown[key] += counts[key];
+  }
+  return { serverErrors: breakdown.other5xx + breakdown.automationProbe503s, maintenance503s, breakdown };
 }

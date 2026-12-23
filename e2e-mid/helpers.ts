@@ -28,6 +28,40 @@ export async function untilHydrated(page: Page, target: Locator): Promise<void> 
   );
 }
 
+/** Check the visible edges too. An overflow-hidden card can clip a layer
+ * whose own bounding box spans the viewport. */
+export async function expectFullWidthScene(page: Page, scene: Locator) {
+  await untilHydrated(page, scene);
+  await expect(
+    page.getByRole("button", {
+      name: /^(Play scenery|Pause scenery|View full artwork)$/,
+    }),
+  ).toHaveCount(0);
+  for (const layer of [scene, scene.locator("canvas")]) {
+    await expect(layer).toBeInViewport();
+    const inset = await layer.evaluate(
+      (element) =>
+        new Promise<number>((resolve) => {
+          const observer = new IntersectionObserver(([entry]) => {
+            observer.disconnect();
+            const width = document.documentElement.clientWidth;
+            const { boundingClientRect, intersectionRect } = entry;
+            resolve(
+              Math.max(
+                Math.abs(boundingClientRect.left),
+                Math.abs(width - boundingClientRect.right),
+                intersectionRect.left,
+                width - intersectionRect.right,
+              ),
+            );
+          });
+          observer.observe(element);
+        }),
+    );
+    expect(inset, `${layer} must reach both window edges`).toBeLessThanOrEqual(1);
+  }
+}
+
 /**
  * Opens Schedule & results' "Schedule tools" fold on /admin/matches (move a
  * match night, breaks, the season builder and groups), which sits under the

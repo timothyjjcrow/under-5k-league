@@ -1,3 +1,5 @@
+import { SiteResult } from "@/components/tv-spoilers";
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import type { Metadata } from "next";
@@ -8,7 +10,7 @@ import {
   resolveSeasonScope,
   seasonScopeMetadata,
 } from "@/lib/season-scope";
-import { NoSeasonYet, SeasonSwitcher } from "@/components/season-scope";
+import { NoSeasonYet, SeasonBrowseLink, SeasonSwitcher } from "@/components/season-scope";
 import { getSessionUser } from "@/lib/auth";
 import {
   calledItCount,
@@ -20,18 +22,20 @@ import {
   type PickResult,
   pickSplit,
 } from "@/lib/pickem";
+import { formByTeam } from "@/lib/team-matches";
+import { SectionNav } from "@/components/section-nav";
+import { CrowdBoard } from "./crowd-board";
+import { crowdResults } from "./crowd-summary";
+import { NextPick, OracleBoard, PickHistory } from "./pick-tools";
 import { LocalTime } from "@/components/local-time";
 import { Countdown } from "@/components/countdown";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import {
-  Avatar,
   Badge,
   Card,
   CardBody,
   CardHeader,
   EmptyState,
-  PageTitle,
-  PlayerLink,
   SectionTitle,
   textLink,
 } from "@/components/ui";
@@ -46,6 +50,26 @@ import {
   playoffTotalRounds,
   roundGroupLabel,
 } from "@/lib/schedule";
+
+function PickDeadline({ at }: { at: Date | null }) {
+  if (at == null) return <span>Time TBD</span>;
+  return (
+    <span className="flex flex-wrap items-center gap-y-1 text-xs text-muted">
+      <LocalTime
+        ts={at.getTime()}
+        variant="full"
+        initial={formatLeagueMatchTime(at, "full")}
+      />
+      <Countdown
+        targetMs={at.getTime()}
+        eventLabel="Picks"
+        futureVerb="lock"
+        passedLabel="picks locked"
+        passesAtTarget
+      />
+    </span>
+  );
+}
 
 type PickemSearchParams = { season?: string | string[] };
 
@@ -133,12 +157,15 @@ export default async function PickemPage({
   if (matches.length === 0) {
     return (
       <div className="space-y-6">
-        <PageTitle
+        <LandscapeHeader
+          scene="orchard"
+          compact
           title="Pick'em"
           subtitle={`${season.name}${readOnly ? " · archived" : ""}`}
         />
         {switcher}
         <EmptyState
+          action={<SeasonBrowseLink seasonId={season.id} />}
           title={
             readOnly || season.status === "COMPLETE"
               ? "No Pick'em board on record"
@@ -175,6 +202,7 @@ export default async function PickemPage({
   // Structurally read-only in archives and closed phases: no match can reach
   // the branch that renders a server-action form.
   const open = canPlay ? buckets.open : [];
+  const pastLock = new Set(buckets.locked.map(match => match.id));
   // A future fixture from a closed phase is review-only too; direct actions
   // are rejected by the same phase gate in savePrediction.
   const lockedForReview = canPlay
@@ -182,18 +210,35 @@ export default async function PickemPage({
     : [...buckets.locked, ...buckets.open];
   const graded = buckets.graded;
   const voided = buckets.voided;
+  const crowd = crowdResults(graded, predictions);
+  const side = (id: string, score: number) => ({
+    id, name: teamName.get(id) ?? "Unknown team", logo: teamLogoUrl.get(id) ?? null, score,
+  });
   // Every closed match the viewer picked, as one newest-first list.
   const history = viewer
     ? pickHistory([...lockedForReview, ...graded, ...voided], myPicks)
     : [];
+  const sections = [
+    ...(open.length ? [{ id: "upcoming", label: "Upcoming" }] : []),
+    ...(standings.length ? [{ id: "oracle", label: "Oracle board" }] : []),
+    ...(history.length ? [{ id: "picks", label: "Your picks" }] : []),
+    ...(crowd.length ? [{ id: "crowd", label: "Crowd" }] : []),
+  ];
+  const mine = standings.find(row => row.userId === viewer?.id);
+  const form = formByTeam(teams.map(team => team.id), matches, 3);
+  const unpicked = viewer ? open.filter(match => !myPicks.has(match.id)) : [];
+  // Urgency can differ from the week number when a fixture moves.
+  const nextUnpicked = groupOpenByWeek(unpicked)[0]?.matches[0];
   const nextOpenDeadline = open.reduce<number | null>((next, match) => {
     const at = match.scheduledAt?.getTime();
     return at == null || (next != null && next <= at) ? next : at;
   }, null);
 
   return (
-    <div className="space-y-8">
-      <PageTitle
+    <div className="space-y-5">
+      <LandscapeHeader
+        scene="orchard"
+        compact
         title="Pick'em"
         subtitle={`${season.name}${readOnly ? " · archived" : ""} · call every match, top the oracle board`}
         action={
@@ -205,7 +250,7 @@ export default async function PickemPage({
                 ? "Pick'em closed"
                 : "Opens after draft"}
             </Badge>
-          ) : viewer ? null : (
+          ) : viewer || !open.length ? null : (
             <Link href="/login?next=/pickem" className={textLink("text-sm")}>
               Sign in to play →
             </Link>
@@ -214,141 +259,97 @@ export default async function PickemPage({
       />
       {switcher}
 
-      {standings.length > 0 ? (
-        <Card>
-          <CardHeader
-            title="Oracle board"
-            subtitle={`${graded.length} decided match${graded.length === 1 ? "" : "es"} graded · draws void picks`}
-            headingLevel={2}
-          />
-          <CardBody className="divide-y divide-line/60 p-0">
-            {standings.map((s) => (
-              <div
-                key={s.userId}
-                className={cn(
-                  "flex items-center gap-3 px-5 py-2.5 text-sm",
-                  viewer?.id === s.userId && "bg-info/[0.07]",
-                )}
-              >
-                {/* Equal records share a place, so several rows can be 🔮. */}
-                <span className="w-6 shrink-0 text-center text-muted">
-                  {s.place === 1 ? (
-                    <>
-                      <span aria-hidden>🔮</span>
-                      <span className="sr-only">1</span>
-                    </>
-                  ) : (
-                    s.place
-                  )}
-                </span>
-                <Avatar
-                  name={userName.get(s.userId) ?? "?"}
-                  src={userAvatar.get(s.userId) ?? null}
-                  size={24}
-                />
-                <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <PlayerLink
-                    userId={s.userId}
-                    className="min-w-6 truncate font-medium"
-                  >
-                    {userName.get(s.userId) ?? "?"}
-                  </PlayerLink>
-                  {viewer?.id === s.userId ? (
-                    <span className="shrink-0 rounded bg-info/20 px-1 py-0.5 text-xs font-semibold uppercase tracking-wide text-info-soft">
-                      You
-                    </span>
-                  ) : null}
-                </span>
-                <span className="font-mono text-xs tabular-nums text-muted">
-                  {Math.round(s.accuracy * 100)}%
-                </span>
-                <span className="shrink-0 font-mono text-base font-semibold tabular-nums">
-                  {s.correct}/{s.graded}
-                </span>
+      {sections.length > 1 && (
+        <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
+          <SectionNav items={sections} label="Pick'em sections" sticky={false} openNested="marked" />
+        </div>
+      )}
+
+      {viewer && (open.length > 0 || mine) ? (
+        <Card className="flex flex-wrap items-center gap-x-6 gap-y-3 border-accent/25 bg-linear-to-r from-accent/10 to-surface px-4 py-3">
+          {open.length > 0 && (
+            <div className="min-w-0 flex-1 basis-36">
+              <div role="status" className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-semibold">
+                <span>{nextUnpicked ? "Open matches" : "All picks saved"}</span>
+                <span className="text-xs font-medium text-accent tabular-nums">{open.length - unpicked.length} of {open.length} picked</span>
               </div>
-            ))}
-            <p className="px-5 py-3 text-xs text-muted">{PICKEM_RANKING_NOTE}</p>
-          </CardBody>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
+                <div className="h-full rounded-full bg-accent transition-[width] motion-reduce:transition-none" style={{ width: `${100 * (open.length - unpicked.length) / open.length}%` }} />
+              </div>
+              {!nextUnpicked && <p className="mt-1.5 text-xs text-muted">You can change any open pick until kickoff.</p>}
+            </div>
+          )}
+          {mine && (
+            <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+              <span className="text-muted">Your rank <strong className="text-fg">#{mine.place}</strong></span>
+              <span className="text-muted">Correct <strong className="text-fg">{mine.correct}/{mine.graded}</strong></span>
+              <span className="text-muted">Accuracy <strong className="text-fg">{Math.round(mine.accuracy * 100)}%</strong></span>
+            </div>
+          )}
+          {nextUnpicked && <NextPick matchId={nextUnpicked.id} />}
         </Card>
       ) : null}
 
       {canPlay ? (
-        <section className="space-y-4">
+        <section id="upcoming" className="scroll-mt-24 space-y-4">
           {nextOpenDeadline != null ? (
             <PickemDeadlineRefresh targetMs={nextOpenDeadline} />
           ) : null}
-          <SectionTitle aside="Picks lock at kickoff; the crowd's picks stay hidden until then">
-            Upcoming matches
-          </SectionTitle>
+          {open.length > 0 && (
+            <SectionTitle aside="Pick a winner. Picks lock at kickoff and the crowd's picks stay hidden until then.">
+              Upcoming matches
+            </SectionTitle>
+          )}
           {open.length === 0 ? (
-            <EmptyState
-              title="Nothing open to predict"
-              description="Every remaining match is locked or finished — check the oracle board."
-            />
+            <p className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm text-muted">
+              <span><strong className="text-fg">Nothing open to predict.</strong> All current matches are locked or finished.</span>
+              <Link href="/schedule" className={textLink("inline-flex min-h-10 items-center")}>See schedule →</Link>
+            </p>
           ) : (
             <div className="space-y-4">
+              <p className="text-xs text-muted">
+                Draws void picks.{" "}
+                {graded.length + voided.length > 0 && "Last three results, newest first. W = win · L = loss · D = draw."}
+              </p>
               {groupOpenByWeek(open).map(
                 ({ week, matches: weekMatches }, wi) => {
                   const isFirstGroup = wi === 0;
                   const picked = viewer
                     ? weekMatches.filter((wm) => myPicks.has(wm.id)).length
                     : 0;
+                  const kickoff = weekMatches[0].scheduledAt;
+                  const commonTime = weekMatches.every(match => match.scheduledAt?.getTime() === kickoff?.getTime());
                   const grid = (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      {weekMatches.map((m) => {
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {weekMatches.map(m => {
                         const pickSide = (teamId: string) => ({
                           id: teamId,
                           name: teamName.get(teamId) ?? "?",
                           logoUrl: teamLogoUrl.get(teamId) ?? null,
+                          form: form.get(teamId),
                         });
+                        const hasPick = myPicks.has(m.id);
                         return (
-                          <Card key={m.id}>
-                            <CardBody className="space-y-2.5">
-                              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
-                                {/* A regular week is already the group's
-                                    heading; a playoff card still names its
-                                    round and series length. */}
-                                {m.phase === "REGULAR" ? null : (
-                                  <span className="shrink-0 whitespace-nowrap">
-                                    <Badge tone="accent">
-                                      {matchRoundLabel(m, playoffRounds, {
-                                        bestOf: true,
-                                      })}
-                                    </Badge>
+                          <Card key={m.id} id={`pick-${m.id}`} className={cn(
+                            "scroll-mt-24",
+                            hasPick && "border-accent/35 bg-linear-to-r from-accent/[0.045] to-surface",
+                          )}>
+                            <CardBody className="space-y-2 p-3 sm:p-4">
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted">
+                                {m.phase === "REGULAR" ? (
+                                  <span className="font-medium">
+                                    {m.bestOf === 1 ? "Single game" : m.bestOf % 2 === 0 ? `${m.bestOf} games` : `Best of ${m.bestOf}`}
                                   </span>
+                                ) : (
+                                  <Badge tone="accent">
+                                    {matchRoundLabel(m, playoffRounds, { bestOf: true })}
+                                  </Badge>
                                 )}
-                                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                  {m.scheduledAt ? (
-                                    <>
-                                      <LocalTime
-                                        ts={m.scheduledAt.getTime()}
-                                        variant="full"
-                                        initial={formatLeagueMatchTime(
-                                          m.scheduledAt,
-                                          "full",
-                                        )}
-                                      />
-                                      {/* A deadline, not an event: on an already-open
-                                page this turns into "picks locked" exactly at
-                                kickoff while the adjacent buttons disable. */}
-                                      <Countdown
-                                        targetMs={m.scheduledAt.getTime()}
-                                        eventLabel="Picks"
-                                        futureVerb="lock"
-                                        passedLabel="picks locked"
-                                        passesAtTarget
-                                      />
-                                    </>
-                                  ) : (
-                                    "time TBD"
-                                  )}
-                                  <Link
-                                    href={`/matches/${m.id}`}
-                                    className={textLink("whitespace-nowrap")}
-                                  >
-                                    preview →
-                                  </Link>
-                                </span>
+                                {hasPick && <span className="font-medium text-success">✓ Saved</span>}
+                                {!commonTime && <PickDeadline at={m.scheduledAt} />}
+                                <Link href={`/matches/${m.id}`} className={textLink("ml-auto inline-flex min-h-7 items-center whitespace-nowrap")}>
+                                  Preview →<span className="sr-only"> {teamName.get(m.homeTeamId)} vs {teamName.get(m.awayTeamId)}</span>
+                                </Link>
                               </div>
                               <PickemPickForm
                                 matchId={m.id}
@@ -376,12 +377,15 @@ export default async function PickemPage({
                   const groupLabel = roundGroupLabel(weekMatches, playoffRounds);
                   return isFirstGroup ? (
                     <section key={week} className="space-y-3">
-                      <h3 className="text-sm font-semibold">
-                        {groupLabel}
-                        <span className="font-normal text-muted">
-                          {headerAside}
-                        </span>
-                      </h3>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold">
+                          {groupLabel}
+                          <span className="font-normal text-muted">
+                            {headerAside}
+                          </span>
+                        </h3>
+                        {commonTime && <PickDeadline at={kickoff} />}
+                      </div>
                       {grid}
                     </section>
                   ) : (
@@ -391,12 +395,14 @@ export default async function PickemPage({
                       key={week}
                       className="rounded-[var(--radius)] border border-line bg-surface/60 px-4 py-3"
                     >
-                      <summary className="cursor-pointer text-sm font-semibold marker:text-muted">
+                      <summary className="cursor-pointer py-1 text-sm font-semibold marker:text-muted">
                         {groupLabel}
                         <span className="font-normal text-muted">
                           {headerAside}
                         </span>
-                        {nextKickoff ? (
+                        {commonTime ? (
+                          <span className="mt-1 block"><PickDeadline at={kickoff} /></span>
+                        ) : nextKickoff ? (
                           <span className="ml-1 font-normal text-muted">
                             · next lock{" "}
                             <LocalTime
@@ -438,81 +444,98 @@ export default async function PickemPage({
         />
       ) : null}
 
-      {history.length > 0 ? (
-        <section className="space-y-4">
-          <SectionTitle aside="Newest first">Your picks</SectionTitle>
-          <Card>
-            <CardBody className="divide-y divide-line/60 p-0">
-              {history.map(({ match: m, pickedTeamId: pick, result }) => {
-                const mark = PICK_MARK[result ?? "locked"];
-                // Locked rows show how the crowd split; decided ones how
-                // many called it. Draws have neither.
-                const split =
-                  result === null
-                    ? pickSplit(predictions, m.id, m.homeTeamId)
-                    : null;
-                const splitTotal = split ? split.home + split.away : 0;
-                const called = calledItCount(predictions, m);
-                return (
-                  <div
-                    key={m.id}
-                    className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm"
-                  >
-                    <span
-                      role="img"
-                      aria-label={mark.label}
-                      title={mark.label}
-                      className={cn("w-5 shrink-0 text-center", mark.className)}
-                    >
-                      <span aria-hidden>{mark.glyph}</span>
-                    </span>
-                    <Link
-                      href={`/matches/${m.id}`}
-                      className="min-w-0 flex-1 basis-48 truncate hover:text-info hover:underline"
-                    >
-                      {roundLabel(m)}: {teamName.get(m.homeTeamId) ?? "?"}{" "}
-                      {result === null ? (
-                        "vs "
-                      ) : (
-                        <>
-                          <span className="font-mono text-xs">
-                            {m.homeScore}–{m.awayScore}
-                          </span>{" "}
-                        </>
-                      )}
-                      {teamName.get(m.awayTeamId) ?? "?"}
-                    </Link>
-                    <span className="w-full pl-8 text-xs text-muted sm:w-auto sm:pl-0">
-                      you picked{" "}
-                      <Link
-                        href={`/teams/${pick}`}
-                        className="font-medium text-fg hover:text-info hover:underline"
-                      >
-                        {teamName.get(pick) ?? "?"}
-                      </Link>
-                      {result === "void"
-                        ? " · void (draw or no-contest)"
-                        : null}
-                      {called
-                        ? ` · ${called.called} of ${called.total} called it`
-                        : null}
-                    </span>
-                    {split && splitTotal > 0 ? (
-                      <span className="w-full pl-8 text-xs text-muted sm:w-auto sm:pl-0">
-                        crowd: {Math.round((split.home / splitTotal) * 100)}%{" "}
-                        {teamName.get(m.homeTeamId) ?? "?"}
-                        {" · "}
-                        {Math.round((split.away / splitTotal) * 100)}%{" "}
-                        {teamName.get(m.awayTeamId) ?? "?"}
-                      </span>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </CardBody>
-          </Card>
-        </section>
-      ) : null}
+      {(standings.length > 0 || history.length > 0) && (
+        <div className={cn("grid items-start gap-4", standings.length > 0 && (history.length > 0 || crowd.length > 0) && "lg:grid-cols-2")}>
+          {standings.length > 0 && (
+            <Card id="oracle" className="min-w-0 scroll-mt-24 overflow-hidden">
+              <CardHeader
+                title="Oracle board"
+                subtitle={`${graded.length} decided match${graded.length === 1 ? "" : "es"} graded · draws void picks`}
+                headingLevel={2}
+                prominent
+              />
+              <OracleBoard key={season.id} rows={standings.map(row => ({
+                ...row,
+                name: userName.get(row.userId) ?? "?",
+                avatar: userAvatar.get(row.userId) ?? null,
+                isViewer: viewer?.id === row.userId,
+              }))} />
+              <p className="border-t border-line-soft px-4 py-3 text-xs text-muted">{PICKEM_RANKING_NOTE}</p>
+            </Card>
+          )}
+
+          {history.length > 0 && (
+            <SiteResult>
+              <section id="picks" className="min-w-0 scroll-mt-24">
+                <Card>
+                  <CardHeader title="Your picks" subtitle="Newest first" headingLevel={2} prominent />
+                  <PickHistory key={season.id} rows={history.map(({ match: m, pickedTeamId: pick, result }) => {
+                    const mark = PICK_MARK[result ?? "locked"];
+                    const home = teamName.get(m.homeTeamId) ?? "?";
+                    const away = teamName.get(m.awayTeamId) ?? "?";
+                    // Closing a phase can make future fixtures read-only before
+                    // kickoff. Only a real match lock reveals the crowd split.
+                    const split = pastLock.has(m.id) ? pickSplit(predictions, m.id, m.homeTeamId) : null;
+                    const splitTotal = split ? split.home + split.away : 0;
+                    const called = calledItCount(predictions, m);
+                    const round = roundLabel(m);
+                    return {
+                      round, result,
+                      content: (
+                        <div key={m.id} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 px-4 py-2.5 text-sm [overflow-wrap:anywhere]">
+                          <span
+                            role="img"
+                            aria-label={mark.label}
+                            title={mark.label}
+                            className={cn("text-center", mark.className)}
+                          >
+                            <span aria-hidden>{mark.glyph}</span>
+                          </span>
+                          <Link href={`/matches/${m.id}`} className="hover:text-info hover:underline">
+                            <span className="text-xs text-muted">{round} · </span>
+                            {home}{" "}
+                            <span className="whitespace-nowrap font-semibold tabular-nums">
+                              {result === null ? "vs" : `${m.homeScore}–${m.awayScore}`}
+                            </span>{" "}
+                            {away}
+                          </Link>
+                          <span className="col-start-2 text-xs text-muted">
+                            You picked{" "}
+                            <Link href={`/teams/${pick}`} className="font-medium text-fg hover:text-info hover:underline">
+                              {teamName.get(pick) ?? "?"}
+                            </Link>
+                            {result === "void" && " · void (draw or no-contest)"}
+                            {called && ` · ${called.called} of ${called.total} called it`}
+                          </span>
+                          {split && splitTotal > 0 && (
+                            <span className="col-start-2 text-xs text-muted">
+                              Crowd · {Math.round((split.home / splitTotal) * 100)}% {home}
+                              {" · "}
+                              {Math.round((split.away / splitTotal) * 100)}% {away}
+                            </span>
+                          )}
+                        </div>
+                      ),
+                    };
+                  })} />
+                </Card>
+              </section>
+            </SiteResult>
+          )}
+          {crowd.length > 0 && (
+            <SiteResult>
+              <Card id="crowd" className={cn("min-w-0 scroll-mt-24 overflow-hidden", history.length && "lg:col-span-2")}>
+                <CardHeader title="Community picks" subtitle="Winner first · percentage of picks for each team and the final score." headingLevel={2} prominent />
+                <CrowdBoard key={season.id} rows={crowd.map(({ match, winner, loser, ...votes }) => ({
+                  ...votes, id: match.id, round: roundLabel(match),
+                  winner: side(winner, match.homeTeamId === winner ? match.homeScore : match.awayScore),
+                  loser: side(loser, match.homeTeamId === loser ? match.homeScore : match.awayScore),
+                }))} />
+              </Card>
+            </SiteResult>
+          )}
+        </div>
+      )}
     </div>
   );
 }

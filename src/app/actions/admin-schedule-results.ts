@@ -6,7 +6,8 @@
 
 import { updateTag } from "next/cache";
 import { AUTOMATION_GATE_TAG } from "@/lib/automation-gate-constants";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Match } from "@prisma/client";
+import { eliminatedBySeries } from "@/lib/standin-elimination";
 import { prisma } from "@/lib/prisma";
 import { raceHook } from "@/lib/race-hook";
 import { getActiveSeason, singleActiveSeason } from "@/lib/season";
@@ -24,6 +25,7 @@ import {
   STANDIN_REQUEST_STATUS,
 } from "@/lib/constants";
 import {
+  cancelledBeforeKickoff,
   matchNightForWeek,
   roundNight,
   shiftMatchNight,
@@ -39,6 +41,7 @@ import {
 import { announceSeasonBreak } from "@/lib/season-break-announcement";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { regularScheduleRevision } from "@/lib/schedule-revision";
+import { partialSeries, scoreRevision, weekBaseline, weekMoves } from "@/lib/admin-fixture-review";
 import { formatProblems, formatToken, parseFormatChoice } from "@/lib/season-builder";
 import { playedSeriesFinalError, seriesScoreError } from "@/lib/standings";
 import {
@@ -71,6 +74,7 @@ import { bool, clampInt, localDate, str } from "@/lib/form";
 import { formatLeagueTime } from "@/lib/zoned-time";
 import {
   FORMAT_UNREADABLE_MESSAGE,
+  compactNightProblem,
   SEASON_FORMAT_SELECT,
   SEASON_GROUP_KEYS,
   drawGroups,
@@ -95,6 +99,7 @@ import { fixtureLogName, logAdminAction } from "@/lib/admin-log";
 import { fixtureLogLabel } from "@/lib/admin-log-copy";
 import {
   championAnnouncedKey,
+  missingTicketKey,
   resultAnnouncedKey,
   stampResultChange,
   weekReminderKey,
@@ -117,6 +122,8 @@ import {
   type ScrimConflict,
 } from "@/lib/scrim-schedule-conflict";
 import { recordScrimGamesFromFeed } from "@/lib/scrim-result-service";
+import { assertFixtureMoveFits } from "@/lib/fixture-conflict";
+import { UserFacingError } from "@/lib/user-facing-error";
 import { isSerializationConflict } from "@/lib/prisma-errors";
 import { seedsFromFirstRound } from "@/lib/bracket-view";
 import { bracketSeedLabels } from "@/lib/season-groups";
@@ -225,6 +232,7 @@ export async function generateSchedule(
       groups: str(formData, "groups"),
       meet: str(formData, "meet"),
       playoffs: str(formData, "playoffs"),
+      doubleElimination: str(formData, "doubleElimination"),
     });
     const expected = str(formData, "expectedFormat");
     if (!choice || !expected) {
@@ -456,6 +464,11 @@ async function replaceRegularSchedule(input: {
         const breaks = parseBreakDates(currentSeason.breakDates);
         if (!firstNight || firstNight.getTime() < Date.now()) {
           throw new FirstNightPassedError(firstNight);
+        }
+
+        if (format.doubleElimination) {
+          const timing = compactNightProblem(format.doubleElimination, firstNight);
+          if (timing) throw new FormatDoesNotFitError(timing);
         }
 
         // One group for a table; for groups, the MMR draw or the current
@@ -828,7 +841,7 @@ async function replaceRegularSchedule(input: {
     }${
       tiebreakerNight && playoffNight
         ? ` · tiebreaker week ${formatLeagueTime(tiebreakerNight)} (only if a tie needs it), playoffs from ${formatLeagueTime(playoffNight)}`
-        : ""
+        : playoffNight ? ` · playoffs from ${formatLeagueTime(playoffNight)} unless a tie needs an extra week` : ""
     }${
       collateral.length
         ? ` · the old fixtures were replaced, clearing ${collateral.join(", ")}`
@@ -976,8 +989,9 @@ export async function startPlayoffs(
   // this one dropped their live @-mentioned instruction in silence. Post-commit
   // and best-effort, before the pairings announcement so the correction lands
   // ahead of the new fixtures.
+  let standDownsMissed = 0;
   for (const a of outcome.standDowns) {
-    await sendDiscordMessage(
+    const accepted = await sendDiscordMessage(
       standinRemovedMessage({
         standinName: a.standinName,
         teamName: name.get(a.teamId) ?? "their team",
@@ -989,11 +1003,12 @@ export async function startPlayoffs(
       }),
       mentionsOf([a.discordId]),
     );
+    if (!accepted) standDownsMissed++;
   }
   // Seeds come from the frozen first-round pairings, the same source the
   // bracket on the site labels them from ("A1" in a group season).
   const seeds = bracketSeedLabels(seedsFromFirstRound(bracket), teams);
-  await sendDiscordMessage(
+  const bracketAccepted = await sendDiscordMessage(
     playoffsStartedMessage(
       season.name,
       season.id,
@@ -1013,9 +1028,16 @@ export async function startPlayoffs(
   const requestsNote = outcome.standinRequestsCancelled
     ? `${outcome.standinRequestsCancelled} standin request(s) cancelled`
     : "";
+  const missed = [
+    ...(!bracketAccepted ? ["the bracket announcement"] : []),
+    ...(standDownsMissed ? [`${standDownsMissed} standin cancellation${standDownsMissed === 1 ? "" : "s"}`] : []),
+  ];
+  const discordNote = missed.length
+    ? ` · Discord could not queue ${missed.join(" and ")}. Notify the affected players manually.`
+    : "";
   await logAdminAction({
     action: "startPlayoffs",
-    summary: `${intent === "reset" ? "Reset and reseeded" : "Seeded"} the playoff bracket (${bracket.length} first-round match(es))${outcome.removedGameCount ? ` — archived ${outcome.removedGameCount} deleted OpenDota game id(s)` : ""}${requestsNote ? ` — ${requestsNote}` : ""}`,
+    summary: `${intent === "reset" ? "Reset and reseeded" : "Seeded"} the playoff bracket (${bracket.length} first-round match(es))${outcome.removedGameCount ? ` — archived ${outcome.removedGameCount} deleted OpenDota game id(s)` : ""}${requestsNote ? ` — ${requestsNote}` : ""}${discordNote}`,
     seasonId: season.id,
   });
   // Reset can cascade imported Games. The league-state cursor is stamped in
@@ -1033,7 +1055,7 @@ export async function startPlayoffs(
         ? "Playoff bracket reset and reseeded"
         : "Playoff bracket created") +
       (requestsNote ? ` · ${requestsNote}` : "") +
-      scrimNote,
+      scrimNote + discordNote,
   };
 }
 
@@ -1125,6 +1147,47 @@ export async function returnToRegularSeasonAction(
   };
 }
 
+// Booking reads the elimination result in its Serializable transaction.
+// Read bookings in the correction's transaction too, so a concurrent booking
+// and a correction that puts the player's team back in contention can't both win.
+async function guardPlayoffCover(
+  tx: Prisma.TransactionClient,
+  match: Pick<
+    Match,
+    "seasonId" | "phase" | "status" | "bracketSlot" | "winnerTeamId" | "homeTeamId" | "awayTeamId"
+  >,
+  newWinnerTeamId: string | null,
+) {
+  if (match.winnerTeamId === newWinnerTeamId) return;
+  const loserId = eliminatedBySeries(match);
+  if (!loserId) return;
+
+  const booking = await tx.standinAssignment.findFirst({
+    where: {
+      standin: { teamMemberships: { some: { teamId: loserId } } },
+      match: {
+        seasonId: match.seasonId,
+        phase: { in: [MATCH_PHASE.PLAYOFF, MATCH_PHASE.FINAL] },
+        status: { not: MATCH_STATUS.COMPLETED },
+      },
+    },
+    select: {
+      standin: { select: { name: true } },
+      match: {
+        select: {
+          homeTeam: { select: { name: true } },
+          awayTeam: { select: { name: true } },
+        },
+      },
+    },
+  });
+  if (booking) {
+    throw new ResultWriteError(
+      `This correction would put ${booking.standin.name}'s team back in the playoffs. Remove their standin booking for ${booking.match.homeTeam.name} vs ${booking.match.awayTeam.name} or wait for that series to finish first.`,
+    );
+  }
+}
+
 /** Record a match result (series score). Sets winner + completed status. */
 export async function recordResult(
   _prev: ActionResult,
@@ -1139,6 +1202,16 @@ export async function recordResult(
   // standings and head-to-head differential; the flag keeps the ruling visible
   // and lets performance-only power rankings skip it.
   const forfeit = bool(formData, "forfeit");
+  const missingBoxScore = bool(formData, "missingBoxScore");
+  const ticketMissing = bool(formData, "ticketMissing");
+  if ((missingBoxScore || ticketMissing) && forfeit) {
+    return { error: "A played result with a missing box score cannot also be a forfeit." };
+  }
+  if ((missingBoxScore || ticketMissing) && !["homeScore", "awayScore"].every(
+    key => /^\d{1,2}$/.test(str(formData, key).trim()),
+  )) {
+    return { error: "Enter both scores for the played series." };
+  }
   const expectedActiveSeasonId = str(formData, "expectedActiveSeasonId").trim();
 
   // Fast snapshot for precise validation and the stale-form claim. Every
@@ -1170,6 +1243,7 @@ export async function recordResult(
     seasonId: string;
     phase: string;
     week: number;
+    importedCount: number;
     homeTeamId: string;
     awayTeamId: string;
     homeName: string;
@@ -1202,7 +1276,9 @@ export async function recordResult(
             winnerTeamId: true,
             forfeit: true,
             bestOf: true,
-            games: { select: { winnerTeamId: true } },
+            completedAt: true,
+            scheduleRevision: true,
+            games: { select: { id: true, winnerTeamId: true } },
             homeTeam: { select: { name: true } },
             awayTeam: { select: { name: true } },
             season: {
@@ -1237,6 +1313,12 @@ export async function recordResult(
         }
         const resultLock = await matchResultLockReason(tx, match);
         if (resultLock) throw new ResultWriteError(resultLock);
+        if ((missingBoxScore || ticketMissing || formData.has("expectedScore")) &&
+            str(formData, "expectedScore") !== scoreRevision(match)) {
+          throw new ResultWriteError(
+            "The kickoff, score or imported games changed since you opened this row. Reload and check the current result.",
+          );
+        }
         if (
           match.status !== snapshot.status ||
           match.homeScore !== snapshot.homeScore ||
@@ -1261,7 +1343,20 @@ export async function recordResult(
           ? seriesScoreError(match.bestOf, homeScore, awayScore)
           : playedSeriesFinalError(match.bestOf, homeScore, awayScore);
         if (currentScoreError) throw new ResultWriteError(currentScoreError);
-        if (match.games.length > 0 && !forfeit) {
+        if (missingBoxScore) {
+          const { canFinishWithoutStats, playedHome, playedAway } = partialSeries(match);
+          if (!canFinishWithoutStats) {
+            throw new ResultWriteError(
+              "Check the imported games. Only an unfinished set of imports in a regular Bo2 or playoff Bo3 can be completed this way.",
+            );
+          }
+          if (match.forfeit && (homeScore !== match.homeScore || awayScore !== match.awayScore)) {
+            throw new ResultWriteError("Keep the recorded score when converting a ruling to a played result.");
+          }
+          if (homeScore < playedHome || awayScore < playedAway) {
+            throw new ResultWriteError("The final score must include every imported win.");
+          }
+        } else if (match.games.length > 0 && !forfeit) {
           throw new ResultWriteError(
             "This match has imported games, so its score is derived from them. Remove or re-import the incorrect game instead of overwriting the series score.",
           );
@@ -1316,6 +1411,12 @@ export async function recordResult(
             : awayScore > homeScore
               ? match.awayTeamId
               : null;
+        await guardPlayoffCover(tx, match, winnerTeamId);
+        const wasCancelled = cancelledBeforeKickoff({ ...match, _count: { games: match.games.length } });
+        // A later correction to a forfeit score keeps the date it was cancelled.
+        const convertingRuling = missingBoxScore && match.forfeit;
+        const completedAt = (wasCancelled && forfeit) || (convertingRuling && match.completedAt)
+          ? match.completedAt : new Date();
         const applied = await tx.match.updateMany({
           where: {
             id: match.id,
@@ -1331,7 +1432,9 @@ export async function recordResult(
             winnerTeamId,
             status: MATCH_STATUS.COMPLETED,
             forfeit,
-            completedAt: new Date(),
+            completedAt,
+            // The cancelled UID used scheduleRevision + 1. Reinstatement must advance it.
+            ...(wasCancelled && !forfeit ? { scheduleRevision: { increment: 2 } } : {}),
           },
         });
         if (applied.count === 0) {
@@ -1396,10 +1499,14 @@ export async function recordResult(
         // check, while a crash after this commit leaves a completedAt-backed
         // recovery candidate for the unattended worker.
         await tx.setting.deleteMany({
-          where: { key: resultAnnouncedKey(match.id) },
+          where: { key: { in: [resultAnnouncedKey(match.id), missingTicketKey(match.id)] } },
         });
+        if (ticketMissing) {
+          await tx.setting.create({ data: { key: missingTicketKey(match.id), value: "1" } });
+        }
         return {
           seasonId: match.seasonId,
+          importedCount: match.games.length,
           phase: match.phase,
           week: match.week,
           homeTeamId: match.homeTeamId,
@@ -1443,9 +1550,18 @@ export async function recordResult(
   const requestsNote = outcome.cancelledRequests
     ? `${outcome.cancelledRequests} standin request(s) cancelled`
     : "";
+  const missingCount = homeScore + awayScore - outcome.importedCount;
+  const statsNote = missingBoxScore
+    ? missingCount === 1 ? "one box score missing" : `${missingCount} box scores missing`
+    : "";
+  const reason = ticketMissing ? "league ticket was missing" : "";
   await logAdminAction({
     action: "recordResult",
-    summary: `Recorded ${outcome.homeName} ${homeScore}–${awayScore} ${outcome.awayName} (week ${outcome.week})${forfeit ? " — forfeit" : ""}${requestsNote ? `; ${requestsNote}` : ""}`,
+    summary: [
+      `Recorded ${outcome.homeName} ${homeScore}–${awayScore} ${outcome.awayName} (week ${outcome.week})`,
+      forfeit && "forfeit", missingBoxScore && snapshot.forfeit && "ruling corrected to played",
+      statsNote && `${statsNote}, imported stats kept`, reason, requestsNote,
+    ].filter(Boolean).join(" — "),
     seasonId: outcome.seasonId,
   });
   // Use the same leased marker + durable outbox path as imported results.
@@ -1513,7 +1629,9 @@ export async function recordResult(
   }
   refresh();
   return {
-    message: `Result saved · ${homeScore}–${awayScore}${forfeit ? " (forfeit / ruling)" : ""}${requestsNote ? ` · ${requestsNote}` : ""}${tiebreakerPending ? ". The next tiebreaker game is pending automatic retry; reload the schedule before playing." : ""}`,
+    message: [`Result saved · ${homeScore}–${awayScore}${forfeit ? " (forfeit / ruling)" : ""}`, statsNote, reason, requestsNote]
+      .filter(Boolean).join(" · ") +
+      (tiebreakerPending ? ". The next tiebreaker game is pending automatic retry; reload the schedule before playing." : ""),
   };
 }
 
@@ -1592,18 +1710,9 @@ export async function autoDetectAction(
  * Un-complete a match that was scored by hand, so its real games can be
  * imported after all.
  *
- * A manually recorded result sets the match COMPLETED with zero Game rows, and
- * every import path then refuses it forever (importGameForMatch's
- * COMPLETED-with-no-games guard, auto-detect, league sync, result-sync, and the
- * captain report card). Only recomputeSeries can reset the status and it is
- * reachable solely from removeGame — which needs a Game row that, by
- * definition, doesn't exist. So a stray score (the score boxes default to 0 and
- * Enter submits the row) permanently cost that series its box score, per-player
- * stats, fantasy points, hero meta, record-book entries and per-game Elo.
- *
- * Refuses once games exist (use "remove" on the game instead) and inherits
- * removeGame's bracket guards, since un-completing an advanced playoff series
- * would strand the wrong team downstream.
+ * All imports refuse completed fixtures. Restore a hand-scored fixture to
+ * scheduled, or a partially imported played final to its imported live
+ * score. Other imported series still require a game correction.
  */
 export async function reopenMatch(
   _prev: ActionResult,
@@ -1618,6 +1727,7 @@ export async function reopenMatch(
     seasonId: string;
     week: number;
     uncrownedFinal: boolean;
+    keptGames: number;
     requestsCancelled: number;
   };
   try {
@@ -1635,7 +1745,14 @@ export async function reopenMatch(
             scheduledAt: true,
             bracketSlot: true,
             status: true,
-            _count: { select: { games: true } },
+            winnerTeamId: true,
+            completedAt: true,
+            forfeit: true,
+            scheduleRevision: true,
+            homeScore: true,
+            awayScore: true,
+            bestOf: true,
+            games: { select: { id: true, winnerTeamId: true } },
             season: {
               select: {
                 isActive: true,
@@ -1692,9 +1809,17 @@ export async function reopenMatch(
         if (match.status !== MATCH_STATUS.COMPLETED) {
           throw new ResultWriteError("That match isn't marked final");
         }
-        if (match._count.games > 0) {
+        const imported = partialSeries(match).partialFinal
+          ? deriveSeriesProjection(match, match.games) : null;
+        if (match.games.length > 0 && !imported) {
           throw new ResultWriteError(
             "This match has imported games — remove those instead; the series recomputes itself",
+          );
+        }
+        if ((imported || formData.has("expectedScore")) &&
+            str(formData, "expectedScore") !== scoreRevision(match)) {
+          throw new ResultWriteError(
+            "The kickoff, score or imported games changed since you opened this row. Reload before reopening it.",
           );
         }
 
@@ -1730,6 +1855,7 @@ export async function reopenMatch(
           }
         }
 
+        await guardPlayoffCover(tx, match, null);
         await raceHook("admin.reopenMatch.beforeWrite");
 
         // Keep the write predicates even though they were just read. They make
@@ -1739,18 +1865,22 @@ export async function reopenMatch(
           where: {
             id: match.id,
             status: MATCH_STATUS.COMPLETED,
-            games: { none: {} },
+            games: imported
+              ? { some: match.games[0], every: { OR: match.games } }
+              : { none: {} },
             season: {
               isActive: true,
               status: match.season.status,
             },
           },
           data: {
-            status: MATCH_STATUS.SCHEDULED,
-            homeScore: 0,
-            awayScore: 0,
+            status: imported?.status ?? MATCH_STATUS.SCHEDULED,
+            homeScore: imported?.homeScore ?? 0,
+            awayScore: imported?.awayScore ?? 0,
             winnerTeamId: null,
             forfeit: false,
+            ...(cancelledBeforeKickoff({ ...match, _count: { games: match.games.length } })
+              ? { scheduleRevision: { increment: 2 } } : {}),
             autoSyncedAt: null,
             autoSyncAttempts: 0,
             completedAt: null,
@@ -1811,7 +1941,7 @@ export async function reopenMatch(
         // command. A crash cannot expose a reopened result while derived
         // coordination state still presents its old awards as authoritative.
         await tx.setting.deleteMany({
-          where: { key: resultAnnouncedKey(match.id) },
+          where: { key: { in: [resultAnnouncedKey(match.id), missingTicketKey(match.id)] } },
         });
         if (match.phase === MATCH_PHASE.REGULAR) {
           await markWeekHonorsStale(tx, match.seasonId, match.week);
@@ -1821,6 +1951,7 @@ export async function reopenMatch(
           seasonId: match.seasonId,
           week: match.week,
           uncrownedFinal: crownedFinalCorrection,
+          keptGames: match.games.length,
           requestsCancelled: staleRequests.length,
         };
       },
@@ -1843,9 +1974,10 @@ export async function reopenMatch(
   const requestNote = reopened.requestsCancelled
     ? ` · ${reopened.requestsCancelled} standin request(s) cancelled`
     : "";
+  const keptNote = reopened.keptGames === 1 ? "imported game kept" : "imported games kept";
   await logAdminAction({
     action: "reopenMatch",
-    summary: `${reopened.uncrownedFinal ? "Un-crowned the champion and reopened the grand final" : `Reopened a week ${reopened.week} match that had been marked final`}${requestNote}`,
+    summary: `${reopened.uncrownedFinal ? "Un-crowned the champion and reopened the grand final" : `Reopened a week ${reopened.week} match that had been marked final`}${reopened.keptGames ? ` — ${keptNote} for missing box score recovery` : ""}${requestNote}`,
     seasonId: reopened.seasonId,
   });
   refreshGames();
@@ -1853,7 +1985,9 @@ export async function reopenMatch(
     message:
       (reopened.uncrownedFinal
         ? "Champion retracted and grand final reopened — correct the result to crown the winner again"
-        : "Match reopened — its games can be imported now") + requestNote,
+        : reopened.keptGames
+          ? `Match reopened · ${keptNote} · ready to import missing games`
+          : "Match reopened — its games can be imported now") + requestNote,
   };
 }
 
@@ -1945,6 +2079,7 @@ export async function removeGame(
                 phase: true,
                 bracketSlot: true,
                 status: true,
+                winnerTeamId: true,
                 homeScore: true,
                 awayScore: true,
                 bestOf: true,
@@ -2032,6 +2167,7 @@ export async function removeGame(
           match,
           match.games.filter((row) => row.id !== fresh.id),
         );
+        await guardPlayoffCover(tx, match, projection.winnerTeamId);
         // Backfill the durable Fantasy lock for seasons whose games predate
         // the marker. Removing the last imported game is a correction, not a
         // way to reopen roster selection after its stats were already public.
@@ -2110,7 +2246,7 @@ export async function removeGame(
         // honors marker stays present but becomes stale below, so the eventual
         // replacement is explicitly labelled as a correction in Discord.
         await tx.setting.deleteMany({
-          where: { key: resultAnnouncedKey(match.id) },
+          where: { key: { in: [resultAnnouncedKey(match.id), missingTicketKey(match.id)] } },
         });
         if (match.phase === MATCH_PHASE.REGULAR) {
           await markWeekHonorsStale(tx, match.seasonId, match.week);
@@ -2316,6 +2452,7 @@ export async function setWeekNight(
               isActive: true,
               status: true,
               firstMatchNight: true,
+              ...SEASON_FORMAT_SELECT,
             },
           }),
           tx.draft.findUnique({
@@ -2349,15 +2486,7 @@ export async function setWeekNight(
         // The delta later weeks shift by is measured from the week's CANONICAL
         // night — most common, earliest on a tie. A captain-rescheduled outlier
         // must not become the baseline for the rest of the season.
-        const timeCounts = new Map<number, number>();
-        for (const match of currentMatches) {
-          if (!match.scheduledAt) continue;
-          const time = match.scheduledAt.getTime();
-          timeCounts.set(time, (timeCounts.get(time) ?? 0) + 1);
-        }
-        const current = [...timeCounts.entries()].sort(
-          (a, b) => b[1] - a[1] || a[0] - b[0],
-        )[0]?.[0];
+        const current = weekBaseline(currentMatches);
         const delta = current == null ? 0 : night.getTime() - current;
         const laterMatches =
           cascade && current != null && delta !== 0
@@ -2372,14 +2501,10 @@ export async function setWeekNight(
               })
             : [];
 
-        const currentMoves = currentMatches
-          .filter((match) => match.scheduledAt?.getTime() !== night.getTime())
-          .map((match) => ({ match, scheduledAt: night }));
-        const laterMoves = laterMatches.map((match) => ({
-          match,
-          scheduledAt: shiftMatchNight(match.scheduledAt!, new Date(current!), night),
-        }));
-        const moves = [...currentMoves, ...laterMoves];
+        const { moves, currentMoves, laterMoves, revision } = weekMoves(currentMatches, laterMatches, current, night);
+        if (formData.has("expectedMoves") && str(formData, "expectedMoves") !== revision) {
+          throw new ScheduleMatchChangedError();
+        }
 
         // A genuine no-op returns before touching any fixture-adjacent state.
         // Resubmitting the same time must not cost ten player check-ins or make a
@@ -2420,6 +2545,10 @@ export async function setWeekNight(
           await invalidateMatchNudges(tx, match.id);
         }
 
+        for (const { match, scheduledAt } of moves) {
+          await assertFixtureMoveFits(tx, currentSeason.id, match.id, [match.homeTeamId, match.awayTeamId], scheduledAt);
+        }
+
         // Keep the arithmetic anchor used for future playoff rounds (and the
         // reschedule deadline) aligned with the league rhythm. Only week 1 or a
         // cascade moves the rhythm: a one-off move of a later week (cascade
@@ -2442,6 +2571,15 @@ export async function setWeekNight(
           firstMatchNight?.getTime() !==
           currentSeason.firstMatchNight?.getTime()
         ) {
+          // A cascade changes the normal match time, while the lower
+          // semifinal keeps its configured early kickoff. Until those
+          // rounds have been built, preserve room for both series.
+          const format = parseFormatConfig(currentSeason.formatConfig);
+          if (format.kind === "CUSTOM" && format.knobs.doubleElimination?.compact &&
+              currentMatches.every((m) => slotRound(m.bracketSlot) < 4)) {
+            const timing = compactNightProblem(format.knobs.doubleElimination, firstMatchNight);
+            if (timing) throw new UserFacingError(timing);
+          }
           const anchored = await tx.season.updateMany({
             where: { id: expectedActiveSeasonId, isActive: true },
             data: { firstMatchNight },
@@ -2511,6 +2649,7 @@ export async function setWeekNight(
           "A match went live, finished, or was retimed while this move was being applied — nothing was changed. Reload and try again.",
       };
     }
+    if (error instanceof UserFacingError) return { error: error.message };
     if (error instanceof ScrimScheduleConflictError) {
       return {
         error: `A new kickoff in this move falls within four hours of ${error.scrim}. ${error.fix} first, or pick another time.`,
@@ -2581,7 +2720,7 @@ export async function setWeekNight(
             : " · couldn't cascade (week had no previous time)"
         : "") +
       ` · ${outcome.rsvps} check-in(s) cleared · ${outcome.proposals} open reschedule proposal(s) cancelled` +
-      (announced ? " · captains notified on Discord" : "") +
+      retimeNotice(announced) +
       (clashes.length
         ? ` · ⚠ standin clash: ${clashes.join("; ")} — remove one of those assignments`
         : ""),
@@ -2739,6 +2878,7 @@ export async function setMatchTime(
               select: {
                 id: true,
                 scheduledAt: true,
+                scheduleRevision: true,
                 seasonId: true,
                 week: true,
                 status: true,
@@ -2758,7 +2898,8 @@ export async function setMatchTime(
         if (!postAuctionWorkOpen(currentSeason.status, currentDraft?.status)) {
           throw new PostAuctionWorkLockedError();
         }
-        if (before.status !== MATCH_STATUS.SCHEDULED) {
+        if (before.status !== MATCH_STATUS.SCHEDULED ||
+            (formData.has("expectedKickoff") && str(formData, "expectedKickoff") !== String(before.scheduleRevision))) {
           throw new ScheduleMatchChangedError();
         }
 
@@ -2782,6 +2923,10 @@ export async function setMatchTime(
           : null;
         if (scrimClash) {
           throw new ScrimScheduleConflictError(scrimClash);
+        }
+
+        if (scheduledAt) {
+          await assertFixtureMoveFits(tx, expectedActiveSeasonId, matchId, [before.homeTeamId, before.awayTeamId], scheduledAt);
         }
 
         // Status and old kickoff are both claims. A result import or competing
@@ -2848,6 +2993,7 @@ export async function setMatchTime(
           "Only a scheduled match can be retimed — this match is live, final, or changed in another tab. Reload before trying again.",
       };
     }
+    if (error instanceof UserFacingError) return { error: error.message };
     if (error instanceof ScrimScheduleConflictError) {
       return {
         error: `That kickoff falls within four hours of ${error.scrim}. ${error.fix} first, or pick another time.`,
@@ -2891,12 +3037,20 @@ export async function setMatchTime(
       scheduledAt
         ? " · its Discord match-night reminder posts for the new kickoff unless that kickoff's reminder already went out"
         : ""
-    }${announced ? " · captains notified on Discord" : ""}${
+    }${retimeNotice(announced)}${
       clashes.length
         ? ` · ⚠ standin clash: ${clashes.join("; ")} — remove one of those assignments`
         : ""
     }`,
   };
+}
+
+// A true return means the durable queue accepted the post. It may still
+// be retrying the webhook, so avoid implying delivery or prompting a resend.
+function retimeNotice(accepted: boolean) {
+  return accepted
+    ? " · Discord accepted the kickoff notice for delivery"
+    : " · Discord could not queue the notice. Tell captains and booked standins directly.";
 }
 
 /** Import all games from the season's Dota league id (OpenDota). */

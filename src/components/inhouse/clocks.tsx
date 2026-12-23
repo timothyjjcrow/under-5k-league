@@ -23,16 +23,20 @@ export function SecondsClock({
   urgentAt,
   label,
   prominent = false,
+  clockRef,
 }: {
   endsAtMs: number | null;
   offsetMs: number;
   urgentAt: number;
   label: (seconds: number) => string;
   prominent?: boolean;
+  clockRef?: (node: HTMLDivElement | null) => void;
 }) {
   const seconds = useSecondsLeft(endsAtMs, offsetMs);
   return (
     <div
+      ref={clockRef}
+      data-inhouse-countdown={clockRef ? "" : undefined}
       role="timer"
       aria-label={label(seconds)}
       className={cn(

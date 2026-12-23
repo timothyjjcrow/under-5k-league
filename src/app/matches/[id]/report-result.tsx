@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { LEAGUE_GAME_MODE } from "@/lib/constants";
@@ -67,7 +68,7 @@ export function ReportResultSection({
   const gamesRecorded = match.homeScore + match.awayScore;
   const live = match.status === "LIVE";
   const leagueTitle = live
-    ? `Game ${gamesRecorded} recorded — series ${match.homeScore}–${match.awayScore}`
+    ? <SiteResult fallback="Series in progress">Game {gamesRecorded} recorded — series {match.homeScore}–{match.awayScore}</SiteResult>
     : afterScheduledTime
       ? "Waiting for league result"
       : "Result recording";
@@ -164,7 +165,7 @@ function HowToHost({ parts, note }: { parts: string[]; note: string }) {
       <p>
         <b className="text-fg">How to host:</b>{" "}
         <span className="text-muted">{parts.join(" · ")}</span>{" "}
-        <Link href="/rules#hosting" className={textLink("whitespace-nowrap")}>
+        <Link href="/rules#hosting" className={textLink("underline underline-offset-2")}>
           League rules <LinkArrow />
         </Link>
       </p>

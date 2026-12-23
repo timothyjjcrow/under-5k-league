@@ -1,9 +1,24 @@
 import NextLink from "next/link";
 import type { ComponentProps, Ref } from "react";
 
+export { useLinkStatus } from "next/link";
+
 type NextLinkProps = Omit<ComponentProps<typeof NextLink>, "ref"> & {
   ref?: Ref<HTMLAnchorElement>;
 };
+
+// Each pick links to a new set of possible scores. Keep the two entry
+// pages discoverable without inviting crawlers into every combination.
+function isScenarioQuery(href: NextLinkProps["href"]) {
+  if (typeof href === "string") {
+    return href.startsWith("/simulator?") || href.startsWith("/rooting?");
+  }
+  if (href.protocol || href.host || href.hostname) return false;
+  return (
+    (href.pathname === "/simulator" || href.pathname === "/rooting") &&
+    Boolean(href.search || (href.query && Object.keys(href.query).length))
+  );
+}
 
 /**
  * The site's `<Link>`: `next/link` that never prefetches unless the call site
@@ -24,5 +39,8 @@ type NextLinkProps = Omit<ComponentProps<typeof NextLink>, "ref"> & {
  * Import this, never `next/link` (`app-link.test.ts`).
  */
 export default function Link({ prefetch = false, ...props }: NextLinkProps) {
+  if (isScenarioQuery(props.href) && !/(?:^|\s)nofollow(?:\s|$)/i.test(props.rel ?? "")) {
+    props.rel = props.rel ? `${props.rel} nofollow` : "nofollow";
+  }
   return <NextLink prefetch={prefetch} {...(props as ComponentProps<typeof NextLink>)} />;
 }

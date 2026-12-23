@@ -16,10 +16,13 @@ const CACHED_MEDIA = ["/hero-loop.mp4", "/ranks/72/:file*"];
 // a week of the old copy while a new one loads in the background: an edited
 // file shows within about a day without a rename. Rename a file (and its
 // references) to show it at once. `/ranks/:file` is one segment deep, so the
-// 72px copies keep the year above (docs/features/pages-and-ui.md).
+// 72px copies keep the year above (docs/features/pages-and-ui.md). The jersey
+// pictures under public/merch (a team page's lineup) are the same: six per
+// team page, swapped in place when a listing changes hands.
 const DAILY_CACHE = "public, max-age=86400, stale-while-revalidate=604800";
 const DAILY_MEDIA = [
   "/brand/:file*",
+  "/merch/:file*",
   "/ranks/:file",
   "/icon.svg",
   "/apple-icon.png",
@@ -91,6 +94,35 @@ if (!/^\.next(?:-[a-z0-9-]+)?$/.test(distDir)) {
 
 const nextConfig: NextConfig = {
   distDir,
+  // Crawlers can have thousands of distinct score combinations queued even
+  // after robots.txt changes. Route those requests around the layout and
+  // solver. Leave the two landing pages, previews and client navigation alone.
+  async rewrites() {
+    // Next anchors "has" regexes and does not accept a case-insensitive flag.
+    const crawlers = ["GPTBot", "meta-externalagent"]
+      .map((name) => name.replace(/[a-z]/gi, (c) => "[" + c.toLowerCase() + c.toUpperCase() + "]"))
+      .join("|");
+    return {
+      beforeFiles: ["season", "team", "p", "b"].map((key) => ({
+        source: "/:page(simulator|rooting)",
+        has: [
+          { type: "query" as const, key, value: ".+" },
+          {
+            type: "header" as const,
+            key: "user-agent",
+            value: "(?:.*[\\s(;])?(?:" + crawlers + ")(?:[\\s/;)].*)?",
+          },
+        ],
+        missing: [
+          { type: "header" as const, key: "rsc" },
+          { type: "header" as const, key: "next-action" },
+        ],
+        destination: "/simulator/crawler",
+      })),
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   // The self-host box builds only an exact SHA whose CI run already passed
   // `tsc --noEmit` and two full `next build`s, so its build skips Next's own
   // TypeScript pass: 2.2 of its 3.6 minutes on one vCPU, and the step that
@@ -121,6 +153,16 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
+      // The chooser draws one public OBS source from this same site. Other
+      // pages, ordinary source links and private channels keep the default DENY.
+      {
+        source: "/overlay/:id((?!channel(?:/|$))[A-Za-z0-9_-]{1,64})",
+        has: [{ type: "query", key: "embed", value: "1" }],
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none'" },
+        ],
+      },
       ...CACHED_MEDIA.map((source) => ({
         source,
         headers: [{ key: "Cache-Control", value: LONG_CACHE }],

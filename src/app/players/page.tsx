@@ -1,12 +1,17 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
-import { SteamJoin } from "@/components/steam-sign-in";
+import { SteamSignInButton, SteamSignInNote } from "@/components/steam-sign-in";
+import styles from "./directory.module.css";
 import Link from "@/components/app-link";
 import { Suspense } from "react";
 import { hasText } from "@/lib/utils";
 import { getActiveSeason } from "@/lib/season";
+import { getSeasonDraftStatus, getViewerRegistration } from "@/lib/queries";
 import { getSessionUser } from "@/lib/auth";
 import { getPublicLeagueContent } from "@/lib/public-navigation";
+import { getCompareDirectory } from "@/lib/cached-queries";
 import { prisma } from "@/lib/prisma";
+import { loadEliminatedTeamIds } from "@/lib/standin-elimination";
 import { effectiveDotaAccountId } from "@/lib/dota-account";
 import { PlayerPool, type PoolDraftInfo } from "@/components/player-pool";
 import { averageMmr } from "@/lib/pool-stats";
@@ -30,7 +35,6 @@ import {
 import {
   EmptyState,
   LinkArrow,
-  PageTitle,
   Skeleton,
   buttonClasses,
   textLink,
@@ -44,14 +48,15 @@ export function generateMetadata() {
 export default async function PlayersPage() {
   // Compare players fills from imported games; before the league's first one
   // it would only open onto "No player careers yet".
-  const [season, { hasGames }] = await Promise.all([
+  const [season, { hasGames }, viewer] = await Promise.all([
     getActiveSeason(),
     getPublicLeagueContent(null),
+    getSessionUser(),
   ]);
   if (!season) {
     return (
       <div className="space-y-6">
-        <PageTitle title="Players" />
+        <LandscapeHeader scene="ridge" compact title="Players" />
         <EmptyState
           title="League offseason"
           description="There is no active player pool right now. Browse past rosters and careers, compare league players, or join an inhouse while the next season is organized."
@@ -78,18 +83,21 @@ export default async function PlayersPage() {
     );
   }
 
-  const viewer = await getSessionUser();
-
-  const [players, standins, teams, viewerReg, draft, ladder] =
+  const [registrations, teams, viewerReg, draftStatus, ladder, careers, eliminated] =
     await Promise.all([
       prisma.registration.findMany({
-        where: { seasonId: season.id, status: "ACTIVE", type: "PLAYER" },
-        include: { user: true },
-        orderBy: { mmr: "desc" },
-      }),
-      prisma.registration.findMany({
-        where: { seasonId: season.id, status: "ACTIVE", type: "STANDIN" },
-        include: { user: true },
+        where: { seasonId: season.id, status: "ACTIVE" },
+        select: {
+          type: true, userId: true, mmr: true, roles: true, createdAt: true,
+          wantsCaptain: true, favoriteHeroes: true, captainNote: true, statement: true,
+          user: {
+            select: {
+              name: true, avatar: true, rankTier: true,
+              steamId: true, legacyDotaAccountId: true, dotaAccountIdV2: true,
+              discordName: true, discordId: true, pubStats: true, pubStatsAt: true,
+            },
+          },
+        },
         orderBy: { mmr: "desc" },
       }),
       prisma.team.findMany({
@@ -100,28 +108,28 @@ export default async function PlayersPage() {
           name: true,
           logoUrl: true,
           captain: { select: { name: true } },
-          members: { select: { userId: true, price: true, isCaptain: true } },
+          members: {
+            select: { userId: true, price: true, isCaptain: true, playoffStandin: true },
+          },
         },
       }),
-      viewer
-        ? prisma.registration.findUnique({
-            where: {
-              seasonId_userId: { seasonId: season.id, userId: viewer.id },
-            },
-          })
-        : Promise.resolve(null),
-      prisma.draft.findUnique({
-        where: { seasonId: season.id },
-        select: { status: true },
-      }),
+      viewer ? getViewerRegistration(season.id, viewer.id) : null,
+      season.status === "DRAFT" || season.status === "SIGNUPS"
+        ? getSeasonDraftStatus(season.id)
+        : null,
       // Full-history inhouse ladder — memoised in-process (60s TTL), so this is
       // one indexed scan per cold minute, not per view.
       loadInhouseLadder(),
+      // Use the exact same public, attributed careers as the comparison picker.
+      hasGames ? getCompareDirectory() : null,
+      loadEliminatedTeamIds(prisma, season),
     ]);
 
+  const players = registrations.filter((r) => r.type === "PLAYER");
+  const standins = registrations.filter((r) => r.type === "STANDIN");
   const directory = playerDirectoryPresentation(
     season.status,
-    draft?.status,
+    draftStatus,
     standins.length > 0,
   );
   const draftedUserIds = new Set(
@@ -130,8 +138,10 @@ export default async function PlayersPage() {
   // Who drafted each rostered player, so the pool list can chip the team
   // (captains have no draft price → null suppresses the "$0").
   const draftInfo: PoolDraftInfo = {};
+  const playoffOptIns = new Map<string, boolean>();
   for (const t of teams) {
     for (const m of t.members) {
+      if (eliminated.has(t.id)) playoffOptIns.set(m.userId, m.playoffStandin);
       draftInfo[m.userId] = {
         teamId: t.id,
         teamName: t.name,
@@ -155,9 +165,14 @@ export default async function PlayersPage() {
     viewer,
     viewerHasActiveRegistration,
   );
-  // Standins share the pool table (one list, so search, roles, sort and the
-  // scouting line work for everyone); the parallel id list marks them.
+  const viewerOptIn = viewerHasActiveRegistration
+    ? playoffOptIns.get(viewerReg.userId)
+    : undefined;
+  // Keep a volunteer's one full-player row, with its team and scouting data.
   const poolRegistrations = [...players, ...standins];
+  const standinIds = poolRegistrations
+    .filter((p) => p.type === "STANDIN" || playoffOptIns.get(p.userId))
+    .map((p) => p.userId);
   const poolPlayers = poolRegistrations.map((p) => ({
     userId: p.userId,
     name: p.user.name,
@@ -196,6 +211,7 @@ export default async function PlayersPage() {
   // eslint-disable-next-line react-hooks/purity -- async server component
   const nowMs = Date.now();
   const poolUserIds = poolRegistrations.map((p) => p.userId);
+  const careerIds = new Set(careers?.participantIds);
   const inhouseInfo = buildPoolInhouseInfo(ladder, poolUserIds);
   // Returning players' last league season (team, series record, price,
   // title). One small query and nothing else until an earlier season exists.
@@ -221,43 +237,53 @@ export default async function PlayersPage() {
     }
   }
 
+  const showSteamJoin = !signupRemoved && canSignUp && !viewer;
   return (
-    <div className="space-y-4">
-      <PageTitle
+    <div className={styles.directory}>
+      <LandscapeHeader
+        scene="ridge"
+        compact
         title="Players"
-        // The shape of the pool in one line, so the list starts high on a
-        // phone; the chips carry their own counts and the sidebar the rest.
         subtitle={poolSubtitle({
           seasonName: season.name,
           players: players.length,
-          standins: standins.length,
+          standins: standinIds.length,
+          playoffVolunteers: standinIds.length - standins.length,
           averageMmr: averageMmr(players),
         })}
         action={
-          <span className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
             {signupRemoved ? (
-              <Link href="/me" className={buttonClasses("secondary", "sm")}>
+              <Link href="/me" className={buttonClasses("secondary", "sm", "h-auto min-h-10 text-center")}>
                 Signup removed — see details
               </Link>
-            ) : canSignUp && !viewer ? (
-              // Straight to Steam, then back to the signup form.
-              <SteamJoin next="/me" size="sm">
+            ) : showSteamJoin ? (
+              <SteamSignInButton next="/me" size="sm" className="max-sm:text-[13px]">
                 Sign in with Steam to join
-              </SteamJoin>
+              </SteamSignInButton>
             ) : canSignUp ? (
               <Link href="/me" className={buttonClasses("primary", "sm")}>
                 Join the season <LinkArrow />
               </Link>
             ) : null}
-            {hasGames ? (
-              <Link
-                href="/players/compare"
-                className={textLink("text-sm")}
-              >
-                Compare players <LinkArrow />
+            {viewerOptIn !== undefined ? (
+              <Link href="/me#playoff-standins" className={buttonClasses("secondary", "sm", "min-h-10")}>
+                {viewerOptIn ? "Manage standin availability" : "Join the standin pool"} <LinkArrow />
               </Link>
             ) : null}
-          </span>
+            {hasGames ? (
+              <Link href="/players/compare" className={buttonClasses("secondary", "sm", "min-h-10 gap-2")}>
+                <svg aria-hidden viewBox="0 0 20 20" className="size-4 text-accent" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 6h14l-4-4M17 14H3l4 4" />
+                </svg>
+                Compare players
+              </Link>
+            ) : null}
+            {showSteamJoin ? (
+              <SteamSignInNote className="basis-full leading-snug" />
+            ) : null}
+          </div>
         }
       />
 
@@ -276,8 +302,11 @@ export default async function PlayersPage() {
           fallback={<Skeleton className="h-96 w-full rounded-[var(--radius)]" />}
         >
           <PlayerPool
+            key={season.id}
+            seasonId={season.id}
             players={poolPlayers}
-            standinIds={standins.map((s) => s.userId)}
+            comparableIds={poolUserIds.filter((id) => careerIds.has(id))}
+            standinIds={standinIds}
             showDraftStatus={directory.showDraftStatus}
             captainSelectionOpen={directory.captainSelectionOpen}
             draftInfo={draftInfo}

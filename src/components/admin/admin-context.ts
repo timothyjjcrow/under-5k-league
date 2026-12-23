@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { getSessionUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { completedSeasonArchiveReadiness, getActiveSeason } from "@/lib/season";
 import { adminSeasonCards, openBookingCount } from "@/lib/admin-sections";
 import { matchNightSlate } from "@/lib/admin-match-night";
@@ -33,9 +34,10 @@ export const loadAdminContext = cache(async () => {
 
   const season = await getActiveSeason();
   // Delivery health is database-only, so it can sit on the blocking path.
-  const [data, delivery] = await Promise.all([
+  const [data, delivery, pendingHighlights] = await Promise.all([
     season ? loadSeasonAdminData(season.id, season.teamSize) : null,
     season ? loadLeagueDeliveryHealth().catch(() => null) : null,
+    prisma.highlight.count({ where: { status: "PENDING" } }),
   ]);
   // Async server code: it runs once per request, so Date.now() has no
   // re-render to be inconsistent across. "Outstanding" means past kickoff.
@@ -106,17 +108,19 @@ export const loadAdminContext = cache(async () => {
   sections.set("adm-inhouse-players", "Inhouse players");
   sections.set("adm-inhouse-discord", "Inhouse Discord");
   sections.set("adm-discord", "Discord");
+  sections.set("adm-live", "Live streams");
+  sections.set("adm-highlights", "Match highlights");
   sections.set("adm-news", "News");
-  sections.set("adm-stream", "Match stream");
   sections.set("adm-automation", "Automation");
   sections.set("adm-database", "Database performance");
   sections.set("adm-history", "Historical records");
   sections.set("adm-activity", "Activity");
+  sections.set("adm-reports", "League reports");
   sections.set("adm-security", "Security");
 
   const attention =
     season && data
-      ? adminAttentionList({ season, data, delivery, automation: automationLines })
+      ? adminAttentionList({ season, data, delivery, automation: automationLines, pendingHighlights })
       : { items: [], matches: [] };
   // What each tab holds from the to-do list: every line counts toward the
   // tab its link opens, each match to review toward Matches, and the missing
@@ -135,6 +139,7 @@ export const loadAdminContext = cache(async () => {
     season,
     data,
     delivery,
+    pendingHighlights,
     nowMs,
     nextStep,
     tonight,

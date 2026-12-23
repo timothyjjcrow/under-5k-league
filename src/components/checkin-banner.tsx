@@ -3,6 +3,7 @@ import { setAvailability } from "@/app/actions/availability";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Countdown } from "@/components/countdown";
 import { DiscordTag } from "@/components/discord-tag";
+import { PageSymbol } from "@/components/page-symbol";
 import { LocalTime } from "@/components/local-time";
 import { LinkArrow, textLink } from "@/components/ui";
 import {
@@ -40,7 +41,7 @@ export function CheckinBanner({
   matchId: string;
   scheduleRevision: number;
   remainingGames?: boolean;
-  heading: string;
+  heading: React.ReactNode;
   /**
    * A short kicker above the heading — lets the `panel` variant carry "Your
    * next match" as a label so the heading itself can be just the fixture,
@@ -85,64 +86,39 @@ export function CheckinBanner({
   });
   return (
     <div
-      className={
+      data-checkin
+      className={cn(
         panel
-          ? "rounded-[var(--radius)] border border-info/40 bg-info/10 px-4 py-3.5 text-sm"
-          : "flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-info/40 bg-info/10 px-5 py-3.5 text-sm"
-      }
+          ? "rounded-xl border px-3.5 py-3 text-sm"
+          : "flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3.5 text-sm sm:px-5",
+        "bg-linear-to-br to-surface",
+        myRsvp === "IN" ? "border-success/40 from-success/10"
+          : myRsvp === "OUT" ? "border-danger-soft/40 from-danger-soft/10"
+          : "border-info/40 from-info/10",
+      )}
     >
       {panel ? (
-        // The glyph rides the kicker in `panel`. On its own it would be a
-        // block-level row of one emoji above the copy, which is what the first
-        // cut of this looked like.
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-info">
-          <span aria-hidden>🗓️</span>
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-info">
+          <PageSymbol href="/schedule" />
           {eyebrow ?? "Match check-in"}
         </div>
       ) : (
-        <span className="text-lg leading-none">🗓️</span>
+        <span aria-hidden className="hidden size-10 place-items-center rounded-xl bg-info/10 text-info sm:grid">
+          <PageSymbol href="/schedule" />
+        </span>
       )}
       {/* min-w keeps the copy readable — when space runs out the buttons wrap
           to their own row instead of crushing the text. */}
-      <div className={panel ? "mt-1.5 min-w-0" : "min-w-[14rem] flex-1"}>
-        <div className={panel ? "font-medium leading-snug" : "font-medium"}>
+      <div className={panel ? "@container mt-2 min-w-0" : "@container min-w-[min(14rem,100%)] flex-1"}>
+        <div className="font-semibold leading-snug [overflow-wrap:anywhere]">
           {heading}
-          {/* In `panel` the kickoff, countdown and details link get their own
-              line below the fixture — inline they turned a narrow column into
-              one unreadable run of name + date + countdown + link. */}
-          {panel ? null : (
-            <>
-              {when ? (
-                <span className="text-muted">
-                  {" · "}
-                  {whenTs ? (
-                    <LocalTime ts={whenTs} variant="full" initial={when} />
-                  ) : (
-                    when
-                  )}
-                </span>
-              ) : null}
-              {whenTs ? (
-                <Countdown targetMs={whenTs} passedLabel="kickoff passed" />
-              ) : null}
-              {detailsHref ? (
-                <>
-                  {" "}
-                  <Link
-                    href={detailsHref}
-                    className="whitespace-nowrap text-xs text-info hover:underline"
-                  >
-                    details →
-                  </Link>
-                </>
-              ) : null}
-            </>
-          )}
         </div>
-        {panel ? (
+        {when || whenTs || detailsHref ? (
           <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+            {/* On narrow panels the initial league time (including its
+                zone) and its shorter local replacement each get one row. */}
             {when ? (
-              <span>
+              <span className="font-medium text-fg">
                 {whenTs ? (
                   <LocalTime ts={whenTs} variant="full" initial={when} />
                 ) : (
@@ -150,14 +126,15 @@ export function CheckinBanner({
                 )}
               </span>
             ) : null}
+            {/* The timer appears after hydration. Reserve its space so
+                the check-in buttons stay under the player's finger. */}
             {whenTs ? (
-              <Countdown targetMs={whenTs} passedLabel="kickoff passed" />
+              <span className="inline-flex min-h-6 items-center [&>span]:ml-0">
+                <Countdown targetMs={whenTs} passedLabel="kickoff passed" />
+              </span>
             ) : null}
             {detailsHref ? (
-              <Link
-                href={detailsHref}
-                className="whitespace-nowrap rounded text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-              >
+              <Link href={detailsHref} className={textLink("inline-flex min-h-8 items-center whitespace-nowrap font-medium")}>
                 details →
               </Link>
             ) : null}
@@ -184,7 +161,8 @@ export function CheckinBanner({
             ) : null}
           </div>
         ) : null}
-        <div className={panel ? "mt-1 text-xs text-muted" : "text-muted"}>
+        <div className={cn(panel ? "mt-1 text-xs" : "mt-0.5",
+          myRsvp === "IN" ? "text-success" : myRsvp === "OUT" ? "text-danger-soft" : "text-muted")}>
           {prompt}
         </div>
       </div>
@@ -195,12 +173,17 @@ export function CheckinBanner({
               // and at the default px-4 "✗ Can't make it" broke onto two
               // lines beside a one-line "✓ I'm in".
               "mt-3 grid grid-cols-2 gap-2 [&_button]:w-full [&_button]:px-2 [&_form]:min-w-0"
-            : "grid w-full min-w-0 grid-cols-1 gap-2 [&_button]:w-full sm:flex sm:w-auto sm:shrink-0 sm:[&_button]:w-auto"
+            : cn(
+                "grid w-full min-w-0 gap-2 sm:flex sm:w-auto sm:shrink-0 max-sm:[&_button]:h-11 max-sm:[&_button]:w-full max-sm:[&_button]:px-2",
+                remainingGames ? "grid-cols-1" : "grid-cols-2",
+              )
         }
       >
         <ActionForm action={setAvailability} hidden={{ matchId, status: "IN", expectedScheduleRevision: String(scheduleRevision) }}>
           <SubmitButton
-            variant={myRsvp === "IN" ? "primary" : "secondary"}
+            variant={myRsvp ? "secondary" : "accent"}
+            className={cn("min-h-11", myRsvp === "IN" && "border-success bg-success/15 text-success hover:border-success hover:bg-success/20")}
+            aria-pressed={myRsvp === "IN"}
             size={panel ? "md" : "sm"}
           >
             {remainingGames ? "✓ Ready for the next game" : "✓ I'm in"}
@@ -211,7 +194,9 @@ export function CheckinBanner({
           hidden={{ matchId, status: "OUT", expectedScheduleRevision: String(scheduleRevision) }}
         >
           <SubmitButton
-            variant={myRsvp === "OUT" ? "primary" : "secondary"}
+            aria-pressed={myRsvp === "OUT"}
+            variant="secondary"
+            className={cn("min-h-11", myRsvp === "OUT" && "border-danger-soft bg-danger-soft/15 text-danger-soft hover:border-danger-soft hover:bg-danger-soft/20")}
             size={panel ? "md" : "sm"}
             // A booked standin's "Can't make it" before the night gives the
             // seat back (releaseOwnStandinBooking), so it asks first.
@@ -278,6 +263,17 @@ function SideSummary({
   return (
     <div className={cn("border-t border-info/20 pt-2 text-xs", className)}>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {side.counts.of > 0 && side.counts.of <= 10 && (
+          <span aria-hidden className="inline-flex gap-0.5">
+            {Array.from({ length: side.counts.of }, (_, seat) => (
+              <span key={seat} className={cn("h-2.5 w-2 rounded-xs",
+                seat < side.counts.in ? "bg-success"
+                  : seat < side.counts.in + side.counts.out ? "bg-danger-soft"
+                  : seat < side.counts.of - side.counts.openSeats ? "bg-muted/40"
+                  : "border border-dashed border-accent")} />
+            ))}
+          </span>
+        )}
         <span className="[overflow-wrap:anywhere]">
           <span className="font-medium">Your side:</span>{" "}
           <span className="text-muted">
@@ -287,7 +283,7 @@ function SideSummary({
         {side.role === "captain" && sideNeedsCover(side.counts) ? (
           <Link
             href={coverHref ?? standinHubPath(matchId)}
-            className={textLink("whitespace-nowrap")}
+            className={textLink("inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-lg bg-accent/10 px-3 font-semibold")}
           >
             Line up cover <LinkArrow />
           </Link>
@@ -303,11 +299,11 @@ function SideSummary({
         ) : null}
       </p>
       {rows.length > 0 ? (
-        <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+        <dl className="mt-2 grid gap-1 rounded-lg border border-line-soft bg-bg/50 p-2 text-sm [grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))]">
           {rows.map((row) => (
-            <div key={row.label} className="contents">
+            <div key={row.label} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 px-1 py-1">
               <dt className={cn("font-medium", row.tone)}>{row.label}</dt>
-              <dd className="text-muted [overflow-wrap:anywhere]">
+              <dd className="text-fg [overflow-wrap:anywhere]">
                 {row.list.join(", ")}
               </dd>
             </div>

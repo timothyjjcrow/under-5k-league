@@ -1,3 +1,4 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import type { Metadata } from "next";
@@ -8,7 +9,7 @@ import {
   resolveSeasonScope,
   seasonScopeMetadata,
 } from "@/lib/season-scope";
-import { NoSeasonYet, SeasonSwitcher } from "@/components/season-scope";
+import { NoSeasonYet, SeasonBrowseLink, SeasonSwitcher } from "@/components/season-scope";
 import { finishedSeasonLink } from "@/lib/season-choices";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -38,9 +39,10 @@ import {
   CardHeader,
   EmptyState,
   LinkArrow,
-  PageTitle,
   PlayerLink,
   SectionTitle,
+  TeamCrest,
+  textLink,
 } from "@/components/ui";
 import { StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { singleSearchParam } from "@/lib/search-params";
@@ -49,6 +51,7 @@ import { leaderIdentity } from "@/lib/leader-ranking";
 type LeadersSearchParams = {
   season?: string | string[];
   stat?: string | string[];
+  team?: string | string[];
 };
 
 /** Weeks of honors shown before the older ones fold away. */
@@ -153,7 +156,9 @@ export default async function LeadersPage({
   if (entries.length === 0) {
     return (
       <div className="space-y-6">
-        <PageTitle
+        <LandscapeHeader
+          scene="archive"
+          compact
           title="Leaders"
           subtitle={season.isActive ? season.name : `${season.name} · archived`}
           action={titleAction}
@@ -175,6 +180,7 @@ export default async function LeadersPage({
           unmappedLines={unmappedLines}
         />
         <EmptyState
+          action={<SeasonBrowseLink seasonId={season.id} />}
           title={
             games.length > 0 ? "No attributed player stats" : "No stats yet"
           }
@@ -248,6 +254,11 @@ export default async function LeadersPage({
     0,
     table.stats.findIndex((stat) => stat.key === statParam),
   );
+  const teamParam = singleSearchParam(query.team);
+  const teamNames = new Set(players.flatMap(({ team }) => team ? [team] : []));
+  const initialTeam = teamParam && teamNames.size > 1 && teamNames.has(teamParam)
+    ? teamParam
+    : "";
   const hasHonors =
     honorsByWeek.length > 0 ||
     inProgressWeeks.length > 0 ||
@@ -264,14 +275,17 @@ export default async function LeadersPage({
         // gap-y-2.5, not a margin on the team entry: a margin shifted Team of
         // the Week ~3px below Player of the Week whenever the two sat on one
         // line. Wrapped, the rows keep the 10px the stacked links need.
-        className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-2.5 text-sm"
+        className={cn(
+          "flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-2.5 text-sm lg:grid lg:grid-cols-[5rem_1fr_1fr]",
+          week === honorsByWeek[0].week && "bg-gradient-to-r from-accent/10 via-transparent to-info/10",
+        )}
       >
         {/* The week label opens that week's wrap. */}
         <Link
           href={weekWrapPath(season.id, week)}
-          className={cn(TAP_SAFE, "w-16 shrink-0 text-xs uppercase tracking-wide text-muted hover:text-info")}
+          className={cn(TAP_SAFE, "inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-info hover:underline")}
         >
-          Week {week}
+          Week {week} <LinkArrow />
         </Link>
         {/* flex-wrap: on a phone the points-and-hero line drops under the
             name. As two shrinking siblings, the NAME broke across lines
@@ -299,7 +313,7 @@ export default async function LeadersPage({
         {honors.team ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className="flex min-w-0 items-center gap-1.5">
-              <span aria-hidden>🛡️</span>
+              <TeamCrest name={teamNameOf.get(honors.team.teamId) ?? "Team"} seed={honors.team.teamId} size={24} />
               <Link
                 href={`/teams/${honors.team.teamId}`}
                 className="py-1 -my-1 font-medium hover:text-info"
@@ -321,7 +335,7 @@ export default async function LeadersPage({
   const earlierHonors = honorsByWeek.slice(HONOR_WEEKS_SHOWN);
 
   const honorsCard = hasHonors ? (
-    <Card id="weekly-honors" className="scroll-mt-24">
+    <Card id="weekly-honors" className="scroll-mt-24 overflow-clip">
       <CardHeader
         headingLevel={2}
         title="Weekly honors"
@@ -404,10 +418,19 @@ export default async function LeadersPage({
           ranking of every player that any stat can sort. The nine separate
           boards it replaces showed three rows each and repeated the same
           players; on a phone they ran about 6,000px. */}
-      <PageTitle
+      <LandscapeHeader
+        scene="archive"
+        compact
         title="Leaders"
-        subtitle={`${season.name}${season.isActive ? "" : " · archived"} · Weekly honors, and every player ranked by the stat you pick.`}
-        action={titleAction}
+        subtitle={`${season.name}${season.isActive ? "" : " · archived"} · Weekly honors and player rankings`}
+        action={hasHonors ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <a href="#rankings" className={textLink("text-sm font-semibold")}>
+              Jump to rankings <span aria-hidden>↓</span>
+            </a>
+            {titleAction}
+          </div>
+        ) : titleAction}
       />
       <StatsNav
         active="leaders"
@@ -435,9 +458,11 @@ export default async function LeadersPage({
           <span id="rankings-title">Player rankings</span>
         </SectionTitle>
         <LeadersExplorer
+          key={season.id}
           stats={table.stats}
           players={players}
           initialStat={initialStat}
+          initialTeam={initialTeam}
           compareWith={viewer && userMap.has(viewer.id) ? viewer.id : null}
         />
       </section>

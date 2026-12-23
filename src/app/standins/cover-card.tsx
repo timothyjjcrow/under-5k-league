@@ -1,3 +1,4 @@
+import { loadMatchStandinPool } from "@/lib/standin-pool";
 import { prisma } from "@/lib/prisma";
 import { MATCH_STATUS } from "@/lib/constants";
 import {
@@ -12,8 +13,14 @@ import {
   standinPickerBlock,
   type StandinBooking,
 } from "@/lib/standin";
-import { sortStandinOffers } from "@/lib/standin-offer";
-import { roleShort } from "@/lib/roles";
+import { lockedStandinBookings, standinLockLabel } from "@/lib/standin-series";
+import {
+  sortStandinOffers,
+  standinBoardWindow,
+  STANDIN_BOARD_AHEAD_DAYS,
+  STANDIN_OFFER_PING_THROTTLE_SECONDS,
+} from "@/lib/standin-offer";
+import { parseRoles, roleShort } from "@/lib/roles";
 import { standinAssignmentOpen } from "@/lib/league-lifecycle";
 import {
   captainApproveStandinRequest,
@@ -26,6 +33,7 @@ import { canViewLeagueContact } from "@/lib/visibility";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import Link from "@/components/app-link";
+import { CAPTAINS_ANCHOR, captainsMatchHref } from "@/lib/captains";
 import { DiscordTag } from "@/components/discord-tag";
 import { LocalTime } from "@/components/local-time";
 import { CopyStandinLink } from "@/components/standin-offer-link";
@@ -61,7 +69,7 @@ export function coverCardId(matchId: string): string {
 // standin-service. In the order a captain needs it: what needs cover, who
 // said they can play (one tap books each), the share link while nobody has,
 // requests waiting on a captain, the bookings (remove for your own team),
-// then the full assign form, scoped to your roster + the season's unrostered
+// then the full assign form, scoped to your roster + the match's eligible
 // ACTIVE signups, folded away once someone has offered. A standin over the
 // MMR allowance waits for the other captain: their requests show here, with
 // Agree and Decline for the other captain and Withdraw for the asking one.
@@ -71,14 +79,15 @@ export function coverCardId(matchId: string): string {
 export async function StandinCoverCard({
   match,
   viewer,
-  seriesStarted,
+  nowMs,
+  canSwitch,
   roundLabel,
   highlighted = false,
 }: {
   match: MatchPageMatch;
   viewer: MatchViewer;
-  /** A game is imported: removeStandinGuarded refuses every removal now. */
-  seriesStarted: boolean;
+  nowMs: number;
+  canSwitch: boolean;
   /** "Week 3", "Semifinal": the card's heading, with the opponent. */
   roundLabel: string;
   /** The game a link opened (`/standins?match=`). */
@@ -123,32 +132,10 @@ export async function StandinCoverCard({
   const teamNameOf = (teamId: string) =>
     teamId === match.homeTeamId ? match.homeTeam.name : match.awayTeam.name;
   const opponentName = teamNameOf(otherTeamId);
-  const [members, registrations, rostered, outIds, declinedIds, offerRows] =
+  const [members, { registrations, pool, mmrOf }, outIds, declinedIds, offerRows] =
     await Promise.all([
       loadRosters(match),
-      prisma.registration.findMany({
-        where: { seasonId: match.seasonId, status: "ACTIVE" },
-        // roles + Discord fields feed the picker's option text: a captain
-        // choosing cover at 9pm needs "who fits the seat AND will answer a
-        // ping" without opening five profiles. Contact-adjacent, but this
-        // card only renders for the two captains, so the signed-in gate
-        // contact info requires is already satisfied.
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              discordId: true,
-              discordName: true,
-            },
-          },
-        },
-        orderBy: { mmr: "desc" },
-      }),
-      prisma.teamMember.findMany({
-        where: { seasonId: match.seasonId },
-        select: { userId: true },
-      }),
+      loadMatchStandinPool(match),
       // OUT RSVPs on this match — the captain-facing uncovered-OUT alert.
       // The admin panel has always had this list; the captain, who owns the
       // fix (the assign form right below), had to notice a small ✗ in the
@@ -159,13 +146,11 @@ export async function StandinCoverCard({
       loadDeclinedStandinIds(match, myTeamId),
       // Standins who said they can play for my side, first come first.
       prisma.standinOffer.findMany({
-        where: { matchId: match.id, teamId: myTeamId },
+        where: { matchId: match.id, teamId: myTeamId, scheduleRevision: match.scheduleRevision },
         select: { userId: true, createdAt: true },
       }),
     ]);
   const roster = members.filter((m) => m.teamId === myTeamId);
-  const rosteredIds = new Set(rostered.map((m) => m.userId));
-  const pool = registrations.filter((r) => !rosteredIds.has(r.userId));
   // The pool's bookings on unplayed fixtures (this one included): the server
   // refuses a standin already booked in this match or on another fixture the
   // same night, so those are listed last, disabled, with the reason.
@@ -266,7 +251,7 @@ export async function StandinCoverCard({
   );
   // Signup MMRs for the Covers list: the number the MMR rule measures a
   // standin against (an empty seat: the roster's lowest).
-  const mmrOf = new Map(registrations.map((r) => [r.userId, r.mmr]));
+  const signupOf = new Map(registrations.map((r) => [r.userId, r]));
   const seatBaseline = coverBaselineMmr({
     rosterMmrs: roster.map((m) => mmrOf.get(m.userId) ?? 0),
   });
@@ -313,6 +298,9 @@ export async function StandinCoverCard({
     const { baselineMmr, lowerOut } = baselineOf(m.userId);
     return {
       value: m.userId,
+      name: m.user.name,
+      needsCover: out,
+      positions: parseRoles(signupOf.get(m.userId)?.roles),
       label: `${m.user.name} (${standinMmrLabel(mmrOf.get(m.userId) ?? 0)}${
         out ? " · can't make it" : ""
       }${countsAs(m.userId)})`,
@@ -327,6 +315,9 @@ export async function StandinCoverCard({
       ? [
           {
             value: seatValue(myTeamId),
+            name: "an open seat",
+            needsCover: true,
+            positions: [],
             label: `an empty roster seat (${openSeats} unfilled · counts as ${standinMmrLabel(seatBaseline)})`,
             baselineMmr: seatBaseline,
             emptySeat: true,
@@ -352,6 +343,11 @@ export async function StandinCoverCard({
         userId: r.userId,
         name: r.user.name,
         mmr: r.mmr,
+        positions: parseRoles(r.roles),
+        discordLinked: !!r.user.discordId,
+        discordName: canViewLeagueContact(viewer, r.userId, true)
+          ? r.user.discordName
+          : null,
         offered: offeredIds.has(r.userId),
         blocked,
         detail: `${standinMmrLabel(r.mmr)}${roles ? ` · ${roles}` : ""}${
@@ -362,7 +358,6 @@ export async function StandinCoverCard({
   );
   // What a booked standin's row says about them: MMR and roles from their
   // signup. A captain of this match in the active season may see contact.
-  const signupOf = new Map(registrations.map((r) => [r.userId, r]));
   const standinFacts = (userId: string) => {
     const reg = signupOf.get(userId);
     if (!reg) return null;
@@ -371,10 +366,9 @@ export async function StandinCoverCard({
   };
 
   // "Said they can play": this side's offers from standins the form could
-  // still pick (in the pool, not blocked), first come first. One tap books
-  // each for the seat that needs cover first (an uncovered OUT player, else
-  // an empty seat), the same order the Covers list leads with; with no such
-  // seat there is nothing to tap for, and they stay marked in the form.
+  // still pick (in the pool, not blocked), first come first. Never use the
+  // one-tap path to guess which of several named seats to fill. Different
+  // seats can have different approval rules.
   const needSeat =
     coverOptions.find(
       (c) => c.emptySeat || uncoveredOut.some((m) => m.userId === c.value),
@@ -395,6 +389,16 @@ export async function StandinCoverCard({
       : (uncoveredOut.find((m) => m.userId === needSeat.value)?.user.name ??
         "the open seat")
     : "";
+  const multipleSeats = uncoveredOut.length + Number(openSeats > 0) > 1;
+  const { from, to } = standinBoardWindow(nowMs);
+  // Match the accept page. A future game beyond the board window still
+  // accepts a direct link, an undated game or old kickoff does not.
+  const share = match.scheduledAt && match.scheduledAt >= from ? {
+    teamName: teamNameOf(myTeamId),
+    opponentName,
+    seats: uncoveredOut.length + openSeats,
+    kickoffMs: match.scheduledAt.getTime(),
+  } : null;
 
   // A booked standin of mine who said they can't make it. Before the night
   // that answer gives the seat back by itself (releaseOwnStandinBooking),
@@ -402,8 +406,15 @@ export async function StandinCoverCard({
   const standinsOut = assignments.filter(
     (a) => a.teamId === myTeamId && outIds.has(a.standin.id),
   );
+  // The bookings removeStandinGuarded refuses: a standin who played a
+  // recorded game of this series, or might have. Every other booking keeps
+  // its Remove, mid-series too (a postponed game needs that night's cover).
+  const locks = lockedStandinBookings(match.games, assignments);
   const myBookings = assignments.filter((a) => a.teamId === myTeamId);
-  
+  const sortedRequests = [
+    ...requests.filter((r) => r.teamId !== myTeamId),
+    ...requests.filter((r) => r.teamId === myTeamId),
+  ];
 
   // A phase where assignment is closed and nothing is booked or asked has
   // nothing to say — don't render an empty card with a disabled story.
@@ -415,19 +426,23 @@ export async function StandinCoverCard({
   // the fast path) or when no seat needs anyone (booking ahead for a player
   // who told the captain they're out).
   const pickerForm = (
-    <ActionForm action={captainAssignStandin} hidden={{ matchId: match.id }}>
-      {/* Keyed on the pre-selection: the picker keeps its first
-          choice, so a new "can't make it" needs a remount. */}
+    <ActionForm
+      key={`${match.scheduleRevision}:${coverOptions.filter(c => c.needsCover).map(c => c.value).join(",")}`}
+      action={captainAssignStandin}
+      hidden={{ matchId: match.id }}
+    >
+      {/* Never carry a choice over to a new kickoff or changed open seats. */}
       <StandinPicker
         key={cover.preselect ?? ""}
         covers={coverOptions}
         standins={standinOptions}
         preselect={cover.preselect}
         otherTeamName={opponentName}
+        scheduleRevision={match.scheduleRevision}
       />
     </ActionForm>
   );
-  const foldPicker = offers.length > 0 || !needSeat;
+  const foldPicker = (offers.length > 0 && !multipleSeats) || !needSeat;
 
   return (
     <Card
@@ -449,12 +464,145 @@ export async function StandinCoverCard({
           )
         }
         action={
-          <Link href={`/matches/${match.id}`} className={textLink("text-sm")}>
-            Match page <LinkArrow />
-          </Link>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            {canSwitch ? (
+              <a href="#team-cover-title" className={textLink()}>Switch match ↑</a>
+            ) : null}
+            <Link href={captainsMatchHref(match.id, CAPTAINS_ANCHOR.matches)} className={textLink()}>
+              Captain tools <LinkArrow />
+            </Link>
+            <Link href={`/matches/${match.id}`} className={textLink()}>
+              Match page <LinkArrow />
+            </Link>
+          </div>
         }
       />
       <CardBody className="space-y-3">
+        {assignOpen && match.games.length > 0 ? (
+          <p className="text-sm text-info">
+            Series underway · Line up cover for the remaining games. Recorded lineups stay as played.
+          </p>
+        ) : null}
+        {requests.length > 0 ? (
+          <section className="space-y-1.5" aria-labelledby={`standin-requests-${match.id}`}>
+            <h3 id={`standin-requests-${match.id}`} className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Pending requests · {requests.length}
+            </h3>
+            <ul className="space-y-1.5 text-sm">
+              {sortedRequests.map((r) => {
+                const mine = r.teamId === myTeamId;
+                const descId = `standin-request-${r.id}`;
+                // A lower teammate who said they're out may have set the
+                // baseline: the reason names them, and the covered player's
+                // line then carries no number (the request didn't store theirs).
+                const reason = standinApprovalReason({
+                  standinMmr: r.standinMmr,
+                  baselineMmr: r.baselineMmr,
+                  emptySeat: r.replacingUserId === null,
+                  lowerOutName: r.baselinePlayer?.name,
+                });
+                const who = (
+                  <>
+                    <strong>{r.standin.name}</strong> (
+                    {standinMmrLabel(r.standinMmr)}){" "}
+                    {r.replaced ? (
+                      r.baselinePlayer ? (
+                        <>
+                          in for <strong>{r.replaced.name}</strong>
+                        </>
+                      ) : (
+                        <>
+                          in for <strong>{r.replaced.name}</strong> (
+                          {standinMmrLabel(r.baselineMmr)})
+                        </>
+                      )
+                    ) : (
+                      "for an open seat"
+                    )}
+                  </>
+                );
+                return (
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2"
+                  >
+                    {mine ? (
+                      <span id={descId} className="min-w-[12rem] flex-1 [overflow-wrap:anywhere]">
+                        <span aria-hidden>⏳ </span>
+                        {who}{" "}
+                        <span className="text-muted">
+                          · waiting for the {opponentName} captain to
+                          agree, since {reason}. Withdrawing sends no Discord alert.
+                        </span>
+                      </span>
+                    ) : (
+                      <span id={descId} className="min-w-[12rem] flex-1 [overflow-wrap:anywhere]">
+                        <strong>{r.requestedBy.name}</strong> wants {who} on{" "}
+                        {teamNameOf(r.teamId)}. Your OK is needed, since {reason}.
+                        {assignOpen ? (
+                          <span className="mt-1 block text-xs text-muted">
+                            Agree books the standin. Discord can notify the requesting captain and standin.
+                          </span>
+                        ) : null}
+                      </span>
+                    )}
+                    <span className="ml-auto flex shrink-0 gap-2">
+                      {mine ? (
+                        <ActionForm
+                          action={captainCancelStandinRequest}
+                          hidden={{ requestId: r.id }}
+                        >
+                          <SubmitButton
+                            variant="ghost"
+                            size="sm"
+                            className="text-danger-soft"
+                            aria-describedby={descId}
+                          >
+                            Withdraw
+                          </SubmitButton>
+                        </ActionForm>
+                      ) : (
+                        <>
+                          {/* Agreeing books the standin, so it shows only
+                              where a booking would be accepted; Decline is
+                              cleanup and always shows. */}
+                          {assignOpen ? (
+                            <ActionForm
+                              action={captainApproveStandinRequest}
+                              hidden={{ requestId: r.id }}
+                            >
+                              <SubmitButton
+                                variant="secondary"
+                                size="sm"
+                                aria-describedby={descId}
+                              >
+                                Agree
+                              </SubmitButton>
+                            </ActionForm>
+                          ) : null}
+                          <ActionForm
+                            action={captainDeclineStandinRequest}
+                            hidden={{ requestId: r.id }}
+                          >
+                            <SubmitButton
+                              variant="ghost"
+                              size="sm"
+                              className="text-danger-soft"
+                              aria-describedby={descId}
+                              confirm={`Decline ${r.standin.name} for ${teamNameOf(r.teamId)}? They can't pick this standin again for this match. Only their captain can get a Discord ping.`}
+                            >
+                              Decline
+                            </SubmitButton>
+                          </ActionForm>
+                        </>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
         {uncoveredOut.length > 0 ? (
           <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm">
             ✗ Out and uncovered:{" "}
@@ -474,23 +622,37 @@ export async function StandinCoverCard({
           <p className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm">
             ✗ Your standin{" "}
             <strong>{standinsOut.map((a) => a.standin.name).join(", ")}</strong>{" "}
-            said they can&apos;t make it. The series has started, so the
-            booking stays; the remaining games record whoever actually plays.
+            said they can&apos;t make it.{" "}
+            {standinsOut.every((a) => locks.has(a.id))
+              ? "They played (or may have played) in this series, so the booking stays; the remaining games record whoever actually plays."
+              : "Remove them below and book someone else."}
           </p>
         ) : null}
         {assignOpen && needSeat && offers.length === 0 ? (
-          // Nobody has offered yet: sharing the game is how they do.
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-line bg-surface-2/40 px-3 py-2">
-            <p className="min-w-[12rem] flex-1 text-sm">
-              Nobody has said they can play yet. This game is listed below
-              for every standin; share it in Discord, and anyone who opens the
-              link can accept it in one tap to join your list.
-            </p>
-            <CopyStandinLink
-              matchId={match.id}
-              teamId={myTeamId}
-              variant="secondary"
-            />
+          <div className="space-y-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2">
+            <p className="text-sm font-medium">Nobody has said they can play yet.</p>
+            {share ? (
+              <>
+                <p className="text-sm text-muted">
+                  {share.kickoffMs <= to.getTime()
+                    ? "Visible on the standin board."
+                    : `Share now or wait for the board listing ${STANDIN_BOARD_AHEAD_DAYS} days before kickoff.`}{" "}
+                  You can get one Discord alert for new offers every {STANDIN_OFFER_PING_THROTTLE_SECONDS / 3600} hours.
+                </p>
+                <CopyStandinLink
+                  matchId={match.id}
+                  teamId={myTeamId}
+                  variant="secondary"
+                  game={share}
+                />
+              </>
+            ) : (
+              <p className="text-sm text-muted">
+                {match.scheduledAt
+                  ? "The volunteer link has expired. Contact a standin directly and book below."
+                  : "Set a kickoff before sharing a volunteer link. You can still arrange cover below."}
+              </p>
+            )}
           </div>
         ) : null}
         {assignOpen &&
@@ -503,18 +665,18 @@ export async function StandinCoverCard({
             player who says they can&apos;t make it shows up here.
           </p>
         ) : null}
-        {offers.length > 0 && needSeat ? (
-          <section aria-labelledby="standin-offers-heading" className="space-y-1.5">
+        {offers.length > 0 && needSeat && !multipleSeats ? (
+          <section aria-labelledby={`standin-offers-${match.id}`} className="space-y-1.5">
             <h3
-              id="standin-offers-heading"
+              id={`standin-offers-${match.id}`}
               className="text-xs font-semibold uppercase tracking-wide text-muted"
             >
-              Said they can play
+              Said they can play · {offers.length}
             </h3>
             <ul className="space-y-1.5 text-sm">
               {offers.map((reg) => {
                 const outcome = standinPickOutcome(reg.mmr, needSeat);
-                const descId = `standin-offer-${reg.userId}`;
+                const descId = `standin-offer-${match.id}-${reg.userId}`;
                 return (
                   <li
                     key={reg.userId}
@@ -531,8 +693,10 @@ export async function StandinCoverCard({
                       <span className="text-muted">
                         · {standinFacts(reg.userId)} · for {needSeatName}
                         {outcome.kind === "ask"
-                          ? ` · needs the ${opponentName} captain's OK, since ${outcome.reason}`
-                          : ""}
+                          ? ` · needs the ${opponentName} captain's OK, since ${outcome.reason}. Discord request for their captain only.`
+                          : reg.user.discordId
+                            ? " · direct booking, Discord ping for the standin only"
+                            : " · direct booking, no linked Discord. Contact them yourself."}
                       </span>
                     </span>
                     {canViewLeagueContact(viewer, reg.userId, true) &&
@@ -547,6 +711,7 @@ export async function StandinCoverCard({
                       hidden={{
                         matchId: match.id,
                         standinUserId: reg.userId,
+                        offerRevision: String(match.scheduleRevision),
                         replacingUserId: needSeat.value,
                       }}
                       className="ml-auto"
@@ -568,184 +733,79 @@ export async function StandinCoverCard({
           </section>
         ) : null}
         {assignments.length > 0 ? (
-          <ul className="space-y-1.5 text-sm">
-            {assignments.map((a) => (
-              <li
-                key={a.id}
-                className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-line bg-surface-2/40 px-3 py-1.5"
-              >
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  <PlayerLink userId={a.standin.id} className="font-semibold">
-                    {a.standin.name}
-                  </PlayerLink>{" "}
-                  {/* A null `replaced` is an EMPTY-SEAT cover on a short
-                      roster, not missing data — it rendered as "in for ?". */}
-                  {a.replaced ? (
-                    <>
-                      <span className="text-muted">in for</span>{" "}
-                      {a.replaced.name}{" "}
-                    </>
-                  ) : (
-                    <span className="text-muted">filling an open seat </span>
-                  )}
-                  <span className="text-muted">
-                    · {teamNameOf(a.teamId)}
-                    {standinFacts(a.standin.id)
-                      ? ` · ${standinFacts(a.standin.id)}`
-                      : ""}
-                  </span>
-                </span>
-                {/* How to reach the standin you booked: the toast says to
-                    contact them, so the handle is on their row. */}
-                {a.teamId === myTeamId &&
-                canViewLeagueContact(viewer, a.standin.id, true) ? (
-                  a.standin.discordName ? (
-                    <DiscordTag
-                      name={a.standin.discordName}
-                      verified={!!a.standin.discordId}
-                    />
-                  ) : (
-                    <span className="text-xs text-muted">
-                      (no Discord on file)
-                    </span>
-                  )
-                ) : null}
-                {a.teamId !== myTeamId ? null : seriesStarted ? (
-                  // Removing cover mid-series would drop the standin from the
-                  // remaining games, so the server refuses it. Say so rather
-                  // than offer a button that can only fail.
-                  <span className="ml-auto text-xs text-muted">
-                    Locked: series already started
-                  </span>
-                ) : (
-                  <ActionForm
-                    action={captainRemoveStandin}
-                    hidden={{ assignmentId: a.id }}
-                    className="ml-auto"
-                  >
-                    <SubmitButton
-                      variant="ghost"
-                      size="sm"
-                      className="text-danger-soft"
-                      confirm={`Remove ${a.standin.name} as standin? Discord is told to stand down.`}
-                    >
-                      Remove
-                    </SubmitButton>
-                  </ActionForm>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {requests.length > 0 ? (
-          <ul className="space-y-1.5 text-sm">
-            {requests.map((r) => {
-              const mine = r.teamId === myTeamId;
-              const descId = `standin-request-${r.id}`;
-              // A lower teammate who said they're out may have set the
-              // baseline: the reason names them, and the covered player's
-              // line then carries no number (the request didn't store theirs).
-              const reason = standinApprovalReason({
-                standinMmr: r.standinMmr,
-                baselineMmr: r.baselineMmr,
-                emptySeat: r.replacingUserId === null,
-                lowerOutName: r.baselinePlayer?.name,
-              });
-              const who = (
-                <>
-                  <strong>{r.standin.name}</strong> (
-                  {standinMmrLabel(r.standinMmr)}){" "}
-                  {r.replaced ? (
-                    r.baselinePlayer ? (
-                      <>
-                        in for <strong>{r.replaced.name}</strong>
-                      </>
-                    ) : (
-                      <>
-                        in for <strong>{r.replaced.name}</strong> (
-                        {standinMmrLabel(r.baselineMmr)})
-                      </>
-                    )
-                  ) : (
-                    "for an open seat"
-                  )}
-                </>
-              );
-              return (
+          <section className="space-y-1.5" aria-labelledby={`standin-bookings-${match.id}`}>
+            <h3 id={`standin-bookings-${match.id}`} className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Booked standins · {assignments.length}
+            </h3>
+            <ul className="space-y-1.5 text-sm">
+              {assignments.map((a) => (
                 <li
-                  key={r.id}
-                  className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2"
+                  key={a.id}
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-line bg-surface-2/40 px-3 py-1.5"
                 >
-                  {mine ? (
-                    <span id={descId} className="min-w-[12rem] flex-1 [overflow-wrap:anywhere]">
-                      <span aria-hidden>⏳ </span>
-                      {who}{" "}
-                      <span className="text-muted">
-                        · waiting for the {opponentName} captain to
-                        agree, since {reason}.
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <PlayerLink userId={a.standin.id} className="font-semibold">
+                      {a.standin.name}
+                    </PlayerLink>{" "}
+                    {/* A null `replaced` is an EMPTY-SEAT cover on a short
+                        roster, not missing data — it rendered as "in for ?". */}
+                    {a.replaced ? (
+                      <>
+                        <span className="text-muted">in for</span>{" "}
+                        {a.replaced.name}{" "}
+                      </>
+                    ) : (
+                      <span className="text-muted">filling an open seat </span>
+                    )}
+                    <span className="text-muted">
+                      · {teamNameOf(a.teamId)}
+                      {standinFacts(a.standin.id)
+                        ? ` · ${standinFacts(a.standin.id)}`
+                        : ""}
+                    </span>
+                  </span>
+                  {/* How to reach the standin you booked: the toast says to
+                      contact them, so the handle is on their row. */}
+                  {a.teamId === myTeamId &&
+                  canViewLeagueContact(viewer, a.standin.id, true) ? (
+                    a.standin.discordName ? (
+                      <DiscordTag
+                        name={a.standin.discordName}
+                        verified={!!a.standin.discordId}
+                      />
+                    ) : (
+                      <span className="text-xs text-muted">
+                        (no Discord on file)
                       </span>
+                    )
+                  ) : null}
+                  {a.teamId !== myTeamId ? null : locks.has(a.id) ? (
+                    // A standin who played a recorded game is part of the
+                    // series' record, so the server refuses the removal. Say so
+                    // rather than offer a button that can only fail.
+                    <span className="ml-auto text-xs text-muted">
+                      {standinLockLabel(locks.get(a.id)!)}
                     </span>
                   ) : (
-                    <span id={descId} className="min-w-[12rem] flex-1 [overflow-wrap:anywhere]">
-                      <strong>{r.requestedBy.name}</strong> wants {who} on{" "}
-                      {teamNameOf(r.teamId)}. Your OK is needed, since {reason}.
-                    </span>
-                  )}
-                  <span className="ml-auto flex shrink-0 gap-2">
-                    {mine ? (
-                      <ActionForm
-                        action={captainCancelStandinRequest}
-                        hidden={{ requestId: r.id }}
+                    <ActionForm
+                      action={captainRemoveStandin}
+                      hidden={{ assignmentId: a.id }}
+                      className="ml-auto"
+                    >
+                      <SubmitButton
+                        variant="ghost"
+                        size="sm"
+                        className="text-danger-soft"
+                        confirm={`Remove ${a.standin.name} ${a.replaced ? `covering ${a.replaced.name}` : "from the open seat"} against ${opponentName}? ${a.standin.discordId ? "Only the standin can get a Discord ping." : "No linked Discord. Tell the standin directly."}`}
                       >
-                        <SubmitButton
-                          variant="ghost"
-                          size="sm"
-                          className="text-danger-soft"
-                          aria-describedby={descId}
-                        >
-                          Withdraw
-                        </SubmitButton>
-                      </ActionForm>
-                    ) : (
-                      <>
-                        {/* Agreeing books the standin, so it shows only
-                            where a booking would be accepted; Decline is
-                            cleanup and always shows. */}
-                        {assignOpen ? (
-                          <ActionForm
-                            action={captainApproveStandinRequest}
-                            hidden={{ requestId: r.id }}
-                          >
-                            <SubmitButton
-                              variant="secondary"
-                              size="sm"
-                              aria-describedby={descId}
-                            >
-                              Agree
-                            </SubmitButton>
-                          </ActionForm>
-                        ) : null}
-                        <ActionForm
-                          action={captainDeclineStandinRequest}
-                          hidden={{ requestId: r.id }}
-                        >
-                          <SubmitButton
-                            variant="ghost"
-                            size="sm"
-                            className="text-danger-soft"
-                            aria-describedby={descId}
-                            confirm={`Decline ${r.standin.name}? ${r.requestedBy.name} is told on Discord to find someone else.`}
-                          >
-                            Decline
-                          </SubmitButton>
-                        </ActionForm>
-                      </>
-                    )}
-                  </span>
+                        Remove
+                      </SubmitButton>
+                    </ActionForm>
+                  )}
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          </section>
         ) : null}
         {!assignOpen ? (
           <p className="text-sm text-muted">
@@ -753,18 +813,17 @@ export async function StandinCoverCard({
               ? "The season is over — standins no longer apply."
               : "Standins can be assigned once the draft has run and rosters are settled."}
           </p>
+        ) : !coverOptions.length ? (
+          <p className="text-sm text-muted">All seats are booked or waiting for approval.</p>
         ) : pool.length === 0 ? (
           <p className="text-sm text-muted">
             Nobody is in the standin pool right now. Late joiners can still
-            sign up as standins, and the game&apos;s link puts them on your
-            list.
+            sign up as standins.
           </p>
         ) : poolChoices.every((c) => c.blocked) ? (
           <p className="text-sm text-muted">
             Everyone in the standin pool is already booked for this match or
-            another one that night, or was declined for this one. Late joiners
-            can still sign up as standins, and the game&apos;s link puts them
-            on your list.
+            another one that night, waiting for approval, or was declined for this match.
           </p>
         ) : foldPicker ? (
           <details className="rounded-lg border border-line-soft px-3">
@@ -776,33 +835,38 @@ export async function StandinCoverCard({
             <div className="pb-3">{pickerForm}</div>
           </details>
         ) : (
-          pickerForm
+          <>
+            {multipleSeats && offers.length ? (
+              <p className="text-sm text-success">
+                {offers.length} {offers.length === 1 ? "volunteer" : "volunteers"} for this kickoff. Choose a seat to check who can book directly.
+              </p>
+            ) : null}
+            {pickerForm}
+          </>
         )}
         {assignOpen && poolChoices.some((c) => !c.blocked) ? (
           <p className="text-xs text-muted">
             Up to {STANDIN_MMR_ALLOWANCE} MMR above the seat books straight
             away; higher, or an unknown MMR, needs the {opponentName}{" "}
             captain&apos;s OK.{" "}
-            <Link href="/rules#rosters" className={textLink("whitespace-nowrap")}>
+            <Link href="/rules#rosters" className={textLink("whitespace-nowrap underline underline-offset-4")}>
               Standin rules
             </Link>
             {" · "}
             <Link
               href="/players?status=standin"
-              className={textLink("whitespace-nowrap")}
+              className={textLink("whitespace-nowrap underline underline-offset-4")}
             >
               Browse the standin pool
             </Link>
           </p>
         ) : null}
         {assignOpen && needSeat && offers.length > 0 ? (
-          // Someone offered; more can still be asked for.
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line-soft pt-3">
-            <CopyStandinLink matchId={match.id} teamId={myTeamId} />
-            <p className="min-w-[12rem] flex-1 text-xs text-muted">
-              Anyone who opens the game&apos;s link can accept it to join your list.
-            </p>
-          </div>
+          share ? (
+            <div className="border-t border-line-soft pt-3">
+              <CopyStandinLink matchId={match.id} teamId={myTeamId} game={share} />
+            </div>
+          ) : null
         ) : null}
       </CardBody>
     </Card>

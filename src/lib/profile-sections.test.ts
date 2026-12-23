@@ -3,6 +3,7 @@ import { profileSections, type ProfileData } from "./profile-sections";
 
 const none: ProfileData = {
   leagueGames: false,
+  highlights: false,
   economy: false,
   gradedGames: false,
   heroes: false,
@@ -37,6 +38,7 @@ describe("profileSections", () => {
     expect(
       profileSections({
         leagueGames: true,
+        highlights: true,
         economy: true,
         gradedGames: true,
         heroes: true,
@@ -50,6 +52,7 @@ describe("profileSections", () => {
     ).toEqual([
       { id: "player-overview", label: "Overview" },
       { id: "player-matches", label: "Matches" },
+      { id: "player-highlights", label: "Highlights" },
       { id: "player-performance", label: "Performance" },
       { id: "player-scouting", label: "Scouting" },
       { id: "player-heroes", label: "Heroes" },
@@ -140,14 +143,10 @@ describe("profileSections", () => {
     expect(profileSections({ ...none, seasons: true }).career).toBe(true);
   });
 
-  it("moves the profile band into the main column without league games", () => {
-    expect(
-      profileSections({ ...none, pubScouting: true, heroes: true }),
-    ).toMatchObject({ profile: true, scouting: true, profileInMain: true });
-    expect(
-      profileSections({ ...none, leagueGames: true, heroes: true }),
-    ).toMatchObject({ profile: true, scouting: false, profileInMain: false });
-    expect(profileSections(none).profileInMain).toBe(false);
+  it("shows scouting and heroes for a signup without league games", () => {
+    expect(profileSections({ ...none, pubScouting: true, heroes: true })).toMatchObject({
+      profile: true, scouting: true, matches: false, performance: false,
+    });
     expect(navIds({ pubScouting: true, heroes: true })).toEqual([
       "player-overview",
       "player-scouting",

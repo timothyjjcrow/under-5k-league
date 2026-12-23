@@ -8,6 +8,8 @@ export type JerseyProduct = {
   player: string;
   position: number;
   url: string;
+  /** The jersey's back on its own (name, number and role), no model. */
+  backImage: string;
 };
 
 export type TeamJersey = {
@@ -19,15 +21,29 @@ export type TeamJersey = {
   group: MerchShopGroup;
   /** That group's shop front, for "all of this group's jerseys". */
   shopUrl: string;
+  /** The front all five share, on its own, no model. */
+  frontImage: string;
   /** One personalized jersey per player, position 1 first. */
   products: readonly JerseyProduct[];
 };
 
 /**
+ * Where a set's pictures are served from: `public/merch/season-2/<team>/`,
+ * `front.webp` and one `<position>.webp` back per player. Each is Fourthwall's
+ * flat view of the listed jersey (600 × 600, transparent), so a roster change
+ * replaces one file and never renames one.
+ */
+function jerseyImage(teamSlug: string, view: "front" | number): string {
+  return `/merch/season-2/${teamSlug}/${view}.webp`;
+}
+
+/**
  * One team's five player jerseys. Each player is `[name, slug]`, in position
  * order; the shop's product address is
- * `<team>-<player>-position-<n>-ggd2l-season-2-jersey`; a slug that starts
- * with `=` is the product's whole address instead.
+ * `<team>-<slug>-position-<n>-ggd2l-season-2-jersey`; a slug that starts
+ * with `=` is the product's whole address instead. A listing keeps the
+ * address it was created with when its player changes, so a slug can name
+ * the player who had the jersey first.
  */
 function jersey(
   teamId: string,
@@ -42,9 +58,11 @@ function jersey(
     teamName,
     group,
     shopUrl,
+    frontImage: jerseyImage(teamSlug, "front"),
     products: players.map(([player, slug], index) => ({
       player,
       position: index + 1,
+      backImage: jerseyImage(teamSlug, index + 1),
       url: `${shopUrl}products/${
         slug.startsWith("=")
           ? slug.slice(1)
@@ -55,9 +73,11 @@ function jersey(
 }
 
 // The US league's Season 2 jerseys: twelve teams, five players each, read
-// from the two live shops on 2026-11-16 (every address answered 200). Team
-// ids are the production Team rows, read from us.ggd2l.com/teams the same
-// day; three teams go by another name on the site than in their shop
+// from the two live shops on 2026-11-16 and re-read on 2026-12-06 after the
+// restyle (every address answered 200; six listings had changed player or
+// position, the addresses had not). Team ids are the production Team rows,
+// read from us.ggd2l.com/teams on 2026-11-16; three teams go by another name
+// on the site than in their shop
 // ("冰淇淋", "Stygian charges", "Post Partum Depression"), which is why the id
 // links them and the name never does.
 const JERSEYS: readonly TeamJersey[] = [
@@ -85,13 +105,14 @@ const JERSEYS: readonly TeamJersey[] = [
   ]),
   jersey("cmvhh7al0004nd489gnq9lfg4", "LD2L Rejects", "A", "ld2l-rejects", [
     ["Winkx", "winkx"],
-    ["Bóbr Kurwa", "bobr-kurwa"],
-    ["JBay7", "jbay7"],
+    // moon and Bóbr Kurwa swapped positions after their listings were made.
+    ["moon", "=ld2l-rejects-jbay7-position-3-ggd2l-season-2-jersey"],
+    ["Bóbr Kurwa", "=ld2l-rejects-bobr-kurwa-position-2-ggd2l-season-2-jersey"],
     ["Slashely", "slashely"],
-    ["Coplice", "coplice"],
+    ["ANI", "coplice"],
   ]),
   jersey("cmvhfmpul003sd489vqbz70lu", "Team Solidarity", "A", "team-solidarity", [
-    ["chrysanthemums", "chrysanthemums"],
+    ["Marmkel", "chrysanthemums"],
     ["cam", "cam"],
     ["russ", "russ"],
     ["Neraidaphobia", "neraidaphobia"],
@@ -101,7 +122,7 @@ const JERSEYS: readonly TeamJersey[] = [
     ["sheng 盛纯", "sheng"],
     ["Catalyst", "catalyst"],
     ["‹Null›", "null"],
-    ["Hashirama", "hashirama"],
+    ["PsyDuck", "hashirama"],
     // The one product whose address was never renamed after its team was.
     ["charliehorse", "=charliehorses-team-ggd2l-season-2-jersey"],
   ]),
@@ -123,7 +144,7 @@ const JERSEYS: readonly TeamJersey[] = [
   jersey("cmviy31gw00kyrw22qbpziq18", "PPD", "B", "ppd", [
     ["pseta", "pseta"],
     ["They not like us", "they-not-like-us"],
-    ["Giribaldi@Twitch", "giribaldi-twitch"],
+    ["Gotham", "giribaldi-twitch"],
     ["Rada", "rada"],
     ["nobodyz", "nobodyz"],
   ]),

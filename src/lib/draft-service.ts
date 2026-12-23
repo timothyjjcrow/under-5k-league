@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isPlayoffPhase } from "./league-lifecycle";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -35,7 +36,7 @@ import type {
   DraftLotExpectation,
   DraftTurnExpectation,
 } from "./draft-http";
-import { draftTeamsPingKey, weekReminderPrefix } from "./settings";
+import { draftClockNoticeKey, draftTeamsPingKey, weekReminderPrefix } from "./settings";
 import {
   draftCompleteAnnouncement,
   draftLiveAnnouncementGroup,
@@ -58,6 +59,13 @@ import { publishDraftRoomChange } from "./draft-room-version";
 import { refreshLeagueRoles } from "./discord-league-roles";
 
 export type DraftActionResult = { ok: true } | { ok: false; error: string };
+
+// Every committed transition supersedes the old notice, even a quiet one.
+// Serialize on the draft row, not on the order the actions reach Discord.
+async function recordClockChange(tx: Prisma.TransactionClient, seasonId: string, value: string) {
+  const key = draftClockNoticeKey(seasonId);
+  await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+}
 
 /**
  * When the bid clock runs out on a lot about to stand at `price`, held by
@@ -613,6 +621,7 @@ export async function resolveStalledNomination(
 export async function pauseDraft(
   seasonId: string,
   viewer: SessionUser,
+  noticeId: string = randomUUID(),
 ): Promise<DraftActionResult> {
   if (viewer.role !== "ADMIN") return { ok: false, error: "Admins only" };
   // A pause arriving just after zero must settle the expired clock, not grant
@@ -635,6 +644,7 @@ export async function pauseDraft(
     });
     if (claim.count === 0)
       return { ok: false as const, error: "The draft isn't live" };
+    await recordClockChange(tx, seasonId, noticeId);
     return { ok: true as const };
   });
   if (result.ok) await publishDraftRoomChange();
@@ -648,6 +658,7 @@ export async function pauseDraft(
 export async function resumeDraft(
   seasonId: string,
   viewer: SessionUser,
+  noticeId: string = randomUUID(),
 ): Promise<DraftActionResult> {
   if (viewer.role !== "ADMIN") return { ok: false, error: "Admins only" };
   const result = await prisma.$transaction(async (tx) => {
@@ -691,6 +702,7 @@ export async function resumeDraft(
     });
     if (claim.count === 0)
       return { ok: false as const, error: "The draft just changed — reload" };
+    await recordClockChange(tx, seasonId, noticeId);
     return { ok: true as const };
   });
   if (result.ok) await publishDraftRoomChange();
@@ -715,6 +727,7 @@ export type VoidLotSummary = {
 export async function voidCurrentLot(
   seasonId: string,
   viewer: SessionUser,
+  expected?: { version: string; lotId: string; playerId: string },
 ): Promise<VoidLotSummary | { ok: false; error: string }> {
   if (viewer.role !== "ADMIN") return { ok: false, error: "Admins only" };
   const result = await prisma.$transaction(
@@ -734,6 +747,17 @@ export async function voidCurrentLot(
       }
       if (!draft.nominatedUserId) {
         return { ok: false as const, error: "There is no live lot to void" };
+      }
+      if (
+        expected &&
+        (expected.version !== String(draft.updatedAt.getTime()) ||
+          expected.lotId !== (draft.currentLotId ?? "") ||
+          expected.playerId !== draft.nominatedUserId)
+      ) {
+        return {
+          ok: false as const,
+          error: "The paused lot changed. Reload and review the current player before voiding.",
+        };
       }
       const [player, nominator] = await Promise.all([
         tx.user.findUnique({

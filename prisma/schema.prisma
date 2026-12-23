@@ -94,6 +94,12 @@ model User {
   inhouseDuelQueue       InhouseDuelQueueEntry?
   inhouseBans            InhouseBan[]
   medalApproval          MedalApproval?
+  streamChannel          StreamChannel?
+  casterStars            CasterStar[]
+  castInterests          CastInterest[]
+  submittedHighlights    Highlight[]           @relation("HighlightSubmitter")
+  featuredHighlights     Highlight[]           @relation("HighlightPlayer")
+  highlightVotes         HighlightVote[]
   radiantDuels           InhouseDuel[]        @relation("InhouseDuelRadiant")
   direDuels              InhouseDuel[]        @relation("InhouseDuelDire")
   startedInhouses        InhouseLobby[]       @relation("InhouseStarter")
@@ -110,6 +116,11 @@ model User {
   matchNightBallots      MatchNightBallot[]
   rollCallAnswers        RollCallAnswer[]
   teamStaffRoles         TeamStaff[]
+  teamRoomEdits          TeamRoomSection[]
+  playTimes              PlayerPlayTimes?
+  followRules            FollowRule[]
+  followReceipts         FollowReceipt[]
+  notificationPreference NotificationPreference?
   createdScrims          Scrim[]              @relation("ScrimCreator")
   scrimParticipations    ScrimParticipant[]   @relation("ScrimParticipantUser")
   addedScrimParticipants ScrimParticipant[]   @relation("ScrimParticipantAdder")
@@ -353,6 +364,7 @@ model Team {
   awayMatches       Match[]            @relation("AwayTeam")
   predictions       Prediction[]
   staff             TeamStaff[]
+  strategy          TeamRoomSection[]
   hostedScrims      Scrim[]            @relation("ScrimHostTeam")
   opponentScrims    Scrim[]            @relation("ScrimOpponentTeam")
   wonScrims         Scrim[]            @relation("ScrimWinnerTeam")
@@ -400,6 +412,36 @@ model TeamStaff {
   @@index([userId])
 }
 
+// Private team strategies. A new revision is required for every section
+// change, including clearing the contents. The saved body never goes to
+// league exports, Discord, notifications, or a public action response.
+model TeamRoomSection {
+  teamId    String
+  scope     String
+  section   String
+  revision  String
+  content   String
+  editorId  String?
+  updatedAt DateTime @updatedAt
+
+  team   Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  editor User? @relation(fields: [editorId], references: [id], onDelete: SetNull)
+
+  @@id([teamId, scope, section])
+  @@index([editorId])
+}
+
+// The owner alone can edit this recurring local schedule. Match captains
+// receive aggregate suggestions for the two playing sides.
+model PlayerPlayTimes {
+  userId    String   @id
+  revision  String
+  content   String
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 model TeamMember {
   id        String   @id @default(cuid())
   seasonId  String
@@ -407,6 +449,8 @@ model TeamMember {
   userId    String
   price     Int      @default(0)
   isCaptain Boolean  @default(false)
+  // Volunteering is per roster seat, and effective only after elimination.
+  playoffStandin Boolean @default(false)
   createdAt DateTime @default(now())
 
   season Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)
@@ -507,6 +551,11 @@ model Match {
   availability MatchAvailability[]
   predictions  Prediction[]
   reschedules  RescheduleRequest[]
+  streamChannels StreamChannel[]
+  broadcasts    Broadcast[]
+  castPlans      CastPlan[]
+  castInterests  CastInterest[]
+  highlights     Highlight[]
 
   // seasonId is filtered on nearly every mid-season page; team pages/standings
   // filter home/away team ids.
@@ -651,6 +700,8 @@ model StandinOffer {
   // The side they offered to play for. No relation, like StandinAssignment.teamId.
   teamId    String
   userId    String
+  // A new kickoff needs a fresh offer. Earlier rows default to the original kickoff.
+  scheduleRevision Int @default(0)
   createdAt DateTime @default(now())
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
@@ -1549,4 +1600,252 @@ model MatchLineupSeat {
 
   @@unique([lineupId, seatKey])
   @@unique([lineupId, userId])
+}
+
+// A player's Twitch channel, proven by signing in to Twitch (Connect Twitch
+// on /me). The site watches it through Twitch EventSub and posts in the
+// league's #live channel when it goes live (live-stream-service.ts;
+// docs/features/discord.md#live-streams). One channel per site account, and
+// one site account per channel.
+model StreamChannel {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  // Twitch's user id: logins change, ids don't.
+  twitchUserId String    @unique
+  login        String
+  displayName  String
+  // The player's own "announce me in #live" switch.
+  announce     Boolean   @default(true)
+  // Show personal Dota 2 streams on league TV and Home, independently of #live.
+  shareDota    Boolean   @default(false)
+  connectedAt  DateTime  @default(now())
+  // When Twitch last accepted this channel's event subscriptions. Null = not
+  // watched yet (or Twitch revoked them); the worker's daily look retries.
+  watchedAt    DateTime?
+
+  // One explicit match-night selection per channel. A series can have
+  // several perspectives. Connection alone never places anyone on Home.
+  matchId         String?
+  matchSelectedAt DateTime?
+  matchKind       String?   // pov, spectator or commentary for this selection
+  // The OBS source follows this account across selections. Rotating the
+  // revision invalidates the old link without touching the Twitch account.
+  overlayRevision     Int @default(0)
+  overlayDelaySeconds Int @default(0)
+  match           Match? @relation(fields: [matchId], references: [id], onDelete: SetNull)
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  streams LiveStream[]
+  // Availability expires. Replays need separate, explicit public consent.
+  availableUntil DateTime?
+  casterNote String?
+  favoriteTeamId String?
+  archiveVods Boolean @default(false)
+  broadcasts Broadcast[]
+  stars CasterStar[]
+  castPlans CastPlan[]
+
+  @@index([matchId])
+  @@index([availableUntil])
+}
+
+// The listing must have been explicitly selected and Twitch verified.
+// Restarting a broadcast can produce another recording of the same series.
+model Broadcast {
+  id String @id @default(cuid())
+  channelId String
+  matchId String
+  twitchStreamId String
+  kind String
+  airedAt DateTime
+  startedAt DateTime
+  videoId String?
+  durationSecs Int?
+  chapters String?
+  checkedAt DateTime?
+  channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, matchId, twitchStreamId])
+  @@index([matchId, airedAt])
+  @@index([channelId, airedAt])
+  @@index([airedAt, id])
+  @@index([checkedAt, airedAt])
+}
+
+// One appreciation per account and caster. Only aggregate counts are public.
+model CasterStar {
+  channelId String
+  userId String
+  channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([channelId, userId])
+  @@index([userId])
+}
+
+// One Twitch broadcast of a StreamChannel and its #live post.
+model LiveStream {
+  id             String    @id @default(cuid())
+  channelId      String
+  // Twitch's stream id from stream.online, so a redelivered event finds the
+  // row it already made.
+  twitchStreamId String    @unique
+  startedAt      DateTime
+  endedAt        DateTime?
+  title          String    @default("")
+  // Twitch category; "" = not known yet (the channel read failed).
+  gameId         String    @default("")
+  gameName       String    @default("")
+  // The #live post. postClaimedAt is the claim taken before the send, so two
+  // deliveries of one event post once; messageId is set once Discord answers.
+  postClaimedAt  DateTime?
+  messageId      String?
+  // The webhook that sent messageId: a different saved webhook can't edit it.
+  webhookId      String?
+  // When the post's stream began: a restart within LIVE_RESTART_MERGE_MS takes
+  // over the previous stream's post and keeps its start.
+  postStartedAt  DateTime?
+  // Whether the post pinged the Live Pings role (one ping per streamer per
+  // LIVE_PING_COOLDOWN_MS).
+  pinged         Boolean   @default(false)
+  verifiedAt     DateTime? // Last confirmation of this broadcast from Twitch.
+  postDigest     String?   // Last accepted Discord body, for silent score edits.
+  createdAt      DateTime  @default(now())
+
+  channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([channelId, startedAt])
+  @@index([endedAt])
+}
+
+// One verified Twitch clip per angle. The first clip's stable id groups
+// angles, so removing any one clip doesn't remove the others or their votes.
+model Highlight {
+  id            String   @id @default(cuid())
+  matchId       String
+  clipId        String   @unique
+  title         String
+  broadcaster   String
+  broadcasterId String?
+  creator       String
+  duration      Float
+  submittedById String
+  playerId      String?
+  gameNumber    Int
+  clockSeconds  Int?
+  momentId      String
+  status        String   @default("PENDING") // PENDING | APPROVED | REJECTED | WITHDRAWN
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  match       Match           @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  submittedBy User            @relation("HighlightSubmitter", fields: [submittedById], references: [id], onDelete: Cascade)
+  player      User?           @relation("HighlightPlayer", fields: [playerId], references: [id], onDelete: SetNull)
+  votes       HighlightVote[]
+
+  @@index([matchId, status])
+  @@index([playerId, status])
+  @@index([status, createdAt])
+  @@index([submittedById, status])
+  @@index([momentId])
+  @@index([broadcasterId, status])
+}
+
+model HighlightVote {
+  highlightId String
+  userId      String
+  createdAt   DateTime @default(now())
+
+  highlight Highlight @relation(fields: [highlightId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([highlightId, userId])
+  @@index([userId])
+}
+
+// An advance commitment is independent of the streamer's live match selection.
+// Disconnecting the linked Twitch channel removes its planned coverage.
+model CastPlan {
+  backup Boolean @default(false)
+  openingDiscordId String?
+  openingAttemptedAt DateTime?
+  @@index([openingAttemptedAt, matchId])
+  matchId   String
+  channelId String
+  kind      String   // spectator | pov | commentary
+  createdAt DateTime @default(now())
+
+  match   Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  channel StreamChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, channelId])
+  @@index([channelId])
+}
+
+// Interest is public only as a count. A reminder is a separate opt-in bound
+// to the Discord account linked at that moment. The worker claims it once.
+model CastInterest {
+  liveDiscordId String?
+  liveAttemptedAt DateTime?
+  @@index([liveAttemptedAt, matchId])
+  matchId           String
+  userId            String
+  reminderDiscordId String?
+  attemptedAt       DateTime?
+  createdAt         DateTime  @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, userId])
+  @@index([userId])
+  @@index([attemptedAt, matchId])
+}
+
+// Private website preferences. Empty enabled means explicitly muted.
+// Discord consent and per-subject spoiler choices belong to FollowRule.
+model NotificationPreference {
+  userId   String @id
+  enabled  String
+  revision String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Subject is a team id, player id or stable Twitch user id. Only the
+// subscriber can read or change a rule. Discord consent is bound to a link.
+model FollowRule {
+  id         String   @id @default(cuid())
+  userId     String
+  kind       String
+  subjectId  String
+  label      String
+  categories String
+  discordId  String?
+  hideScores Boolean  @default(true)
+  revision   String
+  // Feed cutoff is stamped explicitly on save. Mute and unlink preserve it.
+  updatedAt  DateTime
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, subjectId])
+  @@index([kind, subjectId])
+  @@index([discordId])
+}
+
+// Shared read ledger. Website-only notification keys use a separate
+// namespace and never set a Discord delivery claim.
+// Dedupe even when the same user follows several players in a match.
+// No message content or Discord identity in the read and delivery ledger.
+model FollowReceipt {
+  userId      String
+  eventKey    String
+  readAt      DateTime?
+  attemptedAt DateTime?
+  outcome     String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventKey])
+  @@index([createdAt])
 }

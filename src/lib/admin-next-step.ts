@@ -92,6 +92,8 @@ export type AdminPhaseInput = {
    */
   teamSize?: number;
   captainVolunteers?: number;
+  /** The panel has the same roster and roll call as the actual Start button. */
+  draftCheck?: { blocker: string | null; waitingCaptains: string[] };
 };
 
 /** Where the step's control lives: an in-page card anchor or a page. */
@@ -237,7 +239,29 @@ function untimedStep(count: number, outstanding = 0): AdminNextStep {
 }
 
 export function adminNextStep(i: AdminPhaseInput): AdminNextStep {
-  const step = phaseStep(i);
+  let step = phaseStep(i);
+  const belowTarget = i.seasonStatus === SEASON_STATUS.SIGNUPS &&
+    i.teamCount >= 2 && i.playerCount < i.minPlayers;
+  if ((step.jump === JUMP.draft || belowTarget) && i.draftCheck && i.draftStatus !== DRAFT_STATUS.PAUSED) {
+    const { blocker, waitingCaptains } = i.draftCheck;
+    if (blocker) {
+      const rollCall = waitingCaptains.length > 0;
+      step = {
+        title: rollCall ? "Waiting for captains to confirm" : "Resolve draft setup",
+        detail: blocker,
+        tone: "warning",
+        jump: rollCall ? { href: "#adm-roll-call", label: "Review roll call" } : JUMP.draft,
+      };
+    } else {
+      step = {
+        title: belowTarget ? "Review the smaller draft pool" : "Ready to start the draft",
+        detail: (belowTarget ? `${i.playerCount} of ${i.minPlayers} target players signed up. You can draft below the goal. ` : "") +
+          "Review budgets, the nomination order and the player pool. Starting the auction locks captain changes.",
+        tone: belowTarget ? "warning" : "action",
+        jump: JUMP.draft,
+      };
+    }
+  }
   return i.hasLeagueTicket === false && TICKET_PHASES.has(i.seasonStatus)
     ? { ...step, ticketWarning: MISSING_LEAGUE_TICKET_WARNING }
     : step;
@@ -442,7 +466,7 @@ function phaseStep(i: AdminPhaseInput): AdminNextStep {
     }
     if (unfinishedPlayoffCount > 0) {
       return {
-        title: `Playoffs underway — ${unfinishedPlayoffCount} bracket match(es) left.`,
+      title: `Playoffs underway — ${unfinishedPlayoffCount} bracket ${unfinishedPlayoffCount === 1 ? "match" : "matches"} left.`,
         detail:
           (ticketless
             ? "Enter any result that doesn't import in the Playoffs card."
@@ -478,8 +502,9 @@ function phaseStep(i: AdminPhaseInput): AdminNextStep {
     return {
       title: "Season complete. Open the next season when you're ready.",
       detail:
-        "Use “Season handoff” at the top of this page. Until then the league stays in Complete, with the champion and bracket on the home page, and inhouse keeps running. The finished season's results, rosters and champion stay under Season history after the handoff.",
+        "The champion and bracket stay on Home until signups open. Inhouse keeps running. Results, rosters and the champion stay under Season history.",
       tone: "done",
+      jump: { href: "#adm-new-season", label: "Review season handoff" },
     };
   }
 

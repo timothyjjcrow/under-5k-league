@@ -4,6 +4,7 @@ import {
   SEASON_STATUS,
   type SeasonStatus,
 } from "./constants";
+import { doubleSlotReset, isDoubleSlot } from "./double-elimination";
 
 export type SeasonPhasePolicyInput = {
   current: string;
@@ -65,11 +66,15 @@ export function recoverablePostseasonBracket(
 ): boolean {
   if (matches.length === 0) return false;
   const slots = new Set<string>();
+  const double = isDoubleSlot(matches[0].bracketSlot);
+  const reset = doubleSlotReset(matches[0].bracketSlot);
   for (const match of matches) {
     if (
       (match.phase !== MATCH_PHASE.PLAYOFF &&
         match.phase !== MATCH_PHASE.FINAL) ||
-      !match.bracketSlot?.match(/^R\d+M\d+$/) ||
+      !match.bracketSlot ||
+      !(double ? isDoubleSlot(match.bracketSlot) : /^R\d+M\d+$/.test(match.bracketSlot)) ||
+      (double && doubleSlotReset(match.bracketSlot) !== reset) ||
       slots.has(match.bracketSlot)
     ) {
       return false;

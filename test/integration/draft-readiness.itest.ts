@@ -192,6 +192,7 @@ describe("draft readiness confirmation", () => {
       {},
       fd({
         expectedActiveSeasonId: season.id,
+        expectedDraftRevision: 1,
         draftAt: "2026-08-08T15:00",
         draftAtTs: DRAFT_ONE.getTime(),
       }),
@@ -207,6 +208,7 @@ describe("draft readiness confirmation", () => {
       {},
       fd({
         expectedActiveSeasonId: season.id,
+        expectedDraftRevision: 1,
         draftAt: "2026-08-08T18:00",
         draftAtTs: DRAFT_TWO.getTime(),
       }),
@@ -219,7 +221,7 @@ describe("draft readiness confirmation", () => {
     expect(sendDiscordMessage).toHaveBeenLastCalledWith(
       expect.stringMatching(/previous confirmations expired.*\/me/i),
       undefined,
-      { expiresAt: DRAFT_TWO },
+      { expiresAt: DRAFT_TWO, dedupeKey: `draft-night:${season.id}:2` },
     );
     let current = await prisma.season.findUniqueOrThrow({
       where: { id: season.id },
@@ -238,6 +240,7 @@ describe("draft readiness confirmation", () => {
       {},
       fd({
         expectedActiveSeasonId: season.id,
+        expectedDraftRevision: 2,
         draftAt: "2026-08-08T15:00",
         draftAtTs: DRAFT_ONE.getTime(),
       }),
@@ -255,6 +258,27 @@ describe("draft readiness confirmation", () => {
     expect(sendDiscordMessage).toHaveBeenCalledTimes(2);
   });
 
+  it("rejects accidental blanks, invalid clocks and stale schedule changes without posting", async () => {
+    const { season } = await readyPlayer();
+    vi.mocked(requireAdmin).mockResolvedValue(sessionFor(await makeUser("Late admin", "ADMIN")));
+    vi.mocked(sendDiscordMessage).mockClear();
+    const base = { expectedActiveSeasonId: season.id, expectedDraftRevision: 1 };
+    const move = { draftAt: "2026-08-08T18:00", draftAtTs: DRAFT_TWO.getTime() };
+    const invalid: Record<string, string | number>[] = [
+      { ...base, draftAt: "", draftAtTs: move.draftAtTs },
+      { ...base, ...move, draftAtTs: "" },
+      { ...base, ...move, expectedDraftRevision: 0 },
+      { ...base, intent: "clear", expectedDraftRevision: 0 },
+      { expectedActiveSeasonId: season.id, intent: "clear" },
+    ];
+    for (const fields of invalid) {
+      expect((await setDraftNight({}, fd(fields)))?.error).toBeTruthy();
+    }
+    expect(sendDiscordMessage).not.toHaveBeenCalled();
+    expect(await prisma.season.findUniqueOrThrow({ where: { id: season.id } }))
+      .toMatchObject({ draftAt: DRAFT_ONE, draftRevision: 1 });
+  });
+
   it("announces when a scheduled draft night is cleared", async () => {
     const { season } = await readyPlayer();
     const admin = await makeUser("Cancellation Admin", "ADMIN");
@@ -263,12 +287,14 @@ describe("draft readiness confirmation", () => {
 
     const result = await setDraftNight(
       {},
-      fd({ expectedActiveSeasonId: season.id, draftAt: "", draftAtTs: "" }),
+      fd({ expectedActiveSeasonId: season.id, expectedDraftRevision: 1, intent: "clear" }),
     );
 
     expect(result?.message).toMatch(/cleared/i);
     expect(sendDiscordMessage).toHaveBeenCalledWith(
       expect.stringMatching(/scheduled.*draft night was cleared/i),
+      undefined,
+      { dedupeKey: `draft-night:${season.id}:2` },
     );
     expect(
       await prisma.season.findUniqueOrThrow({ where: { id: season.id } }),
@@ -565,6 +591,7 @@ describe("signup administration phase locks", () => {
       {},
       fd({
         expectedActiveSeasonId: season.id,
+        expectedDraftRevision: 2,
         draftAt: "2026-08-08T18:00",
         draftAtTs: DRAFT_TWO.getTime(),
       }),

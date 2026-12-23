@@ -4,6 +4,7 @@ import type { PickemControl } from "@/lib/pickem";
 import { teamStripe } from "@/lib/team-tint";
 import type { FormResult, HeadToHead } from "@/lib/team-matches";
 import { CheckinNudgeControl } from "@/components/checkin-nudge-control";
+import type { CaptainNudge } from "@/lib/checkin-nudge-service";
 import { DiscordTag } from "@/components/discord-tag";
 import { PickemTray } from "@/components/pickem-pick-form";
 import {
@@ -62,7 +63,7 @@ export function MatchupCard({
   rsvpByUser: Map<string, string>;
   canSeeNamedAvailability: boolean;
   /** The viewing captain's check-in reminder, when they may send one. */
-  nudge: { teamId: string; waiting: number; sentAt: Date | null } | null;
+  nudge: CaptainNudge | null;
   pick: PickemControl | null;
 }) {
   return (

@@ -47,13 +47,18 @@ describe("the captain's cover card on the Standins page", () => {
     );
   });
 
-  it("offers Remove only before the series has a game", () => {
-    // removeStandinGuarded refuses once games are imported, so the button
-    // would only ever open a confirm and then fail.
-    expect(FOLDER).toContain("seriesStarted={match.games.length > 0}");
-    expect(COVER).toMatch(
-      /a\.teamId !== myTeamId \? null : seriesStarted \? \([\s\S]*?Locked: series already started[\s\S]*?captainRemoveStandin/,
+  it("offers Remove unless the standin played a recorded game", () => {
+    // removeStandinGuarded refuses to remove a standin who played (or may
+    // have played) a recorded game of the series, so that row's button would
+    // only open a confirm and then fail. Every other booking keeps Remove,
+    // mid-series too: a postponed game needs that night's cover.
+    expect(COVER).toContain(
+      "const locks = lockedStandinBookings(match.games, assignments);",
     );
+    expect(COVER).toMatch(
+      /a\.teamId !== myTeamId \? null : locks\.has\(a\.id\) \? \([\s\S]*?standinLockLabel\(locks\.get\(a\.id\)!\)[\s\S]*?captainRemoveStandin/,
+    );
+    expect(COVER).not.toContain("seriesStarted");
   });
 
   it("keeps standins the server would refuse out of reach, with the reason", () => {
@@ -86,7 +91,7 @@ describe("the captain's cover card on the Standins page", () => {
     const card = COVER;
     // My side's offers only.
     expect(card).toMatch(
-      /prisma\.standinOffer\.findMany\(\{\s*where: \{ matchId: match\.id, teamId: myTeamId \},/,
+      /prisma\.standinOffer\.findMany\(\{\s*where: \{ matchId: match\.id, teamId: myTeamId, scheduleRevision: match\.scheduleRevision \},/,
     );
     // Only while booking is open and a seat needs cover, and only standins
     // the picker hasn't blocked (booked here or that night, declined).
@@ -96,10 +101,9 @@ describe("the captain's cover card on the Standins page", () => {
     expect(card).toMatch(
       /const offers =\s*assignOpen && needSeat\s*\? sortStandinOffers\(offerRows\)/,
     );
-    // One tap is the form's own submit: same action, same three fields, so
-    // the MMR rule and every booking check decide.
+    // One tap uses the booking action and claims the offer for this kickoff.
     expect(card).toMatch(
-      /action=\{captainAssignStandin\}\s*hidden=\{\{\s*matchId: match\.id,\s*standinUserId: reg\.userId,\s*replacingUserId: needSeat\.value,\s*\}\}/,
+      /action=\{captainAssignStandin\}\s*hidden=\{\{\s*matchId: match\.id,\s*standinUserId: reg\.userId,\s*offerRevision: String\(match\.scheduleRevision\),\s*replacingUserId: needSeat\.value,\s*\}\}/,
     );
     // The button says which of the two a tap does, from the server's rule.
     expect(card).toContain(
@@ -200,7 +204,8 @@ describe("the Standins page's sections", () => {
 
   it("gives a standin their own games, with the check-in that gives a seat back", () => {
     expect(FOLDER).toContain("<MyStandinGames");
-    expect(FOLDER).toMatch(/standinViewer =\s*!!offerViewer && offerViewer\.activeSignup && !offerViewer\.rostered/);
+    // Leaving the pool must not hide a confirmed game.
+    expect(FOLDER).toMatch(/standinViewer =\s*!!offerViewer && offerViewer\.activeSignup &&\s*\(inPool \|\| offerViewer\.commitments\.some\(\(c\) => c\.kind === "booked"\)\)/);
     expect(FOLDER).toContain("<CheckinBanner");
     // The banner asks before a standin's "Can't make it" gives the seat back.
     expect(

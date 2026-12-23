@@ -27,12 +27,17 @@ import { prisma } from "@/lib/prisma";
 import {
   generateSchedule,
   recordResult,
+  reopenMatch,
+  setWeekNight,
   swapGroupTeams,
 } from "@/app/actions/admin-schedule-results";
 import { saveSeasonFormat } from "@/app/actions/admin-season";
 import { recentAdminActions } from "@/lib/admin-log";
 import { SETTING_KEYS } from "@/lib/settings";
-import { createPlayoffBracket } from "@/lib/playoff-service";
+import { advancePlayoffBracket, createPlayoffBracket } from "@/lib/playoff-service";
+import { resolveChampionPresentation } from "@/lib/champion-presentation";
+import { LEAGUE_CONFIG } from "@/lib/league-config";
+import { epochToZonedDatetimeLocal, zonedDatetimeLocalToEpoch } from "@/lib/zoned-time";
 import { advanceTiebreakerWeek, createTiebreakerWeek } from "@/lib/tiebreaker-service";
 import { FORMAT_UNREADABLE_MESSAGE, serializeFormatConfig } from "@/lib/season-format";
 import { projectPlayoffField } from "@/lib/playoff-field";
@@ -371,6 +376,153 @@ async function storeFormat(seasonId: string, formatConfig: string | null) {
 }
 const generate = async (seasonId: string) =>
   generateSchedule(empty, fd({ ...firstNightFields(), ...(await scheduleClaim(seasonId)) }));
+
+describe("eight-team double elimination", () => {
+  async function groupsPlayed(reset: boolean, compact: boolean) {
+    const { season, teams } = await draftedSeason(8);
+    const seasonId = season.id;
+    const date = epochToZonedDatetimeLocal(firstNight().getTime(), LEAGUE_CONFIG.timeZone).slice(0, 10);
+    const anchor = new Date(zonedDatetimeLocalToEpoch(`${date}T20:00`, LEAGUE_CONFIG.timeZone)!);
+    const settings = { reset, compact, earlyTime: "16:00", tiebreakWeek: !compact };
+    const generated = await generateSchedule(
+      empty, fd({
+        ...firstNightFields(anchor),
+        ...(await scheduleClaim(seasonId)),
+        expectedFormat: "RECOMMENDED",
+        formatChoice: "CUSTOM",
+        groups: "2", meet: "1", playoffs: "8",
+        doubleElimination: JSON.stringify(settings),
+      }),
+    );
+    expect(generated?.error).toBeUndefined();
+    expect((await prisma.season.findUniqueOrThrow({ where: { id: seasonId } })).formatConfig)
+      .toBe(serializeFormatConfig({ groups: 2, meet: 1, playoffs: 8, doubleElimination: settings }));
+    expect(await groupsOf(seasonId)).toEqual({
+      A: names([0, 3, 4, 7]), B: names([1, 2, 5, 6]), none: [],
+    });
+    await prisma.season.update({ where: { id: seasonId }, data: { status: "REGULAR_SEASON" } });
+    const matches = await prisma.match.findMany({ where: { seasonId } });
+    expect(matches).toHaveLength(12);
+    const rank = new Map(teams.map((team, i) => [team.id, i]));
+    for (const m of matches) {
+      const home = rank.get(m.homeTeamId)! < rank.get(m.awayTeamId)!;
+      await recordMatch(m.id, home ? 2 : 0, home ? 0 : 2);
+    }
+    return { seasonId, teams, anchor };
+  }
+
+  const bracket = (seasonId: string) => prisma.match.findMany({
+    where: { seasonId, phase: { in: ["PLAYOFF", "FINAL"] } },
+    orderBy: { bracketSlot: "asc" },
+  });
+
+  it.each([
+    { reset: true, compact: true, lowerWins: true },
+    { reset: true, compact: false, lowerWins: false },
+    { reset: false, compact: true, lowerWins: true },
+  ])("plays both lanes through the title ($reset reset, $compact compact, $lowerWins lower wins)",
+    async ({ reset, compact, lowerWins }) => {
+      const { seasonId, teams, anchor } = await groupsPlayed(reset, compact);
+      await createPlayoffBracket(seasonId);
+      const opening = await bracket(seasonId);
+      expect(opening.map((m) => [m.homeTeamId, m.awayTeamId])).toEqual(
+        [[0, 6], [4, 2], [3, 5], [7, 1]].map(([a, b]) => [teams[a].id, teams[b].id]),
+      );
+      const forced = reset && lowerWins;
+      const widths = [4, 4, 3, 1, 1, 1, ...(forced ? [1] : [])];
+      let champion = "";
+      for (const [round, width] of widths.entries()) {
+        const current = (await bracket(seasonId)).filter((m) => m.status !== "COMPLETED");
+        expect(current).toHaveLength(width);
+        const week = (compact ? 4 : 5) + round - (compact && round >= 4 ? 1 : 0);
+        for (const m of current) {
+          expect(m.week).toBe(week);
+          expect(m.phase).toBe(round >= 5 ? "FINAL" : "PLAYOFF");
+          expect(m.bestOf).toBe(round >= 5 ? 5 : 3);
+          const regularTime = matchNightForWeek(anchor, week).getTime();
+          expect(m.scheduledAt?.getTime()).toBe(
+            regularTime - (compact && round === 3 ? 4 * 3600_000 : 0),
+          );
+          const away = round >= 5 && lowerWins;
+          const score = round >= 5 ? "3" : "2";
+          const result = await recordResult(empty, fd({
+            matchId: m.id, homeScore: away ? "0" : score, awayScore: away ? score : "0",
+          }));
+          expect(result?.error).toBeUndefined();
+          champion = away ? m.awayTeamId : m.homeTeamId;
+          // Import and worker retries must never produce another round.
+          expect(await advancePlayoffBracket(seasonId)).toBe(false);
+        }
+        if (round === 5 && forced) {
+          expect(await prisma.season.findUniqueOrThrow({ where: { id: seasonId } }))
+            .toMatchObject({ status: "PLAYOFFS", championTeamId: null });
+          const blocked = await reopenMatch(empty, fd({ matchId: current[0].id }));
+          expect(blocked?.error).toMatch(/already advanced/);
+        }
+      }
+      const season = await prisma.season.findUniqueOrThrow({ where: { id: seasonId } });
+      const all = await bracket(seasonId);
+      expect(all).toHaveLength(forced ? 15 : 14);
+      expect(all.filter((m) => m.phase === "FINAL")).toHaveLength(1);
+      expect(season).toMatchObject({ status: "COMPLETE", championTeamId: champion });
+      expect(resolveChampionPresentation(season, all)).toMatchObject({
+        championTeamId: champion, authoritativeFinalId: all.at(-1)!.id,
+      });
+      await createPlayoffBracket(seasonId);
+      expect(await bracket(seasonId)).toHaveLength(4);
+      expect(await prisma.season.findUniqueOrThrow({ where: { id: seasonId } }))
+        .toMatchObject({ status: "PLAYOFFS", championTeamId: null });
+    });
+
+  it("rolls back a cascade that would squeeze the lower semifinal into the lower final", async () => {
+    const { seasonId, anchor } = await groupsPlayed(true, true);
+    await createPlayoffBracket(seasonId);
+    const opening = await bracket(seasonId);
+    const earlier = new Date(opening[0].scheduledAt!.getTime() - 3600_000);
+    const result = await setWeekNight(empty, fd({
+      expectedActiveSeasonId: seasonId, week: "4", cascade: "on",
+      night: earlier.toISOString(), nightTs: String(earlier.getTime()),
+    }));
+    expect(result?.error).toMatch(/at least four hours/);
+    expect(await bracket(seasonId)).toEqual(opening);
+    expect((await prisma.season.findUniqueOrThrow({ where: { id: seasonId } })).firstMatchNight)
+      .toEqual(anchor);
+  });
+
+  it("claims a lower-bracket successor only once when two workers race", async () => {
+    const { seasonId } = await groupsPlayed(true, true);
+    await createPlayoffBracket(seasonId);
+    for (let round = 0; round <= 3; round++) {
+      const slate = (await bracket(seasonId)).filter((m) => m.status === "SCHEDULED");
+      for (const m of slate) await recordMatch(m.id, 2, 0);
+      if (round < 3) expect(await advancePlayoffBracket(seasonId)).toBe(true);
+    }
+    const results = await raceAll([
+      () => advancePlayoffBracket(seasonId),
+      () => advancePlayoffBracket(seasonId),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const open = (await bracket(seasonId)).filter((m) => m.status === "SCHEDULED");
+    expect(open).toHaveLength(1);
+    expect(open[0].bracketSlot).toBe("R4M0:LBF!");
+  });
+
+  it("waits after a stale build and refuses an undersized draw", async () => {
+    const { seasonId, teams } = await groupsPlayed(true, true);
+    await prisma.team.update({ where: { id: teams[0].id }, data: { withdrawn: true } });
+    await expect(createPlayoffBracket(seasonId)).rejects.toThrow(/eight eligible teams/);
+    await prisma.team.update({ where: { id: teams[0].id }, data: { withdrawn: false } });
+    await createPlayoffBracket(seasonId);
+    for (const m of await bracket(seasonId)) await recordMatch(m.id, 2, 0);
+    setRaceHook(onceAt("playoffs.advance.beforeBuild", async () => {
+      await createPlayoffBracket(seasonId);
+    }));
+    expect(await advancePlayoffBracket(seasonId)).toBe(false);
+    const opening = await bracket(seasonId);
+    expect(opening).toHaveLength(4);
+    expect(opening.every((m) => m.status === "SCHEDULED")).toBe(true);
+  });
+});
 
 describe("a season that stores its format", () => {
   it("generates the stored format, not the one the team count recommends", async () => {

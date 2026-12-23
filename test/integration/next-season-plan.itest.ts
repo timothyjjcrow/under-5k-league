@@ -75,6 +75,17 @@ async function storedPlan(activeSeasonId: string) {
 }
 
 describe("the next season's date", () => {
+  it("leaves the public date intact after a stale update or clear", async () => {
+    const season = await crownedSeason();
+    const when = Date.now() + 14 * DAY;
+    await setNextSeasonDate({}, dateForm(season.id, when));
+    const stale = dateForm(season.id, when + DAY);
+    stale.set("expectedDate", String(when - DAY));
+    expect((await setNextSeasonDate({}, stale))?.error).toMatch(/changed/);
+    expect((await clearNextSeasonDate({}, stale))?.error).toMatch(/changed/);
+    expect((await storedPlan(season.id))?.signupsAtMs).toBe(when);
+  });
+
   it("is saved for the complete season, logged, and cleared again", async () => {
     const season = await crownedSeason();
     const when = Date.now() + 14 * DAY;

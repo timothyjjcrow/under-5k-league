@@ -4,6 +4,7 @@
  * the page never offers a claim the service would refuse.
  */
 export const SCRIM_PAST_GRACE_MS = 60 * 60 * 1000;
+export const SCRIM_MAX_AHEAD_MS = 180 * 24 * 60 * 60 * 1000;
 
 /** Shared ownership window for casual scrim result discovery. */
 export const SCRIM_DETECT_WINDOW_BEFORE_MS = 12 * 60 * 60 * 1000;

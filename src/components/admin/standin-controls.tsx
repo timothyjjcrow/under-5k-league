@@ -1,10 +1,29 @@
+import { eliminatedTeamIds } from "@/lib/standin-elimination";
+import { standinPoolForMatch } from "@/lib/standin-pool";
+import { MATCH_FINDER_ID, matchCoverId } from "@/lib/admin-fixture-review";
 import { coverProblemMatchIds } from "@/lib/admin-sections";
 import { standinClashes } from "@/lib/admin-attention";
 import Link from "@/components/app-link";
+import { doubleSlotLabel } from "@/lib/double-elimination";
 import { roundName, slotRound, groupPlayoffRounds } from "@/lib/schedule";
 import { StandinMatchBlock } from "@/components/admin-match-tools";
 import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
+
+/** Include pending seats even when the player never checked out. A request
+ * can precede the RSVP, and both need the admin's attention. */
+export function adminCoverQueue(data: AdminData) {
+  const clashes = standinClashes(data.assignments, data.matches);
+  const problemIds = coverProblemMatchIds({
+    matches: data.matches,
+    teams: data.teams,
+    bookings: data.assignments,
+    outRsvps: data.outRsvps,
+    clashes,
+  });
+  for (const request of data.standinRequests) problemIds.add(request.matchId);
+  return { clashes, problemIds };
+}
 
 export function StandinControls({
   season,
@@ -17,6 +36,7 @@ export function StandinControls({
   viewerId: string;
 }) {
   const upcoming = data.matches.filter((m) => m.status !== "COMPLETED");
+  const ratings = new Map([...data.players, ...data.removed, ...data.standins].map(r => [r.userId, r.mmr]));
   const teamName = new Map(data.teams.map((t) => [t.id, t.name]));
   const byMatch = new Map<string, AdminData["assignments"]>();
   for (const a of data.assignments) {
@@ -46,7 +66,7 @@ export function StandinControls({
   const standinName = new Map(
     data.assignments.map((a) => [a.standinUserId, a.standin.name]),
   );
-  const clashes = standinClashes(data.assignments, data.matches);
+  const { clashes, problemIds } = adminCoverQueue(data);
   // The season's bookings on unplayed fixtures, in the shape the picker's
   // already-booked / same-night check reads (the match page loads the same).
   const bookings = data.assignments.flatMap((a) => {
@@ -75,13 +95,6 @@ export function StandinControls({
   // match made this one of the longest cards on /admin for the rare night
   // the admin steps in. Everything else, including the any-team override,
   // is one click away under "Assign any match".
-  const problemIds = coverProblemMatchIds({
-    matches: upcoming,
-    teams: data.teams,
-    bookings: data.assignments,
-    outRsvps: data.outRsvps,
-    clashes,
-  });
   const problems = upcoming.filter((m) => problemIds.has(m.id));
   // Outside the assign window only matches with a booking or a request have
   // anything to show (removal, decline, withdraw); an empty block there is noise.
@@ -108,28 +121,43 @@ export function StandinControls({
     data.matches.filter((m) => m.phase === "PLAYOFF" || m.phase === "FINAL"),
   );
   const matchLabel = (m: (typeof upcoming)[number]) => (
-    <Link href={`/matches/${m.id}`} className={textLink()}>
+    <Link href={`/matches/${m.id}`} className={textLink("underline underline-offset-4")}>
       {m.phase === "PLAYOFF" || m.phase === "FINAL"
-        ? roundName(slotRound(m.bracketSlot), totalRounds)
+        ? doubleSlotLabel(m.bracketSlot) ?? roundName(slotRound(m.bracketSlot), totalRounds)
         : `${m.phase === "TIEBREAKER" ? "Tiebreaker week" : "Week"} ${m.week}`}
     </Link>
   );
+  const registrations = [
+    ...data.players,
+    ...data.standins.filter((r) => r.type === "STANDIN"),
+  ].sort((a, b) => b.mmr - a.mmr);
+  const members = data.teams.flatMap((t) => t.members);
+  const eliminated = eliminatedTeamIds(season, data.teams, data.matches);
+  const poolFor = (m: (typeof upcoming)[number]) =>
+    standinPoolForMatch(registrations, members, eliminated, m);
   const block = (m: (typeof upcoming)[number]) => (
-    <StandinMatchBlock
-      key={m.id}
-      m={m}
-      teams={data.teams}
-      pool={data.standins}
-      bookings={bookings}
-      outRsvps={data.outRsvps}
-      assignments={byMatch.get(m.id) ?? []}
-      requests={requestsByMatch.get(m.id) ?? []}
-      teamName={teamName}
-      teamSize={season.teamSize}
-      assignOpen={assignOpen}
-      viewerId={viewerId}
-      label={matchLabel(m)}
-    />
+    <div key={m.id} id={matchCoverId(m.id)}
+      className="scroll-mt-40 rounded-lg target:ring-1 target:ring-accent lg:scroll-mt-56">
+      <StandinMatchBlock
+        m={m}
+        teams={data.teams}
+        pool={poolFor(m)}
+        ratings={ratings}
+        bookings={bookings}
+        outRsvps={data.outRsvps}
+        assignments={byMatch.get(m.id) ?? []}
+        requests={requestsByMatch.get(m.id) ?? []}
+        teamName={teamName}
+        teamSize={season.teamSize}
+        assignOpen={assignOpen}
+        viewerId={viewerId}
+        locks={data.standinLocks}
+        label={matchLabel(m)}
+      />
+      <a href={`#${MATCH_FINDER_ID}`} className={textLink("inline-flex min-h-11 items-center text-xs")}>
+        Find match ↑
+      </a>
+    </div>
   );
 
   return (
@@ -163,7 +191,7 @@ export function StandinControls({
             registered as cover saw a blank card saying nothing was wrong, which
             is exactly the night they most needed the list. The note now rides
             ABOVE the match blocks instead of replacing them. */}
-        {assignOpen && data.standins.length === 0 && upcoming.length > 0 ? (
+        {assignOpen && upcoming.length > 0 && !upcoming.some((m) => poolFor(m).length > 0) ? (
           <p className="rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm text-muted">
             No standins have registered yet — players can sign up as a standin
             on their profile. Anyone registered but undrafted can cover too.
@@ -176,7 +204,7 @@ export function StandinControls({
             {problems.length > 0 ? (
               <div className="space-y-3">
                 <h3 className="text-sm font-medium">
-                  Cover problems ({problems.length})
+                  Cover problems and requests ({problems.length})
                 </h3>
                 {problems.map(block)}
               </div>

@@ -26,10 +26,23 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   the server's first streamed chunk (the loading skeleton). Pass
   `prefetch={null}` (Next's default) only for a link where an instant
   skeleton is worth a server render per view.
+- **Simulator picks are shareable scenarios.** Every score leads to a new
+  set of score links. Keep `/simulator` and `/rooting` discoverable while
+  excluding their query variants in `robots.txt` and marking those links
+  `nofollow` in the shared link component. For previously discovered URLs,
+  `next.config.ts` sends GPTBot and meta-externalagent requests with
+  `season`, `team`, `p` or `b` to an uncached 204 response before rendering
+  the layout or computing standings. Keep these keys in sync with
+  `simulationCodec`. Browsers and Discord previews still get the scenario.
 - **`src/lib/site-nav.ts` is the one page list** behind the header, Explore,
   the phone tab bar and the footer: one label, one group, one visibility rule
   per page. It is pure so client, server and tests share it. Never add a second
   list in a component.
+- **The header always links to TV.** On phones the short label keeps the
+  full regional name for screen readers. Only the verified public listings
+  from the shared heartbeat light up the red count and open the channel
+  picker. A live match alone doesn't imply a broadcast. At laptop widths
+  from 1024 to 1151 pixels, My Team moves to the account menu.
 - **Merch is a list of shops, read from `LEAGUE_CONFIG.merch.shops`:** one
   Fourthwall shop per group of the US league's Season 2 (Group A, Group B).
   The desktop header shows one Merch button whose menu has a link per shop
@@ -55,9 +68,9 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   `captaining` from the roster row it already loads (its team's `captainId`
   and `withdrawn`), through `captainsPageOpen`: no extra query. See
   [Captains](#captains-captains).
-- **The account menu has My account (`/me`) and My profile
-  (`/players/<id>`)**, the public page captains scout; it used to be reachable
-  only from the bottom of /me's Steam card. The layout passes the header
+- **The account menu has My account (`/me`), My profile
+  (`/players/<id>`) and Following (`/me/following`).** My profile opens the
+  public page captains scout. The layout passes the header
   display fields only (`id`, `name`, `avatar`, `role`), never the whole
   session user.
 - **Page stats come from pure, tested helpers:** `summarizePlayerGames`
@@ -137,6 +150,10 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   Sections are `<Card id>` with `scroll-mt-24` under the `h-16` header.
   `e2e/rules.spec.ts` checks the sections, the jump links and no overflow at
   320, 390 and 768px.
+- **In-game conduct** comes first at `/rules#in-game-conduct` in both leagues. Admins
+  enforce the policy on in-game toxicity, including all-chat insults, taunts
+  and BM pauses (pausing to mock another player). They choose a warning or
+  an immediate ban, even on a first offense.
 - **Admin-ruled rules are written policy, not code.** Tim approved them on
   2026-10-25, adapted from the RD2L rulebook with its penalty ladders
   dropped: Being on time (`#match-day`: lateness forfeits, the forfeit-claim
@@ -419,16 +436,16 @@ image has changed. The rules are in `next.config.ts`, and
 
 - **Put table column widths on `<col>`, not cells.** The standings table
   (`StandingsTableView`, `src/components/standings-table.tsx`) is
-  `table-fixed` with a responsive `<colgroup>` so Team truncates. Fixed layout
+  `table-fixed` with a responsive `<colgroup>`. Long team names wrap inside
+  the space left by the numeric columns. Fixed layout
   still gives a `hidden @xl:table-cell` column a share of leftover width, so
   hidden columns get `w-0 @xl:w-*` cols.
 - **The standings table breaks on its OWN width** (an `@container` wrapper),
   not the viewport's: the same table fills a phone, Home's main column and
   half of `/schedule`'s full-width card. From `@md` (28rem) the movement
-  arrow sits beside the rank, from `@lg` (32rem) the desktop column widths
-  and one-line rows, and Last 5 from `@xl` (36rem), so it hides on a phone. A
-  row's status chips wrap beside the name (flex-wrap, so they drop under it
-  only when both don't fit).
+  arrow sits beside the rank. Desktop column widths start at `@lg` (32rem)
+  and Last 5 appears at `@xl` (36rem). Playoff status and streaks sit
+  beneath each team name at every width.
 - **Every flex level between a container and a `truncate` span needs
   `min-w-0`,** and so do flex-wrap chips, or a long name widens the page.
 - **`CheckinBanner`'s strip text has `min-w-[14rem]`** so RSVP buttons wrap
@@ -666,8 +683,15 @@ image has changed. The rules are in `next.config.ts`, and
 - **A lone series on This week gets the big kickoff clock**
   (`<KickoffCountdown>`) in place of the header chip; when it is the grand
   final the card is titled "The grand final" and the clock wears gold.
-- **A playoff or final card on This week carries the league stream** as a
-  strip under the card's link (see the match page's watch link below).
+- **Upcoming streams** appear above This week during the regular season
+  and playoffs. Home shows the next three series with planned coverage in
+  kickoff order. Expand the list for the rest. Each series links to its
+  broadcast plans. When matches are open and nobody has signed up yet,
+  **Plan a stream** still leads to the TV schedule.
+- **Live streams** appear above the hero on Home. Match coverage comes
+  first and links to the selected series. Once coverage starts, that series
+  leaves Upcoming streams, even before kickoff. A separate row links up to
+  three live Dota 2 players to their TV channels, with the full list on TV.
 - **The Your team card is the playoffs' only** (`PlayoffTeamCard`: the seed
   and where the team stands in the bracket), in the auto-fit band.
 - **`WeeklyHonorsLine`** renders only official honors (the readiness rows
@@ -898,6 +922,29 @@ the league is already draftable and many visitors have joined. Write for both.
   in a panel only when open: a once-a-season job was a full-width bar above
   everything the captain came for.
 
+### Private team room (`/teams/[id]/room`)
+
+Players, captains and coaches can open their active team's workspace from
+the team, account, series or scrim page. Coaches can read and edit every
+section. Captains can review and remove coaches on the scrims page.
+The room closes when the season ends. A copied link selects a plan
+and tool. It contains no notes and grants no access. The server checks
+the current roster, season, withdrawal and fixture on reads and writes.
+The page shell does not include the strategy documents. The client loads
+them after sign-in and holds unsaved edits only in memory.
+
+Hero and position preferences follow the team. Each match and scrim has
+a separate draft, tactical map, notebook, task list and game reviews.
+A general plan is available without a fixture. Use **Needs owner** and
+**Assign to me** to claim a task. **Mine** shows your assignments.
+Choosing another plan waits for saves. The editor saves after a short
+typing pause, supports
+Ctrl/Cmd+S and checks for updates every 25 seconds. Two quiet reads slow
+checks to once per minute. Hidden and offline tabs pause until they resume.
+Each section has its own revision. Concurrent edits pause that section.
+Review the team version and combine independent edits where possible. Confirmed replacement
+still requires the reviewed revision. No team strategy is posted to Discord.
+
 ## The player pool (`/players`)
 
 Rebuilt on 2026-11-12 (Tim: more compact, more players on a screen, more
@@ -906,32 +953,32 @@ the filter rules are pure in `src/lib/player-pool.ts`
 (`players-and-registration.md` has the scouting facts).
 
 - **The layout:** the title's subtitle carries the pool's shape
-  (`poolSubtitle`: "Season 7 · 37 players and 3 standins · average 2,580
-  MMR"), then the toolbar (search, the position chips, the status chips),
+  (`poolSubtitle` includes the average for full players), then the
+  toolbar (search, the position chips, the status chips),
   a line with the list's name, its count, "Scouting details" and the sort,
-  then the list. From xl a **sticky filter sidebar** (19rem, `aside "More
+  then the list. From xl a **sticky filter sidebar** (16.25rem, `aside "More
   filters"`) sits beside all of it: the MMR range and its bands, the
-  Players toggles and the Positions bars. Below xl the same element folds
-  out under the toolbar from the **Filters** button, which counts the
-  panel's active filters (`poolPanelFilterCount`); there is one copy of
-  every control. The page grid is `xl:grid-rows-[auto_auto_1fr]` with the
+  Players toggles and the Positions bars. The results average includes
+  every matching signup with a known MMR, including standins. Below xl,
+  **Filters** opens the same controls in a native dialog with a live result
+  count. Closing it keeps the selected MMR range visible in the toolbar.
+  The page grid is `xl:grid-rows-[auto_auto_1fr]` with the
   aside spanning all three rows, so a short list grows its own row (the
   `1fr`) to the aside's height instead of opening gaps between the toolbar
   and the list. The aside scrolls inside itself only when a short window
   can't hold it.
-- **A row is one line from lg and two below it.** One template string
+- **Rows share a sticky column header from lg.** One template string
   (`poolColumns`) is set as `--pool-columns` on the list and read by the
   header and every row (`ROW_GRID`, `lg:[grid-template-columns:var(--pool-columns)]`):
   Tailwind can't see a class built at runtime, and two copies drift until
   the header lies about its columns. The Inhouse, Pubs and Favorites
-  columns exist only when someone has that data. Below lg the avatar keeps
-  the gutter, line one is the name, the MMR and the toggle, and line two
+  columns exist only when someone has that data. Below lg the avatar,
+  name, MMR and toggle share line one. A hero match gets a full line.
+  The remaining fields
   (roles, the inhouse token, the Pubs cell, favorites from md, status)
-  wraps under them; from lg that wrapper is `display: contents`, so the
-  same cells are grid columns in the header's order. An empty cell hides
-  below lg so it adds no gap. The status cell takes what line two has left
-  from 8rem, so a long team name truncates beside the roles instead of
-  wrapping under them (360px is the check).
+  wrap across the full width. From lg that wrapper is `display: contents`,
+  so the same cells are grid columns in the header's order. Long team names
+  wrap within their cell, clear of the extra favorite-hero count.
 - **The toggle sits beside the MMR below lg** (its own track), so line two
   has the whole width and nothing can push it to a third line.
 - **A row opens the draft room's scouting card under it** (`DraftPlayerCard`
@@ -948,14 +995,15 @@ the filter rules are pure in `src/lib/player-pool.ts`
   read and recent pub heroes, then one line of the player's own words.
   Neither line has a link: those are in the card. The choice persists on
   the reader's device (`usePersistedFlag "playerPoolDetails"`) and stays
-  out of the URL and "Clear filters". It is an icon button beside the sort
-  below sm.
+  out of the URL and "Clear filters". Below sm the button reads "Scouting".
 - **The pool is the whole page:** standins are rows with a Standin badge;
-  the Players and Standins chips (`?status=player`, `?status=standin`) split
-  the pool by registration type, shown only while there are standins
+  the Players and Standins chips (`?status=player`, `?status=standin`) appear
+  while there are standins. An eligible playoff volunteer appears in both
+  filters with one row and their original team badge
   (Tim, 2026-10-30: "you can filter the stand-ins, but you can't just filter
   the players"). Drafted and Free agents are about full players: a standin
-  is never a free agent. Rosters live on `/teams`. "Wants captain" shows
+  is never a free agent. Rosters live on `/teams`. "Captain volunteers"
+  includes everyone who volunteered. The "Wants captain" badge shows
   only while `captainSelectionOpen`, on volunteers not yet picked. A
   rostered captain wears "(C)" in their team chip rather than a second
   badge, which wrapped the status cell.
@@ -1004,28 +1052,19 @@ the filter rules are pure in `src/lib/player-pool.ts`
 
 ## Player profile and compare (`/players/[id]`, `/players/compare`)
 
-- **The season card sits in the header's right slot from `lg`** (20rem beside
-  the name) and takes its own line below it. The line break is a `basis-full`
-  wrapper: the name column is `min-w-0`, so the row never overflows and
-  `flex-wrap` never fires on its own; the name would shrink to a letter a
-  line. The card's `max-w-md` sits inside the wrapper, because a max-width on
-  the flex item clamps the full basis the row wraps on.
+- **The season card sits beside the player's name and hero artwork from
+  `lg`.** On narrower screens it stacks below the name. External links and
+  the player's bio follow the header, with a disclosure for long bios.
 - **"Edit your signup" shows on a player's own profile** while they are in
   the current season, or have no season yet; never under a past season's
   card.
 - **Title badges wrap inside themselves** (`max-w-full
   [overflow-wrap:anywhere]`), so a long season name never widens the name
   row.
-- **A profile is two columns from `xl`:** form, match history and "How they
-  play" in the main column, and a 24rem rail with the pub scouting, hero
-  pool, records, achievements and seasons. A phone reads them in that order.
-  **With no league games the "Player profile" band (scouting, heroes,
-  records) moves into the main column** (`profileInMain` in
-  `profileSections`): the main column otherwise held one heading beside a
-  full rail, the biggest hole on a new signup's page. Both columns
-  are `@container`s: the overview's stats and spotlight split at `@2xl`, a
-  series row puts its games beside the opponent at `@2xl`, and the hero pool
-  (`columns="container"`) and achievements step with the rail's width.
+- Match history, performance, scouting and career each use the full page
+  width. Related cards share a row when there is room for both. When all
+  three cards in a section are present, scouting or achievements lead on
+  their own row. Hero and achievement grids size to the card they occupy.
 - **The League records card also shows the record within reach**
   (`recordWatchFor`, rules in `stats-and-side-games.md`): one "Within reach"
   row under any held-record chips, stored marks only ("Most kills · Career
@@ -1050,6 +1089,33 @@ the filter rules are pure in `src/lib/player-pool.ts`
   stay native (a phone's own picker, type-ahead on a desktop) inside the GET
   form, and the Compare button stays for a page whose scripts haven't
   loaded. A hero both have played is tagged "Both" in each pool.
+
+### My performance coach (`/me/coach`)
+
+The account page and your own profile open a private review of your league
+games. Choose a season, position, hero and the most recent 5, 10, 20 or 50
+appearances. The report pairs practice prompts and trends with expandable
+game details. A drill links straight to its game evidence and, when available,
+a contrasting example. Each game links to the box score and OpenDota. There are no
+automatic Discord messages or public player grades.
+
+Only full, unambiguous 5v5 scorecards qualify. Ratings use game snapshots,
+then the lineup at the start time, then that season's signup. A signup
+supplies a position only if it lists exactly one. A comparison requires a
+single position and at least three observations. Look for 20 same-position
+appearances by at least five other people in the selected season, within
+400 MMR of the player's median, widening to 800 if necessary. The selected
+hero applies to the player. Comparisons cover all heroes in that role.
+Trends use equal halves with at least three readings in each.
+
+League imports retain small measured fields when a parsed replay is already
+available. The private view can check a missing replay at the player's
+request. This reads a known match without an API key, verifies the scorecard
+and uses a conditional update to protect corrections. Checks are throttled
+across all ten participants. No parse jobs, background replay scans or
+raw event logs are required. The coach checks saved observations against
+the scorecard and known game duration. Missing or invalid data stays out
+of averages.
 
 ## The inhouse page (`/inhouse`)
 
@@ -1412,43 +1478,21 @@ the filter rules are pure in `src/lib/player-pool.ts`
   empty boxes and the browser fills them (`getServerSnapshot` is null), so
   hydration never mismatches; its spoken name gives minutes, never seconds.
   `kickoff-countdown.test.ts` pins both render sites.
-- **Playoff and final matches link the league stream** (`<WatchLink>` over
-  `src/lib/broadcast.ts`) once an admin sets one on /admin's Match stream
-  card: "Streamed on Twitch" before the window, "Live now · Watch on Twitch"
-  from 15 minutes before kickoff until the series estimate ends
-  (`seriesEstimateMinutes`, the calendar's event length), then nothing. Once
-  a game is in (LIVE) the window is open from then on, whatever the listed
-  kickoff (a series that started early read "Streamed on Twitch" while its
-  scoreboard said LIVE), and runs a second estimate, so a series that
-  started late keeps its link to the end. `matchWatchWindow` picks the
-  matches (playoffs and the final of the active season, kickoff set, not
-  decided, not a forfeit), and the browser picks the state
-  (`getServerSnapshot` is null), so a parked tab crosses both edges. Three
-  render sites, each reading `getLeagueStream()` only when a match
-  qualifies: the scoreboard's footer, a strip under Home's This week card
-  (outside the card's link, like the pick tray) and `/schedule` rows ("On
-  Twitch" / "Watch live": a `textLink` with `my-0` on its 44px row, `relative
-  z-10` above the stretched link). It links out in a new tab with
-  `rel="noreferrer"`. One channel serves the league, so two semifinals at
-  once both point at it; per-match links and replays need a `Match` column
-  (DECISIONS.md).
-- **While the stream is live, `<StreamPlayer>` plays it in place**, in
-  Twitch's, YouTube's or Kick's own player (`streamEmbed` and
-  `streamEmbedSrc` in `broadcast.ts`), under the scoreboard and under Home's
-  This week card when that card holds one match (one stream can't play under
-  two). The page ships only our button: the press creates the iframe, so a
-  visitor who never plays it never contacts the streaming site. Twitch plays
-  only inside the host its address names (`parent`), so the browser passes
-  `location.hostname` and previews work too. Once playing it outlives the
-  window, which is only an estimate, and the result: on the match page the
-  player is drawn with `streamPlayerWindow`, a closed window once a playoff
-  or final match is decided, so it stays mounted through the refresh the
-  result triggers and a visitor keeps the post-game (it used to vanish at
-  the trophy). A closed window starts nothing new. Home's player still
-  goes with its card when the slate moves on. A link no player can show (a YouTube
-  @handle, a site page) keeps just the link, and the save toast says so.
-  `watch-link.test.ts` keeps the player the app's only `<iframe`, created
-  only from that press; the postseason e2e stubs Twitch and presses play.
+- **Players can stream a match from Schedule or its match page.** With
+  Twitch configured, `match-streams.tsx` offers a signed-in player a choice
+  of eligible matches and one-tap switching. A verified live match shows
+  near the top of Home with teams, score, streamer and a watch link. The
+  match page lists every perspective and loads one Twitch iframe on demand.
+  Below 400 pixels of available width it offers the direct Twitch link.
+  A saved link to a caster who moved points to the new series. A removed
+  listing never embeds the old channel. The same rule applies to playoffs
+  and finals. A saved league URL, a scheduled kickoff, a linked account or
+  a live game result alone cannot put a watch link on a match.
+  [Live streams](discord.md#live-streams) covers setup, timing and Discord.
+- **The viewer controls playback.** `MatchStreamPlayer` creates its iframe
+  when someone selects **Watch here**. It uses the verified channel login
+  and the browser's hostname for Twitch's `parent` parameter. Removing the
+  channel from the match removes the player on refresh.
 - **A box score line is `BoxScoreLine`** (`box-score-line.tsx`, the page's
   one client piece of a box score): the server renders every part and the
   line lays them out. Each side is an `@container`; from `@lg` a player is
@@ -1507,27 +1551,402 @@ the filter rules are pure in `src/lib/player-pool.ts`
   list's names are plain text, an exception to "every name is a link": its
   row carries no user id.
 
+## League TV (`/watch`)
+
+Open the regional TV guide from the header, search, a live listing or a
+Discord card. The count beside **TV** opens **Who’s live**, grouped by league
+matches and player streams. A Watch click carries the selection across
+in-app navigation once. TV verifies the match and channel before starting
+the player. Copied links, new tabs and ordinary guide visits wait for a click.
+
+**Live** and **Upcoming** switch between the channels and schedule already
+loaded in the guide. Browser back and forward preserve the selected tab.
+**Replays** opens full games and clips. **Stream or cast** opens the studio.
+Browsing TV, including the channel directory, keeps the live players mounted.
+Starting a replay or gallery clip replaces live playback.
+
+- **Watch two series** opens the preferred angle of each of the first two
+  games in the filtered list. **Watch two streams** also works for player
+  streams. When several people cover one game, Home, Schedule and the
+  match page offer a link to watch their angles together.
+- A star saves a channel on this device without sending alerts. **Favorites**
+  includes starred channels and season pins for players and teams.
+  **My teams first** uses this browser's season pins to bring games forward.
+  Direct match invitations keep priority. Signed-in viewers can jump to
+  followed broadcasters and still see the whole list. **Cast + POV** and
+  **Two POVs** share ready-made pairs. **Rival POVs** requires two verified
+  streams from opposing rosters. A shared invitation lists the games,
+  broadcasters and available kickoff times in the recipient's time zone.
+- **Add stream** searches the current live list without leaving theater or
+  fullscreen. Add up to four streams or choose which one to replace.
+  **Change** on a player switches just that feed. **Solo** in the guide
+  replaces the grid. Extra feeds and replacements start muted.
+- Two players share the full page width equally when they fit. Use
+  **Swap sides** or drag a numbered handle onto another player. Clicking a
+  handle moves it to the next position. Drag the divider or focus it and
+  use the arrow keys to resize. Double-click it or press Enter for equal
+  halves. **Stack** puts one stream above the other. TV stacks them
+  automatically when two 400-pixel players won't fit side by side. Layout,
+  divider position and the interactive player's volume stay in this browser.
+- The viewer's tab remembers the last selection in session storage.
+  Return to the guide or the original match link to resume verified feeds.
+  If a broadcast ends and someone else is covering the same series,
+  **Continue with** offers another angle without interrupting other feeds.
+  Theater and fullscreen stay open with replay and highlight links.
+  Narrow phones list the last selected channels with direct Twitch links.
+  Rotate to landscape to resume when at least 400 pixels are available.
+- **Hide scores** hides scores and standings on TV. **Hide results sitewide**
+  also conceals results in league pages and notifications in this browser.
+  Use **Reveal results** in the header to turn that off. This preference
+  leaves account-level score settings and Discord messages alone.
+- **Player streams** lists verified Dota 2 broadcasts shared independently
+  of a fixture. Open **Stream or cast** to manage
+  [personal streams](discord.md#streaming-pubs-and-ranked-games).
+- `getTvGuide` supplies the current league tables, crests, and schedule.
+  `loadTvCoverage` supplies live channels. Casters choose Player POV,
+  Spectator or Commentary when they share and can update that choice.
+- **Share multiview** copies the current channel order in up to four
+  `view` parameters. Divider size and audio stay local. Opening a link
+  checks each match and broadcaster against the current verified listings.
+  A shared `?channel=` link can bring a verified channel to the front. Playback
+  always requires a click. A switched or expired channel drops out of the
+  viewer's selection on the next refresh. A score change leaves players
+  running. TV compares the public stream digest rendered on the page with
+  the existing read-only heartbeat, including its first response.
+- `tv-selection.test.ts`, `tv-guide.test.ts`, `e2e-mid/tv.spec.ts`, `e2e-mid/tv-navigation.spec.ts`,
+  `e2e-mid/player-streams.spec.ts` and `e2e-mid/match-stream.spec.ts` cover
+  listing, playback and sharing.
+
+### Watching a series
+
+The live count, header menu, profile rings and team and playoff links reuse
+the existing status heartbeat. The in-player picker filters the guide's
+verified channels in memory. Moving and resizing change CSS positions
+while each Twitch iframe stays in the same DOM slot. These controls add
+no polling, database reads or writes. Each heartbeat checks the age of each cached Twitch
+verification against TV’s five-minute limit. If the worker pauses, expired
+channels disappear on the next poll even without a cache invalidation.
+Where several people cover a series, the homepage and TV
+group the perspectives together. Use `/watch?match=ID` to share a series.
+An optional `&channel=login` prefers one camera. If that caster changes
+games, the link keeps the original series. Personal streams are separate.
+
+Use **Listen** for audio focus. After the viewer starts a stream, the
+[Twitch player API](https://dev.twitch.tv/docs/embed/video-and-clips/)
+can switch audio in place and read the local mute state. If the script
+is blocked, the basic embed reloads affected frames to change focus.
+**One video** keeps the listening feed and unloads the other players.
+Switch feeds with the channel buttons or restore the grid.
+**Chat** opens one [Twitch chat](https://dev.twitch.tv/docs/embed/chat/)
+beside the players or below on narrower screens. Chat starts closed
+and the league never receives its messages. On screens at
+least 800 by 535 pixels, the primary feed can continue in a mini player
+during in-app navigation. A reload ends playback. On a smaller screen use
+the Twitch link when the embed would be too narrow. Spoiler preferences
+apply to league controls. Video, player names and Twitch titles can reveal
+results. Chat messages can also reveal results.
+
+When nobody is live, the guide shows the next primary cast with a local
+countdown and reminder controls. **Latest replay** uses a cached lookup
+of at most four recent candidates. The archive checks sharing on arrival.
+
+**Admin → System → TV and spectator feedback** shows approximate counts
+since this server process started. Each player open, confirmed playback,
+blocked start, offline or timed-out start, basic embed, multiview start,
+guide visit, close back to the guide and optional survey response uses a
+fixed event name. The same-origin endpoint receives no cookies, page URL,
+channel or account identifiers from the client. It increments counters
+in memory without a database call. Counts reset on restart. These events
+measure actions and can include retries by the same viewer. A browser
+with Do Not Track enabled can still send an explicit survey response
+and skips all automatic TV events.
+
+### My streaming studio
+
+Open **Stream or cast** on TV or in My account → Streaming.
+Sign in and connect Twitch once. A link from a match keeps that match
+selected through sign-in and Twitch authorization. The broadcaster supplies
+the video, audio, in-game camera and stream delay. Twitch delivers the video.
+
+1. **My next cast** shows the next commitment and its perspective. A link
+   from a specific game opens that game instead. **Find a match to cast**
+   lists other fixtures with viewer demand, team preferences and existing
+   coverage. Searching and filtering run locally on one batch of fixtures.
+2. When sharing opens, choose **Share this match** and start your Dota 2
+   broadcast on Twitch. **Check Twitch** refreshes an already-running stream.
+   **Broadcast preflight** shows the channel, category, perspective, TV
+   listing and Discord status. Confirm the overlay and delay against the
+   actual broadcast.
+3. While sharing a match, copy a suggested title into Twitch. When verified,
+   **Watch my stream** opens the listing and **Copy watch link** copies its
+   spectator URL. Switching updates the listing and overlay. Switch the game
+   feed in Dota too. Stopping match sharing leaves Twitch running.
+4. To share personal Dota 2 games, choose **Show on TV** once. A selected
+   match takes priority and personal listings resume when match sharing ends.
+   Set automatic Discord announcements separately.
+
+### Casters and replays
+
+Offer to cast for 24 hours, 7 days or 30 days. Volunteers and previous
+league broadcasters appear under **Casters**. The short note and preferred
+team are public on a caster profile. Choose Off to stop volunteering.
+Only the total number of thanks is public. Each account can give or
+withdraw one thanks per other caster. Series milestones count distinct
+fixtures, including when a caster restarts the encoder.
+
+**Replays** shows playable full games by default. Select **Clips** to see
+community highlights or include broadcast history for past coverage.
+Existing archive and highlight URLs still open the corresponding view.
+Only the active format loads results, one page at a time.
+Personal broadcasts and plans alone never count. Browse by season, team
+or caster. A player profile links to their recorded appearances and the
+match page links to its coverage. Disconnecting Twitch removes that
+channel’s history, availability and thanks.
+
+Replay sharing starts off. Enabling it includes matching public broadcasts
+in the previous 90 days and future matches. Choose **Watch replay** to play
+in the page or open Twitch directly. The starting offset reflects when
+match sharing began.
+With sharing enabled, owners can mark game starts and up to eight moments
+from Studio. Live marks use the server clock and an ownership check.
+Only the existing broadcast chapter field changes. Owners can correct
+timestamps from the start of the video in the archive. Choose a perspective
+and a numbered game or moment to jump to the relevant section without a
+description giving away the result.
+Hiding replays removes links from the league site. Twitch controls recording
+and retention.
+
+Public page views use the league database. The existing active worker can
+check one opted-in channel per 15 minutes per process. It looks through
+up to 100 recent public archives using both Twitch user and stream IDs.
+Recent recordings are eligible for hourly rechecks, older ones daily.
+Idle leagues do not wake to fetch videos. **Find my replays** requests a
+manual refresh, limited to twice per minute per caster. The site stores
+identifiers and timestamps and never downloads recordings.
+
+### Planning a broadcast
+
+On TV, filter **Upcoming** matches by **My plans** or **Planned casts**.
+Switching filters updates the address without interrupting playback.
+**My casts and reminders** on Following opens `/watch?plans=mine#tv-schedule`.
+An early broadcast leaves saved plans accessible until the planning window closes.
+
+Select **Volunteer to cast** on an upcoming game or open **Stream or cast**
+and find an available game in Studio. Choose a perspective and confirm
+**Volunteer to cast**. Each caster can reserve one perspective per series
+and edit or cancel it. The public listing shows the league name, perspective
+and backup status. An overlap warning helps avoid duplicate commitments.
+A backup can sign up while the series still needs a primary caster. Multiple
+casters may cover the same series. **DM me when sharing opens** is a
+separate opt-in for a caster.
+
+Starting one hour before the match, **Share this match** defaults to the
+planned perspective. A public listing requires an explicit selection and a
+verified live Dota 2 stream. Changing or canceling a plan has no effect
+on the current live selection or the OBS source.
+
+**Request coverage** or **I’m interested** adds to the public count.
+**Notify me when live** requests one private Discord alert on verified
+coverage. Only the viewer can see their own selection and reminder status.
+**Remind me at kickoff** also marks
+interest and requests one private message at the scheduled start, even if
+nobody streams. Cancel the reminder to keep your interest, or remove interest
+to cancel both types of viewing alerts after confirmation. A reschedule before kickoff moves the
+reminder. Changing or unlinking Discord cancels it.
+
+The midseason cast test runs with a local database. Run it with
+`MID_CAST_REMINDERS=1` to exercise the Discord controls against placeholder
+credentials and a loopback endpoint. Delivery tests use a stub.
+
+## Community highlights (`/highlights`)
+
+A signed-in viewer can submit a clip from a live series on TV. Each
+submission follows the same match and moderation checks. Select a week
+to play up to five different approved moments from the current results.
+The reel loads one clip at a time on demand. New approved clips matched
+by Twitch broadcaster ID can also appear on that caster’s profile.
+
+On a live or played series, sign in and go to **Match highlights**. Paste a
+Twitch clip URL, choose the game and optionally give the in-game clock and
+featured player. Preview the clip before submitting. **Add angle** on an
+existing play reuses its game and clock. The gallery links back to the
+series. Sorting keeps the selected week. Open all angles to share a play
+or see its newest clips first.
+A linked Twitch channel is only needed to advertise a live broadcast. Anyone
+signed into the league can submit an existing clip or upvote it.
+
+Twitch verifies the clip and its Dota 2 category. The site stores its ID and
+metadata. The embed opens on demand wherever it fits. Submitting a clip never
+adds a live channel to a match. A voter can undo their vote. The most votes
+win, with earlier submissions ahead on ties. Weekly and seasonal rankings
+update until the season ends. Withdrawals and moderation can still remove clips.
+
+- **Admin → Discord & news → Match highlights** lists pending submissions.
+  Verify the actual game, player, audio and title before approving. The owner
+  can withdraw a clip and admins can remove it. Five clips per submitter per
+  match may be pending at once. Imported participants take priority over
+  roster and standin lists when checking a player tag.
+- Only approved clips appear in public galleries, player profiles, match
+  pages, weekly top fives, league news and season awards. If any are approved
+  when the weekly Discord recap goes out, it includes that week's gallery
+  link. No clip title, user input or new mention goes to Discord.
+- `e2e-mid/highlights.spec.ts` uses a loopback Twitch fixture. The integration
+  tests exercise ranking, permissions, submission rules and the news link.
+
 ## Stream overlay (`/overlay/[id]`)
 
-- **What it is.** A caster adds `/overlay/<match id>` to OBS as a Browser
-  source. It draws a matchup bar (crests in the team colours, the regular
-  season record with the table place or a knockout seed, the last five
-  series, the round and series length, the score, and a status line: a
-  countdown over the last hour, "Game N · BoX" with a Live pill from kickoff,
-  "Awaiting result" once long overdue, "Final"), a ticker under it (this
-  season's earlier meetings, a run of series wins going in) and rotating
-  player cards (tonight's players: medal, positions, season line, impact
-  points, Match MVPs or KDA, most-played heroes, or pub heroes before a first
-  league game, saying so). `?widget=matchup|players` draws one layout,
-  `side=home|away` one team's cards, `seconds=` the card time (4 to 60),
-  `notes=0` drops the ticker and `preview=1` adds a checkerboard for a normal
-  browser. The match page lists the three layouts with the source size each
-  is drawn at, folded at its foot (`stream-overlay-links.tsx`, active season
-  only), each with Copy link and Preview.
+### Permanent source for casters
+
+With Twitch connected, open **TV → Stream or cast → Permanent OBS overlay**.
+Choose Matchup bar, Player cards or Both together. For other layouts, use the fixed match links below. Copy the private link and
+add a Browser source with the listed dimensions. Copy the link again after
+changing its appearance. The layout is remembered locally on the device.
+The private link is never saved to local storage. Once a matchup is visible,
+right-click the OBS source, choose **Interact** and press **S** to swap its
+sides. This reorders only the displayed snapshot. A new match starts with
+the home team on the left.
+**Share this match** selects the fixture even during
+setup before the broadcaster goes live. **Switch to this match** changes the
+graphics. The caster still changes games in Dota. Stopping, disconnecting,
+an expired selection or replacing the link clears the source. No channel goes
+on the public website until Twitch confirms a live Dota 2 broadcast.
+
+The optional delay (0–600 whole seconds) applies to the entire snapshot
+including the countdown and player data. It starts when OBS receives an
+update. Changing the delay or match clears the graphics and starts a new
+buffer. The first frame also waits the configured delay. OBS users already
+delaying the entire feed should leave this at zero.
+
+- `/overlay/channel` uses the same transparent shell as a fixed overlay.
+  A private key in the URL fragment lets the embedded browser resolve
+  `/api/overlay-source` with a bearer header and no cookies. Treat the
+  complete OBS URL as private. A caster can replace a leaked link in
+  Studio without affecting the Twitch connection. Link signatures bind the
+  league, local channel, Twitch user and revision.
+- The source checks the choice every ten seconds while visible. The private
+  endpoint is rate limited, never cached, and returns only a selected match
+  id or null and the delay. Revocation clears the picture at the next
+  successful check. A hidden scene pauses checks and masks the graphics
+  until the caster's selection is checked again. OBS hides setup messages
+  even if a preview link is pasted. Losing contact clears the graphics
+  within 45 seconds. While a match is selected, public data updates at the
+  same rate as the fixed source.
+- Tests include `e2e-mid/overlay-source.spec.ts`, `overlay-client.test.ts`
+  and `test/integration/overlay-source.itest.ts`.
+
+### Caster setup
+
+Open **TV → OBS graphics** (`/overlay`) from Live, Upcoming or Studio.
+No Twitch connection is needed for these links.
+
+- Under **Match overlays**, use **Change match** to search the active
+  season by either team. Refreshing keeps the chosen match. Jump straight to a series with **OBS graphics**
+  on its match page or **OBS graphics for this match** in Studio.
+- **General stream** (`/overlay?general=1`) offers starting, break and
+  closing scenes, a crest and a watermark. It opens automatically when
+  there are no matches. These sources (`/overlay/league?widget=…`) work
+  year-round and skip all match and sync requests.
+
+Pick **In game**, **Breaks**, **Corners** or **Team stats** for a match. Only
+the selected graphic runs in the inline preview. Closing the match panel
+stops it. Pick **Try your screenshot** on either game layout to check a
+local 16:9 capture. **Full preview** opens a separate tab for testing.
+Choose **Copy OBS link**, paste it into an OBS **Browser** source and
+enter the width and height shown. Each match link stays on that series
+and has no added delay. After changing matches or settings on the site,
+copy the new link and replace the URL in OBS. Only the permanent source
+follows a match switch in Studio.
+
+### Switching sides
+
+- **On the site**, check the teams against the Dota lobby. Home starts
+  on Radiant (left). If the away team is Radiant, choose **Swap sides**.
+  The tab remembers the order for that matchup across graphics and reloads.
+  The copied link stores the starting order (`radiant=away` when reversed).
+- **In OBS**, right-click a fixed match source, choose **Interact** and
+  press **S** to swap that source. You can also click a scoreboard
+  crest. Scores stay with their teams. Reloading restores the link's order.
+- With both teams selected, player rotations start with Radiant. To follow
+  one roster through swaps, use **Customize this graphic → Show players
+  from** and pick the team by name. The game recap always keeps the
+  recorded sides, even after teams switch for the next game.
+
+### Fitting the game capture
+
+**For a completely unobstructed 16∶9 picture, use Game frame.** Fit the
+Browser source to the whole canvas. On the game capture, use Edit Transform
+with top-left alignment and no crop. Scale uniformly to 92.5% of the canvas
+and center horizontally at the top. The side ornaments and bottom bar fill
+the remaining space. The frame includes its own scoreboard and rotating
+cards, so no other overlay needs to sit over the game.
+
+| OBS canvas | Game capture size | X | Y |
+| --- | --- | --- | --- |
+| 1280 × 720 | 1184 × 666 | 48 | 0 |
+| 1920 × 1080 | 1776 × 999 | 72 | 0 |
+| 2560 × 1440 | 2368 × 1332 | 96 | 0 |
+| 3840 × 2160 | 3552 × 1998 | 144 | 0 |
+
+**For full-size gameplay, use Game scoreboard.** New links start outside
+the hero bar. On either game layout, choose **Full preview → Try your
+screenshot** with a full-game 16∶9 PNG, JPEG or WebP up to 16 MB.
+The image stays in the browser. Press
+Esc to return. Check the clock, buybacks, kill counts, gold lead, team
+crests and Fight Recap in your layout. Keep standalone corner cards away
+from net worth, camera controls, minimap, inventory, notices and the shop.
+Dynamic health bars, menus and tooltips can move through either scoreboard
+or any corner. Use **H** in OBS Interact to clear that source immediately.
+
+### Sources and controls
+
+| Source | Browser size | What goes on air |
+| --- | --- | --- |
+| `widget=frame` | 1920 × 1080 | A clear inset game capture with a score, regional identity and rotating cards in a separate footer. |
+| `widget=hud` | 1920 × 1080 | Two team logos and **series wins**. Fit the source to the full 16∶9 capture. `dock=wings` puts them outside the hero bars. Omit it for the lower position. |
+| `widget=starting` | 1920 × 1080 | Full-screen pre-show with the scheduled kickoff and a countdown in the final hour. |
+| `widget=recap` | 1920 × 1080 | Open on the last complete game with recorded sides, score, MVP and player stats. Fall back to the matchup while an import is pending. |
+| `widget=break` | 1920 × 1080 | Full-screen intermission with a five-minute return timer. Set `minutes=0` to hide it or use 1–60. |
+| `widget=ending` | 1920 × 1080 | Closing scene with the series result once final. |
+| `widget=corner` | 360 × 76 | Rotate through player picks, MVP, team form, results and league stats. Hide between cards with `rest=30`. |
+| `widget=mini` | 200 × 50 | Place the two crests and series score together in a free spot. |
+| `widget=seal` | 96 × 80 | Regional league crest with a subtle glint. |
+| `widget=strip` | 460 × 90 | A small rotating player nameplate, team crest and season KDA. |
+| `widget=bug` | 320 × 90 | The regional emblem with a sliding website address. Click to keep just the emblem. |
+| `widget=matchup` | 1620 × 250 | Crests, form, records, standing or seed, score, live status and earlier meetings. |
+| `widget=players` | 1020 × 400 | Tonight's player cards with positions, medal, impact, MVPs or KDA and hero picks. |
+| No widget | 1620 × 650 | Both the matchup bar and player cards, including on existing links. |
+
+- For a different spectator layout, `gap` is the clear space between
+  pennants and `top` is their distance from the top edge, in pixels at
+  1080p. Defaults are 220 and 70, or 960 and 0 with the outside dock.
+  Custom offsets change the clearance. Check them in **Full preview**.
+- **H** hides or restores the HUD, mini scoreboard, corner, player strip,
+  crest or watermark on air. Click the corner card to skip to the next one.
+- Set `feed=auto|players|teams|league` on the corner or frame. The frame
+  skips the extra score card. On a standalone corner, `rest=0` keeps it
+  visible continuously. Set 1–120 seconds of transparency between cards
+  for occasional appearances. **Space** during a gap restores the card
+  and holds it.
+- Full-screen match scenes rotate through matchup, lineups, player
+  comparisons, season facts, most-played heroes, lineup leaders and a
+  game recap when data is available. Click a scene name or a player in
+  a lineup. **↑ / ↓** steps through the player pairs. **← / →** navigates
+  the scenes or individual cards. **Space** holds or resumes rotation
+  while the countdown continues. **R** restarts the break. **+ / −**
+  adjusts the clock by a minute. A break starts fresh when shown and
+  the timer resets on OBS activation, including a take from Studio Mode.
+- `seconds=` sets the rotation from 4 to 60 seconds (scenes default to 12,
+  cards to 9). `side=home|away` filters player cards, the spotlight and
+  corner or frame rotations by team. `notes=0` hides the ticker. Copied
+  links omit the preview guides.
+
+### Implementation
+
 - **It must cost the server next to nothing** (built for Vercel's Hobby
   plan, DECISIONS.md; the box shares one vCPU between both leagues).
-  Twitch viewers never load it; only the caster's OBS does. The page route
-  reads no database and carries a day-long edge lifetime. The data route
+  The caster's preview and OBS load the graphic. Twitch viewers receive
+  it as part of the video. The `/overlay/[id]` page route reads no database
+  and carries a day-long edge lifetime. The data route
   (`/api/overlay/[id]/[rev]`) carries its version in
   the path: the result cursor `/api/sync` publishes and, until the series is
   decided, a 10-minute bucket (`overlayRevision`) that catches a late standin
@@ -1547,17 +1966,17 @@ the filter rules are pure in `src/lib/player-pool.ts`
 - **It sits outside the site's layout on purpose.** A route handler returns
   the whole page (`overlayPageHtml` in `stream-overlay-page.ts`): no header,
   footer, analytics or session read, a transparent background, Oswald's latin
-  file embedded, and `src/app/overlay/overlay-client.js` and `overlay.css`
+  file embedded, and the JS and CSS in `src/app/overlay/`
   inline, read by literal paths (`route.test.ts` checks they exist). They
   stay under `src/`, never `public/`: the release classifier reads a new
   `public/` HTML or JS file as an unknown path, a maintenance release.
 - **Plain JavaScript for OBS's own Chromium**, which can trail Chrome by
   years: `overlay-client.js` is `// @ts-check` JavaScript (tsc checks it
   through its test) with nothing newer than Chromium 103, text set only
-  through `textContent`, https images only (`safeImageUrl`) and one `fetch`
+  through `textContent`, HTTPS images and validated local artwork (`safeImageUrl`) and one `fetch`
   with a timeout (`overlay-client.test.ts` pins all three). Every size is in
   rem off a root size that follows the source's viewport, so a source of the
-  size in `OVERLAY_WIDGETS` (1620x250, 1020x400, 1620x650) fits its layout
+  size in `OVERLAY_WIDGETS` fits its layout
   exactly; `stream-overlay-page.test.ts` reads `overlay.css` to keep them
   equal.
 - **Public facts only, like a link picture:** no MMR, contact detail or
@@ -1568,12 +1987,17 @@ the filter rules are pure in `src/lib/player-pool.ts`
   orders them, a standin in the covered player's seat), `summarizePlayerGames`
   over complete box scores, `fantasyPoints` and `gameMvp`.
   `stream-overlay-service.ts` loads it, the season's games through
-  `getSeasonGameLeaders`. The kickoff is on the league's clock with its zone
+  `getPublicGameSnapshot`. The recap joins the last game by start time to
+  its verified box score and recorded sides. Missing or inconsistent game
+  data suppresses that panel. League totals use complete box scores and
+  hero stats use known drafts, following `/meta`. The kickoff is on the league's clock with its zone
   named: a stream is watched from everywhere.
 - **Tests:** the units above and both routes' `route.test.ts`,
   `test/integration/stream-overlay.itest.ts`, and
-  `e2e-mid/stream-overlay.spec.ts` (the match page's links, both layouts, a
-  see-through page inside OBS, and one status read plus one data read).
+  `e2e-mid/stream-overlay.spec.ts` (the source builder, side changes,
+  timer, player selection, transparent game area and bounded network
+  reads). `e2e-mid/stream-hud-fit.spec.ts` checks rendered pixels during
+  and after the entrance animation and verifies local screenshot fitting.
 
 ## Stats pages (`/leaders`, `/meta`, `/records`, `/hall-of-fame`, `/seasons/[id]`)
 
@@ -1764,11 +2188,15 @@ check (`src/lib/captains.test.ts` pins every one of them):
   (`homePreview`), since it is often read by someone who has never heard of
   the league.
 - **`/me` is two columns from `lg`:** the season (signup, away dates) on the
-  left and a 24rem rail with the accounts it relies on (Discord, Steam and
-  Dota). Phones keep the same order. Copy says "the Discord card", never
+  left and a 24rem rail with the accounts it relies on (Discord, Streaming,
+  Steam and Dota). Phones keep the same order. Copy says "the Discord card", never
   "below", because it is below on a phone and beside on a desktop. Short
   inputs keep a short width (MMR `sm:max-w-sm`; the Discord handle grows
-  beside Save up to `max-w-xs`).
+  beside Save up to `max-w-xs`). The Streaming card (Connect Twitch,
+  Studio shortcuts, Live Pings) renders only where the league has
+  a Twitch app, from the database and the page's one Discord member lookup;
+  its `?twitch=` note is scrubbed like `?discord=`
+  ([discord](discord.md#live-streams)).
 - **Scrims says so when there are no teams yet:** a season before its draft
   gets one EmptyState ("Scrims open once teams exist") instead of a sign-in
   card and six empty lists; the season chips stay.
@@ -1796,6 +2224,100 @@ check (`src/lib/captains.test.ts` pins every one of them):
   driven in `e2e-mid/schedule.spec.ts`).
 - **The fantasy scoring guide is one divided box** (rows on phones, three
   columns from `md`), not three padded cards.
+
+### Availability (`/me/availability`)
+
+Players opt in by saving local weekly blocks and optional date overrides.
+An exception replaces that date's hours. An empty exception is a day off.
+Times follow the selected IANA zone. Adjacent blocks can cover an overnight
+series, including across clock changes. Only the owner can see the
+schedule. It persists across seasons until the player deletes it. A
+revision check protects saves and deletes across tabs. When another tab
+has saved changes, review the differences. **Combine days** merges changes
+to independent days for review before saving. A conflict on the same day
+needs a choice. Preview up to three full series windows in personal and
+league time before saving. The preview
+runs locally. An expired one-off schedule no longer counts toward the
+minimum number of schedules needed for a suggestion.
+
+The existing reschedule picker on the match and Captains pages gets up to
+six ranked suggestions for the next 14 days. It allows two hours' notice
+and estimates one hour per game plus 30 minutes. It uses the actual ready
+check seats, including booked cover. At least four schedules and both sides
+must contribute. Captains see combined counts only. Each suggestion needs
+at least half of participants sharing hours and someone from each team.
+These choices respect fixtures, scrims, deadlines and stand-in clashes.
+
+A captain can select the top three in one click and then choose whether
+to send the normal ready check. No calendar data goes into Discord. Saved
+hours do not move matches, send votes or change match-night check-ins.
+
+### Following (`/me/following`)
+
+Sign in to follow a player from their profile, an active team from its page,
+or a verified live match broadcaster from `/watch`. Personal Dota 2 streams
+do not trigger match alerts. Choose the updates you want
+for each follow. Stars pin teams on the current browser only. Existing pins
+stay local and never opt a user into alerts.
+
+The notifications bell includes shortcuts to your four most recently saved
+follows. Series starts, live broadcasts and results name the followed players
+whose rules matched that update. Read status is shared with Following.
+Muting follow alerts in the bell keeps this feed, your follows and your
+Discord delivery choices intact.
+
+Open Following from your account menu or league search on any page. The
+private feed and your follows sit side by side on desktop. On phones, use
+My follows and Back to updates to jump between them. The feed shows up to
+60 updates over the last seven days in the active season.
+Filter by type or unread status in the browser. **Mark shown read** applies
+only to visible unread entries.
+Live and kickoff listings disappear when they no longer apply. Scores and
+clip titles are hidden by default. If two follows match the same event the
+stricter spoiler preference wins. Follow up to 50 people, teams or channels
+and edit or remove them here, even after a broadcaster goes offline.
+When a followed Twitch account has verified live coverage, the settings
+link directly to that channel on TV. Following midstream gives immediate
+access without sending the earlier live notification.
+
+### Notifications (`/me/notifications`)
+
+Every signed-in page has a bell beside the avatar, even before you follow
+anyone. A gold dot means there are unread items. The bell previews up to
+four items, prioritizing unread ones and leaving room for both pending tasks
+and recent updates. Opening it leaves read status unchanged. Each item links
+to the relevant page. **View all** opens the private inbox with up to 60
+items. Mark one or all as read, or refresh to check for changes. A task
+stays visible until it is resolved or expires. Most news expires after a week.
+
+Use the sliders in the bell or find **Notification settings** in league
+search to open `/me/notifications/settings`. Save individual choices, mute
+everything or restore the defaults. Preferences apply to this account on
+this league across devices. They control the website only.
+
+- Match and team updates include check-in during the last day, kickoff
+  during the last hour, rescheduling, roster additions and stand-in bookings.
+  If check-in is still due in the last hour, the two reminders appear together.
+  Eligible stand-in openings are optional.
+- Captain duties include unavailable players, stand-in offers and approvals,
+  overdue results and a fully checked-in team. Only the relevant captain
+  receives them.
+- League and account updates cover registration, roll call, draft picks,
+  the playoff bracket, match night voting, pinned news and medal reviews.
+  Follow updates respect each rule's categories and spoiler choices.
+- Personal highlights, inhouses, fantasy and Pick’em start off. Players
+  can opt into awards, records, the top five in the MVP race, playoff
+  qualification, achievements, clips and Season Wrapped. Inhouse alerts
+  cover a nearly full queue, followed players queuing and an upcoming
+  night you joined. Side games offer lineup and pick reminders and weekly
+  fantasy wins.
+
+The header loads a private, uncached preview from `/api/notifications`
+and checks again every two minutes while visible. The inbox reuses its
+server-rendered data to refresh the bell. The service derives notifications
+from current league data and reads `NotificationPreference` for the viewer.
+Website-only items use distinct keys in `FollowReceipt` for read status.
+They never enqueue a Discord message.
 
 ## Checking UI against a fixture
 

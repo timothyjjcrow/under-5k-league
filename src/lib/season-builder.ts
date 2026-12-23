@@ -4,10 +4,13 @@
 // same functions, so the preview can't promise a season the schedule won't
 // build. Pure + testable, and safe to import from client code.
 
+import { validDoubleSettings } from "./double-elimination";
 import { SEASON_STATUS } from "./constants";
 import { draftSetupOpen } from "./draft-setup";
 import {
   buildSeasonFormat,
+  compactNightProblem,
+  serializeFormatConfig,
   drawGroups,
   formatBracketSize,
   recommendedKnobs,
@@ -54,7 +57,7 @@ export function knobsLabel(knobs: FormatKnobs): string {
       : knobs.playoffs === 2
         ? "top 2 (a final)"
         : `top ${knobs.playoffs}`;
-  return `${layout}${twice}, ${playoffs}`;
+  return `${layout}${twice}, ${playoffs}${knobs.doubleElimination ? ", double elimination" : ""}`;
 }
 
 /** Regular-season fixtures a format makes: each pair in a group meets `meet` times. */
@@ -108,6 +111,7 @@ export function parseFormatChoice(fields: {
   groups: string;
   meet: string;
   playoffs: string;
+  doubleElimination?: string;
 }): FormatChoice | null {
   if (fields.formatChoice === "RECOMMENDED") return { kind: "RECOMMENDED" };
   if (fields.formatChoice !== "CUSTOM") return null;
@@ -119,6 +123,16 @@ export function parseFormatChoice(fields: {
   const meet = pick(fields.meet, FORMAT_CHOICES.meet);
   const playoffs = pick(fields.playoffs, FORMAT_CHOICES.playoffs);
   if (groups === null || meet === null || playoffs === null) return null;
+  if (fields.doubleElimination) {
+    if (groups !== 2 || playoffs !== 8) return null;
+    try {
+      const doubleElimination: unknown = JSON.parse(fields.doubleElimination);
+      if (!validDoubleSettings(doubleElimination)) return null;
+      return { kind: "CUSTOM", knobs: { groups, meet, playoffs, doubleElimination } };
+    } catch {
+      return null;
+    }
+  }
   return { kind: "CUSTOM", knobs: { groups, meet, playoffs } };
 }
 
@@ -130,12 +144,16 @@ export function formatToken(formatConfig: string | null): string {
 /** Two layouts are the same choice. */
 export function sameKnobs(a: FormatKnobs | null, b: FormatKnobs | null): boolean {
   if (!a || !b) return a === b;
-  return a.groups === b.groups && a.meet === b.meet && a.playoffs === b.playoffs;
+  return serializeFormatConfig(a) === serializeFormatConfig(b);
 }
 
 function formatErrors(knobs: FormatKnobs, teamCount: number): string[] {
   const errors: string[] = [];
   if (teamCount < 2) return ["A season needs at least 2 teams."];
+  if (knobs.doubleElimination &&
+    (knobs.groups !== 2 || knobs.playoffs !== 8 || !validDoubleSettings(knobs.doubleElimination))) {
+    errors.push("Double elimination requires two groups and eight playoff places with valid settings.");
+  }
   if (knobs.groups > 1 && teamCount < knobs.groups * 3) {
     errors.push(
       `Two groups need at least ${knobs.groups * 3} teams, 3 in each; there are ${teamCount}.`,
@@ -189,7 +207,9 @@ export function formatProblems(knobs: FormatKnobs, teamCount: number): FormatPro
   // The field shrinks its bracket to fit the teams still in (playoff-field).
   const afterOneWithdrawal = formatBracketSize(format, teamCount - 1);
   if (afterOneWithdrawal < knobs.playoffs) {
-    warnings.push(`One withdrawal would cut this bracket to ${afterOneWithdrawal}.`);
+    warnings.push(knobs.doubleElimination
+      ? "Double elimination needs eight eligible teams. A withdrawal would prevent seeding."
+      : `One withdrawal would cut this bracket to ${afterOneWithdrawal}.`);
   }
   return { errors, warnings };
 }
@@ -240,9 +260,14 @@ export function previewSeasonFormat(
     const matches = (members.length - 1) * (format.doubleRound ? 2 : 1);
     return { size: members.length, offWeeks, byesPerTeam: format.regularWeeks - matches };
   });
+  const problems = formatProblems(knobs, teamCount);
+  if (knobs.doubleElimination) {
+    const error = compactNightProblem(knobs.doubleElimination, firstMatchNight, timeZone);
+    if (error) problems.errors.push(error);
+  }
   return {
     format,
-    problems: formatProblems(knobs, teamCount),
+    problems,
     fixtures: fixtures.length,
     plan: seasonPlan(format, firstMatchNight, undefined, timeZone, breaks),
     groups: groupViews,
@@ -260,6 +285,21 @@ export function formatDiff(before: SeasonFormat, after: SeasonFormat): string {
       ? `two groups of ${new Set(format.groupSizes).size === 1 ? format.groupSizes[0] : format.groupSizes.join(" and ")}${format.doubleRound ? ", each played twice" : ""}`
       : `one table of ${format.teamCount}${format.doubleRound ? ", played twice" : ""}`;
   const parts: string[] = [];
+  if (!!before.doubleElimination !== !!after.doubleElimination) {
+    parts.push(after.doubleElimination ? "single → double elimination" : "double → single elimination");
+  } else if (before.doubleElimination && after.doubleElimination) {
+    if (before.doubleElimination.reset !== after.doubleElimination.reset) {
+      parts.push(after.doubleElimination.reset ? "enable the grand final reset" : "one grand final");
+    }
+    if (before.doubleElimination.compact !== after.doubleElimination.compact ||
+        before.doubleElimination.earlyTime !== after.doubleElimination.earlyTime) {
+      parts.push(after.doubleElimination.compact
+        ? `lower semifinal at ${after.doubleElimination.earlyTime} on lower final day` : "separate lower bracket weeks");
+    }
+    if (before.doubleElimination.tiebreakWeek !== after.doubleElimination.tiebreakWeek) {
+      parts.push(after.doubleElimination.tiebreakWeek ? "reserve a tiebreaker week" : "add tiebreakers only if needed");
+    }
+  }
   const beforeMatches = regularFixtureCount(before);
   const afterMatches = regularFixtureCount(after);
   if (beforeMatches !== afterMatches) parts.push(`${beforeMatches} → ${afterMatches} matches`);

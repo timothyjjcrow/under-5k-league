@@ -47,6 +47,24 @@ describe("Bracket presentation", () => {
     expect(html).toContain("Grand final");
   });
 
+  it("lists a team once even when its path spans several rounds", () => {
+    const html = renderToStaticMarkup(
+      createElement(Bracket, {
+        rounds: [
+          { name: "Semifinals", slots: [{ ...completedFinal, id: "semi" }, null] },
+          { name: "Grand final", slots: [liveFinal] },
+        ],
+        championTeamId: null,
+      }),
+    );
+    expect(html).toContain('aria-label="Follow a team through the playoff bracket"');
+    expect(html.match(/<option value="home"/g)).toHaveLength(1);
+    expect(html).toContain('data-bracket-match="live-final"');
+    expect(html).toContain('data-bracket-match="semi"');
+    expect(renderToStaticMarkup(createElement(Bracket, { rounds, championTeamId: null })))
+      .not.toContain("Follow a team");
+  });
+
   it("shows a live series label and both partial scores", () => {
     const html = renderToStaticMarkup(
       createElement(Bracket, { rounds, championTeamId: null }),
@@ -146,5 +164,40 @@ describe("Bracket trace interaction wiring", () => {
     expect(source).toContain("scrollRef.current?.scrollBy({");
     expect(source).toContain('"(prefers-reduced-motion: reduce)"');
     expect(source).toContain('behavior: reduceMotion ? "auto" : "smooth"');
+  });
+});
+
+describe("double-elimination bracket", () => {
+  it("shows both paths before the group positions have been decided", () => {
+    const html = renderToStaticMarkup(createElement(Bracket, {
+      rounds: [], preview: { reset: true }, championTeamId: null,
+    }));
+    expect(html).toContain("Upper bracket");
+    expect(html).toContain("Lower bracket");
+    expect(html).toContain("Loser of UQF4");
+    expect(html).toContain("Winner of LBF");
+    expect(html).toContain("Grand final reset");
+    expect(html).not.toContain("Follow a team");
+    expect(html).not.toContain("/matches/");
+  });
+
+  it("does not badge a lower winner of the first final when a reset is enabled", () => {
+    const draw = (reset: boolean): BracketRound[] => [
+      { name: "Upper quarterfinals", doubleReset: reset, slots: [null, null, null, null] },
+      { name: "Playday 2", slots: [null, null, null, null] },
+      { name: "Playday 3", slots: [null, null, null] },
+      { name: "Lower semifinal", slots: [null] },
+      { name: "Lower final", slots: [null] },
+      { name: "Grand final", slots: [{ ...completedFinal, homeScore: 1, awayScore: 2, winnerTeamId: "away" }] },
+    ];
+    const html = (rounds: BracketRound[]) => renderToStaticMarkup(createElement(Bracket, {
+      rounds, championTeamId: "away",
+    }));
+    expect(html(draw(true))).not.toContain("score 2, champion");
+    expect(html(draw(false))).toContain("score 2, champion");
+    expect(html(draw(false))).not.toContain("Grand final reset");
+    expect(html([...draw(true), {
+      name: "Grand final reset", slots: [{ ...completedFinal, id: "reset", homeScore: 0, awayScore: 2, winnerTeamId: "away" }],
+    }]).match(/score 2, champion/g)).toHaveLength(1);
   });
 });

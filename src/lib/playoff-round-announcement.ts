@@ -6,6 +6,7 @@ import {
   sendDiscordMessage,
 } from "./discord";
 import { mentionUsers } from "./discord-mentions";
+import { doubleRoundName, doubleSlotLabel, isDoubleSlot } from "./double-elimination";
 import { playoffTotalRounds, roundName, slotRound } from "./schedule";
 import { playoffRoundAnnouncedKey } from "./settings";
 import {
@@ -64,7 +65,7 @@ export async function announcePlayoffRoundOnce(
   const fixtures = playoff
     .filter(
       (m) =>
-        /^R\d+M\d+$/.test(m.bracketSlot ?? "") &&
+        (isDoubleSlot(m.bracketSlot) || /^R\d+M\d+$/.test(m.bracketSlot ?? "")) &&
         slotRound(m.bracketSlot) === round,
     )
     .sort((a, b) => (a.bracketSlot ?? "").localeCompare(b.bracketSlot ?? ""));
@@ -87,8 +88,11 @@ export async function announcePlayoffRoundOnce(
     playoffRoundSetMessage({
       seasonName: season.name,
       seasonId,
-      roundName: roundName(round, playoffTotalRounds(playoff)),
+      roundName: isDoubleSlot(fixtures[0].bracketSlot)
+        ? doubleRoundName(round)
+        : roundName(round, playoffTotalRounds(playoff)),
       fixtures: fixtures.map((m) => ({
+        series: doubleSlotLabel(m.bracketSlot),
         home: m.homeTeam.name,
         away: m.awayTeam.name,
         whenMs: m.scheduledAt?.getTime() ?? null,

@@ -42,7 +42,7 @@ function Cta({ cta, main }: { cta: SignupChecklistCta; main: boolean }) {
     return (
       <a
         href="/api/auth/discord"
-        className={buttonClasses(main ? "primary" : "secondary", "sm")}
+        className={buttonClasses(main ? "primary" : "secondary", "sm", "min-h-11")}
       >
         {cta.label}
       </a>
@@ -102,14 +102,17 @@ export function SignupChecklist({
     <ol
       id="signup-checklist"
       aria-label="Steps to join the season"
-      className="space-y-4 rounded-lg border border-line bg-surface-2/40 p-4"
+      className={steps.every(step => step.state === "done" || step.key === "signup") && !note
+        ? "grid grid-cols-1 gap-2 rounded-lg border border-line bg-surface-2/40 p-3 sm:grid-cols-3"
+        : "grid gap-2 rounded-lg border border-line bg-surface-2/40 p-3"}
     >
       {steps.map((step, index) => (
         <li
           key={step.key}
           id={step.key === "discord" ? "signup-discord-step" : undefined}
           data-state={step.state}
-          className="flex scroll-mt-24 gap-3"
+          aria-current={step.state === "current" ? "step" : undefined}
+          className="flex min-w-0 scroll-mt-24 items-start gap-2.5 rounded-lg text-sm data-[state=current]:text-accent"
         >
           <Marker n={index + 1} state={step.state} />
           <div className="min-w-0 flex-1 space-y-2">
@@ -118,7 +121,7 @@ export function SignupChecklist({
                 className={
                   step.state === "locked"
                     ? "font-medium text-muted"
-                    : "font-medium text-fg"
+                    : step.state === "current" ? "font-semibold text-accent" : "font-medium text-fg"
                 }
               >
                 <span className="sr-only">{STATE_WORD[step.state]}: </span>
@@ -126,7 +129,9 @@ export function SignupChecklist({
               </p>
               <p
                 role={step.state === "checking" ? "status" : undefined}
-                className="text-sm text-muted [overflow-wrap:anywhere]"
+                className={step.state === "current" && step.key === "discord"
+                  ? "mt-1 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]"
+                  : "text-xs leading-relaxed text-muted [overflow-wrap:anywhere]"}
               >
                 {step.detail}
               </p>

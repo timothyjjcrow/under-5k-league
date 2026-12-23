@@ -167,15 +167,19 @@ test("players check in and captains bring in standins without any lineup confirm
     await expect.poll(() => db.standinAssignment.count({ where: {
       matchId: f.matchId, teamId: f.homeId, standinUserId: f.users[f.teamSize * 2].id, replacingUserId: f.users[1].id,
     } })).toBe(1);
-    // Game 1 is in, so the server refuses removing that cover: the card says
-    // it is locked instead of offering a Remove that can only fail.
-    await expect(cover.getByText("Locked: series already started", { exact: true })).toBeVisible();
-    await expect(cover.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+    // Game 1 is in, but the standin didn't play it, so the booking can still
+    // come off mid-series: the card offers Remove, not a lock. (Only a
+    // standin a recorded game shows is locked; standin-series.test.ts.)
+    await expect(cover.getByRole("button", { name: "Remove", exact: true })).toBeVisible();
+    await expect(cover.getByText(/^Locked:/)).toHaveCount(0);
     await page.goto(path);
     await noLineupCard(page);
 
     await login(page, f.users[f.teamSize * 2], path);
-    await page.getByRole("button", { name: "✓ Ready for the next game", exact: true }).click();
+    const ready = page.getByRole("button", { name: "✓ Ready for the next game", exact: true });
+    await untilHydrated(page, ready);
+    await expect(page.locator("#game-index")).toBeVisible();
+    await ready.click();
     await expect(page.getByText("You're ready for the remaining games ✓ — change it here if plans shift.", { exact: true })).toBeVisible();
     // The covered player is out of the series, so they get no readiness prompt.
     await login(page, f.users[1], path);

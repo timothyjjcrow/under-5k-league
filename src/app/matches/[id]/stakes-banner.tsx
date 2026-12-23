@@ -1,11 +1,10 @@
-import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 import {
   seasonScenarioReport,
   stakesCardTitle,
   type StakesMatchRow,
 } from "@/lib/stakes";
-import { projectPlayoffField } from "@/lib/playoff-field";
+import { projectPlayoffField, type FieldTeam } from "@/lib/playoff-field";
 import { PlayoffOutlook } from "@/components/playoff-outlook";
 import { Card, CardBody, CardHeader, TeamCrest } from "@/components/ui";
 
@@ -16,9 +15,10 @@ import { Card, CardBody, CardHeader, TeamCrest } from "@/components/ui";
  * (win-and-in / lose-and-out / magic number 1) or a side's fate is already
  * sealed — early-season "everyone's in the hunt" stays silent.
  */
-export async function StakesBanner({
+export function StakesBanner({
   match,
   seasonMatches,
+  teams,
   nowMs,
 }: {
   match: {
@@ -32,7 +32,8 @@ export async function StakesBanner({
     awayTeam: { name: string; logoUrl: string | null };
     season: { status: string; formatConfig: string | null };
   };
-  // Passed down from MatchPreview, which already loaded the season's matches.
+  // The same fixtures and groups as the tale of the tape.
+  teams: (FieldTeam & { name: string })[];
   seasonMatches: (StakesMatchRow & {
     homeScore: number;
     awayScore: number;
@@ -44,11 +45,6 @@ export async function StakesBanner({
   if (match.phase !== "REGULAR") return null;
   if (match.season.status !== "REGULAR_SEASON") return null;
 
-  // The group too: in a group season each group races for its own places.
-  const teams = await prisma.team.findMany({
-    where: { seasonId: match.seasonId },
-    select: { id: true, name: true, withdrawn: true, groupKey: true },
-  });
   const playoffField = projectPlayoffField(teams, seasonMatches, match.season);
   const report = seasonScenarioReport(
     playoffField.eligibleStandings,

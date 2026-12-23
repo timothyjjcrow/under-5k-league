@@ -1,6 +1,8 @@
 "use client";
 
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { useState } from "react";
+import { parseMatchId } from "@/lib/match-reference";
 import type { ActionResult } from "@/lib/action-result";
 
 type ImportFormAction = (
@@ -34,6 +36,8 @@ export function MatchImportControls({
 }) {
   const inputId = `${idPrefix}dota-match-ref-${matchId}`;
   const helpId = describedBy ?? `${inputId}-help`;
+  const [reference, setReference] = useState("");
+  const parsed = parseMatchId(reference);
 
   async function submitImport(
     prev: ActionResult,
@@ -41,7 +45,11 @@ export function MatchImportControls({
   ): Promise<ActionResult> {
     const intent = formData.get("intent");
     if (intent === "detect") return detectAction(prev, formData);
-    if (intent === "import") return importAction(prev, formData);
+    if (intent === "import") {
+      const result = await importAction(prev, formData);
+      if (result?.ok) setReference("");
+      return result;
+    }
     return { error: "Choose Auto-fetch games or Add game." };
   }
 
@@ -77,9 +85,23 @@ export function MatchImportControls({
             id={inputId}
             name="dotaMatchRef"
             required
+            enterKeyHint="go"
+            autoCapitalize="off"
+            spellCheck={false}
+            value={reference}
+            onChange={event => setReference(event.target.value)}
+            onKeyDown={event => {
+              // The first submitter auto-detects *all* games. Enter here
+              // must submit just this ID and respect native validation.
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              const form = event.currentTarget.form;
+              const add = form?.querySelector<HTMLButtonElement>('button[value="import"]');
+              if (form && add && !add.disabled) form.requestSubmit(add);
+            }}
             aria-describedby={helpId}
             placeholder="Match ID or URL"
-            className="h-9 min-w-0 flex-1 basis-40 rounded-md border border-line bg-surface-2/50 px-2 text-sm outline-none focus:border-accent/60 sm:max-w-md"
+            className="h-11 min-w-0 flex-1 basis-40 rounded-md border border-line bg-surface-2/50 px-2 outline-none focus:border-accent/60 sm:h-9 sm:max-w-md sm:text-sm"
           />
           <SubmitButton
             name="intent"
@@ -91,6 +113,9 @@ export function MatchImportControls({
             Add game
           </SubmitButton>
         </div>
+        <p role="status" className="text-xs text-info empty:hidden [overflow-wrap:anywhere]">
+          {reference.trim() ? parsed ? `Add game will import match ${parsed}.` : "No match ID found. Check the number or link." : null}
+        </p>
         {describedBy ? null : (
           <p id={helpId} className="text-xs text-muted">
             Paste a numeric Dota match ID or an OpenDota/Dotabuff match URL.

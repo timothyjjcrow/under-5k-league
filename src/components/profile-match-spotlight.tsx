@@ -1,3 +1,4 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { Countdown } from "@/components/countdown";
 import { LocalTime } from "@/components/local-time";
@@ -101,12 +102,16 @@ export function ProfileMatchSpotlight({
             !scored && "text-base text-muted sm:text-lg",
           )}
         >
-          {scored ? `${match.homeScore} – ${match.awayScore}` : "VS"}
+          <SiteResult fallback="VS">
+            {scored ? `${match.homeScore} – ${match.awayScore}` : "VS"}
+          </SiteResult>
         </span>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-3 text-xs">
         <span className="flex flex-wrap items-center gap-2 text-muted">
-          {done && match.forfeit ? <Badge tone="neutral">Forfeit</Badge> : null}
+          <SiteResult>
+            {done && match.forfeit ? <Badge tone="neutral">Forfeit</Badge> : null}
+          </SiteResult>
           {match.scheduledAt ? (
             // The weekday too: "Wed, Nov 11" is what people plan around.
             <>

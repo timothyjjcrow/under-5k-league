@@ -65,6 +65,12 @@ describe("the ledger", () => {
   });
 });
 
+it("preserves a role permission warning for the same Discord role", () => {
+  const raw = serializeLeagueRoleLedger({ roleId: ROLE, held: [A], away: {}, forbidden: true });
+  expect(parseLeagueRoleLedger(raw, ROLE).forbidden).toBe(true);
+  expect(parseLeagueRoleLedger(raw, B).forbidden).toBeUndefined();
+});
+
 describe("leagueRolePlan", () => {
   const now = 10 * LEAGUE_ROLE_AWAY_RETRY_MS;
 

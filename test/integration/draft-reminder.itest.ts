@@ -250,6 +250,7 @@ describe("draft-night reminder (integration)", () => {
       {},
       fd({
         expectedActiveSeasonId: season.id,
+        expectedDraftRevision: (await reload(season.id)).draftRevision,
         draftAt: "moved",
         draftAtTs: moved.getTime(),
       }),
@@ -287,6 +288,7 @@ describe("draft-night reminder (integration)", () => {
         {},
         fd({
           expectedActiveSeasonId: season.id,
+          expectedDraftRevision: (await reload(season.id)).draftRevision,
           draftAt: `+${hours}h`,
           draftAtTs: Date.now() + hours * HOUR,
         }),
@@ -328,6 +330,8 @@ describe("draft-night reminder (integration)", () => {
           {},
           fd({
             expectedActiveSeasonId: season.id,
+            expectedDraftRevision: (await reload(season.id)).draftRevision,
+            intent: hours === 0 ? "clear" : "save",
             draftAt: hours === 0 ? "" : `+${hours}h`,
             draftAtTs: hours === 0 ? "" : Date.now() + hours * HOUR,
           }),
@@ -366,6 +370,7 @@ describe("draft-night reminder (integration)", () => {
       {},
       fd({
         expectedActiveSeasonId: season.id,
+        expectedDraftRevision: (await reload(season.id)).draftRevision,
         draftAt: "next week",
         draftAtTs: Date.now() + 7 * 24 * HOUR,
       }),
@@ -394,7 +399,7 @@ describe("draft-night reminder (integration)", () => {
     const when = new Date(Date.now() + 5 * HOUR);
     const result = await setDraftNight(
       {},
-      fd({ expectedActiveSeasonId: season.id, draftAt: "tonight", draftAtTs: when.getTime() }),
+      fd({ expectedActiveSeasonId: season.id, expectedDraftRevision: (await reload(season.id)).draftRevision, draftAt: "tonight", draftAtTs: when.getTime() }),
     );
     expect(result?.error).toBeUndefined();
     expect(await maybeAnnounceDraftNight(await reload(season.id))).toBe(true);
@@ -480,6 +485,7 @@ describe("draft-night reminder (integration)", () => {
       {},
       fd({
         expectedActiveSeasonId: season.id,
+        expectedDraftRevision: (await reload(season.id)).draftRevision,
         draftAt: "same",
         draftAtTs: season.draftAt!.getTime(),
       }),
@@ -494,6 +500,7 @@ describe("draft-night reminder (integration)", () => {
       {},
       fd({
         expectedActiveSeasonId: season.id,
+        expectedDraftRevision: (await reload(season.id)).draftRevision,
         draftAt: "moved",
         draftAtTs: Date.now() + 10 * HOUR,
       }),

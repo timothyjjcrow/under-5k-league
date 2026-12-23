@@ -1112,9 +1112,18 @@ league's live release and slots, disk, memory, swap, the last backup, the last
 drill (the later of the drill unit's last run and the drill's
 `last-drill.json`, which every passing drill writes, the agent's
 `drill <lg> <sha>` included), a
-pending reboot, and two counts for the last 24 hours: real 5xx
-(`serverErrors24h`) and the maintenance page's own 503s
-(`maintenance503s24h`). Every unit refuses to start without a valid
+pending reboot, and the last 24 hours of HTTP errors. `serverErrors24h`
+counts all 5xx responses apart from the maintenance page's own 503s
+(`maintenance503s24h`). `errorBreakdown24h` splits this total into
+`other5xx` and `automationProbe503s`, overall and by host. A league's
+GET probes to `/api/health/automation` can return 503 during a planned pause,
+while a sleeping worker wakes, or during a fault. `automationProbeGroups`
+groups these responses for up to 60 seconds from the first 503 per league.
+A 2xx probe ends the group. Compare persistent groups with scheduler
+responses and the heartbeat. Release checks and alerts still use their
+original evidence and thresholds.
+
+Every unit refuses to start without a valid
 environment (the env contract: `LEAGUE_DEPLOY_ENV`, the league's region, the
 canonical origin `https://<lg>.ggd2l.com` in production and staging alike, the
 app role's local URL, no Vercel or Neon keys). The production validation

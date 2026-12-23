@@ -13,7 +13,7 @@ describe("MatchImportControls source contract", () => {
     expect(SRC).toContain('value="detect"');
     expect(SRC).toContain('value="import"');
     expect(SRC).toContain('if (intent === "detect") return detectAction');
-    expect(SRC).toContain('if (intent === "import") return importAction');
+    expect(SRC).toMatch(/if \(intent === "import"\) \{\s*const result = await importAction/);
   });
 
   it("requires a match reference only when Add game is submitted", () => {

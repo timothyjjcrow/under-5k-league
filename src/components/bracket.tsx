@@ -1,17 +1,20 @@
 "use client";
 
-// Interactive single-elimination bracket in the classic tournament shape: two
+// The single-elimination bracket has the classic tournament shape: two
 // wings converge on a center grand final crowned by the trophy. Server pages
 // build a serializable BracketRound[] via bracketSkeleton() and pass it down;
 // mirrorLayout() splits it into wings, this component draws the connectors
 // (TBD slots for rounds that don't exist yet) and lets the viewer select,
 // hover, or focus a team to light up its path to the final.
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/app-link";
+import { LiveWatchLink } from "./live-watch-link";
+import { useHideResults } from "@/components/tv-spoilers";
 import { TeamCrest } from "@/components/ui";
 import { LocalTime, useLocalTimeText } from "@/components/local-time";
 import { MATCH_STATUS } from "@/lib/constants";
+import { DOUBLE_BRACKET } from "@/lib/double-elimination";
 import { cn } from "@/lib/utils";
 import {
   mirrorLayout,
@@ -32,8 +35,11 @@ type TraceProps = {
 export function Bracket({
   rounds,
   championTeamId,
+  preview,
 }: {
   rounds: BracketRound[];
+  /** Group stage. Show the routes before any teams have earned their seeds. */
+  preview?: { reset: boolean };
   championTeamId: string | null;
 }) {
   // Selection persists after a tap/click. Pointer and keyboard previews are
@@ -45,9 +51,22 @@ export function Bracket({
   const tracedTeam = hoveredTeam ?? focusedTeam ?? selectedTeam;
   const cueId = useId();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const layout = mirrorLayout(rounds);
-  if (!layout) return null;
-  const { left, right, final, finalName } = layout;
+  const [scrollable, setScrollable] = useState(false);
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(() => {
+      setScrollable(container.scrollWidth > container.clientWidth + 1);
+    });
+    observer.observe(container);
+    if (container.firstElementChild) observer.observe(container.firstElementChild);
+    return () => observer.disconnect();
+  }, [rounds]);
+  const reset = preview?.reset ?? rounds[0]?.doubleReset;
+  const double = reset != null ? doubleLayout(rounds, reset) : null;
+  const layout = double ? null : mirrorLayout(rounds);
+  if (!layout && !double) return null;
+  const final = double ? double.final : layout?.final;
   // Treat the id as a claim, not proof. Public pages resolve it against the
   // raw bracket first; this client-side boundary repeats the final-series
   // invariant so a stale caller cannot light the trophy or badge a finalist
@@ -73,63 +92,141 @@ export function Bracket({
     },
   };
 
+  // The latest appearance also tells a phone which side of the mirrored
+  // bracket to bring into view. A team can have several earlier cards.
+  const latest = new Map<string, { team: BracketSide; matchId: string }>();
+  for (const round of rounds) {
+    for (const match of round.slots) {
+      if (!match) continue;
+      for (const team of [match.home, match.away]) {
+        if (team) latest.set(team.teamId, { team, matchId: match.id });
+      }
+    }
+  }
+  const motion = (): ScrollBehavior =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  const follow = (id: string) => {
+    setSelectedTeam(id || null);
+    const matchId = latest.get(id)?.matchId;
+    const view = scrollRef.current;
+    if (!view || !matchId) return;
+    const card = Array.from(view.querySelectorAll<HTMLElement>("[data-bracket-match]"))
+      .find((card) => card.dataset.bracketMatch === matchId);
+    card?.scrollIntoView({ inline: "center", block: "nearest", behavior: motion() });
+  };
+
   return (
-    <div
-      ref={scrollRef}
-      role="region"
-      aria-label="Playoff bracket"
-      aria-describedby={cueId}
-      tabIndex={0}
-      onKeyDown={(event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        event.preventDefault();
-        const reduceMotion = window.matchMedia(
-          "(prefers-reduced-motion: reduce)",
-        ).matches;
-        scrollRef.current?.scrollBy({
-          left: event.key === "ArrowLeft" ? -240 : 240,
-          behavior: reduceMotion ? "auto" : "smooth",
-        });
-      }}
-      className="overflow-x-auto rounded-lg pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-    >
-      {/* Centred when the card is wider than the bracket (auto margins
-          fall to zero when it is narrower, so it still scrolls from its
-          first round). */}
-      <div className="mx-auto flex w-max min-w-max items-stretch">
-        {left.map((round, c) => (
-          <WingColumn
-            key={`L${c}`}
-            round={round}
-            wing="left"
-            inner={c === left.length - 1}
-            receives={c > 0}
-            trace={trace}
-          />
-        ))}
-        <FinalColumn
-          final={final}
-          finalName={finalName}
-          hasWings={left.length > 0}
-          trace={trace}
-        />
-        {[...right].reverse().map((round, idx) => {
-          const c = right.length - 1 - idx;
-          return (
-            <WingColumn
-              key={`R${c}`}
-              round={round}
-              wing="right"
-              inner={c === right.length - 1}
-              receives={c > 0}
+    <div className="min-w-0">
+      {double ? (
+        <p className="mb-3 px-3 text-sm text-muted">
+          Upper bracket losers move to the lower bracket. A lower bracket loss ends the run.{" "}
+          {reset
+            ? "If the lower bracket team wins the grand final, a second series decides the title."
+            : "One grand final decides the title."}
+        </p>
+      ) : null}
+      {double || layout?.left.length ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {!preview ? <select
+            aria-label="Follow a team through the playoff bracket"
+            className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-2 text-base text-fg sm:max-w-64 sm:text-sm"
+            value={selectedTeam ?? ""}
+            onChange={(event) => follow(event.target.value)}
+          >
+            <option value="">Follow a team</option>
+            {[...latest.values()].sort((a, b) => (a.team.seed ?? Infinity) - (b.team.seed ?? Infinity)).map(({ team }) => (
+              <option key={team.teamId} value={team.teamId}>
+                {team.seed != null ? `${team.seedLabel ?? team.seed} · ` : ""}{team.name}
+              </option>
+            ))}
+          </select> : null}
+          {scrollable ? (
+            <div role="group" aria-label="Jump within bracket" className="flex grow gap-1 sm:grow-0">
+              {(double ? ["Upper", "Lower", "Final"] : ["← Left", "Final", "Right →"]).map((label, index) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    const view = scrollRef.current;
+                    if (double) {
+                      view?.querySelector(`[data-zone="${label}"]`)?.scrollIntoView({
+                        block: "nearest", inline: "start", behavior: motion(),
+                      });
+                    } else if (view) view.scrollTo({
+                      left: (view.scrollWidth - view.clientWidth) * index / 2,
+                      behavior: motion(),
+                    });
+                  }}
+                  className="min-h-11 flex-1 whitespace-nowrap rounded-lg border border-line px-2 text-sm font-medium hover:bg-surface-2 sm:px-4"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <div
+        ref={scrollRef}
+        role="region"
+        aria-label="Playoff bracket"
+        aria-describedby={cueId}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const reduceMotion = window.matchMedia(
+            "(prefers-reduced-motion: reduce)",
+          ).matches;
+          scrollRef.current?.scrollBy({
+            left: event.key === "ArrowLeft" ? -240 : 240,
+            behavior: reduceMotion ? "auto" : "smooth",
+          });
+        }}
+        className="overflow-x-auto rounded-lg pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+      >
+        {/* Centred when the card is wider than the bracket (auto margins
+            fall to zero when it is narrower, so it still scrolls from its
+            first round). */}
+        {double ? (
+          <DoubleBracket draw={double} trace={trace} />
+        ) : layout ? (
+          <div className="mx-auto flex w-max min-w-max items-stretch">
+            {layout.left.map((round, c) => (
+              <WingColumn
+                key={`L${c}`}
+                round={round}
+                wing="left"
+                inner={c === layout.left.length - 1}
+                receives={c > 0}
+                trace={trace}
+              />
+            ))}
+            <FinalColumn
+              final={layout.final}
+              finalName={layout.finalName}
+              hasWings={layout.left.length > 0}
               trace={trace}
             />
-          );
-        })}
+            {[...layout.right].reverse().map((round, idx) => {
+              const c = layout.right.length - 1 - idx;
+              return (
+                <WingColumn
+                  key={`R${c}`}
+                  round={round}
+                  wing="right"
+                  inner={c === layout.right.length - 1}
+                  receives={c > 0}
+                  trace={trace}
+                />
+              );
+            })}
+          </div>
+        ) : null}
       </div>
       <p id={cueId} className="mt-1 px-4 text-center text-xs text-muted">
         Swipe or scroll sideways to explore every round. Keyboard: focus the
-        bracket, then use ← and →. Focus or select a team to trace its run.
+        bracket, then use ← and →.{preview ? null : " Focus or select a team to trace its run."}
       </p>
     </div>
   );
@@ -159,7 +256,7 @@ function WingColumn({
   const outEdge = wing === "left" ? "right-0" : "left-0";
   const outBorder = wing === "left" ? "border-r" : "border-l";
   return (
-    <div className={cn("flex w-48 flex-col sm:w-52", "-ml-px first:ml-0")}>
+    <div className={cn("flex w-56 flex-col sm:w-60", "-ml-px first:ml-0")}>
       <h3
         className={cn(
           "mb-2 h-5 px-4 text-sm font-medium uppercase tracking-wide text-muted",
@@ -232,8 +329,8 @@ function FinalColumn({
 }) {
   const crowned = trace.championTeamId != null;
   return (
-    <div className={cn("flex w-48 flex-col sm:w-52", hasWings && "-ml-px")}>
-      <h3 className="mb-2 h-5 px-4 text-center text-sm font-medium uppercase tracking-wide text-muted">
+    <div className={cn("flex w-56 flex-col sm:w-60", hasWings && "-ml-px")}>
+      <h3 className="mb-2 h-5 px-4 text-center text-sm font-semibold uppercase tracking-wide text-accent">
         {finalName}
       </h3>
       <div className="flex flex-1 flex-col">
@@ -297,8 +394,10 @@ function MatchCard({
   match: m,
   isFinal,
   trace,
+  label,
 }: {
   match: BracketMatchView;
+  label?: string;
   isFinal: boolean;
   trace: TraceProps;
 }) {
@@ -315,16 +414,18 @@ function MatchCard({
   // viewer's zone here too. Called unconditionally (a hook); the server
   // snapshot is m.when.
   const localWhen = useLocalTimeText(m.whenTs ?? 0, "full", m.when ?? "");
+  const hidden = useHideResults();
   const matchState = live
-    ? `live at ${m.homeScore} to ${m.awayScore}`
+    ? hidden ? "live" : `live at ${m.homeScore} to ${m.awayScore}`
     : m.completed
-      ? `final at ${m.homeScore} to ${m.awayScore}`
+      ? hidden ? "final" : `final at ${m.homeScore} to ${m.awayScore}`
       : m.when
         ? `scheduled for ${m.whenTs != null ? localWhen : m.when}`
         : "details available";
-  const matchLinkLabel = `${isFinal ? "Grand final" : "Playoff match"}: ${homeName} versus ${awayName}, ${matchState}, best of ${m.bestOf}. View match details`;
+  const matchLinkLabel = `${label ?? (isFinal ? "Grand final" : "Playoff match")}: ${homeName} versus ${awayName}, ${matchState}, best of ${m.bestOf}. View match details`;
   return (
     <div
+      data-bracket-match={m.id}
       className={cn(
         "min-w-0 flex-1 rounded-lg border bg-surface-2/40 px-2 py-1.5 transition-colors",
         traced ? "border-info/60 bg-info/10" : "border-line",
@@ -334,22 +435,22 @@ function MatchCard({
       <TeamRow
         side={m.home}
         score={m.homeScore}
-        completed={m.completed}
-        showScore={m.completed || live}
-        won={m.home != null && m.winnerTeamId === m.home.teamId}
+        completed={!hidden && m.completed}
+        showScore={!hidden && (m.completed || live)}
+        won={!hidden && m.home != null && m.winnerTeamId === m.home.teamId}
         isChampion={
-          m.home != null && m.home.teamId === trace.championTeamId && isFinal
+          !hidden && m.home != null && m.home.teamId === trace.championTeamId && isFinal
         }
         trace={trace}
       />
       <TeamRow
         side={m.away}
         score={m.awayScore}
-        completed={m.completed}
-        showScore={m.completed || live}
-        won={m.away != null && m.winnerTeamId === m.away.teamId}
+        completed={!hidden && m.completed}
+        showScore={!hidden && (m.completed || live)}
+        won={!hidden && m.away != null && m.winnerTeamId === m.away.teamId}
         isChampion={
-          m.away != null && m.away.teamId === trace.championTeamId && isFinal
+          !hidden && m.away != null && m.away.teamId === trace.championTeamId && isFinal
         }
         trace={trace}
       />
@@ -357,13 +458,13 @@ function MatchCard({
         href={`/matches/${m.id}`}
         prefetch={false}
         aria-label={matchLinkLabel}
-        className="flex items-center justify-between gap-2 rounded px-1 pt-1 text-xs text-muted hover:text-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
+        className="flex items-center justify-between gap-2 rounded min-h-9 px-1 pt-1 text-xs font-medium text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
       >
         <span className="truncate">
           {live ? (
             <span
               role="status"
-              aria-label={`Live series — ${m.homeScore}–${m.awayScore}`}
+              aria-label={hidden ? "Live series" : `Live series — ${m.homeScore}–${m.awayScore}`}
               className="inline-flex items-center gap-1.5 font-medium text-danger"
             >
               <span aria-hidden className="relative flex h-1.5 w-1.5">
@@ -386,6 +487,7 @@ function MatchCard({
         </span>
         <span className="shrink-0">Bo{m.bestOf} →</span>
       </Link>
+      {!m.completed && <LiveWatchLink matchIds={[m.id]} />}
     </div>
   );
 }
@@ -429,20 +531,22 @@ function TeamRow({
       onFocus={() => trace.onFocus(side.teamId)}
       onBlur={() => trace.onFocus(null)}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm",
+        // Reserve two lines even while scores are hidden. Adding the score
+        // and winner emphasis can wrap team names and move a link mid-click.
+        "flex min-h-11 w-full items-center gap-2 rounded-md px-1 py-1 text-left text-sm",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60",
         traced && "bg-info/15",
         completed && !won && "text-muted",
       )}
     >
-      <span className="w-4 shrink-0 text-right font-mono text-[10px] tabular-nums text-muted">
+      <span className="w-5 shrink-0 text-right font-mono text-xs tabular-nums text-muted">
         {side.seedLabel ?? side.seed ?? ""}
       </span>
       <TeamCrest
         name={side.name}
         seed={side.teamId}
         logoUrl={side.logoUrl}
-        size={18}
+        size={22}
         className="shrink-0 rounded"
       />
       {/* Two lines, then an ellipsis: "Radiant Raiders" reads whole in a
@@ -463,7 +567,7 @@ function TeamRow({
       {showScore ? (
         <span
           className={cn(
-            "shrink-0 font-mono text-xs tabular-nums",
+            "shrink-0 font-mono text-sm tabular-nums",
             won && "font-semibold text-fg",
           )}
         >
@@ -471,5 +575,138 @@ function TeamRow({
         </span>
       ) : null}
     </button>
+  );
+}
+
+/** The order within each playday is fixed by the draw, including slots
+ * waiting for a result. A lower win in the first final cannot earn a trophy
+ * when the rules require a deciding series. */
+function doubleLayout(rounds: BracketRound[], reset: boolean) {
+  const matches = new Map<string, BracketMatchView>();
+  rounds.forEach(({ slots }, round) => {
+    DOUBLE_BRACKET.filter((s) => s.round === round).forEach(({ code }, index) => {
+      const match = slots[index];
+      if (match) matches.set(code, match);
+    });
+  });
+  const gf = matches.get("GF");
+  const decider = matches.get("RESET");
+  const showReset = reset && (!gf?.completed || gf.winnerTeamId !== gf.home?.teamId);
+  return { matches, showReset, final: showReset ? decider : gf };
+}
+
+type DoubleLayout = ReturnType<typeof doubleLayout>;
+
+function DoubleBracket({ draw, trace }: { draw: DoubleLayout; trace: TraceProps }) {
+  const sections = [
+    {
+      title: "Upper bracket",
+      rounds: [["UQF1", "UQF2", "UQF3", "UQF4"], ["USF1", "USF2"], ["UBF"], ["GF"]],
+    },
+    {
+      title: "Lower bracket",
+      rounds: [["LR1", "LR2"], ["LR3", "LR4"], ["LR5"], ["LBF"]],
+    },
+  ];
+  return (
+    <div className="mx-auto w-max min-w-max space-y-5">
+      {sections.map(({ title, rounds }) => (
+        <section key={title} aria-label={title}>
+          <h3 className="sticky left-3 mb-1 w-fit text-sm font-semibold">{title}</h3>
+          <div className="flex items-stretch">
+            {rounds.map((codes, column) => {
+              const next = rounds[column + 1];
+              const merge = next && codes.length > next.length;
+              return (
+                <div key={codes[0]} className="grid w-56 auto-rows-fr sm:w-60">
+                  {codes.map((code, index) => (
+                    <div key={code} className="relative flex items-center px-3 py-2">
+                      {column > 0 ? (
+                        <span aria-hidden className="absolute left-0 top-1/2 w-3 border-t border-line" />
+                      ) : null}
+                      <div className="min-w-0 flex-1">
+                        <DoubleSeries code={code} draw={draw} trace={trace} />
+                        {code === "GF" && draw.showReset ? (
+                          <div className="mt-5">
+                            <DoubleSeries code="RESET" draw={draw} trace={trace} />
+                          </div>
+                        ) : null}
+                      </div>
+                      {next ? (
+                        <span aria-hidden className="absolute right-0 top-1/2 w-3 border-t border-line" />
+                      ) : null}
+                      {merge ? (
+                        <span
+                          aria-hidden
+                          className={cn("absolute right-0 border-r border-line",
+                            index % 2 === 0 ? "bottom-0 top-1/2" : "bottom-1/2 top-0")}
+                        />
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** A pending card names its actual sources. In particular the first lower
+ * round crosses the quarterfinals, so straight winner lines alone are not
+ * enough to tell a player which opponent they may face. */
+function DoubleSeries({
+  code, draw, trace,
+}: {
+  code: string;
+  draw: DoubleLayout;
+  trace: TraceProps;
+}) {
+  const series = DOUBLE_BRACKET.find((s) => s.code === code)!;
+  const match = draw.matches.get(code);
+  const final = code === "GF" || code === "RESET";
+  const sourceName = (source: string) => {
+    if (!source.includes(":")) return `Group ${source[0]} · #${source.slice(1)}`;
+    const [result, sourceCode] = source.split(":");
+    const previous = draw.matches.get(sourceCode);
+    if (previous?.completed && previous.winnerTeamId) {
+      const side = [previous.home, previous.away].find(
+        (s) => s && (s.teamId === previous.winnerTeamId) === (result === "W"),
+      );
+      if (side) return side.name;
+    }
+    return `${result === "W" ? "Winner" : "Loser"} of ${sourceCode}`;
+  };
+  return (
+    <div
+      data-zone={code === "UQF1" ? "Upper" : code === "LR1" ? "Lower" : code === "GF" ? "Final" : undefined}
+      className="scroll-m-4 scroll-mt-28"
+    >
+      <div className={cn(
+        "mb-1 flex items-baseline justify-between gap-1 text-xs font-medium",
+        final ? "text-accent" : code.startsWith("U") ? "text-info" : "text-muted",
+      )}>
+        <span>{series.label.replace(/ · Series \d+$/, "")}</span>
+        <span className="font-mono">{code}</span>
+      </div>
+      {match ? (
+        <MatchCard
+          match={match}
+          isFinal={match === draw.final}
+          label={series.label}
+          trace={trace}
+        />
+      ) : (
+        <div className="divide-y divide-line-soft rounded-lg border border-dashed border-line bg-surface-2/20 px-3 text-sm text-muted">
+          {code === "RESET" ? (
+            <div className="py-3">Same finalists, if needed</div>
+          ) : series.from.map((source) => (
+            <div className="py-2 [overflow-wrap:anywhere]" key={source}>{sourceName(source)}</div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

@@ -42,9 +42,18 @@ describe("holdsStandinRole (Tim's rule, 2026-11-17)", () => {
     expect(holdsStandinRole(season("REGULAR_SEASON"), signup("PLAYER", { status: "REMOVED" }))).toBe(false);
   });
 
-  it("never gives it to anyone on a roster (signed, drafted or captaining)", () => {
+  it("excludes rostered players before the playoffs", () => {
     expect(holdsStandinRole(season("REGULAR_SEASON"), signup("STANDIN", { rostered: true }))).toBe(false);
     expect(holdsStandinRole(season("REGULAR_SEASON"), signup("PLAYER", { rostered: true }))).toBe(false);
+  });
+
+  it("includes rostered playoff volunteers only while eligible and active", () => {
+    const volunteer = signup("PLAYER", { rostered: true, playoffVolunteer: true });
+    expect(holdsStandinRole(season("PLAYOFFS"), volunteer)).toBe(true);
+    expect(holdsStandinRole(season("PLAYOFFS"), { ...volunteer, playoffVolunteer: false })).toBe(false);
+    expect(holdsStandinRole(season("PLAYOFFS"), { ...volunteer, status: "REMOVED" })).toBe(false);
+    expect(holdsStandinRole(season("REGULAR_SEASON"), volunteer)).toBe(false);
+    expect(holdsStandinRole(season("COMPLETE"), volunteer)).toBe(false);
   });
 
   it("gives an unrostered PLAYER signup the role only once the auction is done (a free agent)", () => {
@@ -68,6 +77,15 @@ describe("holdsStandinRole (Tim's rule, 2026-11-17)", () => {
 });
 
 describe("standinRoleTargets", () => {
+  it("counts playoff volunteers as standins and keeps the free-agent count distinct", () => {
+    const targets = standinRoleTargets(season("PLAYOFFS"), [
+      { userId: "cap", discordId: A, ...signup("PLAYER", { rostered: true, playoffVolunteer: true }) },
+      { userId: "sub", discordId: B, ...signup("STANDIN") },
+      { userId: "free", discordId: C, ...signup("PLAYER") },
+    ]);
+    expect(targets.holders).toEqual([A, B, C]);
+    expect(targets.standins).toBe(2);
+  });
   it("splits linked holders, linked others and unlinked holders", () => {
     const t = standinRoleTargets(season("REGULAR_SEASON", "COMPLETE"), [
       { userId: "u1", discordId: B, ...signup("STANDIN") },

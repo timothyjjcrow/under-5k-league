@@ -25,9 +25,10 @@ function hiddenInputs(text: string): string[] {
 describe("LocalDatetimeField's hidden epoch input", () => {
   const hidden = hiddenInputs(field.text);
 
-  it("finds the hidden inputs it is supposed to be guarding", () => {
-    // One for the viewer's-clock box, one for the league-clock box.
-    expect(hidden.length).toBeGreaterThanOrEqual(2);
+  it("finds the hidden input it is supposed to be guarding", () => {
+    // One, shared by the viewer's-clock and league-clock boxes. Finding none
+    // would pass the check below by default.
+    expect(hidden.length).toBeGreaterThanOrEqual(1);
   });
 
   it("gives React no value to write back over the synced instant", () => {

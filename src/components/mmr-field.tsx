@@ -6,6 +6,16 @@ import { mmrPreviewLine } from "@/lib/account-page";
 import { MMR_SELF_EDIT_LOCKED_HINT } from "@/lib/registration";
 import { cn } from "@/lib/utils";
 
+// A number input accepts e.g. 3e3 and 3000.0 as valid whole numbers, but
+// clampInt reads only decimal digits. Preserve native errors and the blank
+// value for unknown MMR. The existing min=1 still handles a typed zero.
+export function validateMmrFormat(input: Pick<HTMLInputElement, "value" | "validity" | "setCustomValidity">) {
+  input.setCustomValidity("");
+  if (input.validity.valid && input.value && !/^\d+$/.test(input.value)) {
+    input.setCustomValidity("Enter MMR using digits only, for example 3000.");
+  }
+}
+
 /**
  * The signup form's MMR box plus a "You'll be listed at …" line that follows
  * what the player types. The line is DISPLAY ONLY: saveRegistration still
@@ -44,16 +54,28 @@ export function MmrField({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const form = inputRef.current?.form;
-    if (!form) return;
+    const input = inputRef.current;
+    const form = input?.form;
+    if (!input || !form) return;
+    // Validate before the event bubbles to the answer review.
+    const validate = () => validateMmrFormat(input);
+    validate();
+    input.addEventListener("input", validate);
     // "reset" fires before the fields are reset, so read the box a tick later.
     const onReset = () => {
+      input.setCustomValidity("");
       setTimeout(() => {
-        if (inputRef.current) setTyped(inputRef.current.value);
+        if (inputRef.current === input) {
+          validate();
+          setTyped(input.value);
+        }
       }, 0);
     };
     form.addEventListener("reset", onReset);
-    return () => form.removeEventListener("reset", onReset);
+    return () => {
+      input.removeEventListener("input", validate);
+      form.removeEventListener("reset", onReset);
+    };
   }, []);
 
   const preview = locked
@@ -66,6 +88,7 @@ export function MmrField({
         id="mmr"
         name="mmr"
         type="number"
+        inputMode="numeric"
         // min=1: a typed 0 fails native validation, while BLANK stays
         // allowed — 0 is the stored "unknown" sentinel, never typed.
         min={1}
@@ -79,7 +102,7 @@ export function MmrField({
             .join(" ") || undefined
         }
         onChange={(event) => setTyped(event.currentTarget.value)}
-        className="h-10 w-full rounded-lg border border-line bg-surface-2/50 px-3 text-sm outline-none focus:border-accent/60 disabled:cursor-not-allowed disabled:opacity-70"
+        className="h-11 w-full rounded-lg border border-line bg-surface-2/50 px-3 text-base outline-none invalid:border-danger/60 focus:border-accent/60 disabled:cursor-not-allowed disabled:opacity-70 sm:text-sm"
       />
       {preview ? (
         <p

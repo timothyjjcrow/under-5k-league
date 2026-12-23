@@ -27,6 +27,11 @@ import { pushToast } from "@/components/toaster";
 import { Countdown } from "@/components/countdown";
 import { DiscordTag } from "@/components/discord-tag";
 import { DraftPlayerCard } from "@/components/draft-player-card";
+import { DraftClockControls } from "@/components/admin/draft-clock-controls";
+import { DraftInvite } from "@/components/admin/draft-invite";
+import { draftPoolView } from "./draft-room-pool";
+import { Bookmark } from "@/components/player-shortlist";
+import { usePlayerPins } from "@/components/team-pins";
 import {
   armAudioUnlock,
   audioReady,
@@ -60,6 +65,7 @@ import {
   openSeatsLabel,
   outbidLatchAfter,
   outbidLine,
+  outbidders,
   rosterDisplayOrder,
   stripDraftTitleFlag,
   uncoveredRoles,
@@ -115,7 +121,6 @@ import {
   ROOM_POLL_TIMEOUT_MS,
 } from "@/lib/constants";
 import {
-  filterAndSortPlayers,
   NO_DISCORD_TITLE,
   type PoolSort,
 } from "@/lib/player-pool";
@@ -182,15 +187,15 @@ function BidClock({
       role="timer"
       aria-label={`${seconds} seconds left on the bid clock`}
       className={cn(
-        "flex items-center gap-2 font-mono text-2xl font-bold tabular-nums",
+        "relative flex shrink-0 items-center gap-2 font-mono text-2xl font-bold tabular-nums max-sm:flex-col max-sm:gap-0 max-sm:leading-none",
         seconds <= 5 ? "text-danger" : "text-accent",
       )}
     >
-      <span className="font-sans text-xs font-normal text-muted">
+      <span className="whitespace-nowrap font-sans text-xs font-normal text-muted">
         <span className="hidden sm:inline">Bidding </span>closes in
       </span>
       {seconds <= 5 ? (
-        <span className="relative flex h-2.5 w-2.5">
+        <span className="relative flex h-2.5 w-2.5 max-sm:absolute max-sm:bottom-1.5 max-sm:-left-1">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-75 motion-reduce:animate-none" />
           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-danger" />
         </span>
@@ -318,6 +323,7 @@ export function DraftRoom({
   // bid resets a 30s clock, and a tab polls at once when a clock hits zero.
   pollMs = 2000,
   seasonId,
+  draftChannel = false,
   pauseAction,
   resumeAction,
   undoAction,
@@ -329,6 +335,7 @@ export function DraftRoom({
 }: {
   pollMs?: number;
   seasonId: string;
+  draftChannel?: boolean;
   pauseAction: (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
   resumeAction: (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
   undoAction: (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
@@ -1315,6 +1322,7 @@ export function DraftRoom({
         myTeamId: me.myTeamId,
       })
     : null;
+  const bidders = outbidText ? outbidders(state) : [];
 
   const viewerTeamBanner = me.rosterTeamId ? (
     <div
@@ -1415,31 +1423,32 @@ export function DraftRoom({
       <div className="space-y-6">
         {roomAlerts}
         {viewerTeamBanner}
-        <div className="rounded-[var(--radius)] border border-line bg-surface/60 p-6 text-center">
-          <div className="text-2xl" aria-hidden>
-            ⏳
-          </div>
-          <div className="mt-1 text-lg font-semibold">
+        <div className="min-w-0 rounded-[var(--radius)] border border-line bg-surface/60 p-4 text-center sm:p-6">
+          <h2 className="text-lg font-semibold text-balance">
             Waiting for the admin to start the auction
-          </div>
-          <div className="text-sm text-muted">
-            This page goes live automatically — no need to refresh.
-          </div>
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            The auction will open here automatically.
+          </p>
           {soundToggleFor("mx-auto mt-3")}
           {state.draftAtMs ? (
-            <div className="mt-2 text-sm text-muted">
-              🗓️ Draft night:{" "}
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-y-2 text-sm text-muted">
               {/* Client component — this branch never SSRs (state loads via
                   poll first), so browser-local formatting can't mismatch. */}
-              <strong className="text-fg">
+              <time
+                dateTime={new Date(state.draftAtMs).toISOString()}
+                className="font-semibold text-fg"
+              >
+                <span className="sr-only">Draft night </span>
                 {new Date(state.draftAtMs).toLocaleString(undefined, {
                   weekday: "short",
                   month: "short",
                   day: "numeric",
                   hour: "numeric",
                   minute: "2-digit",
+                  timeZoneName: "short",
                 })}
-              </strong>
+              </time>
               <Countdown
                 targetMs={state.draftAtMs}
                 eventLabel="Draft"
@@ -1459,6 +1468,9 @@ export function DraftRoom({
             <Link href="/teams" className={buttonClasses("secondary", "sm")}>
               Captains &amp; budgets
             </Link>
+            <Link href="/rules#draft" className={buttonClasses("secondary", "sm")}>
+              Auction rules
+            </Link>
             {me.isAdmin && !adminStart ? (
               <Link
                 href={adminHref("adm-draft")}
@@ -1473,25 +1485,34 @@ export function DraftRoom({
               phone on draft night doesn't have to dig through /admin. The
               rest of setup stays one link away, on that card. */}
           {me.isAdmin && adminStart ? (
-            <div className="mt-4 flex flex-col items-center gap-2 border-t border-line pt-4">
-              {presence ? (
-                <p className="text-sm text-muted">
-                  {captainPresenceLine(presence)}
+            <div className="mx-auto mt-4 grid max-w-3xl items-center gap-3 rounded-lg border border-info/30 bg-info/5 p-3 text-left sm:grid-cols-[1fr_auto] sm:px-4">
+              <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                <h2 className="font-semibold">Before you start</h2>
+                {presence ? (
+                  <p className={cn("text-sm", presence.away.length > 0 ? "text-accent" : "text-success")}>
+                    {captainPresenceLine(presence)}
+                  </p>
+                ) : null}
+                {adminStart.blocker ? (
+                  <p className="text-sm font-medium text-accent">Start unavailable: {adminStart.blocker}</p>
+                ) : null}
+                <p className="text-xs leading-relaxed text-muted">
+                  {draftChannel
+                    ? "Starting the clock mentions linked captains on Discord."
+                    : "Discord announcements are off. Share the invite before starting."}
                 </p>
-              ) : null}
+              </div>
               <StartDraftConfirmLine
                 line={missingCaptainsConfirmLine(presence?.away ?? [], "now")}
               >
                 {adminStart.control}
               </StartDraftConfirmLine>
-              {adminStart.blocker ? (
-                <p className="text-sm font-medium text-accent">
-                  Start unavailable: {adminStart.blocker}
-                </p>
-              ) : null}
-              <Link href={adminHref("adm-draft")} className={textLink("text-sm")}>
-                Draft setup on the admin panel
-              </Link>
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 border-t border-info/20 sm:col-span-2">
+                <DraftInvite key={state.draftAtMs} draftAt={state.draftAtMs} />
+                <Link href={adminHref("adm-draft")} className={textLink("min-h-11 content-center text-sm")}>
+                  Draft setup on the admin panel
+                </Link>
+              </div>
             </div>
           ) : null}
         </div>
@@ -1532,6 +1553,7 @@ export function DraftRoom({
           <DraftAdminToolbar
             state={state}
             seasonId={seasonId}
+            channel={draftChannel}
             disabled={pending}
             pauseAction={pauseAction}
             resumeAction={resumeAction}
@@ -1544,10 +1566,7 @@ export function DraftRoom({
           aria-live="polite"
           className="rounded-[var(--radius)] border border-success/40 bg-success/10 p-6 text-center"
         >
-          <div className="text-2xl" aria-hidden>
-            ✅
-          </div>
-          <h2 className="mt-1 text-lg font-semibold">The draft is complete</h2>
+          <h2 className="text-lg font-semibold text-success">The draft is complete</h2>
           <p className="text-sm text-muted">
             {bought} player{bought === 1 ? "" : "s"} bought across{" "}
             {state.teams.length} team{state.teams.length === 1 ? "" : "s"}.{" "}
@@ -1555,7 +1574,21 @@ export function DraftRoom({
               ? "Every roster is full."
               : `${shortTeams.length} team${shortTeams.length === 1 ? " still has" : "s still have"} open seats: an admin can sign free agents to fill them, and standins can cover games until then.`}
           </p>
+          {me.isAdmin && shortTeams.length > 0 ? (
+            <ul aria-label="Teams with open seats" className="mt-3 flex flex-wrap justify-center gap-2">
+              {shortTeams.map(team => (
+                <li key={team.id} className="max-w-full rounded-md border border-line bg-surface px-3 py-2 text-sm [overflow-wrap:anywhere]">
+                  {team.name} · {team.need} open
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {me.isAdmin && shortTeams.length > 0 ? (
+              <Link href={adminHref("adm-roster")} className={buttonClasses("secondary", "sm", "min-h-11")}>
+                Fill open seats
+              </Link>
+            ) : null}
             <Link href="/teams" className={buttonClasses("secondary", "sm")}>
               View teams
             </Link>
@@ -1612,7 +1645,7 @@ export function DraftRoom({
         target="_blank"
         rel="noreferrer"
         title="Open your team's roster in a new tab"
-        className={textLink("font-medium")}
+        className={textLink("max-w-full font-medium underline underline-offset-2 [overflow-wrap:anywhere]")}
       >
         {myTeam.name}
         <span aria-hidden> ↗</span>
@@ -1689,7 +1722,7 @@ export function DraftRoom({
     : "";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-live-auction>
       {/* Screen readers hear each nomination and bid as it lands ("Team 3
           bid on Pudge, $8"); sighted viewers read it off the lot card. */}
       <p role="status" className="sr-only">
@@ -1708,6 +1741,7 @@ export function DraftRoom({
         <DraftAdminToolbar
           state={state}
           seasonId={seasonId}
+          channel={draftChannel}
           disabled={pending}
           pauseAction={pauseAction}
           resumeAction={resumeAction}
@@ -1811,15 +1845,15 @@ export function DraftRoom({
                 className={buttonClasses(
                   "accent",
                   "sm",
-                  "max-w-[14rem] shrink-0",
+                  "max-w-[min(14rem,62%)] shrink-0 gap-1 max-sm:px-2",
                 )}
               >
                 <span className="truncate">
                   Nominate{" "}
                   {state.available.find((p) => p.userId === selected)?.name ??
-                    ""}{" "}
-                  · ${nomAmount}
+                    ""}
                 </span>
+                <span className="shrink-0 tabular-nums">· ${nomAmount}</span>
               </button>
             ) : null}
           </div>
@@ -1839,8 +1873,9 @@ export function DraftRoom({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:grid-rows-[auto_auto_auto_1fr]">
         {/* On the block */}
         <div
+          id="draft-auction"
           className={cn(
-            "min-w-0 rounded-[var(--radius)] border border-line bg-surface/80 lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-start",
+            "min-w-0 scroll-mt-20 rounded-[var(--radius)] border border-line bg-surface/80 lg:col-span-2 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-start",
             // The viewer IS the player being auctioned — their moment glows.
             !!me.userId &&
               state.nominatedPlayer?.userId === me.userId &&
@@ -1863,7 +1898,8 @@ export function DraftRoom({
                   moments now replace text inside this row instead. */}
               <div
                 className={cn(
-                  "flex min-h-14 items-center justify-between gap-3 rounded-t-[var(--radius)] px-5 py-2 transition-colors",
+                  "flex min-h-14 items-center justify-between gap-3 rounded-t-[var(--radius)] px-4 py-2 transition-colors sm:px-5",
+                  !soldFlash && !lotStale && !paused && "bg-linear-to-r from-accent/10 to-transparent",
                   soldFlash &&
                     (soldFlash.isMe ? "bg-accent/15" : "bg-success/10"),
                 )}
@@ -1894,7 +1930,7 @@ export function DraftRoom({
                       lotLive: !!state.nominatedPlayer,
                       autoNominated: state.lotAutoNominated,
                     })}{" "}
-                    <span className="text-fg">{nominatorName}</span>
+                    <span className="font-semibold text-fg">{nominatorName}</span>
                     {/* Every screen size: phone viewers never saw who
                         nominates next. */}
                     {nextNominatorName ? (
@@ -1933,12 +1969,10 @@ export function DraftRoom({
                 ) : null}
               </div>
               {liveTeamLine || draftAlertsReachViewer(state) || iAmNext ? (
-                <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-5 pb-2 text-xs text-muted">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2 text-xs leading-relaxed text-muted sm:px-5">
                   {liveTeamLine}
                   {soundToggleFor("ml-auto")}
-                  {/* Every screen size: the header's "next: Team 3" is hidden
-                      on phones, and a turn that starts with searching the pool
-                      loses most of its 90 seconds. */}
+                  {/* Keep the next captain's confirmation near the clock. */}
                   {iAmNext ? (
                     <p className="basis-full font-medium text-accent">
                       {upNextLine(linedUpName)}
@@ -1948,19 +1982,19 @@ export function DraftRoom({
               ) : null}
             </div>
 
-            <div className={cn("p-5", lotStale && "opacity-50")}>
+            <div className={cn("p-3 sm:p-5", lotStale && "opacity-50")}>
               {state.nominatedPlayer ? (
                 <>
                   {/* Price beside the name, then straight into the controls:
                       on a phone the bid row used to start ~800px down, under
                       the player's heroes, note and quote. */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex items-start justify-between gap-2 sm:gap-3">
+                    <div className="flex min-w-0 items-center gap-2 sm:gap-3">
                       <Avatar
                         name={state.nominatedPlayer.name}
                         src={state.nominatedPlayer.avatar}
                         size={52}
-                        className="shrink-0"
+                        className="shrink-0 max-[360px]:max-h-8 max-[360px]:max-w-8"
                       />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-bold [overflow-wrap:anywhere]">
@@ -2002,7 +2036,7 @@ export function DraftRoom({
 
                   <div
                     aria-busy={me.canBid ? reqPending : undefined}
-                    className="mt-4 space-y-3 border-t border-line pt-4 text-sm"
+                    className="mt-2 space-y-2 border-t border-line pt-2 text-sm sm:mt-4 sm:space-y-3 sm:pt-4"
                   >
                     {/* The outbid alert has a slot of its own at the top of this
                         area rather than a banner above the card. It can only
@@ -2112,7 +2146,22 @@ export function DraftRoom({
                     {/* Last in the area, BELOW the controls: its length changes
                         as teams price out, and above the buttons that would move
                         them under a captain's thumb. */}
-                    {outbidText ? (
+                    {bidders.length > 3 ? (
+                      <details key={state.nominatedPlayer.userId} className="text-xs text-muted">
+                        <summary className="cursor-pointer rounded-md bg-bg/45 px-3 py-3 hover:text-fg">
+                          <strong className="text-fg">{bidders.length} teams can still outbid</strong>
+                          {" · "}Max ${Math.max(...bidders.map(t => t.cap))}
+                        </summary>
+                        <ul className="mt-1 grid max-h-48 gap-x-4 overflow-y-auto overscroll-contain px-2 sm:grid-cols-2">
+                          {bidders.sort((a, b) => b.cap - a.cap).map(t => (
+                            <li key={t.id} className="flex items-center justify-between gap-2 border-b border-line-soft py-2">
+                              <span className="min-w-0 [overflow-wrap:anywhere]">{t.id === me.myTeamId ? "Your team" : t.name}</span>
+                              <span className="tabular-nums text-fg">${t.cap}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    ) : outbidText ? (
                       <p className="text-xs text-muted">{outbidText}</p>
                     ) : null}
                   </div>
@@ -2319,6 +2368,25 @@ export function DraftRoom({
           />
         </div>
 
+        {/* Leave all phone sections mounted and in their usual order. The
+            shortcuts travel below the compact clock, never over its buttons. */}
+        <nav
+          aria-label="Draft room sections"
+          className={cn(
+            "sticky z-10 -my-3 grid gap-1 self-start border-y border-line bg-bg/95 py-1 text-center font-medium text-info backdrop-blur lg:hidden",
+            me.isAdmin ? "grid-cols-5 text-xs sm:text-sm" : "grid-cols-4 text-sm",
+            paused || !(state.nominatedPlayer || state.nominationEndsAt) ? "top-16" : "top-[6.75rem]",
+          )}
+        >
+          {me.isAdmin ? (
+            <a className="min-h-11 content-center rounded-md bg-info/10 hover:bg-surface-2" href="#draft-admin-controls">Admin</a>
+          ) : null}
+          <a className="content-center rounded-md py-3 hover:bg-surface-2" href="#draft-auction">Auction</a>
+          <a className="content-center rounded-md py-3 hover:bg-surface-2" href="#player-pool">Pool</a>
+          <a className="content-center rounded-md py-3 hover:bg-surface-2" href="#draft-sales">Sales</a>
+          <a className="content-center rounded-md py-3 hover:bg-surface-2" href="#draft-rosters">Rosters</a>
+        </nav>
+
         {/* On a phone a captain or admin gets the pool FIRST: on the clock it
             is what they need now, and team cards would bury it 3-4 screens
             down. Everyone else (spectators, players in the pool) acts on
@@ -2332,10 +2400,11 @@ export function DraftRoom({
             <div
               key="pool"
               id="player-pool"
-              className="min-w-0 scroll-mt-32 lg:sticky lg:top-[7.5rem] lg:col-start-3 lg:row-span-3 lg:row-start-2 lg:self-start"
+              className="min-w-0 scroll-mt-44 lg:scroll-mt-32 lg:sticky lg:top-[7.5rem] lg:col-start-3 lg:row-span-3 lg:row-start-2 lg:self-start"
             >
               <AvailableList
                 state={state}
+                seasonId={seasonId}
                 scout={scout ?? null}
                 role={poolRole}
                 onRoleChange={setPoolRole}
@@ -2351,15 +2420,17 @@ export function DraftRoom({
             </div>
           );
           const feed = (
-            <div key="feed" className="min-w-0 lg:col-start-3 lg:row-start-1">
+            <div key="feed" id="draft-sales" className="min-w-0 scroll-mt-44 lg:scroll-mt-32 lg:col-start-3 lg:row-start-1">
               <RecentSales sales={sales} />
             </div>
           );
           const rosters = (
             <div
               key="rosters"
-              className="min-w-0 lg:col-span-2 lg:col-start-1 lg:row-start-4"
+              id="draft-rosters"
+              className="min-w-0 scroll-mt-44 lg:scroll-mt-32 lg:col-span-2 lg:col-start-1 lg:row-start-4"
             >
+              <RosterOverview state={state} />
               <TeamsGrid state={state} />
             </div>
           );
@@ -2376,6 +2447,7 @@ export function DraftRoom({
 function DraftAdminToolbar({
   state,
   seasonId,
+  channel,
   disabled,
   pauseAction,
   resumeAction,
@@ -2384,6 +2456,7 @@ function DraftAdminToolbar({
 }: {
   state: DraftState;
   seasonId: string;
+  channel: boolean;
   disabled: boolean;
   pauseAction: (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
   resumeAction: (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
@@ -2403,7 +2476,7 @@ function DraftAdminToolbar({
   // bar, just the way to the admin panel.
   if (!controls || !hasToolbarControl(controls)) {
     return (
-      <p className="text-right">
+      <p id="draft-admin-controls" className="scroll-mt-32 text-right">
         <Link href="/admin" className={textLink("text-sm")}>
           Admin panel
         </Link>
@@ -2417,30 +2490,36 @@ function DraftAdminToolbar({
 
   return (
     <section
+      id="draft-admin-controls"
       aria-label="Live draft administration"
-      className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-info/30 bg-info/5 px-4 py-2"
+      className="flex min-w-0 scroll-mt-32 flex-wrap items-center gap-x-4 gap-y-1 rounded-[var(--radius)] border border-info/30 bg-info/5 px-3 py-2 sm:px-4"
     >
-      <h2 className="mr-auto text-sm font-semibold">Admin controls</h2>
-      {controls.pause ? (
-        <ActionForm action={pauseAction} hidden={hidden}>
-          <SubmitButton variant="secondary" size="sm" disabled={disabled}>
-            Pause auction
-          </SubmitButton>
-        </ActionForm>
-      ) : null}
-      {controls.resume ? (
-        <ActionForm action={resumeAction} hidden={hidden}>
-          {/* Gold, as on /admin: red is Void's, the one control here that
-              cancels something. */}
-          <SubmitButton variant="accent" size="sm" disabled={disabled}>
-            Resume auction
-          </SubmitButton>
-        </ActionForm>
+      <div className="mr-auto flex w-full items-center justify-between gap-2 text-sm lg:w-auto lg:flex-col lg:items-start lg:gap-0">
+        <h2 className="font-semibold">Admin controls</h2>
+        <Link href={adminHref("adm-draft")} className={textLink("content-center min-h-11 lg:min-h-0")}>
+          More controls
+        </Link>
+      </div>
+      {controls.pause || controls.resume ? (
+        <DraftClockControls
+          seasonId={seasonId} channel={channel} disabled={disabled}
+          paused={controls.resume} pauseAction={pauseAction} resumeAction={resumeAction}
+        />
       ) : null}
       {controls.voidLot ? (
-        <ActionForm action={voidLotAction} hidden={hidden}>
+        <ActionForm
+          action={voidLotAction}
+          className="flex min-w-0 flex-wrap items-center gap-2"
+          hidden={{
+            ...hidden,
+            expectedDraftVersion: String(state.draftVersion),
+            expectedLotId: state.currentLotId ?? "",
+            expectedNominee: state.nominatedUserId ?? "",
+          }}
+        >
           <SubmitButton
             variant="danger"
+            className="min-h-11"
             size="sm"
             disabled={disabled}
             confirm={voidLotConfirm({
@@ -2450,11 +2529,15 @@ function DraftAdminToolbar({
           >
             Void live lot
           </SubmitButton>
+          <span className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">
+            {state.nominatedPlayer?.name} · ${state.currentBid} · no sale
+          </span>
         </ActionForm>
       ) : null}
       {controls.undo && undoSale ? (
         <ActionForm
           action={undoAction}
+          className="flex min-w-0 flex-wrap items-center gap-2"
           /* The confirm and this id come from the same poll, and the server
              reverts only this sale while it is still the newest one. */
           hidden={{
@@ -2465,6 +2548,7 @@ function DraftAdminToolbar({
           <SubmitButton
             variant="secondary"
             size="sm"
+            className="min-h-11"
             disabled={disabled}
             confirm={undoSaleConfirm({
               draftComplete: state.status === "COMPLETE",
@@ -2478,11 +2562,12 @@ function DraftAdminToolbar({
           >
             Undo last sale
           </SubmitButton>
+          <span className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">
+            {undoSale.name} · ${undoSale.price} · {undoSale.teamName}
+            {state.status === "COMPLETE" ? " · reopens the auction" : ""}
+          </span>
         </ActionForm>
       ) : null}
-      <Link href={adminHref("adm-draft")} className={textLink("text-sm")}>
-        More controls
-      </Link>
     </section>
   );
 }
@@ -2494,6 +2579,7 @@ function DraftAdminToolbar({
 // everyone else the row they opened (a second tap closes it).
 function AvailableList({
   state,
+  seasonId,
   scout,
   role,
   onRoleChange: setRole,
@@ -2504,6 +2590,7 @@ function AvailableList({
   onScoutFullChange,
 }: {
   state: DraftState;
+  seasonId: string;
   /** The page's scouting map, or null when it isn't loaded. */
   scout: DraftScoutInfo | null;
   /** The position filter, owned by the room (see `poolRole`). */
@@ -2519,7 +2606,22 @@ function AvailableList({
 }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<PoolSort>("mmr");
-  const shown = filterAndSortPlayers(state.available, { query, role, sort });
+  const { pinned, togglePin } = usePlayerPins(seasonId);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const savedToggle = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const { savedCount, savedIds, shown } = draftPoolView(state.available, pinned, {
+    savedOnly, query, role, sort,
+  });
+  const selectedHidden = canPick && selected && !shown.some((p) => p.userId === selected);
+  function clearFilters(fromKeyboard: boolean) {
+    setSavedOnly(false);
+    setQuery("");
+    setRole(null);
+    // Clear disappears. Return keyboard users to the search field without
+    // summoning a phone keyboard for someone who just tapped the button.
+    if (fromKeyboard) searchInput.current?.focus();
+  }
   // The lot's player stays in "Available" until they sell, so say which row it
   // is — otherwise the top of the list reads like nobody is up yet.
   const onBlockId = state.nominatedPlayer?.userId ?? null;
@@ -2547,69 +2649,99 @@ function AvailableList({
 
   return (
     <div className="rounded-[var(--radius)] border border-line bg-surface/80">
-      <h2 className="border-b border-line px-5 py-3 text-sm font-semibold">
-        Available · {state.available.length}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-line px-3">
+        <h2 className="py-3 text-sm font-semibold">
+          Available · {state.available.length}
+        </h2>
+        {state.available.length > 0 ? (
+          <button
+            ref={savedToggle}
+            type="button"
+            aria-pressed={savedOnly}
+            className={cn(
+              "inline-flex min-h-10 scroll-mt-44 items-center gap-1.5 rounded-md px-2 text-xs font-medium tabular-nums lg:scroll-mt-32",
+              savedOnly ? "bg-accent/15 text-accent" : "text-info hover:bg-surface-2",
+            )}
+            title="Only available players saved on this browser for this season"
+            onClick={() => setSavedOnly(!savedOnly)}
+          >
+            <Bookmark filled={savedOnly} /> Saved · {savedCount}
+          </button>
+        ) : null}
+      </div>
       {state.available.length > 0 ? (
-        <div className="space-y-2 border-b border-line/60 p-3">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search players…"
-            aria-label="Search available players"
-            className="h-11 w-full rounded-md border border-line bg-surface-2/50 px-2.5 text-sm outline-none focus:border-accent/60 sm:h-9"
-          />
-          {/* One row at every width, the desktop side column included: the
-              three sort chips used to wrap "Name" onto a line of its own. */}
-          <div className="flex items-center gap-1">
-            <div
-              role="group"
-              aria-label="Filter by role"
-              className="flex items-center gap-1"
-            >
-              <button
-                onClick={() => setRole(null)}
-                aria-pressed={role === null}
-                className={cn(
-                  "min-h-11 rounded-md px-2 py-1 text-xs sm:min-h-9",
-                  role === null
-                    ? "bg-accent/20 text-fg ring-1 ring-accent/40"
-                    : "text-muted hover:bg-surface-2",
-                )}
-              >
-                All
-              </button>
-              {DOTA_ROLES.map((r) => (
-                <button
-                  key={r.key}
-                  title={r.label}
-                  aria-label={r.label}
-                  aria-pressed={role === r.key}
-                  onClick={() => setRole(role === r.key ? null : r.key)}
-                  className={cn(
-                    "min-h-11 rounded-md px-2 py-1 text-xs tabular-nums sm:min-h-9",
-                    role === r.key
-                      ? "bg-accent/20 text-fg ring-1 ring-accent/40"
-                      : "text-muted hover:bg-surface-2",
-                  )}
-                >
-                  {r.key}
-                </button>
-              ))}
-            </div>
+        <div className="space-y-2 border-b border-line/60 px-3 py-2">
+          <div className="flex gap-2">
+            <input
+              ref={searchInput}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing) setQuery("");
+              }}
+              placeholder="Find player…"
+              aria-label="Search available players"
+              className="h-11 min-w-0 flex-1 scroll-mt-44 rounded-md border border-line bg-surface-2/50 px-2 text-base outline-none focus:border-accent/60 sm:h-9 sm:text-sm lg:scroll-mt-32"
+            />
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value as PoolSort)}
               aria-label="Sort players"
-              className="ml-auto h-11 min-w-0 rounded-md border border-line bg-surface-2/50 px-2 text-xs outline-none focus:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
+              className="h-11 min-w-0 rounded-md border border-line bg-surface-2/50 px-2 text-xs focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-9"
             >
               <option value="mmr">Sort: MMR</option>
               <option value="rank">Sort: Medal</option>
               <option value="name">Sort: Name</option>
             </select>
           </div>
-          {scout ? (
+          <div
+            role="group"
+            aria-label="Filter by role"
+            className="grid grid-cols-6 gap-1 rounded-lg bg-surface-2/60 p-0.5"
+          >
+            <button
+              onClick={() => setRole(null)}
+              aria-pressed={role === null}
+              className={cn(
+                "min-h-11 rounded-md px-1 py-1 text-xs sm:min-h-9",
+                role === null
+                  ? "bg-accent/20 text-fg ring-1 ring-accent/40"
+                  : "text-muted hover:bg-surface-2",
+              )}
+            >
+              All
+            </button>
+            {DOTA_ROLES.map((r) => (
+              <button
+                key={r.key}
+                title={r.label}
+                aria-label={r.label}
+                aria-pressed={role === r.key}
+                onClick={() => setRole(role === r.key ? null : r.key)}
+                className={cn(
+                  "min-h-11 rounded-md px-1 py-1 text-xs tabular-nums sm:min-h-9",
+                  role === r.key
+                    ? "bg-accent/20 text-fg ring-1 ring-accent/40"
+                    : "text-muted hover:bg-surface-2",
+                )}
+              >
+                {r.key}
+              </button>
+            ))}
+          </div>
+          {query || role || savedOnly ? (
+            <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
+              <span role="status" className="text-muted">
+                {shown.length} of {state.available.length}
+                {role ? ` · ${DOTA_ROLES.find((r) => r.key === role)?.label}` : ""}
+              </span>
+              <button type="button" className={textLink("min-h-9")} onClick={event => clearFilters(event.detail === 0)}>
+                Clear filters
+              </button>
+              {selectedHidden ? <p className="w-full text-accent">Your lined-up pick is outside these filters.</p> : null}
+            </div>
+          ) : scout ? (
             <p className="text-xs text-muted">{poolTapHint(canPick)}</p>
           ) : null}
         </div>
@@ -2625,6 +2757,7 @@ function AvailableList({
           <ul aria-label="Available players" className="space-y-1">
             {shown.map((p) => {
               const onBlock = p.userId === onBlockId;
+              const isSaved = savedIds.has(p.userId);
               const scouted = !!scout && p.userId in scout;
               // Every map entry renders a card (at least "nothing on file").
               const open = scouted && openId === p.userId;
@@ -2634,30 +2767,28 @@ function AvailableList({
               const canInspect = !canPick && scouted;
               const rowContent = (
                 <>
-                  <span className="flex min-w-0 items-center gap-2">
+                  <span className="flex min-w-0 flex-1 basis-24 items-center gap-1.5">
                     <Avatar name={p.name} src={p.avatar} size={20} />
-                    <span className="truncate">{p.name}</span>
-                    {onBlock ? (
-                      <span className="shrink-0">
-                        <Badge tone="accent">on the block</Badge>
-                      </span>
-                    ) : null}
+                    <span className="min-w-0">
+                      <span className="block truncate" title={p.name}>{p.name}</span>
+                      {onBlock ? <span className="block text-xs text-accent">on the block</span> : null}
+                    </span>
                   </span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
-                    <RoleBadges roles={p.roles} />
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs tabular-nums text-muted">
+                    <RoleBadges roles={p.roles} labelled />
                     <RankBadge rankTier={p.rankTier} />
                     {p.mmr > 0 ? <span>{p.mmr}</span> : null}
                   </span>
                 </>
               );
               const rowButton =
-                "flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+                "flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md px-1 py-1.5 text-left text-sm hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:min-h-9";
               return (
                 // The margin clears the sticky header and clock bar where the
                 // page scrolls; inside the desktop pool's own scroll box
                 // nothing covers a row, and a margin there would move a
                 // visible row near the top of the box when it is tapped.
-                <li key={p.userId} className="min-w-0 scroll-mt-32 lg:scroll-mt-0">
+                <li key={p.userId} className="min-w-0 scroll-mt-44 lg:scroll-mt-0">
                   {/* The row body is the nominate button; the profile link is
                       a sibling anchor (never nested inside the button). */}
                   <div
@@ -2699,17 +2830,37 @@ function AvailableList({
                         {rowContent}
                       </button>
                     ) : (
-                      <div className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm">
+                      <div className={rowButton}>
                         {rowContent}
                       </div>
                     )}
+                    <label
+                      className={cn("relative flex h-11 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-surface-2 focus-within:ring-2 focus-within:ring-accent sm:h-9",
+                        isSaved ? "text-accent" : "text-muted hover:text-info")}
+                      title={isSaved ? "Remove from shortlist" : "Save to this season’s shortlist on this browser"}
+                    >
+                      <input
+                        type="checkbox"
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                        checked={isSaved}
+                        aria-label={`Save ${p.name} to this season’s shortlist`}
+                        onChange={event => {
+                          // Unchecking in Saved removes this entire row.
+                          if (savedOnly && isSaved && event.currentTarget.matches(":focus-visible")) {
+                            savedToggle.current?.focus();
+                          }
+                          togglePin(p.userId);
+                        }}
+                      />
+                      <Bookmark filled={isSaved} />
+                    </label>
                     <Link
                       href={`/players/${p.userId}`}
                       target="_blank"
                       rel="noreferrer"
                       aria-label={`${p.name} profile`}
                       title="Open profile in a new tab"
-                      className="shrink-0 px-2 py-1.5 text-muted hover:text-info"
+                      className="inline-flex h-11 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-info sm:h-9"
                     >
                       ↗
                     </Link>
@@ -2735,7 +2886,9 @@ function AvailableList({
           <p className="p-2 text-sm text-muted">All players drafted.</p>
         ) : shown.length === 0 ? (
           <p className="p-2 text-sm text-muted">
-            No one matches — clear the search or role filter.
+            {savedOnly && !savedCount
+              ? "No saved players are available. Clear filters and use a bookmark to save a player for this season."
+              : "No players match these filters."}
           </p>
         ) : null}
       </div>
@@ -2768,7 +2921,7 @@ function RecentSales({ sales }: { sales: FeedEvent[] }) {
             >
               <span className="flex min-w-0 items-center gap-1.5">
                 <span aria-hidden>✅</span>
-                <span className="truncate">{e.text}</span>
+                <span className="[overflow-wrap:anywhere]">{e.text}</span>
                 {e.auto ? (
                   <span
                     title="The nominating captain's clock ran out, so the draft put this player up for them."
@@ -2813,7 +2966,10 @@ function NominateBar({
   const player = state.available.find((p) => p.userId === selected);
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Badge tone="accent">
+      <Badge
+        tone="accent"
+        className={forTeamName ? "min-w-0 max-w-full rounded-lg [overflow-wrap:anywhere]" : undefined}
+      >
         {forTeamName ? (
           <>Nominating for {forTeamName}</>
         ) : (
@@ -2850,19 +3006,22 @@ function NominateBar({
           <span className="hidden lg:inline"> →</span>
         </a>
       )}
-      <div className="ml-auto flex items-center gap-2">
-        <label htmlFor="nom-amount" className="text-sm text-muted">
-          Opening $
-        </label>
-        <input
-          id="nom-amount"
-          type="number"
-          min={state.minBid}
-          max={maxBid}
-          value={nomAmount}
-          onChange={(e) => setNomAmount(Number(e.target.value))}
-          className="h-9 w-20 rounded-md border border-line bg-surface-2/50 px-2 text-center text-sm"
-        />
+      <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          <label htmlFor="nom-amount" className="shrink-0 text-sm text-muted">
+            Opening $
+          </label>
+          <input
+            id="nom-amount"
+            type="number"
+            inputMode="numeric"
+            min={state.minBid}
+            max={maxBid}
+            value={nomAmount}
+            onChange={(e) => setNomAmount(Number(e.target.value))}
+            className="h-11 w-24 shrink-0 rounded-md border border-line bg-surface-2/50 px-1 text-center text-base tabular-nums sm:h-9 sm:text-sm"
+          />
+        </div>
         <button
           disabled={
             pending ||
@@ -2872,7 +3031,7 @@ function NominateBar({
           }
           onClick={() => selected && onNominate(selected, nomAmount)}
           aria-busy={pending}
-          className={buttonClasses("accent", "sm")}
+          className={buttonClasses("accent", "sm", "h-auto min-h-11 min-w-0 flex-auto py-2 [overflow-wrap:anywhere] sm:h-auto sm:min-h-9")}
         >
           {pending
             ? "Submitting…"
@@ -2903,13 +3062,27 @@ function AuctionPrimer({
   return (
     <details
       open={defaultOpen || undefined}
-      className="rounded-[var(--radius)] border border-line bg-surface/60"
+      className="group rounded-[var(--radius)] border border-line bg-surface/60"
     >
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-        <span aria-hidden>📖</span> How the auction works
-        <span className="ml-auto text-xs font-normal text-muted">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-3 text-sm font-semibold hover:text-info sm:px-5 [&::-webkit-details-marker]:hidden">
+        How the auction works
+        <span className="ml-auto text-xs font-normal text-muted max-[360px]:sr-only">
           rules &amp; timers
         </span>
+        <svg
+          aria-hidden
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          className="shrink-0 text-info group-open:rotate-180 max-[360px]:ml-auto"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="m3 6 5 5 5-5" />
+        </svg>
       </summary>
       <ul className="space-y-2 border-t border-line/60 px-5 py-4 text-sm text-muted">
         <li>
@@ -2985,6 +3158,44 @@ function InRoomMark({ inRoom }: { inRoom: boolean }) {
   );
 }
 
+function RosterOverview({ state }: { state: DraftState }) {
+  const capacity = state.teams.length * state.teamSize;
+  const open = state.teams.reduce((count, team) => count + team.need, 0);
+  const filled = capacity - open;
+  const find = (teamId: string) => {
+    const card = document.getElementById(`draft-team-${teamId}`);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: "start" });
+  };
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="min-w-0 flex-1 basis-44">
+        <h2 className="font-display text-xl font-semibold">
+          Rosters <span className="ml-1 font-sans text-xs font-normal tabular-nums text-muted">{filled} of {capacity} seats filled</span>
+        </h2>
+        <div aria-hidden className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-full rounded-full bg-success" style={{ width: capacity ? `${100 * filled / capacity}%` : 0 }} />
+        </div>
+      </div>
+      {state.teams.length > 1 ? (
+        <select
+          value=""
+          aria-label="Find a roster"
+          onChange={(event) => find(event.target.value)}
+          className="h-11 w-full min-w-0 truncate rounded-lg border border-line bg-surface px-2 text-base sm:w-52 sm:text-sm"
+        >
+          <option value="" disabled>Jump to team…</option>
+          {state.teams.map((team) => (
+            <option value={team.id} key={team.id}>
+              {team.name}{team.id === state.me.rosterTeamId ? " (yours)" : ""} · {team.members.length}/{state.teamSize}
+            </option>
+          ))}
+        </select>
+      ) : null}
+    </div>
+  );
+}
+
 function TeamsGrid({
   state,
   showNominationOrder = false,
@@ -3024,8 +3235,10 @@ function TeamsGrid({
         return (
           <div
             key={t.id}
+            id={`draft-team-${t.id}`}
+            tabIndex={-1}
             className={cn(
-              "rounded-[var(--radius)] border bg-surface/80 transition-all",
+              "min-w-0 scroll-mt-44 rounded-[var(--radius)] border bg-surface/80 transition-colors focus:outline-2 focus:outline-info lg:scroll-mt-32",
               onClock
                 ? "border-accent/70 ring-2 ring-accent/30"
                 : highBid
@@ -3035,7 +3248,7 @@ function TeamsGrid({
           >
             <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
               <div className="min-w-0">
-                <div className="flex min-w-0 items-center gap-2 font-display text-base font-semibold">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 font-display text-base font-semibold">
                   <TeamCrest
                     name={t.name}
                     seed={t.id}
@@ -3047,7 +3260,7 @@ function TeamsGrid({
                     href={`/teams/${t.id}`}
                     target={finished ? undefined : "_blank"}
                     rel={finished ? undefined : "noreferrer"}
-                    className="truncate hover:text-info hover:underline"
+                    className="min-w-0 [overflow-wrap:anywhere] hover:text-info hover:underline"
                   >
                     {t.name}
                   </Link>
@@ -3108,11 +3321,11 @@ function TeamsGrid({
                   </Badge>
                 )}
                 {!nominationLive ? null : t.need === 0 ? (
-                  <span className="text-[10px] text-muted">full</span>
+                  <span className="text-xs text-muted">full</span>
                 ) : (
                   <span
                     className={cn(
-                      "text-[10px] tabular-nums",
+                      "text-xs tabular-nums",
                       cap <= state.currentBid ? "text-danger" : "text-muted",
                     )}
                   >
@@ -3156,7 +3369,14 @@ function TeamsGrid({
               {/* One line for every open seat: five "Empty slot" rows per card
                   made six teams about 1,500px tall on a phone. */}
               {openSeats ? (
-                <div className="py-1 text-sm text-muted">{openSeats}</div>
+                <div className="flex items-center gap-2 py-1 text-xs text-muted">
+                  <span aria-hidden className="flex gap-1">
+                    {Array.from({ length: state.teamSize }, (_, index) => (
+                      <span key={index} className={cn("h-1.5 w-3 rounded-sm", index < t.members.length ? "bg-success" : "bg-muted/35")} />
+                    ))}
+                  </span>
+                  {openSeats}
+                </div>
               ) : null}
             </div>
           </div>

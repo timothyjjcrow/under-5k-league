@@ -37,6 +37,8 @@ describe("adminHref", () => {
     expect(adminHref("adm-draft")).toBe("/admin/season#adm-draft");
     expect(adminHref("adm-signups")).toBe("/admin/people#adm-signups");
     expect(adminHref("adm-attention")).toBe("/admin#adm-attention");
+    expect(adminHref("adm-live")).toBe("/admin/discord#adm-live");
+    expect(adminHref("adm-highlights")).toBe("/admin/discord#adm-highlights");
     expect(adminHref(MEDAL_APPROVALS_ANCHOR)).toBe("/admin/people#adm-medal-approvals");
   });
 
@@ -49,6 +51,7 @@ describe("adminHref", () => {
   it("lands the one-page admin's retired anchors on the card that took over", () => {
     expect(adminHref("playoffs")).toBe("/admin/matches#adm-playoffs");
     expect(adminHref("adm-record")).toBe("/admin/matches#adm-schedule");
+    expect(adminHref("adm-stream")).toBe("/admin/discord#adm-live");
     // Captains & draft split into Draft (Season) and Teams and Signups
     // (People); an old link lands on the auction, and the phase card's
     // settings fold on the Settings card.

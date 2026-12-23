@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type Page } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { expectNoHorizontalOverflow, openScheduleTools, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, openScheduleTools, trackPageErrors, untilHydrated } from "./helpers";
 import { matchNightForWeek } from "../src/lib/schedule";
 
 // Breaks (docs/features/season-schedule-playoffs.md#breaks): an admin skips a
@@ -62,8 +62,11 @@ test("an admin adds a break, the season plan shows it, and Remove puts it back",
     // Players see it in the season plan, at phone width too.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/schedule");
-    await page.getByText("Season plan", { exact: true }).click();
+    const toggle = page.getByText("Season plan", { exact: true });
+    await untilHydrated(page, toggle);
+    await toggle.click();
     const plan = page.getByRole("list", { name: "Season plan" });
+    await expect(plan).toBeVisible();
     await expect(plan.getByRole("listitem").filter({ hasText: /^Break/ })).toContainText("no games");
     await expectNoHorizontalOverflow(page, "/schedule with a break");
 

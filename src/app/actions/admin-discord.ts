@@ -3,11 +3,16 @@
 // Admin actions for the Discord integration: the league, inhouse board,
 // inhouse alert and status card webhooks, the inhouse ping role, the Standin
 // and Captain roles and their syncs, test posts,
-// the pinned inhouse queue board, the league status card, and discarding
-// waiting league posts.
+// the pinned inhouse queue board, the league status card, discarding
+// waiting league posts, and live stream alerts (the #live webhook, the Live
+// Pings role, which games post, and removing a connected channel).
 
 import { str } from "@/lib/form";
+import { createHash } from "node:crypto";
+import { claimThrottle, releaseUnsentThrottle } from "@/lib/settings";
+import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
 import {
+  getWebhookUrl,
   sendDiscordMessage,
   testMessage,
   webhookIdOf,
@@ -17,7 +22,17 @@ import {
   sendInhouseDiscordMessage,
   getCaptainRoleId,
   getStandinRoleId,
+  getLiveWebhookUrl,
+  postWebhookMessage,
 } from "@/lib/discord";
+import {
+  disconnectStreamChannel,
+  finishDisconnect,
+} from "@/lib/live-stream-service";
+import { LIVE_GAMES } from "@/lib/live-stream";
+import { LIVE_BOARD_MODE, LIVE_BOARD_MODES } from "@/lib/live-stream-board-layout";
+import { runAfterResponse } from "@/lib/after-response";
+import { prisma } from "@/lib/prisma";
 import {
   discardWaitingLeagueAnnouncements,
   resumeLeagueAnnouncements,
@@ -125,7 +140,16 @@ export async function discardWaitingDiscordPosts(
   if (!Number.isSafeInteger(upToMs) || upToMs <= 0) {
     return { error: "Reload the page and try again." };
   }
-  const discarded = await discardWaitingLeagueAnnouncements(new Date(upToMs));
+  const postId = formData.has("postId")
+    ? str(formData, "postId").trim()
+    : undefined;
+  if (postId === "" || Number.isNaN(new Date(upToMs).getTime())) {
+    return { error: "Reload the queue and select the post again." };
+  }
+  const discarded = await discardWaitingLeagueAnnouncements(
+    new Date(upToMs),
+    postId,
+  );
   if (discarded > 0) {
     await logAdminAction({
       action: "discardWaitingDiscordPosts",
@@ -137,7 +161,7 @@ export async function discardWaitingDiscordPosts(
     message:
       discarded > 0
         ? `Discarded ${discarded} waiting post${discarded === 1 ? "" : "s"} — ${discarded === 1 ? "it" : "they"} won't be posted.`
-        : "Nothing was waiting — the posts may have just gone out.",
+        : "No post was removed. It may already be sending or have left the queue.",
   };
 }
 
@@ -361,7 +385,9 @@ export async function saveStandinRole(
   const admin = await adminOrError();
   if ("error" in admin) return admin;
   // A raw snowflake or a pasted <@&id> mention, as for the other roles.
-  const id = str(formData, "standinRoleId").trim().replace(/^<@&(\d+)>$/, "$1");
+  const id = str(formData, "standinRoleId")
+    .trim()
+    .replace(/^<@&(\d+)>$/, "$1");
   if (id && !/^\d{15,25}$/.test(id)) {
     return {
       error:
@@ -428,7 +454,9 @@ export async function saveCaptainRole(
   const admin = await adminOrError();
   if ("error" in admin) return admin;
   // A raw snowflake or a pasted <@&id> mention, as for the other roles.
-  const id = str(formData, "captainRoleId").trim().replace(/^<@&(\d+)>$/, "$1");
+  const id = str(formData, "captainRoleId")
+    .trim()
+    .replace(/^<@&(\d+)>$/, "$1");
   if (id && !/^\d{15,25}$/.test(id)) {
     return {
       error:
@@ -477,6 +505,33 @@ export async function syncCaptainRoleNow(
 }
 
 /** Post a test message to whichever channel inhouse currently uses. */
+async function runWebhookTest(url: string, send: () => Promise<boolean>) {
+  if (!discordMutationsAllowed())
+    return { error: "Discord writes are off in this environment." };
+  // Alerts may use the league fallback. Share the limit by webhook, including
+  // across admin sessions, without keeping the token in the throttle key.
+  const key =
+    "discordTest:" +
+    createHash("sha256")
+      .update(webhookIdOf(url) || url)
+      .digest("hex");
+  const now = Date.now();
+  if (!(await claimThrottle(key, 60, now))) {
+    return {
+      error:
+        "A test was already requested for this webhook. Check the channel or try again in a minute.",
+    };
+  }
+  if (!(await send().catch(() => false))) {
+    await releaseUnsentThrottle(key, now);
+    return {
+      error:
+        "Test failed. Check the saved webhook and its permissions before retrying.",
+    };
+  }
+  return null;
+}
+
 export async function testInhouseWebhook(
   _prev: ActionResult,
   _fd: FormData,
@@ -486,16 +541,19 @@ export async function testInhouseWebhook(
   // Gate on the ALERT resolver — the one the send below actually rides
   // (alerts fall back alert → board → league). Gating on the board resolver
   // refused alert-webhook-only leagues a test their send would deliver.
-  if (!(await getInhouseAlertWebhookUrl())) {
+  const url = await getInhouseAlertWebhookUrl();
+  if (!url) {
     return { error: "Set a webhook first" };
   }
-  const ok = await sendInhouseDiscordMessage(testMessage());
-  return ok
-    ? {
-        message:
-          "Test message sent — check the channel your inhouse alerts post to",
-      }
-    : { error: "Discord rejected the message — double-check the URL" };
+  const problem = await runWebhookTest(url, () =>
+    sendInhouseDiscordMessage(testMessage()),
+  );
+  return (
+    problem ?? {
+      message:
+        "Test message sent — check the channel your inhouse alerts post to",
+    }
+  );
 }
 
 /**
@@ -633,7 +691,8 @@ export async function deleteLeagueStatusCard(
   if ("error" in admin) return admin;
   const res = await removeLeagueStatusCard();
   refresh();
-  if (!res.ok) return { error: res.error ?? "Could not remove the status card" };
+  if (!res.ok)
+    return { error: res.error ?? "Could not remove the status card" };
   return {
     message: res.orphaned
       ? "Cleared the card record — Discord may still have an untracked message. Check the channel and delete it by hand before posting again."
@@ -656,7 +715,10 @@ export async function updateLeagueStatusCardNow(
     case "unchanged":
       return { message: "The status card is already up to date" };
     case "throttled":
-      return { message: "The card was just updated — it catches up within a few seconds" };
+      return {
+        message:
+          "The card was just updated — it catches up within a few seconds",
+      };
     case "gone":
       return {
         error:
@@ -668,7 +730,9 @@ export async function updateLeagueStatusCardNow(
           "The card was posted with a different webhook, so it can't be edited from here. Post a new card below and delete the old message by hand.",
       };
     case "failed":
-      return { error: "Discord didn't accept the edit — try again in a moment" };
+      return {
+        error: "Discord didn't accept the edit — try again in a moment",
+      };
     default:
       return { error: "The status card isn't posted" };
   }
@@ -681,21 +745,227 @@ export async function testDiscordWebhook(
 ): Promise<ActionResult> {
   const admin = await adminOrError();
   if ("error" in admin) return admin;
-  const configured =
-    (await getSetting(SETTING_KEYS.DISCORD_WEBHOOK_URL)) ||
-    process.env.DISCORD_WEBHOOK_URL;
+  const configured = await getWebhookUrl();
   if (!configured) return { error: "Set a webhook URL first" };
   // A webhook check must report this exact network attempt. Ordinary league
   // announcements are durably queued, where `true` means accepted by the
   // outbox rather than necessarily accepted by Discord already.
-  const ok = await sendDiscordMessage(testMessage(), undefined, {
-    durable: false,
-  });
-  if (!ok) {
-    return { error: "Discord rejected the message — double-check the URL" };
-  }
+  const problem = await runWebhookTest(configured, () =>
+    sendDiscordMessage(testMessage(), undefined, {
+      durable: false,
+    }),
+  );
+  if (problem) return problem;
   // The webhook works, so posts paused behind an earlier refusal try again
   // on the next run.
   if ((await resumeLeagueAnnouncements().catch(() => 0)) > 0) refresh();
   return { message: "Test message sent — check your Discord" };
+}
+
+/**
+ * Save the webhook for live stream posts, made in the league's #live channel.
+ * A post a different webhook sent can't be edited, so a stream live while
+ * the webhook moves keeps its "is live" post; its end isn't edited in.
+ */
+export async function setLiveWebhook(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const value = str(formData, "liveWebhookUrl").trim();
+  // Renders empty on purpose (the saved URL is a secret), so a blank submit
+  // is a no-op; turning posts off is the explicit Remove action.
+  if (!value) {
+    return {
+      message:
+        "No change — paste a new URL to replace it, or press “Remove #live webhook” to stop live posts.",
+    };
+  }
+  const webhookUrl = normalizeDiscordWebhookUrl(value);
+  if (!webhookUrl) {
+    return {
+      error:
+        "That doesn't look like a Discord webhook URL (https://discord.com/api/webhooks/…)",
+    };
+  }
+  const oldId = webhookIdOf(await getLiveWebhookUrl());
+  if (oldId !== webhookIdOf(webhookUrl)) await setSetting(LIVE_BOARD_MODE, "");
+  await setSetting(SETTING_KEYS.LIVE_WEBHOOK_URL, webhookUrl);
+  await logAdminAction({
+    action: "setLiveWebhook",
+    summary: "Replaced the #live webhook for live stream posts",
+  });
+  refresh();
+  return {
+    message:
+      "#live webhook saved — connected players' streams post there when they go live.",
+  };
+}
+
+/** Stop live stream posts: forget the #live webhook. */
+export async function clearLiveWebhook(
+  _prev: ActionResult,
+  _fd: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  await setSetting(LIVE_BOARD_MODE, "");
+  await setSetting(SETTING_KEYS.LIVE_WEBHOOK_URL, "");
+  await logAdminAction({
+    action: "clearLiveWebhook",
+    summary: "Removed the #live webhook; live stream posts are off",
+  });
+  refresh();
+  return {
+    message:
+      "#live webhook removed — streams are still recorded, but nothing posts.",
+  };
+}
+
+/** Post a test message through the #live webhook. */
+export async function testLiveWebhook(
+  _prev: ActionResult,
+  _fd: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const url = await getLiveWebhookUrl();
+  if (!url) return { error: "Set the #live webhook first" };
+  const sent = await postWebhookMessage(url, {
+    content:
+      "✅ Test from GGD2L: when a player who connected Twitch goes live, the post appears here.",
+  });
+  if (!sent) {
+    return { error: "Discord rejected the message — double-check the URL" };
+  }
+  return { message: "Test message sent — check #live" };
+}
+
+/**
+ * Save the role #live posts ping ("Live Pings"). It must be self-assignable
+ * (Discord onboarding, or /me's toggle): a ping people can't opt out of gets
+ * the channel muted. Blank turns pings off.
+ */
+export async function setLivePingRoleId(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const raw = str(formData, "livePingRoleId").trim();
+  const id = raw.replace(/^<@&(\d+)>$/, "$1");
+  if (!id) {
+    await setSetting(SETTING_KEYS.LIVE_PING_ROLE_ID, "");
+    await logAdminAction({
+      action: "setLivePingRoleId",
+      summary: "Turned off the Live Pings role ping",
+    });
+    refresh();
+    return { message: "Live pings off — #live posts won't notify anyone" };
+  }
+  if (!/^\d{15,25}$/.test(id)) {
+    return {
+      error:
+        "That doesn't look like a role id. In Discord: Server Settings → Roles → right-click the role → Copy Role ID (needs Developer Mode).",
+    };
+  }
+  const others = await Promise.all([
+    getSetting(SETTING_KEYS.INHOUSE_PING_ROLE_ID),
+    getStandinRoleId(),
+    getCaptainRoleId(),
+  ]);
+  if (others.includes(id)) {
+    return {
+      error:
+        "That's the id of another role the site uses. Live Pings needs its own role.",
+    };
+  }
+  await setSetting(SETTING_KEYS.LIVE_PING_ROLE_ID, id);
+  await logAdminAction({
+    action: "setLivePingRoleId",
+    summary: `Set the Live Pings role to ${id}`,
+  });
+  refresh();
+  return {
+    message:
+      "Role saved — a #live post pings it, at most once per streamer every 6 hours. Make sure members can give it to themselves.",
+  };
+}
+
+/** A new board, especially a weekly volunteer post, always needs explicit
+ * consent in this league. A webhook change resets the mode. */
+export async function setLiveBoardMode(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const value = str(formData, "boardMode");
+  if (formData.getAll("boardMode").length !== 1 || !LIVE_BOARD_MODES.some(mode => mode === value)) {
+    return { error: "Choose a Discord posting mode." };
+  }
+  if (value !== "individual" && (!discordMutationsAllowed() || !await getLiveWebhookUrl())) {
+    return { error: "Configure an active #live webhook first." };
+  }
+  await setSetting(LIVE_BOARD_MODE, value === "individual" ? "" : value);
+  await logAdminAction({ action: "setLiveBoardMode", summary: "Changed #live posting mode to " + value });
+  refresh();
+  return { message: "Discord posting preferences saved. Boards update on the next scheduled check." };
+}
+
+/** Which streams get a #live post: Dota 2 only, or any game. */
+export async function setLiveGames(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const value = str(formData, "liveGames");
+  if (value !== LIVE_GAMES.DOTA && value !== LIVE_GAMES.ANY) {
+    return { error: "Pick Dota 2 only or any game." };
+  }
+  await setSetting(SETTING_KEYS.LIVE_GAMES, value);
+  await logAdminAction({
+    action: "setLiveGames",
+    summary:
+      value === LIVE_GAMES.ANY
+        ? "Live stream posts: any game"
+        : "Live stream posts: Dota 2 only",
+  });
+  refresh();
+  return {
+    message:
+      value === LIVE_GAMES.ANY
+        ? "Saved — every stream gets a #live post, whatever the game."
+        : "Saved — only Dota 2 streams get a #live post.",
+  };
+}
+
+/**
+ * Remove a player's connected Twitch channel (a channel that isn't theirs,
+ * or one that posts what the league doesn't want). They can connect again.
+ */
+export async function removeStreamChannel(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const admin = await adminOrError();
+  if ("error" in admin) return admin;
+  const userId = str(formData, "userId");
+  const user = userId
+    ? await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true },
+      })
+    : null;
+  const removed = user ? await disconnectStreamChannel(userId) : null;
+  if (!removed) return { message: "That channel was already removed." };
+  await runAfterResponse(() => finishDisconnect(removed));
+  await logAdminAction({
+    action: "removeStreamChannel",
+    summary: `Removed ${user?.name ?? "a player"}'s connected Twitch channel`,
+  });
+  refresh();
+  return { message: `Removed ${user?.name ?? "the player"}'s Twitch channel.` };
 }

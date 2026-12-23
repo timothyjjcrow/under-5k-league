@@ -5,6 +5,8 @@ import { setRaceHook, onceAt } from "@/lib/race-hook";
 import { makeSeason, makeTeam, makeUser } from "./factories";
 import { correctGameIdentity } from "@/lib/game-identity-correction";
 import { gamePlayersDigest } from "@/lib/game-participants";
+import { setPlayoffStandin } from "@/lib/playoff-standin-service";
+import { assignStandinGuarded } from "@/lib/standin-service";
 
 vi.mock("@/lib/dota", async (original) => ({
   ...await original<typeof import("@/lib/dota")>(),
@@ -86,6 +88,32 @@ describe("result imports use the roster and standin cover, never saved lineups",
     expect((await importGameForMatch(match.id, "777")).ok).toBe(true);
     const lines = JSON.parse((await prisma.game.findUniqueOrThrow({ where: { dotaMatchId: "777" } })).players);
     expect(lines[4]).toMatchObject({ userId: standin.id, teamId: home.id });
+  });
+  it("credits a playoff volunteer to the covered team while preserving their original roster", async () => {
+    const { season, match, home, players, details } = await setup({ leftoverLineups: false });
+    const seasonId = season.id;
+    await prisma.season.update({ where: { id: seasonId }, data: { status: "PLAYOFFS" } });
+    await prisma.match.update({
+      where: { id: match.id },
+      data: { phase: "FINAL", bracketSlot: "R0M0", bestOf: 3 },
+    });
+    const missed = await makeTeam(seasonId, "Missed the cut", 2);
+    const user = await prisma.user.update({
+      where: { id: (await makeUser("Volunteer")).id }, data: { dotaAccountIdV2: 2_100_000_001 },
+    });
+    const member = await prisma.teamMember.create({
+      data: { seasonId, teamId: missed.id, userId: user.id },
+    });
+    await prisma.registration.create({ data: { seasonId, userId: user.id, mmr: 2500 } });
+    expect(await setPlayoffStandin(user.id, member.id, true)).toHaveProperty("message");
+    expect(await assignStandinGuarded({
+      matchId: match.id, standinUserId: user.id, replacingUserId: players[0][4].id, actingCaptainId: null,
+    })).toMatchObject({ ok: true });
+    details.players[4].account_id = 2_100_000_001;
+    expect(await importGameForMatch(match.id, "777")).toMatchObject({ ok: true });
+    const line = await prisma.gameParticipant.findFirstOrThrow({ where: { userId: user.id } });
+    expect(line.teamId).toBe(home.id);
+    expect(await prisma.teamMember.findUnique({ where: { id: member.id } })).toMatchObject({ teamId: missed.id });
   });
   it("per-player discovery ignores leftover lineups", async () => {
     const { match } = await setup();

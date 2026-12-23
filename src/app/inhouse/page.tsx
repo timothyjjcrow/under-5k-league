@@ -1,3 +1,5 @@
+import styles from "./inhouse.module.css";
+import { LadderTable } from "./ladder-search";
 import type { Metadata } from "next";
 import { shareMetadata } from "@/lib/share-metadata";
 import Link from "@/components/app-link";
@@ -5,7 +7,7 @@ import { redirect } from "next/navigation";
 import { Fragment, Suspense } from "react";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { HARD_MMR_CEILING, INHOUSE, INHOUSE_STATUS } from "@/lib/constants";
+import { INHOUSE, INHOUSE_STATUS } from "@/lib/constants";
 import { GradeChip } from "@/components/inhouse-grade";
 import {
   inhouseGameMvp,
@@ -17,17 +19,11 @@ import {
   PROVISIONAL_GAMES,
   rankInhouse,
   summarizeInhouse,
-  type InhouseMonthRecord,
 } from "@/lib/inhouse-stats";
 import { heroById } from "@/lib/heroes";
 import { formatLeagueMatchTime } from "@/lib/match-time";
-import { formatMmrRange, mmrRangeForRankTier, rankMedalName } from "@/lib/rank";
 import { loadBoardStats } from "@/lib/inhouse-board-service";
-import {
-  inhouseFixedMmr,
-  inhouseJoinRefusalBeforeTyping,
-} from "@/lib/inhouse-mmr-cap";
-import { loadInhouseJoinFacts } from "@/lib/inhouse-service";
+import { loadInhouseJoinEligibility } from "@/lib/inhouse-join-eligibility";
 import {
   loadInhouseLadderSummary,
   loadInhouseMonthLadder,
@@ -36,11 +32,10 @@ import {
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { singleSearchParam } from "@/lib/search-params";
 import { inhousePlayedAt } from "@/lib/inhouse-history";
-import { InhouseBoxScore } from "@/components/inhouse-box-score";
+import { RecentResult } from "./recent-result";
 import { InhouseRoom } from "@/components/inhouse-room";
 import { DuelLadderCard } from "./duel-ladder-card";
 import { InhouseBansCard } from "./bans-card";
-import { inhouseBanRefusalFor } from "@/lib/inhouse-ban-service";
 import {
   InhouseNightCard,
   loadCurrentInhouseNight,
@@ -77,11 +72,9 @@ import { loadInhouseQueuePreviewCounts } from "@/lib/link-preview-images";
 import { DotaLobbyRecovery } from "@/components/dota-lobby-recovery";
 import { inhouseLobbyBotConfigured } from "@/lib/dota-lobby-service";
 import { inhouseTicketGuideStep } from "@/lib/inhouse";
-import { HeroVideo } from "@/components/hero-video";
 import { LocalTime } from "@/components/local-time";
 import { SectionNav } from "@/components/section-nav";
 import {
-  Avatar,
   Badge,
   Card,
   CardBody,
@@ -90,7 +83,6 @@ import {
   EmptyState,
   FormStrip,
   PageTitle,
-  PlayerLink,
   SectionTitle,
   StatCell,
   StatStrip,
@@ -121,7 +113,8 @@ export async function generateMetadata({
   const params = await searchParams;
   const at = singleSearchParam(params.at);
   const linkedMs = typeof at === "string" ? parseInhouseTimeParam(at) : null;
-  const time = linkedMs === null ? null : await readInhouseTime(linkedMs, nowMs);
+  const time =
+    linkedMs === null ? null : await readInhouseTime(linkedMs, nowMs);
   if (time) {
     const preview = inhouseTimePreviewText({
       when: formatLeagueMatchTime(new Date(time.startsAtMs), "full"),
@@ -152,7 +145,9 @@ export async function generateMetadata({
   }
   const night = await loadCurrentInhouseNight(nowMs);
   if (!night) {
-    return shareMetadata("Inhouse", INHOUSE_DESCRIPTION, "/inhouse", { pageImage: true });
+    return shareMetadata("Inhouse", INHOUSE_DESCRIPTION, "/inhouse", {
+      pageImage: true,
+    });
   }
   const { discordIds } = await readInhouseNightRsvps(night.id);
   const count = await inhouseNightHeadcountFor(night, discordIds);
@@ -163,7 +158,9 @@ export async function generateMetadata({
     headcount: inhouseNightHeadcountText(count),
   });
   return {
-    ...shareMetadata(preview.title, preview.description, "/inhouse", { pageImage: true }),
+    ...shareMetadata(preview.title, preview.description, "/inhouse", {
+      pageImage: true,
+    }),
     title: "Inhouse",
   };
 }
@@ -185,9 +182,7 @@ export default async function InhousePage({
   // Anything but the one known value is the default board, so a stale or
   // hand-edited link still lands on a ladder rather than an error.
   const ladderView: LadderView =
-    singleSearchParam(params.ladder) === "month"
-      ? "month"
-      : "all";
+    singleSearchParam(params.ladder) === "month" ? "month" : "all";
   // The inhouse night's invite link (?imin=1). Once the night is on the queue
   // is the way in, so it becomes the one-tap join; before, the night's card
   // answers it.
@@ -215,12 +210,11 @@ export default async function InhousePage({
   // everyone else (the server clamps implausible typed values to the medal
   // window's floor on join) and name the MMR cap in place of Join for a
   // player over it: the same facts joinQueue reads.
-  // The completed-game count decides whether the ladder, results and the
-  // section nav have anything to show yet (an indexed count, always fresh).
-  const [viewerRows, completedGames, banRefusal] = await Promise.all([
+  // The ladder and results links need only the existence of a 5v5 result.
+  const [viewerRows, completedGame] = await Promise.all([
     user
       ? Promise.all([
-          loadInhouseJoinFacts(user.id),
+          loadInhouseJoinEligibility(user.id),
           prisma.user.findUnique({
             where: { id: user.id },
             // fhUnavailable is OpenDota's `profile.fh_unavailable` — true
@@ -240,59 +234,27 @@ export default async function InhousePage({
           }),
         ])
       : null,
-    prisma.inhouseLobby.count({ where: { status: INHOUSE_STATUS.COMPLETED } }),
-    // An admin's inhouse ban: the same read the joins make.
-    user ? inhouseBanRefusalFor(prisma, user.id) : Promise.resolve(null),
+    prisma.inhouseLobby.findFirst({
+      where: { status: INHOUSE_STATUS.COMPLETED },
+      select: { id: true },
+    }),
   ]);
-  const [joinFacts, dbUser, playedLobby] = viewerRows ?? [null, null, null];
+  const [eligibility, dbUser, playedLobby] = viewerRows ?? [null, null, null];
   const firstGame = user != null && playedLobby == null;
-  // Before the first completed game the ladder and results would only be
-  // empty cards (and the section nav would jump between them), so the page is
-  // the room plus one line until then.
-  const hasGames = completedGames > 0;
-  // With a fixed MMR (an admin's, or a league signup's) the join panel shows
-  // it as plain text (the server always uses it), so the medal note is only
-  // for everyone else.
-  const fixedMmr = joinFacts ? inhouseFixedMmr(joinFacts) : null;
-  const rankTier = joinFacts?.rankTier ?? null;
-  // A banned player, or one over the MMR cap, gets the reason in place of
-  // Join (the room offers no join the server refuses), and no note on typing
-  // an MMR. The ban comes first, as in joinQueue.
-  const joinRefusal =
-    banRefusal ?? (joinFacts ? inhouseJoinRefusalBeforeTyping(joinFacts) : null);
-  const mmrWindow =
-    fixedMmr || joinRefusal ? null : mmrRangeForRankTier(rankTier);
-  // The window as far as the cap, which refuses anything typed over it.
-  const shownWindow = mmrWindow && {
-    min: mmrWindow.min,
-    max: Math.min(mmrWindow.max ?? HARD_MMR_CEILING, HARD_MMR_CEILING),
-  };
-  const mmrHint = shownWindow
-    ? `Your ${rankMedalName(rankTier)} medal puts you around ${formatMmrRange(shownWindow)} MMR — ${
-        shownWindow.min > 0
-          ? `a typed value outside that range is set to ${shownWindow.min}`
-          : "a typed value outside that range is treated as unknown"
-      }, and inhouses take nobody over ${HARD_MMR_CEILING}. If you sign up for a league season, your signup MMR is used instead.`
-    : null;
+  // A league may have a 1v1 ladder before its first 5v5 game.
+  const hasGames = !!completedGame;
+  const sections = [
+    { id: "live-room", label: "Queue" },
+    { id: PLAY_LATER_ANCHOR, label: "Play later" },
+    ...(hasGames ? [{ id: "inhouse-ladder", label: "Ladder" }] : []),
+    { id: DUEL_LADDER_ANCHOR, label: "1v1" },
+    ...(hasGames ? [{ id: "recent-inhouse", label: "Results" }] : []),
+    { id: "opendota-setup", label: "Setup help" },
+  ];
 
   return (
     <>
-      {/* Ambient full-page video background, fixed behind all page content. */}
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
-      >
-        <HeroVideo
-          src="/hero-loop.mp4"
-          peakOpacity={0.15}
-          playbackRate={0.65}
-          trimEnd={1}
-        />
-        {/* Dark tint so the content stays readable over the footage. */}
-        <div className="absolute inset-0 bg-bg/40" />
-      </div>
-
-      <div className="space-y-8">
+      <div className={`${styles.room} space-y-8`}>
         {/* The first screen (Tim, 2026-10-10: "the entire queue on the screen
             when you go to the in-house page, you shouldn't have to scroll
             down", with a bar where you can opt into a time): one short title
@@ -302,32 +264,36 @@ export default async function InhousePage({
             measures the whole queue card on screen from 390 to 1920, on a
             phone with Safari's toolbars showing (390x664) and in a laptop's
             browser window (1280x690, 1366x657). */}
-        <div className="space-y-2 sm:space-y-3">
+        {/* Keep the queue in the first screen. The title sticks on larger
+            screens, below the site header and any compact game clock. */}
+        <div className="space-y-2 sm:space-y-3 md:contents">
           <PageTitle
+            className="inhouse-title bg-bg/95 md:sticky md:top-[calc(4rem+var(--inhouse-clock))] md:z-[12] md:backdrop-blur md:[&_nav_a]:px-2 lg:[&_nav_a]:px-3"
             compact
             slim
             title="Inhouse"
             action={
-              <Link href="/inhouse/history" className={textLink("text-sm")}>
-                Match history <span aria-hidden="true">→</span>
-              </Link>
+              <>
+                {hasGames ? (
+                  <a
+                    href="#inhouse-ladder"
+                    className={textLink("text-sm md:hidden")}
+                  >
+                    Ladder ↓
+                  </a>
+                ) : null}
+                <Link href="/inhouse/history" className={textLink("text-sm")}>
+                  Match history <span aria-hidden="true">→</span>
+                </Link>
+              </>
             }
             nav={
-              // From md, inside the title row. The room sits right below it,
-              // so the bar doesn't point at it.
-              hasGames ? (
-                <SectionNav
-                  bare
-                  label="Inhouse sections"
-                  items={[
-                    { id: PLAY_LATER_ANCHOR, label: "Play later" },
-                    { id: "inhouse-ladder", label: "Ladder" },
-                    { id: DUEL_LADDER_ANCHOR, label: "1v1" },
-                    { id: "recent-inhouse", label: "Results" },
-                    { id: "opendota-setup", label: "Setup help" },
-                  ]}
-                />
-              ) : undefined
+              <SectionNav
+                bare
+                label="Inhouse sections"
+                items={sections}
+                openNested="marked"
+              />
             }
           />
           {/* The one bar above the queue, so nobody scrolls to find a time
@@ -340,13 +306,11 @@ export default async function InhousePage({
           </Suspense>
           <section
             id="live-room"
-            className="scroll-mt-28"
+            className="scroll-mt-32 md:mb-8"
             aria-label="Live inhouse room"
           >
             <InhouseRoom
-              fixedMmr={fixedMmr}
-              mmrHint={mmrHint}
-              joinRefusal={joinRefusal}
+              initialEligibility={eligibility}
               firstGame={firstGame}
               botStatus={user?.role === "ADMIN" ? <DotaLobbyRecovery /> : null}
               duelBotReady={inhouseLobbyBotConfigured()}
@@ -370,24 +334,24 @@ export default async function InhousePage({
         <Suspense fallback={null}>
           <InhouseBansCard />
         </Suspense>
-        {hasGames ? (
-          // A phone's section bar, under the plans: from md it sits in the
-          // title row. One shows at a time; this one leaves the hash to the
-          // title row's, which follows it at every width.
-          <div className="md:hidden">
-            <SectionNav
-              label="Inhouse sections"
-              followHash={false}
-              items={[
-                { id: "inhouse-ladder", label: "Ladder" },
-                { id: DUEL_LADDER_ANCHOR, label: "1v1" },
-                { id: "recent-inhouse", label: "Results" },
-                { id: "opendota-setup", label: "Setup help" },
-              ]}
-            />
-          </div>
-        ) : null}
-
+        {/* On phones pin one compact row only after the plans. All
+            six destinations stay visible, including a way back to the queue. */}
+        <div className="sticky top-[calc(4rem+var(--inhouse-clock))] z-[12] -mx-2 bg-bg md:hidden [&_a]:px-1 [&_a]:text-xs [&_ul]:justify-evenly">
+          <SectionNav
+            label="Inhouse sections"
+            followHash={false}
+            openNested="marked"
+            items={sections.map((item) => ({
+              ...item,
+              label:
+                item.id === "opendota-setup"
+                  ? "Help"
+                  : item.id === PLAY_LATER_ANCHOR
+                    ? "Later"
+                    : item.label,
+            }))}
+          />
+        </div>
         {/* The room above paints immediately; the history-scanning sections
             stream in behind it (CLAUDE.md in-page streaming convention).
 
@@ -403,7 +367,7 @@ export default async function InhousePage({
             </Suspense>
             <section
               id="inhouse-ladder"
-              className="scroll-mt-28"
+              className="scroll-mt-32"
               aria-label="Inhouse ladder"
             >
               <Suspense fallback={<CardSkeleton rows={6} />}>
@@ -417,7 +381,7 @@ export default async function InhousePage({
             <DuelLadder meId={user?.id ?? null} />
             <section
               id="recent-inhouse"
-              className="scroll-mt-28"
+              className="scroll-mt-32"
               aria-label="Recent inhouse results"
             >
               <Suspense fallback={<CardSkeleton rows={5} />}>
@@ -430,7 +394,7 @@ export default async function InhousePage({
           // card: before the first game there is nothing to rank or replay.
           <section
             id="inhouse-ladder"
-            className="scroll-mt-28"
+            className="scroll-mt-32"
             aria-label="Inhouse ladder"
           >
             <p className="rounded-[var(--radius)] border border-line bg-surface/80 px-4 py-3 text-sm text-muted">
@@ -447,7 +411,7 @@ export default async function InhousePage({
             would have hidden it from exactly the people who need it. */}
         <section
           id="opendota-setup"
-          className="scroll-mt-28"
+          className="scroll-mt-32"
           aria-label="Inhouse setup help"
         >
           <OpenDotaGuide
@@ -471,7 +435,7 @@ function DuelLadder({ meId }: { meId: string | null }) {
   return (
     <section
       id={DUEL_LADDER_ANCHOR}
-      className="scroll-mt-28"
+      className="scroll-mt-32"
       aria-label="1v1 mid leaderboard"
     >
       <Suspense fallback={<CardSkeleton rows={4} />}>
@@ -488,7 +452,11 @@ function DuelLadder({ meId }: { meId: string | null }) {
  */
 function PlayLater({ linked }: { linked: InhouseTimeLinked }) {
   return (
-    <section id={PLAY_LATER_ANCHOR} className="scroll-mt-28" aria-label="Play later">
+    <section
+      id={PLAY_LATER_ANCHOR}
+      className="scroll-mt-32"
+      aria-label="Play later"
+    >
       <Suspense fallback={<CardSkeleton rows={2} />}>
         <InhouseTimesCard linked={linked} />
       </Suspense>
@@ -513,7 +481,7 @@ async function SceneStats() {
   if (stats.lobbiesPlayed === 0) return null;
 
   return (
-    <StatStrip>
+    <StatStrip className="sm:justify-around">
       <StatCell
         label="Games played"
         value={stats.lobbiesPlayed}
@@ -526,7 +494,10 @@ async function SceneStats() {
             <LocalTime
               ts={stats.lastEndedAtMs}
               variant="short"
-              initial={formatLeagueMatchTime(new Date(stats.lastEndedAtMs), "short")}
+              initial={formatLeagueMatchTime(
+                new Date(stats.lastEndedAtMs),
+                "short",
+              )}
             />
           }
           hint={
@@ -579,11 +550,15 @@ async function RecentResults() {
     },
   });
 
-  // Recent games that have a fetched box score → rich result cards.
-  const results = completed
-    .map((l) => ({ lobby: l, players: parseInhouseBox(l.boxScore) }))
-    .filter((r) => r.players.length > 0)
-    .slice(0, 4);
+  // Keep the same 12-game lookback for legacy/malformed results, but stop
+  // decoding once the four cards are filled. Never send raw boxes to the client.
+  const results = [];
+  for (const { boxScore, eloDeltas, ...lobby } of completed) {
+    const players = parseInhouseBox(boxScore);
+    if (!players.length) continue;
+    results.push({ lobby, players, eloDeltas });
+    if (results.length === 4) break;
+  }
   if (results.length === 0) {
     return (
       <Card>
@@ -630,38 +605,15 @@ async function RecentResults() {
         </Link>
       </div>
       {results.map((r, i) => (
-        // Four full box scores were ~2,000px — 45% of the page — for an
-        // archive that already exists at /inhouse/history. The newest stays
-        // open (it is the one the room's "Box score ↓" banner points at, and
-        // the one anyone actually just played); the rest fold down to their
-        // scoreline and expand in place, so nothing becomes unreachable.
-        //
-        // The anchor id lives on the <details> itself so a #result-<id> jump
-        // always lands, open or closed.
-        <details
+        <RecentResult
           key={r.lobby.id}
-          id={`result-${r.lobby.id}`}
-          open={i === 0}
-          className="group scroll-mt-24 overflow-hidden rounded-[var(--radius)] border border-line bg-surface/80 shadow-sm"
-        >
-          <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-surface-2/40 [&::-webkit-details-marker]:hidden">
-            <ResultSummaryLine lobby={r.lobby} players={r.players} />
-            <span
-              aria-hidden
-              className="shrink-0 text-muted transition-transform group-open:rotate-180"
-            >
-              ▾
-            </span>
-          </summary>
-          <div className="border-t border-line">
-            <InhouseBoxScore
-              lobby={r.lobby}
-              players={r.players}
-              avatarMap={avatarMap}
-              eloDeltas={r.lobby.eloDeltas}
-            />
-          </div>
-        </details>
+          initiallyOpen={i === 0}
+          summary={<ResultSummaryLine lobby={r.lobby} players={r.players} />}
+          lobby={r.lobby}
+          players={r.players}
+          avatarMap={avatarMap}
+          eloDeltas={r.eloDeltas}
+        />
       ))}
     </div>
   );
@@ -746,23 +698,35 @@ async function LadderCard({ meId }: { meId: string | null }) {
   // Shares the complete-history snapshot with the Discord board and room.
   const summary = await loadInhouseLadderSummary();
   const leaderboard = summary.records;
+  const { ranked, provisional } = rankInhouse(leaderboard);
 
   return (
-    // overflow-hidden on the CARD: the table scroller inside must not leak
-    // its width into the page scroll area (CLAUDE.md mobile rule).
-    <Card className="overflow-hidden">
+    // Clip wide content without creating a scroll container. The column
+    // headings need to stick to the viewport when showing the entire field.
+    <Card className="overflow-clip">
       <CardHeader
         headingLevel={2}
+        prominent
         title="Inhouse ladder"
-        subtitle={`${leaderboard.length} players · ${rankInhouse(leaderboard).ranked.length} ranked`}
-        action={
-          <Badge tone="accent">{summary.completedCount} games played</Badge>
+        className="max-sm:gap-y-3"
+        subtitle={
+          <>
+            {leaderboard.length} players · {ranked.length} ranked ·{" "}
+            <span className="text-accent">
+              {summary.completedCount} games played
+            </span>
+          </>
         }
+        action={<LadderViewSwitch view="all" />}
       />
       <CardBody className="p-0">
-        <LadderViewSwitch view="all" />
         <YourStanding rows={leaderboard} meId={meId} />
-        <Leaderboard rows={leaderboard} meId={meId} />
+        <LadderTable
+          mode="all"
+          rows={[...ranked, ...provisional]}
+          rankedCount={ranked.length}
+          meId={meId}
+        />
         <LadderKey rows={leaderboard} />
         {/* The table's marks are explained in the visible key above (see
             LadderKey); this fold is only the "why" behind the numbers. */}
@@ -810,6 +774,8 @@ function OpenDotaGuide({
     // left the one player whose games can't auto-record reading generic setup
     // copy, with nothing telling them it was about them.
     <details
+      data-section-jump
+      data-section-ready="true"
       open={matchDataPrivate}
       className={cn(
         "group rounded-[var(--radius)] border bg-surface/80 shadow-sm backdrop-blur",
@@ -826,7 +792,7 @@ function OpenDotaGuide({
               Make your games auto-detect
             </h3>
             {matchDataPrivate ? (
-              <p className="mt-0.5 text-sm text-danger">
+              <p className="mt-0.5 text-sm text-danger-soft">
                 OpenDota reports your match data as private, so your games
                 can&apos;t record automatically.
               </p>
@@ -889,12 +855,12 @@ function OpenDotaGuide({
             <GuideStep n={4} />
             <span>
               Play your inhouse. A game the lobby bot hosts is marked over by
-              itself when Dota shows its end; then press <b>Join queue</b> to queue
-              again. Otherwise, when it ends, press{" "}
-              <b>Game over — queue again</b> to play the next one straight
-              away. The result is fetched from OpenDota by itself (usually 10
-              to 30 minutes after the game), or anyone in the game can paste
-              the match ID.
+              itself when Dota shows its end; then press <b>Join queue</b> to
+              queue again. Otherwise, when it ends, press{" "}
+              <b>Game over — queue again</b> to play the next one straight away.
+              The result is fetched from OpenDota by itself (usually 10 to 30
+              minutes after the game), or anyone in the game can paste the match
+              ID.
             </span>
           </li>
         </ol>
@@ -970,7 +936,7 @@ function YourStanding({
               <span
                 className={cn(
                   "font-sans text-xs font-medium",
-                  me.lastChange > 0 ? "text-success" : "text-danger",
+                  me.lastChange > 0 ? "text-success" : "text-danger-soft",
                 )}
                 title="Elo change from your last game"
               >
@@ -987,7 +953,7 @@ function YourStanding({
           <>
             <span className="text-success">{me.wins}</span>
             <span className="text-muted">–</span>
-            <span className="text-danger">{me.losses}</span>
+            <span className="text-danger-soft">{me.losses}</span>
           </>
         }
         hint={`${Math.round(me.winRate * 100)}%`}
@@ -1011,173 +977,6 @@ function YourStanding({
   );
 }
 
-function Leaderboard({
-  rows,
-  meId,
-}: {
-  rows: ReturnType<typeof summarizeInhouse>;
-  meId: string | null;
-}) {
-  if (rows.length === 0) {
-    return (
-      <div className="p-5">
-        <EmptyState
-          title="No games played yet"
-          description="Win some inhouses to climb the board."
-        />
-      </div>
-    );
-  }
-  // Medals and ranks belong to established accounts; provisional players list
-  // after them, dimmed and unranked, until they've played enough to place.
-  const { ranked, provisional } = rankInhouse(rows);
-  const ordered = [...ranked, ...provisional];
-  return (
-    <div className="overflow-x-auto">
-      {/* table-fixed + widths on <col>, per CLAUDE.md's mobile layout rule: with
-        fixed layout a `hidden` column STILL takes an equal share of the leftover
-        width unless its <col> is w-0 until the breakpoint that shows it. Without
-        this the nine mostly-1-character columns starved the Player name. */}
-      <table className="w-full table-fixed text-sm">
-        <caption className="sr-only">
-          Inhouse player ratings, records and recent form. Provisional players
-          are listed without a rank.
-        </caption>
-        <colgroup>
-          <col className="w-11" />
-          <col />
-          {/* Wide enough for "1045" plus its "+18" delta on ONE line — at 4.5rem
-            the delta wrapped and every top row rendered two lines tall. */}
-          <col className="w-[5.75rem]" />
-          <col className="w-9" />
-          <col className="w-9" />
-          {/* Form moved ahead of Win%/Streak/GP: it is the one at-a-glance signal
-            in the table, so it is the first extra column a wider screen buys. */}
-          <col className="w-0 sm:w-[6.5rem]" />
-          <col className="w-0 md:w-14" />
-          <col className="w-0 md:w-16" />
-          <col className="w-0 lg:w-14" />
-        </colgroup>
-        <thead>
-          <tr className="border-b border-line text-left text-xs uppercase text-muted">
-            <th className="px-4 py-2.5 font-medium sm:px-5">#</th>
-            <th className="px-2 py-2.5 font-medium">Player</th>
-            <th className="px-2 py-2.5 text-right font-medium">Elo</th>
-            <th className="px-2 py-2.5 text-center font-medium">W</th>
-            <th className="px-2 py-2.5 text-center font-medium">L</th>
-            <th className="hidden px-2 py-2.5 text-center font-medium sm:table-cell">
-              Form
-            </th>
-            <th className="hidden px-2 py-2.5 text-center font-medium md:table-cell">
-              Win%
-            </th>
-            <th className="hidden px-2 py-2.5 text-center font-medium md:table-cell">
-              Streak
-            </th>
-            <th className="hidden px-4 py-2.5 text-right font-medium lg:table-cell sm:px-5">
-              GP
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {ordered.map((r, i) => (
-            <tr
-              key={r.userId}
-              className={cn(
-                "border-b border-line/50 last:border-0",
-                r.userId === meId ? "bg-accent/5" : "",
-              )}
-            >
-              <td className="px-4 py-2.5 text-muted tabular-nums sm:px-5">
-                {i < ranked.length ? (
-                  i < 3 ? (
-                    <span role="img" aria-label={`Rank ${i + 1}`}>
-                      {["🥇", "🥈", "🥉"][i]}
-                    </span>
-                  ) : (
-                    i + 1
-                  )
-                ) : (
-                  <span
-                    title={`Provisional — under ${PROVISIONAL_GAMES} games, not ranked yet`}
-                    aria-label="Unranked (provisional)"
-                  >
-                    —
-                  </span>
-                )}
-              </td>
-              <td className="px-2 py-2.5">
-                <span className="flex min-w-0 items-center gap-2">
-                  <Avatar name={r.name} src={r.avatar} size={24} />
-                  <PlayerLink
-                    userId={r.userId}
-                    className="min-w-6 truncate font-medium"
-                  >
-                    {r.name}
-                  </PlayerLink>
-                </span>
-              </td>
-              <td className="whitespace-nowrap px-2 py-2.5 text-right">
-                <span
-                  className={cn(
-                    "font-semibold tabular-nums",
-                    r.games < PROVISIONAL_GAMES ? "text-muted" : "",
-                  )}
-                  title={
-                    r.games < PROVISIONAL_GAMES
-                      ? `Provisional — under ${PROVISIONAL_GAMES} games (peak ${r.peak})`
-                      : `Peak ${r.peak}`
-                  }
-                >
-                  {r.rating}
-                </span>
-                {r.lastChange !== 0 ? (
-                  <span
-                    className={cn(
-                      "ml-1 text-xs font-medium tabular-nums",
-                      r.lastChange > 0 ? "text-success" : "text-danger",
-                    )}
-                    title="Elo change from their last game"
-                  >
-                    {r.lastChange > 0 ? `+${r.lastChange}` : r.lastChange}
-                  </span>
-                ) : null}
-              </td>
-              <td className="px-2 py-2.5 text-center text-success">{r.wins}</td>
-              <td className="px-2 py-2.5 text-center text-muted">{r.losses}</td>
-              <td className="hidden px-2 py-2.5 sm:table-cell">
-                <span className="flex justify-center">
-                  <FormStrip form={r.form} size={4} />
-                </span>
-              </td>
-              <td className="hidden px-2 py-2.5 text-center tabular-nums md:table-cell">
-                {Math.round(r.winRate * 100)}%
-              </td>
-              <td className="hidden px-2 py-2.5 text-center md:table-cell">
-                {r.streak !== 0 ? (
-                  <span
-                    className={cn(
-                      "font-medium tabular-nums",
-                      r.streak > 0 ? "text-success" : "text-danger",
-                    )}
-                  >
-                    {r.streak > 0 ? `W${r.streak}` : `L${-r.streak}`}
-                  </span>
-                ) : (
-                  <span className="text-muted">—</span>
-                )}
-              </td>
-              <td className="hidden px-4 py-2.5 text-right tabular-nums lg:table-cell sm:px-5">
-                {r.games}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 /**
  * The table's key, printed under it. Each mark used to be explained only by a
  * `title` tooltip, which a phone never shows and a mouse finds by accident:
@@ -1185,21 +984,17 @@ function Leaderboard({
  * why. The tooltips stay for desktop; this is what everyone else reads. Each
  * clause renders only when the table actually shows that mark.
  */
-function LadderKey({
-  rows,
-}: {
-  rows: ReturnType<typeof summarizeInhouse>;
-}) {
+function LadderKey({ rows }: { rows: ReturnType<typeof summarizeInhouse> }) {
   if (rows.length === 0) return null;
   const clauses: string[] = [];
   if (rows.some((r) => r.games < PROVISIONAL_GAMES)) {
     clauses.push(
-      `A dash instead of a rank means provisional: under ${PROVISIONAL_GAMES} games, listed after the ranked players with a dimmed Elo.`,
+      `Players with fewer than ${PROVISIONAL_GAMES} games have a provisional Elo and a dash for rank.`,
     );
   }
   if (rows.some((r) => r.lastChange !== 0)) {
     clauses.push(
-      "The signed figure beside Elo is the swing from their last game.",
+      "The change beside Elo is from the last game. Form runs newest first.",
     );
   }
   if (clauses.length === 0) return null;
@@ -1237,10 +1032,7 @@ function LadderViewSwitch({ view }: { view: LadderView }) {
     },
   ];
   return (
-    <nav
-      aria-label="Ladder period"
-      className="border-b border-line px-4 py-3 sm:px-5"
-    >
+    <nav aria-label="Ladder period" className="max-sm:w-full">
       <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1 sm:inline-grid">
         {items.map((item) => (
           <Link
@@ -1275,25 +1067,28 @@ async function MonthLadderCard({ meId }: { meId: string | null }) {
   const month = await loadInhouseMonthLadder();
   const players = month.ranked.length + month.unranked.length;
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-clip">
       <CardHeader
         headingLevel={2}
+        prominent
         title="Inhouse ladder"
+        className="max-sm:gap-y-3"
         subtitle={
-          players > 0
-            ? `${month.label} · ${players} ${players === 1 ? "player" : "players"} · ${month.ranked.length} ranked`
-            : month.label
+          players > 0 ? (
+            <>
+              {month.label} · {players} {players === 1 ? "player" : "players"} ·{" "}
+              {month.ranked.length} ranked ·{" "}
+              <span className="text-accent">
+                {month.games} {month.games === 1 ? "game" : "games"} this month
+              </span>
+            </>
+          ) : (
+            month.label
+          )
         }
-        action={
-          month.games > 0 ? (
-            <Badge tone="accent">
-              {month.games} {month.games === 1 ? "game" : "games"} this month
-            </Badge>
-          ) : undefined
-        }
+        action={<LadderViewSwitch view="month" />}
       />
       <CardBody className="p-0">
-        <LadderViewSwitch view="month" />
         {players === 0 ? (
           // One quiet line, not an empty table: the first game of the month
           // is a normal state on the 1st, not a failure.
@@ -1328,7 +1123,7 @@ function EloNet({ net, dim = false }: { net: number | null; dim?: boolean }) {
           ? "text-muted"
           : net > 0
             ? "text-success"
-            : "text-danger",
+            : "text-danger-soft",
       )}
     >
       {net > 0 ? `+${net}` : net}
@@ -1353,8 +1148,8 @@ function YourMonth({
   if (!me) {
     return (
       <p className="border-b border-line bg-accent/5 px-4 py-3 text-sm text-muted sm:px-5">
-        You haven&apos;t played an inhouse this month yet.{" "}
-        {MONTH_MIN_GAMES} games gets you a rank.{" "}
+        You haven&apos;t played an inhouse this month yet. {MONTH_MIN_GAMES}{" "}
+        games gets you a rank.{" "}
         <a href="#live-room" className={textLink()}>
           Join the queue
         </a>
@@ -1381,7 +1176,7 @@ function YourMonth({
           <>
             <span className="text-success">{me.wins}</span>
             <span className="text-muted">–</span>
-            <span className="text-danger">{me.losses}</span>
+            <span className="text-danger-soft">{me.losses}</span>
           </>
         }
         hint={`${Math.round(me.winRate * 100)}%`}
@@ -1403,116 +1198,23 @@ function MonthBoard({
   month: InhouseMonthLadder;
   meId: string | null;
 }) {
-  const rows: { r: InhouseMonthRecord; rank: number | null }[] = [
-    ...month.ranked.map((r, i) => ({ r, rank: i + 1 })),
-    ...month.unranked.map((r) => ({ r, rank: null })),
-  ];
+  const rows = [...month.ranked, ...month.unranked];
   const legend = [
-    `Ranked by wins, then win rate, once a player has ${MONTH_MIN_GAMES} games this month. Anyone under that is listed after, without a rank.`,
+    `Ranked by wins, then win rate, once a player has ${MONTH_MIN_GAMES} games this month. Players below that threshold have no rank.`,
     "Elo ± adds up the swing each game recorded when it finished.",
-    rows.some(({ r }) => r.eloNet == null)
+    rows.some((r) => r.eloNet == null)
       ? "A dash there means one of their games has no swing recorded."
       : null,
     `The month runs on ${LEAGUE_CONFIG.matchSchedule.timezone} time and starts fresh on the 1st.`,
   ].filter(Boolean);
   return (
     <>
-      <div className="overflow-x-auto">
-        {/* Widths live on <col>. A display:none cell drops out of its row
-          and the cells after it slide one <col> left, so on phones Elo ±
-          sits on the FIFTH col and the last two (GP and Win% from sm up)
-          are the empty w-0 ones. */}
-        <table className="w-full table-fixed text-sm">
-          <caption className="sr-only">
-            Inhouse records for {month.label}: wins, losses, games, win rate
-            and net Elo change. Players under {MONTH_MIN_GAMES} games this
-            month are listed without a rank.
-          </caption>
-          <colgroup>
-            <col className="w-11" />
-            <col />
-            <col className="w-9" />
-            <col className="w-9" />
-            <col className="w-[4.75rem] sm:w-12" />
-            <col className="w-0 sm:w-14" />
-            <col className="w-0 sm:w-[4.75rem]" />
-          </colgroup>
-          <thead>
-            <tr className="border-b border-line text-left text-xs uppercase text-muted">
-              <th className="px-4 py-2.5 font-medium sm:px-5">#</th>
-              <th className="px-2 py-2.5 font-medium">Player</th>
-              <th className="px-2 py-2.5 text-center font-medium">W</th>
-              <th className="px-2 py-2.5 text-center font-medium">L</th>
-              <th className="hidden px-2 py-2.5 text-center font-medium sm:table-cell">
-                GP
-              </th>
-              <th className="hidden px-2 py-2.5 text-center font-medium sm:table-cell">
-                Win%
-              </th>
-              <th className="py-2.5 pl-2 pr-4 text-right font-medium sm:pr-5">
-                <span aria-hidden className="whitespace-nowrap">
-                  Elo ±
-                </span>
-                <span className="sr-only">Elo change this month</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ r, rank }) => (
-              <tr
-                key={r.userId}
-                className={cn(
-                  "border-b border-line/50 last:border-0",
-                  r.userId === meId ? "bg-accent/5" : "",
-                )}
-              >
-                <td className="px-4 py-2.5 text-muted tabular-nums sm:px-5">
-                  {rank == null ? (
-                    <span aria-label="Unranked this month">—</span>
-                  ) : rank <= 3 ? (
-                    <span role="img" aria-label={`Rank ${rank}`}>
-                      {["🥇", "🥈", "🥉"][rank - 1]}
-                    </span>
-                  ) : (
-                    rank
-                  )}
-                </td>
-                <td className="px-2 py-2.5">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Avatar name={r.name} src={r.avatar} size={24} />
-                    <PlayerLink
-                      userId={r.userId}
-                      className="min-w-6 truncate font-medium"
-                    >
-                      {r.name}
-                    </PlayerLink>
-                  </span>
-                </td>
-                <td
-                  className={cn(
-                    "px-2 py-2.5 text-center tabular-nums",
-                    rank == null ? "text-muted" : "text-success",
-                  )}
-                >
-                  {r.wins}
-                </td>
-                <td className="px-2 py-2.5 text-center tabular-nums text-muted">
-                  {r.losses}
-                </td>
-                <td className="hidden px-2 py-2.5 text-center tabular-nums sm:table-cell">
-                  {r.games}
-                </td>
-                <td className="hidden px-2 py-2.5 text-center tabular-nums sm:table-cell">
-                  {Math.round(r.winRate * 100)}%
-                </td>
-                <td className="whitespace-nowrap py-2.5 pl-2 pr-4 text-right sm:pr-5">
-                  <EloNet net={r.eloNet} dim={rank == null} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <LadderTable
+        mode="month"
+        rows={rows}
+        rankedCount={month.ranked.length}
+        meId={meId}
+      />
       <div className="border-t border-line px-4 py-3 sm:px-5">
         <p className="max-w-3xl text-xs leading-relaxed text-muted">
           {legend.join(" ")}

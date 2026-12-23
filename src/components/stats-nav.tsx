@@ -8,6 +8,13 @@ import { LinkArrow, textLink } from "@/components/ui";
 
 export type StatsSection = "leaders" | "meta" | "records" | "compare";
 
+const icons: Record<StatsSection, string> = {
+  leaders: "M3 20V10h6v10m0 0V4h6v16m0 0v-7h6v7M2 20h20",
+  meta: "M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6ZM12 7v9m-4-6 4 3 4-3",
+  records: "M6 3h12v5q0 7-6 7T6 8ZM6 6H2q0 6 5 6m11-6h4q0 6-5 6m-5 3v5m-5 1h10",
+  compare: "M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4",
+};
+
 /**
  * Compact cross-navigation for the league's four public statistics views.
  * All four fill from imported games, so before the league's first game the
@@ -57,12 +64,15 @@ export async function StatsNav({
             href={item.href}
             aria-current={item.key === active ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-lg px-1.5 py-1 text-center text-[13px] font-medium leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 sm:min-h-10 sm:flex-none sm:px-3 sm:py-2 sm:text-sm",
+              "inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-1 py-1 text-center text-[13px] font-medium leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 max-[355px]:text-xs sm:min-h-10 sm:flex-none sm:px-3 sm:py-2 sm:text-sm",
               item.key === active
-                ? "bg-surface-3 text-fg shadow-sm ring-1 ring-inset ring-accent/50"
+                ? "bg-accent/10 text-accent ring-1 ring-inset ring-accent/50"
                 : "text-muted hover:bg-surface-2/70 hover:text-fg",
             )}
           >
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="hidden size-4 sm:block" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
+              <path d={icons[item.key]} />
+            </svg>
             {item.label}
           </Link>
         ))}

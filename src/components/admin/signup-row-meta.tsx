@@ -60,7 +60,7 @@ export function SignupRowMeta({
 }) {
   const flags = regSignupFlags(reg, maxMmr);
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+    <div className="mt-1.5 flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
       {leading}
       {reg.user.discordId ? (
         <>
@@ -110,6 +110,17 @@ export function SignupRowMeta({
           {f.label}
         </Badge>
       ))}
+      {flags.length > 0 || reg.statement ? (
+        <details className="min-w-0 open:basis-full">
+          <summary className="cursor-pointer py-1.5 text-xs font-medium text-info">
+            {flags.length > 0 ? "Review details" : "Player statement"}
+          </summary>
+          <div className="space-y-1 rounded-lg bg-bg/60 p-2 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
+            {flags.map(f => <p key={f.key}>{f.detail}</p>)}
+            {reg.statement && <p className="text-fg">“{reg.statement}”</p>}
+          </div>
+        </details>
+      ) : null}
     </div>
   );
 }

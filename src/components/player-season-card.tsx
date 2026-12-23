@@ -1,7 +1,7 @@
 import Link from "@/components/app-link";
-import { HeroIcon, RankMedal, TeamCrest } from "@/components/ui";
+import { RankMedal, TeamCrest } from "@/components/ui";
 import { gradeTone } from "@/lib/benchmarks";
-import { heroById } from "@/lib/heroes";
+import { heroById, heroPagePath, heroPortrait } from "@/lib/heroes";
 import { playerCardHonors, type PlayerCardFacts } from "@/lib/player-card";
 import { teamTint } from "@/lib/team-tint";
 import { cn } from "@/lib/utils";
@@ -66,9 +66,9 @@ export function PlayerSeasonCard({
           {...teamTint(facts.team.id)}
         />
       ) : null}
-      <div className="relative space-y-3 p-4">
+      <div className="relative flex flex-wrap items-start gap-3 p-4">
         {facts.season ? (
-          <div className="min-w-0">
+          <div className="min-w-0 basis-full sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
             <p className="text-xs font-medium text-muted [overflow-wrap:anywhere]">
               {facts.season.name}
               {roleText ? ` · ${roleText}` : null}
@@ -76,7 +76,7 @@ export function PlayerSeasonCard({
             {facts.team ? (
               <Link
                 href={`/teams/${facts.team.id}`}
-                className="mt-1 flex min-h-11 min-w-0 items-center gap-2.5 rounded font-display text-lg font-semibold leading-tight text-fg hover:text-info"
+                className="mt-1 flex min-h-11 min-w-0 items-center gap-2.5 rounded font-display text-lg font-semibold leading-tight text-fg hover:text-info sm:mt-0"
               >
                 <TeamCrest
                   name={facts.team.name}
@@ -96,7 +96,7 @@ export function PlayerSeasonCard({
         {hasStats ? (
           // Auto-fit: the card shows one to three figures, and three still
           // share a row in a phone-wide card.
-          <dl className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(4.5rem,100%),1fr))]">
+          <dl className="grid min-w-0 flex-[1_1_15rem] gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(4.5rem,100%),1fr))]">
             {facts.rankTier != null ? (
               <CardStat label="Medal">
                 {/* The name under the medal, so a narrow cell never clips it. */}
@@ -135,24 +135,31 @@ export function PlayerSeasonCard({
           </dl>
         ) : null}
         {facts.heroes.length > 0 ? (
-          <div>
+          <div className="min-w-0 flex-[1_1_13rem]">
             <p className="text-xs text-muted">Career heroes</p>
             <ul className="mt-1.5 grid grid-cols-3 gap-2">
               {facts.heroes.map((h) => {
                 const hero = heroById(h.heroId);
                 return (
-                  <li
-                    key={h.heroId}
-                    className="flex min-w-0 flex-col items-center gap-1 text-center"
-                  >
-                    {hero ? <HeroIcon hero={hero} size={36} /> : null}
-                    {/* The icon's alt text already names the hero. */}
-                    <span
-                      aria-hidden
-                      className="max-w-full text-xs leading-tight [overflow-wrap:anywhere]"
-                    >
-                      {h.name}
-                    </span>
+                  <li key={h.heroId} className="min-w-0 text-center text-xs [overflow-wrap:anywhere]">
+                    {hero ? (
+                      <Link
+                        href={heroPagePath(hero)}
+                        title={`League stats for ${h.name}`}
+                        className="flex flex-col items-center gap-1 rounded-md leading-tight hover:bg-bg/40 hover:text-info hover:underline"
+                      >
+                        <span aria-hidden className="h-10 w-full max-w-22 rounded-md bg-surface-2 bg-cover bg-center ring-1 ring-white/15"
+                          style={{ backgroundImage: 'url("' + heroPortrait(hero) + '")' }} />
+                        <span>{h.name}</span>
+                        {h.leagueRecord && (
+                          <span className="text-muted tabular-nums">
+                            {h.leagueRecord.wins}W {h.leagueRecord.losses}L
+                          </span>
+                        )}
+                      </Link>
+                    ) : (
+                      <span>{h.name}</span>
+                    )}
                     {h.pubs ? (
                       <span className="text-xs text-muted">pubs</span>
                     ) : null}
@@ -163,7 +170,7 @@ export function PlayerSeasonCard({
           </div>
         ) : null}
         {honors.length > 0 ? (
-          <p className="text-sm text-muted">{honors.join(" · ")}</p>
+          <p className="basis-full text-sm text-muted">{honors.join(" · ")}</p>
         ) : null}
       </div>
     </div>

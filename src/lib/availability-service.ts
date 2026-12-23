@@ -1,3 +1,4 @@
+import { eliminatedTeamsForCover } from "./standin-pool";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { MATCH_PHASE, MATCH_STATUS, REGISTRATION_STATUS } from "./constants";
@@ -59,12 +60,12 @@ export type CheckinSeat =
  * Who answers for `teamId` on this fixture: its rostered players, minus any
  * whose named seat a standin has taken, plus the standins covering it. A
  * booking that names someone no longer on the roster covers nothing, and a
- * standin only counts while their signup (if any) is active and they aren't
- * rostered anywhere this season. Pass the caller's transaction when there is
- * one, so roster, cover and registration changes contend with its write.
+ * rostered standin counts only for playoff cover after elimination. Leaving
+ * the pool closes new bookings but keeps existing ones. Pass the transaction
+ * so roster, cover and registration changes contend with its write.
  */
 export async function loadSidePlayerIds(
-  db: Pick<Tx, "teamMember" | "standinAssignment" | "registration">,
+  db: Pick<Tx, "teamMember" | "standinAssignment" | "registration" | "match" | "team">,
   match: { id: string; seasonId: string },
   teamId: string,
 ): Promise<Set<string>> {
@@ -93,14 +94,18 @@ export async function loadSidePlayerIds(
     }),
     db.teamMember.findMany({
       where: { seasonId: match.seasonId, userId: { in: standinIds } },
-      select: { userId: true },
+      select: { userId: true, teamId: true },
     }),
   ]);
   const statusOf = new Map(registrations.map((r) => [r.userId, r.status]));
-  const rosteredIds = new Set(rostered.map((m) => m.userId));
+  const rosterTeam = new Map(rostered.map((m) => [m.userId, m.teamId]));
+  const eliminated = rostered.length ? await eliminatedTeamsForCover(db, match) : null;
   for (const id of standinIds) {
     const status = statusOf.get(id);
-    if ((status === undefined || status === REGISTRATION_STATUS.ACTIVE) && !rosteredIds.has(id)) {
+    const originalTeam = rosterTeam.get(id);
+    if (originalTeam
+      ? status === REGISTRATION_STATUS.ACTIVE && eliminated?.has(originalTeam)
+      : status === undefined || status === REGISTRATION_STATUS.ACTIVE) {
       players.add(id);
     }
   }
@@ -166,10 +171,10 @@ export async function releaseOwnStandinBooking(
   match: { id: string },
   userId: string,
   teamId: string,
-): Promise<{ replacedName: string | null } | null> {
+): Promise<{ replacingUserId: string | null; replacedName: string | null } | null> {
   const booking = await tx.standinAssignment.findFirst({
     where: { matchId: match.id, standinUserId: userId, teamId },
-    select: { replaced: { select: { name: true } } },
+    select: { replacingUserId: true, replaced: { select: { name: true } } },
   });
   if (!booking) return null;
   const released = await tx.standinAssignment.deleteMany({
@@ -186,7 +191,7 @@ export async function releaseOwnStandinBooking(
   await tx.matchAvailability.deleteMany({
     where: { matchId: match.id, userId },
   });
-  return { replacedName: booking.replaced?.name ?? null };
+  return { replacingUserId: booking.replacingUserId, replacedName: booking.replaced?.name ?? null };
 }
 
 /**
@@ -521,7 +526,7 @@ export async function markAwayRange(opts: {
         const released = item.standin
           ? await releaseOwnStandinBooking(tx, item.match, userId, item.ref.teamId)
           : null;
-        if (released) item.ref.released = released;
+        if (released) item.ref.released = { replacedName: released.replacedName };
         else await recordCheckin(tx, item.match, userId, AVAILABILITY.OUT);
       }
       return {

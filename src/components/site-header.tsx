@@ -2,10 +2,19 @@
 
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 
-import Link from "@/components/app-link";
-import { usePathname } from "next/navigation";
+import Link, { useLinkStatus } from "@/components/app-link";
+import { usePathname, useRouter } from "next/navigation";
+import { readingPath, SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import { useEffect, useRef, useState } from "react";
+import { LivePlayerRings, useTvListings } from "@/components/tv-listings";
+import { WatchLink } from "@/components/watch-link";
+import { tvPath, type TvListing } from "@/lib/tv-discovery";
 import { Avatar, Badge } from "@/components/ui";
+import { SiteResultsNotice, SiteSpoilerToggle } from "@/components/tv-spoilers";
+import { NotificationBell } from "@/components/notification-bell";
+import { PageJumps } from "@/components/page-jumps";
+import { PageSymbol } from "@/components/page-symbol";
+import { LeagueSearch, SearchTrigger } from "@/components/league-search";
 import { MerchIcon, MerchShopLinks } from "@/components/merch-link";
 import { seasonPhaseTone } from "@/lib/season-copy";
 import {
@@ -13,6 +22,7 @@ import {
   headerStatus,
   phoneDock,
   seasonNav,
+  searchPages,
   type DockIconName,
   type JoinCta,
   type NavContent,
@@ -20,6 +30,18 @@ import {
   type NavSection,
 } from "@/lib/site-nav";
 import { cn } from "@/lib/utils";
+
+// A click can wait for the server before the page skeleton appears.
+// Acknowledge it without prefetching every destination in the header.
+function NavigationHint() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 rounded-[inherit] bg-accent/10 ring-1 ring-inset ring-accent motion-safe:animate-pulse"
+    />
+  ) : null;
+}
 
 type HeaderUser = {
   /** For the "My profile" link (user ids are already public in profile URLs). */
@@ -37,6 +59,7 @@ function isActive(
   myTeamHref: string | null,
 ): boolean {
   if (href === "/") return pathname === "/";
+  if (href === "/schedule" && pathname.startsWith("/matches/")) return true;
   const onPath = pathname === href || pathname.startsWith(href + "/");
   if (!onPath) return false;
   if (
@@ -54,6 +77,8 @@ export function SiteHeader({
   phase,
   seasonName,
   myTeamId,
+  rostered = false,
+  streaming = false,
   captaining = false,
   draftStatus = null,
   content,
@@ -66,6 +91,8 @@ export function SiteHeader({
   phase: string | null;
   seasonName: string | null;
   myTeamId: string | null;
+  rostered?: boolean;
+  streaming?: boolean;
   /** The viewer captains a team in the active season (`captainsPageOpen`). */
   captaining?: boolean;
   /** The active season's auction status; only read during DRAFT. */
@@ -82,6 +109,7 @@ export function SiteHeader({
   seasonId?: string | null;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   // Every list below comes from src/lib/site-nav.ts, which the footer shares:
   // one name, one group and one visibility rule per page.
   const navState = { ...content, phase, draftStatus, draftRoomSoon, seasonId };
@@ -90,16 +118,33 @@ export function SiteHeader({
   const desktopItems = items.filter((item) => item.href !== "/");
   const exploreSections = exploreNav(navState);
   const status = headerStatus({ phase, draftStatus, seriesLive });
+  // A series can be in progress without a broadcast, or a player can
+  // stream between seasons. Only verified public channels count here.
+  const listings = useTvListings();
+  const onAir = streaming && !!listings?.length;
+  const tvName = `${LEAGUE_CONFIG.name} TV`;
+  const tvActive = isActive(pathname, "/watch", null);
+  const tvLabel = onAir
+    ? `${tvName} · ${listings.length} ${listings.length === 1 ? "channel" : "channels"} live`
+    : tvName;
+  const compactPhase = status?.live ? "Live"
+    : phase === "REGULAR_SEASON" ? "Season"
+    : phase === "SIGNUPS" ? "Signups"
+    : phase === "DRAFT" ? "Draft"
+    : status?.label;
   const statusPath = status?.href.split("#")[0];
   const myTeamHref = myTeamId ? `/teams/${myTeamId}` : null;
-  // Four disclosures: the desktop Explore dropdown, the desktop Merch menu
-  // (one link per shop), the account menu (every width) and the phone tab
-  // bar's sheet. Phones used to add a ☰ menu and an Explore section inside
-  // it, which listed the same pages again.
+  const myTeamLink = desktopItems.find(item => item.href === myTeamHref);
+  // Explore and Merch have desktop menus and share the phone sheet.
+  // The account and live channels menus work the same at every width.
+  const [searchLogin, setSearchLogin] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [desktopExploreOpen, setDesktopExploreOpen] = useState(false);
   const [merchOpen, setMerchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [tvOpen, setTvOpen] = useState(false);
+  const tvButtonRef = useRef<HTMLButtonElement>(null);
+  const tvRef = useRef<HTMLDivElement>(null);
   const exploreButtonRef = useRef<HTMLButtonElement>(null);
   const merchButtonRef = useRef<HTMLButtonElement>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
@@ -108,6 +153,7 @@ export function SiteHeader({
   const accountRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const sheetClose = useRef<HTMLButtonElement>(null);
   const dockExploreRef = useRef<HTMLButtonElement>(null);
 
   // Close every menu whenever the route changes (e.g. a link was tapped).
@@ -115,19 +161,53 @@ export function SiteHeader({
   // reset state when an input changes, and it avoids the extra committed frame
   // where the menu is still open on the new route.
   const [menuPath, setMenuPath] = useState(pathname);
+  if (tvOpen && (!onAir || menuPath !== pathname)) setTvOpen(false);
   if (menuPath !== pathname) {
     setMenuPath(pathname);
+    setSearchLogin(null);
     setSheetOpen(false);
     setDesktopExploreOpen(false);
     setMerchOpen(false);
     setAccountOpen(false);
   }
 
+  function showSearch() {
+    setTvOpen(false);
+    setSheetOpen(false);
+    setDesktopExploreOpen(false);
+    setAccountOpen(false);
+    setMerchOpen(false);
+    setSearchLogin(currentLoginLink());
+  }
+
+  useEffect(() => {
+    function onShortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        document.querySelector('dialog[open], [aria-modal="true"]')
+      ) return;
+      // Require a modifier so dictation and single-character shortcuts in
+      // assistive technology never bring up a modal.
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "k") return;
+      const target = event.target;
+      if (target instanceof HTMLElement &&
+          (target.isContentEditable || target.closest("input, textarea, select, [role=textbox]"))) return;
+      event.preventDefault();
+      showSearch();
+    }
+    document.addEventListener("keydown", onShortcut);
+    return () => document.removeEventListener("keydown", onShortcut);
+  }, []);
+
   // Switching between the desktop bar and phone dock must not leave a hidden
   // disclosure open, ready to reappear on the next resize.
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 64rem)");
     function closePanels() {
+      setTvOpen(false);
       setSheetOpen(false);
       setDesktopExploreOpen(false);
       setMerchOpen(false);
@@ -140,9 +220,14 @@ export function SiteHeader({
   // Escape returns focus to the open menu's own trigger. A press anywhere
   // outside a menu (and outside the tab bar, for the sheet) closes it.
   useEffect(() => {
-    if (!sheetOpen && !desktopExploreOpen && !merchOpen && !accountOpen) return;
+    if (!sheetOpen && !desktopExploreOpen && !merchOpen && !accountOpen && !tvOpen) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
+      if (tvOpen) {
+        setTvOpen(false);
+        tvButtonRef.current?.focus({ preventScroll: true });
+        return;
+      }
       const returnTo = accountOpen
         ? accountButtonRef.current
         : merchOpen
@@ -156,8 +241,9 @@ export function SiteHeader({
       setAccountOpen(false);
       returnTo?.focus();
     }
-    function onPointerDown(e: PointerEvent) {
+    function closeOutside(e: Event) {
       const target = e.target as Node;
+      if (!tvRef.current?.contains(target)) setTvOpen(false);
       if (!desktopExploreRef.current?.contains(target)) {
         setDesktopExploreOpen(false);
       }
@@ -175,21 +261,25 @@ export function SiteHeader({
       }
     }
     document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
+    if (sheetOpen) sheetClose.current?.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
     };
-  }, [sheetOpen, desktopExploreOpen, merchOpen, accountOpen]);
+  }, [sheetOpen, desktopExploreOpen, merchOpen, accountOpen, tvOpen]);
 
   const adminActive = pathname.startsWith("/admin");
 
-  const exploreActive = exploreSections.some((section) =>
+  const exploreActive = !tvActive && exploreSections.some((section) =>
     section.links.some((item) => isActive(pathname, item.href, myTeamHref)),
   );
   // Three pages in the tab bar; the sheet behind its last slot lists the rest.
   const dock = phoneDock(items, myTeamHref, join);
   // The signup form is on /me, and /login is already the way there.
+  const loginHref = pathname && pathname !== "/" ? `/login?next=${encodeURIComponent(pathname)}` : "/login";
   const headerJoin =
     join && pathname !== "/me" && pathname !== "/login" ? join : null;
   const sheetActive =
@@ -198,13 +288,14 @@ export function SiteHeader({
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-line/80 bg-bg/80 backdrop-blur">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6 lg:px-8 xl:gap-4">
+      <header className="sticky top-0 z-30 border-b border-line-soft bg-bg/95 backdrop-blur-xl">
+        <div className="group/header mx-auto flex h-16 w-full max-w-[90rem] items-center gap-2 px-4 max-[400px]:gap-1 max-[400px]:px-2 sm:gap-3 sm:px-6 lg:gap-1.5 lg:px-5 xl:gap-2 xl:px-8">
           <Link
             href="/"
             aria-label={`${LEAGUE_CONFIG.name} — home`}
-            className="flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="relative flex min-h-11 shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
+            <NavigationHint />
             {/* Regional emblem sized to fit the 64px header. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -213,7 +304,7 @@ export function SiteHeader({
               alt={LEAGUE_CONFIG.name}
               width={LEAGUE_CONFIG.branding.navWidth}
               height={LEAGUE_CONFIG.branding.navHeight}
-              className="h-14 w-auto"
+              className="h-9 w-auto shrink-0 brightness-125 min-[360px]:h-11 sm:h-13"
             />
           </Link>
 
@@ -221,14 +312,16 @@ export function SiteHeader({
             live draft or series links to it from every page, Home included;
             otherwise the chip names the phase on inner pages and links Home,
             whose hero already says it. Kept inside the 64px header (draft-room
-            sticky offsets depend on that height). On a narrow phone the
-            label may truncate rather than push the account button off. */}
+            sticky offsets depend on that height). Use a shorter label
+            on small screens when Jump to needs the extra space. */}
           {status && seasonName && (status.live || pathname !== "/") ? (
             <Link
               href={status.href}
               aria-label={`League status: ${seasonName} — ${status.label}`}
               aria-current={pathname === statusPath ? "page" : undefined}
-              className="flex min-h-11 min-w-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:shrink-0"
+              className={cn("flex min-h-11 min-w-0 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                onAir ? "max-[480px]:hidden" : "max-[360px]:group-has-[dialog]/header:hidden",
+                onAir && !status.live && "lg:max-[1152px]:hidden")}
               title={`${seasonName} · ${status.label}`}
             >
               <Badge
@@ -244,19 +337,62 @@ export function SiteHeader({
                 <span className="truncate">
                   {/* The season's name fits beside the label only between
                     phone and desktop widths; the desktop row is full. */}
-                  <span className="hidden sm:inline lg:hidden">
+                  <span className="hidden md:inline lg:hidden">
                     {seasonName} ·{" "}
                   </span>
-                  {status.label}
+                  <span className="max-[350px]:hidden max-[420px]:group-has-[dialog]/header:hidden lg:max-[1152px]:hidden">{status.label}</span>
+                  <span className="hidden max-[350px]:inline max-[420px]:group-has-[dialog]/header:inline lg:max-[1152px]:inline">{compactPhase}</span>
                 </span>
               </Badge>
             </Link>
           ) : null}
 
+          {/* One tap always opens TV. The adjacent count opens the live picker
+              without navigating or loading a player. */}
+          <div ref={tvRef} className="flex shrink-0 items-center text-sm font-semibold lg:relative lg:max-[1152px]:text-xs">
+            <Link href="/watch" data-tv-live={onAir ? listings.length : undefined}
+              aria-label={tvLabel} title={tvLabel}
+              aria-current={tvActive ? "page" : undefined}
+              onClick={() => setTvOpen(false)}
+              className={cn("group relative flex min-h-11 items-center rounded-lg focus-visible:outline-accent",
+                onAir && "rounded-r-none")}>
+              <span className={cn(
+                "inline-flex h-9 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-accent transition-colors group-hover:bg-accent/15 xl:px-2.5",
+                tvActive ? "border-accent/70 bg-accent/15" : "border-accent/30 bg-accent/5",
+                onAir && "rounded-r-none max-[360px]:min-w-8 max-[360px]:px-1",
+              )}>
+                <span className="hidden min-[400px]:inline-flex lg:max-[1152px]:hidden"><PageSymbol href="/watch" /></span>
+                <span><span className="hidden sm:inline">{LEAGUE_CONFIG.name} </span>TV</span>
+              </span>
+              <NavigationHint />
+            </Link>
+            {onAir && (
+              <>
+                <button
+                  type="button"
+                  ref={tvButtonRef}
+                  aria-label="Who's live"
+                  title="Who's live"
+                  aria-expanded={tvOpen}
+                  aria-controls={tvOpen ? "live-channels-nav" : undefined}
+                  onClick={() => setTvOpen(value => !value)}
+                  className="group flex min-h-11 items-center rounded-r-lg focus-visible:outline-accent"
+                >
+                  <span className="inline-flex h-9 min-w-11 items-center justify-center gap-1 rounded-r-lg border-y border-r border-danger/50 bg-danger/15 px-1.5 text-danger-soft tabular-nums group-hover:bg-danger/25 group-aria-expanded:bg-danger/25 max-[360px]:min-w-8 max-[360px]:px-1">
+                    <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger ring-2 ring-danger/20" />
+                    {listings.length}
+                    <span className="hidden min-[400px]:inline-flex lg:max-[1152px]:hidden"><ChevronIcon open={tvOpen} /></span>
+                  </span>
+                </button>
+                {tvOpen && <LiveChannels listings={listings} onNavigate={() => setTvOpen(false)} />}
+              </>
+            )}
+          </div>
+
           {/* The desktop row fits from 1024px, including a rostered admin in
             draft or postseason. Keep Explore beside its sibling links and
             reserve the right edge for merch and the account menu. */}
-          <div className="relative hidden min-w-0 flex-1 items-center gap-1 lg:flex">
+          <div className="relative hidden shrink-0 items-center gap-1 lg:flex">
             <nav
               aria-label="Primary"
               className="flex shrink-0 items-center gap-0.5 xl:gap-1"
@@ -270,13 +406,15 @@ export function SiteHeader({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
+                      "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2",
+                      item === myTeamLink && "max-[1152px]:hidden",
                       active
                         ? "bg-accent/15 text-fg"
                         : "text-muted hover:bg-surface-2/60 hover:text-fg",
                     )}
                   >
                     {item.label}
+                    <NavigationHint />
                   </Link>
                 );
               })}
@@ -296,7 +434,7 @@ export function SiteHeader({
                   setAccountOpen(false);
                 }}
                 className={cn(
-                  "inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors hover:bg-surface-2/60 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
+                  "league-menu-trigger inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors hover:bg-surface-2/60 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 xl:px-2.5",
                   exploreActive ? "bg-accent/15 text-fg" : "text-muted",
                 )}
               >
@@ -306,7 +444,7 @@ export function SiteHeader({
                 <nav
                   id="desktop-explore-nav"
                   aria-label="Explore"
-                  className="absolute left-0 top-full z-40 mt-3 max-h-[70vh] w-[34rem] max-w-[calc(100vw-3rem)] overflow-y-auto rounded-xl border border-line bg-surface p-4 shadow-xl shadow-black/30"
+                  className="league-popover absolute left-0 top-full z-40 mt-3 max-h-[min(70dvh,calc(100dvh-6rem))] w-[34rem] max-w-[calc(100vw-3rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-xl shadow-black/30"
                 >
                   <ExploreLinks
                     sections={exploreSections}
@@ -319,8 +457,14 @@ export function SiteHeader({
             </div>
           </div>
 
-          <div className="flex-1 lg:hidden" />
-
+          {/* Let the actual space between Explore and the account controls
+            determine whether Search has room for text and its shortcut. */}
+          <div className="@container/search flex min-w-11 flex-1 items-center justify-end max-lg:has-[dialog]:min-w-22">
+            <PageJumps key={pathname} />
+            <div className="@container/search flex min-w-11 max-w-[12rem] justify-end lg:flex-1">
+              <SearchTrigger onOpen={showSearch} />
+            </div>
+          </div>
           {/* During signups, joining is the one thing to do; Merch stays in
             the footer and the phone menu. */}
           {headerJoin ? (
@@ -345,21 +489,21 @@ export function SiteHeader({
                   setAccountOpen(false);
                 }}
                 className={cn(
-                  "inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+                  "league-menu-trigger inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors hover:border-accent/40 hover:bg-accent/5 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
                   merchOpen
                     ? "border-accent/40 bg-accent/5 text-fg"
                     : "border-line bg-surface/40 text-muted",
                 )}
               >
                 <MerchIcon />
-                Merch
+                <span className="max-[1400px]:sr-only">Merch</span>
                 <ChevronIcon open={merchOpen} />
               </button>
               {merchOpen ? (
                 <nav
                   id="merch-nav"
                   aria-label="Merch"
-                  className="absolute right-0 top-full z-40 mt-3 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
+                  className="league-popover absolute right-0 top-full z-40 mt-3 max-h-[calc(100dvh-6rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
                 >
                   <p className="mb-1 border-b border-line-soft px-3 pb-3 pt-2 text-xs leading-relaxed text-muted">
                     {LEAGUE_CONFIG.merch.note}
@@ -373,7 +517,8 @@ export function SiteHeader({
             </div>
           )}
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="relative flex shrink-0 items-center gap-1 sm:gap-2">
+            {user && <NotificationBell key={user.id} userId={user.id} />}
             {user ? (
               <div ref={accountRef} className="relative">
                 {/* One account menu at every width. On phones the avatar alone
@@ -392,14 +537,14 @@ export function SiteHeader({
                     setSheetOpen(false);
                   }}
                   className={cn(
-                    "flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
-                    accountOpen || adminActive || pathname === "/me"
+                    "league-menu-trigger flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
+                    accountOpen || adminActive || pathname === "/me" || pathname === "/me/following" || pathname.startsWith("/me/notifications")
                       ? "border-accent/40 bg-accent/5"
                       : "border-line",
                   )}
                 >
-                  <Avatar name={user.name} src={user.avatar} size={28} />
-                  <span className="hidden max-w-32 truncate xl:block">
+                  <Avatar userId={user.id} name={user.name} src={user.avatar} size={28} />
+                  <span className="hidden max-w-20 truncate min-[1440px]:block">
                     {user.name}
                   </span>
                   <span className="hidden lg:block">
@@ -410,7 +555,7 @@ export function SiteHeader({
                   <nav
                     id="account-nav"
                     aria-label="Account"
-                    className="absolute right-0 top-full z-40 mt-3 max-h-[calc(100dvh-6rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
+                    className="league-popover absolute right-0 top-full z-40 mt-3 max-h-[calc(100dvh-var(--mobile-dock-height)-6rem)] w-64 max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-2 shadow-xl shadow-black/30"
                   >
                     <p className="mb-1 break-words border-b border-line-soft px-3 pb-3 pt-2 text-sm font-semibold">
                       {user.name}
@@ -419,12 +564,19 @@ export function SiteHeader({
                       href="/me"
                       onClick={() => setAccountOpen(false)}
                       aria-current={pathname === "/me" ? "page" : undefined}
-                      className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                      className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                     >
                       {/* /me's own name: it is the account and signup page;
                           "profile" is the public page under /players. */}
                       My account
                     </Link>
+                    {myTeamLink && (
+                      <Link href={myTeamLink.href} onClick={() => setAccountOpen(false)}
+                        aria-current={pathname === myTeamLink.href ? "page" : undefined}
+                        className="league-menu-item hidden min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-accent lg:max-[1152px]:flex">
+                        {myTeamLink.label}
+                      </Link>
+                    )}
                     {/* The public page captains scout during signups: it was
                         reachable only from the bottom of /me's Steam card. */}
                     <Link
@@ -433,16 +585,31 @@ export function SiteHeader({
                       aria-current={
                         pathname === `/players/${user.id}` ? "page" : undefined
                       }
-                      className="flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                      className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                     >
                       My profile
                     </Link>
+                    <Link
+                      href="/me/following"
+                      onClick={() => setAccountOpen(false)}
+                      aria-current={pathname === "/me/following" ? "page" : undefined}
+                      className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                    >
+                      Following
+                    </Link>
+                    {streaming && (
+                      <Link href="/watch/studio" onClick={() => setAccountOpen(false)}
+                        aria-current={pathname === "/watch/studio" ? "page" : undefined}
+                        className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60">
+                        Streaming studio
+                      </Link>
+                    )}
                     {user.role === "ADMIN" ? (
                       <Link
                         href="/admin"
                         onClick={() => setAccountOpen(false)}
                         aria-current={adminActive ? "page" : undefined}
-                        className="flex min-h-11 items-center rounded-lg px-3 text-sm text-accent hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                        className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-accent hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                       >
                         Admin
                       </Link>
@@ -454,7 +621,7 @@ export function SiteHeader({
                     >
                       <button
                         type="submit"
-                        className="flex min-h-11 w-full items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                        className="league-menu-item flex min-h-11 w-full items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                       >
                         Log out
                       </button>
@@ -466,11 +633,14 @@ export function SiteHeader({
               <Link
                 // Carry the current page through sign-in — landing back on the
                 // dashboard after every login was a pointless extra hop.
-                href={
-                  pathname && pathname !== "/"
-                    ? `/login?next=${encodeURIComponent(pathname)}`
-                    : "/login"
-                }
+                href={loginHref}
+                onNavigate={event => {
+                  const next = currentLoginLink();
+                  if (next !== loginHref) {
+                    event.preventDefault();
+                    router.push(next);
+                  }
+                }}
                 className={cn(
                   "inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:px-4 lg:min-h-10",
                   // Beside the red join button, sign-in is the quiet choice
@@ -487,6 +657,22 @@ export function SiteHeader({
           </div>
         </div>
       </header>
+      <SiteResultsNotice />
+      {onAir && <LivePlayerRings listings={listings} />}
+      {searchLogin ? (
+        <LeagueSearch
+          seasonId={seasonId ?? null}
+          key={`${seasonId}:${phase}`}
+          pages={searchPages(
+            items, exploreSections, user?.id ?? null, join,
+            {
+              phase, streaming, activeTeam: rostered ? myTeamId : null,
+              admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null,
+            },
+          )}
+          onDismiss={() => setSearchLogin(null)}
+        />
+      ) : null}
       <nav
         ref={dockRef}
         aria-label="Quick navigation"
@@ -501,9 +687,7 @@ export function SiteHeader({
           )}
         >
           {dock.tabs.map((item) => {
-            const active =
-              isActive(pathname, item.href, myTeamHref) ||
-              (item.href === "/schedule" && pathname.startsWith("/matches/"));
+            const active = isActive(pathname, item.href, myTeamHref);
             return (
               <Link
                 key={item.href}
@@ -512,7 +696,7 @@ export function SiteHeader({
                 aria-current={active ? "page" : undefined}
                 onClick={() => setSheetOpen(false)}
                 className={cn(
-                  "flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                   active
                     ? "bg-accent/10 text-accent"
                     : "text-muted hover:bg-surface-2 hover:text-fg",
@@ -520,6 +704,7 @@ export function SiteHeader({
               >
                 <DockIcon name={item.icon} />
                 <span>{item.label}</span>
+                <NavigationHint />
               </Link>
             );
           })}
@@ -534,7 +719,7 @@ export function SiteHeader({
               setAccountOpen(false);
             }}
             className={cn(
-              "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+              "flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               sheetActive || sheetOpen
                 ? "bg-accent/10 text-accent"
                 : "text-muted hover:bg-surface-2 hover:text-fg",
@@ -547,20 +732,22 @@ export function SiteHeader({
       </nav>
       {/* The one phone menu: every page the tab bar doesn't hold, the Explore
         groups, then Merch. A solid panel, so the page never shows through. */}
+      {sheetOpen && <div aria-hidden className="fixed inset-0 z-[35] bg-black/60 lg:hidden" />}
       {sheetOpen ? (
         <nav
           ref={sheetRef}
           id="mobile-discovery"
           aria-label="Explore league"
-          className="mobile-discovery fixed inset-x-3 z-40 mx-auto max-h-[calc(100dvh-10rem)] max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-2xl shadow-black/50 lg:hidden"
+          className="mobile-discovery league-popover fixed inset-x-3 z-40 mx-auto max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-2xl shadow-black/50 lg:hidden"
         >
-          <div className="mb-2 flex items-center justify-between border-b border-line-soft pb-2 pl-3">
+          <div className="sticky -top-3 z-10 -mt-2 mb-2 flex items-center justify-between border-b border-line-soft bg-surface py-1 pl-2">
             <span className="font-display text-lg font-semibold">
               Explore the league
             </span>
             <button
               type="button"
               aria-label="Close explore"
+              ref={sheetClose}
               onClick={() => {
                 setSheetOpen(false);
                 dockExploreRef.current?.focus();
@@ -571,7 +758,8 @@ export function SiteHeader({
             </button>
           </div>
           {dock.sheet.length > 0 ? (
-            <div className="mb-3 grid grid-cols-3 gap-1 border-b border-line-soft pb-3">
+            <div className={cn("mb-3 grid gap-1 border-b border-line-soft pb-3",
+              dock.sheet.length === 4 || dock.sheet.length === 2 ? "grid-cols-2" : "grid-cols-[repeat(auto-fit,minmax(min(5.5rem,100%),1fr))]")}>
               {dock.sheet.map((item) => {
                 const active = isActive(pathname, item.href, myTeamHref);
                 return (
@@ -581,12 +769,13 @@ export function SiteHeader({
                     onClick={() => setSheetOpen(false)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-11 items-center justify-center rounded-lg px-2 text-center text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      "league-menu-item flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 text-center text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
                       active
                         ? "bg-accent/15 text-fg"
                         : "bg-surface-2/60 hover:bg-surface-3",
                     )}
                   >
+                    {dock.sheet.length === 4 || dock.sheet.length === 2 ? <PageSymbol href={item.href} /> : null}
                     {item.label}
                   </Link>
                 );
@@ -609,6 +798,49 @@ export function SiteHeader({
   );
 }
 
+// Only the public identifiers already available from the shared heartbeat.
+// Keep the match in the link if the broadcaster changes games before a click.
+function LiveChannels({ listings, onNavigate }: {
+  listings: readonly TvListing[];
+  onNavigate: () => void;
+}) {
+  const onGuide = usePathname() === "/watch";
+  const groups = [
+    { title: "League matches", rows: listings.filter(row => row.matchId !== null) },
+    { title: "Player streams", rows: listings.filter(row => row.matchId === null) },
+  ];
+  return (
+    <nav id="live-channels-nav" aria-label="Live channels"
+      className="league-popover absolute left-3 top-full z-40 mt-2 max-h-[calc(100dvh-var(--mobile-dock-height)-6rem)] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-line p-2 text-sm lg:left-0 lg:mt-3">
+      <div className="flex items-center justify-between gap-2 px-2">
+        <h2 className="font-display text-xl font-semibold">Who’s live</h2>
+        <Link href="/watch" onClick={onNavigate}
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-info hover:underline focus-visible:outline-accent">
+          TV guide <span aria-hidden>→</span>
+        </Link>
+      </div>
+      {groups.map(({ title, rows }) => rows.length > 0 && (
+        <section key={title} className="border-t border-line pt-2">
+          <h3 className="px-2 text-xs font-semibold text-muted">{title}</h3>
+          <ul>
+            {rows.map(({ matchId, login }) => (
+              <li key={login}>
+                <WatchLink href={tvPath(matchId, login) + (onGuide ? "#tv-live" : "")} onClick={onNavigate}
+                  className="league-menu-item flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 font-semibold focus-visible:outline-accent">
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-danger-soft" />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">@{login}</span>
+                  <span aria-hidden className="text-xs font-medium text-info">Watch →</span>
+                </WatchLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <div className="border-t border-line pt-2"><SiteSpoilerToggle /></div>
+    </nav>
+  );
+}
+
 function ChevronIcon({ open }: { open: boolean }) {
   return (
     <svg
@@ -621,8 +853,9 @@ function ChevronIcon({ open }: { open: boolean }) {
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
+      className={cn("motion-safe:transition-transform", open && "rotate-180")}
     >
-      <path d={open ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
+      <path d="m6 9 6 6 6-6" />
     </svg>
   );
 }
@@ -691,6 +924,12 @@ function CloseIcon() {
   );
 }
 
+function currentLoginLink() {
+  window.dispatchEvent(new Event(SAVE_LIST_CONTEXT_EVENT));
+  const path = readingPath(window.location);
+  return path === "/" ? "/login" : "/login?next=" + encodeURIComponent(path);
+}
+
 function ExploreLinks({
   sections,
   pathname,
@@ -718,7 +957,7 @@ function ExploreLinks({
             key={section.group}
             className={cn(wide && "col-span-2 sm:col-span-1")}
           >
-            <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wider text-muted">
+            <p className="mb-1 px-1.5 text-xs font-semibold uppercase tracking-wider text-accent sm:px-2">
               {section.label}
             </p>
             <div
@@ -733,12 +972,15 @@ function ExploreLinks({
                     aria-current={active ? "page" : undefined}
                     onClick={onNavigate}
                     className={cn(
-                      "flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
+                      "league-menu-item group flex min-h-11 items-center gap-2 rounded-lg px-1.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:px-2 sm:text-sm",
                       active
                         ? "bg-accent/15 text-fg"
-                        : "text-muted hover:bg-surface-2 hover:text-fg",
+                        : "text-fg hover:bg-surface-2",
                     )}
                   >
+                    <span className={cn("text-muted group-hover:text-accent", wide && "hidden sm:block")}>
+                      <PageSymbol href={item.href} />
+                    </span>
                     {item.label}
                   </Link>
                 );

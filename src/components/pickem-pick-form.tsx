@@ -3,11 +3,18 @@ import type { ReactNode } from "react";
 import { savePrediction } from "@/app/actions/pickem";
 import { ActionForm } from "@/components/action-form";
 import { PickemSubmitButton } from "@/components/pickem-submit-button";
-import { buttonClasses, TeamCrest } from "@/components/ui";
+import { buttonClasses, FormStrip, TeamCrest } from "@/components/ui";
+import type { FormResult } from "@/lib/team-matches";
 import type { PickemControl } from "@/lib/pickem";
 import { cn } from "@/lib/utils";
 
-export type PickemSide = { id: string; name: string; logoUrl: string | null };
+export type PickemSide = {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  /** Only /pickem asks for recent results beside each choice. */
+  form?: FormResult[];
+};
 
 /**
  * The two sides of a fixture: two full-width rows until the form itself is
@@ -108,13 +115,16 @@ export function PickemPickForm({
       />
     );
 
+  const label = (team: PickemSide) => (
+    <span className={cn("flex min-w-0 items-center justify-center gap-2", signInHref && "text-sm font-medium", inline && "gap-1.5")}>
+      {crest(team)}
+      <span className="min-w-0 leading-tight [overflow-wrap:anywhere]">{team.name}</span>
+      {team.form?.length ? (
+        <FormStrip form={team.form} size={5} className="shrink-0 rounded-md bg-surface p-1" />
+      ) : null}
+    </span>
+  );
   if (signInHref) {
-    const label = (team: PickemSide) => (
-      <span className="flex min-w-0 items-center justify-center gap-2 text-sm font-medium">
-        {crest(team)}
-        <span className="min-w-0 [overflow-wrap:anywhere]">{team.name}</span>
-      </span>
-    );
     return (
       <div className="min-w-0 space-y-2.5">
         <SidePair home={label(home)} away={label(away)} />
@@ -140,7 +150,7 @@ export function PickemPickForm({
         name="pickedTeamId"
         value={team.id}
         // One line holds both sides: less padding leaves the name the room.
-        className={inline ? "min-w-0 px-2 text-[13px]" : undefined}
+        className={inline ? "min-w-0 px-2 text-[13px]" : team.form ? "min-h-11 px-2 sm:min-h-11" : undefined}
       >
         <span
           className={cn(
@@ -148,10 +158,7 @@ export function PickemPickForm({
             inline ? "gap-1.5" : "gap-2",
           )}
         >
-          {crest(team)}
-          <span className="min-w-0 leading-tight [overflow-wrap:anywhere]">
-            {team.name}
-          </span>
+          {label(team)}
           {mine ? (
             <>
               <span aria-hidden>✓</span>

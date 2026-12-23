@@ -8,6 +8,7 @@ import {
   withdrawStandinOfferAction,
 } from "@/app/actions/standin-offers";
 import { formatLeagueMatchTime } from "@/lib/match-time";
+import { standinNeedsApproval, standinMmrLabel, STANDIN_MMR_ALLOWANCE } from "@/lib/standin";
 import {
   standinAcceptNamesSeats,
   standinNeedLabel,
@@ -47,7 +48,7 @@ export function StandinAcceptCard({
   /** What a visitor who can't accept yet does first: sign in, or register. */
   signup: ReactNode;
 }) {
-  const hidden = { matchId: need.matchId, teamId: need.teamId };
+  const hidden = { matchId: need.matchId, teamId: need.teamId, scheduleRevision: String(need.scheduleRevision) };
   const named = standinAcceptNamesSeats(standing);
   const titleId = `${acceptCardId(need.matchId, need.teamId)}-title`;
   return (
@@ -102,15 +103,30 @@ export function StandinAcceptCard({
             >
               {need.openSeats.map((seat, i) => {
                 const line = standinOpenSeatLine(seat);
+                const needsApproval = standinNeedsApproval(viewerMmr, seat.baselineMmr);
                 return (
                   <li
                     key={seat.player?.userId ?? `empty-${i}`}
-                    className="flex min-w-0 items-baseline justify-between gap-3 px-3 py-2 text-sm"
+                    className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm"
                   >
-                    <span className="min-w-0 truncate font-medium">{line.who}</span>
+                    <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{line.who}</span>
                     <span className="shrink-0 tabular-nums text-muted">
                       {line.mmr}
                     </span>
+                    {need.seats > 1 ? (
+                      <span className="basis-full text-xs">
+                        {needsApproval ? (
+                          <span className="text-accent">Needs approval</span>
+                        ) : (
+                          <span className="text-success">Captain can book directly</span>
+                        )}
+                        {seat.baselineMmr ? (
+                          <span className="text-muted">
+                            {" · "}Direct up to {standinMmrLabel(seat.baselineMmr + STANDIN_MMR_ALLOWANCE)}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : null}
                   </li>
                 );
               })}
@@ -126,12 +142,16 @@ export function StandinAcceptCard({
                 : ""}
           </p>
         )}
-        <p className="text-sm text-muted">{standinSeatLine(need.baselineMmr)}</p>
+        {named && need.seats > 1 ? (
+          <p className="text-sm text-muted">One offer covers all open seats. The captain chooses which one to fill.</p>
+        ) : (
+          <p className="text-sm text-muted">{standinSeatLine(need.baselineMmr)}</p>
+        )}
         {standing.kind === "open" ? (
           <div className="space-y-2.5">
             <p className="text-sm">
               {standinViewerMmrLine(viewerMmr)}{" "}
-              {standinOfferOutcomeLine(standing.outcome, need.opponentName)}
+              {need.seats === 1 ? standinOfferOutcomeLine(standing.outcome, need.opponentName) : null}
             </p>
             <ActionForm action={offerToStandInAction} hidden={hidden}>
               <SubmitButton variant="accent" size="lg">
@@ -139,9 +159,8 @@ export function StandinAcceptCard({
               </SubmitButton>
             </ActionForm>
             <p className="text-xs text-muted">
-              Accepting puts you on the list for {need.teamName}. Their captain
-              picks from everyone who accepted, and you&apos;re pinged on Discord
-              if it&apos;s you.
+              Accepting puts you on the list for {need.teamName} and can alert their
+              captain on Discord. Wait for a booking before joining the lineup.
             </p>
           </div>
         ) : standing.kind === "offered" ? (
@@ -149,8 +168,8 @@ export function StandinAcceptCard({
             <p className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm">
               <span aria-hidden>✓ </span>
               You accepted: you&apos;re on the list.{" "}
-              {standinOfferOutcomeLine(standing.outcome, need.opponentName, true)}{" "}
-              You&apos;re pinged on Discord if it&apos;s you.
+              {need.seats === 1 ? standinOfferOutcomeLine(standing.outcome, need.opponentName, true) : null}{" "}
+              Check Your games for confirmation. Withdrawing sends no Discord alert.
             </p>
             <ActionForm action={withdrawStandinOfferAction} hidden={hidden}>
               <SubmitButton variant="ghost" size="sm">

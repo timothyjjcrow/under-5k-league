@@ -58,8 +58,8 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   never change, so it needs no extra query.
 - **Needs attention calls a series overdue only past its expected finish**
   (`matchAttention`): the league's series estimate (`seriesEstimateMinutes`,
-  bestOf × 60 + 30 minutes), doubled once a game is in, the window that keeps
-  "Live now" up (`matchWatchWindow`). A flat two hours flagged Bo2s and Bo3s
+  bestOf × 60 + 30 minutes), doubled once a game is in. A flat two hours
+  flagged Bo2s and Bo3s
   still being played while Tonight showed them as Live. The Home admin strip
   feeds it the same `bestOf`.
 - **Once the auction is complete, Schedule & results leads the panel**
@@ -131,16 +131,14 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   an admin box without the prop. Keep the label beside the field, not around
   it, or the hint joins the box's accessible name. Captain boxes stay on the
   viewer's clock and say "your time".
-- **The Match stream card is league-wide** (`#adm-stream`, first of the
-  evergreen sections): `setLeagueStreamUrl` (`admin-season.ts`) stores one
-  Twitch, YouTube or Kick link in `LEAGUE_STREAM_URL`, checked by
-  `normalizeStreamUrl` (`broadcast.ts`: https, exact host names, no
-  credentials or port). It works with no active season and survives the
-  handoff; a blank save (Remove stream link) clears it, and the toast repeats
-  what was stored. The next season's date on the Season handoff card
-  (`setNextSeasonDate`, `clearNextSeasonDate`) is the season-bound one: refused
-  outside Season complete and from a stale page, and it lapses at the handoff
-  because it names its season (`next-season.ts`).
+- **Live streams** under **Discord & news** (`#adm-live`) shows Twitch
+  readiness, the Discord webhook and the optional ping role. Each broadcaster
+  chooses the match they are showing. No admin setting assigns one channel
+  to every game. See [Live streams](discord.md#live-streams).
+- **The next season's date** on the Season handoff card
+  (`setNextSeasonDate`, `clearNextSeasonDate`) can only change during
+  Season complete. Stale submissions are refused and the date expires at
+  handoff because it names its season (`next-season.ts`).
 - **The Inhouse night card is league-wide** (`#adm-inhouse-night`, first on
   the Inhouse tab): `setInhouseNight` plans, moves or re-notes one night
   and `cancelInhouseNight` takes it down (`admin-inhouse-night.ts`; rules in
@@ -161,8 +159,10 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   (`match-anchors.ts`) and `RevealHashTarget` opens its folded week.
 - **Show one import form per viewer.** A captain-admin already has Auto-fetch
   games and Add game in Captain tools, so Admin tools points there
-  (`captainImportOnPage`). Once a game is imported `StandinMatchBlock` shows
-  "Locked: series already started" (`removeStandinGuarded` refuses).
+  (`captainImportOnPage`). Mid-series `StandinMatchBlock` shows "Locked:
+  played in this series" on a booking whose standin played a recorded game
+  (`locks`, from `lockedStandinBookings`; `removeStandinGuarded` refuses
+  those), and "remove" on every other booking.
 
 ## League health (`/admin/health`)
 
@@ -210,7 +210,9 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
 
 - **The season export is an audit archive, not a backup.**
   `GET /api/admin/season-export` (JSON with box scores, which OpenDota ages
-  out) is `restorable: false` and never satisfies the deletion gate.
+  out) includes standin approval decisions, their MMR baselines and the
+  individual votes on each reschedule option. It is `restorable: false` and
+  never satisfies the deletion gate.
 - **Production `deleteSeason` needs a backup receipt:**
   `productionDeleteBackupError` (`src/lib/backup-receipt.mjs`) wants a signed
   full-dump receipt for the same Postgres database, backup and verification
@@ -256,9 +258,9 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   under a twentieth of the budget on a 500-game synthetic history (the raw
   rows: 5.9 MB) and checks a later view reads no Game. Keep out of an entry
   anything a write can change without stamping the revision (series results,
-  champions): read it fresh and fold it in (`careersFromFacts`). Still raw:
-  `/players/compare` (`getAllGameScores`) and the season snapshots, which one
-  season of 110-160 games can also push past the budget.
+  champions): read it fresh and fold it in (`careersFromFacts`). Player comparison caches the eligible player IDs and data-quality counts, then
+  reads the selected players’ indexed game histories. A season snapshot of
+  110–160 games can still exceed the budget.
 - **The participant read pays for its guard on every Game row.**
   `fetchGamesForPlayers` (the profile, its link picture, the scouting report,
   Home's match-night card) keeps the exact-source comparison

@@ -19,6 +19,8 @@ export type OpenDotaFetchOptions = {
   /** Absolute wall-clock deadline. Omitted manual calls retain normal limits. */
   deadlineMs?: number;
   signal?: AbortSignal;
+  /** Player-initiated replay checks must never spend an API key quota. */
+  anonymousMatchLookup?: true;
 };
 
 /** True only while an automated loop has enough time to start another call. */
@@ -69,13 +71,7 @@ export function accountIdToSteamId64(accountId: number): string {
   return (BigInt(accountId) + STEAM64_BASE).toString();
 }
 
-/** Pull a numeric Dota match id out of a raw id or an OpenDota/Dotabuff/Stratz URL. */
-export function parseMatchId(input: string): string | null {
-  const m = String(input)
-    .trim()
-    .match(/(\d{6,})/);
-  return m ? m[1] : null;
-}
+export { parseMatchId } from "./match-reference";
 
 /**
  * Parse a Valve league id from user input: a raw id or a pasted league URL.
@@ -163,7 +159,15 @@ export type OpenDotaPlayer = {
   camps_stacked?: number | null;
   towers_killed?: number | null;
   roshans_killed?: number | null;
-  /** Share of the lane's available gold earned in the first 10 minutes, 0..100. */
+  // Replay timeline arrays are transient. The league importer stores only
+  // bounded measurements after checking the timestamps and attribution.
+  times?: number[] | null;
+  lh_t?: number[] | null;
+  gold_t?: number[] | null;
+  kills_log?: { time: number; key: string }[] | null;
+  obs_log?: { time: number; key?: string }[] | null;
+  purchase_log?: { time: number; key: string }[] | null;
+  /** Gold at ten minutes as a percentage of a fixed lane income baseline. */
   lane_efficiency_pct?: number | null;
   /** Seconds spent dead. */
   life_state_dead?: number | null;
@@ -219,7 +223,8 @@ export async function fetchOpenDotaMatch(
   const started = performance.now();
   let success = false;
   try {
-    const res = await fetch(withKey(`${BASE}/matches/${dotaMatchId}`), {
+    const url = `${BASE}/matches/${dotaMatchId}`;
+    const res = await fetch(options.anonymousMatchLookup ? url : withKey(url), {
       cache: "no-store",
       // A hung OpenDota call would otherwise block the server action (or the
       // inhouse poll) indefinitely — the sibling fetchers all time out too.
@@ -348,7 +353,7 @@ export async function fetchRecentMatches(
  */
 export type RankTierResult =
   | { ok: true; rankTier: number | null; fhUnavailable: boolean | null }
-  | { ok: false; rankTier: null; fhUnavailable: null };
+  | { ok: false; rankTier: null; fhUnavailable: null; accountMissing?: true };
 
 /**
  * Fetch a player's ranked medal, distinguishing "unreachable" from "no rank".
@@ -366,7 +371,10 @@ export async function fetchRankTier(
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return { ok: false, rankTier: null, fhUnavailable: null };
+    if (!res.ok) return {
+      ok: false, rankTier: null, fhUnavailable: null,
+      ...((res.status === 404 || res.status === 410) && { accountMissing: true }),
+    };
     const data = await res.json();
     const rankTier =
       typeof data?.rank_tier === "number" ? data.rank_tier : null;
@@ -400,7 +408,7 @@ export async function fetchPlayerRankTier(
  * failed call, or a busy moment silently wipes everyone's scouting data.
  */
 export type PubStatsResult =
-  { ok: true; stats: PubStats } | { ok: false; stats: null };
+  { ok: true; stats: PubStats } | { ok: false; stats: null; accountMissing?: true };
 
 /**
  * A player's pub-game scouting snapshot: W/L over their last ≤100 games
@@ -435,8 +443,10 @@ export async function fetchPubStats(
         { cache: "no-store", signal: AbortSignal.timeout(8000) },
       ),
     ]);
-    if (!wlRes.ok || !heroesRes.ok || !matchesRes.ok) {
-      return { ok: false, stats: null };
+    const failures = [wlRes, heroesRes, matchesRes].filter((response) => !response.ok);
+    if (failures.length) {
+      const missing = failures.every(({ status }) => status === 404 || status === 410);
+      return { ok: false, stats: null, ...(missing && { accountMissing: true }) };
     }
     const wl = await wlRes.json();
     const heroes = await heroesRes.json();

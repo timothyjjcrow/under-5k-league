@@ -1,4 +1,3 @@
-import type { Match } from "@prisma/client";
 import { Suspense, type ReactNode } from "react";
 import { DiscordSetupPrompt } from "@/components/discord-setup";
 import { AdminStrip } from "@/components/home/admin-strip";
@@ -7,6 +6,7 @@ import { CompleteView, completeHero } from "@/components/home/complete-view";
 import { DraftPhaseView, draftHero } from "@/components/home/draft-view";
 import {
   DefendingChampionLine,
+  DashboardNav,
   Hero,
   LeaguePitch,
   SeasonTimeline,
@@ -17,11 +17,10 @@ import {
   InhouseStrip,
   loadInhouseQueueLine,
 } from "@/components/home/inhouse-strip";
-import {
-  InhouseNightBar,
-  loadCurrentInhouseNight,
-} from "@/components/inhouse-night";
+import { InhouseNightBar } from "@/components/inhouse-night";
 import { MatchNightPollCard } from "@/components/home/match-night-poll";
+import { UpcomingStreams } from "@/components/home/upcoming-streams";
+import { StreamDirectory } from "@/components/match-streams";
 import { RollCallCard } from "@/components/home/roll-call";
 import { LeagueNews, PinnedNotices } from "@/components/home/news";
 import { OffseasonView } from "@/components/home/offseason-view";
@@ -44,10 +43,13 @@ import {
   pollDecidesMatchNight,
 } from "@/lib/match-night";
 import { matchNightPollOpen } from "@/lib/match-night-poll-service";
+import { getMatchStreams } from "@/lib/match-stream-service";
+import { streamListingCursor } from "@/lib/result-sync-status";
 import { parseNextSeasonPlan } from "@/lib/next-season";
 import { getDefendingChampion } from "@/lib/official-champion";
 import { prisma } from "@/lib/prisma";
 import { getSeasonMatches, getSeasonSnapshot } from "@/lib/queries";
+import { getActiveSeason } from "@/lib/season";
 import {
   draftPhasePresentation,
   phaseSubtitle,
@@ -65,6 +67,46 @@ export function generateMetadata() {
   return homeMetadata();
 }
 
+// The roster and stream directory depend on the viewer. The season's
+// fixtures, plan and poll can start as soon as the season is known.
+async function loadHomeViewer() {
+  const user = await getSessionUser();
+  const [snapshot, coverage] = await Promise.all([
+    getSeasonSnapshot(user?.id),
+    getMatchStreams(user?.id),
+  ]);
+  return { user, snapshot, coverage };
+}
+
+async function loadHomeSeason() {
+  // Shared with getSeasonSnapshot and the layout for this request.
+  const season = await getActiveSeason();
+  const showsMatches =
+    season?.status === "REGULAR_SEASON" ||
+    season?.status === "PLAYOFFS" ||
+    season?.status === "COMPLETE";
+  const [matches, gamesOnRecord, nextSeasonRaw, defending, pollOpen, latestSeason] =
+    await Promise.all([
+      // Request-cached so the link preview sees the same fixtures.
+      showsMatches ? getSeasonMatches(season.id) : [],
+      showsMatches ? prisma.game.count({ where: { match: { seasonId: season.id } } }) : 0,
+      season?.status === "COMPLETE" ? getSetting(SETTING_KEYS.NEXT_SEASON_PLAN) : null,
+      // The last champion is named through the next draft.
+      !season || season.status === "SIGNUPS" || season.status === "DRAFT"
+        ? getDefendingChampion(season?.createdAt ?? null)
+        : null,
+      pollCanDecideMatchNight(season) ? matchNightPollOpen() : false,
+      season
+        ? null
+        : prisma.season.findFirst({
+            where: { isActive: false },
+            orderBy: { createdAt: "desc" },
+            select: { id: true, name: true, status: true },
+          }),
+    ]);
+  return { matches, gamesOnRecord, nextSeasonRaw, defending, pollOpen, latestSeason };
+}
+
 /**
  * Home. This file loads the data and picks the phase. The shared hero is
  * src/components/home/hero.tsx; each phase's view file there (offseason,
@@ -72,19 +114,17 @@ export function generateMetadata() {
  * below it.
  */
 export default async function Home() {
-  const user = await getSessionUser();
-  // eslint-disable-next-line react-hooks/purity -- async server component
-  const nowMs = Date.now();
-  const [snapshot, night, inhouseLine] = await Promise.all([
-    getSeasonSnapshot(user?.id),
-    loadCurrentInhouseNight(nowMs),
-    loadInhouseQueueLine(),
-  ]);
+  const [
+    { user, snapshot, coverage },
+    { matches, gamesOnRecord, nextSeasonRaw, defending, pollOpen, latestSeason },
+    inhouseLine,
+  ] = await Promise.all([loadHomeViewer(), loadHomeSeason(), loadInhouseQueueLine()]);
+  const { night, nowMs } = inhouseLine;
   // The planned inhouse night's thin bar leads Home in every phase, the
   // offseason too: inhouses don't wait for a season. Rendered inline, not
   // streamed, so it never drops in above a hero that has already painted.
   const nightBar = night ? (
-    <InhouseNightBar user={user} night={night} nowMs={nowMs} />
+    <InhouseNightBar user={user} night={night} nowMs={nowMs} queued={inhouseLine.queued} />
   ) : null;
   // While anyone is queued, the inhouse queue line follows it there, and its
   // usual place below (the strip after the view, a side-game tile mid-season,
@@ -92,24 +132,18 @@ export default async function Home() {
   // counts are already read, so it paints with the hero.
   const inhouseLeads = inhouseQueueLeadsHome(inhouseLine);
   const top =
-    nightBar || inhouseLeads ? (
+    nightBar || inhouseLeads || coverage?.streams.length || coverage?.players.length ? (
       <div className="space-y-3">
         {nightBar}
         {inhouseLeads ? <InhouseStrip /> : null}
+        {coverage ? <StreamDirectory coverage={coverage} signedIn={!!user} /> : null}
       </div>
     ) : null;
 
   if (!snapshot) {
-    const [latestSeason, defending] = await Promise.all([
-      prisma.season.findFirst({
-        where: { isActive: false },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, name: true, status: true },
-      }),
-      getDefendingChampion(null),
-    ]);
     return (
       <OffseasonView
+        tvCursor={coverage ? streamListingCursor(coverage) : undefined}
         user={user}
         latestSeason={latestSeason}
         defending={defending}
@@ -149,39 +183,7 @@ export default async function Home() {
       !isRostered,
   };
 
-  // Past the draft, every view (and the hero itself) reads the season's
-  // matches — fetch once here and hand them down.
-  const showsMatches =
-    season.status === "REGULAR_SEASON" ||
-    season.status === "PLAYOFFS" ||
-    season.status === "COMPLETE";
-  const [matches, gamesOnRecord, nextSeasonRaw] = showsMatches
-    ? await Promise.all([
-        // Request-cached: the link preview reads it for the champion.
-        getSeasonMatches(season.id),
-        prisma.game.count({ where: { match: { seasonId: season.id } } }),
-        // The next season's signup date, for the COMPLETE hero (set on
-        // /admin's Season handoff card).
-        season.status === "COMPLETE"
-          ? getSetting(SETTING_KEYS.NEXT_SEASON_PLAN)
-          : Promise.resolve(null),
-      ])
-    : [[] as Match[], 0, null];
   const championPresentation = resolveChampionPresentation(season, matches);
-  // Until this season crowns someone, Home keeps naming the last champion.
-  // Signups and the draft only: from the regular season on, the dashboard is
-  // about this season's race.
-  const defending =
-    season.status === "SIGNUPS" || season.status === "DRAFT"
-      ? await getDefendingChampion(season.createdAt)
-      : null;
-
-  // During signups an open match-night poll means the night isn't settled:
-  // the pitch and the signups view say so instead of printing a time the
-  // vote may change. Later phases print the fixtures' own night.
-  const pollOpen = pollCanDecideMatchNight(season)
-    ? await matchNightPollOpen()
-    : false;
   const pollDecidesNight = pollDecidesMatchNight(season, matches, pollOpen);
 
   // The phase switch: what the phase puts in the hero, and its view below.
@@ -200,7 +202,7 @@ export default async function Home() {
       break;
     case "DRAFT":
       heroParts = await draftHero(snapshot, viewer);
-      view = <DraftPhaseView snapshot={snapshot} />;
+      view = <DraftPhaseView snapshot={snapshot} viewerId={user?.id} />;
       break;
     case "REGULAR_SEASON":
     case "PLAYOFFS":
@@ -222,6 +224,11 @@ export default async function Home() {
             snapshot={snapshot}
             userId={user?.id}
             matches={matches}
+            streamAction={
+              user && coverage?.choices.length && !coverage.streams.length
+                ? coverage.mine?.matchId ? "Manage my stream" : "Stream a match"
+                : undefined
+            }
             gamesOnRecord={gamesOnRecord}
             championTeamId={championPresentation.championTeamId}
             inhouseTile={!inhouseLeads}
@@ -328,7 +335,7 @@ export default async function Home() {
       action={heroParts.action}
       meta={heroParts.meta}
       aside={heroParts.aside}
-      rail={<SeasonTimeline phase={season.status} />}
+      rail={<SeasonTimeline phase={season.status} matches={matches} />}
     />
   );
 
@@ -340,8 +347,12 @@ export default async function Home() {
     season.status === "COMPLETE";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-home-top={top ? "notices" : "season"}
+      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       {top}
+      {season.status === "REGULAR_SEASON" && matches.length > 0 && (
+        <DashboardNav matches={matches} />
+      )}
       {defending || isAdmin || showCaptainStrip ? (
         <div className="space-y-3">
           {hero}
@@ -372,6 +383,16 @@ export default async function Home() {
       ) : (
         hero
       )}
+      {coverage && (season.status === "REGULAR_SEASON" || season.status === "PLAYOFFS") ? (
+        <Suspense fallback={null}>
+          <UpcomingStreams
+            matches={matches}
+            teams={snapshot.teams}
+            streams={coverage.streams}
+            nowMs={nowMs}
+          />
+        </Suspense>
+      ) : null}
       {/* Signed up but unreachable — the one cohort every Discord notification
           in the app silently skips. Renders nothing for everyone else, and runs
           through every phase that still has games on purpose: a player who

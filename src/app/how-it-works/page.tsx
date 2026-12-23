@@ -1,3 +1,4 @@
+import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
 import { getActiveSeason } from "@/lib/season";
@@ -10,6 +11,7 @@ import {
   eligibilityText,
   howItWorksAction,
   resultsCopy,
+  standinSignupOpen,
 } from "@/lib/how-it-works";
 import {
   pollCanDecideMatchNight,
@@ -17,17 +19,22 @@ import {
   seasonMatchNightLabel,
 } from "@/lib/match-night";
 import { matchNightPollOpen } from "@/lib/match-night-poll-service";
-import { MATCH_NIGHT_POLL_LABEL, leaguePitch } from "@/lib/season-copy";
+import { DRAFT_PASSED_LABEL, MATCH_NIGHT_POLL_LABEL, leaguePitch } from "@/lib/season-copy";
+import { Countdown } from "@/components/countdown";
 import { MatchNightPollNote } from "@/components/match-night-poll/poll-note";
 import { signupDiscordPolicy } from "@/lib/discord-roles";
 import { signupStepDetail } from "@/lib/signup-discord";
+import { SEASON_STATUS } from "@/lib/constants";
+import { LocalTime } from "@/components/local-time";
+import { formatLeagueMatchTime } from "@/lib/match-time";
+import { cn } from "@/lib/utils";
+import { RankGuide } from "./rank-guide";
 import {
   Card,
   CardBody,
   CardHeader,
   DiscordButton,
   LinkArrow,
-  PageTitle,
   buttonClasses,
   textLink,
 } from "@/components/ui";
@@ -41,19 +48,25 @@ export const metadata = shareMetadata("How it works", PITCH, "/how-it-works");
 // ticket, so the last step and the recording answer are built per request
 // (resultsCopy). The first step names the Discord a signup needs here
 // (signupStepDetail).
-function steps(results: string, signup: string) {
+function steps(results: string, signup: string, phase?: string) {
   return [
     {
       title: "Sign up",
+      guide: { href: "/rules#signups", label: "Signup rules" },
+      active: phase === SEASON_STATUS.SIGNUPS,
       detail: signup,
     },
     {
       title: "Draft night",
+      guide: { href: "/rules#draft", label: "Auction rules" },
+      active: phase === SEASON_STATUS.DRAFT,
       detail:
         "Captains take turns nominating players and bid for them in a live auction. When it ends, you have a team.",
     },
     {
       title: "Weekly matches and playoffs",
+      guide: { href: "/rules#match-night", label: "Match night rules" },
+      active: phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
       detail: `Your team plays one series every match night. ${results}`,
     },
   ];
@@ -78,12 +91,19 @@ function faq(recording: string) {
     {
       question: "Can I follow along without playing?",
       answer:
-        "Yes. Anyone can browse teams, results and player pages. Sign in with Steam to play fantasy and pick'em while they're open.",
+        <>Yes. Open <Link href="/watch" className={textLink()}>{LEAGUE_CONFIG.name} TV</Link> to see who’s live,
+          watch a match or put two streams side by side. Choose <Link href="/watch?tab=upcoming" className={textLink()}>Upcoming</Link> to
+          request coverage or set a reminder. Find full games and clips in <Link href="/watch/archive" className={textLink()}>Replays</Link>.
+          Sign in with Steam to play fantasy and pick’em while they’re open.</>,
     },
     {
       question: "Can I cast or stream league matches?",
       answer:
-        "Playoff and final match pages link the league's stream channel when there is one. If you'd like to cast a match, tell an admin.",
+        <>Yes. Open <Link href="/watch/studio" className={textLink()}>Stream or cast</Link> to connect Twitch and
+          volunteer for a game. Start your Dota 2 broadcast on Twitch, then share the match from your studio.
+          You can also list your own Dota 2 games on TV.{" "}
+          <Link href="/overlay" className={textLink()}>Get OBS stream graphics</Link> without linking Twitch.
+          Pick a match to include team logos, scores and player cards.</>,
     },
   ];
 }
@@ -147,45 +167,41 @@ export default async function HowItWorksPage() {
         League news <LinkArrow />
       </Link>
     );
+  const seasonStage = season?.status;
+  const windowLabel = seasonStage === SEASON_STATUS.SIGNUPS
+    ? "Player and standin signups open"
+    : standinSignupOpen({ phase: seasonStage ?? null, registrationStatus: null })
+      ? "Standin signups open"
+      : "Between seasons";
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageTitle
+      <LandscapeHeader
+        scene="trail"
+        guide
+        eyebrow={
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
+            {season && <span className="text-muted [overflow-wrap:anywhere]">{season.name}</span>}
+            <span className="inline-flex items-center gap-1.5 text-accent">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+              {windowLabel}
+            </span>
+          </div>
+        }
         title="How it works"
         subtitle={`${PITCH} ${LEAGUE_NAME_MEANING}`}
         action={button}
       />
 
-      <section id="join" aria-labelledby="steps-title" className="scroll-mt-24">
-        <h2 id="steps-title" className="sr-only">
-          A season in three steps
-        </h2>
-        <ol className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {steps(results.step, signupStepDetail(signupDiscordPolicy())).map((step, index) => (
-            <li key={step.title} className="min-w-0">
-              <Card className="h-full">
-                <CardBody>
-                  <p
-                    aria-hidden="true"
-                    className="font-display text-sm font-semibold text-accent"
-                  >
-                    {index + 1}
-                  </p>
-                  <h3 className="mt-1 text-base font-semibold">{step.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted">
-                    {step.detail}
-                  </p>
-                </CardBody>
-              </Card>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <Card className="mt-6">
-        <CardHeader title="Before you sign up" headingLevel={2} />
+      <Card className="mt-4">
+        <CardHeader
+          title="Before you sign up"
+          headingLevel={2}
+          className="items-center gap-x-2 py-0 [&>div]:basis-32"
+          action={<a className={textLink("inline-flex min-h-11 items-center text-sm")} href="#faq">Questions ↓</a>}
+        />
         <CardBody>
-          <dl className="grid grid-cols-1 gap-5 text-sm md:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-4 text-sm md:grid-cols-3 md:gap-6">
             <div className="min-w-0">
               <dt className="font-semibold">Who can join</dt>
               <dd className="mt-1 leading-relaxed text-muted">
@@ -209,16 +225,18 @@ export default async function HowItWorksPage() {
                     <MatchNightPollNote />{" "}
                   </>
                 ) : null}
-                Games are on {LEAGUE_CONFIG.gameServerRegion} servers, and the
-                schedule shows every kickoff in your local time.
+                Games are on {LEAGUE_CONFIG.gameServerRegion} servers. The{" "}
+                <Link href="/schedule" className={textLink("underline underline-offset-2")}>schedule</Link>{" "}
+                shows every kickoff in your local time.
               </dd>
             </div>
             <div className="min-w-0">
               <dt className="font-semibold">Can&apos;t play every week?</dt>
               <dd className="mt-1 leading-relaxed text-muted">
-                Register as a standin: standins cover when a team is short, and
-                can register until the playoffs end. Or play{" "}
-                <Link href="/inhouse" className={textLink()}>
+                <Link href="/standins" className={textLink("underline underline-offset-2")}>Standins</Link>{" "}
+                cover a match when a team is short. You can register until
+                the playoffs end. Or play{" "}
+                <Link href="/inhouse" className={textLink("underline underline-offset-2")}>
                   inhouses
                 </Link>
                 , pick-up games with no season to commit to.
@@ -226,14 +244,59 @@ export default async function HowItWorksPage() {
             </div>
           </dl>
         </CardBody>
+        <RankGuide maxMmr={season?.maxMmr ?? 0} />
       </Card>
+
+      <section id="join" aria-labelledby="steps-title" className="mt-5 scroll-mt-24">
+        <h2 id="steps-title" className="mb-3 font-display text-xl font-semibold">
+          A season in three steps
+        </h2>
+        <ol className="grid overflow-hidden rounded-xl border border-line bg-surface md:grid-cols-3">
+          {steps(results.step, signupStepDetail(signupDiscordPolicy()), seasonStage).map((step, index) => {
+            const active = step.active;
+            return (
+              <li key={step.title} aria-current={active ? "step" : undefined}
+                className={cn(
+                  "flex min-w-0 flex-col border-line-soft px-4 pb-1 pt-4 max-md:not-first:border-t md:not-first:border-l",
+                  active && "bg-linear-to-br from-accent/10 to-transparent",
+                )}>
+                <div className="flex items-center gap-2.5">
+                  <span aria-hidden className={cn(
+                    "grid size-7 shrink-0 place-items-center rounded-full font-display text-sm font-semibold",
+                    active ? "bg-accent text-bg" : "border border-line bg-surface-2 text-muted",
+                  )}>
+                    {index + 1}
+                  </span>
+                  <h3 className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 font-semibold leading-snug">
+                    {step.title}
+                    {active && <span aria-hidden className="text-xs font-medium text-accent">Now</span>}
+                  </h3>
+                </div>
+                {index === 1 && season?.draftAt && seasonStage === SEASON_STATUS.SIGNUPS ? (
+                  <p className="mt-2 text-sm font-medium text-info">
+                    <LocalTime ts={season.draftAt.getTime()} variant="full" initial={formatLeagueMatchTime(season.draftAt, "full")} />
+                    <Countdown targetMs={season.draftAt.getTime()} eventLabel="Draft" passedLabel={DRAFT_PASSED_LABEL} />
+                  </p>
+                ) : null}
+                <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">
+                  {step.detail}
+                </p>
+                <Link href={step.guide.href} className={textLink("inline-flex min-h-11 items-center gap-1 self-start text-sm")}>
+                  {step.guide.label} <LinkArrow />
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
 
       <Card id="faq" className="mt-6 scroll-mt-24">
         <CardHeader
           title="Questions"
           headingLevel={2}
+          className="items-center py-0 [&>div]:basis-24"
           action={
-            <Link href="/rules" className={textLink("text-sm")}>
+            <Link href="/rules" className={textLink("inline-flex min-h-11 items-center text-sm")}>
               League rules <LinkArrow />
             </Link>
           }

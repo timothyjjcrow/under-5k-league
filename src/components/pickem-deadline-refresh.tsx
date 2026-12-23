@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { atPickDeadline } from "@/components/pickem-timer";
 
 /**
  * Refresh the server-rendered Pick'em partition when the next open fixture
@@ -12,16 +13,7 @@ export function PickemDeadlineRefresh({ targetMs }: { targetMs: number }) {
   const router = useRouter();
 
   useEffect(() => {
-    const remaining = targetMs - Date.now();
-    if (remaining <= 0) {
-      router.refresh();
-      return;
-    }
-    const id = window.setTimeout(
-      () => router.refresh(),
-      Math.min(remaining, 2_147_483_647),
-    );
-    return () => window.clearTimeout(id);
+    return atPickDeadline(targetMs, () => router.refresh());
   }, [router, targetMs]);
 
   return null;

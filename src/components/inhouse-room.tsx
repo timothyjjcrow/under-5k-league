@@ -51,6 +51,7 @@ import {
 } from "@/lib/room-poll";
 import { INHOUSE_ROOM_STATUS_COPY, roomStatus } from "@/lib/room-status";
 import { RoomStatusLine } from "@/components/room-status-line";
+import { preloadLandscape } from "@/components/landscape/paintings";
 import { ResultCard } from "@/components/inhouse/result-card";
 import { nextClockOffset } from "@/lib/countdown";
 import {
@@ -84,7 +85,7 @@ import {
   desktopAlertToShow,
 } from "@/lib/inhouse-desktop-alert";
 import { soundButtonState, soundToggleNext } from "@/lib/room-sound";
-import type { InhouseFixedMmr } from "@/lib/inhouse-mmr-cap";
+import type { InhouseJoinEligibility } from "@/lib/inhouse-join-eligibility";
 import type { InhouseState } from "@/lib/inhouse-service";
 import type { RoomLobby, RoomMe } from "@/components/inhouse/shared";
 import { RoomStages, roomStageLabel } from "@/components/inhouse/room-stages";
@@ -116,30 +117,29 @@ function clockLobby(s: InhouseState | null) {
   return s ? pollingLobby(s.lobby, s.otherLobbies, s.now) : null;
 }
 
+/** A recent poll may replay a sample from before a fresh server render. */
+function currentEligibility(
+  viewerId: string | null | undefined,
+  polled: InhouseJoinEligibility | null,
+  initial: InhouseJoinEligibility | null,
+) {
+  if (!initial || initial.userId !== viewerId) {
+    return polled?.userId === viewerId ? polled : null;
+  }
+  return polled?.userId === viewerId && polled.checkedAt > initial.checkedAt
+    ? polled
+    : initial;
+}
+
 export function InhouseRoom({
   pollMs = 1500,
-  fixedMmr = null,
-  mmrHint = null,
-  joinRefusal = null,
+  initialEligibility = null,
   firstGame = false,
   botStatus = null,
   duelBotReady = false,
 }: {
   pollMs?: number;
-  /**
-   * The viewer's fixed MMR (inhouseFixedMmr): an admin's inhouse MMR, else
-   * their newest league signup's; null when there is neither. joinQueue
-   * always uses it when there is one, so the join panel shows it as plain
-   * text instead of an input whose value would be ignored.
-   */
-  fixedMmr?: InhouseFixedMmr | null;
-  /** Server-computed medal→MMR window note for the queue join panel. */
-  mmrHint?: string | null;
-  /**
-   * Why the viewer can't join (the MMR cap, inhouseJoinRefusalBeforeTyping),
-   * shown in place of Join; null when they can. joinQueue refuses the same.
-   */
-  joinRefusal?: string | null;
+  initialEligibility?: InhouseJoinEligibility | null;
   /**
    * Signed in with no completed inhouse yet: the queue's "game plan" fold
    * starts open, because it is the page's one walkthrough of what a game is.
@@ -170,7 +170,14 @@ export function InhouseRoom({
   const [selected, setSelected] = useState<string | null>(null);
   // A "Game over" Dota couldn't confirm yet: asked again on a clock below.
   const [gameOverWait, setGameOverWait] = useState<GameOverWait | null>(null);
-  const [mmr, setMmr] = useState<number>(fixedMmr?.mmr ?? 0);
+  const [liveEligibility, setLiveEligibility] = useState<InhouseJoinEligibility | null>(null);
+  const viewerId = state ? state.me.userId : initialEligibility?.userId;
+  const eligibility = currentEligibility(viewerId, liveEligibility, initialEligibility);
+  const fixedMmr = eligibility?.fixedMmr ?? null;
+  const mmrHint = eligibility?.mmrHint ?? null;
+  const joinRefusal = eligibility?.joinRefusal ?? null;
+  const [mmr, setMmr] = useState<number>(0);
+  const initialEligibilityRef = useRef(initialEligibility);
   // An unsaved positions pick, held here (like the typed MMR) because the
   // queue's controls move between cards as games form and end.
   const [rolesDraft, setRolesDraft] = useState<RolesDraft | null>(null);
@@ -348,6 +355,11 @@ export function InhouseRoom({
     // the request it released.
     let rerunRequested = false;
     let consecutiveFailures = 0;
+    // Eligibility can change with no game transition. Refresh it on visible
+    // polls, independently of fast draft clocks. A refused player gets a
+    // shorter retry so a ban lifting or approval arriving restores Join sooner.
+    let nextEligibilityCheck = 0;
+    let eligibilityRefused = !!initialEligibilityRef.current?.joinRefusal;
     let timer: ReturnType<typeof setTimeout> | null = null;
     // The `roomVersion` of the last poll reply apply() took; null before the
     // first, and after a reply that carried none (an old slot).
@@ -476,19 +488,26 @@ export function InhouseRoom({
       let rateLimited = false;
       let supersededByConnectivityChange = false;
       try {
+        const viewer = latestStateRef.current?.me;
+        // A held response can arrive up to 25s later. Ask for fresh facts on
+        // that response when Join is blocked instead of waiting another hold.
+        const due = Date.now() >= nextEligibilityCheck || (eligibilityRefused && longPoll !== null);
+        const checkEligibility = (viewer ? viewer.canJoin : !!initialEligibilityRef.current)
+          && document.visibilityState === "visible" && due;
         const res = await fetch("/api/inhouse", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            longPoll
+          body: JSON.stringify({
+            ...(checkEligibility ? { checkEligibility: true } : {}),
+            ...(longPoll
               ? {
                   action: "state",
                   since: longPoll.since,
                   sinceNow: longPoll.sinceNow,
                   holdMs: longPoll.holdMs,
                 }
-              : { action: "state" },
-          ),
+              : { action: "state" }),
+          }),
           // See ROOM_POLL_TIMEOUT_MS — the draft room's loop shares it, and
           // both freeze the same way without it. A held request gets its
           // hold on top (longPoll.timeoutMs); the controller also lets an
@@ -505,6 +524,7 @@ export function InhouseRoom({
           supersededByConnectivityChange = true;
         } else if (res.ok) {
           const payload = (await res.json()) as InhouseState & {
+            eligibility?: InhouseJoinEligibility;
             roomVersion?: unknown;
             held?: unknown;
           };
@@ -514,6 +534,14 @@ export function InhouseRoom({
           } else {
             next = payload;
             const applied = apply(next, seq);
+            if (applied && payload.eligibility) {
+              const freshest = currentEligibility(next.me.userId, payload.eligibility, initialEligibilityRef.current);
+              setLiveEligibility(freshest);
+              eligibilityRefused = !!freshest?.joinRefusal;
+              nextEligibilityCheck = Date.now() + (eligibilityRefused ? 5_000 : 30_000);
+            } else if (applied && next.me.userId !== viewer?.userId) {
+              nextEligibilityCheck = 0;
+            }
             if (applied) {
               roomVersion =
                 typeof payload.roomVersion === "string"
@@ -790,6 +818,25 @@ export function InhouseRoom({
     };
   }, [state]);
 
+  // The first room response replaces a short loading message above the
+  // boards. Remember a direct section link until that layout change, unless
+  // the reader has already moved on. Row links manage their own focus.
+  const arrivalSection = useRef<string | null>(null);
+  const roomLoaded = state !== null;
+  useEffect(() => {
+    if (roomLoaded) return;
+    const id = window.location.hash.slice(1);
+    if (!["inhouse-ladder", "inhouse-1v1", "recent-inhouse", "play-later", "opendota-setup"].includes(id))
+      return;
+    arrivalSection.current = id;
+    const cancel = () => { arrivalSection.current = null; };
+    const events = ["pointerdown", "touchstart", "wheel", "keydown", "hashchange", "popstate"];
+    for (const event of events) window.addEventListener(event, cancel, { passive: true });
+    return () => {
+      for (const event of events) window.removeEventListener(event, cancel);
+    };
+  }, [roomLoaded]);
+
   // On a phone the page's title, links and the stage strip sit above the
   // room, so a member reaching a stage that needs them (accept, vote, pick,
   // get into the Dota lobby) could see the clock but not the thing to press.
@@ -803,6 +850,8 @@ export function InhouseRoom({
     };
     const focus = shouldFocusStage(prevFocusRef.current, snap);
     prevFocusRef.current = snap;
+    const id = arrivalSection.current;
+    arrivalSection.current = null;
     if (focus) {
       stageRef.current?.scrollIntoView({
         block: "start",
@@ -810,6 +859,8 @@ export function InhouseRoom({
           ? "auto"
           : "smooth",
       });
+    } else if (id && window.location.hash === `#${id}`) {
+      document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" });
     }
   }, [state]);
 
@@ -1034,6 +1085,9 @@ export function InhouseRoom({
   }, [state, act, connectionUnavailable, mmr]);
 
   if (!state) {
+    // Guests always see the queue. Start its backdrop alongside the first
+    // room poll. Signed-in players may instead be returning to a live lobby.
+    if (!viewerId) preloadLandscape("inhouse");
     return disconnected || connectionUnavailable ? (
       <section
         role="alert"
@@ -1246,6 +1300,7 @@ export function InhouseRoom({
       return (
         <details
           key={l.id}
+          data-jump-group={label ?? inhouseGameLabel(l.slot)}
           className="rounded-[var(--radius)] border border-line bg-surface/40"
         >
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
@@ -1262,6 +1317,7 @@ export function InhouseRoom({
       <section
         key={l.id}
         aria-label={label ?? "Live game"}
+        data-jump-group={label ?? undefined}
         className="space-y-3"
       >
         {label ? (
@@ -1290,7 +1346,7 @@ export function InhouseRoom({
           shows). While the queue card shows (no lobby), a phone's "You're
           queued" is the card's, in its place-in-line cell, so the badge's
           line goes. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-3">
         <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
           <span
             aria-hidden
@@ -1332,7 +1388,7 @@ export function InhouseRoom({
         ) : null}
         <RoomStages
           lobby={lobby ?? (soleWatched ? otherLobbies[0] : null)}
-          className="flex-1"
+          className="flex-1 max-[26rem]:gap-0.5 max-[26rem]:font-display max-[26rem]:[&>li]:text-[11px] max-[23rem]:[&>li]:text-[10px]"
         />
         <button
           type="button"
@@ -1349,12 +1405,28 @@ export function InhouseRoom({
             "secondary",
             "sm",
             cn(
-              "shrink-0 rounded-full bg-surface-2/40 px-3 text-xs text-muted hover:text-fg",
+              "shrink-0 rounded-full bg-surface-2/40 text-xs text-muted hover:text-fg max-sm:w-10 max-sm:px-0 sm:h-10",
+              sound === "on" && "text-fg",
               sound === "locked" && "border-accent/50 text-accent",
             ),
           )}
         >
-          <span aria-hidden>{soundOn ? "🔔" : "🔕"}</span>
+          <svg
+            aria-hidden
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M6 9a6 6 0 1 1 12 0c0 6 2 6 2 8H4c0-2 2-2 2-8ZM10 20q2 2 4 0" />
+            {sound === "muted" && <path d="M3 3 21 21" />}
+            {sound === "locked" && <path d="M12 8v5M9.5 10.5h5" />}
+            {sound === "on" && <path d="M4 3Q2 5 2 9M20 3q2 2 2 6" />}
+          </svg>
           <span className="sr-only sm:not-sr-only">
             {sound === "locked"
               ? "Turn on sound"

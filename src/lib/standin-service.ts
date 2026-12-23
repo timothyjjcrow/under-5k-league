@@ -1,3 +1,5 @@
+import { loadEliminatedTeamIds } from "./standin-elimination";
+import { canCoverFromRoster, eliminatedTeamsForCover } from "./standin-pool";
 import { fixtureLogLabel } from "./admin-log-copy";
 import { isPlayoffPhase } from "./league-lifecycle";
 import { Prisma, type Season } from "@prisma/client";
@@ -21,6 +23,7 @@ import {
   type StandinRequestCancelReason,
 } from "./discord";
 import { mentionsOf } from "./discord-mentions";
+import { standinBookingNoticeKey, standinRemovalNoticeKey, standinRequestNoticeKey } from "./captain-notices";
 import { AVAILABILITY } from "./availability";
 import {
   agreeTooLateError,
@@ -35,6 +38,12 @@ import {
 import { isSerializationConflict } from "./prisma-errors";
 import { roundLabelsForPost } from "./playoff-rounds";
 import { raceHook } from "./race-hook";
+import { effectiveDotaAccountId } from "./dota-account";
+import {
+  standinRemoveRefusal,
+  standinSeriesPlay,
+  standinSwapHint,
+} from "./standin-series";
 
 /**
  * A precondition re-checked INSIDE the assign transaction stopped holding.
@@ -69,6 +78,8 @@ export type StandinServiceResult =
       /** The match's season, so the admin log files the entry under it. */
       seasonId: string;
       announcement: string;
+      /** Tie any delayed post to this exact request or booking. */
+      noticeKey?: string;
       /** Who the announcement is FOR — the action passes it to the send. */
       mentions?: MentionAllowlist;
       /**
@@ -192,7 +203,9 @@ export type StandinRequestView = Prisma.StandinRequestGetPayload<{
 
 /** The match fields every cover check reads, loaded once. */
 const COVER_MATCH_INCLUDE = {
-  games: { select: { id: true } },
+  // The box scores too: a taken seat's error says whether its standin
+  // played, which decides whether they can be swapped (seatSwapHint).
+  games: { select: { id: true, players: true } },
   homeTeam: { select: { name: true, captainId: true } },
   awayTeam: { select: { name: true, captainId: true } },
 } satisfies Prisma.MatchInclude;
@@ -203,6 +216,8 @@ type CoverMatch = Prisma.MatchGetPayload<{
 
 /** Who would cover which seat in which match. */
 type CoverTarget = {
+  /** The captain picked from the volunteered list for this kickoff. */
+  offerRevision?: number;
   matchId: string;
   standinUserId: string;
   /** The covered player, or null for an EMPTY seat (`teamId` says whose). */
@@ -223,9 +238,37 @@ type JudgedCover = {
   replacedName: string | null;
   /** The covered player's signup MMR; null when there's no signup. */
   replacedMmr: number | null;
-  /** How to swap a taken seat, honest about a series already under way. */
-  swapHint: string;
 };
+
+/** A seat holder's standin: their name, and the Dota account a box-score
+ *  line can name them by. */
+const SEAT_HOLDER_SELECT = {
+  name: true,
+  steamId: true,
+  dotaAccountIdV2: true,
+  legacyDotaAccountId: true,
+} satisfies Prisma.UserSelect;
+
+/**
+ * How to swap a taken seat. "Remove that assignment first" is honest only
+ * while removal would pass: before the first game, or mid-series while the
+ * seat's standin has played no recorded game (standinSeriesPlay). Past that
+ * it would send the captain in a circle, so it says the booking stays.
+ */
+function seatSwapHint(
+  match: { games: readonly { players: string }[] },
+  holder: {
+    standinUserId: string;
+    standin: Prisma.UserGetPayload<{ select: typeof SEAT_HOLDER_SELECT }>;
+  },
+): string {
+  return standinSwapHint(
+    standinSeriesPlay(match.games, {
+      userId: holder.standinUserId,
+      accountId: effectiveDotaAccountId(holder.standin),
+    }),
+  );
+}
 
 /** A request that isn't this one: an approval must not trip over itself. */
 function otherThan(requestId: string | undefined) {
@@ -316,9 +359,7 @@ async function judgeCover(
     }
   }
 
-  // The standin must be a real signup who ISN'T on a roster this season — a
-  // rostered player covering another team would land in BOTH account sets on
-  // import, mis-crediting their box-score lines (a "double agent").
+  // Players on a roster can only cover another team after elimination.
   const [standinReg, standinRoster, standinUser] = await Promise.all([
     prisma.registration.findUnique({
       where: { seasonId_userId: { seasonId: season.id, userId: standinUserId } },
@@ -335,8 +376,12 @@ async function judgeCover(
   ]);
   if (!standinReg || standinReg.status !== REGISTRATION_STATUS.ACTIVE)
     return { ok: false, error: "That standin has no active signup this season" };
-  if (standinRoster)
-    return { ok: false, error: "That player is on a roster — they can't stand in" };
+  if (
+    standinRoster &&
+    !canCoverFromRoster(standinRoster, await loadEliminatedTeamIds(prisma, season), match)
+  ) {
+    return { ok: false, error: "That player is on a roster and isn't available for playoff cover." };
+  }
 
   // WHICH TEAM is the standin filling for? Normally the replaced player's own
   // roster answers it. For an empty seat there is no replaced player, so the
@@ -468,7 +513,7 @@ async function judgeCover(
       replacingUserId
         ? prisma.standinAssignment.findFirst({
             where: { matchId, replacingUserId },
-            include: { standin: { select: { name: true } } },
+            include: { standin: { select: SEAT_HOLDER_SELECT } },
           })
         : Promise.resolve(null),
       replacingUserId
@@ -487,19 +532,10 @@ async function judgeCover(
   if (already)
     return { ok: false, error: "That standin is already assigned to this match" };
   if (standinAsked) return { ok: false, error: STANDIN_ASKED_ERROR };
-  // "Remove that assignment first" is only honest advice while the series
-  // hasn't started — once a game imports, removeStandinGuarded refuses the
-  // removal, so pointing at it sends the captain in a circle. Mid-series the
-  // truthful answer is that the booking is settled: whoever actually plays
-  // the remaining games is what the imports record.
-  const swapHint =
-    match.games.length > 0
-      ? "the series has already started, so the booking can't be swapped — the remaining games record whoever actually plays"
-      : "remove that assignment first to swap";
   if (seatTaken)
     return {
       ok: false,
-      error: `${replacedName} is already covered by ${seatTaken.standin.name} — ${swapHint}`,
+      error: `${replacedName} is already covered by ${seatTaken.standin.name} — ${seatSwapHint(match, seatTaken)}`,
     };
   if (seatAsked)
     return {
@@ -522,7 +558,6 @@ async function judgeCover(
       coverTeamCaptainId,
       replacedName,
       replacedMmr,
-      swapHint,
     },
   };
 }
@@ -556,7 +591,7 @@ async function recheckCover(
   opts: { excludeRequestId?: string; refuseDeclined?: boolean } = {},
 ): Promise<void> {
   const { matchId, standinUserId, replacingUserId } = target;
-  const { season, coverTeamId, coverTeamName, replacedName } = cover;
+  const { season, match, coverTeamId, coverTeamName, replacedName } = cover;
   const notThis = otherThan(opts.excludeRequestId);
   // EVERY precondition is re-read in here, not just the registration.
   // Two reasons, both load-bearing:
@@ -594,7 +629,7 @@ async function recheckCover(
     // that SSI cycle.
     tx.match.findUnique({
       where: { id: matchId },
-      select: { status: true, scheduledAt: true, week: true },
+      select: { status: true, scheduledAt: true, week: true, scheduleRevision: true },
     }),
     tx.registration.findUnique({
       where: { seasonId_userId: { seasonId: season.id, userId: standinUserId } },
@@ -602,7 +637,7 @@ async function recheckCover(
     }),
     tx.teamMember.findUnique({
       where: { seasonId_userId: { seasonId: season.id, userId: standinUserId } },
-      select: { id: true },
+      select: { teamId: true, playoffStandin: true },
     }),
     // The REPLACED player's seat, re-read for the same two reasons as the
     // rest: releasePlayer deletes it and CANCELS the cover in one
@@ -637,7 +672,7 @@ async function recheckCover(
       ? Promise.all([
           tx.standinAssignment.findFirst({
             where: { matchId, replacingUserId },
-            include: { standin: { select: { name: true } } },
+            include: { standin: { select: SEAT_HOLDER_SELECT } },
           }),
           tx.standinRequest.findFirst({
             where: {
@@ -650,7 +685,7 @@ async function recheckCover(
           }),
         ]).then(([taken, asked]) =>
           taken
-            ? `${replacedName} is already covered by ${taken.standin.name} — ${cover.swapHint}`
+            ? `${replacedName} is already covered by ${taken.standin.name} — ${seatSwapHint(cover.match, taken)}`
             : asked
               ? seatAskedError(replacedName, asked.standin.name)
               : null,
@@ -717,11 +752,28 @@ async function recheckCover(
     );
   if (freshMatch.status === MATCH_STATUS.COMPLETED)
     throw new CoverRecheckError("This match is already played");
+  if (target.offerRevision !== undefined) {
+    // Picking from the general pool is independent of an offer. The shortcut
+    // promises this particular player volunteered for this side and kickoff.
+    const offer = await tx.standinOffer.findUnique({
+      where: { matchId_teamId_userId: { matchId, teamId: coverTeamId, userId: standinUserId } },
+      select: { scheduleRevision: true },
+    });
+    if (
+      target.offerRevision !== freshMatch.scheduleRevision ||
+      offer?.scheduleRevision !== target.offerRevision
+    ) {
+      throw new CoverRecheckError("That offer is no longer current for this kickoff. Reload to see who can play.");
+    }
+  }
   if (!fresh || fresh.status !== REGISTRATION_STATUS.ACTIVE)
     throw new CoverRecheckError("That standin has no active signup this season");
-  if (rostered)
+  if (
+    rostered &&
+    !canCoverFromRoster(rostered, await eliminatedTeamsForCover(tx, match), match)
+  )
     throw new CoverRecheckError(
-      "That player is on a roster — they can't stand in",
+      "That player is on a roster and isn't available for playoff cover.",
     );
   if (replacingUserId && replacedSeat?.teamId !== coverTeamId)
     throw new CoverRecheckError(
@@ -854,6 +906,8 @@ function coverLogLabel(match: CoverMatch) {
 }
 
 export async function assignStandinGuarded(opts: {
+  /** Only the captain's shortcut from a volunteered offer supplies this. */
+  offerRevision?: number;
   matchId: string;
   standinUserId: string;
   /**
@@ -893,6 +947,7 @@ export async function assignStandinGuarded(opts: {
     standinUserId,
     replacingUserId,
     teamId: opts.teamId,
+    offerRevision: opts.offerRevision,
   };
   const judged = await judgeCover(target, { actingCaptainId });
   if (!judged.ok) return judged;
@@ -929,15 +984,17 @@ export async function assignStandinGuarded(opts: {
   // which they must, since SSI only detects the cycle when every participant is
   // serializable. Re-reading the registration INSIDE the transaction is what
   // puts it in this transaction's read set.
+  let assignmentId: string;
   try {
-    await prisma.$transaction(
+    assignmentId = await prisma.$transaction(
       async (tx) => {
         // The captain's card refuses a declined standin even within the
         // allowance, as its picker does; the admin panel's "book" doesn't.
         await recheckCover(tx, target, cover, {
           refuseDeclined: overLimit === "ask",
         });
-        await tx.standinAssignment.create({
+        const created = await tx.standinAssignment.create({
+          select: { id: true },
           data: {
             matchId,
             teamId: cover.coverTeamId,
@@ -951,6 +1008,7 @@ export async function assignStandinGuarded(opts: {
         await tx.standinOffer.deleteMany({
           where: { matchId, userId: standinUserId },
         });
+        return created.id;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -988,6 +1046,7 @@ export async function assignStandinGuarded(opts: {
       overNote ? ` — ${overNote}` : ""
     }`,
     seasonId: match.seasonId,
+    noticeKey: standinBookingNoticeKey(assignmentId, match.scheduleRevision),
     reachUserId: standinUserId,
     // Being assigned is the single most action-demanding event a standin can
     // get — the action layer posts this so they hear about it without
@@ -1042,11 +1101,13 @@ async function requestStandinApproval(
   const { match, standinUser } = cover;
   const other = otherSide(match, cover.coverTeamId);
   const standinName = standinUser?.name ?? "The standin";
+  let requestId: string;
   try {
-    await prisma.$transaction(
+    requestId = await prisma.$transaction(
       async (tx) => {
         await recheckCover(tx, target, cover, { refuseDeclined: true });
-        await tx.standinRequest.create({
+        const created = await tx.standinRequest.create({
+          select: { id: true },
           data: {
             matchId: target.matchId,
             teamId: cover.coverTeamId,
@@ -1058,6 +1119,7 @@ async function requestStandinApproval(
             baselineUserId: ask.lowerOut?.userId ?? null,
           },
         });
+        return created.id;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -1099,6 +1161,7 @@ async function requestStandinApproval(
     seasonId: match.seasonId,
     // The other captain is the one who must act, and the only one pinged:
     // the standin isn't booked yet and hears once it's agreed.
+    noticeKey: standinRequestNoticeKey(requestId, other.captainId, match.scheduleRevision),
     reachUserId: other.captainId,
     mentions: mentionsOf([otherCaptain?.discordId]),
     announcement: standinApprovalRequestedMessage({
@@ -1210,8 +1273,9 @@ export async function approveStandinRequest(
   const actorId = opts.actingUserId ?? opts.actingCaptainId;
   // Test seam: the read-time status check above and the claim below.
   await raceHook("standin.approveRequest.beforeTx");
+  let assignmentId: string;
   try {
-    await prisma.$transaction(
+    assignmentId = await prisma.$transaction(
       async (tx) => {
         if (opts.actingCaptainId) {
           const current = await tx.team.findUnique({
@@ -1253,7 +1317,8 @@ export async function approveStandinRequest(
         });
         if (claimed.count === 0) throw new StandinRaceError(REQUEST_JUST_ANSWERED);
         await recheckCover(tx, target, cover, { excludeRequestId: request.id });
-        await tx.standinAssignment.create({
+        const created = await tx.standinAssignment.create({
+          select: { id: true },
           data: {
             matchId: request.matchId,
             teamId: request.teamId,
@@ -1266,6 +1331,7 @@ export async function approveStandinRequest(
         await tx.standinOffer.deleteMany({
           where: { matchId: request.matchId, userId: request.standinUserId },
         });
+        return created.id;
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -1306,6 +1372,7 @@ export async function approveStandinRequest(
       cover.coverTeamName
     } in ${coverLogLabel(match)} (${reason})`,
     seasonId: match.seasonId,
+    noticeKey: standinBookingNoticeKey(assignmentId, match.scheduleRevision),
     reachUserId: request.standinUserId,
     // The standin hears it's their game night; the asking captain hears
     // their request went through (they didn't press this button).
@@ -1397,7 +1464,7 @@ export async function declineStandinRequest(opts: {
     : null;
   return {
     ok: true,
-    message: `Declined — ${request.standin.name} isn't booked, and the ${coverTeam.name} captain is told to find someone else`,
+    message: `Declined — ${request.standin.name} isn't booked. ${coverTeam.name} still needs cover`,
     summary: `${byCaptain ? `The ${other.name} captain` : "An admin"} declined ${
       request.standin.name
     } covering ${request.replaced?.name ?? "an open seat"} for ${
@@ -1661,12 +1728,20 @@ export async function removeStandinGuarded(opts: {
     include: {
       match: {
         include: {
-          games: { select: { id: true } },
           homeTeam: { select: { name: true } },
           awayTeam: { select: { name: true } },
         },
       },
-      standin: { select: { name: true, discordId: true } },
+      standin: {
+        select: {
+          name: true,
+          discordId: true,
+          // Their Dota account: a box-score line can name them by it alone.
+          steamId: true,
+          dotaAccountIdV2: true,
+          legacyDotaAccountId: true,
+        },
+      },
     },
   });
   if (!assignment) return { ok: false, error: "That assignment is already gone" };
@@ -1683,48 +1758,59 @@ export async function removeStandinGuarded(opts: {
       error: "Only that team's captain (or an admin) can remove this standin",
     };
   }
-  // Once games are in the books the assignment is part of the record: later
-  // imports would silently drop the standin's stats (or fail classification),
-  // and removing it from a played match erases the "in for" history.
+  // A played match's bookings are history: "Stood in for N matches" counts
+  // them. The WHERE below re-asserts it.
   if (assignment.match.status === MATCH_STATUS.COMPLETED)
     return {
       ok: false,
       error: "This match is already played — the assignment is history",
     };
-  if (assignment.match.games.length > 0)
-    return {
-      ok: false,
-      error:
-        "Games are already imported — removing the standin now would strip them from the rest of the series",
-    };
-  // Both preconditions ride in the WHERE, not just in the snapshot read three
-  // queries ago: auto-sync imports games from any visitor's page view, so a
-  // series can acquire its first game (or complete outright) in the gap, and
-  // this delete is exactly the mid-series removal the checks above refuse.
+  // MID-SERIES, removal turns on whether THIS standin played a recorded game
+  // (standinSeriesPlay). One who played is part of the record: a re-import
+  // of their game would drop their line (gatherTeamAccounts reads bookings)
+  // and the "in for" history would go. One who sat every recorded game out
+  // is still only a plan, so the captain can take it back: a game postponed
+  // to a later night needs that night's cover (Tim, 2026-12-06, US week 2).
   //
-  // The import is the other half of a write-skew pair, and both halves are
-  // Serializable: importGameForMatch re-reads the assignment set
-  // (gatherTeamAccounts(fresh, tx)) inside the transaction that writes the
-  // Game, and this delete reads the match's games through the relation filter
-  // below. Each side reads the table the other writes, so Postgres SSI aborts
-  // one of them: the removal then reports "The match just changed"
-  // (isSerializationConflict) or a zero count. No raced test pins this pair
-  // yet (standins-raced.itest.ts covers the assign pairs only); if one is
-  // added it needs `npm run test:pg`, since SQLite runs the two in sequence.
+  // The check runs ONLY inside the transaction, with no read-time copy, so
+  // it is the one enforcement point and every test reaches it. It is the
+  // read half of a write-skew pair with the import: importGameForMatch
+  // re-reads this match's bookings (gatherTeamAccounts(fresh, tx)) in the
+  // Serializable transaction that writes the Game, and this one reads the
+  // match's games before it deletes the booking. Each side reads the table
+  // the other writes, so Postgres SSI aborts one, and the removal reports
+  // "The match just changed". standins-raced.itest.ts races the pair through
+  // the seam below (Postgres only; SQLite runs the two in sequence).
+  const standinAccountId = effectiveDotaAccountId(assignment.standin);
   let gone;
   try {
     gone = await prisma.$transaction(async (tx) => {
-      const currentTeam = await tx.team.findUnique({ where: { id: assignment.teamId }, select: { captainId: true } });
+      const [currentTeam, games] = await Promise.all([
+        tx.team.findUnique({ where: { id: assignment.teamId }, select: { captainId: true } }),
+        tx.game.findMany({
+          where: { matchId: assignment.matchId },
+          select: { players: true },
+        }),
+      ]);
       if (!currentTeam || (opts.actingCaptainId && currentTeam.captainId !== opts.actingCaptainId)) {
         throw new StandinRaceError("The team captain changed — reload before removing this cover.");
       }
-      const deleted = await tx.standinAssignment.deleteMany({
+      const play = standinSeriesPlay(games, {
+        userId: assignment.standinUserId,
+        accountId: standinAccountId,
+      });
+      if (play !== "not_played") {
+        throw new StandinRaceError(
+          standinRemoveRefusal(assignment.standin.name, play),
+        );
+      }
+      await raceHook("standin.removeStandinGuarded.afterGamesRead");
+      return tx.standinAssignment.deleteMany({
         where: {
           id: opts.assignmentId,
-          match: { status: { not: MATCH_STATUS.COMPLETED }, games: { none: {} } },
+          match: { status: { not: MATCH_STATUS.COMPLETED } },
         },
       });
-      return deleted;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof StandinRaceError) return { ok: false, error: error.message };
@@ -1735,7 +1821,7 @@ export async function removeStandinGuarded(opts: {
     return {
       ok: false,
       error:
-        "A game was just imported for this match — the assignment has to stay, or the standin drops out of the rest of the series",
+        "That booking is already gone or the match was just completed — reload to see where it stands",
     };
   }
   const byCaptain =
@@ -1751,6 +1837,8 @@ export async function removeStandinGuarded(opts: {
       },
     )}`,
     seasonId: assignment.match.seasonId,
+    noticeKey: standinRemovalNoticeKey(assignment),
+    reachUserId: assignment.standinUserId,
     // They were told to show up; they need to hear that they no longer are.
     // An admin's removal also reaches the captain, whose seat is open again.
     mentions: mentionsOf([

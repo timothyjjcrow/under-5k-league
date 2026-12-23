@@ -129,8 +129,9 @@ export function ViewTabList({
             onClick={() => select(tab.key)}
             onFocus={() => select(tab.key)}
             className={cn(
-              // scroll-mt clears the sticky header when a link lands here.
-              "h-10 scroll-mt-24 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-8",
+              // Fit all three standings views inside the card on a 320px
+              // phone. Allow taller labels when the reader enlarges text.
+              "min-h-10 min-w-0 grow scroll-mt-24 rounded-md px-1 text-sm font-medium text-balance transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 min-[360px]:px-2 min-[400px]:px-3 sm:min-h-8",
               active
                 ? "bg-accent/15 text-accent"
                 : "text-muted hover:bg-surface-2 hover:text-fg",

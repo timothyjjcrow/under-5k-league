@@ -5,6 +5,7 @@ import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
 import {
   expectNoHorizontalOverflow,
   trackPageErrors,
+  untilHydrated,
 } from "../e2e-mid/helpers";
 
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -231,6 +232,88 @@ test("mid-playoffs renders the real bracket and supports tracing a run", async (
   assertNoErrors();
 });
 
+test("an admin can correct a ruled Bo3 to a played 1–2 when the league ticket was missing", async ({
+  page,
+}) => {
+  test.slow();
+  await reseed(page, "playoffs");
+  const assertNoErrors = trackPageErrors(page);
+  const db = new PrismaClient({ datasources: { db: { url: POSTSEASON_DB_URL } } });
+  try {
+    // The seed's only sweep is the decided semifinal. Swap the sides so its
+    // winner is away, keep one real box score and leave the other semi open.
+    const semi = await db.match.findFirstOrThrow({
+      where: { phase: "PLAYOFF", bestOf: 3, status: "COMPLETED", homeScore: 2, awayScore: 0 },
+      include: { games: { orderBy: { startTime: "asc" } } },
+    });
+    const [game, second] = semi.games;
+    const where = { id: semi.id };
+    const ruled = await db.match.update({
+      where,
+      data: {
+        homeTeamId: semi.awayTeamId, awayTeamId: semi.homeTeamId,
+        homeScore: 1, awayScore: 2, forfeit: true, completedAt: new Date(),
+        games: { delete: { id: second.id } },
+      },
+      include: { homeTeam: true, awayTeam: true },
+    });
+    expect(game.winnerTeamId).toBe(ruled.awayTeamId);
+    await expireFixtureCache(page);
+
+    await page.goto("/api/auth/dev?name=Postseason%20Admin&admin=1");
+    await page.goto(`/matches/${semi.id}#match-admin`);
+    const tools = page.locator("#match-admin");
+    const score = page.locator("#series-score");
+    const games = page.locator("#match-games");
+    const ruling = tools.getByRole("checkbox", { name: "forfeit / ruling" });
+    const played = tools.getByRole("checkbox", { name: "Played game without stats" });
+    await expect(score).toContainText(/forfeit/i);
+    await expect(ruling).toBeChecked();
+    await untilHydrated(page, played);
+    await played.check();
+    await expect(ruling).not.toBeChecked();
+    await tools.getByRole("checkbox", { name: "League ticket was missing" }).check();
+    await expectNoHorizontalOverflow(page, "desktop Bo3 correction");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoHorizontalOverflow(page, "mobile Bo3 correction");
+    page.once("dialog", (dialog) => dialog.accept());
+    await tools.getByRole("button", { name: "Save played result" }).click();
+    await expect(games).toContainText(/league ticket was missing/i);
+
+    await page.reload();
+    await expect(score.getByRole("img", {
+      name: `${ruled.homeTeam.name} 1, ${ruled.awayTeam.name} 2`, exact: true,
+    })).toBeVisible();
+    await expect(score).not.toContainText(/forfeit/i);
+    await expect(games).toContainText(/league ticket was missing/i);
+    await expect(games.getByRole("link", { name: /OpenDota/ })).toHaveAttribute(
+      "href", `https://www.opendota.com/matches/${game.dotaMatchId}`,
+    );
+    await expect(games.locator('a[href^="/players/"]')).toHaveCount(10);
+    const read = () => db.match.findUniqueOrThrow({ where, include: { games: true } });
+    expect(await read()).toMatchObject({
+      status: "COMPLETED", forfeit: false, homeScore: 1, awayScore: 2,
+      winnerTeamId: ruled.awayTeamId, games: [game],
+    });
+    await expectNoHorizontalOverflow(page, "mobile played Bo3 with one box score");
+
+    const reopen = tools.getByRole("button", { name: "Reopen for import" });
+    await untilHydrated(page, reopen);
+    page.once("dialog", (dialog) => dialog.accept());
+    await reopen.click();
+    await expect(score.getByRole("img", { name: / 0, .+ 1$/ })).toBeVisible();
+    await expect(games).not.toContainText(/league ticket was missing/i);
+    expect(await read()).toMatchObject({
+      status: "LIVE", forfeit: false, homeScore: 0, awayScore: 1,
+      winnerTeamId: null, games: [game],
+    });
+    assertNoErrors();
+  } finally {
+    await db.$disconnect();
+    await reseed(page, "playoffs");
+  }
+});
+
 test("postseason admin controls expose only safe phase and bracket recovery", async ({
   page,
 }) => {
@@ -365,6 +448,35 @@ test("the playoff bracket scrolls inside itself at 360px, not across the page", 
   const trace = scroller.locator('button[title^="Trace "]').first();
   await trace.click();
   await expect(trace).toHaveAttribute("aria-pressed", "true");
+
+  const jump = section.getByRole("group", { name: "Jump within bracket" });
+  await jump.getByRole("button", { name: "Final" }).click();
+  const middle = (dimensions.scrollWidth - dimensions.clientWidth) / 2;
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeCloseTo(middle, -1);
+  await jump.getByRole("button", { name: /Right/ }).click();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeCloseTo(2 * middle, -1);
+  await jump.getByRole("button", { name: /Left/ }).click();
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBe(0);
+  const follow = section.getByRole("combobox", { name: "Follow a team through the playoff bracket" });
+  await follow.selectOption({ index: 1 });
+  await expect(scroller.locator('button[aria-pressed="true"]').first()).toBeVisible();
+  await follow.selectOption("");
+  await expect(scroller.locator('button[aria-pressed="true"]')).toHaveCount(0);
+
+  if (process.env.BRACKET_CAPTURE_DIR) {
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: width < 640 ? 844 : 980 });
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(300);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({
+        path: `${process.env.BRACKET_CAPTURE_DIR}/bracket-${width}.png`,
+        fullPage: true,
+        animations: "disabled",
+        style: "nextjs-portal,.mobile-dock{display:none!important}",
+      });
+    }
+  }
   assertNoErrors();
 });
 
@@ -375,15 +487,12 @@ const PLAYOFF_STATUS =
   /^(Through to the (grand final|semifinals)|(Quarterfinal|Semifinal|Grand final) vs .+|Out in the (quarterfinal|semifinal|grand final) \(lost .+\)|Champion|Runner-up \(lost the grand final .+\)|Missed the playoffs)$/;
 
 async function playoffStatusLines(page: Page): Promise<string[]> {
-  // allTextContents() does not wait. After goto the rosters can still sit in
-  // React's hidden streaming container (<div hidden id="S:…">) until the
-  // Suspense reveal runs, where the role query finds no region at all. Wait
-  // for the region to be revealed; the boundary swaps in whole, so every
-  // card's status line is there once it is.
+  // The rosters can appear before the browser reads its spoiler preference.
+  // Wait for all ten teams' statuses before checking their order.
   const rosters = page.getByRole("region", { name: "Team rosters" });
-  await expect(rosters).toBeVisible();
-  const texts = await rosters.locator("p").allTextContents();
-  return texts.map((text) => text.trim()).filter((text) => PLAYOFF_STATUS.test(text));
+  const lines = rosters.locator("p", { hasText: PLAYOFF_STATUS });
+  await expect(lines).toHaveCount(10);
+  return (await lines.allTextContents()).map((text) => text.trim());
 }
 
 test("teams say where each one stands in the playoffs", async ({ page }) => {
@@ -394,7 +503,6 @@ test("teams say where each one stands in the playoffs", async ({ page }) => {
 
   // Ten teams in two groups of five: eight make the crossover bracket.
   const statuses = await playoffStatusLines(page);
-  expect(statuses).toHaveLength(10);
   // Alive first (the grand finalist and both teams in the open semifinal),
   // then the semifinal loser, then the four quarterfinal losers, then the
   // two teams the group stage left out.
@@ -533,7 +641,9 @@ test("complete-season public pages agree on the champion and recap", async ({
   await expect(
     page.getByRole("heading", { name: /Upcoming matches/ }),
   ).toHaveCount(0);
-  await expect(page.locator("button[aria-pressed]")).toHaveCount(0);
+  // The archive's Upsets filter is still available. Only pick submissions close.
+  await expect(page.locator("form button[aria-pressed]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Upsets/ })).toBeVisible();
 
   await page.setViewportSize({ width: 360, height: 812 });
   await page.goto(
@@ -625,38 +735,6 @@ test("complete champion and recap remain usable at 360px", async ({ page }) => {
   assertNoErrors();
 });
 
-/**
- * Moves the open playoff series' kickoff `minutes` from now, so the
- * watch-link test can stand before and inside the "Live now" window without
- * waiting for a real clock; returns its id. Done here rather than in a helper
- * script beside the specs: the release classifier reads a new non-spec file in
- * this folder as an unknown path, which would make the release a maintenance
- * one.
- */
-async function moveOpenKickoff(minutes: number): Promise<string> {
-  const db = new PrismaClient({
-    datasources: { db: { url: POSTSEASON_DB_URL } },
-  });
-  try {
-    const match = await db.match.findFirstOrThrow({
-      where: {
-        season: { isActive: true },
-        phase: { in: ["PLAYOFF", "FINAL"] },
-        status: { not: "COMPLETED" },
-      },
-      orderBy: [{ bracketSlot: "asc" }, { id: "asc" }],
-      select: { id: true },
-    });
-    await db.match.update({
-      where: { id: match.id },
-      data: { scheduledAt: new Date(Date.now() + minutes * 60_000) },
-    });
-    return match.id;
-  } finally {
-    await db.$disconnect();
-  }
-}
-
 test("after the final, Home says what's next and the champion's page shows the title", async ({
   page,
 }) => {
@@ -722,6 +800,7 @@ test("after the final, Home says what's next and the champion's page shows the t
 
   // Clearing it puts "coming soon" back.
   await page.goto("/admin/season");
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Clear date" }).click();
   await expect(
     page.getByText("Next season's date cleared: Home says coming soon"),
@@ -731,108 +810,48 @@ test("after the final, Home says what's next and the champion's page shows the t
   assertNoErrors();
 });
 
-test("playoff matches link the league stream an admin sets", async ({
-  page,
-}) => {
+test("playoff matches ignore a saved league channel even at kickoff", async ({ page }) => {
   await reseed(page, "playoffs");
   const assertNoErrors = trackPageErrors(page);
-  let matchId = await moveOpenKickoff(90);
-  await expireFixtureCache(page);
-
-  // No stream set: nothing links to one.
-  await page.goto(`/matches/${matchId}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
-  await expect(
-    page.getByRole("link", { name: /Streamed on|Live now/ }),
-  ).toHaveCount(0);
-
-  await page.goto(
-    "/api/auth/dev?name=Stream%20Admin&steamId=76561190000994001&admin=1&redirect=/admin/discord",
-  );
-  await page.locator("#adm-stream summary").click();
-  await page.getByLabel("Stream link").fill("https://www.twitch.tv/ggd2l");
-  await page.getByRole("button", { name: "Save stream link" }).click();
-  await expect(
-    page.getByText(
-      "Stream link saved: playoff and final matches now link to https://www.twitch.tv/ggd2l",
-    ),
-  ).toBeVisible();
-
-  // Before the window: where it will be streamed, on all three surfaces.
-  await page.goto(`/matches/${matchId}`);
-  const soon = page.getByRole("link", { name: /^Streamed on Twitch/ });
-  await expect(soon).toHaveAttribute("href", "https://www.twitch.tv/ggd2l");
-  await expect(soon).toHaveAttribute("target", "_blank");
-  await expect(soon).toHaveAttribute("rel", "noreferrer");
-  await page.goto("/");
-  await expect(
-    page.locator("#main").getByRole("link", { name: /^Streamed on Twitch/ }),
-  ).toBeVisible();
-  await page.goto("/schedule");
-  await expect(
-    page.locator("#main").getByRole("link", { name: /^On Twitch\b/ }),
-  ).toBeVisible();
-
-  // Inside the window: "Live now", and a player that loads Twitch's only
-  // when pressed. A stand-in answers for Twitch: the test needs the request,
-  // not the stream.
-  const twitch: string[] = [];
-  await page.route("https://player.twitch.tv/**", (route) => {
-    twitch.push(route.request().url());
-    return route.fulfill({
-      contentType: "text/html",
-      body: "<!doctype html><title>Twitch player</title>",
+  const db = new PrismaClient({ datasources: { db: { url: POSTSEASON_DB_URL } } });
+  const key = "leagueStreamUrl";
+  try {
+    const match = await db.match.findFirstOrThrow({
+      where: {
+        season: { isActive: true },
+        phase: { in: ["PLAYOFF", "FINAL"] },
+        status: { not: "COMPLETED" },
+      },
+      orderBy: [{ bracketSlot: "asc" }, { id: "asc" }],
     });
-  });
-  matchId = await moveOpenKickoff(-5);
-  await expireFixtureCache(page);
-  await page.goto(`/matches/${matchId}`);
-  await expect(
-    page.getByRole("link", { name: /^Live now · Watch on Twitch/ }),
-  ).toBeVisible();
-  const play = page.getByRole("button", { name: "Play the stream here" });
-  await expect(play).toBeVisible();
-  await expect(page.locator("iframe")).toHaveCount(0);
-  expect(twitch).toEqual([]);
-  await play.click();
-  const player = page.locator('iframe[title^="Twitch stream: "]');
-  await expect(player).toHaveAttribute(
-    "src",
-    /^https:\/\/player\.twitch\.tv\/\?channel=ggd2l&parent=[^&]+&autoplay=true$/,
-  );
-  await expect(play).toHaveCount(0);
-  await expect.poll(() => twitch.length).toBe(1);
-  await page.setViewportSize({ width: 360, height: 812 });
-  await expectNoHorizontalOverflow(page, "/matches/[id] live stream link");
-  await page.goto("/");
-  await expect(
-    page.locator("#main").getByRole("link", { name: /^Live now · Watch on Twitch/ }),
-  ).toBeVisible();
-  // The open semifinal is the only match on: Home plays it too.
-  await expect(
-    page.locator("#main").getByRole("button", { name: "Play the stream here" }),
-  ).toBeVisible();
-  await expect(page.locator("iframe")).toHaveCount(0);
-  await expectNoHorizontalOverflow(page, "/ live stream link");
-  await page.goto("/schedule");
-  await expect(
-    page.locator("#main").getByRole("link", { name: /^Watch live\b/ }),
-  ).toBeVisible();
-  await expectNoHorizontalOverflow(page, "/schedule live stream link");
+    // Simulate a database that still has the old admin setting. This used
+    // to put the same Twitch URL on all semifinal rows, even with no caster.
+    await db.setting.create({ data: { key, value: "https://www.twitch.tv/oldcaster" } });
+    await db.match.update({
+      where: { id: match.id },
+      data: { scheduledAt: new Date(Date.now() - 5 * 60_000) },
+    });
+    await expireFixtureCache(page);
 
-  // Removing the link takes it off every match.
-  await page.goto("/admin/discord");
-  await page.locator("#adm-stream summary").click();
-  await page.getByRole("button", { name: "Remove stream link" }).click();
-  await expect(
-    page.getByText("Stream link removed: matches show no watch links"),
-  ).toBeVisible();
-  await page.goto(`/matches/${matchId}`);
-  await expect(page.getByRole("heading", { level: 1 })).toBeAttached();
-  await expect(
-    page.getByRole("link", { name: /Streamed on|Live now/ }),
-  ).toHaveCount(0);
-  assertNoErrors();
+    for (const path of ["/", "/schedule", `/matches/${match.id}?stream=oldcaster`]) {
+      await page.goto(path);
+      await expect(page.locator("#main")).toBeVisible();
+      await expect(page.locator('a[href*="twitch.tv/"], iframe[src*="twitch.tv"]')).toHaveCount(0);
+      await expect(page.getByRole("link", { name: /Watch live|On Twitch|Streamed on/ })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Play the stream here" })).toHaveCount(0);
+      await expectNoHorizontalOverflow(page, path);
+    }
+
+    await page.goto(
+      "/api/auth/dev?name=Stream%20Admin&steamId=76561190000994001&admin=1&redirect=/admin/discord",
+    );
+    await expect(page.getByRole("heading", { name: "Live streams", exact: true })).toBeVisible();
+    await expect(page.locator("#adm-stream, #streamUrl")).toHaveCount(0);
+    assertNoErrors();
+  } finally {
+    await db.setting.deleteMany({ where: { key } });
+    await db.$disconnect();
+  }
 });
 
 test("admin can enter a real offseason, browse it, and open the next season", async ({
@@ -855,7 +874,7 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   ).toBeVisible();
   await expect(page.getByLabel("New season name")).toHaveValue("Season 10");
   await expect(
-    page.getByText(/Carried over from Season 9 \(fixture\):/),
+    page.getByText(/Carried over from Season 9 \(fixture\)/),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Open signups" })).toBeVisible();
   // Archiving without opening the next season is folded away, for
@@ -958,7 +977,7 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   await expect(page.getByText(/Created Season 10 \(audit\)/)).toBeVisible();
   await page.goto("/admin");
   await expect(
-    page.getByText(/Season 10 \(audit\) — phase control/),
+    page.getByRole("heading", { name: /Season 10 \(audit\) — phase control/ }),
   ).toBeVisible();
 
   await page.goto("/seasons");
@@ -1166,7 +1185,7 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
       page.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Archived", { exact: true })).toBeVisible();
-    await expect(page.locator("button[aria-pressed]")).toHaveCount(0);
+    await expect(page.locator("form button[aria-pressed]")).toHaveCount(0);
     await expect(
       page.locator("#main").getByRole("link", {
         name: "Side Game Viewer",
@@ -1259,3 +1278,32 @@ for (const archived of [false, true]) {
     assertNoErrors();
   });
 }
+
+test("playoff simulator keeps official quarterfinals and plays out the remaining draw", async ({ page }) => {
+  test.slow();
+  const check = trackPageErrors(page);
+  await reseed(page, "playoffs");
+  await page.goto("/simulator");
+  const bracket = page.locator("#sim-bracket");
+  const rows = bracket.locator("[data-sim-slot]");
+  await expect(rows).toHaveCount(7);
+  const decided = rows.filter({ hasText: "Official result" });
+  await expect(decided).toHaveCount(5);
+  await expect(decided.locator("[data-sim-score]")).toHaveCount(0);
+  const open = rows.filter({ has: page.locator("[data-sim-score]") });
+  await expect(open).toHaveCount(1);
+  await open.first().locator("[data-sim-score]").first().click();
+  await expect(open).toHaveCount(2);
+  await open.last().locator("[data-sim-score]").first().click();
+  await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expectNoHorizontalOverflow(page, "projected title after official results");
+  await reseed(page, "complete");
+  await page.goto("/simulator");
+  await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
+  await expect(bracket.locator("[data-sim-score]")).toHaveCount(0);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy for Discord" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("League champion");
+  check();
+});

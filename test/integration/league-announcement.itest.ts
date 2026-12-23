@@ -16,9 +16,56 @@ import {
   INHOUSE_ANNOUNCEMENT_STATUS,
 } from "@/lib/inhouse-announcement-outbox";
 import { INHOUSE_STATUS } from "@/lib/constants";
-import { raceN } from "./factories";
+import { makeSeason, raceN } from "./factories";
+import { claimAnnouncementMarker } from "@/lib/announcement-marker";
+import { draftClockNoticeKey, signupsOpenAnnouncedKey } from "@/lib/settings";
 
 describe("league announcement outbox", () => {
+  it("drops a delayed signup invitation after the league moves to the draft", async () => {
+    const season = await makeSeason();
+    const marker = await claimAnnouncementMarker(signupsOpenAnnouncedKey(season.id));
+    await enqueueLeagueAnnouncement({
+      content: "Signups open", dedupeKey: "signups:claimed", marker: { key: marker!.key, eventId: marker!.eventId },
+    });
+    await prisma.season.update({ where: { id: season.id }, data: { status: "DRAFT" } });
+    const send = vi.fn(async () => true);
+    await deliverLeagueAnnouncements({ send });
+    expect(send).not.toHaveBeenCalled();
+    expect(await prisma.leagueAnnouncement.findFirstOrThrow()).toMatchObject({ lastErrorCode: "STALE_SOURCE" });
+  });
+
+  it("skips superseded draft dates, even if the replacement was quiet", async () => {
+    const season = await makeSeason();
+    for (const rev of [season.draftRevision, season.draftRevision + 1]) {
+      await enqueueLeagueAnnouncement({ dedupeKey: `draft-night:${season.id}:${rev}`, content: `date ${rev}` });
+    }
+    await prisma.season.update({ where: { id: season.id }, data: { draftRevision: { increment: 1 } } });
+    const send = vi.fn(async (_content: string) => true);
+    await deliverLeagueAnnouncements({ send });
+    expect(send.mock.calls.map(call => call[0])).toEqual([`date ${season.draftRevision + 1}`]);
+  });
+
+  it("does not post a delayed pause or setup notice to a live auction", async () => {
+    const season = await makeSeason({ status: "DRAFT" });
+    await prisma.draft.create({ data: { seasonId: season.id, status: "IN_PROGRESS" } });
+    await enqueueLeagueAnnouncement({ dedupeKey: `draft-night:${season.id}:${season.draftRevision}`, content: "tonight" });
+    await prisma.setting.create({ data: { key: draftClockNoticeKey(season.id), value: "2" } });
+    for (const status of ["PAUSED", "IN_PROGRESS"]) {
+      await enqueueLeagueAnnouncement({ dedupeKey: `draft-live:${season.id}:clock:${status}:${season.id}:2`, content: status });
+    }
+    const send = vi.fn(async (_content: string) => true);
+    await deliverLeagueAnnouncements({ send });
+    expect(send.mock.calls.map(call => call[0])).toEqual(["IN_PROGRESS"]);
+  });
+
+  it("can discard one waiting post without removing an adjacent one", async () => {
+    const a = await enqueueLeagueAnnouncement({ content: "first" });
+    const b = await enqueueLeagueAnnouncement({ content: "second" });
+    expect(await discardWaitingLeagueAnnouncements(b.createdAt, b.id)).toBe(1);
+    expect(await discardWaitingLeagueAnnouncements(b.createdAt, b.id)).toBe(0);
+    expect(await prisma.leagueAnnouncement.findUnique({ where: { id: a.id } })).toMatchObject({ status: "PENDING" });
+  });
+
   it("deduplicates a stable domain event while distinct actions remain distinct", async () => {
     const first = await enqueueLeagueAnnouncement({
       dedupeKey: "result:match-1:2-0",

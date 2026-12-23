@@ -3,6 +3,9 @@ import { canViewLeagueContact } from "@/lib/visibility";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
 import type { SessionUser } from "@/lib/auth";
 import { DiscordTag } from "@/components/discord-tag";
+import { CaptainBriefCopy } from "@/components/captain-brief-copy";
+import { captainBrief } from "@/lib/captain-brief";
+import { MATCH_STATUS } from "@/lib/constants";
 import { Badge, PlayerLink } from "@/components/ui";
 import type { MatchPageMatch } from "./load";
 import { ReportResultSection } from "./report-result";
@@ -54,16 +57,22 @@ export function CaptainTools({
         </h2>
         <Badge className="ml-auto">Your match</Badge>
       </div>
-      <OpposingCaptain
-        captainId={opposingCaptainId}
-        showContact={canViewLeagueContact(
-          viewer,
-          opposingCaptainId,
-          // A captain of this match in the active season: agreeing the
-          // lobby and any new time with the other captain is their job.
-          isCaptain,
-        )}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-line-soft bg-surface px-4 py-2">
+        <OpposingCaptain
+          captainId={opposingCaptainId}
+          showContact={canViewLeagueContact(viewer, opposingCaptainId, isCaptain)}
+        />
+        {isCaptain && match.status !== MATCH_STATUS.LIVE && match.scheduledAt && match.scheduledAt.getTime() > renderedAt ? (
+          <CaptainBriefCopy
+            key={`${match.id}-${match.scheduleRevision}`}
+            matchId={match.id}
+            brief={captainBrief({
+              home: match.homeTeam.name, away: match.awayTeam.name, host: match.homeTeam.captain.name,
+              kickoffMs: match.scheduledAt.getTime(), bestOf: match.bestOf,
+            })}
+          />
+        ) : null}
+      </div>
       {/* These components keep their own write-time capability gates,
           including locked reporting and stranded-proposal cleanup. The
           cards that may need an answer (a proposed time, a player who

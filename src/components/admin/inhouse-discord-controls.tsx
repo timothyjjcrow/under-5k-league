@@ -102,11 +102,12 @@ function InhouseDiscordControls({
             ) : null}
             <ActionForm action={testInhouseWebhook}>
               <SubmitButton
+                confirm="Send one test without mentions to the inhouse alerts channel? The league channel is the fallback."
                 variant="ghost"
                 size="sm"
                 disabled={!mutationsAllowed}
               >
-                Test
+                Test alerts
               </SubmitButton>
             </ActionForm>
           </div>

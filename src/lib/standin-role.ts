@@ -30,6 +30,8 @@ export type StandinRoleSignup = {
   status: string;
   /** Holds a roster seat (or captains a team) this season. */
   rostered: boolean;
+  /** Opted in on a team that is out of the current playoff bracket. */
+  playoffVolunteer?: boolean;
 };
 
 /**
@@ -43,8 +45,8 @@ export type StandinRoleSignup = {
  *   agent, who can cover a seat. Before the auction an unrostered player is
  *   in the draft pool, not a standin.
  *
- * Withdrawn and removed signups never hold it, nor does anyone on a roster:
- * a signing, a draft purchase or a promotion onto a roster takes it away.
+ * Rostered players who opt in after elimination also hold it for the rest
+ * of the playoffs. Withdrawn and removed signups never hold it.
  */
 export function holdsStandinRole(
   season: StandinRoleSeason | null,
@@ -53,7 +55,10 @@ export function holdsStandinRole(
   if (!season || !signup) return false;
   if (season.status === SEASON_STATUS.COMPLETE) return false;
   if (signup.status !== REGISTRATION_STATUS.ACTIVE) return false;
-  if (signup.rostered) return false;
+  if (signup.rostered) {
+    return season.status === SEASON_STATUS.PLAYOFFS &&
+      signup.type === REGISTRATION_TYPE.PLAYER && !!signup.playoffVolunteer;
+  }
   if (signup.type === REGISTRATION_TYPE.STANDIN) return true;
   if (signup.type === REGISTRATION_TYPE.PLAYER) {
     return postAuctionWorkOpen(season.status, season.draftStatus);
@@ -69,8 +74,7 @@ export type StandinRoleEntry = StandinRoleSignup & {
 };
 
 export type StandinRoleTargets = LeagueRoleTargets & {
-  /** How many who should hold it (linked or not) are STANDIN signups; the
-   *  rest are free agents. */
+  /** Registered standins and playoff volunteers. The rest are free agents. */
   standins: number;
 };
 
@@ -85,7 +89,7 @@ export function standinRoleTargets(
   let standins = 0;
   for (const entry of entries) {
     const holds = holdsStandinRole(season, entry);
-    if (holds && entry.type === REGISTRATION_TYPE.STANDIN) standins++;
+    if (holds && (entry.type === REGISTRATION_TYPE.STANDIN || entry.rostered)) standins++;
     if (!entry.discordId) {
       if (holds) unlinked.add(entry.userId);
       continue;
@@ -104,9 +108,9 @@ export function standinRoleTargets(
   };
 }
 
-/** The admin sync's counts, with how many holders are STANDIN signups. */
+/** The admin sync's counts, including how many holders are standins. */
 export type StandinRoleSyncCounts = LeagueRoleSyncCounts & {
-  /** Of the holders, STANDIN signups (the rest are free agents). */
+  /** Registered standins and playoff volunteers. The rest are free agents. */
   standins: number;
 };
 

@@ -1,4 +1,9 @@
 import { prisma } from "@/lib/prisma";
+import { sharedTimes } from "@/lib/play-time-service";
+import { timeProblem, coverClashes } from "@/components/reschedule/calendar";
+import { getWebhookUrl } from "@/lib/discord";
+import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
+import { getSetting } from "@/lib/settings";
 import { formatLeagueMatchTime, leagueMatchTimeParts } from "@/lib/match-time";
 import { matchLogisticsOpen } from "@/lib/league-lifecycle";
 import { loadRescheduleDeadline } from "@/lib/reschedule-service";
@@ -8,9 +13,13 @@ import {
 } from "@/lib/reschedule-ready-check-service";
 import {
   kickoffOffsetLabel,
+  READY_CHECK_ROSTER_PING_SECONDS,
+  readyCheckRosterPingKey,
   suggestRescheduleTimes,
 } from "@/lib/reschedule-ready-check";
 import { FIXTURE_CONFLICT_WINDOW_MS } from "@/lib/fixture-conflict";
+import { RESCHEDULE_MAX_AHEAD_MS } from "@/lib/schedule";
+import { SCRIM_COLLISION_WINDOW_MS } from "@/lib/scrim-schedule-conflict";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { MATCH_STATUS, SCRIM_STATUS } from "@/lib/constants";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
@@ -95,7 +104,7 @@ export async function RescheduleSection({
         ? loadRecentLock(match, nowMs)
         : Promise.resolve(null),
       isCaptain && canRetime && match.status !== MATCH_STATUS.COMPLETED
-        ? composerProps(match, nowMs)
+        ? composerProps(match, nowMs, viewer.id)
         : Promise.resolve(null),
     ]);
     if (part === "all") return lock ? <LockedInCard lock={lock} /> : null;
@@ -164,7 +173,7 @@ export async function RescheduleSection({
               </strong>
             </span>
           ))}
-          . The current kickoff stands until both teams are in.
+          . The schedule stays as shown until a new time locks in.
         </span>
       </div>
     );
@@ -182,7 +191,7 @@ export async function RescheduleSection({
       kickoffLabel={
         match.scheduledAt ? formatLeagueMatchTime(match.scheduledAt, "full") : null
       }
-      composer={isCaptain ? await composerProps(match, nowMs) : null}
+      composer={isCaptain ? await composerProps(match, nowMs, viewer.id) : null}
     />
   );
 }
@@ -198,8 +207,18 @@ function ProposeCard({ composer }: { composer: ProposeTimesProps }) {
         title="Reschedule"
         subtitle={
           composer.kickoffMs != null
-            ? "Need a different time? Offer up to three and both teams answer a ready check. The match moves once everyone's in."
-            : "No time set yet — offer up to three and both teams answer a ready check."
+            ? <>
+                Current kickoff ·{" "}
+                <strong className="text-fg">
+                  <LocalTime
+                    ts={composer.kickoffMs}
+                    variant="full"
+                    initial={formatLeagueMatchTime(new Date(composer.kickoffMs), "full")}
+                  />
+                </strong>
+                <br />This time stands until a new one locks in.
+              </>
+            : "No time set yet. Offer up to three times for both teams to check."
         }
       />
       <CardBody>
@@ -218,7 +237,7 @@ function ProposeCard({ composer }: { composer: ProposeTimesProps }) {
             </span>
           </summary>
           <div className="mt-4">
-            <ProposeTimes {...composer} />
+            <ProposeTimes key={`${composer.matchId}-${composer.scheduleRevision}`} {...composer} />
           </div>
         </AutoOpenDetails>
       </CardBody>
@@ -234,15 +253,16 @@ function ProposeCard({ composer }: { composer: ProposeTimesProps }) {
 async function composerProps(
   match: MatchPageMatch,
   nowMs: number,
+  viewerId: string,
 ): Promise<ProposeTimesProps> {
   const teamIds = [match.homeTeamId, match.awayTeamId];
+  // The same lightweight reads back the custom picker beyond the quick picks.
+  const margin = Math.max(FIXTURE_CONFLICT_WINDOW_MS, SCRIM_COLLISION_WINDOW_MS);
   const window = {
-    gte: new Date(nowMs - FIXTURE_CONFLICT_WINDOW_MS),
-    lte: new Date(
-      nowMs + (SUGGESTION_DAYS + 1) * 86_400_000 + FIXTURE_CONFLICT_WINDOW_MS,
-    ),
+    gte: new Date(nowMs - margin),
+    lte: new Date(nowMs + RESCHEDULE_MAX_AHEAD_MS + margin),
   };
-  const [deadline, fixtures, scrims] = await Promise.all([
+  const [deadline, fixtures, scrims, cover, discord] = await Promise.all([
     loadRescheduleDeadline(prisma, match, match.season, nowMs),
     prisma.match.findMany({
       where: {
@@ -269,22 +289,59 @@ async function composerProps(
       },
       select: { scheduledAt: true },
     }),
+    match.standins.length
+      ? prisma.standinAssignment.findMany({
+          where: {
+            standinUserId: { in: match.standins.map((s) => s.standinUserId) },
+            matchId: { not: match.id },
+            match: { seasonId: match.seasonId, status: { not: MATCH_STATUS.COMPLETED } },
+          },
+          select: {
+            standin: { select: { name: true } },
+            match: { select: { scheduledAt: true, week: true } },
+          },
+        })
+      : [],
+    announcementPreview(match, nowMs),
   ]);
+  const fixturesMs = fixtures.flatMap((f) => f.scheduledAt ? [f.scheduledAt.getTime()] : []);
+  const scrimsMs = scrims.map((s) => s.scheduledAt.getTime());
   const suggestions = suggestRescheduleTimes({
     kickoffMs: match.scheduledAt?.getTime() ?? null,
     fallbackAnchorMs: match.season.firstMatchNight?.getTime() ?? null,
     nowMs,
     deadlineMs: deadline?.getTime() ?? null,
-    busyMs: [...fixtures, ...scrims].flatMap((row) =>
-      row.scheduledAt ? [row.scheduledAt.getTime()] : [],
-    ),
+    busyMs: [...fixturesMs, ...scrimsMs],
     windowMs: FIXTURE_CONFLICT_WINDOW_MS,
     timeZone: LEAGUE_CONFIG.timeZone,
     count: 6,
     horizonDays: SUGGESTION_DAYS,
   });
+  const calendar = {
+    week: match.week, fixturesMs, scrimsMs,
+    cover: cover.map(c => ({
+      name: c.standin.name, week: c.match.week, kickoffMs: c.match.scheduledAt?.getTime() ?? null,
+    })),
+  };
+  const limits = {
+    calendar, minTs: nowMs, maxTs: deadline ? deadline.getTime() - 60_000 : null,
+    kickoffMs: match.scheduledAt?.getTime() ?? null,
+  };
+  // Overlap is an optional hint. A busy availability read must not take the
+  // ordinary calendar or rescheduling controls away from the captain.
+  const overlap = await sharedTimes(match, viewerId, nowMs, ts =>
+    !timeProblem(ts, limits) && !coverClashes(ts, calendar).length,
+  ).catch(() => null);
   return {
     matchId: match.id,
+    scheduleRevision: match.scheduleRevision,
+    discord,
+    calendar,
+    ...(overlap && { overlaps: {
+      minutes: overlap.minutes,
+      options: overlap.options.map(o => ({ ...o, parts: leagueMatchTimeParts(new Date(o.ts)) })),
+    } }),
+    standins: match.standins.map((s) => s.standin.name),
     suggestions: suggestions.map((ts) => ({
       ts,
       parts: leagueMatchTimeParts(new Date(ts)),
@@ -301,7 +358,26 @@ async function composerProps(
     deadline: deadline
       ? { ts: deadline.getTime(), label: formatLeagueMatchTime(deadline, "full") }
       : null,
-    clashHours: Math.round(FIXTURE_CONFLICT_WINDOW_MS / 3_600_000),
     kickoffMs: match.scheduledAt?.getTime() ?? null,
   };
+}
+
+/** Read-only hint. No webhook address crosses the client boundary and only
+ * the action can claim a mention window. Keep scheduling usable on failure. */
+async function announcementPreview(
+  match: Pick<MatchPageMatch, "id" | "scheduleRevision">,
+  nowMs: number,
+): Promise<ProposeTimesProps["discord"]> {
+  if (!discordMutationsAllowed()) return "off";
+  try {
+    const [webhook, last] = await Promise.all([
+      getWebhookUrl(),
+      getSetting(readyCheckRosterPingKey(match.id, match.scheduleRevision)),
+    ]);
+    if (!webhook) return "off";
+    const until = last && Date.parse(last) + READY_CHECK_ROSTER_PING_SECONDS * 1000;
+    return until && until >= nowMs ? { mutedUntil: until } : { mutedUntil: null };
+  } catch {
+    return "unknown";
+  }
 }

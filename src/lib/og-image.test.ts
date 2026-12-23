@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { HEROES, heroPortrait } from "./heroes";
 import {
   capNames,
   fitPictureFacts,
@@ -21,6 +22,18 @@ describe("ogImageUrlAllowed", () => {
     ]) {
       expect(ogImageUrlAllowed(url), url).toBe(true);
     }
+  });
+
+  it("allows only exact portrait URLs from the local hero list on the Dota CDN", () => {
+    for (const hero of HEROES) expect(ogImageUrlAllowed(heroPortrait(hero))).toBe(true);
+    const portrait = heroPortrait(HEROES[0]);
+    for (const url of [
+      portrait + "?size=120",
+      portrait.replace(".png", ".jpg"),
+      portrait.replace("/heroes/", "/heroes/../"),
+      portrait.replace("steamstatic.com", "steamstatic.com.example"),
+      portrait.replace(HEROES[0].key + ".png", "unlisted.png"),
+    ]) expect(ogImageUrlAllowed(url), url).toBe(false);
   });
 
   it("refuses every other address the server would otherwise fetch", () => {

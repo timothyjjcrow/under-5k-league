@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/prisma";
+import * as playoffRounds from "@/lib/playoff-rounds";
 import {
   lockInReschedule,
   proposeReschedule,
@@ -80,6 +81,43 @@ async function kickoff(matchId: string) {
 }
 
 describe("reschedule ready check — proposing options", () => {
+  it("keeps a committed proposal and decline announceable if the round label fails", async () => {
+    const { match, homeCaptain, awayCaptain } = await setupReadyCheck();
+    const labels = vi.spyOn(playoffRounds, "roundLabelsForPost")
+      .mockRejectedValue(new Error("Label unavailable"));
+    try {
+      const offered = await proposeReschedule(homeCaptain.id, match.id, T1);
+      expect(offered.roundLabel).toBeNull();
+      expect((await openRequest(match.id)).id).toBe(offered.requestId);
+      const declined = await respondReschedule(awayCaptain.id, offered.requestId, false);
+      expect(declined).toMatchObject({ accepted: false, roundLabel: null });
+      expect(labels).toHaveBeenCalledTimes(2);
+    } finally {
+      labels.mockRestore();
+    }
+  });
+
+  it("keeps a newer offer and its votes when an old tab submits or retries", async () => {
+    const { match, homeCaptain, awayCaptain, awayPlayers } = await setupReadyCheck();
+    const snapshot = { requestId: null, scheduleRevision: match.scheduleRevision };
+    const first = await proposeReschedule(homeCaptain.id, match.id, T1, { expected: snapshot });
+    const retry = () => proposeReschedule(homeCaptain.id, match.id, T1, { expected: snapshot });
+    await expect(retry()).rejects.toThrow(/ready check changed/);
+    const counter = { ...snapshot, requestId: first.requestId };
+    const second = await proposeReschedule(awayCaptain.id, match.id, T2, { expected: counter });
+    await voteReschedule(awayPlayers[0].id, second.requestId, T2, true);
+    await expect(
+      proposeReschedule(homeCaptain.id, match.id, T3, { expected: counter }),
+    ).rejects.toThrow(/ready check changed/);
+    expect((await openRequest(match.id)).id).toBe(second.requestId);
+    expect(await prisma.rescheduleVote.count({ where: { requestId: second.requestId } })).toBe(1);
+    // No open offer again, but the original kickoff no longer stands.
+    await lockInReschedule(homeCaptain.id, second.requestId, T2);
+    await expect(retry()).rejects.toThrow(/kickoff or ready check changed/);
+    expect(await kickoff(match.id)).toBe(T2.getTime());
+    expect(await prisma.rescheduleRequest.count({ where: { matchId: match.id } })).toBe(2);
+  });
+
   it("stores every option ascending, the note, and names who must answer", async () => {
     const s = await setupReadyCheck();
     const proposed = await proposeReschedule(

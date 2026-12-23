@@ -93,8 +93,10 @@ describe("the Record watch hand-off", () => {
   it("reads the book once in the page body, for an upcoming fixture only", () => {
     const page = CARD("page.tsx");
     expect(page).toMatch(
-      /const \[recordBook, postseason, viewer\] = await Promise\.all\(\[\s*games\.length === 0 && match\.status !== "COMPLETED" && match\.season\.isActive\s*\? loadRecordWatchBook\(\)\s*: null,/,
+      /const \[recordBook, postseason, coverage, highlights, plans, alert, ticketNote\] = await Promise\.all\(\[\s*games\.length === 0 && match\.status !== "COMPLETED" && match\.season\.isActive\s*\? loadRecordWatchBook\(\)\s*: null,/,
     );
+    expect(page).toContain("manualStats ? getSetting(missingTicketKey(match.id)) : null");
+    expect(page.match(/loadRecordWatchBook\(\)/g)).toHaveLength(1);
     expect(page).toMatch(/<MatchPreview[\s\S]*?recordBook=\{recordBook\}/);
     // The book is the cached one the profile reads (cached-queries.ts), never
     // a decode of every stored game per view.

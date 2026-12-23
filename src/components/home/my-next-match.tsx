@@ -1,8 +1,11 @@
+import { eliminatedTeamIds } from "@/lib/standin-elimination";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
+import { SpoilerGuard } from "@/components/tv-spoilers";
+import { LiveWatchLink } from "@/components/live-watch-link";
 import { ByeWeekNote } from "@/components/bye-week-note";
 import { CheckinBanner } from "@/components/checkin-banner";
-import { Card, LinkArrow, buttonClasses, textLink } from "@/components/ui";
+import { Card, LinkArrow, TeamCrest, buttonClasses } from "@/components/ui";
 import { loadCheckinSide } from "@/lib/checkin-side-service";
 import { MATCH_ANCHOR, matchAnchorPath } from "@/lib/match-anchors";
 import { myMatchPanel, type PanelIdle } from "@/lib/my-match-panel";
@@ -195,9 +198,11 @@ export async function MyNextMatch({
             </span>{" "}
             <span className="text-muted">
               ·{" "}
-              {live.teamId === live.match.homeTeamId
-                ? `${live.match.homeScore}–${live.match.awayScore}`
-                : `${live.match.awayScore}–${live.match.homeScore}`}{" "}
+              <SpoilerGuard>
+                {live.teamId === live.match.homeTeamId
+                  ? `${live.match.homeScore}–${live.match.awayScore}`
+                  : `${live.match.awayScore}–${live.match.homeScore}`}{" "}
+              </SpoilerGuard>
               vs{" "}
               {teamNameOf(
                 live.teamId === live.match.homeTeamId
@@ -211,6 +216,7 @@ export async function MyNextMatch({
           </span>
         </Link>
       ) : null}
+      {live && !live.unfinished && <LiveWatchLink matchIds={[live.match.id]} />}
       {covered ? (
         <Link
           href={`/matches/${covered.match.id}`}
@@ -283,10 +289,13 @@ export async function MyNextMatch({
     const onlyFinalLeft =
       matches.some((m) => m.phase === "FINAL" && m.status !== "COMPLETED") &&
       !matches.some((m) => m.phase === "PLAYOFF" && m.status !== "COMPLETED");
-    // A player in the standin pool with nothing booked: how many games need
-    // someone right now. Any ACTIVE unrostered signup can cover, so a free
-    // agent gets it too; nobody else pays for the read.
+    const offerCover = idle === "season-over" && viewerHasActiveRegistration &&
+      myTeam && eliminatedTeamIds(
+        { isActive: true, status: seasonStatus }, [myTeam], matches,
+      ).has(myTeam.id);
+    const volunteered = offerCover && myTeam.members.find((m) => m.userId === userId)?.playoffStandin;
     const canCover =
+      volunteered ||
       idle === "standin-list" ||
       (idle === "no-team" && viewerHasActiveRegistration);
     const [board, myOffers] = canCover
@@ -302,21 +311,38 @@ export async function MyNextMatch({
               userId,
               match: { seasonId, status: { not: "COMPLETED" } },
             },
-            select: { matchId: true, teamId: true },
+            select: { matchId: true, teamId: true, scheduleRevision: true, match: { select: { scheduleRevision: true } } },
           }),
         ])
       : [null, []];
-    const offeredKeys = new Set(myOffers.map((o) => `${o.matchId}:${o.teamId}`));
-    // The games they're on the list for that still need someone.
-    const offered = (board?.needs ?? []).filter((n) =>
-      offeredKeys.has(`${n.matchId}:${n.teamId}`),
+    const offeredKeys = new Set(
+      myOffers.filter((o) => o.scheduleRevision === o.match.scheduleRevision)
+        .map((o) => `${o.matchId}:${o.teamId}:${o.scheduleRevision}`),
     );
+    // The games they're on the list for that still need someone.
+    const offeredByMatch = new Map(
+      (board?.needs ?? []).filter((n) => offeredKeys.has(`${n.matchId}:${n.teamId}:${n.scheduleRevision}`))
+        .map((n) => [n.matchId, n]),
+    );
+    const offered = [...offeredByMatch.values()];
     const standinGames = board ? board.count : null;
-    const copy = idleCopy(idle, onlyFinalLeft, standinGames, offered);
+    const copy = idleCopy(volunteered ? "standin-list" : idle, onlyFinalLeft, standinGames, offered);
     const idleCard = (
       <Card className="p-4 text-sm">
         <div className="font-medium">{copy.title}</div>
-        <p className="mt-1 text-muted">{copy.text}</p>
+        <p className="mt-1 text-muted">
+          {offerCover && !volunteered
+            ? "You can still play as a standin for a team in the playoffs."
+            : copy.text}
+        </p>
+        {offerCover ? (
+          <Link
+            href="/me#playoff-standins"
+            className={buttonClasses(volunteered ? "secondary" : "primary", "sm", "mt-3 w-full")}
+          >
+            {volunteered ? "Manage standin availability" : "Join the standin pool"} <LinkArrow />
+          </Link>
+        ) : null}
         <Link
           href={copy.href}
           className={buttonClasses("secondary", "sm", "mt-3 w-full")}
@@ -387,7 +413,19 @@ export async function MyNextMatch({
         eyebrow={`Your next match · ${matchRoundLabel(next, playoffRounds, { bestOf: true })}`}
         matchId={next.id}
         scheduleRevision={next.scheduleRevision}
-        heading={`${teamNameOf(next.homeTeamId)} vs ${teamNameOf(next.awayTeamId)}`}
+        heading={
+          <Link href={`/matches/${next.id}`} className="flex items-center gap-2.5 rounded-md hover:text-info">
+            <span aria-hidden className="flex shrink-0 -space-x-1.5">
+              {[homeTeam, awayTeam].map(team => team && (
+                <TeamCrest key={team.id} seed={team.id} name={team.name}
+                  logoUrl={team.logoUrl} size={30} className="ring-2 ring-surface" />
+              ))}
+            </span>
+            <span className="min-w-0 text-[0.9375rem]">
+              {teamNameOf(next.homeTeamId)} <span className="font-normal text-muted">vs</span> {teamNameOf(next.awayTeamId)}
+            </span>
+          </Link>
+        }
         when={fmtWhen(next.scheduledAt)}
         whenTs={next.scheduledAt?.getTime()}
         myRsvp={myRsvp?.status ?? null}
@@ -398,9 +436,14 @@ export async function MyNextMatch({
         detailsHref={`/matches/${next.id}`}
       />
       {check ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-accent/40 bg-accent/10 px-4 py-2.5 text-sm">
+        <Link
+          href={matchAnchorPath(next.id, MATCH_ANCHOR.reschedule)}
+          aria-labelledby="ready-check-action"
+          aria-describedby="ready-check-summary"
+          className="group flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-accent/40 bg-accent/10 px-4 py-2.5 text-sm transition-colors hover:border-accent"
+        >
           <span aria-hidden>⏳</span>
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span id="ready-check-summary" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
             <span className="font-semibold">Ready check:</span>{" "}
             {check.viewer.isProposer ? (
               "your new times are out"
@@ -422,13 +465,10 @@ export async function MyNextMatch({
               </span>
             ) : null}
           </span>
-          <Link
-            href={matchAnchorPath(next.id, MATCH_ANCHOR.reschedule)}
-            className={textLink("shrink-0 font-medium")}
-          >
+          <span id="ready-check-action" className="shrink-0 font-medium text-info group-hover:underline">
             {unanswered > 0 ? "Answer" : "See it"} <LinkArrow />
-          </Link>
-        </div>
+          </span>
+        </Link>
       ) : null}
     </div>
   );
@@ -492,8 +532,8 @@ function idleCopy(
       };
     case "season-over":
       return {
-        title: "Your season is over",
-        text: "Thanks for playing. The playoffs go on without you.",
+        title: "Your team is out of the playoffs",
+        text: "Thanks for playing this season.",
         href: "/schedule#playoff-bracket",
         cta: onlyFinalLeft ? "Follow the final" : "Follow the playoffs",
       };

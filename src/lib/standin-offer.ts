@@ -165,8 +165,8 @@ export type StandinOfferStanding =
 /**
  * Whether this viewer can say "I can play" for a side, and what a captain
  * picking them would do. It mirrors what `judgeCover` refuses at booking, so
- * nobody joins a list they could never be booked from: a roster seat (they'd
- * be in both teams' import sets), a booking or a waiting request in this
+ * nobody joins a list they could never be booked from: an ineligible roster
+ * seat, a booking or a waiting request in this
  * match, a decline for this team in this match, or cover owed on another
  * fixture the same night (`standinConflict`).
  */
@@ -175,6 +175,8 @@ export function standinOfferStanding(input: {
   /** An ACTIVE signup this season, of either type. */
   activeSignup: boolean;
   rostered: boolean;
+  /** Opted in, eliminated, and eligible for this particular playoff fixture. */
+  playoffVolunteer?: boolean;
   /** Signup MMR; 0 = unknown. */
   mmr: number;
   offered: boolean;
@@ -183,10 +185,10 @@ export function standinOfferStanding(input: {
   commitments: readonly StandinOfferCommitment[];
 }): StandinOfferStanding {
   if (!input.signedIn) return { kind: "signed-out" };
-  if (input.rostered) {
+  if (input.rostered && !(input.activeSignup && input.playoffVolunteer)) {
     return {
       kind: "blocked",
-      reason: "You're on a roster this season, so you can't stand in.",
+      reason: "You're on a roster. You can offer to cover playoff games after elimination by joining the standin pool.",
     };
   }
   if (!input.activeSignup) return { kind: "no-signup" };
@@ -296,7 +298,7 @@ export function standinHomeLine(
         : `${offered.length} games`;
     return {
       title: "You said you can play",
-      text: `You're on the list for ${named}. The captain picks, and you're pinged on Discord if it's you.${
+      text: `You're on the list for ${named}. The captain picks. Check the match page for confirmation.${
         others > 0
           ? ` ${others === 1 ? "1 more game needs" : `${others} more games need`} a standin.`
           : ""
@@ -320,17 +322,16 @@ export function standinHomeLine(
 
 /**
  * The toast after a booked standin said they can't make it and the seat went
- * back (`releaseOwnStandinBooking`): what happened, and that nobody else has
- * to be told.
+ * back (`releaseOwnStandinBooking`). Delivery of a ping is never guaranteed.
  */
 export function standinReleasedToast(teamName: string): string {
-  return `You're off this match. The ${teamName} captain is told, and the seat is back on the Standins page for someone else.`;
+  return `You're off this match. The ${teamName} captain can see the open seat on the Standins page.`;
 }
 
 /** The toast after "I can play". */
 export function standinOfferedToast(teamName: string): string {
   // "the list for X", never "X's list": team names end in anything.
-  return `You're on the list for ${teamName}. Their captain picks, and you're pinged on Discord if it's you.`;
+  return `You're on the list for ${teamName}. Check the match page for confirmation. A linked Discord account lets the captain mention you.`;
 }
 
 /**

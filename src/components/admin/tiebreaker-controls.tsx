@@ -10,6 +10,7 @@ import {
   matchResultsOpen,
 } from "@/lib/league-lifecycle";
 import { regularSeasonStatus } from "@/lib/schedule-status";
+import { formatLeagueTime } from "@/lib/zoned-time";
 import {
   MatchResultRow,
   MatchRowsHelp,
@@ -46,12 +47,20 @@ export function TiebreakerControls({
       } />
       <CardBody className="space-y-5">
         <div className="space-y-2 rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm">
-          {hasSingle ? <p>Record or import each BO1 result below. Ready opponents get their next match automatically, in the same week, with no scheduled break. Independent brackets continue in parallel.</p> : hasBo1Bracket ? (
+          {tiebreakerMatches.length > 0 ? (
+            <p className="font-semibold tabular-nums">
+              {tiebreakerMatches.length - pending.length}/{tiebreakerMatches.length} created matches complete
+              {pending.some(m => !m.scheduledAt && m.status === MATCH_STATUS.SCHEDULED)
+                ? ` · ${pending.filter(m => !m.scheduledAt && m.status === MATCH_STATUS.SCHEDULED).length} missing a kickoff`
+                : null}
+            </p>
+          ) : null}
+          {postseasonStarted || projection.tiebreakers.resolved ? null : hasSingle ? <p>Record or import each BO1 result below. Ready opponents get their next match automatically, in the same week, with no scheduled break. Independent brackets continue in parallel.</p> : hasBo1Bracket ? (
             <p>Only games with decided opponents have match controls. Finalizing or importing a result creates the next game automatically. Games 2–5 stay in the same tiebreaker week; Game 5 is only created if needed.</p>
           ) : (
             <p>Manage each created tiebreaker match below. Finish all required tiebreakers before starting playoffs.</p>
           )}
-          {hasBo1Bracket && !postseasonStarted ? (
+          {hasBo1Bracket && !postseasonStarted && pending.length > 0 ? (
             <p className="text-xs text-muted">Keep the season in Regular season. Check the next game’s kickoff after each result; if the opening game has no time, set each new game’s time below.</p>
           ) : null}
           {canSchedule ? (
@@ -60,10 +69,15 @@ export function TiebreakerControls({
             </a>
           ) : null}
           {pending.length > 0 && !postseasonStarted ? (
-            <div className="flex flex-wrap gap-x-4 gap-y-2" aria-label="Current tiebreaker matches">
+            <div className="grid gap-2 sm:grid-cols-2" aria-label="Current tiebreaker matches">
               {pending.map((match) => (
-                <a key={match.id} href={`#admin-tiebreaker-match-${match.id}`} className={textLink("py-1")}>
-                  Manage {match.bestOf === 1 ? "game" : "series"}: {names.get(match.homeTeamId ?? "")} vs {names.get(match.awayTeamId ?? "")} →
+                <a key={match.id} href={`#admin-tiebreaker-match-${match.id}`} className={textLink("min-w-0 rounded-md border border-line bg-surface p-2 [overflow-wrap:anywhere]")}>
+                  {names.get(match.homeTeamId)} vs {names.get(match.awayTeamId)} →
+                  <span className="block text-xs text-muted">
+                    Bo{match.bestOf} · {match.status === MATCH_STATUS.LIVE ? "Live"
+                      : !match.scheduledAt ? "Set a kickoff"
+                        : match.scheduledAt.getTime() <= nowMs ? "Result due" : formatLeagueTime(match.scheduledAt)}
+                  </span>
                 </a>
               ))}
             </div>

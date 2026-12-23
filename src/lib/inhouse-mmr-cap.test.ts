@@ -190,10 +190,12 @@ describe("the MMR cap's call sites", () => {
 
   it("/inhouse offers Join by the same rule over the same facts", () => {
     const page = stripLineComments(sourceFile("src/app/inhouse/page.tsx").text);
-    expect(page).toContain("loadInhouseJoinFacts(user.id)");
-    expect(page).toContain("inhouseJoinRefusalBeforeTyping(joinFacts)");
-    expect(page).toContain("inhouseFixedMmr(joinFacts)");
-    expect(page.match(/joinRefusal=\{joinRefusal\}/g)).toHaveLength(1);
+    const eligibility = sourceFile("src/lib/inhouse-join-eligibility.ts").text;
+    expect(page).toContain("loadInhouseJoinEligibility(user.id)");
+    expect(page).toContain("initialEligibility={eligibility}");
+    expect(eligibility).toContain("loadInhouseJoinFacts(userId)");
+    expect(eligibility).toContain("inhouseJoinRefusalBeforeTyping(joinFacts)");
+    expect(eligibility).toContain("inhouseFixedMmr(joinFacts)");
     // No admin MMR, signup MMR or medal read of its own to drift from
     // joinQueue's.
     expect(page).not.toMatch(/registration\.findFirst|rankTier: true|inhouseMmr: true/);

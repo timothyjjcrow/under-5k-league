@@ -105,6 +105,7 @@ export type CaptainRoleStatus = {
   isDefault: boolean;
   /** Bot token and guild are set. */
   botReady: boolean;
+  forbidden: boolean;
   /** Captains the rule gives the role to, linked or not. */
   holders: number;
   unlinkedNames: string[];
@@ -134,6 +135,7 @@ export async function getCaptainRoleStatus(): Promise<CaptainRoleStatus> {
     roleId: status.roleId,
     isDefault: !!status.roleId && !saved,
     botReady: status.botReady,
+    forbidden: status.forbidden,
     holders: targets.holders.length + targets.unlinkedUserIds.length,
     unlinkedNames: unlinked.map((u) => u.name),
     given: status.given,

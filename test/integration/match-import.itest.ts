@@ -17,7 +17,7 @@ import {
   recomputeSeries,
   enrichStoredGames,
 } from "@/lib/match-import";
-import { makeSeason, makeTeam, makeUser } from "./factories";
+import { anonymousBoxScorePlayers, makeSeason, makeTeam, makeUser } from "./factories";
 
 // Keep the real module (steamIdToAccountId etc.) but stub the network fetches.
 vi.mock("@/lib/dota", async (importOriginal) => {
@@ -372,6 +372,7 @@ describe("importGameForMatch", () => {
       duration: 2000,
       start_time: 1,
       players: [
+        ...anonymousBoxScorePlayers(homeAccts.length, awayAccts.length),
         ...homeAccts.map((account_id, index) => ({
           account_id,
           player_slot: index,
@@ -457,6 +458,7 @@ describe("importGameForMatch", () => {
       radiant_score: 30,
       dire_score: 20,
       players: [
+        ...anonymousBoxScorePlayers(homeAccts.length, awayAccts.length),
         ...homeAccts.map((a, i) => ({
           account_id: a,
           player_slot: i,
@@ -523,6 +525,29 @@ describe("importGameForMatch", () => {
     ).toBe(1);
   });
 
+  it("keeps a freshly fetched nine-player box score out of the series", async () => {
+    const season = await makeSeason({ teamSize: 3 });
+    const home = await makeTeam(season.id, "Home", 0);
+    const away = await makeTeam(season.id, "Away", 1);
+    const match = await regularMatch(season.id, home.id, away.id);
+    const players = anonymousBoxScorePlayers(0, 0);
+    for (const [side, team] of [home, away].entries()) {
+      for (let i = 0; i < 3; i++) {
+        const account = await addMember(season.id, team.id, `Player ${side}-${i}`);
+        Object.assign(players[5 * side + i], { account_id: account });
+      }
+    }
+    vi.mocked(fetchOpenDotaMatch).mockResolvedValue({
+      match_id: 557, start_time: 1, duration: 2000, radiant_win: true, players: players.slice(0, 9),
+    });
+    expect(await importGameForMatch(match.id, "557")).toMatchObject({
+      ok: false, code: "RETRYABLE", error: expect.stringMatching(/complete final box score/),
+    });
+    expect(await prisma.game.count({ where: { matchId: match.id } })).toBe(0);
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: match.id } }))
+      .toMatchObject({ status: "SCHEDULED", homeScore: 0, awayScore: 0 });
+  });
+
   it("rejects a game that isn't between the two teams", async () => {
     const season = await makeSeason({ teamSize: 3 });
     const home = await makeTeam(season.id, "Home", 0);
@@ -572,6 +597,7 @@ describe("importGameForMatch", () => {
       duration: 2000,
       start_time: 1,
       players: [
+        ...anonymousBoxScorePlayers(homeAccts.length, awayAccts.length),
         ...homeAccts.map((a, i) => ({
           account_id: a,
           player_slot: i,

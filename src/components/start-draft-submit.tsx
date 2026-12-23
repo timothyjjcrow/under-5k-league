@@ -38,6 +38,7 @@ export function StartDraftSubmit({
     <SubmitButton
       variant="accent"
       size={size}
+      className="min-h-11"
       disabled={disabled}
       confirm={confirm + line}
     >

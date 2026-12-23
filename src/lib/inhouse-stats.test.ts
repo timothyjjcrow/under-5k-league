@@ -34,6 +34,17 @@ function lobby(
 }
 
 describe("summarizeInhouse", () => {
+  it("retains the displayed Elo at either end of each of the last ten games", () => {
+    const games = Array.from({ length: 12 }, (_, n) =>
+      lobby(String(n), n, n % 3 ? 1 : 2, [["a", 1], ["b", 2]]),
+    );
+    const record = (through: number) =>
+      summarizeInhouse(games.slice(0, through).reverse()).find(row => row.userId === "a")!;
+    expect(record(1).recentElo).toEqual([1000, 984]);
+    expect(record(12).recentElo).toEqual(
+      Array.from({ length: 11 }, (_, i) => record(i + 2).rating),
+    );
+  });
   it("tallies wins/losses and win rate per player", () => {
     const recs = summarizeInhouse([
       lobby("g1", 1, 1, [["a", 1], ["b", 2]]),

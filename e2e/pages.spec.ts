@@ -86,7 +86,7 @@ test("players page renders the pool scouting tools", async ({ page }) => {
   await page.goto("/players");
   await expect(page.getByPlaceholder("Search players or heroes…")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Wants captain" }),
+    page.getByRole("button", { name: "Captain volunteers" }),
   ).toBeVisible();
   await expect(
     page.getByRole("group", { name: "Filter by role" }),
@@ -222,18 +222,29 @@ test("a pool row opens its scouting card, one at a time", async ({ page }) => {
   assertNoErrors();
 });
 
-// The phone layout with everything open: the Filters panel (the sidebar's
-// fold-out below xl) and a scouting card. The seeded signups make this the
-// one suite whose pool has rows to measure.
-test("the pool fits a phone with the filters and a card open", async ({ page }) => {
+test("phone filters keep the result count visible and return to the pool", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/players");
   const filters = page.getByRole("button", { name: /^Filters/ });
   await untilHydrated(page, filters);
   await filters.click();
-  await expect(filters).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("textbox", { name: "Minimum MMR" })).toBeVisible();
+  const sheet = page.getByRole("dialog", { name: "More filters" });
+  const min = sheet.getByRole("textbox", { name: "Minimum MMR" });
+  await min.fill("99999");
+  await expect(sheet.getByRole("button", { name: "Show 0 players" })).toBeInViewport();
+  await expectNoHorizontalOverflow(page, "/players filters");
+  await sheet.getByRole("button", { name: "Clear filters" }).click();
+  await expect(min).toHaveValue("");
+  await min.fill("1");
+  await sheet.getByRole("button", { name: /^Show [1-9]/ }).click();
+  await expect(filters).toBeFocused();
+  await expect(page).toHaveURL(/[?&]mmr=1-/);
+  await filters.click();
+  await expect(min).toHaveValue("1");
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeFocused();
+  await expect(filters).toHaveAttribute("aria-expanded", "false");
   await page
     .getByRole("list", { name: "Signed up to play" })
     .locator(":scope > li")
@@ -254,7 +265,7 @@ test("the pool fits a phone with the filters and a card open", async ({ page }) 
 test("pool filters survive a reload and a shared link", async ({ page }) => {
   await page.goto("/players");
   await page.getByRole("button", { name: "Position 1 — Carry" }).click();
-  await page.getByRole("button", { name: "Wants captain" }).click();
+  await page.getByRole("button", { name: "Captain volunteers" }).click();
   await expect(page).toHaveURL(/[?&]pos=1/);
   await expect(page).toHaveURL(/[?&]cap=1/);
 
@@ -264,7 +275,7 @@ test("pool filters survive a reload and a shared link", async ({ page }) => {
     page.getByRole("button", { name: "Position 1 — Carry" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
-    page.getByRole("button", { name: "Wants captain" }),
+    page.getByRole("button", { name: "Captain volunteers" }),
   ).toHaveAttribute("aria-pressed", "true");
 
   // Clearing returns to a bare /players rather than leaving dead params.
@@ -505,10 +516,18 @@ test("public statistics and news explain their pre-result empty states", async (
     ["/meta", "No games yet"],
     ["/records", "No records yet"],
     ["/players/compare", "No player careers yet"],
-    ["/news", "Nothing yet"],
+    ["/news", "No announcements yet"],
+    ["/pickem", "No matches to predict yet"],
+    ["/fantasy", "Fantasy opens after the draft"],
+    ["/hall-of-fame", "No champion yet"],
   ] as const) {
     await page.goto(path);
     await expect(page.getByText(emptyTitle, { exact: true })).toBeVisible();
+    const isNews = path === "/news";
+    await expect(page.locator("main").getByRole("link", {
+      name: isNews ? "Back to home" : "Browse players",
+      exact: true,
+    })).toHaveAttribute("href", isNews ? "/" : "/players");
     // Every statistics page is empty too, so the tab bar between them is
     // left out until the first game.
     await expect(
@@ -555,6 +574,25 @@ test("profile page renders the searchable hero picker", async ({ page }) => {
   await page.getByPlaceholder("Search heroes…").fill("Axe");
   await page.getByRole("button", { name: "Axe", exact: true }).click();
   await expect(page.getByText("Unsaved changes", { exact: true })).toBeVisible();
+  const signup = page.locator("#signup-details");
+  const heroes = signup.getByPlaceholder("Search heroes…");
+  await heroes.fill("jugg");
+  await heroes.press("Enter");
+  await expect(signup.locator('[name="favoriteHeroes"]')).toHaveValue("Axe, Juggernaut");
+  await heroes.press("Escape");
+  await expect(signup.getByRole("button", { name: "+ Add heroes" })).toBeFocused();
+  const mmr = signup.locator("#mmr");
+  await mmr.fill("5500");
+  await signup.getByRole("button", { name: /Fix MMR/ }).click();
+  await expect(mmr).toBeFocused();
+  await mmr.fill("2450");
+  await signup.locator("summary").filter({ hasText: "Optional scouting profile" }).click();
+  await signup.locator("summary").filter({ hasText: "Review answers" }).click();
+  const answers = signup.getByRole("list", { name: "Signup answers" });
+  await expect(answers).toContainText("2450");
+  await expect(answers).toContainText("Axe, Juggernaut");
+  await answers.getByRole("button", { name: /About you/ }).click();
+  await expect(signup.locator("#about")).toBeFocused();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -616,4 +654,20 @@ test("captain setup and draft preflight fit a phone viewport", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("signup role shortcuts open the matching pool and keep the count", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  await page.goto("/");
+  const group = page.getByRole("navigation", { name: "Browse players by role" });
+  const first = group.getByRole("link").first();
+  const count = Number((await first.getAttribute("aria-label"))?.match(/\d+/)?.[0]);
+  const role = (await first.getAttribute("href"))?.match(/pos=(\d)/)?.[1];
+  expect(count).toBeGreaterThan(0);
+  await first.click();
+  await expect(page.getByRole("button", { name: new RegExp(`^Position ${role} —`) }))
+    .toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("list", { name: "Signed up to play" }).locator(":scope > li"))
+    .toHaveCount(count);
+  assertNoErrors();
 });

@@ -89,6 +89,11 @@ export default async function LeagueHealthPage({
         seasons={seasons}
         selectedId={season.id}
       />
+      <nav aria-label="Health report sections" className="sticky top-16 z-10 flex flex-wrap justify-between gap-x-1 border-y border-line bg-bg/95 py-1 text-xs font-semibold text-info backdrop-blur sm:justify-start sm:gap-x-2 sm:text-sm">
+        {["Signups and seats", "Check-ins", "Standins", "Discord", "New accounts"].map((title) => (
+          <a key={title} href={`#${sectionId(title)}`} className="inline-flex min-h-11 items-center rounded-lg px-1.5 hover:bg-surface-2 hover:underline sm:px-3">{title}</a>
+        ))}
+      </nav>
       <SignupsSection health={health} teamSize={season.teamSize} />
       <CheckinsSection health={health} teamSize={season.teamSize} />
       <StandinsSection health={health} />
@@ -96,6 +101,10 @@ export default async function LeagueHealthPage({
       <AccountsSection health={health} span={span} zone={zoneLabel(zone)} />
     </div>
   );
+}
+
+function sectionId(title: string) {
+  return title.toLowerCase().replaceAll(" ", "-");
 }
 
 /** One section: an h2, its figures, an optional breakdown, then the notes
@@ -112,7 +121,7 @@ function Section({
   notes: string[];
 }) {
   return (
-    <section className="min-w-0 space-y-3">
+    <section id={sectionId(title)} className="min-w-0 scroll-mt-44 space-y-3 sm:scroll-mt-32">
       <SectionTitle>{title}</SectionTitle>
       <StatStrip>{figures}</StatStrip>
       {children}

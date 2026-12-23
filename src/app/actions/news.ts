@@ -8,7 +8,10 @@ import {
   newsDiscordPostingMark,
   newsMediaHint,
   newsPostError,
+  parseWeeklyNewsId,
 } from "@/lib/news";
+import { shareWeeklyNews } from "@/lib/weekly-news-link";
+import { deleteCommunityLink } from "@/lib/discord-roles";
 import {
   deleteNewsFromDiscord,
   editNewsOnDiscord,
@@ -20,6 +23,10 @@ import { raceHook } from "@/lib/race-hook";
 import { logAdminAction } from "@/lib/admin-log";
 import type { ActionResult } from "@/lib/action-result";
 import { isUniqueViolation } from "@/lib/prisma-errors";
+import { newsVersion } from "@/lib/news-version";
+
+const STALE_NEWS = "Another admin changed this post. Reload to review the latest text before continuing.";
+const VERIFY_PING = "Confirm the server-wide mention or choose a post without mentions.";
 
 const NEWS_CREATE_REQUEST_PREFIX = "newsPostRequest:";
 
@@ -116,6 +123,7 @@ export async function createNewsPost(
   if (error) return { error };
   const postToDiscord = bool(formData, "postToDiscord");
   const pingEveryone = postToDiscord && bool(formData, "pingEveryone");
+  if (pingEveryone && !bool(formData, "confirmEveryone")) return { error: VERIFY_PING };
   const requestKey = createRequestKey(formData);
   if (!requestKey) {
     return {
@@ -207,22 +215,27 @@ export async function updateNewsPost(
   const error = newsPostError(title, body);
   if (error) return { error };
   const postToDiscord = bool(formData, "postToDiscord");
-  const pingEveryone = postToDiscord && bool(formData, "pingEveryone");
+  const pingEveryone = !parseWeeklyNewsId(id) && postToDiscord && bool(formData, "pingEveryone");
+  if (pingEveryone && !bool(formData, "confirmEveryone")) return { error: VERIFY_PING };
 
   const before = await prisma.newsPost.findUnique({ where: { id } });
   if (!before) {
     refreshNewsSurfaces();
     return { error: "Post not found — it may have been deleted." };
   }
+  if (formData.has("version") && str(formData, "version") !== newsVersion(before)) {
+    return { error: STALE_NEWS };
+  }
   const textChanged = before.title !== title || before.body !== body;
   if (textChanged) {
+    await raceHook("news.updateNewsPost.beforeTextClaim");
     const saved = await prisma.newsPost.updateMany({
-      where: { id },
+      where: { id, title: before.title, body: before.body },
       data: { title, body },
     });
     if (saved.count === 0) {
       refreshNewsSurfaces();
-      return { error: "Post not found — it may have been deleted." };
+      return { error: STALE_NEWS };
     }
   }
   // Re-read so the Discord copy carries what is stored now, even if another
@@ -238,7 +251,22 @@ export async function updateNewsPost(
   const copy = newsDiscordCopy(post.discordMessageId, Date.now());
   let discordSentence = "";
   let postedNow = false;
-  if (copy.state === "posted") {
+  if (parseWeeklyNewsId(id)) {
+    // A weekly link always targets #community-content and never contains
+    // the editable article. Even a forged form cannot send it with a ping.
+    if (copy.state === "posted") {
+      discordSentence = "The link in #community-content opens the current article.";
+    } else if (postToDiscord) {
+      const status = await shareWeeklyNews(post, AbortSignal.timeout(5000));
+      postedNow = status === "sent";
+      discordSentence = {
+        sent: "Link posted in #community-content without a ping.",
+        skipped: "No new link was sent. Refresh to check delivery.",
+        retry: "Link not sent. Check the Discord bot and #community-content permissions.",
+        uncertain: "Check #community-content before trying again. Discord did not confirm delivery.",
+      }[status];
+    }
+  } else if (copy.state === "posted") {
     // Rewritten on every save, changed text or not, so saving again is also
     // how an admin retries an edit Discord refused.
     const edited = await editNewsOnDiscord(
@@ -391,17 +419,24 @@ export async function deleteNewsPost(
     refreshNewsSurfaces();
     return { message: "Already deleted" };
   }
-  const deleted = await prisma.newsPost.deleteMany({ where: { id } });
+  if (formData.has("version") && str(formData, "version") !== newsVersion(post)) {
+    return { error: STALE_NEWS };
+  }
+  const deleted = await prisma.newsPost.deleteMany({
+    where: { id, title: post.title, body: post.body, discordMessageId: post.discordMessageId },
+  });
   if (deleted.count === 0) {
     refreshNewsSurfaces();
-    return { message: "Already deleted" };
+    return (await prisma.newsPost.findUnique({ where: { id }, select: { id: true } }))
+      ? { error: STALE_NEWS } : { message: "Already deleted" };
   }
   refreshNewsSurfaces();
   // Best-effort: the post is gone from the site either way. A post still
   // being posted removes its own Discord copy when it lands (postCopyToDiscord).
   const copy = newsDiscordCopy(post.discordMessageId, Date.now());
-  const removed =
-    copy.state === "posted" ? await deleteNewsFromDiscord(copy.messageId) : null;
+  const removed = copy.state !== "posted" ? null
+    : parseWeeklyNewsId(id) ? await deleteCommunityLink(copy.messageId)
+    : await deleteNewsFromDiscord(copy.messageId);
   await logAdminAction({
     action: "deleteNewsPost",
     summary: `Deleted news post "${post.title}"${

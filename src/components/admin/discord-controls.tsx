@@ -21,6 +21,7 @@ import {
   type LeagueDeliveryHealth,
 } from "@/lib/league-delivery";
 import { maskWebhookUrl } from "@/lib/discord";
+import { AnnouncementQueue } from "./announcement-queue";
 import { discordMutationsAllowed } from "@/lib/discord-mutation-policy";
 import {
   getLeagueStatusCardStatus,
@@ -379,6 +380,7 @@ function DiscordControls({
               variant="secondary"
               size="sm"
               disabled={!configured || !mutationsAllowed}
+              confirm="Send one test message without mentions to the league channel? A successful test also resumes refused posts."
             >
               Send test message
             </SubmitButton>
@@ -404,6 +406,7 @@ function DiscordControls({
         {delivery && (configured || delivery.waiting > 0) ? (
           <LeagueDeliveryLine health={delivery} paused={paused} />
         ) : null}
+        <AnnouncementQueue />
 
         {/* Status first: with a working webhook the form folds, since it is
             set once. It stays open while there is none, or while Discord

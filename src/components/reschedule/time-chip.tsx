@@ -1,12 +1,30 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { matchTimeParts } from "@/lib/match-time";
+import { LEAGUE_CONFIG } from "@/lib/league-config";
+import { formatLeagueMatchTime, matchTimeParts } from "@/lib/match-time";
+import { yourTimeHint } from "@/lib/zoned-time";
 
 export type TimeParts = { day: string; date: string; time: string };
 
 const emptySubscribe = () => () => {};
 const SEP = "\u0000";
+
+/** An extra named clock only when the two times of day differ. */
+export function LeagueClock({ ts }: { ts: number }) {
+  const localZone = useSyncExternalStore(
+    emptySubscribe,
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+    () => null,
+  );
+  const zone = LEAGUE_CONFIG.timeZone;
+  if (!localZone || localZone === zone || !yourTimeHint(ts, zone, localZone, undefined)) return null;
+  return (
+    <span className="block text-xs font-normal text-muted">
+      {formatLeagueMatchTime(new Date(ts), "full")}
+    </span>
+  );
+}
 
 /**
  * A kickoff's day, date and time in the VIEWER's zone, hydration-safe the

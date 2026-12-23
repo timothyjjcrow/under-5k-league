@@ -345,9 +345,8 @@ export function bookingLeadTimes(
 
 /**
  * League posts by kind, read from the first segment of the outbox's dedupe
- * key: announcementDedupeKey's kinds (announcement-marker.ts) and the two
- * expiry groups (checkinNudgeAnnouncementGroup, draftLiveAnnouncementGroup).
- * One-off posts carry no key. league-health.test.ts pins the list.
+ * key. Captain actions share one count per workflow so an admin can see
+ * where channel traffic comes from without exposing any recipient details.
  */
 const POST_KINDS: readonly { key: string; label: string }[] = [
   { key: "series", label: "Series results" },
@@ -356,19 +355,27 @@ const POST_KINDS: readonly { key: string; label: string }[] = [
   { key: "honors", label: "Weekly honors" },
   { key: "reminder", label: "Week and draft-night reminders" },
   { key: "checkin-nudge", label: "Check-in reminders" },
+  { key: "rsvp", label: "Availability changes" },
+  { key: "match-time", label: "Ready checks and kickoff changes" },
+  { key: "standin", label: "Standin offers and cover" },
+  { key: "scrim", label: "Scrim offers and bookings" },
   { key: "nudge", label: "Missing-result reminders" },
   { key: "signups", label: "Signups open" },
   { key: "draft-live", label: "Live draft" },
 ];
 const OTHER_POSTS = {
   key: "other",
-  label: "Other posts (roster moves, standins, new times and the like)",
+  label: "Other posts, including roster moves",
 };
 
 /** The kind a sent post is counted under. */
 export function postKind(dedupeKey: string | null): string {
   if (!dedupeKey) return OTHER_POSTS.key;
   const prefix = dedupeKey.split(":", 1)[0];
+  if (prefix === "draft-night") return "reminder";
+  if (prefix === "ready-check") return "match-time";
+  if (["standin-offer", "standin-request", "standin-booked", "standin-removed"].includes(prefix)) return "standin";
+  if (prefix === "scrim-posted" || prefix === "scrim-claimed") return "scrim";
   return POST_KINDS.some((kind) => kind.key === prefix) ? prefix : OTHER_POSTS.key;
 }
 

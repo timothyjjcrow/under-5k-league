@@ -17,6 +17,8 @@ import {
   loadStartDraftPreflight,
 } from "@/lib/draft-room-admin";
 import { DraftRoom } from "@/components/draft-room";
+import { Landscape } from "@/components/landscape/landscape";
+import { draftChannelReady } from "@/lib/draft-notifications";
 import { draftScoutWanted } from "@/lib/draft-scout";
 import { loadDraftScoutInfo } from "@/lib/draft-scout-service";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -24,7 +26,7 @@ import {
   StartDraftControl,
   StartDraftForm,
 } from "@/components/admin-start-draft";
-import { EmptyState, PageTitle, buttonClasses } from "@/components/ui";
+import { EmptyState, buttonClasses } from "@/components/ui";
 import { setSeasonPhase } from "@/app/actions/admin-season";
 import {
   pauseDraftAction,
@@ -32,10 +34,33 @@ import {
   undoLastSaleAction,
   voidCurrentLotAction,
 } from "@/app/actions/admin-captains-draft";
+import styles from "./draft.module.css";
 
 // The link preview names the page and the season.
 export function generateMetadata() {
   return seasonPageMetadata("draft");
+}
+
+function DraftHeader({
+  seasonName,
+  status,
+}: {
+  seasonName?: string;
+  status?: string | null;
+}) {
+  const onClock =
+    status === DRAFT_STATUS.IN_PROGRESS || status === DRAFT_STATUS.PAUSED;
+  return (
+    <header className={`landscape-band ${styles.hall}`} data-clock={onClock || undefined}>
+      <Landscape place="draft" />
+      <div className={styles.title}>
+        {seasonName && <p title={seasonName}>{seasonName}</p>}
+        <h1 className="font-display font-bold tracking-tight">
+          {seasonName ? "Draft room" : "Draft"}
+        </h1>
+      </div>
+    </header>
+  );
 }
 
 export default async function DraftPage() {
@@ -48,7 +73,7 @@ export default async function DraftPage() {
   if (!season) {
     return (
       <div>
-        <PageTitle title="Draft" />
+        <DraftHeader />
         <EmptyState
           title="The draft isn't running"
           description="This page opens for the live auction once a season exists."
@@ -88,7 +113,7 @@ export default async function DraftPage() {
   // the auction is finished, the room offers them the next step instead.
   const user = await getSessionUser();
   const isAdmin = user?.role === "ADMIN";
-  const [preflight, regularSeasonStep, renderedDraftStatus, scout] =
+  const [preflight, regularSeasonStep, renderedDraftStatus, scout, draftChannel] =
     await Promise.all([
       isAdmin ? loadStartDraftPreflight(season) : null,
       isAdmin ? loadRegularSeasonStep(season) : null,
@@ -103,6 +128,7 @@ export default async function DraftPage() {
       getSeasonDraftStatus(season.id).then((status) =>
         draftScoutWanted(status) ? loadDraftScoutInfo(season) : null,
       ),
+      isAdmin ? draftChannelReady() : false,
     ]);
   const adminStart = preflight
     ? {
@@ -175,22 +201,18 @@ export default async function DraftPage() {
         : undefined;
 
   return (
-    <div className="space-y-4">
-      {/* One line, not the site's two-line PageTitle: on a phone the old
-          title, subtitle and divider sat ~120px above the auction clock on a
-          screen where every pixel above the bid buttons costs time. */}
-      <h1 className="flex min-w-0 items-baseline gap-2 font-display text-2xl font-semibold leading-tight tracking-tight text-fg">
-        <span className="shrink-0">Draft room</span>{" "}
-        <span className="min-w-0 truncate font-sans text-sm font-normal text-muted">
-          {season.name}
-        </span>
-      </h1>
+    <div>
+      <DraftHeader seasonName={season.name} status={renderedDraftStatus} />
+      <div className="my-2 flex justify-end">
+        <Link href="/draft/practice" data-practice-entry className={buttonClasses("secondary", "sm", "min-h-11")}>Practice auction</Link>
+      </div>
       {/* The room handles every draft status itself (waiting → live →
           complete) via its poll. A server-rendered gate here went stale the
           moment the admin clicked start, stranding the whole league on a
           dead page at the worst possible time — nominations run on a clock. */}
       <DraftRoom
         seasonId={season.id}
+        draftChannel={draftChannel}
         pauseAction={pauseDraftAction}
         resumeAction={resumeDraftAction}
         undoAction={undoLastSaleAction}

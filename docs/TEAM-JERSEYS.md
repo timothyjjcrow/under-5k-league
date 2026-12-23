@@ -23,15 +23,35 @@ league's production `Team.id` it was made for (read from us.ggd2l.com/teams on
 Three teams already go by another name on the site than in their shop.
 
 A set is the team's group and five products, position 1 first. A product's
-address is `<team>-<player>-position-<n>-ggd2l-season-2-jersey` under its
-shop's `/products/`; one product (First Blood, position 5) kept the address it
-was created with and is written out in full. All 60 addresses answered 200 on
-2026-11-16. If a product is renamed or replaced in Fourthwall, change its
-address in `JERSEYS`: nothing on the site checks the shops.
+address is `<team>-<slug>-position-<n>-ggd2l-season-2-jersey` under its
+shop's `/products/`. A listing keeps the address it was created with when its
+player changes, so a slug can name the player who had it first; an address
+that no longer fits the pattern (First Blood's position 5, and Rejects'
+moon and Bóbr Kurwa, who swapped positions) is written out in full. All 60
+addresses answered 200 on 2026-11-16 and again on 2026-12-06, when six
+listings had changed player or position after the restyle. If a product is
+renamed or replaced in Fourthwall, change its player or address in `JERSEYS`:
+nothing on the site checks the shops.
 
 A team's page (`/teams/[id]`) shows the set only while its season is the
-active one, as five links and "All Group A jerseys" (`TeamJerseyLinks`);
-`/teams` links each such team's card to that section.
+active one (`TeamJerseyLinks`): the front all five players share, then each
+player's back, each a link to that player's product, then "All Group A
+jerseys". `/teams` links each such team's card to that section.
+
+## The jersey pictures
+
+The pictures are `public/merch/season-2/<team>/front.webp` and
+`<position>.webp` (`jerseyImage` builds the paths). Each is Fourthwall's flat
+view of the listed jersey, the shirt on its own with no model: 600 × 600,
+transparent WebP, about 30-55 KB. They were made from the reviewed flats in
+`output/merch/na-store-replacement/individual-proofs/` (800 × 800) and checked
+against every listing's live photos on 2026-12-06: the same design, name,
+number and role on all 60 backs and the same front on each team's five
+listings. When a listing changes hands, replace that position's file (same
+name) and the player in `JERSEYS`. The page loads them lazily as plain
+`<img>` (no `/_next/image` resizing on the box), and `next.config.ts` keeps
+`/merch/` a day fresh like `/brand/`. `team-jerseys.test.ts` fails if any of
+the 72 files is missing, not a 600 × 600 WebP, or over 120 KB.
 
 Where the Team rows are not the production ones (fixtures, a restored copy),
 the fallback is the roster: a team shows a set when at least three of its

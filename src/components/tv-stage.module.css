@@ -1,0 +1,280 @@
+/* Match the full-width landscape band above the guide. The body is the
+   inline-size container, so this excludes a desktop scrollbar. */
+.stage {
+  --gutter: 12px;
+  --side: clamp(0px, (100cqi - 400px) / 2, 12px);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px var(--side) 12px;
+  color: var(--color-fg);
+  background: #080c13;
+}
+.stage[data-tv-mode="inline"] {
+  margin-inline: calc(50% - 50cqi);
+  margin-bottom: 1rem;
+  scroll-margin-top: 4rem;
+}
+@media (812px <= width < 836px) {
+  .stage:has(.tile + .tile) {
+    padding-inline: 0;
+  }
+}
+.stage[data-tv-mode="theater"] {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-bottom));
+}
+:global(body):has(.stage) {
+  /* Reflow above the guide should never pull the viewer down to the
+     previously clicked guide row as they return from theater. */
+  overflow-anchor: none;
+}
+:global(body):has(.stage[data-tv-mode="theater"]) {
+  overflow: hidden;
+}
+/* Leave the guide's controls directly under the live picture. Keep the
+   page title in the accessibility tree without the decorative banner. */
+.stage:not([data-tv-mode="mini"]) ~ [data-tv-cursor] > :global(.landscape-band) {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  min-height: 0;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+}
+:global(#main):has(> .stage[data-tv-mode="inline"]) {
+  padding-top: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-inline: 4px;
+  font-size: 0.875rem;
+}
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
+}
+.view[data-side] {
+  flex-direction: row;
+}
+.stage[data-tv-mode="theater"] .view {
+  flex: 1 0 auto;
+}
+.ended {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 18px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: var(--color-surface);
+  font-size: .875rem;
+}
+.stage:not(:has(.tile)) .ended {
+  flex: 1 0 auto;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.view[data-side] .chat {
+  width: 320px;
+  flex-shrink: 0;
+}
+.view:not([data-side]) .chat {
+  min-height: max(400px, 65dvh);
+}
+.grid {
+  position: relative;
+  display: grid;
+  flex: 1 0 auto;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--gutter);
+}
+.view[data-side] .grid {
+  flex-basis: 0;
+}
+.grid[data-columns="2"] {
+  --split: calc((100% - var(--gutter)) * var(--share, 0.5));
+  grid-template-columns: var(--split) minmax(0, 1fr);
+}
+.grid[data-columns="2"] .featured {
+  grid-column: span 2;
+}
+.stage[data-tv-mode="theater"] .grid {
+  flex: 1 0 auto;
+  grid-auto-rows: minmax(356px, 1fr);
+}
+.tile {
+  container-type: inline-size;
+  min-width: 0;
+  background: var(--color-surface);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--color-line-soft);
+  display: flex;
+  flex-direction: column;
+}
+.tile[data-drop] {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.video {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: black;
+  min-height: 300px;
+  flex: 1 0 auto;
+}
+.stage[data-tv-mode="inline"] .video {
+  width: 100%;
+  aspect-ratio: 16/9;
+  max-height: calc(100dvh - 200px);
+}
+.stage[data-tv-mode="mini"] .video {
+  height: 300px;
+}
+.caption {
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  gap: 3px;
+  min-height: 56px;
+  font-size: 0.8125rem;
+}
+.caption:has(input) {
+  flex-wrap: wrap;
+}
+.caption:has(input) > div:has(input) {
+  order: 1;
+  flex-basis: 100%;
+}
+.control {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  min-width: 36px;
+  gap: 6px;
+  border-radius: 7px;
+  color: var(--color-muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+.control:hover, .control:focus-within {
+  background: var(--color-surface-2);
+  color: var(--color-fg);
+}
+.toolbar .control {
+  padding-inline: 7px;
+}
+.control[aria-pressed="true"] {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+.control:focus-visible, .control:has(select:focus-visible), .divider:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+.control select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.grip {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.grip:active {
+  cursor: grabbing;
+}
+.divider {
+  position: absolute;
+  inset-block: 0;
+  left: var(--split);
+  width: var(--gutter);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: col-resize;
+}
+.divider::after {
+  content: "";
+  width: 4px;
+  height: 48px;
+  border-radius: 2px;
+  background: var(--color-line);
+}
+.divider:is(:hover, :active, :focus-visible)::after {
+  background: var(--color-accent);
+}
+.stage[data-tv-mode="mini"] {
+  position: fixed;
+  z-index: 40;
+  bottom: calc(1.25rem + var(--mobile-dock-height));
+  width: 418px;
+  padding: 5px;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  box-shadow: 0 16px 56px #000a;
+}
+@container (min-width: 690px) {
+  .caption {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .caption .control:has(.word) {
+    padding-inline: 9px;
+  }
+}
+@container (width < 690px) {
+  .caption .word {
+    display: none;
+  }
+}
+@container (width < 475px) {
+  .caption {
+    gap: 1px;
+    padding-inline: 3px;
+  }
+}
+@media (width < 1150px) {
+  .toolbar .word {
+    display: none;
+  }
+}
+@media (width < 800px), (height < 535px) {
+  .control.mini {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .control {
+    min-width: 44px;
+    height: 44px;
+  }
+}

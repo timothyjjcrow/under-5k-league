@@ -1,4 +1,11 @@
+import { createHash } from "node:crypto";
 import { prisma } from "./prisma";
+import {
+  checkinAudienceKey,
+  remainingCheckins,
+  sameCheckinSide,
+  type CaptainNotice,
+} from "./captain-notices";
 import {
   CHECKIN_NUDGE_THROTTLE_SECONDS,
   MATCH_PHASE,
@@ -17,12 +24,15 @@ import {
   checkinNudgeAnnouncement,
   getWebhookUrl,
   sendDiscordMessage,
+  WAITING_SHOWN,
+  type MentionAllowlist,
 } from "./discord";
 import { mentionsOf } from "./discord-mentions";
+import { discordMutationsAllowed } from "./discord-mutation-policy";
 import { isPlayoffPhase } from "./league-lifecycle";
 import { roundLabelsForPost } from "./playoff-rounds";
 import { singleActiveSeason } from "./season";
-import { claimThrottle } from "./settings";
+import { claimThrottle, releaseUnsentThrottle } from "./settings";
 
 // A captain's one-button "please check in" for their own team. The weekly
 // reminder names everyone who hasn't answered about a day ahead, and pings
@@ -54,12 +64,58 @@ export type CheckinNudgeResult =
     }
   | { ok: false; error: string };
 
-export async function sendCheckinNudge(opts: {
-  matchId: string;
-  captainId: string;
-  nowMs: number;
-}): Promise<CheckinNudgeResult> {
-  const { matchId, captainId, nowMs } = opts;
+// Both captain surfaces and the write use the same audience. Never put
+// contact identifiers into a hidden field or accept recipients from a form.
+async function audienceFor(
+  match: { id: string; scheduleRevision: number },
+  teamId: string,
+  ids: string[],
+) {
+  const people = await prisma.user.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, discordId: true },
+    orderBy: { id: "asc" },
+  });
+  // Linked players first if a custom league exceeds the post's name limit.
+  people.sort((a, b) => Number(!!b.discordId) - Number(!!a.discordId));
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify([match.id, match.scheduleRevision, teamId,
+      people.map(p => [p.id, p.name, p.discordId])]))
+    .digest("hex");
+  return { people, fingerprint };
+}
+
+export async function previewCheckinNudge(
+  match: { id: string; scheduleRevision: number },
+  teamId: string,
+  waiting: string[],
+  nowMs: number,
+) {
+  if (!waiting.length || !discordMutationsAllowed() || !(await getWebhookUrl())) return null;
+  const [audience, sentAt] = await Promise.all([
+    audienceFor(match, teamId, waiting),
+    checkinNudgeBlockedSince(match.id, teamId, match.scheduleRevision, nowMs),
+  ]);
+  if (audience.people.length !== waiting.length) return null;
+  return {
+    teamId, sentAt, fingerprint: audience.fingerprint,
+    waiting: waiting.length,
+    recipients: audience.people.slice(0, WAITING_SHOWN).map(person => ({
+      name: person.name,
+      ping: !!person.discordId,
+    })),
+  };
+}
+
+export type CaptainNudge = NonNullable<Awaited<ReturnType<typeof previewCheckinNudge>>>;
+
+type QueuedCheckin = Extract<CaptainNotice, { kind: "checkin-nudge" }>;
+
+async function checkinSource(
+  matchId: string,
+  source: { captainId: string } | QueuedCheckin,
+  nowMs: number,
+) {
   const [season, match] = await Promise.all([
     prisma.season
       .findMany({
@@ -87,29 +143,34 @@ export async function sendCheckinNudge(opts: {
       },
     }),
   ]);
-  if (!match) return { ok: false, error: "Unknown match" };
+  if (!match) return { ok: false as const, error: "Unknown match" };
+  const captainId = "captainId" in source
+    ? source.captainId
+    : [match.homeTeam, match.awayTeam].find((team, index) =>
+        sameCheckinSide(index ? match.awayTeamId : match.homeTeamId, team.captainId, source.side),
+      )?.captainId;
   const teamId =
     match.homeTeam.captainId === captainId
       ? match.homeTeamId
       : match.awayTeam.captainId === captainId
         ? match.awayTeamId
         : null;
-  if (!teamId) {
+  if (!teamId || !captainId) {
     return {
-      ok: false,
+      ok: false as const,
       error: "Only a captain in this match can remind their team to check in.",
     };
   }
   const team = teamId === match.homeTeamId ? match.homeTeam : match.awayTeam;
   if (!season || match.seasonId !== season.id) {
-    return { ok: false, error: "That match belongs to an archived season" };
+    return { ok: false as const, error: "That match belongs to an archived season" };
   }
   if (team.withdrawn) {
-    return { ok: false, error: "Your team has withdrawn from the season." };
+    return { ok: false as const, error: "Your team has withdrawn from the season." };
   }
   if (match.status === MATCH_STATUS.LIVE) {
     return {
-      ok: false,
+      ok: false as const,
       error: "The series has started, so check-in for this match is closed.",
     };
   }
@@ -119,7 +180,7 @@ export async function sendCheckinNudge(opts: {
     match,
     nowMs,
   );
-  if (closed) return { ok: false, error: CHECKIN_REFUSAL_MESSAGE[closed] };
+  if (closed) return { ok: false as const, error: CHECKIN_REFUSAL_MESSAGE[closed] };
 
   // The side as check-in sees it: roster minus covered seats, plus standins.
   const [side, rows] = await Promise.all([
@@ -133,9 +194,71 @@ export async function sendCheckinNudge(opts: {
     (id) => id !== captainId,
   );
   if (waitingIds.length === 0) {
-    return { ok: false, error: "Everyone on your team has already answered." };
+    return { ok: false as const, error: "Everyone on your team has already answered." };
   }
+  return { ok: true as const, teamId, team, captainId, match, waitingIds };
+}
 
+async function composeCheckin(
+  { captainId, team, match }: Extract<Awaited<ReturnType<typeof checkinSource>>, { ok: true }>,
+  waitingOn: { name: string; discordId: string | null }[],
+) {
+  const captain = await prisma.user.findUnique({ where: { id: captainId }, select: { name: true } });
+  const roundLabel = (await roundLabelsForPost([match])).get(match.id);
+  return checkinNudgeAnnouncement({
+    captainName: captain?.name ?? "Your captain",
+    teamName: team.name,
+    homeName: match.homeTeam.name,
+    awayName: match.awayTeam.name,
+    week: match.week,
+    isPlayoff: isPlayoffPhase(match.phase),
+    isTiebreaker: match.phase === MATCH_PHASE.TIEBREAKER,
+    roundLabel,
+    whenMs: match.scheduledAt?.getTime() ?? null,
+    matchId: match.id,
+    waitingOn,
+  });
+}
+
+// Rebuild rather than strip mentions: an answered or covered player must
+// disappear from the names as well. The original list and its allowlist
+// are ceilings, even when a different player has since joined the side.
+export async function currentCheckinPost(
+  notice: QueuedCheckin,
+  mentions: MentionAllowlist | undefined,
+  nowMs: number,
+) {
+  const source = await checkinSource(notice.matchId, notice, nowMs);
+  if (!source.ok || source.match.scheduleRevision !== notice.revision) return null;
+  const { teamId, match, waitingIds } = source;
+  const ids = remainingCheckins(waitingIds, notice.list);
+  if (!ids.length) return null;
+  const [claim, { people }] = await Promise.all([
+    prisma.setting.findUnique({
+      where: { key: checkinNudgeKey(match.id, teamId, notice.revision) },
+      select: { value: true },
+    }),
+    audienceFor(match, teamId, ids),
+  ]);
+  if (!people.length || (claim && Date.parse(claim.value) > notice.nowMs)) return null;
+  const allowed = new Set(mentions?.users);
+  const waitingOn = people.map(({ name, discordId }) => ({
+    name, discordId: discordId && allowed.has(discordId) ? discordId : null,
+  }));
+  const post = await composeCheckin(source, waitingOn);
+  return { content: post.content, mentions: mentionsOf(post.mentionUserIds) };
+}
+
+export async function sendCheckinNudge(opts: {
+  matchId: string;
+  captainId: string;
+  nowMs: number;
+  expectedAudience: string;
+}): Promise<CheckinNudgeResult> {
+  const { matchId, captainId, nowMs } = opts;
+  const source = await checkinSource(matchId, { captainId }, nowMs);
+  if (!source.ok) return source;
+  const { match, teamId, waitingIds } = source;
   // No channel means nothing to send: refuse before claiming, so setting the
   // webhook up later isn't met by a window this attempt burned.
   if (!(await getWebhookUrl())) {
@@ -144,6 +267,11 @@ export async function sendCheckinNudge(opts: {
       error: "This league has no Discord channel set up for reminders.",
     };
   }
+  const { fingerprint, people: waitingOn } = await audienceFor(match, teamId, waitingIds);
+  if (opts.expectedAudience !== fingerprint || waitingOn.length !== waitingIds.length) {
+    return { ok: false, error: "The kickoff or reminder list changed. Refresh and check who still needs a reminder." };
+  }
+
   const key = checkinNudgeKey(match.id, teamId, match.scheduleRevision);
   if (!(await claimThrottle(key, CHECKIN_NUDGE_THROTTLE_SECONDS, nowMs))) {
     return {
@@ -159,29 +287,7 @@ export async function sendCheckinNudge(opts: {
   let reminded = 0;
   let pinged = 0;
   try {
-    const people = await prisma.user.findMany({
-      where: { id: { in: [...waitingIds, captainId] } },
-      select: { id: true, name: true, discordId: true },
-    });
-    const byId = new Map(people.map((p) => [p.id, p]));
-    const roundLabel = (await roundLabelsForPost([match])).get(match.id);
-    const waitingOn = waitingIds.flatMap((id) => {
-      const person = byId.get(id);
-      return person ? [{ name: person.name, discordId: person.discordId }] : [];
-    });
-    const announcement = checkinNudgeAnnouncement({
-      captainName: byId.get(captainId)?.name ?? "Your captain",
-      teamName: team.name,
-      homeName: match.homeTeam.name,
-      awayName: match.awayTeam.name,
-      week: match.week,
-      isPlayoff: isPlayoffPhase(match.phase),
-      isTiebreaker: match.phase === MATCH_PHASE.TIEBREAKER,
-      roundLabel,
-      whenMs: match.scheduledAt?.getTime() ?? null,
-      matchId: match.id,
-      waitingOn,
-    });
+    const announcement = await composeCheckin(source, waitingOn);
     reminded = waitingOn.length;
     pinged = announcement.mentionUserIds.length;
     sent = await sendDiscordMessage(
@@ -194,13 +300,12 @@ export async function sendCheckinNudge(opts: {
           nowMs,
         ),
         expiryGroup: checkinNudgeAnnouncementGroup(match.id),
+        dedupeKey: checkinAudienceKey(teamId, captainId, match.scheduleRevision, waitingIds, nowMs),
       },
     );
   } finally {
     if (!sent) {
-      await prisma.setting.deleteMany({
-        where: { key, value: new Date(nowMs).toISOString() },
-      });
+      await releaseUnsentThrottle(key, nowMs);
     }
   }
   if (!sent) {
@@ -236,6 +341,9 @@ export async function checkinNudgeBlockedSince(
 
 /** The captain's toast after a reminder went out. */
 export function checkinNudgeToast(reminded: number, pinged: number): string {
+  if (reminded > WAITING_SHOWN) {
+    return `Queued a Discord reminder for ${reminded} players. The post names ${WAITING_SHOWN} and mentions ${pinged}. Follow up with the others directly.`;
+  }
   const who =
     reminded === 1
       ? "the 1 player who hasn't answered"
@@ -249,5 +357,5 @@ export function checkinNudgeToast(reminded: number, pinged: number): string {
           ? " They haven't linked Discord, so they were named without a ping."
           : " None of them have linked Discord, so they were named without a ping."
         : ` ${unlinked} of them ${unlinked === 1 ? "hasn't" : "haven't"} linked Discord, so they were named without a ping.`;
-  return `Posted a check-in reminder in Discord for ${who}.${note}`;
+  return `Queued a Discord reminder for ${who}.${note}`;
 }

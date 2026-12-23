@@ -16,16 +16,16 @@ import { singleActiveSeason } from "./season";
 import { UserFacingError } from "./user-facing-error";
 import { parseAdminSteamIds, resolveSessionRole } from "./users";
 import {
+  availableScrimCaptains,
   describeScrimConflict,
   findConfirmedScrimConflict,
   scrimCollisionRange,
 } from "./scrim-schedule-conflict";
 import { isSerializationConflict, isUniqueViolation } from "./prisma-errors";
-import { SCRIM_PAST_GRACE_MS } from "./scrim-window";
+import { SCRIM_MAX_AHEAD_MS, SCRIM_PAST_GRACE_MS } from "./scrim-window";
 import { raceHook } from "./race-hook";
 import { scrimEndedMessage } from "./scrim-view";
 
-const MAX_AHEAD_MS = 180 * 24 * 60 * 60 * 1000;
 export const SCRIM_GUEST_LIMIT_PER_TEAM = 5;
 export const SCRIM_GUEST_NAME_MAX_LENGTH = 60;
 
@@ -113,7 +113,7 @@ function assertSaneScrimTime(scheduledAt: Date, now = new Date()): void {
   if (scheduledAt.getTime() < now.getTime() - SCRIM_PAST_GRACE_MS) {
     throw new UserFacingError("That scrim time is in the past");
   }
-  if (scheduledAt.getTime() > now.getTime() + MAX_AHEAD_MS) {
+  if (scheduledAt.getTime() > now.getTime() + SCRIM_MAX_AHEAD_MS) {
     throw new UserFacingError("That scrim time is too far out — check the year");
   }
 }
@@ -514,21 +514,16 @@ export async function createScrim(
     }
     throw error;
   }
-  // The captains who could claim it: every other team still in the league.
+  // The captains who could claim it: other active teams free at that time.
   // Read after the commit — a ping list has no business in the transaction.
   // The scrim is posted by now, so a failed read costs the ping, never the
   // booking: throwing here would tell the captain the post failed and send
   // them to post the same time again.
   let notifyUserIds: string[] = [];
   try {
-    const otherCaptains = await prisma.team.findMany({
-      where: {
-        seasonId: posted.seasonId,
-        withdrawn: false,
-        id: { not: posted.hostTeam.id },
-      },
-      select: { captainId: true },
-    });
+    const otherCaptains = await availableScrimCaptains(
+      prisma, posted.seasonId, posted.hostTeam.id, posted.scheduledAt,
+    );
     notifyUserIds = otherCaptains
       .map((team) => team.captainId)
       .filter((captainId) => captainId !== viewerId);

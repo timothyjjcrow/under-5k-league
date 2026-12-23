@@ -1,5 +1,7 @@
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
+import { HighlightPreview } from "@/components/highlight-preview";
+import { getHighlights } from "@/lib/highlights";
 import { getSeasonGamesForRecap } from "@/lib/cached-queries";
 import { computeSeasonAwards, type Award } from "@/lib/awards";
 import { impactPointsRule } from "@/lib/fantasy";
@@ -30,7 +32,10 @@ export async function SeasonAwards({
   /** Decided series, counted by the page from the matches it already has. */
   completedSeries: number;
 }) {
-  const games = await getSeasonGamesForRecap(seasonId);
+  const [games, clips] = await Promise.all([
+    getSeasonGamesForRecap(seasonId),
+    getHighlights({ seasonId, limit: 3 }),
+  ]);
   const {
     awardGames,
     totalKills,
@@ -97,6 +102,14 @@ export async function SeasonAwards({
           hint={`${heroes.size} heroes`}
         />
       </div>
+      <HighlightPreview
+        id="season-clips"
+        title={clips[0]?.votes ? "Clip of the season" : "Season highlights"}
+        clips={clips}
+        href={`/highlights?${new URLSearchParams({ season: seasonId })}`}
+        action="All season clips"
+        headingLevel={3}
+      />
       {awards.length > 0 ? (
         // Rows that fill themselves: each card starts at 16rem and grows,
         // so however many awards the season produced (they are skipped

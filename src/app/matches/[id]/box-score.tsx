@@ -11,6 +11,7 @@ import {
 } from "@/lib/benchmarks";
 import { Avatar, Badge, HeroIcon, KDA, PlayerLink } from "@/components/ui";
 import { itemStripData } from "@/components/item-build";
+import { PlayerRows } from "./box-score-order";
 import { BoxScoreLine, type LineReport } from "./box-score-line";
 
 // The recorded team net-worth split from this game's box score, with an
@@ -93,6 +94,8 @@ export function NetWorthAdvantage({
 
 export function SidePlayers({
   label,
+  side,
+  sideId,
   win,
   players,
   userName,
@@ -102,6 +105,8 @@ export function SidePlayers({
   teamId,
 }: {
   label: string;
+  side: "Radiant" | "Dire";
+  sideId: string;
   win: boolean;
   players: PlayerStat[];
   userName: Map<string, string>;
@@ -124,8 +129,9 @@ export function SidePlayers({
     // (BoxScoreLine): hero and name, then gpm, lh and net worth, then KDA.
     // Narrower (a phone, a tablet's half) the numbers take a second line.
     <div
+      id={sideId}
       className={cn(
-        "@container min-w-0 rounded-xl border p-3",
+        "@container min-w-0 scroll-mt-24 rounded-xl border p-3",
         win ? "border-success/40 bg-success/5" : "border-line",
       )}
       {...(teamId ? teamStripe(teamId) : {})}
@@ -143,10 +149,15 @@ export function SidePlayers({
             <Badge className="shrink-0">Loss</Badge>
           )}
         </span>
-        {/* No team net-worth total here: the Recorded net worth panel above
-            both sides already prints it. */}
+        {label !== side ? (
+          <span className={cn("text-xs font-semibold uppercase tracking-wider", side === "Radiant" ? "text-emerald-300" : "text-rose-300")}>
+            {side}
+          </span>
+        ) : null}
       </div>
-      <ul className="space-y-0.5">
+      <PlayerRows stats={ordered.map(({ kills, deaths, assists, netWorth, gpm, lastHits }) => ({
+        kills, deaths, assists, netWorth: netWorth ?? null, gpm: gpm ?? null, lastHits: lastHits ?? null,
+      }))}>
         {ordered.map((p, idx) => {
           const displayName = p.userId
             ? (userName.get(p.userId) ?? p.personaname ?? "Unknown")
@@ -179,7 +190,7 @@ export function SidePlayers({
                   {p.userId ? (
                     <PlayerLink
                       userId={p.userId}
-                      className="min-w-6 text-sm [overflow-wrap:anywhere]"
+                      className="min-w-6 text-sm font-semibold [overflow-wrap:anywhere]"
                     >
                       {displayName}
                     </PlayerLink>
@@ -203,7 +214,7 @@ export function SidePlayers({
                   kills={p.kills}
                   deaths={p.deaths}
                   assists={p.assists}
-                  className="shrink-0 text-right text-xs @lg:col-start-4 @lg:row-start-1 @lg:w-16"
+                  className="shrink-0 text-right text-sm @lg:col-start-4 @lg:row-start-1 @lg:w-16"
                 />
               }
               stats={
@@ -214,7 +225,7 @@ export function SidePlayers({
                   // down the side, which is the comparison they exist for.
                   // On one line (@lg) the bar gets a fixed width too: an
                   // auto track sizes to content, and a w-full bar has none.
-                  <div className="col-span-full mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-10 text-[11px] tabular-nums text-muted @lg:col-span-1 @lg:col-start-3 @lg:row-start-1 @lg:mt-0 @lg:flex-nowrap @lg:pl-0">
+                  <div className="col-span-full mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-10 text-xs tabular-nums text-muted @lg:col-span-1 @lg:col-start-3 @lg:row-start-1 @lg:mt-0 @lg:flex-nowrap @lg:pl-0">
                     {hasGpm ? (
                       <span className="w-14" title="Gold per minute">
                         {p.gpm ?? "—"} gpm
@@ -252,7 +263,7 @@ export function SidePlayers({
             />
           );
         })}
-      </ul>
+      </PlayerRows>
     </div>
   );
 }

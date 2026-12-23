@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { prisma } from "./prisma";
 import { claimThrottle, getSetting, setSetting } from "./settings";
 import { runAfterResponse } from "./after-response";
 import {
@@ -108,7 +110,8 @@ export type LeagueRoleSyncOutcome =
   | "unchanged"
   | "throttled"
   | "applied"
-  | "partial";
+  | "partial"
+  | "forbidden";
 
 export type LeagueRoleSyncOptions = {
   nowMs?: number;
@@ -117,6 +120,15 @@ export type LeagueRoleSyncOptions = {
    *  and joined the server with it). */
   retryNow?: string[];
 };
+
+// A rejoin invalidates a prior grant even if this pass is throttled or the
+// process stops before it reaches Discord. Each callback gets a new token;
+// acknowledging an older rejoin must leave a later one for the next pass.
+async function queueLeagueRoleRetries(spec: LeagueRoleSpec, ids: readonly string[]) {
+  await Promise.all([...new Set(ids)].map((id) =>
+    setSetting(`${spec.keys.state}:rejoin:${id}`, randomUUID()),
+  ));
+}
 
 /**
  * One automatic pass: the rule against the ledger, then only the difference.
@@ -129,15 +141,45 @@ export async function syncLeagueRole(
   const nowMs = options.nowMs ?? Date.now();
   const cfg = await spec.config();
   if (!cfg) return "off";
+  if (options.retryNow?.length) await queueLeagueRoleRetries(spec, options.retryNow);
+  const retryPrefix = `${spec.keys.state}:rejoin:`;
+  const state = await prisma.setting.findMany({
+    where: { OR: [{ key: spec.keys.state }, { key: { startsWith: retryPrefix } }] },
+    select: { key: true, value: true },
+  });
+  // Read targets after outstanding rejoins, so a request observed here is
+  // judged against the account link that produced it.
   const targets = await spec.targets();
-  const raw = await getSetting(spec.keys.state);
+  const holders = new Set(targets.holders);
+  const pending = state.filter((row) => row.key.startsWith(retryPrefix));
+  const raw = state.find((row) => row.key === spec.keys.state)?.value ?? null;
   let ledger = parseLeagueRoleLedger(raw, cfg.roleId);
   if (spec.presumeOthersOnNewLedger && !leagueRoleLedgerStored(raw, cfg.roleId)) {
     ledger = presumeLeagueRoleHeld(ledger, targets.others);
   }
-  for (const id of options.retryNow ?? []) delete ledger.away[id];
+  const returning = new Set(pending.map((row) => row.key.slice(retryPrefix.length)).filter((id) => holders.has(id)));
+  ledger.held = ledger.held.filter((id) => !returning.has(id));
+  for (const id of returning) delete ledger.away[id];
+
+  const acknowledge = async (writes: LeagueRoleWrite[]) => {
+    const finished = new Set(writes
+      .filter((w) => w.outcome === "ok" || w.outcome === "not-a-member")
+      .map((w) => w.discordId));
+    const completed = pending.filter(({ key }) => {
+      const id = key.slice(retryPrefix.length);
+      return !holders.has(id) || finished.has(id);
+    });
+    if (completed.length) await prisma.setting.deleteMany({ where: { OR: completed } });
+  };
   const plan = leagueRolePlan(targets.holders, ledger, nowMs);
-  if (leagueRolePlanEmpty(plan)) return "unchanged";
+  if (leagueRolePlanEmpty(plan)) {
+    if (ledger.forbidden) {
+      delete ledger.forbidden;
+      await writeLedger(spec, ledger);
+    }
+    await acknowledge([]);
+    return "unchanged";
+  }
   if (!(await claimThrottle(spec.keys.at, LEAGUE_ROLE_MIN_SECONDS, nowMs))) {
     return "throttled";
   }
@@ -164,7 +206,14 @@ export async function syncLeagueRole(
       break;
     }
   }
-  await writeLedger(spec, ledgerAfterWrites(ledger, writes, plan.forget, Date.now()));
+  const nextLedger = ledgerAfterWrites(ledger, writes, plan.forget, Date.now());
+  const forbidden = writes.some((w) => w.outcome === "forbidden");
+  if (forbidden || (ledger.forbidden && !writes.some((w) => w.outcome === "ok"))) {
+    nextLedger.forbidden = true;
+  }
+  await writeLedger(spec, nextLedger);
+  await acknowledge(writes);
+  if (forbidden) return "forbidden";
   return partial || writes.some((w) => w.outcome === "failed")
     ? "partial"
     : "applied";
@@ -176,17 +225,27 @@ export async function syncLeagueRole(
  * waits it out once and looks again: the winner may have read the league
  * before this write landed. Never throws.
  */
-export function refreshLeagueRole(
+export async function refreshLeagueRole(
   spec: LeagueRoleSpec,
   options: { retryNow?: string[] } = {},
 ): Promise<void> {
+  if (options.retryNow?.length) {
+    try {
+      if (!(await spec.config())) return;
+      await queueLeagueRoleRetries(spec, options.retryNow);
+    } catch {
+      // The link is committed. Give the deferred pass one more chance to
+      // persist the rejoin without blocking the OAuth callback on Discord.
+      return runAfterResponse(() => syncLeagueRole(spec, options));
+    }
+  }
   return runAfterResponse(async () => {
-    const first = await syncLeagueRole(spec, options);
+    const first = await syncLeagueRole(spec);
     if (first !== "throttled") return;
     await new Promise((resolve) =>
       setTimeout(resolve, LEAGUE_ROLE_MIN_SECONDS * 1000 + 250),
     );
-    await syncLeagueRole(spec, options);
+    await syncLeagueRole(spec);
   });
 }
 
@@ -350,7 +409,12 @@ export async function reconcileLeagueRole<T extends LeagueRoleTargets>(
   await Promise.all(workers);
   // Absentees no longer covered by the rule need no memory.
   for (const id of Object.keys(away)) if (!holders.has(id)) delete away[id];
-  await writeLedger(spec, { roleId: cfg.roleId, held: [...held], away });
+  await writeLedger(spec, {
+    roleId: cfg.roleId,
+    held: [...held],
+    away,
+    ...((counts.forbidden || (ledger.forbidden && counts.failed > 0)) && { forbidden: true }),
+  });
   return { ok: true, counts, targets };
 }
 
@@ -359,6 +423,7 @@ export type LeagueRoleStatus<T extends LeagueRoleTargets = LeagueRoleTargets> = 
   roleId: string | null;
   /** Bot token and guild are set. */
   botReady: boolean;
+  forbidden: boolean;
   targets: T;
   /** How many the site last made sure hold it (the ledger). */
   given: number;
@@ -376,6 +441,7 @@ export async function getLeagueRoleStatus<T extends LeagueRoleTargets>(
   return {
     roleId,
     botReady,
+    forbidden: ledger?.forbidden === true,
     targets,
     given: ledger?.held.length ?? 0,
     away: ledger ? Object.keys(ledger.away).length : 0,

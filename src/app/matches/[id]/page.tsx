@@ -1,25 +1,41 @@
+import { SiteResult } from "@/components/tv-spoilers";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import { signInHref } from "@/lib/sign-in";
+import { canPlanCast, getCastPlans, getMatchLiveAlert } from "@/lib/cast-planning";
+import { CastPlans, MatchLiveAlert } from "@/components/cast-plans";
+import { getMatchStreams } from "@/lib/match-stream-service";
+import { streamListingCursor } from "@/lib/result-sync-status";
+import { rivalPath } from "@/lib/rivalries";
+import { singleSearchParam } from "@/lib/search-params";
 import { matchMetadata } from "@/lib/link-preview-metadata";
 import { waitingForResultNote } from "@/lib/match-hosting";
 import { matchResultsOpen } from "@/lib/league-lifecycle";
+import { getSetting, missingTicketKey } from "@/lib/settings";
 import { groupPlayoffRounds, matchRoundLabel } from "@/lib/schedule";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
 import { AdminMatchTools } from "@/components/admin-match-tools";
-import { ContextBackLink } from "@/components/context-back-link";
+import { MatchStreamPanel } from "@/components/match-streams";
+import { TeamRoomLinks } from "@/components/team-room-links";
+import Link from "@/components/app-link";
+import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { ShareButton } from "@/components/share-button";
-import { SectionNav } from "@/components/section-nav";
+import { comparisonPath } from "@/app/teams/compare-data";
+import { SectionHashReveal, SectionLink, SectionNav } from "@/components/section-nav";
 import { CardSkeleton, EmptyState, textLink } from "@/components/ui";
 import { CaptainTodos } from "./captain-todos";
 import { CaptainTools } from "./captain-tools";
+import { loadMatchHighlights, MatchHighlights } from "./highlights";
 import { LiveSeriesCheckin } from "./live-series-checkin";
 import {
   loadMatch,
   loadPostseason,
   loadRecordWatchBook,
   parseMatchGames,
+  type MatchPageMatch,
+  type MatchPostseason,
 } from "./load";
 import { PlayerLobbyPanel } from "./lobby-panel";
 import { MatchGames } from "./match-games";
@@ -29,20 +45,25 @@ import { PlayoffContextLine, TiebreakerNote } from "./round-context";
 import { MatchScoreboard } from "./scoreboard";
 import { StreamOverlayLinks } from "./stream-overlay-links";
 
+function roundLabel(match: MatchPageMatch, postseason: MatchPostseason) {
+  return matchRoundLabel(match, groupPlayoffRounds(postseason).totalRounds);
+}
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  // The round and teams, then the kickoff, live score or result.
-  const metadata = await matchMetadata(id);
+  // Both reads share the page's request cache, including the match object
+  // that keys the postseason lookup.
+  const match = await loadMatch(id);
   // notFound() in metadata: crawlers wait for metadata, so they get a real
   // 404 status. Browsers get streamed metadata, so the not-found page
   // arrives with a 200 and Next's noindex tag (its documented streaming
   // behaviour).
-  if (!metadata) notFound();
-  return metadata;
+  if (!match) notFound();
+  return matchMetadata({ match, round: roundLabel(match, await loadPostseason(match)) });
 }
 
 /**
@@ -53,37 +74,50 @@ export async function generateMetadata({
  */
 export default async function MatchDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ stream?: string | string[]; angle?: string | string[] }>;
 }) {
   const { id } = await params;
-  const match = await loadMatch(id);
+  const [match, viewer, query] = await Promise.all([
+    loadMatch(id),
+    getSessionUser(),
+    searchParams,
+  ]);
   if (!match) notFound();
 
   const games = parseMatchGames(match);
-  // Three reads that don't wait on each other. Record watch reads the whole
-  // record book, so only an upcoming fixture's preview asks for it, here in
-  // the page body: inside a card's Suspense the cached read once hung the
-  // stream.
-  const [recordBook, postseason, viewer] = await Promise.all([
-    games.length === 0 && match.status !== "COMPLETED" && match.season.isActive
-      ? loadRecordWatchBook()
-      : null,
-    loadPostseason(match),
-    getSessionUser(),
-  ]);
+  // A missing import can be anywhere in the series. Never infer map numbers.
+  const manualStats = match.status === "COMPLETED" && !match.forfeit &&
+    games.length < match.homeScore + match.awayScore;
+  const partialStats = manualStats && games.length > 0;
+  const requested = singleSearchParam(query.stream);
   // Async server component: capture request time once for the overdue-result
   // explanation; this is not client render state.
   // eslint-disable-next-line react-hooks/purity
   const renderedAt = Date.now();
+  // Start the match panels alongside the record book. Only an upcoming
+  // fixture's preview needs the book. Await it here because that cached
+  // read once hung the stream inside a card's Suspense.
+  const [recordBook, postseason, coverage, highlights, plans, alert, ticketNote] = await Promise.all([
+    games.length === 0 && match.status !== "COMPLETED" && match.season.isActive
+      ? loadRecordWatchBook()
+      : null,
+    loadPostseason(match),
+    (match.season.isActive && match.status !== "COMPLETED") || requested
+      ? getMatchStreams(viewer?.id)
+      : null,
+    loadMatchHighlights(match, viewer, renderedAt, singleSearchParam(query.angle)),
+    getCastPlans(canPlanCast(match, renderedAt) ? [id] : [], viewer?.id, renderedAt),
+    getMatchLiveAlert(match, viewer?.id, renderedAt),
+    manualStats ? getSetting(missingTicketKey(match.id)) : null,
+  ]);
   const championPresentation = resolveChampionPresentation(
     match.season,
     postseason,
   );
-  const postseasonLabel = matchRoundLabel(
-    match,
-    groupPlayoffRounds(postseason).totalRounds,
-  );
+  const postseasonLabel = roundLabel(match, postseason);
   const isCaptain =
     !!viewer &&
     (match.homeTeam.captainId === viewer.id ||
@@ -94,16 +128,21 @@ export default async function MatchDetailPage({
     isCaptain && match.season.isActive && match.status !== "COMPLETED";
   const showCorrectionNote =
     isCaptain && match.season.isActive && match.status === "COMPLETED";
+  const captainsFaced = games.some(g => {
+    if (!g.completeRoster) return false;
+    const home = g.parsed.find(p => p.userId === match.homeTeam.captainId);
+    const away = g.parsed.find(p => p.userId === match.awayTeam.captainId);
+    return home && away && home.isRadiant !== away.isRadiant;
+  });
   const hasPreview = games.length === 0 && match.status !== "COMPLETED";
   const resultPending =
     match.status !== "COMPLETED" &&
     match.scheduledAt != null &&
     match.scheduledAt.getTime() < renderedAt;
-  // Each label names the card it jumps to. Played games get no entry: the
-  // scoreboard's Game chips already jump to each box score.
   const sectionItems = [
     ...(hasPreview
       ? [
+          { id: "series-score", label: "Overview" },
           { id: "match-matchup", label: "Matchup" },
           { id: "match-scouting", label: "Scouting" },
         ]
@@ -113,25 +152,27 @@ export default async function MatchDetailPage({
       : []),
   ];
 
-  return (
-    <div className="space-y-5">
-      {/* A small back link, not a title block: the scoreboard below is the
-          page's visible title, so a phone reaches it without scrolling past
-          the team names printed twice. The destination still follows how
-          the viewer arrived (schedule, bracket or a season's archive). */}
-      {/* Share sits on the back link's line, so it costs no height. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+  // Keep the return path and share action together above the teams.
+  const navigation = (
+    <div className="landscape-tools max-sm:[&_a]:text-[0.8125rem]">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 sm:gap-x-4">
+        <SourceBackLink />
+        {match.season.isActive && (
+          <ContextBackLink href="/" onlyOnReturn className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            ← Home
+          </ContextBackLink>
+        )}
         <ContextBackLink
           href={
             match.season.isActive
               ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
                 ? match.phase === "TIEBREAKER"
                   ? "/schedule#tiebreakers"
-                  : "/schedule#fixtures"
+                  : `/schedule?week=${match.week}&team=all#fixtures`
                 : "/schedule#playoff-bracket"
               : `/seasons/${match.seasonId}`
           }
-          className={textLink("text-sm")}
+          className={textLink("inline-flex min-h-10 items-center text-sm [overflow-wrap:anywhere]")}
         >
           {match.season.isActive
             ? match.phase === "REGULAR" || match.phase === "TIEBREAKER"
@@ -139,19 +180,68 @@ export default async function MatchDetailPage({
               : "← Playoff bracket"
             : `← ${match.season.name}`}
         </ContextBackLink>
+        {match.season.isActive ? (
+          <Link href="/schedule#standings" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            Standings
+          </Link>
+        ) : null}
+        {match.season.isActive && (
+          <TeamRoomLinks
+            userId={viewer?.id}
+            seasonId={match.seasonId}
+            teamIds={[match.homeTeamId, match.awayTeamId]}
+            scope={`match-${match.id}`}
+          />
+        )}
+        {plans[id] && (
+          <SectionLink id="cast-plans" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            Broadcast plans
+          </SectionLink>
+        )}
+        {match.season.isActive && (
+          <SectionLink id="match-overlay" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            OBS graphics
+          </SectionLink>
+        )}
+        {highlights && (
+          <SectionLink id="highlights" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            {highlights.clips.length || !highlights.canSubmit ? "Highlights" : "Submit clip"}
+          </SectionLink>
+        )}
+      </div>
+      <span>
+        {match.season.isActive && (
+          <Link href={comparisonPath(match.homeTeamId, match.awayTeamId)}
+            className={textLink("inline-flex min-h-10 items-center text-sm")}>
+            <span>Compare<span className="max-sm:sr-only"> teams</span></span>
+          </Link>
+        )}
         <ShareButton
           path={`/matches/${match.id}`}
+          className="min-h-10 max-sm:text-[0.8125rem] max-[23rem]:[&_svg]:hidden"
           title={`${postseasonLabel} · ${match.homeTeam.name} vs ${match.awayTeam.name}`}
         />
-      </div>
+      </span>
+    </div>
+  );
 
-      <TiebreakerNote match={match} />
-
-      <PlayoffContextLine match={match} postseason={postseason} />
-
+  return (
+    <div className="space-y-5"
+      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
+      {match.season.isActive || games.length || coverage || highlights ? (
+        <SectionHashReveal
+          ids={[
+            "streams", "cast-plans", "highlights", "match-overlay", "series-score", "game-index", "series-totals", "match-games",
+            ...games.flatMap(({ id }) => [`game-${id}`, `radiant-${id}`, `dire-${id}`]),
+          ]}
+          openNested="marked"
+        />
+      ) : null}
       <MatchScoreboard
+        navigation={navigation}
         match={match}
         games={games}
+        partialStats={partialStats}
         viewer={viewer}
         roundLabel={postseasonLabel}
         championPresentation={championPresentation}
@@ -159,6 +249,23 @@ export default async function MatchDetailPage({
         showCaptainTools={showCaptainTools}
         renderedAt={renderedAt}
       />
+      {coverage ? (
+        <MatchStreamPanel coverage={coverage} matchId={id} requested={requested} signedIn={!!viewer} />
+      ) : null}
+
+      {!!match._count?.broadcasts && <Link href={"/watch/archive?match=" + id}
+        className={textLink("inline-flex min-h-11 items-center text-sm")}>
+        Broadcast history and replays ({match._count.broadcasts}) →
+      </Link>}
+
+      {plans[id] && (
+        <CastPlans listing={plans[id]} viewerId={viewer?.id}
+          live={!!coverage?.streams.some((stream) => stream.match.id === id)} />
+      )}
+
+      {viewer && alert && (alert.enabled || !coverage?.streams.some(s => s.match.id === id)) && (
+        <MatchLiveAlert alert={alert} viewerId={viewer.id} />
+      )}
 
       {/* Between games, being ready for the next one is the only thing a
           player has to do here, so it sits right under the scoreboard, not
@@ -172,6 +279,12 @@ export default async function MatchDetailPage({
           />
         </Suspense>
       ) : null}
+
+      <SiteResult>
+        <TiebreakerNote match={match} />
+
+        <PlayoffContextLine match={match} postseason={postseason} />
+      </SiteResult>
 
       {/* The season lobby bot's name and password for the players, standins
           and admins who join it; the captains' copy, with the controls, is in
@@ -204,12 +317,8 @@ export default async function MatchDetailPage({
         />
       ) : null}
 
-      {/* A jump bar earns its space only with three places to go; with one
-          or two it just points at what is already on screen. Never pinned
-          here: a pinned bar sat over the box scores. A jump opens only its
-          target (the Scouting fold is the target itself): opening the first
-          disclosure inside Captain tools unfolded the lobby steps and the
-          import form that are folded on purpose. */}
+      {/* Keep the report reachable even on a phone where it starts closed.
+          Played matches have their own game chips and box-score controls. */}
       {sectionItems.length >= 3 ? (
         <SectionNav
           items={sectionItems}
@@ -269,23 +378,35 @@ export default async function MatchDetailPage({
             />
           </Suspense>
         ) : games.length === 0 ? (
-          <EmptyState
-            title={
-              match.forfeit
-                ? "Series awarded by forfeit"
-                : "Final score entered manually"
-            }
-            description={
-              match.forfeit
-                ? "This is an administrative ruling; no Dota game was recorded for this series."
-                : "The final result is official, but detailed OpenDota box-score data is unavailable."
-            }
-          />
+          <SiteResult>
+            <EmptyState
+              title={
+                match.forfeit
+                  ? "Series awarded by forfeit"
+                  : "Final score entered manually"
+              }
+              description={
+                match.forfeit
+                  ? "This is an administrative ruling; no Dota game was recorded for this series."
+                  : ticketNote === "1"
+                    ? "The series was played. The league ticket was missing, so game stats are unavailable."
+                    : "The final result is official, but detailed OpenDota box-score data is unavailable."
+              }
+            />
+          </SiteResult>
         ) : (
-          <MatchGames match={match} games={games} viewer={viewer} />
+          <SiteResult>
+            <MatchGames match={match} games={games} viewer={viewer} partialStats={partialStats} ticketMissing={ticketNote === "1"} />
+          </SiteResult>
         )}
       </section>
 
+      {captainsFaced && (
+        <Link href={rivalPath(match.homeTeam.captainId, null, match.awayTeam.captainId) + "#meetings"}
+          data-rival-captains-entry className={textLink("inline-flex min-h-11 items-center text-sm [overflow-wrap:anywhere]")}>
+          Captain history · {match.homeTeam.captain.name} vs {match.awayTeam.captain.name} →
+        </Link>
+      )}
       {showCorrectionNote ? (
         <p className="text-sm text-muted">
           Result wrong? Send an admin this page and the Dota match ID.
@@ -299,9 +420,32 @@ export default async function MatchDetailPage({
         />
       ) : null}
 
-      {/* For casters, last and folded: the OBS overlay's links. The overlay
-          is public facts only, so anyone may take them. */}
-      {match.season.isActive ? <StreamOverlayLinks matchId={match.id} /> : null}
+      {highlights && (
+        <MatchHighlights match={match} data={highlights} signedIn={!!viewer} />
+      )}
+
+      {match.season.isActive && match.phase === "REGULAR" ? (
+        <nav aria-label="More from this week" className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line-soft pt-2">
+          <Link href={`/schedule?week=${match.week}&team=all#fixtures`} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+            Week {match.week} fixtures
+          </Link>
+          <Link href="/schedule#head-to-head" className={textLink("inline-flex min-h-11 items-center text-sm")}>
+            Head-to-head →
+          </Link>
+        </nav>
+      ) : null}
+
+      {/* Only the static match links are public. The private source stays in Studio. */}
+      {match.season.isActive ? (
+        <StreamOverlayLinks
+          matchId={match.id}
+          home={{ id: match.homeTeam.id, name: match.homeTeam.name, logoUrl: match.homeTeam.logoUrl }}
+          away={{ id: match.awayTeam.id, name: match.awayTeam.name, logoUrl: match.awayTeam.logoUrl }}
+          setupHref={coverage
+            ? viewer ? "/watch/studio#studio-obs" : signInHref("/watch/studio#studio-obs")
+            : null}
+        />
+      ) : null}
     </div>
   );
 }

@@ -10,8 +10,7 @@
 import { cache } from "react";
 import { matchNightRoster, teamAvailability } from "./availability";
 import { captainTodos, type CaptainTodo } from "./captain-todos";
-import { checkinNudgeBlockedSince } from "./checkin-nudge-service";
-import { getWebhookUrl } from "./discord";
+import { previewCheckinNudge, type CaptainNudge } from "./checkin-nudge-service";
 import { MATCH_STATUS, STANDIN_REQUEST_STATUS } from "./constants";
 import { postAuctionWorkOpen } from "./league-lifecycle";
 import { prisma } from "./prisma";
@@ -188,13 +187,6 @@ export async function loadCaptainTodoRows({
   });
 }
 
-export type CaptainNudge = {
-  /** Players on the side's match-night roster with no answer, but the captain. */
-  waiting: number;
-  /** When the last reminder went out while it still blocks another. */
-  sentAt: Date | null;
-};
-
 /**
  * The captain's "Remind the N who haven't answered" for one match, exactly as
  * the match page's Matchup card decides it: only while check-in is open,
@@ -238,17 +230,8 @@ export async function loadCaptainNudge({
   );
   const waiting = teamAvailability(roster, rsvps).unansweredUserIds.filter(
     (id) => id !== viewerId,
-  ).length;
-  if (waiting === 0 || !(await getWebhookUrl())) return null;
-  return {
-    waiting,
-    sentAt: await checkinNudgeBlockedSince(
-      match.id,
-      teamId,
-      match.scheduleRevision,
-      nowMs,
-    ),
-  };
+  );
+  return previewCheckinNudge(match, teamId, waiting, nowMs);
 }
 
 /** A side's need as the captain's to-dos read it (`captainTodos`' `cover`). */

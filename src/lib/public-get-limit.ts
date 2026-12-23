@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { clientIp, rateLimit, retryAfterSeconds } from "./rate-limit";
 
 // Per-IP ceilings for the public GETs that read the database with no session
-// and no other limit: the calendar files and the stream overlay's data. The
+// and no other limit: calendars, the overlay and the league directory. The
 // zone's one Cloudflare rule leaves `/api/` to this in-process limiter
 // (DECISIONS.md, 2026-10-18), and no edge cache sits in front on the box, so
 // without these one looping client spends the one vCPU both leagues and
@@ -21,6 +21,11 @@ export const PUBLIC_GET_LIMITS = {
   // room of casters behind one address with every layout open stays far under
   // this.
   overlay: { limit: 60, windowMs: 60_000, body: "json" },
+  // Private OBS sources poll for a caster's selection and delay. Keep
+  // these reads separate from the heavier versioned match data above.
+  overlaySource: { limit: 180, windowMs: 60_000, body: "json" },
+  // The directory is requested on opening search, never on each keystroke.
+  directory: { limit: 120, windowMs: 60_000, body: "json" },
 } as const;
 
 export type PublicGetScope = keyof typeof PUBLIC_GET_LIMITS;

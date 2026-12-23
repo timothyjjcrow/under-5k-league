@@ -8,6 +8,7 @@
 import { MATCH_STATUS, SEASON_STATUS } from "./constants";
 import {
   BREAK_REACH_DAYS,
+  cancelledBeforeKickoff,
   breakCoversNight,
   breakDayNumber,
   leagueDateKey,
@@ -175,6 +176,9 @@ export function breakNight(
 }
 
 export type BreakFixture = {
+  forfeit?: boolean;
+  completedAt?: Date | null;
+  _count?: { games: number };
   id: string;
   week: number;
   status: string;
@@ -227,7 +231,7 @@ export function breakShift(input: {
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
   for (const fixture of ordered) {
-    if (!fixture.scheduledAt || fixture.week < 1) continue;
+    if (!fixture.scheduledAt || fixture.week < 1 || cancelledBeforeKickoff(fixture)) continue;
     const round = roundMove(fixture.week);
     if (!round) continue;
     const onNight =

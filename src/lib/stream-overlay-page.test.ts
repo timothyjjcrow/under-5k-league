@@ -49,6 +49,44 @@ describe("overlay addresses", () => {
     );
     expect(overlayPath("m1", "both", { preview: true })).toBe("/overlay/m1?preview=1");
   });
+
+  it("keeps a permanent source on the delayed channel even when given a fixed-only layout", () => {
+    for (const { widget } of OVERLAY_WIDGETS) {
+      expect(overlayPath("channel", widget, { radiant: "away" })).toBe(overlayPath("channel", widget));
+      if (widget !== "players" && widget !== "matchup") {
+        expect(overlayPath("channel", widget)).toBe("/overlay/channel");
+      }
+    }
+  });
+
+  it("shares the public lobby order with the desk and two-team player rotations", () => {
+    const away = { radiant: "away" } as const;
+    expect(overlayPath("m1", "both", away)).toBe("/overlay/m1?radiant=away");
+    expect(overlayPath("m1", "both", { ...away, side: "home" }))
+      .toBe("/overlay/m1?radiant=away&side=home");
+    expect(overlayPath("m1", "matchup", { ...away, preview: true }))
+      .toBe("/overlay/m1?widget=matchup&radiant=away&preview=1");
+    for (const widget of ["players", "strip"] as const) {
+      expect(overlayPath("m1", widget, away)).toBe(`/overlay/m1?widget=${widget}&radiant=away`);
+      expect(overlayPath("m1", widget, { ...away, side: "home" }))
+        .toBe(`/overlay/m1?widget=${widget}&side=home`);
+    }
+  });
+
+  it("scopes settings to the sources that use them and leaves the league mark independent", () => {
+    const settings = { radiant: "away", wings: true, side: "home", minutes: 0, seconds: 16 } as const;
+    expect(overlayPath("m1", "hud", settings)).toBe("/overlay/m1?widget=hud&radiant=away&dock=wings");
+    expect(overlayPath("m1", "break", settings)).toBe("/overlay/m1?widget=break&radiant=away&minutes=0&seconds=16");
+    expect(overlayPath("m1", "starting", settings)).toBe("/overlay/m1?widget=starting&radiant=away&seconds=16");
+    expect(overlayPath("m1", "strip", settings)).toBe("/overlay/m1?widget=strip&side=home&seconds=16");
+    const feed = { ...settings, feed: "players", rest: 30 } as const;
+    expect(overlayPath("m1", "corner", feed)).toBe("/overlay/m1?widget=corner&radiant=away&side=home&seconds=16&feed=players&rest=30");
+    expect(overlayPath("m1", "frame", feed)).toBe("/overlay/m1?widget=frame&radiant=away&side=home&seconds=16&feed=players");
+    expect(overlayPath("m1", "mini", feed)).toBe("/overlay/m1?widget=mini&radiant=away");
+    expect(overlayPath("m1", "recap", feed)).toBe("/overlay/m1?widget=recap&radiant=away&seconds=16");
+    expect(overlayPath("m1", "seal", feed)).toBe("/overlay/league?widget=seal");
+    expect(overlayPath("m1", "bug", settings)).toBe("/overlay/league?widget=bug");
+  });
 });
 
 describe("the sizes the match page gives each layout", () => {
@@ -61,7 +99,7 @@ describe("the sizes the match page gives each layout", () => {
     const at = css.indexOf(`${selector} {`);
     expect(at, `${selector} in overlay.css`).toBeGreaterThanOrEqual(0);
     const rule = css.slice(at, css.indexOf("}", at));
-    const match = /min\(calc\(100vw \/ (\d+)\), calc\(100vh \/ (\d+)\)\)/.exec(rule);
+    const match = /min\(calc\(100vw \/ (\d+(?:\.\d+)?)\), calc\(100vh \/ (\d+(?:\.\d+)?)\)\)/.exec(rule);
     expect(match, `${selector}'s font-size`).not.toBeNull();
     return { width: Number(match![1]) * 10, height: Number(match![2]) * 10 };
   }
@@ -98,6 +136,7 @@ describe("overlayPageHtml", () => {
     expect(config![1]).not.toContain("<");
     expect(JSON.parse(config![1])).toEqual({
       matchId: "</script><script>alert(1)</script>",
+      league: "GGD2L",
       emblem: "/brand/ggd2l-nav.png",
       blend: "normal",
     });

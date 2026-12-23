@@ -103,10 +103,10 @@ export function SiteFooter({
           <p className="leading-relaxed lg:max-w-2xl">
             {LEAGUE_CONFIG.footerNote}
           </p>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:shrink-0 lg:justify-end">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 lg:justify-end">
             {seasonName ? (
               <span className="inline-flex max-w-full flex-wrap items-center gap-2">
-                <span>{seasonName}</span>
+                <span className="[overflow-wrap:anywhere]">{seasonName}</span>
                 {phase ? (
                   <Badge tone={seasonPhaseTone(phase)}>
                     {seasonPhaseLabel(phase, draftStatus)}

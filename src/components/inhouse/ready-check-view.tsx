@@ -7,7 +7,7 @@ import type { InhouseState } from "@/lib/inhouse-service";
 import { readyCheckHeading } from "@/lib/inhouse-room-view";
 import { SecondsClock } from "@/components/inhouse/clocks";
 import { ConfirmButton } from "@/components/inhouse/confirm-button";
-import { scrollToRoomTop, type RoomLobby } from "@/components/inhouse/shared";
+import { returnToStage, type RoomLobby } from "@/components/inhouse/shared";
 
 export function ReadyCheckView({
   lobby,
@@ -32,7 +32,7 @@ export function ReadyCheckView({
   const check = lobby.readyCheck;
   // The accept clock must stay visible if the player scrolls — same
   // compact-bar treatment as the vote and pick clocks.
-  const { ref: bannerRef, offscreen } = useBannerOffscreen(clockBar);
+  const { ref: clockRef, offscreen } = useBannerOffscreen(clockBar, ".inhouse-title");
   if (!check) return null;
 
   const waitingOn = check.total - check.acceptedCount;
@@ -63,8 +63,9 @@ export function ReadyCheckView({
       {offscreen ? (
         <button
           type="button"
-          onClick={scrollToRoomTop}
+          onClick={() => returnToStage(lobby.id)}
           aria-label="Back to the match accept"
+          data-inhouse-clock-bar
           className="fixed inset-x-0 top-16 z-20 border-b border-line bg-bg/90 text-left backdrop-blur"
         >
           <div className="mx-auto flex h-11 w-full max-w-7xl items-center justify-between gap-3 px-4 text-sm sm:px-6 lg:px-8">
@@ -98,10 +99,11 @@ export function ReadyCheckView({
       {/* One card: the question, its clock and the answer on the left; who
           has accepted on the right from lg (under it on a phone). */}
       <section
-        ref={bannerRef}
+        id={`stage-${lobby.id}`}
+        tabIndex={-1}
         aria-label="Ready check"
         className={cn(
-          "grid gap-4 rounded-2xl border bg-gradient-to-br from-accent/15 via-surface to-surface p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-6",
+          "grid scroll-mt-36 gap-4 rounded-2xl border bg-gradient-to-br from-accent/15 via-surface to-surface p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-6",
           spotlight
             ? "relative z-[11] border-accent/70 shadow-2xl shadow-accent/20 ring-2 ring-accent/50"
             : "border-accent/40",
@@ -118,7 +120,7 @@ export function ReadyCheckView({
               <h2 className="font-display text-xl font-semibold sm:text-2xl">
                 {heading}
               </h2>
-              <p className="mt-1 text-sm text-muted tabular-nums">
+              <p role="status" className="mt-1 text-sm text-muted tabular-nums">
                 {check.acceptedCount}/{check.total} accepted
                 {waitingOn > 0
                   ? ` · waiting on ${waitingOn}`
@@ -127,6 +129,7 @@ export function ReadyCheckView({
             </div>
             <SecondsClock
               prominent
+              clockRef={clockBar ? clockRef : undefined}
               endsAtMs={lobby.acceptEndsAt}
               offsetMs={offset}
               urgentAt={10}
@@ -199,7 +202,7 @@ export function ReadyCheckView({
                   "flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5",
                   p.accepted
                     ? "border-success/40 bg-success/5"
-                    : "border-line bg-surface-2/40",
+                    : "border-accent/25 bg-accent/[0.05]",
                   you && "ring-1 ring-accent/50",
                 )}
               >
@@ -208,7 +211,7 @@ export function ReadyCheckView({
                   {p.name}
                 </span>
                 {you ? (
-                  <span className="shrink-0 text-[11px] text-muted">you</span>
+                  <span className="shrink-0 text-xs text-accent">you</span>
                 ) : null}
                 {p.accepted ? (
                   <span
@@ -222,9 +225,9 @@ export function ReadyCheckView({
                   <span
                     role="img"
                     aria-label={`${p.name} hasn't accepted yet`}
-                    className="shrink-0 animate-pulse text-sm text-muted motion-reduce:animate-none"
+                    className="shrink-0 text-accent"
                   >
-                    <span aria-hidden>…</span>
+                    <svg aria-hidden className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
                   </span>
                 )}
               </li>

@@ -13,6 +13,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { DateTimeInput } from "@/components/date-time-input";
+import { offerLinkCopy } from "@/components/manual-link";
 import { pushToast } from "@/components/toaster";
 import { buttonClasses } from "@/components/ui";
 import { chipBarEdges, chipBarMask, type ChipBarEdges } from "@/lib/chip-bar";
@@ -156,7 +158,7 @@ export function InhouseTimePicker({
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <input
+        <DateTimeInput
           ref={inputRef}
           id={id}
           type="time"
@@ -205,7 +207,8 @@ export function CopyInhouseTimeLink({ at }: { at: string }) {
         } catch {
           // Clipboard access is permission-gated; never claim a copy that
           // didn't happen.
-          pushToast("error", `Couldn't copy: the link is ${url}`);
+          setCopied(false);
+          offerLinkCopy(url);
         }
       }}
     >

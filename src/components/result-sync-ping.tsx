@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { publishTvListings } from "./tv-listings";
+import type { TvListing } from "@/lib/tv-discovery";
 import { AUTO_SYNC } from "@/lib/constants";
 import {
   syncPingSkipsPage,
@@ -44,12 +46,14 @@ export function ResultSyncPing({
   useEffect(() => {
     let alive = true;
     let inFlight = false;
+    let wakePending = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     // The Server Component render supplies the causality baseline. Starting at
     // null used to make a losing FIRST concurrent heartbeat silently adopt the
     // newer cursor and leave its page stale; null here now deliberately means
     // "there was no result cursor when this page rendered."
     let lastCursor: string | null = initialCursor;
+    let lastStreams: string | undefined;
 
     const schedule = (ms: number) => {
       if (!alive) return;
@@ -74,6 +78,7 @@ export function ResultSyncPing({
       inFlight = true;
       let delay = AUTO_SYNC.IDLE_POLL_SECONDS * 1000;
       try {
+        const startedAt = performance.now();
         const res = await fetch("/api/sync", {
           // A request that connects and never answers must not latch inFlight
           // forever. This endpoint is read-only now, so a short status-read
@@ -85,11 +90,25 @@ export function ResultSyncPing({
             updated?: boolean;
             watch?: boolean;
             cursor?: string | null;
+            streamCursor?: string;
+            tv?: TvListing[];
           };
+          if (!alive) return;
+          publishTvListings(data.tv ?? [], startedAt);
           const step = syncPingStep(data, lastCursor);
           delay = step.delayMs;
           lastCursor = step.cursor;
-          if (step.refresh) router.refresh();
+          const path = pathRef.current;
+          // A stream can end between rendering any listing and the first ping.
+          // Compare with what the viewer actually sees, even on a cold tab.
+          const onGuide = path === "/watch" || path === "/watch/studio" || path === "/rooting" || path === "/simulator";
+          const shown = document.querySelector<HTMLElement>("[data-tv-cursor]")?.dataset.tvCursor;
+          const baseline = shown ?? lastStreams;
+          const streamsChanged = baseline !== undefined && baseline !== data.streamCursor;
+          lastStreams = data.streamCursor;
+          const showsStreams = path === "/" || path === "/schedule" || onGuide || path.startsWith("/watch/casters") ||
+            path.startsWith("/matches/");
+          if (step.refresh || (streamsChanged && showsStreams)) router.refresh();
         }
       } catch {
         // Best-effort: a failed ping (the abort's TimeoutError included) just
@@ -97,13 +116,17 @@ export function ResultSyncPing({
       } finally {
         inFlight = false;
       }
-      schedule(delay);
+      // A visibility change during an older read needs one fresh observation.
+      schedule(wakePending ? 0 : delay);
+      wakePending = false;
     };
 
     // Tabbing back to the site on match night should sync immediately, not in
     // up-to-IDLE_POLL minutes.
     const onVisibility = () => {
-      if (document.visibilityState === "visible") tick();
+      if (document.visibilityState !== "visible") return;
+      if (inFlight) wakePending = true;
+      else tick();
     };
     document.addEventListener("visibilitychange", onVisibility);
     wakeRef.current = () => {

@@ -258,13 +258,30 @@ describe("cancelling the inhouse night", () => {
 });
 
 describe("the night on Discord", () => {
+  it("posts without mentions by default and keeps the kickoff alert separate", async () => {
+    const save = await saveInhouseNight({ startsAtMs: Date.now() + DAY, note: "", expected: null });
+    await publishInhouseNight(save);
+    expect(mockSend.mock.calls[0][0]).not.toContain("<@&");
+    expect(mockSend.mock.calls[0][1]).toEqual({ roles: [] });
+  });
+
+  it("skips the channel post when the admin moves a night during event creation", async () => {
+    const save = await saveInhouseNight({ startsAtMs: Date.now() + DAY, note: "", expected: null });
+    mockCreate.mockImplementationOnce(async () => {
+      await saveInhouseNight({ startsAtMs: Date.now() + 2 * DAY, note: "", expected: save.night });
+      return { ok: true, eventId: EVENT };
+    });
+    expect((await publishInhouseNight(save, { mentionRole: true })).posted).toBeNull();
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
   it("creates the server event, stores its id and pings the role with its link", async () => {
     const save = await saveInhouseNight({
       startsAtMs: Date.now() + DAY,
       note: "First one",
       expected: null,
     });
-    expect(await publishInhouseNight(save)).toEqual({ posted: true, event: "created" });
+    expect(await publishInhouseNight(save, { mentionRole: true })).toEqual({ posted: true, event: "created" });
 
     expect(mockCreate).toHaveBeenCalledTimes(1);
     const fields = mockCreate.mock.calls[0][0];

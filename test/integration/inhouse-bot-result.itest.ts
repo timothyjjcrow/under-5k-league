@@ -6,6 +6,7 @@ import { LEAGUE_CONFIG } from "@/lib/league-config";
 import {
   autoDetectResult,
   maybeAutoDetectResult,
+  recordMatch,
 } from "@/lib/inhouse-service";
 import { settleInhouseBotReleases } from "@/lib/lobby-bot-releases";
 import { makeUser, sessionFor } from "./factories";
@@ -142,6 +143,50 @@ const statusOf = async (id: string) =>
   (await prisma.inhouseLobby.findUniqueOrThrow({ where: { id } })).status;
 
 describe("inhouse — recording a bot-hosted game from the bot's match id", () => {
+  it.each(["bot", "history", "paste"] as const)(
+    "waits for a final winner before scoring through %s",
+    async (entry) => {
+      const { lobby, users, team1, team2 } = await readyLobby();
+      const matchId = "7300000099";
+      stubBot(entry === "bot" ? { state: "started", matchId } : { state: "idle" });
+      mockRecent.mockResolvedValue([Number(matchId)]);
+      const finalGame = playedGame({
+        matchId,
+        radiant: team1,
+        dire: team2,
+        startTime: seconds(lobby.createdAt) + 600,
+        radiantWin: false,
+      });
+      const partial = { ...(finalGame as object), radiant_win: null };
+      if (entry === "paste") Reflect.deleteProperty(partial, "radiant_win");
+      mockMatch.mockResolvedValue(partial as never);
+      if (entry === "paste") {
+        expect(await recordMatch(sessionFor(users[0]), matchId, lobby.id)).toEqual({
+          ok: false, error: expect.stringContaining("final details"),
+        });
+      } else {
+        expect(await maybeAutoDetectResult()).toBe(false);
+      }
+      const pending = await prisma.inhouseLobby.findUniqueOrThrow({ where: { id: lobby.id } });
+      expect(pending.status).not.toBe(INHOUSE_STATUS.COMPLETED);
+      expect(pending.winnerTeam).toBeNull();
+      expect(pending.eloDeltas).toBe("{}");
+      expect(await prisma.inhouseAnnouncement.count({ where: { lobbyId: lobby.id } })).toBe(0);
+      if (entry === "bot") expect(mockRecent).not.toHaveBeenCalled();
+
+      // Simulate the next scheduled pass once its scan window opens. A
+      // genuine false is a Dire win, including after a previous partial.
+      await prisma.inhouseLobby.update({
+        where: { id: lobby.id },
+        data: { detectedAt: null, startedAt: lobby.createdAt },
+      });
+      mockMatch.mockResolvedValue(finalGame);
+      expect(await maybeAutoDetectResult()).toBe(true);
+      expect(await prisma.inhouseLobby.findUniqueOrThrow({ where: { id: lobby.id } }))
+        .toMatchObject({ status: INHOUSE_STATUS.COMPLETED, winnerTeam: 2, dotaMatchId: matchId });
+    },
+  );
+
   it("records it from READY with one match lookup and no history scan", async () => {
     const { lobby, team1, team2 } = await readyLobby();
     stubBot({ state: "started", lobbyId: "30007027938516500", matchId: "7300000001" });
@@ -190,6 +235,7 @@ describe("inhouse — recording a bot-hosted game from the bot's match id", () =
   it.each([
     ["another group's game", "strangers"],
     ["a game from before the lobby formed", "yesterday"],
+    ["a response for a different match ID", "mismatched-id"],
   ] as const)(
     "refuses the bot's id when it names %s and falls back to the history scan",
     async (_label, kind) => {
@@ -204,10 +250,10 @@ describe("inhouse — recording a bot-hosted game from the bot's match id", () =
               startTime: seconds(lobby.createdAt) + 600,
             })
           : playedGame({
-              matchId: "7300000002",
+              matchId: kind === "mismatched-id" ? "7300000009" : "7300000002",
               radiant: team1,
               dire: team2,
-              startTime: seconds(lobby.createdAt) - 86_400,
+              startTime: seconds(lobby.createdAt) + (kind === "yesterday" ? -86_400 : 600),
             }),
       );
 

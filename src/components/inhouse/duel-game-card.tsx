@@ -74,11 +74,11 @@ function DuelAcceptPanel({
   const timeUp = seconds <= 0;
   return (
     <div className="space-y-3 rounded-lg border border-accent/50 bg-accent/10 p-3">
-      <p className="flex flex-wrap items-center gap-x-2 text-sm">
-        {canAccept ? (
-          <span className="font-semibold text-fg">Accept your 1v1 to start the lobby.</span>
-        ) : timeUp ? (
+      <p className="flex flex-wrap items-center justify-between gap-2 text-sm [overflow-wrap:anywhere]">
+        {timeUp ? (
           <span className="text-muted">Time&apos;s up. Closing this 1v1…</span>
+        ) : canAccept ? (
+          <span className="font-semibold text-fg">Accept your 1v1 to start the lobby.</span>
         ) : opponentAccepted ? (
           <span className="text-muted">Both accepted. Starting the lobby…</span>
         ) : (
@@ -105,7 +105,7 @@ function DuelAcceptPanel({
                   pushToast("success", "1v1 accepted");
                 }
               }}
-              className={buttonClasses("accent", "md")}
+              className={buttonClasses("accent", "md", "max-sm:w-full")}
             >
               Accept 1v1
             </button>
@@ -134,6 +134,65 @@ function DuelAcceptPanel({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Manual result entry for one specific duel, including an older pending game. */
+export function DuelResultForm({
+  duelId,
+  pending,
+  act,
+}: {
+  duelId: string;
+  pending: boolean;
+  act: (body: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const [matchId, setMatchId] = useState("");
+  const inputId = useId();
+  return (
+    <details className="border-t border-line pt-2">
+      <summary className="flex min-h-10 cursor-pointer items-center rounded text-xs text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+        Record the 1v1 by match ID
+      </summary>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const id = matchId.trim();
+          if (pending || !id) return;
+          if (await act({ action: "duelRecord", duelId, matchId: id })) {
+            pushToast("success", "1v1 result recorded");
+            setMatchId("");
+          }
+        }}
+        className="mt-2 flex flex-wrap items-end gap-2"
+      >
+        <div className="min-w-0 flex-1">
+          <label htmlFor={inputId} className="mb-1 block text-xs text-muted">
+            1v1 match ID
+          </label>
+          <input
+            id={inputId}
+            type="text"
+            inputMode="numeric"
+            enterKeyHint="done"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={matchId}
+            onChange={(e) => setMatchId(e.target.value)}
+            placeholder="e.g. 7891234567"
+            className="h-11 w-full rounded-lg border border-line bg-surface-2/50 px-3 text-base outline-none focus:border-accent/60 sm:text-sm"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={pending || !matchId.trim()}
+          className={buttonClasses("secondary", "md", "min-h-11")}
+        >
+          Record 1v1
+        </button>
+      </form>
+    </details>
   );
 }
 
@@ -173,8 +232,6 @@ export function DuelGameCard({
 }) {
   const [availability, setAvailability] =
     useState<LobbyBotAvailability>("checking");
-  const [matchId, setMatchId] = useState("");
-  const inputId = useId();
   const iAmRadiant = game.radiant.id === viewerId;
   const opponent = iAmRadiant ? game.dire : game.radiant;
   const mine = sideMeta(iAmRadiant);
@@ -345,51 +402,7 @@ export function DuelGameCard({
         </div>
       ) : null}
 
-      {canRecord ? (
-        <details className="border-t border-line pt-2">
-          <summary className="flex min-h-10 cursor-pointer items-center rounded text-xs text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-            Record the 1v1 by match ID
-          </summary>
-          <form
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const id = matchId.trim();
-              if (pending || !id) return;
-              if (await actOn({ action: "duelRecord", matchId: id })) {
-                pushToast("success", "1v1 result recorded");
-                setMatchId("");
-              }
-            }}
-            className="mt-2 flex flex-wrap items-end gap-2"
-          >
-            <div className="min-w-0 flex-1">
-              <label htmlFor={inputId} className="mb-1 block text-xs text-muted">
-                1v1 match ID
-              </label>
-              <input
-                id={inputId}
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="done"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={matchId}
-                onChange={(e) => setMatchId(e.target.value)}
-                placeholder="e.g. 7891234567"
-                className="h-11 w-full rounded-lg border border-line bg-surface-2/50 px-3 text-sm outline-none focus:border-accent/60"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={pending || !matchId.trim()}
-              className={buttonClasses("secondary", "md", "min-h-11")}
-            >
-              Record 1v1
-            </button>
-          </form>
-        </details>
-      ) : null}
+      {canRecord ? <DuelResultForm key={game.id} duelId={game.id} pending={pending} act={act} /> : null}
     </div>
   );
 }

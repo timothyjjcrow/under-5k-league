@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import Link from "@/components/app-link";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { siteAnalyticsEnabled } from "@/lib/site-analytics";
+import { tvTotals } from "@/lib/tv-counters";
+import { tvEvents, type TvEvent } from "@/lib/tv-events";
 import { webAnalyticsUrl } from "@/lib/web-analytics";
 import {
   Card,
@@ -34,8 +36,10 @@ export default async function AdminSystemPage() {
   const ctx = await loadAdminContext();
   if (ctx.gate !== "admin") return <AdminGateScreen gate={ctx.gate} path="/admin/system" />;
   const query = ctx.season ? `?season=${ctx.season.id}` : "";
+  const { counts, since } = tvTotals();
+  const reportLink = textLink("inline-flex min-h-12 items-center justify-between rounded-lg border border-line bg-surface-2 px-3");
   return (
-    <AdminFrame tab="system" counts={ctx.tabCounts}>
+    <AdminFrame tab="system" counts={ctx.tabCounts} sections={ctx.sections}>
       {/* Evergreen: cron also owns offseason and inhouse maintenance, and an
           absent active season must never hide the only production scheduler
           health surface. The query is isolated so an unavailable health
@@ -69,32 +73,44 @@ export default async function AdminSystemPage() {
           <AdminActivity />
         </Suspense>
       </div>
-      <Card>
+      <Card id="adm-reports" className="scroll-mt-40">
         <CardHeader
           headingLevel={2}
           title="League reports"
           subtitle="Counts for one season: signups, check-ins, standins and Discord reach, and the imported games worth a second look."
         />
         <CardBody>
-          {/* inline-flex min-h-6: on 12px text TAP_SAFE alone left a 22px
-              target, under the 24px minimum. gap-y-2 keeps 8px between the
-              two links when they wrap. */}
-          <p className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
+          <p className="grid gap-2 text-sm sm:grid-cols-2">
             <Link
               href={`/admin/data-quality${query}`}
-              className={textLink("inline-flex min-h-6 items-center")}
+              className={reportLink}
             >
               Check imported-game quality <LinkArrow />
             </Link>
             <Link
               href={`/admin/health${query}`}
-              className={textLink("inline-flex min-h-6 items-center")}
+              className={reportLink}
             >
               League health <LinkArrow />
             </Link>
           </p>
         </CardBody>
       </Card>
+      <AdminSection title="TV and spectator feedback"
+        subtitle={"Approximate event counts on this server since " + new Date(since).toUTCString() + ". They reset on restart."}>
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {(Object.keys(tvEvents) as TvEvent[]).map(key => (
+            <div key={key} className="rounded-lg bg-surface-2 p-3">
+              <dt className="text-xs text-muted">{tvEvents[key]}</dt>
+              <dd className="mt-1 font-display text-2xl tabular-nums">{counts[key] ?? 0}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-xs text-muted">
+          Each player counts separately. A blocked start can later play. Basic players cannot confirm playback.
+          Repeat visits and survey answers can count again. No viewer or channel IDs are recorded.
+        </p>
+      </AdminSection>
       <SecurityControls />
       {/* One outbound link, so a footer line rather than a card. Each league
           is its own Vercel project; the link follows this deployment's region.

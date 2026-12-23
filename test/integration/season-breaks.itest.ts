@@ -31,7 +31,9 @@ import {
   generateSchedule,
   removeSeasonBreak,
   setWeekNight,
+  setMatchTime,
 } from "@/app/actions/admin-schedule-results";
+import { withdrawTeam } from "@/app/actions/admin-roster";
 import { recentAdminActions } from "@/lib/admin-log";
 import { loadRescheduleDeadline } from "@/lib/reschedule-service";
 import { createPlayoffBracket } from "@/lib/playoff-service";
@@ -136,6 +138,51 @@ describe("adding a break", () => {
     const [log] = await recentAdminActions(1);
     expect(log.action).toBe("addSeasonBreak");
     expect(log.summary).toContain(`the break on ${date}`);
+  });
+
+  it("rolls the break back when a shifted fixture overlaps a kept kickoff", async () => {
+    const { season, first, matches } = await liveSeason(4);
+    const kept = matches.find((m) => m.week === 1)!;
+    const clash = new Date(matchNightForWeek(first, 3).getTime() + 60 * 60_000);
+    await prisma.match.update({ where: { id: kept.id }, data: { scheduledAt: clash } });
+    const before = await fixtures(season.id);
+    const refused = await addSeasonBreak(empty, breakForm(season.id, leagueDateKey(matchNightForWeek(first, 2))));
+    expect(refused?.error).toMatch(/Moving Team \d+ vs Team \d+ \(week 2\).*within four hours of Team \d+ vs Team \d+ \(Week 1\)/);
+    expect(await fixtures(season.id)).toEqual(before);
+    expect((await prisma.season.findUniqueOrThrow({ where: { id: season.id } })).breakDates).toBeNull();
+    expect(sendDiscordMessage).not.toHaveBeenCalled();
+  });
+
+  it("refuses both admin retime controls when another round already uses the night", async () => {
+    const { season, first, matches } = await liveSeason(4);
+    const target = matchNightForWeek(first, 2);
+    const weekOne = matches.find((m) => m.week === 1)!;
+    const common = { expectedActiveSeasonId: season.id };
+    const single = await setMatchTime(empty, fd({
+      ...common, matchId: weekOne.id, scheduledAt: "2026-12-15T12:00", scheduledAtTs: String(target.getTime()),
+    }));
+    const week = await setWeekNight(empty, fd({
+      ...common, week: "1", night: "2026-12-15T12:00", nightTs: String(target.getTime()),
+    }));
+    expect(single?.error).toMatch(/within four hours/);
+    expect(week?.error).toMatch(/within four hours/);
+    expect(await fixtures(season.id)).toEqual(matches);
+  });
+
+  it("moves the remaining games after a future withdrawal and keeps the cancelled fixtures as ruled", async () => {
+    const { season, first, teams } = await liveSeason(4);
+    const withdrawn = await withdrawTeam(empty, fd({ expectedActiveSeasonId: season.id, teamId: teams[0].id }));
+    expect(withdrawn?.error).toBeUndefined();
+    const before = await fixtures(season.id);
+    const result = await addSeasonBreak(empty, breakForm(season.id, leagueDateKey(matchNightForWeek(first, 2))));
+    expect(result?.error).toBeUndefined();
+    const after = await fixtures(season.id);
+    expect(after.some((m) => m.week >= 2 && m.forfeit)).toBe(true);
+    expect(after.some((m) => m.week >= 2 && !m.forfeit)).toBe(true);
+    for (const [i, m] of after.entries()) {
+      if (m.forfeit || m.week === 1) expect(m).toEqual(before[i]);
+      else expect(m.scheduledAt).toEqual(matchNightForWeek(first, m.week + 1));
+    }
   });
 
   it("follows the retime contract on the moved fixtures and leaves the rest alone", async () => {

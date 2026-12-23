@@ -64,6 +64,7 @@ import {
   type AutomationGateMatch,
   type AutomationGateSeason,
 } from "./automation-gate";
+import { doubleEliminationOpeners, doubleEliminationRound } from "./double-elimination";
 import { invalidateAutomationGateBestEffort } from "./automation-gate-invalidation";
 import { announcementClaimValue } from "./announcement-marker";
 import { honorsClaimValue } from "./honors-service";
@@ -183,12 +184,26 @@ function queued(
 }
 
 describe("computeAutomationGateSnapshot", () => {
+  it("wakes for unclaimed kickoff DMs with no live channel or league webhook", () => {
+    const wake = (at: number | null) => computeAutomationGateSnapshot(inputs({
+      castReminderAt: at, matchStreams: false, leagueWebhookConfigured: false,
+    }), NOW);
+    expect(wake(NOW + 90_000)).toMatchObject({ nextWakeAtMs: NOW + 90_000, reason: "REMINDER" });
+    expect(wake(NOW - 1)).toMatchObject({ nextWakeAtMs: NOW, reason: "REMINDER" });
+    expect(wake(null)).toMatchObject({ nextWakeAtMs: Number.MAX_SAFE_INTEGER, reason: null });
+  });
+
+  it("wakes for a selected match even before result detection", () => {
+    expect(computeAutomationGateSnapshot(inputs({ matchStreams: true }), NOW))
+      .toMatchObject({ nextWakeAtMs: NOW, reason: "MATCH_STREAMS" });
+  });
+
   it("uses an immutable one-hour hard horizon for quiet state", () => {
     const snapshot = computeAutomationGateSnapshot(inputs(), NOW);
 
     expect(AUTOMATION_GATE_HARD_HORIZON_MS).toBe(60 * 60_000);
     expect(snapshot).toEqual({
-      version: 18,
+      version: 22,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -282,7 +297,7 @@ describe("computeAutomationGateSnapshot", () => {
     );
 
     expect(snapshot).toEqual({
-      version: 18,
+      version: 22,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -1664,6 +1679,34 @@ describe("computeAutomationGateSnapshot", () => {
     ).toMatchObject(quiet);
   });
 
+  it("wakes for double-elimination rounds, including a lone lower final and a forced reset", () => {
+    const matches: AutomationGateMatch[] = [];
+    const gate = () => computeAutomationGateSnapshot(
+      inputs({ seasons: [season({ status: "PLAYOFFS", matches })] }),
+      NOW,
+    );
+    let pairings = doubleEliminationOpeners(["a", "b", "c", "d", "e", "f", "g", "h"], true);
+    for (let round = 0; round <= 6; round++) {
+      if (round === 6) matches[matches.length - 1].phase = "PLAYOFF";
+      const slate = pairings.map(({ slot, home, away }) => match({
+        id: slot,
+        phase: round >= 5 ? "FINAL" : "PLAYOFF",
+        bracketSlot: slot,
+        homeTeamId: home,
+        awayTeamId: away,
+        scheduledAt: null,
+      }));
+      matches.push(...slate);
+      expect(gate().reason).not.toBe("PLAYOFF_REPAIR");
+      for (const m of slate) {
+        m.status = "COMPLETED";
+        m.winnerTeamId = round === 5 ? m.awayTeamId : m.homeTeamId;
+      }
+      expect(gate()).toMatchObject({ reason: "PLAYOFF_REPAIR", nextWakeAtMs: NOW });
+      pairings = doubleEliminationRound(matches)!.pairings;
+    }
+  });
+
   it("detects a decided playoff round and missing series-result recovery", () => {
     const playoff = computeAutomationGateSnapshot(
       inputs({
@@ -2354,7 +2397,7 @@ describe("cached decision boundary", () => {
     await expect(getAutomationGateDecision(NOW)).resolves.toEqual({ run: true });
 
     cacheMocks.cached.mockResolvedValueOnce({
-      version: 18,
+      version: 22,
       computedAtMs: NOW,
       nextWakeAtMs: NOW + 1,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS + 1,
