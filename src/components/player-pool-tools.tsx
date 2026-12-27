@@ -7,12 +7,14 @@ import { parseRoles } from "@/lib/roles";
 import { hasText } from "@/lib/utils";
 import { parseTeamPins } from "./team-pins";
 
-/** Keep all players on the page for browser search and profile returns.
+/** Every player is listed here, the ones "Show all" still hides included.
  * A native select gives keyboard and touch users the same shortcuts. */
-export function PoolJump({ shown, sort, onTop }: {
+export function PoolJump({ shown, sort, onTop, onJump }: {
   shown: PoolPlayer[];
   sort: PoolPageSort;
   onTop: () => void;
+  /** Draws every row first, so the chosen one exists to scroll to. */
+  onJump: () => void;
 }) {
   const size = 15;
   if (shown.length <= size) return null;
@@ -29,6 +31,7 @@ export function PoolJump({ shown, sort, onTop }: {
         onChange={(event) => {
           const target = event.target.value;
           if (target === "top") return onTop();
+          onJump();
           const row = document.getElementById(`pool-row-${target}`);
           row?.scrollIntoView({ block: "start", behavior: "instant" });
           row?.querySelector("a")?.focus({ preventScroll: true });

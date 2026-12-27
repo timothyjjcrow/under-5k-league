@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { MATCH_SCHEDULE, SEASON_STATUS } from "./constants";
 import {
   fixturesMatchNightLabel,
+  slotOnClock,
+  usualSlotKickoff,
   pollCanDecideMatchNight,
   pollDecidesMatchNight,
   seasonMatchNightLabel,
@@ -234,5 +236,34 @@ describe("pages that print the weekly night once fixtures exist", () => {
       expect(source, page).not.toContain("label={season.matchSchedule}");
       expect(source, page).not.toMatch(/MatchNightLabel\(season\.firstMatchNight/);
     }
+  });
+});
+
+describe("the usual slot on the reader's clock", () => {
+  const LA = "America/Los_Angeles";
+  // Saturdays at 6 PM Pacific, one of them moved to a Tuesday.
+  const saturday = (iso: string, status = "SCHEDULED") => ({ scheduledAt: new Date(iso), status });
+  const fixtures = [
+    saturday("2026-12-20T02:00:00Z", "COMPLETED"),
+    saturday("2026-12-30T02:00:00Z"),
+    saturday("2027-01-03T02:00:00Z"),
+    saturday("2027-01-10T02:00:00Z"),
+  ];
+
+  it("reads the next kickoff in that slot, never the moved one", () => {
+    const now = Date.parse("2026-12-27T00:00:00Z");
+    expect(usualSlotKickoff(fixtures, now, LA, "en-US")).toBe(Date.parse("2027-01-03T02:00:00Z"));
+    // All played: the last one still names the slot.
+    expect(usualSlotKickoff(fixtures, Date.parse("2027-02-01T00:00:00Z"), LA, "en-US"))
+      .toBe(Date.parse("2027-01-10T02:00:00Z"));
+    expect(usualSlotKickoff([], now, LA, "en-US")).toBeNull();
+  });
+
+  it("names the reader's day and time, and nothing on the league's own clock", () => {
+    const ts = Date.parse("2027-01-03T02:00:00Z");
+    expect(slotOnClock(ts, "Europe/Berlin", "en-GB", LA)).toBe("Sunday, 3:00");
+    expect(slotOnClock(ts, "America/New_York", "en-US", LA)).toMatch(/^Saturday, 9:00\sPM$/);
+    expect(slotOnClock(ts, LA, "en-US", LA)).toBeNull();
+    expect(slotOnClock(ts, "America/Vancouver", "en-US", LA)).toBeNull();
   });
 });

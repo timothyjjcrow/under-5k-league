@@ -795,7 +795,7 @@ test("team page renders roster, form, and the what-we-need card", async ({
 test("teams roster chips do not overlap on a phone", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/teams");
+  await page.goto("/teams?view=cards");
   const chip = page.locator('#main a[href^="/players/"]').first();
   await chip.waitFor({ state: "visible", timeout: 10_000 });
   // The racks are the point of this test; assert they rendered rather than
@@ -835,7 +835,7 @@ test("team cards show the roster's average MMR", async ({ page }) => {
   await db.registration.createMany({ data: signups });
   try {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/teams");
+    await page.goto("/teams?view=cards");
     const figure = page.locator("#main").getByText(`${expected} avg MMR`, {
       exact: true,
     });

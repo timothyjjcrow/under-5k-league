@@ -147,9 +147,9 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     await page.request.post("/api/test/cache");
 
     await page.goto("/inhouse/history");
-    await expect(page.getByText("Page 1 of 2")).toBeVisible();
+    await expect(page.getByText("Page 1 of 5")).toBeVisible();
     const history = page.getByRole("list", { name: "Completed inhouse games" });
-    await expect(history.locator(":scope > li")).toHaveCount(100);
+    await expect(history.locator(":scope > li")).toHaveCount(25);
     // Rows name the sides after their captains; a signed-out visitor played
     // none of them, so no row says "You won" or "You lost".
     await expect(
@@ -172,10 +172,10 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     await expect(page.locator(`#${anchor}`)).toBeFocused();
     await expect(page.locator(`#${anchor}`)).toBeInViewport();
     await expect(page).toHaveURL(new RegExp(`#${anchor}$`));
-    await dates.selectOption({ label: "Games 41–50" });
+    await dates.selectOption({ label: "Games 11–20" });
     const browse = page.getByRole("navigation", { name: "Browse results" });
     await browse.getByRole("button", { name: "Jump", exact: true }).click();
-    await expect(history.locator(":scope > li").nth(40)).toBeFocused();
+    await expect(history.locator(":scope > li").nth(10)).toBeFocused();
     await expect(browse).toBeInViewport();
     await browse.getByRole("link", { name: /Filters/ }).click();
     await expect(page.locator("#history-search")).toBeInViewport();
@@ -189,14 +189,16 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
       "href", "/inhouse/history/duels?q=8990000000",
     );
     await page.getByRole("link", { name: "Clear filters" }).click();
-    await expect(history.locator(":scope > li")).toHaveCount(100);
-    await page.getByRole("link", { name: "Older games" }).click();
+    await expect(history.locator(":scope > li")).toHaveCount(25);
+    // Games sit under the night they were played.
+    await expect(history.getByRole("heading", { name: /^Night of / }).first()).toBeVisible();
+    await page.goto("/inhouse/history?page=5");
     await expect(history.locator(":scope > li")).toHaveCount(2);
     await page
       .locator(`#result-${lobbyId(0)}`)
       .getByRole("link", { name: /^Open box score/ })
       .click();
-    await expect(page).toHaveURL(new RegExp(`page=2&game=${lobbyId(0)}`));
+    await expect(page).toHaveURL(new RegExp(`page=5&game=${lobbyId(0)}`));
     await expect(
       page.getByText("Elo changes shown as recorded when this result landed."),
     ).toBeVisible();
