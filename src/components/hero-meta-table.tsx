@@ -1,11 +1,12 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/app-link";
 import { META_WIN_RATE_MIN_PICKS } from "@/lib/hero-meta";
-import type { Hero } from "@/lib/heroes";
-import { HeroIcon, PlayerLink, textLink } from "@/components/ui";
+import { heroPagePath, HEROES, searchHeroes, type Hero } from "@/lib/heroes";
+import { HeroSearch } from "@/components/hero-search";
+import { buttonClasses, HeroIcon, PlayerLink, textLink } from "@/components/ui";
 
 export type HeroMetaTableRow = {
   hero: Hero;
@@ -113,14 +114,43 @@ function CellBar({ percent, tone }: { percent: number; tone: string }) {
   );
 }
 
-/** Every picked hero in one short table, sortable by picks, win % or name. */
-export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
+/** Heroes shown before "Show all": a season picks about a hundred. */
+const TOP_HEROES = 20;
+
+/**
+ * The picked heroes in one table, sortable by picks, win % or name: the first
+ * twenty in that order, then the rest behind one button (`all=1` in the URL,
+ * so Back returns to the same list). The search box narrows every picked hero
+ * as they type and links a match nobody has picked.
+ */
+export function HeroMetaTable({ rows, seasonId }: {
+  rows: HeroMetaTableRow[];
+  /** An archived season's id, kept on the pages the search opens. */
+  seasonId?: string;
+}) {
+  const [query, setQuery] = useState("");
   const params = useSearchParams();
   const performance = params.get("view") === "performance";
   const allowed: SortKey[] = performance ? ["picks", "name", "kda"] : ["picks", "name", "winRate"];
   const sort = allowed.find(key => params.get("sort") === key) ?? "picks";
   const reverse = params.get("reverse") === "1";
-  const sorted = [...rows].sort((a, b) => compare(sort, reverse, a, b));
+  const typed = query.trim();
+  const found = typed ? searchHeroes(typed, HEROES.length) : [];
+  const foundIds = new Set(found.map((hero) => hero.id));
+  const picked = new Set(rows.map((row) => row.hero.id));
+  const unpicked = found.filter((hero) => !picked.has(hero.id));
+  const matching = [...rows]
+    .filter((row) => !typed || foundIds.has(row.hero.id))
+    .sort((a, b) => compare(sort, reverse, a, b));
+  const showAll = params.get("all") === "1";
+  const foldable = !typed && rows.length > TOP_HEROES;
+  const sorted = foldable && !showAll ? matching.slice(0, TOP_HEROES) : matching;
+  function toggleAll() {
+    const url = new URL(location.href);
+    if (showAll) url.searchParams.delete("all");
+    else url.searchParams.set("all", "1");
+    history.replaceState(null, "", url);
+  }
   function update(view: boolean, key: SortKey, inverted: boolean) {
     const url = new URL(location.href);
     if (view) url.searchParams.set("view", "performance");
@@ -147,8 +177,9 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
             </button>
           ))}
         </div>
+        <HeroSearch seasonId={seasonId} onFilter={setQuery} className="w-full sm:w-64" />
         <p className="text-xs text-muted" role="status">
-          {performance ? "KDA combines all picks. Kills, deaths and assists are per game." : `Win rate rankings require ${META_WIN_RATE_MIN_PICKS}+ picks.`}
+          {typed ? `${matching.length} of ${rows.length} picked heroes match.` : performance ? "KDA combines all picks. Kills, deaths and assists are per game." : `Win rate rankings require ${META_WIN_RATE_MIN_PICKS}+ picks.`}
         </p>
       </div>
       <table className="w-full table-fixed text-sm">
@@ -279,6 +310,26 @@ export function HeroMetaTable({ rows }: { rows: HeroMetaTableRow[] }) {
           ))}
         </tbody>
       </table>
+      {typed && (unpicked.length > 0 || matching.length === 0) ? (
+        <p className="border-t border-line-soft px-4 py-3 text-sm leading-8 text-muted">
+          {unpicked.length === 0
+            ? `No hero matches “${typed}”.`
+            : <>Not picked yet: {unpicked.slice(0, 8).map((hero, index) => (
+              <Fragment key={hero.id}>
+                {index ? ", " : ""}
+                <Link href={heroPagePath(hero, seasonId)} className={textLink("whitespace-nowrap")}>{hero.name}</Link>
+              </Fragment>
+            ))}</>}
+        </p>
+      ) : null}
+      {foldable ? (
+        <div className="border-t border-line-soft p-2">
+          <button type="button" onClick={toggleAll} aria-expanded={showAll}
+            className={buttonClasses("secondary", "sm", "min-h-11 w-full")}>
+            {showAll ? `Show the first ${TOP_HEROES}` : `Show all ${rows.length} heroes`}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

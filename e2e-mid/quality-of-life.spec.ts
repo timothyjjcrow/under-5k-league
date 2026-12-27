@@ -255,6 +255,7 @@ test("hero table sorts in place and folds unpicked heroes into one line", async 
   const unpicked = page.locator("details").filter({
     has: page.locator("summary", { hasText: /not picked yet$/ }),
   });
+  await page.getByRole("button", { name: /^Show all \d+ heroes$/ }).click();
   const count = Number((await unpicked.locator("summary").innerText()).match(/\d+/)?.[0]);
   expect(count + (await rows.count())).toBeGreaterThan(100);
   await unpicked.locator("summary").click();

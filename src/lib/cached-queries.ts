@@ -229,6 +229,6 @@ export async function getSeasonHeroGames(seasonId: string) {
  * sits in a nested Suspense where a cached wrapper has hung before.
  */
 export const getPublicSeasonHonorReadiness = createPublicSnapshot(
-  "honor-readiness-v1",
+  "honor-readiness-v2",
   async (seasonId) => (seasonId ? getSeasonHonorReadiness(seasonId) : []),
 );

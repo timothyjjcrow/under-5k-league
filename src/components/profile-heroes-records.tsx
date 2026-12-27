@@ -1,4 +1,5 @@
 import Link from "@/components/app-link";
+import { ShowMore } from "@/components/show-more";
 import {
   Badge,
   Card,
@@ -22,6 +23,9 @@ import { formatNetWorth, hasText } from "@/lib/utils";
 
 /** Games on a hero before its win rate gets a colour; below it, a plain W–L. */
 const HERO_RATE_MIN_GAMES = 3;
+
+/** League heroes shown before "Show all". */
+const HERO_PREVIEW = 6;
 
 /**
  * The "Player profile" band: how they play their pubs (the scouting card the
@@ -79,9 +83,20 @@ export function ProfileHeroesAndRecords({
                       </div>
                       <HeroPool
                         heroes={leagueHeroes}
+                        limit={HERO_PREVIEW}
                         minGamesForRate={HERO_RATE_MIN_GAMES}
                         columns="container"
                       />
+                      {leagueHeroes.length > HERO_PREVIEW ? (
+                        <ShowMore showLabel={`Show all ${leagueHeroes.length} heroes`} hideLabel="Show fewer">
+                          <HeroPool
+                            heroes={leagueHeroes.slice(HERO_PREVIEW)}
+                            limit={leagueHeroes.length}
+                            minGamesForRate={HERO_RATE_MIN_GAMES}
+                            columns="container"
+                          />
+                        </ShowMore>
+                      ) : null}
                     </div>
                   ) : null}
                   {hasText(selfPickedHeroes) ? (

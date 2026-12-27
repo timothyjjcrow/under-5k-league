@@ -119,34 +119,40 @@ test("a shared pool roster survives reload and works from the phone filter sheet
   }
 });
 
-test("searching both comparison lists preserves the first player and swaps the matchup", async ({ page }) => {
+test("the comparison boxes search by name, keep the first player and swap the matchup", async ({ page }) => {
   const clean = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/players/compare");
-  const first = page.getByLabel("Player A");
-  const second = page.getByLabel("Player B");
-  const search = page.getByRole("searchbox", { name: "Filter both player lists" });
-  await untilHydrated(page, search);
-  const [a, b] = await first.locator("option").evaluateAll((options) =>
-    options.slice(1, 3).map((option) => ({
-      name: option.textContent!.trim(),
-      id: (option as HTMLOptionElement).value,
+  const first = page.getByRole("combobox", { name: "Player A" });
+  const second = page.getByRole("combobox", { name: "Player B" });
+  const options = page.getByRole("option");
+  await untilHydrated(page, first);
+  await first.click();
+  const [a, b] = await options.evaluateAll((nodes) =>
+    nodes.slice(0, 2).map((node) => ({
+      name: node.lastElementChild!.textContent!.trim(),
+      id: (node as HTMLElement).dataset.player!,
     })),
   );
-  await first.selectOption(a.id);
-  await expect(second.locator(`option[value="${a.id}"]`)).toHaveJSProperty("disabled", true);
-  await search.fill(b.name);
-  await expect(first).toHaveValue(a.id);
-  await expect(second.locator(`option[value="${a.id}"]`)).toHaveCount(0);
-  const choose = page.getByRole("list", { name: "Matching players" });
-  await choose.getByRole("button", { name: `Choose ${b.name} as B`, exact: true }).first().click();
+  await first.fill("nobody-has-this-name");
+  await expect(page.getByText("No player matches “nobody-has-this-name”.")).toBeVisible();
+  await first.fill(a.name);
+  await first.press("Enter");
+  await expect(first).toHaveValue(a.name);
+  // The keyboard moves on, and the first player can't be picked again.
+  await expect(second).toBeFocused();
+  await expect(options.first()).toBeVisible();
+  await expect(page.locator(`[role="option"][data-player="${a.id}"]`)).toHaveCount(0);
+  await second.press("Escape");
+  await expect(options).toHaveCount(0);
+  await second.fill(b.name);
+  await page.locator(`[role="option"][data-player="${b.id}"]`).click();
   await expect(page).toHaveURL(new RegExp(`a=${a.id}&b=${b.id}$`));
-  await expect(search).toHaveValue("");
   await page.getByRole("button", { name: "Swap players" }).click();
   await expect(page).toHaveURL(new RegExp(`a=${b.id}&b=${a.id}$`));
   await page.goBack();
-  await expect(first).toHaveValue(a.id);
-  await expect(second).toHaveValue(b.id);
+  await expect(first).toHaveValue(a.name);
+  await expect(second).toHaveValue(b.name);
   await page.getByRole("link", { name: "Career stats", exact: true }).click();
   await expect(page.locator("#compare-careers")).toBeInViewport();
   await page.getByRole("link", { name: "Heroes", exact: true }).click();
@@ -184,6 +190,12 @@ test("hero rankings reverse and the game log narrows to a result or player", asy
   await untilHydrated(page, table);
   await table.getByRole("button", { name: "Picks" }).click();
   await expect(table.getByRole("columnheader", { name: "Picks" })).toHaveAttribute("aria-sort", "ascending");
+  // The first twenty show until the rest are asked for; a search finds any.
+  const more = page.getByRole("button", { name: /^Show all \d+ heroes$/ });
+  await expect(table.locator("tbody tr")).toHaveCount(20);
+  await more.click();
+  await expect(page).toHaveURL(/[?&]all=1/);
+  await expect.poll(() => table.locator("tbody tr").count()).toBeGreaterThan(20);
   const counts = await table.locator("tbody tr td:first-of-type").evaluateAll((cells) =>
     cells.map((cell) => Number(cell.textContent?.trim())),
   );

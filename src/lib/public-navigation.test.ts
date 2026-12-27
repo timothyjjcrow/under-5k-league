@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   matchFindFirst: vi.fn(),
   gameFindFirst: vi.fn(),
+  highlightFindFirst: vi.fn(),
   hasOfficialChampion: vi.fn(),
   entries: new Map<string, unknown>(),
 }));
@@ -13,6 +14,7 @@ vi.mock("./prisma", () => ({ prisma: {
   season: { findFirst: mocks.findFirst },
   match: { findFirst: mocks.matchFindFirst },
   game: { findFirst: mocks.gameFindFirst },
+  highlight: { findFirst: mocks.highlightFindFirst },
 } }));
 vi.mock("./official-champion", () => ({
   hasOfficialChampion: mocks.hasOfficialChampion,
@@ -91,21 +93,28 @@ it("reads one LIVE match per season and revision for the header's chip", async (
   expect(mocks.matchFindFirst).toHaveBeenCalledTimes(2);
 });
 
-it("offers the statistics pages and the Hall of Fame from two cached reads", async () => {
+it("offers the statistics pages, the Hall of Fame and Highlights from three cached reads", async () => {
   const { getPublicLeagueContent } = await import("./public-navigation");
   mocks.revision = "before-any-game";
   mocks.gameFindFirst.mockResolvedValue(null);
   mocks.hasOfficialChampion.mockResolvedValue(false);
+  mocks.highlightFindFirst.mockResolvedValue(null);
   expect(await getPublicLeagueContent(null)).toEqual({
     hasGames: false,
     hasChampion: false,
+    hasClips: false,
   });
   expect(await getPublicLeagueContent(null)).toEqual({
     hasGames: false,
     hasChampion: false,
+    hasClips: false,
   });
   expect(mocks.gameFindFirst).toHaveBeenCalledTimes(1);
   expect(mocks.gameFindFirst).toHaveBeenCalledWith({ select: { id: true } });
+  // A clip still in review doesn't open the gallery's menu link.
+  expect(mocks.highlightFindFirst).toHaveBeenCalledWith({
+    where: { status: "APPROVED" }, select: { id: true },
+  });
   // The Hall of Fame's own test, not a cheaper stand-in.
   expect(mocks.hasOfficialChampion).toHaveBeenCalledTimes(1);
 
@@ -115,12 +124,15 @@ it("offers the statistics pages and the Hall of Fame from two cached reads", asy
   expect(await getPublicLeagueContent(null)).toEqual({
     hasGames: true,
     hasChampion: false,
+    hasClips: false,
   });
   mocks.hasOfficialChampion.mockResolvedValue(true);
+  mocks.highlightFindFirst.mockResolvedValue({ id: "clip-1" });
   mocks.revision = "after-the-final";
   expect(await getPublicLeagueContent(null)).toEqual({
     hasGames: true,
     hasChampion: true,
+    hasClips: true,
   });
   expect(mocks.gameFindFirst).toHaveBeenCalledTimes(3);
   expect(mocks.hasOfficialChampion).toHaveBeenCalledTimes(3);

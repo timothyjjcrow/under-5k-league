@@ -124,14 +124,20 @@ export default async function HeroGamesPage({
           </Link>
         }
       />
-      <StatsNav active="meta" seasonId={archivedId} />
-      <HeroSearch seasonId={archivedId} className="max-w-md" />
-      <SeasonSwitcher
-        label={hero.name}
-        basePath={`/meta/${heroSlug(hero)}`}
-        seasons={seasonChoices}
-        selectedId={season.id}
+      <StatsNav
+        active="meta"
+        seasonId={archivedId}
+        season={
+          <SeasonSwitcher
+            inline
+            label={hero.name}
+            basePath={`/meta/${heroSlug(hero)}`}
+            seasons={seasonChoices}
+            selectedId={season.id}
+          />
+        }
       />
+      <HeroSearch seasonId={archivedId} className="max-w-md" />
     </>
   );
 

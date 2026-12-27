@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   evaluateHonorWeeks,
+  HONOR_ISSUE_TEXT,
   HONOR_WEEK_STATE,
   isNoPerformanceHonorWeek,
   type HonorReadinessMatchInput,
@@ -80,6 +81,23 @@ describe("evaluateHonorWeeks", () => {
       state: HONOR_WEEK_STATE.AWAITING_BOX_SCORES,
       issues: expect.arrayContaining(["GAME_COUNT_MISMATCH"]),
     });
+  });
+
+  it("names each series that holds a week, and only those", () => {
+    const [row] = evaluateHonorWeeks([
+      match(),
+      match({ id: "match-2", games: [] }),
+      match({ id: "match-3", homeScore: 2 }),
+    ]);
+    expect(row.blockers.map((blocker) => blocker.matchId)).toEqual(["match-2", "match-3"]);
+    expect(row.blockers[0].issues).toContain("GAME_COUNT_MISMATCH");
+    for (const { issues } of row.blockers) {
+      for (const issue of issues) {
+        expect(row.issues).toContain(issue);
+        expect(HONOR_ISSUE_TEXT[issue]).toBeTruthy();
+      }
+    }
+    expect(evaluateHonorWeeks([match()])[0].blockers).toEqual([]);
   });
 
   it("rejects incomplete, duplicate, unattributed, or wrong-side box scores", () => {

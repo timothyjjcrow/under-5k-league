@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
 import { parseRescheduleOptions } from "@/lib/reschedule-ready-check";
@@ -318,6 +319,7 @@ export function ScheduleControls({
                   </summary>
                   <div className="space-y-2 px-3 pb-3">
                     {weekMatches.map((m) => (
+                      <UpcomingFold key={m.id} m={m} names={names} nowMs={nowMs}>
                       <MatchResultRow
                         key={m.id}
                         id={adminMatchRowId(m.id)}
@@ -341,6 +343,7 @@ export function ScheduleControls({
                           </Link>
                         }
                       />
+                      </UpcomingFold>
                     ))}
                   </div>
                 </details>
@@ -374,6 +377,46 @@ export function ScheduleControls({
         ) : null}
       </CardBody>
     </Card>
+  );
+}
+
+/**
+ * A fixture still ahead is one line, "Home vs Away · kickoff", with its
+ * controls (an early ruling, cover, the kickoff) behind it. From kickoff, or
+ * with no time set, the row stays open: it may need something. The row keeps
+ * its own id inside, so every link to it (revealSection) opens the fold.
+ */
+function UpcomingFold({ m, names, nowMs, children }: {
+  m: AdminData["matches"][number];
+  names: Map<string, string>;
+  nowMs: number;
+  children: ReactNode;
+}) {
+  const upcoming =
+    m.status === MATCH_STATUS.SCHEDULED && m.scheduledAt && m.scheduledAt.getTime() > nowMs
+      ? m.scheduledAt
+      : null;
+  // One element whatever the state: a row that swapped wrappers as its result
+  // saved would remount its form, and the form's toast with it.
+  return (
+    <details
+      open={!upcoming}
+      data-upcoming-match={upcoming ? m.id : undefined}
+      className={upcoming ? "group/row rounded-lg border border-line" : undefined}
+    >
+      <summary hidden={!upcoming} className={upcoming ? "flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 px-3 py-2 text-sm hover:bg-surface-2 [&::-webkit-details-marker]:hidden" : undefined}>
+        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+          {`${names.get(m.homeTeamId) ?? "?"} vs ${names.get(m.awayTeamId) ?? "?"}`}
+        </span>
+        {upcoming ? (
+          <span className="text-xs text-muted">
+            <LocalTime ts={upcoming.getTime()} variant="full" initial={formatLeagueMatchTime(upcoming, "full")} />
+          </span>
+        ) : null}
+        <span aria-hidden className="ml-auto text-muted transition-transform group-open/row:rotate-180">▾</span>
+      </summary>
+      <div className={upcoming ? "px-2 pb-2" : undefined}>{children}</div>
+    </details>
   );
 }
 

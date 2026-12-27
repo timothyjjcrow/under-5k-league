@@ -46,7 +46,10 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   a stored `teamId` held Season 1's week 5. A line with no league user, or
   credited to the other team, still holds the week (a player with no league
   account keeps Season 1's weeks 1 and 3 held), and /leaders names every held
-  week, not only the newest.
+  week, not only the newest. `blockers` names each series holding the week
+  and what is wrong in it (`HONOR_ISSUE_TEXT`): the "Weekly honors on hold"
+  card on `/admin/data-quality` lists them with a link to each match's Admin
+  tools, and /leaders links an admin there.
 - **/leaders reads the readiness through the public cache**
   (`getPublicSeasonHonorReadiness`, `cached-queries.ts`: the result revision
   and the "games" tag), so a view doesn't re-read the season's box scores
@@ -299,7 +302,9 @@ match preview) and `season-schedule-playoffs.md` (the standings chip).
   games" until the backfill catches up).
 - **"Find a hero"** (`HeroSearch`, on /meta and every hero page) matches
   names, asset keys and the shorthands `findHero` knows ("jugg", "am") through
-  `searchHeroes`, and opens a hero's page; it never filters /meta's table.
+  `searchHeroes`. On a hero page it opens another hero's page; on /meta it
+  narrows the table as you type (`onFilter`), links a match nobody has
+  picked, and Enter opens the best match.
   Without scripts the form GETs `/meta/find`, which redirects to the best
   match (`heroSearchDestination`).
 - **League games only.** Inhouse games aren't on the hero pages.
@@ -424,6 +429,8 @@ half); pure `scrim-view.ts`, `scrim-lobby.ts` (lobby setup, next steps),
 `scrim-discord.ts`, `scrim-schedule-conflict.ts`, `scrim-window.ts`; server
 only `scrim-lobby-password.ts`. Keep scrims (Tim's decision).
 
+- **Team records and leaders show once a scrim has finished** (`hasResults`,
+  `/scrims`), with their section links; before that both would only say so.
 - **The ticket is what records a scrim.** Valve publishes a private lobby's
   game only when the lobby carries a league ticket: not one of US Season 2's
   first five booked scrims was recorded, because none had it. A booked

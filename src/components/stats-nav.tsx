@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "@/components/app-link";
 import { cn } from "@/lib/utils";
 import { getSessionUser } from "@/lib/auth";
@@ -23,20 +24,25 @@ const icons: Record<StatsSection, string> = {
  * regular season, by the menus' own rule (seasonStatsListed in
  * src/lib/site-nav.ts). Two exceptions: a selected past season (`seasonId`)
  * has boards to show, and the page being viewed always keeps its tab.
+ * `season` is the page's season picker: it shares the tabs' row from `lg` and
+ * sits right under them below, instead of a bar of its own.
  */
 export async function StatsNav({
   active,
   seasonId,
+  season: seasonPicker,
 }: {
   active: StatsSection;
   /** Keep a selected season when moving between the season-scoped boards. */
   seasonId?: string;
+  /** The page's <SeasonSwitcher inline>; it may render nothing. */
+  season?: ReactNode;
 }) {
   const [{ hasGames }, season] = await Promise.all([
     getPublicLeagueContent(null),
     getActiveSeason(),
   ]);
-  if (!hasGames) return null;
+  if (!hasGames) return seasonPicker ?? null;
   const seasonBoards =
     seasonId !== undefined ||
     seasonStatsListed({ phase: season?.status ?? null, hasGames });
@@ -53,7 +59,8 @@ export async function StatsNav({
   ).filter((item) => !item.seasonBoard || seasonBoards || item.key === active);
 
   return (
-    <nav aria-label="Statistics" className="mb-6">
+    <div className="mb-6 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+    <nav aria-label="Statistics" className="min-w-0 lg:shrink-0">
       {/* One row at every width: on a phone the four tabs share it and a
           long label ("Compare players") takes two short lines, where a 2x2
           grid spent a second 44px row on the same four links. */}
@@ -78,21 +85,32 @@ export async function StatsNav({
         ))}
       </div>
     </nav>
+    {seasonPicker}
+    </div>
   );
 }
 
 type StatsDataNoticeProps = Parameters<typeof StatsDataNoticeBody>[0];
 
 /**
- * Players see that some games are still being processed; the repair steps
- * (remove, re-import, update the hero catalogue) are admin work, so only
- * admins see them, with a link to the data-quality page.
+ * The repair steps (remove, re-import, update the hero catalogue) are admin
+ * work, so admins get them at the top of the page, with a link to the
+ * data-quality page. Players get one line at the foot (StatsDataFootnote):
+ * nothing in it is theirs to act on. Pages render both, each for its reader.
  */
 export async function StatsDataNotice(
   props: Omit<StatsDataNoticeProps, "isAdmin">,
 ) {
   const viewer = await getSessionUser();
-  return <StatsDataNoticeBody {...props} isAdmin={viewer?.role === "ADMIN"} />;
+  return viewer?.role === "ADMIN" ? <StatsDataNoticeBody {...props} isAdmin /> : null;
+}
+
+/** The players' half of StatsDataNotice, for the foot of a page. */
+export async function StatsDataFootnote(
+  props: Omit<StatsDataNoticeProps, "isAdmin">,
+) {
+  const viewer = await getSessionUser();
+  return viewer?.role === "ADMIN" ? null : <StatsDataNoticeBody {...props} />;
 }
 
 export function StatsDataNoticeBody({
@@ -127,7 +145,7 @@ export function StatsDataNoticeBody({
     return null;
   if (!isAdmin) {
     return (
-      <p className="mb-6 rounded-xl border border-line bg-surface-2/60 px-4 py-3 text-sm text-muted">
+      <p className="text-xs text-muted">
         {/* Nothing re-checks these on its own: they stay out of the stats
             until an admin repairs or re-imports them, so the copy must not
             promise a delay that clears itself. */}

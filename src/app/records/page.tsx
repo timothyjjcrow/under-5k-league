@@ -26,7 +26,7 @@ import {
   type RecordListMark,
   type RecordListRow,
 } from "@/components/record-list";
-import { StatsDataNotice, StatsNav } from "@/components/stats-nav";
+import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { SeasonBrowseLink, SeasonSwitcher } from "@/components/season-scope";
 import { seasonSwitcherChoices } from "@/lib/season-choices";
 import { shareMetadata } from "@/lib/share-metadata";
@@ -180,15 +180,21 @@ export default async function RecordsPage({
           : "The best single-game performances in league history."}
         action={hasChampion ? <Link href="/hall-of-fame" className={textLink("text-sm font-semibold")}>Career legends <LinkArrow /></Link> : undefined}
       />
-      <StatsNav active="records" seasonId={selectedSeason?.id} />
-      <StatsDataNotice {...view.diagnostics} />
-      <SeasonSwitcher
-        label="records"
-        basePath="/records"
-        seasons={switcherSeasons}
-        selectedId={selectedSeason?.id ?? null}
-        allSeasons
+      <StatsNav
+        active="records"
+        seasonId={selectedSeason?.id}
+        season={
+          <SeasonSwitcher
+            inline
+            label="records"
+            basePath="/records"
+            seasons={switcherSeasons}
+            selectedId={selectedSeason?.id ?? null}
+            allSeasons
+          />
+        }
       />
+      <StatsDataNotice {...view.diagnostics} />
 
       {categoryCount === 0 ? (
         <EmptyState
@@ -233,6 +239,7 @@ export default async function RecordsPage({
           </p>
         </>
       )}
+      <StatsDataFootnote {...view.diagnostics} />
     </div>
   );
 }

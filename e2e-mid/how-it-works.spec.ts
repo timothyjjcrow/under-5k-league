@@ -45,8 +45,11 @@ test("My account previews a match day without saving an absence", async ({ page 
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 320, height: 840 });
   await page.goto("/api/auth/dev?name=Flow+Captain&steamId=76561190000991001&redirect=/me");
-  const nav = page.getByRole("navigation", { name: "Account sections" });
-  await nav.getByRole("link", { name: "Away dates" }).click();
+  // One availability link, beside the title; the away card stays on the page
+  // and /me/availability links to it.
+  await expect(page.getByRole("navigation", { name: "Account pages" }).getByRole("link", { name: "Availability" }))
+    .toHaveAttribute("href", "/me/availability");
+  await page.goto("/me#profile-away");
   // While streaming, React briefly holds a hidden copy outside main.
   const card = page.locator("#main").locator("#profile-away");
   await expect(card).toBeInViewport();

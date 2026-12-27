@@ -46,7 +46,7 @@ import {
   RankBadge,
   textLink,
 } from "@/components/ui";
-import { StatsDataNotice, StatsNav } from "@/components/stats-nav";
+import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { shareMetadata } from "@/lib/share-metadata";
 import { rivalPath } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
@@ -108,6 +108,7 @@ export default async function ComparePage({
 
   const { participantIds, invalidLines, malformedGames, unusableGames, unmappedLines } =
     await getCompareDirectory();
+  const dataIssues = { invalidLines, malformedGames, unusableGames, unmappedLines };
   const users = await prisma.user.findMany({
     where: { id: { in: participantIds } },
     select: { id: true, name: true, avatar: true, rankTier: true },
@@ -288,12 +289,7 @@ export default async function ComparePage({
         ) : null}
       />
       <StatsNav active="compare" />
-      <StatsDataNotice
-        invalidLines={invalidLines}
-        malformedGames={malformedGames}
-        unusableGames={unusableGames}
-        unmappedLines={unmappedLines}
-      />
+      <StatsDataNotice {...dataIssues} />
 
       {users.length > 0 ? (
         <Card>
@@ -585,6 +581,7 @@ export default async function ComparePage({
           </div>
         </div>
       )}
+      <StatsDataFootnote {...dataIssues} />
     </div>
   );
 }

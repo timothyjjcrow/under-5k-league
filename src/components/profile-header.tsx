@@ -241,7 +241,7 @@ export function ProfileHeader({
                   </span>
                 ) : null}
               </div>
-              {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} compact />}
+              {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} />}
               <SiteResult>
                 {recentGames.length > 0 ? <LatestGames games={recentGames} /> : null}
               </SiteResult>

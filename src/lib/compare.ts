@@ -159,3 +159,26 @@ export function tapeTally(rows: readonly TapeRow[]): { a: number; b: number } {
     b: rows.filter((row) => row.edge < 0).length,
   };
 }
+
+/**
+ * The players a Compare box lists for what was typed: names starting with it,
+ * then names containing it. Nothing typed lists everyone, saved players first.
+ * The given order (by name) holds inside each group.
+ */
+export function comparePlayerMatches<T extends { id: string; name: string }>(
+  players: readonly T[],
+  query: string,
+  saved: readonly string[],
+): T[] {
+  const needle = query.trim().toLowerCase();
+  const rank = (player: T) => {
+    if (!needle) return saved.includes(player.id) ? 0 : 1;
+    const at = player.name.toLowerCase().indexOf(needle);
+    return at < 0 ? -1 : at === 0 ? 0 : 1;
+  };
+  return players
+    .map((player) => ({ player, rank: rank(player) }))
+    .filter((row) => row.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .map((row) => row.player);
+}

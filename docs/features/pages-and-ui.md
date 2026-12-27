@@ -59,7 +59,9 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   night; stats pages wait for an imported game (Leaders and Hero meta also for
   REGULAR_SEASON: `seasonStatsListed`, which Home and the stats tab bar use
   too); the Hall of Fame waits for `hasOfficialChampion` (via
-  `getPublicLeagueContent`), so no link opens onto an empty page. "Season
+  `getPublicLeagueContent`), so no link opens onto an empty page. Highlights
+  waits for an approved clip the same way (`hasClips`; a review reaches the
+  menu within the snapshot's 60 seconds). "Season
   recap" resolves to the finished season's own `/seasons/<id>`.
 - **Inhouse holds a phone tab in every phase** (`phoneDock`): the bar is Home,
   the draft room or Schedule once there is one, Inhouse, then the viewer's
@@ -73,6 +75,10 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   `captaining` from the roster row it already loads (its team's `captainId`
   and `withdrawn`), through `captainsPageOpen`: no extra query. See
   [Captains](#captains-captains).
+- **My account's two rows do different things:** the buttons beside the title
+  ("Account pages": Following, Availability, My coach, the team room) leave
+  the page; the links under it ("Account sections") jump within it. Away
+  dates has no link of its own: Availability links to the card.
 - **The account menu has My account (`/me`), My profile
   (`/players/<id>`) and Following (`/me/following`).** My profile opens the
   public page captains scout. The layout passes the header
@@ -1102,6 +1108,11 @@ the filter rules are pure in `src/lib/player-pool.ts`
   width. Related cards share a row when there is room for both. When all
   three cards in a section are present, scouting or achievements lead on
   their own row. Hero and achievement grids size to the card they occupy.
+- **A profile links each thing once and folds the older detail.** Player
+  card, Rivals and Wrapped sit under the name (`ProfileCareerLinks`); the
+  Career section doesn't repeat them. Three series, six league heroes and
+  four achievements show, the rest behind "Show all" (`ShowMore`, so it is
+  still in the page). The career page shows every achievement.
 - **The League records card also shows the record within reach**
   (`recordWatchFor`, rules in `stats-and-side-games.md`): one "Within reach"
   row under any held-record chips, stored marks only ("Most kills · Career
@@ -1122,10 +1133,12 @@ the filter rules are pure in `src/lib/player-pool.ts`
   "5–3 stats led" (`tapeTally`). Impact per game and kill share sit beside
   K/D/A: the two numbers /leaders ranks that a K/D/A line doesn't show.
 - **Choosing the second player opens the matchup** (`compare-picker.tsx`:
-  a change with both set does `router.push`, `scroll: false`). The selects
-  stay native (a phone's own picker, type-ahead on a desktop) inside the GET
-  form, and the Compare button stays for a page whose scripts haven't
-  loaded. A hero both have played is tagged "Both" in each pool.
+  a change with both set does `router.push`, `scroll: false`). Each side is
+  one box to type a name in (a combobox: arrows, Enter, Escape) that lists
+  everyone when empty, saved players first with a star, and leaves out the
+  other side's player (`comparePlayerMatches`). Choosing the first moves to
+  the second. The native selects and their Compare button are the `<noscript>`
+  GET form. A hero both have played is tagged "Both" in each pool.
 
 ### My performance coach (`/me/coach`)
 
@@ -1417,6 +1430,12 @@ of averages.
   `flex-wrap` row with `gap-y-2`). League health is server-rendered
   `SectionTitle` and `StatStrip` bands with a note list under each; see
   [admin-and-operations](admin-and-operations.md#league-health-adminhealth).
+- **The admin jump menu goes as soon as a tool is chosen** (`AdminJump`): no
+  Go button, and the menu resets, so the same tool can be chosen again.
+- **A match shows its result controls once it is due.** Before kickoff its
+  row is one line (teams and kickoff) that opens to the same controls
+  (`UpcomingFold`, `schedule-controls.tsx`). The row's id stays inside, so
+  "Manage game →" and every attention link still open it.
 - **Rarely touched cards fold.** Discord, league id, news, security,
   historical records, database performance, the season handoff and similar
   are `AdminSection`: a `<details>` whose `<summary>` keeps the title as a
@@ -1639,6 +1658,11 @@ Starting a replay or gallery clip replaces live playback.
   Theater and fullscreen stay open with replay and highlight links.
   Narrow phones list the last selected channels with direct Twitch links.
   Rotate to landscape to resume when at least 400 pixels are available.
+- **With nobody live, TV shows the upcoming games** under "No live streams"
+  (`Fixtures`, only when there are some), not a button to another tab.
+- **TV has one spoiler switch.** Hide results sitewide is offered beside the
+  "hidden here" line once Hide scores is on; while the whole site hides
+  results, Reveal results is the switch.
 - **Hide scores** hides scores and standings on TV. **Hide results sitewide**
   also conceals results in league pages and notifications in this browser.
   Use **Reveal results** in the header to turn that off. This preference
@@ -2110,6 +2134,12 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   neutral last), fed plain data from `itemStripData`: the match page's
   `BoxScoreLine` is a client component, and a server component element
   passed through its prop drew React key warnings.
+- **The statistics pages open on their numbers.** The season picker shares the
+  tab bar's row from `lg` (`StatsNav`'s `season`). "Some imported games are
+  incomplete" is one line at the foot (`StatsDataFootnote`); an admin gets
+  the full notice at the top with its link (`StatsDataNotice`).
+- **Hero meta lists the top 20 in the chosen order,** then "Show all N heroes"
+  (`all=1` in the URL). Typing in "Find a hero" narrows all of them.
 - **Hero meta draws the shape of the meta:** from `sm`, picks (against the
   most-picked hero) and win % each get a thin bar beside the figure, with the
   figure at a fixed width so the bars share a column. Decorative

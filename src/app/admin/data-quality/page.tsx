@@ -7,7 +7,10 @@ import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { gameQualityReasons } from "@/lib/admin-attention";
 import { singleSearchParam } from "@/lib/search-params";
-import { Card, CardBody, PageTitle, textLink } from "@/components/ui";
+import { getActiveSeason } from "@/lib/season";
+import { getSeasonHonorReadiness } from "@/lib/honors-readiness-service";
+import { HONOR_ISSUE_TEXT, HONOR_WEEK_STATE } from "@/lib/honors-readiness";
+import { Card, CardBody, CardHeader, PageTitle, textLink } from "@/components/ui";
 
 export const metadata = { title: "Imported-game quality" };
 
@@ -66,6 +69,7 @@ export default async function DataQualityPage({
         subtitle={`${season?.name ?? "All seasons"} · ${issues.length} of ${games.length} imported games have items to review.`}
       />
       <AdminTabs active="system" />
+      <HeldHonors seasonId={seasonId ?? (await getActiveSeason())?.id ?? null} />
       <p className="text-sm text-muted">
         {games.length - issues.length} games passed these checks. {series.size}{" "}
         series need review. Inspect the affected games together before changing
@@ -145,5 +149,51 @@ export default async function DataQualityPage({
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * The weeks whose honors can't be named yet, each with the series holding it
+ * and what is wrong there. Until every one is fixed the week posts nothing,
+ * and the list below (every import with a flaw) doesn't say which ones count.
+ */
+async function HeldHonors({ seasonId }: { seasonId: string | null }) {
+  if (!seasonId) return null;
+  const held = (await getSeasonHonorReadiness(seasonId))
+    .filter((row) => row.state === HONOR_WEEK_STATE.AWAITING_BOX_SCORES)
+    .sort((a, b) => a.week - b.week);
+  if (held.length === 0) return null;
+  const matches = await prisma.match.findMany({
+    where: { id: { in: held.flatMap((row) => row.blockers.map((blocker) => blocker.matchId)) } },
+    select: { id: true, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } },
+  });
+  const titles = new Map(matches.map((m) => [m.id, `${m.homeTeam?.name ?? "TBD"} vs ${m.awayTeam?.name ?? "TBD"}`]));
+  return (
+    <Card id="held-honors" tone="feature" className="scroll-mt-24">
+      <CardHeader
+        headingLevel={2}
+        title="Weekly honors on hold"
+        subtitle="These weeks are over but can't name their honors until each series below is fixed."
+      />
+      <CardBody className="divide-y divide-line-soft text-sm [overflow-wrap:anywhere]">
+        {held.map((row) => (
+          <section key={row.week} className="space-y-2 py-3 first:pt-0 last:pb-0">
+            <h3 className="font-semibold">{`Week ${row.week}`}</h3>
+            <ul className="space-y-2">
+              {row.blockers.map(({ matchId, issues }) => (
+                <li key={matchId}>
+                  <Link href={matchAnchorPath(matchId, MATCH_ANCHOR.admin)} className={textLink("inline-flex min-h-11 items-center font-medium")}>
+                    {titles.get(matchId) ?? "Match"} →
+                  </Link>
+                  {issues.map((issue) => (
+                    <p key={issue} className="text-muted">{HONOR_ISSUE_TEXT[issue]}</p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </CardBody>
+    </Card>
   );
 }

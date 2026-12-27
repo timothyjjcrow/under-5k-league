@@ -4,32 +4,26 @@ import { careerPath, careerProfilePath, type ProfileCareerScope } from "@/lib/ca
 import { rivalPath } from "@/lib/rivalries";
 import { wrappedPath } from "@/lib/wrapped";
 
-/** Use the same scope next to the player name and at the career section.
+/** The player card, Rivals and Wrapped, once, beside the player's name.
  * No season in the URL means career totals and the latest playable story. */
-export function ProfileCareerLinks({ playerId, scope, compact = false }: {
-  playerId: string; scope: ProfileCareerScope; compact?: boolean;
+export function ProfileCareerLinks({ playerId, scope }: {
+  playerId: string; scope: ProfileCareerScope;
 }) {
   const { played, selected } = scope;
   const season = selected?.seasonId;
   const style = "min-h-11 min-w-0 grow px-2 text-center [text-shadow:none] sm:grow-0";
   return (
-    <nav data-profile-stats={compact ? "shortcuts" : "career"} aria-label={compact ? "Player stats and stories" : "Career details"}
+    <nav data-profile-stats="shortcuts" aria-label="Player stats and stories"
       className="col-span-full min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
       {selected && <p className="text-xs text-muted">
         {selected.seasonName}{!played && " · No imported games"}
       </p>}
       <div className="flex flex-wrap items-center gap-1.5">
-        <Link href={careerPath(playerId, season)} className={buttonClasses("secondary", "sm", style)}>
-          {compact ? "Player card" : selected ? "Season stats & card" : "Career stats & player card"}
-        </Link>
+        <Link href={careerPath(playerId, season)} className={buttonClasses("secondary", "sm", style)}>Player card</Link>
         {played ? <>
-          <Link href={rivalPath(playerId, season)} className={buttonClasses("secondary", "sm", style)}>
-            {compact ? "Rivals" : "Teammates and rivals"}
-          </Link>
+          <Link href={rivalPath(playerId, season)} className={buttonClasses("secondary", "sm", style)}>Rivals</Link>
           <Link href={season ? wrappedPath(playerId, season) : careerProfilePath(playerId) + "/wrapped"}
-            className={buttonClasses("accent", "sm", style)}>
-            {compact ? "Wrapped" : "Season Wrapped"}
-          </Link>
+            className={buttonClasses("accent", "sm", style)}>Wrapped</Link>
         </> : selected && (
           <Link href={careerProfilePath(playerId)} className={buttonClasses("secondary", "sm", style)}>All seasons</Link>
         )}

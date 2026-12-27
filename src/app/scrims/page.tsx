@@ -122,7 +122,7 @@ export default async function ScrimsPage({
   }
 
   const now = new Date();
-  const [teams, scrims, viewerMembership] = await Promise.all([
+  const [teams, scrims, viewerMembership, completedScrim] = await Promise.all([
     prisma.team.findMany({
       where: { seasonId: season.id },
       orderBy: { name: "asc" },
@@ -158,7 +158,14 @@ export default async function ScrimsPage({
           select: { teamId: true },
         })
       : null,
+    prisma.scrim.findFirst({
+      where: { seasonId: season.id, status: SCRIM_STATUS.COMPLETED },
+      select: { id: true },
+    }),
   ]);
+  // Team records and leaders count finished scrims only: with none, both
+  // cards would only say so.
+  const hasResults = completedScrim !== null;
 
   const selectedTeam = teams.find((team) => team.id === singleSearchParam(query.team));
   const selectedOpponent = teams.find((team) => team.id === singleSearchParam(query.opponent));
@@ -188,6 +195,17 @@ export default async function ScrimsPage({
       scrim.status === SCRIM_STATUS.LIVE,
   );
   const hasUpcoming = open.length > 0 || booked.length > 0;
+  const sections = [
+    ...(seasonOpen && myTeam ? [{ id: "your-team", label: "Your team" }] : []),
+    ...(open.length ? [{ id: "open", label: `Open · ${open.length}` }] : []),
+    ...(booked.length ? [{ id: "booked", label: `Booked · ${booked.length}` }] : []),
+    { id: "history", label: "History" },
+    ...(hasResults ? [
+      { id: "team-stats", label: "Team records" },
+      { id: "stats", label: "Leaders" },
+    ] : []),
+  ];
+
   return (
     <div className="space-y-5">
       <LandscapeHeader
@@ -239,16 +257,12 @@ export default async function ScrimsPage({
         />
       ) : (
       <>
-      <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
-        <SectionNav label="Scrim sections" openNested="marked" items={[
-          ...(seasonOpen && myTeam ? [{ id: "your-team", label: "Your team" }] : []),
-          ...(open.length ? [{ id: "open", label: `Open · ${open.length}` }] : []),
-          ...(booked.length ? [{ id: "booked", label: `Booked · ${booked.length}` }] : []),
-          { id: "history", label: "History" },
-          { id: "team-stats", label: "Team records" },
-          { id: "stats", label: "Leaders" },
-        ]} />
-      </div>
+      {/* With only History on the page there is nothing to jump between. */}
+      {sections.length > 1 ? (
+        <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
+          <SectionNav label="Scrim sections" openNested="marked" items={sections} />
+        </div>
+      ) : null}
       {/* Someone on a team gets their team's scrims first (on a phone the
           explainer filled the first screen); everyone else the explainer. */}
       {seasonOpen && !myTeam ? (
@@ -436,7 +450,9 @@ export default async function ScrimsPage({
             nowMs={now.getTime()}
           />
         </Suspense>
-        <Suspense fallback={<p role="status">Loading all-time practice statistics…</p>}><ScrimStatistics seasonId={season.id} teams={teams} /></Suspense>
+        {hasResults ? (
+          <Suspense fallback={<p role="status">Loading all-time practice statistics…</p>}><ScrimStatistics seasonId={season.id} teams={teams} /></Suspense>
+        ) : null}
       </div>
 
       {myCaptainTeam && seasonOpen ? (
@@ -919,10 +935,7 @@ async function ScrimStatistics({
           headingLevel={2}
         />
         <CardBody className="space-y-2">
-          {teamRecordRows.length === 0 ? (
-            <EmptyState inline title="No scrim team records yet" />
-          ) : (
-            teamRecordRows.map((row) => (
+          {teamRecordRows.map((row) => (
               <Link
                 key={row.team.id}
                 href={scrimHistoryHref(seasonId, row.team.id)}
@@ -944,8 +957,7 @@ async function ScrimStatistics({
                   </p>
                 </div>
               </Link>
-            ))
-          )}
+            ))}
         </CardBody>
       </Card>
 

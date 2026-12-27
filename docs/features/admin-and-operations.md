@@ -175,6 +175,9 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   (a repeated key is a 404), then `resolveSeasonScope` (an unknown id is a
   404; none means the active season, else the latest). The `SeasonSwitcher`
   lists every season; with no season at all the page says so.
+- **The data-quality page leads with the weeks whose honors are held** and
+  the series to fix in each (stats-and-side-games.md, Weekly honors); its
+  list below is every import with a flaw, most of which hold nothing.
 - **Counts only.** `loadLeagueHealth` (`league-health-service.ts`) reads the
   season list, then every count, groupBy and id/timestamp select in one
   `Promise.all`; `buildLeagueHealth` (`league-health.ts`, pure, tested) does

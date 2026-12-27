@@ -44,7 +44,7 @@ import {
   TeamCrest,
   textLink,
 } from "@/components/ui";
-import { StatsDataNotice, StatsNav } from "@/components/stats-nav";
+import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { singleSearchParam } from "@/lib/search-params";
 import { leaderIdentity } from "@/lib/leader-ranking";
 
@@ -136,6 +136,22 @@ export default async function LeadersPage({
       total + row.decoded.players.filter((player) => !player.userId).length,
     0,
   );
+  const dataIssues = { invalidLines, malformedGames, unusableGames, unmappedLines };
+  const statsNav = (
+    <StatsNav
+      active="leaders"
+      seasonId={season.isActive ? undefined : season.id}
+      season={
+        <SeasonSwitcher
+          inline
+          label="leaders"
+          basePath="/leaders"
+          seasons={seasonOptions}
+          selectedId={season.id}
+        />
+      }
+    />
+  );
   const games = decodedRows.map(({ game, decoded }) => ({
     ...game,
     lines: trustedGamePlayers(decoded),
@@ -163,22 +179,8 @@ export default async function LeadersPage({
           subtitle={season.isActive ? season.name : `${season.name} · archived`}
           action={titleAction}
         />
-        <StatsNav
-          active="leaders"
-          seasonId={season.isActive ? undefined : season.id}
-        />
-        <SeasonSwitcher
-          label="leaders"
-          basePath="/leaders"
-          seasons={seasonOptions}
-          selectedId={season.id}
-        />
-        <StatsDataNotice
-          invalidLines={invalidLines}
-          malformedGames={malformedGames}
-          unusableGames={unusableGames}
-          unmappedLines={unmappedLines}
-        />
+        {statsNav}
+        <StatsDataNotice {...dataIssues} />
         <EmptyState
           action={<SeasonBrowseLink seasonId={season.id} />}
           title={
@@ -194,6 +196,7 @@ export default async function LeadersPage({
                   : "Leaderboards fill in once match games are imported."
           }
         />
+        <StatsDataFootnote {...dataIssues} />
       </div>
     );
   }
@@ -380,7 +383,15 @@ export default async function LeadersPage({
           <p className="px-4 py-2.5 text-sm text-muted">
             {heldWeeksPhrase(awaitingBoxScoreWeeks.map((row) => row.week))}{" "}
             final, but honors are waiting for complete, valid 5v5 box scores
-            from every played series.
+            from every played series.{" "}
+            {viewer?.role === "ADMIN" ? (
+              <Link
+                href={`/admin/data-quality?${new URLSearchParams({ season: season.id })}#held-honors`}
+                className={textLink()}
+              >
+                See which series to fix
+              </Link>
+            ) : null}
           </p>
         ) : null}
         {recentHonors.map(honorWeek)}
@@ -433,22 +444,8 @@ export default async function LeadersPage({
           </div>
         ) : titleAction}
       />
-      <StatsNav
-        active="leaders"
-        seasonId={season.isActive ? undefined : season.id}
-      />
-      <SeasonSwitcher
-        label="leaders"
-        basePath="/leaders"
-        seasons={seasonOptions}
-        selectedId={season.id}
-      />
-      <StatsDataNotice
-        invalidLines={invalidLines}
-        malformedGames={malformedGames}
-        unusableGames={unusableGames}
-        unmappedLines={unmappedLines}
-      />
+      {statsNav}
+      <StatsDataNotice {...dataIssues} />
       {honorsCard}
       <section
         id="rankings"
@@ -467,6 +464,7 @@ export default async function LeadersPage({
           compareWith={viewer && userMap.has(viewer.id) ? viewer.id : null}
         />
       </section>
+      <StatsDataFootnote {...dataIssues} />
     </div>
   );
 }

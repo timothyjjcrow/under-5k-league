@@ -255,7 +255,7 @@ test("warm public statistics refresh on the first read after real admin correcti
       const remove = page.locator("form").filter({ has: page.locator(`input[name="gameId"][value="${fixture.gameId}"]`) });
       // Completed weeks intentionally start collapsed in Admin. Open the
       // owned fixture's week through its real disclosure before correcting it.
-      const resultWeek = remove.locator("xpath=ancestor::details[1]");
+      const resultWeek = remove.locator("xpath=ancestor::details[summary[not(@hidden)]][1]");
       if (await resultWeek.getAttribute("open") === null) {
         await resultWeek.locator(":scope > summary").click();
       }
