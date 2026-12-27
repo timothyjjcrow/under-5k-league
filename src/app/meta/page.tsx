@@ -40,7 +40,7 @@ import {
   buttonClasses,
   textLink,
 } from "@/components/ui";
-import { StatsDataNotice, StatsNav } from "@/components/stats-nav";
+import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { HeroSearch } from "@/components/hero-search";
 import { singleSearchParam } from "@/lib/search-params";
 
@@ -148,41 +148,33 @@ export default async function MetaPage({
       }
     />
   );
-  const switcher = (
-    <>
-      <HeroSearch
-        seasonId={season.isActive ? undefined : season.id}
-        className="max-w-md"
-      />
-      <SeasonSwitcher
-        label="hero meta"
-        basePath="/meta"
-        seasons={seasonChoices}
-        selectedId={season.id}
-      />
-    </>
-  );
-  const dataNotice = (
-    <StatsDataNotice
-      invalidLines={invalidLines}
-      malformedGames={malformedGames}
-      unusableGames={unusableGames}
-      unknownHeroLines={unknownHeroLines}
-      unmappedLines={unmappedLines}
+  const archivedId = season.isActive ? undefined : season.id;
+  const statsNav = (
+    <StatsNav
+      active="meta"
+      seasonId={archivedId}
+      season={
+        <SeasonSwitcher
+          inline
+          label="hero meta"
+          basePath="/meta"
+          seasons={seasonChoices}
+          selectedId={season.id}
+        />
+      }
     />
   );
+  const dataIssues = { invalidLines, malformedGames, unusableGames, unknownHeroLines, unmappedLines };
 
   if (meta.rows.length === 0) {
     const viewerIsAdmin = (await getSessionUser())?.role === "ADMIN";
     return (
       <div className="space-y-6">
         {pageTitle}
-        <StatsNav
-          active="meta"
-          seasonId={season.isActive ? undefined : season.id}
-        />
-        {switcher}
-        {dataNotice}
+        {statsNav}
+        <StatsDataNotice {...dataIssues} />
+        {/* The table holds the search once there is a table. */}
+        <HeroSearch seasonId={archivedId} className="max-w-md" />
         <EmptyState
           action={<SeasonBrowseLink seasonId={season.id} />}
           title={games.length > 0 ? "No usable box scores" : "No games yet"}
@@ -200,6 +192,7 @@ export default async function MetaPage({
               : "The meta report fills in once match games are imported."
           }
         />
+        <StatsDataFootnote {...dataIssues} />
       </div>
     );
   }
@@ -226,7 +219,7 @@ export default async function MetaPage({
     return [
       {
         hero,
-        href: heroPagePath(hero, season.isActive ? undefined : season.id),
+        href: heroPagePath(hero, archivedId),
         picks: row.picks,
         pickRate: row.pickRate,
         kda: row.kda,
@@ -248,15 +241,13 @@ export default async function MetaPage({
   const pickedIds = new Set(meta.rows.map((row) => row.heroId));
   const neverPicked = HEROES.filter((hero) => !pickedIds.has(hero.id))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const archivedId = season.isActive ? undefined : season.id;
   const signatureHero = signature ? heroOf.get(signature.heroId) : undefined;
 
   return (
     <div className="space-y-6">
       {pageTitle}
-      <StatsNav active="meta" seasonId={archivedId} />
-      {switcher}
-      {dataNotice}
+      {statsNav}
+      <StatsDataNotice {...dataIssues} />
       <section aria-labelledby="meta-sample" className="space-y-3">
         <p id="meta-sample" className="text-sm text-muted">
           {`${meta.rows.length} of ${HEROES.length} heroes picked across ${meta.games} complete ${meta.games === 1 ? "game" : "games"}.`}
@@ -305,7 +296,7 @@ export default async function MetaPage({
           ) : null}
         </div>
       </section>
-      <HeroMetaTable rows={tableRows} />
+      <HeroMetaTable rows={tableRows} seasonId={archivedId} />
       {neverPicked.length > 0 ? (
         <details className="rounded-xl border border-line-soft bg-surface/60 px-4 py-3 text-sm">
           <summary className="cursor-pointer font-medium text-fg">
@@ -329,6 +320,7 @@ export default async function MetaPage({
         and results. Win % is winning picks divided by picks; the headline
         needs {META_HEADLINE_MIN_PICKS} or more picks.
       </p>
+      <StatsDataFootnote {...dataIssues} />
     </div>
   );
 }

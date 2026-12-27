@@ -42,10 +42,23 @@ export type HonorReadinessIssue =
   | "SIDE_TEAM_MISMATCH"
   | "RESULT_MISMATCH";
 
+/** What an admin has to fix, in words (the data-quality page). */
+export const HONOR_ISSUE_TEXT: Record<HonorReadinessIssue, string> = {
+  MATCH_NOT_FINAL: "The series has no final score yet.",
+  GAME_COUNT_MISMATCH: "The number of imported games doesn't match the final score.",
+  INVALID_BOX_SCORE: "A game doesn't have ten valid player lines.",
+  UNATTRIBUTED_PLAYER: "Someone in a game isn't linked to a league player.",
+  DUPLICATE_PLAYER: "A game doesn't show ten different league players.",
+  SIDE_TEAM_MISMATCH: "A player is credited to the other team, or a side has no team.",
+  RESULT_MISMATCH: "The imported games don't add up to the final score.",
+};
+
 export type HonorWeekReadiness = {
   week: number;
   state: HonorWeekState;
   issues: HonorReadinessIssue[];
+  /** The series whose games hold the week, with what is wrong in each. */
+  blockers: { matchId: string; issues: HonorReadinessIssue[] }[];
   /** Safe, attributed games. Empty until the whole week is publishable. */
   games: HonorsGame[];
 };
@@ -136,13 +149,15 @@ function evaluateWeek(
       week,
       state: HONOR_WEEK_STATE.IN_PROGRESS,
       issues: ["MATCH_NOT_FINAL"],
+      blockers: [],
       games: [],
     };
   }
 
-  const issues = new Set<HonorReadinessIssue>();
+  const blockers: HonorWeekReadiness["blockers"] = [];
   const games: HonorsGame[] = [];
   for (const match of matches) {
+    const issues = new Set<HonorReadinessIssue>();
     const expectedGames = match.homeScore + match.awayScore;
     // A forfeit may correctly have fewer (including zero) Game rows than its
     // ruled score, but it cannot contain more played games than that score.
@@ -174,17 +189,19 @@ function evaluateWeek(
     ) {
       issues.add("RESULT_MISMATCH");
     }
+    if (issues.size > 0) blockers.push({ matchId: match.id, issues: [...issues] });
   }
 
-  if (issues.size > 0) {
+  if (blockers.length > 0) {
     return {
       week,
       state: HONOR_WEEK_STATE.AWAITING_BOX_SCORES,
-      issues: [...issues],
+      issues: [...new Set(blockers.flatMap((row) => row.issues))],
+      blockers,
       games: [],
     };
   }
-  return { week, state: HONOR_WEEK_STATE.READY, issues: [], games };
+  return { week, state: HONOR_WEEK_STATE.READY, issues: [], blockers: [], games };
 }
 
 /**

@@ -7,7 +7,11 @@ test("sitewide spoiler protection keeps links, masks scores and follows the view
   const liveScore = page.getByRole("img", { name: /Live — series at 1–0/ });
   await page.goto("/watch");
   const hide = page.locator("#main").getByRole("button", { name: "Hide results sitewide", exact: true });
-  await untilHydrated(page, hide);
+  // One switch; hiding results everywhere is offered once it is on.
+  await expect(hide).toHaveCount(0);
+  const scores = page.locator("#main").getByRole("button", { name: "Hide scores", exact: true });
+  await untilHydrated(page, scores);
+  await scores.click();
   await hide.click();
   await expect(reveal).toBeVisible();
 

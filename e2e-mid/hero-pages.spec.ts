@@ -72,8 +72,9 @@ test("hero performance and an item's games survive reload on a phone", async ({ 
 
 test("the hero search finds a hero by shorthand and opens its page", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
-  await page.goto("/meta");
+  await page.goto("/meta/axe");
   const search = page.getByRole("searchbox", { name: "Find a hero" });
+  await untilHydrated(page, search);
   await search.fill("am");
   const matches = page.getByRole("list", { name: "Matching heroes" });
   await expect(matches.getByRole("link").first()).toHaveText("Anti-Mage");
@@ -89,6 +90,30 @@ test("the hero search finds a hero by shorthand and opens its page", async ({ pa
 
   await search.fill("zzzz");
   await expect(page.getByText("No hero matches “zzzz”.")).toBeVisible();
+  assertNoErrors();
+});
+
+test("the hero list narrows while typing and links a hero nobody picked", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  await page.goto("/meta");
+  const rows = page.getByRole("table").locator("tbody tr");
+  const search = page.getByRole("searchbox", { name: "Find a hero" });
+  await untilHydrated(page, search);
+  await search.fill("am");
+  await expect(rows.getByRole("link", { name: "Anti-Mage", exact: true })).toBeVisible();
+  expect(await rows.count()).toBeLessThan(20);
+  await search.fill("wraith");
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator("#hero-statistics").getByRole("link", { name: "Wraith King" }))
+    .toHaveAttribute("href", "/meta/wraith-king");
+  await search.fill("zzzz");
+  await expect(page.getByText("No hero matches “zzzz”.")).toBeVisible();
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(rows).toHaveCount(20);
+  await search.fill("jugg");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/\/meta\/juggernaut$/);
   assertNoErrors();
 });
 

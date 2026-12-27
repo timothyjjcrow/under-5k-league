@@ -20,6 +20,7 @@ export function SeasonSwitcher({
   seasons,
   selectedId,
   allSeasons = false,
+  inline = false,
 }: {
   /** Named in the accessible label: "Choose a season for {label}". */
   label: string;
@@ -30,6 +31,8 @@ export function SeasonSwitcher({
   selectedId: string | null;
   /** The bare address shows every season (the Record book). */
   allSeasons?: boolean;
+  /** Drop the picker's own box, for a page that puts it in the tabs' row. */
+  inline?: boolean;
 }) {
   if (!showSeasonSwitcher(seasons, { allSeasons, selectedId })) return null;
   const options = [
@@ -46,12 +49,14 @@ export function SeasonSwitcher({
   return (
     <nav
       aria-label={`Choose a season for ${label}`}
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface/55 px-4 py-3"
+      className={inline
+        ? "flex min-w-0 items-center gap-3"
+        : "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface/55 px-4 py-3"}
     >
       <span className="text-xs font-semibold uppercase tracking-wide text-muted">
         Season
       </span>
-      <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
+      <div className={inline ? "flex min-w-0 gap-2 overflow-x-auto" : "flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1"}>
         {options.map((option) => (
           <Link
             key={option.key}

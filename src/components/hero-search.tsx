@@ -17,10 +17,14 @@ import { cn } from "@/lib/utils";
 export function HeroSearch({
   seasonId,
   className,
+  onFilter,
 }: {
   /** An archived season's id, kept on the hero page the search opens. */
   seasonId?: string;
   className?: string;
+  /** The table under the box narrows as they type, so no list opens over it;
+   *  Enter still opens the best match's page. */
+  onFilter?: (query: string) => void;
 }) {
   const router = useRouter();
   const inputId = useId();
@@ -29,7 +33,7 @@ export function HeroSearch({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const matches = searchHeroes(query);
-  const showList = open && query.trim().length > 0;
+  const showList = !onFilter && open && query.trim().length > 0;
 
   return (
     <form
@@ -53,6 +57,14 @@ export function HeroSearch({
       }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return;
+        if (onFilter) {
+          if (event.key === "Escape" && query) {
+            event.preventDefault();
+            setQuery("");
+            onFilter("");
+          }
+          return;
+        }
         if (event.key === "Escape" && showList) {
           event.preventDefault();
           input.current?.focus();
@@ -87,6 +99,7 @@ export function HeroSearch({
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);
+            onFilter?.(event.target.value);
           }}
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
@@ -95,9 +108,11 @@ export function HeroSearch({
           aria-controls={showList ? listId : undefined}
           className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm text-fg placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:h-10"
         />
-        <button type="submit" className={buttonClasses("secondary", "md")}>
-          Go
-        </button>
+        {onFilter ? null : (
+          <button type="submit" className={buttonClasses("secondary", "md")}>
+            Go
+          </button>
+        )}
       </div>
       {showList ? (
         <div

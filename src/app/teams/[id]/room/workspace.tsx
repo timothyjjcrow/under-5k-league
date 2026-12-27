@@ -259,7 +259,7 @@ function Editor({ viewerId, teamId, scope, people, plans, initial, snapshot, rev
       )}
       {reviewing && <h2 className="font-semibold">Your edits</h2>}
       <div hidden={tab !== "pool"}>
-        <RoomPoolEditor people={people} value={pool} onChange={update("pool")} />
+        <RoomPoolEditor viewerId={viewerId} people={people} value={pool} onChange={update("pool")} />
       </div>
       <div hidden={tab !== "draft"}>
         <RoomDraftEditor people={people} pool={pool} value={roomValue(state, "draft")} onChange={update("draft")} />

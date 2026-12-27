@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   compareDefaults,
+  comparePlayerMatches,
   meetings,
   sharedSeries,
   tapeRow,
@@ -197,5 +198,22 @@ describe("tapeTally", () => {
       tapeRow("Avg GPM", 500, 500),
     ];
     expect(tapeTally(rows)).toEqual({ a: 2, b: 1 });
+  });
+});
+
+describe("comparePlayerMatches", () => {
+  const players = ["Ana", "Banana", "Cole", "Nancy"].map((name) => ({ id: name, name }));
+  const names = (query: string, saved: string[] = []) =>
+    comparePlayerMatches(players, query, saved).map((player) => player.name);
+
+  it("lists everyone before anything is typed, saved players first", () => {
+    expect(names("")).toEqual(["Ana", "Banana", "Cole", "Nancy"]);
+    expect(names("  ", ["Cole"])).toEqual(["Cole", "Ana", "Banana", "Nancy"]);
+  });
+
+  it("puts names that start with the text above names that contain it", () => {
+    expect(names("AN")).toEqual(["Ana", "Banana", "Nancy"]);
+    expect(names("nan")).toEqual(["Nancy", "Banana"]);
+    expect(names("zz")).toEqual([]);
   });
 });

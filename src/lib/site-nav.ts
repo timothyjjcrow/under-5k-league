@@ -50,6 +50,8 @@ export type NavContent = {
   hasGames: boolean;
   /** Some season has crowned a champion. */
   hasChampion: boolean;
+  /** An approved highlight clip exists, in any season. */
+  hasClips: boolean;
   /** The active season's fantasy rosters are locked: its first game is in. */
   fantasyLocked: boolean;
   /** The viewer has a fantasy roster in the active season. */
@@ -250,7 +252,9 @@ const NAV_PAGES: readonly NavPage[] = [
     href: "/highlights",
     label: "Highlights",
     group: "league",
-    visible: (state) => resultsPhase(state) || gamesOnRecord(state) || state.hasHistory,
+    // Clips are sent in from a match's own page, so an empty gallery is only
+    // a dead end in the menu.
+    visible: (state) => state.hasClips,
   },
   {
     href: "/news",

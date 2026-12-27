@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+import { expectNoHorizontalOverflow, openUpcomingMatches, trackPageErrors, untilHydrated } from "./helpers";
 
 async function acceptNextDialog(page: Page) {
   page.once("dialog", (dialog) => dialog.accept());
@@ -37,6 +37,7 @@ test("admin result entry rejects partial play and supports a reversible no-game 
   await expect(
     page.getByRole("heading", { name: "Admin", exact: true }),
   ).toBeVisible();
+  await openUpcomingMatches(page);
 
   // stage.ts makes the first open fixture a LIVE 1–0 Bo2 with one imported
   // game. By default a ruling still requires an explicit opt-in.
@@ -131,6 +132,9 @@ test("admin result entry rejects partial play and supports a reversible no-game 
 
     restored = await reopenRecordedFixture(page, matchHref!);
     expect(restored).toBe(true);
+    // Its kickoff is still ahead, so the row is one line again.
+    await expect(page.locator(`details[data-upcoming-match="${matchHref!.split("/").pop()}"]`)).toHaveCount(1);
+    await openUpcomingMatches(page);
     const reopenedRow = resultRowForHref(page, matchHref!);
     const reopenedScores = reopenedRow.getByRole("spinbutton");
     await expect(reopenedScores.nth(0)).toHaveValue("0");
@@ -233,6 +237,7 @@ test("admin tools on the match page carry the admin row's controls and link back
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/api/auth/dev?name=Result%20Admin&admin=1");
   await page.goto("/admin/matches");
+  await openUpcomingMatches(page);
   const adminForm = page
     .getByRole("button", { name: "Save as final" })
     .first()

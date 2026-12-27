@@ -18,10 +18,12 @@ test("seasonal shortlist survives reload, profile and filter changes", async ({ 
       select: { id: true },
     });
     await page.goto("/players/compare");
-    const first = page.getByLabel("Player A");
-    await expect(first).toBeVisible();
-    const careers = await first.locator("option").evaluateAll(nodes =>
-      nodes.map(node => (node as HTMLOptionElement).value).filter(Boolean));
+    const first = page.getByRole("combobox", { name: "Player A" });
+    await untilHydrated(page, first);
+    await first.click();
+    await expect(page.getByRole("option").first()).toBeVisible();
+    const careers = await page.getByRole("option").evaluateAll(nodes =>
+      nodes.map(node => (node as HTMLElement).dataset.player!));
     const players = await db.user.findMany({
       where: { id: { in: careers }, registrations: { none: { seasonId: season.id } } },
       select: { id: true }, take: 3, orderBy: { id: "asc" },
@@ -82,11 +84,15 @@ test("seasonal shortlist survives reload, profile and filter changes", async ({ 
     }
     await page.keyboard.press("Escape");
     await page.goto("/players/compare");
-    const quick = page.getByRole("list", { name: "Saved players" });
-    await expect(quick.getByRole("button")).toHaveCount(2);
-    await quick.getByRole("button").first().click();
-    await expect(quick.getByRole("button")).toHaveCount(1);
-    await quick.getByRole("button").click();
+    // Saved players lead each box's list, starred.
+    await untilHydrated(page, first);
+    await first.click();
+    const starred = page.getByRole("option").filter({ has: page.getByRole("img", { name: "Saved" }) });
+    await expect(starred).toHaveCount(2);
+    await expect(page.getByRole("option").nth(1).getByRole("img", { name: "Saved" })).toBeVisible();
+    await starred.first().click();
+    await expect(starred).toHaveCount(1);
+    await starred.click();
     await expect(page.locator("#compare-careers")).toBeVisible();
     await expectNoHorizontalOverflow(page, "Shortlist comparison");
     clean();

@@ -41,7 +41,8 @@ export const getPublicHasLiveMatch = createPublicSnapshot(
 
 // What the league has on record, which decides whether the statistics pages
 // and the Hall of Fame are offered at all: any imported league game, and an
-// official champion. League-wide, so the callers pass null and share one
+// official champion. Whether an approved clip exists decides the Highlights link
+// the same way (a review reaches the menu at the 60-second expiry). League-wide, so the callers pass null and share one
 // entry. Imports, game removals and crowning all stamp the public game
 // revision this is keyed by; the snapshot's 60-second expiry covers the rest.
 // The champion test is hasOfficialChampion, the one the Hall of Fame itself
@@ -49,13 +50,14 @@ export const getPublicHasLiveMatch = createPublicSnapshot(
 // that only says "No champion yet" (a crowned season whose saved final
 // disagrees with it is an admin repair state, and does not count).
 export const getPublicLeagueContent = createPublicSnapshot(
-  "public-navigation-content-v2",
+  "public-navigation-content-v3",
   async () => {
-    const [game, hasChampion] = await Promise.all([
+    const [game, hasChampion, clip] = await Promise.all([
       prisma.game.findFirst({ select: { id: true } }),
       hasOfficialChampion(),
+      prisma.highlight.findFirst({ where: { status: "APPROVED" }, select: { id: true } }),
     ]);
-    return { hasGames: game !== null, hasChampion };
+    return { hasGames: game !== null, hasChampion, hasClips: clip !== null };
   },
 );
 

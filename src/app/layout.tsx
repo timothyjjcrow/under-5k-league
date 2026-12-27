@@ -175,6 +175,7 @@ export default async function RootLayout({
     hasHistory,
     hasGames: leagueContent.hasGames,
     hasChampion: leagueContent.hasChampion,
+    hasClips: leagueContent.hasClips,
     fantasyLocked: season?.fantasyLockedAt != null || seasonHasGames,
     fantasyEntered,
   };

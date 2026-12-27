@@ -659,8 +659,6 @@ export default async function PlayerProfilePage({
 
         {sections.career ? (
           <ProfileCareer
-            playerId={id}
-            scope={careerScope}
             badges={badges}
             seasonRows={seasonRows}
             teamLogos={teamLogos}

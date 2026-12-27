@@ -173,8 +173,7 @@ test("hero meta is one table of picked heroes with an honest headline", async ({
   }
   await expect(table.getByRole("columnheader", { name: "Most played by" })).toBeVisible();
   // The old explorer's filters, highlight cards and paging are gone. The one
-  // search box opens a hero's own page (e2e-mid/hero-pages.spec.ts); it never
-  // filters this table.
+  // search box narrows this table (e2e-mid/hero-pages.spec.ts).
   await expect(page.getByRole("group", { name: "Hero sample filter" })).toHaveCount(0);
   await expect(page.getByRole("searchbox")).toHaveCount(1);
   await expect(page.getByRole("searchbox", { name: "Find a hero" })).toBeVisible();
@@ -280,20 +279,26 @@ test("player comparison lists real careers, normalizes invalid links, and expose
 }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/players/compare");
-  const playerA = page.getByLabel("Player A");
-  const playerB = page.getByLabel("Player B");
+  const playerA = page.getByRole("combobox", { name: "Player A" });
+  const playerB = page.getByRole("combobox", { name: "Player B" });
+  const options = page.getByRole("option");
   await untilHydrated(page, playerA);
-  await expect(playerA.locator("option").nth(3)).toBeAttached();
-  const ids = await playerA
-    .locator('option:not([value=""])')
-    .evaluateAll((options) =>
-      options.slice(0, 3).map((option) => (option as HTMLOptionElement).value),
-    );
-  expect(ids).toHaveLength(3);
-  // Choosing the second player opens the matchup; the Compare button is
-  // for a page whose scripts haven't loaded.
-  await playerA.selectOption(ids[0]);
-  await playerB.selectOption(ids[1]);
+  await playerA.click();
+  await expect(options.nth(3)).toBeVisible();
+  const listed = await options.evaluateAll((nodes) =>
+    nodes.slice(0, 3).map((node) => ({
+      id: (node as HTMLElement).dataset.player!,
+      name: node.lastElementChild!.textContent!.trim(),
+    })),
+  );
+  const ids = listed.map(({ id }) => id);
+  const names = listed.map(({ name }) => name);
+  expect(new Set(ids).size).toBe(3);
+  // Choosing the first moves to the second box, and choosing that opens the
+  // matchup; there is no button to press.
+  await page.locator(`[role="option"][data-player="${ids[0]}"]`).click();
+  await expect(playerB).toBeFocused();
+  await page.locator(`[role="option"][data-player="${ids[1]}"]`).click();
   await expect(page).toHaveURL(
     new RegExp(`/players/compare\\?a=${ids[0]}&b=${ids[1]}$`),
   );
@@ -308,15 +313,16 @@ test("player comparison lists real careers, normalizes invalid links, and expose
   }
   await expect(page.getByText("stats led", { exact: true })).toBeVisible();
   const firstTitle = (await tape.locator("caption").innerText()).trim();
-  await playerB.selectOption(ids[2]);
+  await playerB.click();
+  await page.locator(`[role="option"][data-player="${ids[2]}"]`).click();
   await expect(page).toHaveURL(new RegExp(`b=${ids[2]}$`));
   await expect(tape).not.toHaveAccessibleName(firstTitle);
   await page.goBack();
-  await expect(playerA).toHaveValue(ids[0]);
-  await expect(playerB).toHaveValue(ids[1]);
+  await expect(playerA).toHaveValue(names[0]);
+  await expect(playerB).toHaveValue(names[1]);
   await expect(tape).toHaveAccessibleName(firstTitle);
   await page.goForward();
-  await expect(playerB).toHaveValue(ids[2]);
+  await expect(playerB).toHaveValue(names[2]);
   await expect(tape).not.toHaveAccessibleName(firstTitle);
   // Without scripts the plain GET form still opens the same matchup.
   const plain = await page.request.get(`/players/compare?a=${ids[1]}&b=${ids[0]}`);
@@ -339,14 +345,14 @@ test("player comparison lists real careers, normalizes invalid links, and expose
   await expect(
     page.getByText("Player unavailable", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel("Player A")).toHaveValue("");
-  await expect(page.getByLabel("Player B")).toHaveValue(ids[1]);
+  await expect(playerA).toHaveValue("");
+  await expect(playerB).toHaveValue(names[1]);
 
   await page.goto(`/players/compare?a=${ids[0]}&a=${ids[1]}&b=${ids[1]}`);
   await expect(
     page.getByText("Player unavailable", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByLabel("Player A")).toHaveValue("");
+  await expect(playerA).toHaveValue("");
 
   await page.goto(`/players/compare?a=e2e-mid-no-history&b=${ids[1]}`);
   await expect(

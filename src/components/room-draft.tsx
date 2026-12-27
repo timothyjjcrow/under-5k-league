@@ -156,15 +156,16 @@ function HeroLibrary({ title, suggested, suggestionLabel, selected, pick, close,
   );
 }
 
-type PoolProps = { people: RoomPerson[]; value: RoomPool; onChange: (next: RoomPool) => void };
+type PoolProps = { viewerId?: string; people: RoomPerson[]; value: RoomPool; onChange: (next: RoomPool) => void };
 
-export function RoomPoolEditor({ value, onChange, people }: PoolProps) {
+export function RoomPoolEditor({ viewerId, value, onChange, people }: PoolProps) {
   const { edit, controls } = useHistory(value, onChange);
   const [activeId, setActiveId] = useState("");
   const [browsing, setBrowsing] = useState(false);
   const byId = new Map(value.members.map(row => [row.userId, row]));
   const former = value.members.filter(row => !people.some(person => person.id === row.userId));
-  const person = people.find(p => p.id === activeId) ?? people[0];
+  // Opens on the reader's own row, the one they came to fill in.
+  const person = people.find(p => p.id === activeId) ?? people.find(p => p.id === viewerId) ?? people[0];
   const current: PoolMember = byId.get(person?.id) ?? { userId: person?.id, positions: [], lanes: [], heroes: [] };
   const played = heroesFor(person?.heroes ?? []);
   const capacity = !byId.has(person?.id) && byId.size >= MEMBER_LIMIT;

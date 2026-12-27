@@ -24,6 +24,14 @@ describe("Hero pools and draft board", () => {
     expect(html).toContain("Captain");
     expect(html).toContain("Choose heroes");
   });
+  it("opens on the viewer's own heroes, or the first player's for a coach", () => {
+    const picked = (viewerId?: string) => renderToStaticMarkup(createElement(RoomPoolEditor, {
+      people, value: { members: [{ userId: "b", positions: [], lanes: [], heroes: [5] }, ...pool.members] }, onChange, viewerId,
+    })).match(/data-pool-hero="(\d+)"/)?.[1];
+    expect(picked("b")).toBe("5");
+    expect(picked("coach")).toBe("1");
+    expect(picked()).toBe("1");
+  });
   it("renders preferences and keeps former members anonymous and removable", () => {
     const html = renderToStaticMarkup(createElement(RoomPoolEditor, { people, value: pool, onChange }));
     expect(html).toMatch(/data-pool-position="2" aria-pressed="true"/);

@@ -10,11 +10,11 @@ test("a player can share a specific Wrapped moment, download it and replay the s
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/leaders");
   await page.locator('#main a[href^="/players/"]:not([href*="compare"])').first().click();
-  const profile = page.locator('#player-career a[href$="/wrapped"]');
-  await expect(profile).toBeVisible();
-  const shortcut = page.getByRole("navigation", { name: "Player stats and stories" }).getByText("Wrapped");
-  await expect(shortcut).toHaveAttribute("href", (await profile.getAttribute("href"))!);
-  await page.locator('#player-career a[href$="/career"]').click();
+  // Linked once, under the name; the Career section no longer repeats them.
+  const shortcuts = page.getByRole("navigation", { name: "Player stats and stories" });
+  await expect(shortcuts.getByText("Wrapped")).toHaveAttribute("href", /\/wrapped$/);
+  await expect(page.locator('#player-career a[href$="/wrapped"]')).toHaveCount(0);
+  await shortcuts.getByText("Player card").click();
   const entry = page.locator("[data-wrapped-entry]");
   await untilHydrated(page, entry);
   await entry.click();

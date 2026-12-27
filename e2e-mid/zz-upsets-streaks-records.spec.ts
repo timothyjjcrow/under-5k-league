@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, openUpcomingMatches, trackPageErrors } from "./helpers";
 
 // Upsets, win streaks and record watch, end to end. The fixture's stronger
 // team wins every regular series (week 3 draws are random), so after weeks
@@ -43,6 +43,7 @@ function adminForm(page: Page, team: string) {
 
 async function recordFinal(page: Page, winner: string, loser: string) {
   await page.goto("/admin/matches");
+  await openUpcomingMatches(page);
   const form = adminForm(page, winner);
   await form
     .getByRole("spinbutton", { name: `${winner} series score`, exact: true })
@@ -91,6 +92,7 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
   const noErrors = trackPageErrors(page);
   await page.goto("/api/auth/dev?name=Upset%20Admin&admin=1");
   await page.goto("/admin/matches");
+  await openUpcomingMatches(page);
   const couriersHref = await adminForm(page, COURIERS)
     .getByRole("link", { name: "Wk 5" })
     .getAttribute("href");

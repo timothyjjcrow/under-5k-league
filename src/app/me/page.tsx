@@ -498,23 +498,23 @@ export default async function MePage({
       <PageTitle
         title="My account"
         action={
-          <nav aria-label="Account sections" className="flex flex-wrap gap-x-2.5 text-xs min-[360px]:gap-x-3 min-[360px]:text-sm sm:gap-x-4">
-            <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-signup">{isRostered ? "My team" : "Signup"}</SectionLink>
-            <Link data-follow-entry href="/me/following" className={textLink("inline-flex min-h-11 items-center")}>Following</Link>
-            <Link data-hours-entry href="/me/availability" className={textLink("inline-flex min-h-11 items-center")}>Availability</Link>
-            <Link data-coach-entry href="/me/coach" className={textLink("inline-flex min-h-11 items-center")}>My coach</Link>
+          <nav aria-label="Account pages" className="flex flex-wrap gap-2">
+            <Link data-follow-entry href="/me/following" className={buttonClasses("secondary", "sm", "min-h-11")}>Following</Link>
+            <Link data-hours-entry href="/me/availability" className={buttonClasses("secondary", "sm", "min-h-11")}>Availability</Link>
+            <Link data-coach-entry href="/me/coach" className={buttonClasses("secondary", "sm", "min-h-11")}>My coach</Link>
             {season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
-            <Suspense fallback={null}>
-              <AwayDatesLink away={away} />
-            </Suspense>
-            <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-discord">Discord</SectionLink>
-            {twitchConfigured() ? (
-              <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-streaming">Streaming</SectionLink>
-            ) : null}
-            <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-dota">Steam &amp; Dota</SectionLink>
           </nav>
         }
       />
+      {/* Jumps within this page; the links beside the title leave it. */}
+      <nav aria-label="Account sections" className="flex flex-wrap gap-x-4 text-sm">
+        <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-signup">{isRostered ? "My team" : "Signup"}</SectionLink>
+        <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-discord">Discord</SectionLink>
+        {twitchConfigured() ? (
+          <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-streaming">Streaming</SectionLink>
+        ) : null}
+        <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-dota">Steam &amp; Dota</SectionLink>
+      </nav>
       {signupLive ? null : (
         <AccountNextStepBanner
           step={accountNextSteps({ ...stepFacts, membership: null })[0]}
@@ -1341,15 +1341,6 @@ export default async function MePage({
 }
 
 type AwayList = ReturnType<typeof listAwayFixtures>;
-
-async function AwayDatesLink({ away }: { away: AwayList }) {
-  if (!(await away)) return null;
-  return (
-    <SectionLink id="profile-away" className={textLink("inline-flex min-h-11 items-center")}>
-      Away dates
-    </SectionLink>
-  );
-}
 
 async function AccountMatch({
   away, match, round, opponent, isCaptain,

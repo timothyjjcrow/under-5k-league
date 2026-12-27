@@ -20,7 +20,7 @@ import type { historyGameForm, SeasonHistoryView, SeriesOutcome } from "@/lib/pr
 import { cn } from "@/lib/utils";
 
 /** Latest series shown before "Show all". */
-const HISTORY_PREVIEW = 5;
+const HISTORY_PREVIEW = 3;
 
 type HistorySeries = {
   matchId: string;

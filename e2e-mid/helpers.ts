@@ -512,3 +512,12 @@ export async function expectTapTargets(page: Page, label: string) {
   });
   expect(bad, `${label} has tap targets under WCAG 2.5.8 (24px)`).toEqual([]);
 }
+
+/** /admin/matches keeps a match that isn't due on one line: open them all. */
+export async function openUpcomingMatches(page: Page) {
+  const folded = page.locator("details[data-upcoming-match]:not([open]) > summary");
+  // After hydration, like openScheduleTools above.
+  await untilHydrated(page, page.locator("#main #adm-schedule summary").first());
+  for (let left = await folded.count(); left > 0; left--) await folded.first().click();
+  await expect(folded).toHaveCount(0);
+}

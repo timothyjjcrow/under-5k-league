@@ -9,7 +9,7 @@ test("career scopes link to real games and post the selected season's downloadab
   const check = trackPageErrors(page);
   await page.goto("/leaders");
   await page.locator('#main a[href^="/players/"]:not([href*="compare"])').first().click();
-  const entry = page.locator('#player-career a[href$="/career"]');
+  const entry = page.locator('[data-profile-stats] a[href$="/career"]');
   await untilHydrated(page, entry);
   const path = (await entry.getAttribute("href"))!;
   await entry.click();
@@ -83,7 +83,6 @@ test("career scopes link to real games and post the selected season's downloadab
     await expect(shortcuts.getByText("Player card")).toHaveAttribute("href", path + scope);
     await expect(shortcuts.getByText("Rivals")).toHaveAttribute("href", player + "/rivals" + scope);
     await expect(shortcuts.getByText("Wrapped")).toHaveAttribute("href", player + "/wrapped" + scope);
-    await expect(friend.locator("#player-career").getByText("Season Wrapped")).toHaveAttribute("href", player + "/wrapped" + scope);
     await expectNoHorizontalOverflow(friend, "guest profile with a season selected");
     await shortcuts.getByText("Player card").click();
     await expect(friend.locator('[data-career-view="' + id + '"]')).toBeVisible();

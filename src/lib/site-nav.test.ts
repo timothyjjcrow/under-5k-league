@@ -33,6 +33,7 @@ const EMPTY: NavContent = {
   hasHistory: false,
   hasGames: false,
   hasChampion: false,
+  hasClips: false,
   fantasyLocked: false,
   fantasyEntered: false,
 };
@@ -42,6 +43,7 @@ const FULL: NavContent = {
   hasHistory: true,
   hasGames: true,
   hasChampion: true,
+  hasClips: true,
 };
 
 /** Every combination of what the league has on record. */
@@ -134,6 +136,14 @@ describe("site navigation", () => {
         "Season history",
       ],
     ]);
+  });
+
+  it("offers Highlights only once a clip is up", () => {
+    for (const phase of PHASES) {
+      const league = { hasGames: true, hasHistory: true, hasChampion: true };
+      expect(exploreHrefs(state(phase, null, league))).not.toContain("/highlights");
+      expect(exploreHrefs(state(phase, null, { hasClips: true }))).toContain("/highlights");
+    }
   });
 
   it("offers the broadcast guide when league matches can be streamed", () => {

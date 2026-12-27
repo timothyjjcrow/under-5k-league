@@ -215,12 +215,19 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <Link href="/watch/casters" className={link}>Browse channels <LinkArrow /></Link>
         <div className="flex flex-wrap items-center gap-2">
-          <SpoilerToggle />
-          <SiteSpoilerToggle />
+          {/* One switch: this page's scores, or the way back while the whole
+              site hides them. Hiding them everywhere is offered once the
+              scores here are hidden. */}
+          {sitewide ? <SiteSpoilerToggle /> : <SpoilerToggle />}
         </div>
       </div>
-      {hidden && <p className="text-sm text-muted">{sitewide ? "League results are hidden across the site. Broadcasts, chat and clips may show results."
-        : "Scores and standings are hidden here. Broadcasts, match pages and clips may show results."}</p>}
+      {hidden && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-muted">
+          <p className="min-w-0 flex-1 basis-64">{sitewide ? "League results are hidden across the site. Broadcasts, chat and clips may show results."
+            : "Scores and standings are hidden here. Broadcasts, match pages and clips may show results."}</p>
+          {!sitewide && <SiteSpoilerToggle />}
+        </div>
+      )}
       {upcoming ? (
         <Fixtures viewerId={viewerId} enabled={enabled} plans={plans} fixtures={guide.fixtures} liveIds={liveIds} teamOrder={teamOrder} />
       ) : <>
@@ -283,6 +290,7 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
           match={match === undefined ? endedMatch : match} requested={invite[0]?.login ?? requested}
           playing={active.map(s => s.id)} />
       ) : (
+        <>
         <Card className="space-y-3 bg-gradient-to-br from-surface-2 to-bg p-5">
           <h2 className="font-display text-2xl font-semibold">No live streams</h2>
           {next ? (
@@ -299,15 +307,21 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
             </div>
           ) : (
             <p className="max-w-2xl text-sm text-muted">
-              Choose an upcoming game to request coverage or catch up on past games and clips.
+              {guide.fixtures.length > 0
+                ? "Pick a game below to ask for coverage, or catch up on past games."
+                : "Games appear here once they are on the schedule. Past games and clips stay open."}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-3">
             {replay && <Link className={quick} href={replay}>Latest replay <LinkArrow /></Link>}
-            <Button size="sm" variant="secondary" className="min-h-11" onClick={() => selectTab(true)}>Upcoming games <LinkArrow /></Button>
             <Link className={link} href="/watch/archive?type=clips">Browse clips →</Link>
           </div>
         </Card>
+        {/* Nobody is live, so the page is about what plays next. */}
+        {guide.fixtures.length > 0 && (
+          <Fixtures viewerId={viewerId} enabled={enabled} plans={plans} fixtures={guide.fixtures} liveIds={liveIds} teamOrder={teamOrder} />
+        )}
+        </>
       )}
       </>}
       {showStandings && <details className="border-t border-line-soft">
