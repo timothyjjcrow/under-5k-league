@@ -264,6 +264,7 @@ describe("the usual slot on the reader's clock", () => {
     expect(slotOnClock(ts, "Europe/Berlin", "en-GB", LA)).toBe("Sunday, 3:00");
     expect(slotOnClock(ts, "America/New_York", "en-US", LA)).toMatch(/^Saturday, 9:00\sPM$/);
     expect(slotOnClock(ts, LA, "en-US", LA)).toBeNull();
-    expect(slotOnClock(ts, "America/Vancouver", "en-US", LA)).toBeNull();
+    // Not Vancouver: British Columbia stopped changing its clocks in 2026.
+    expect(slotOnClock(ts, "America/Tijuana", "en-US", LA)).toBeNull();
   });
 });
