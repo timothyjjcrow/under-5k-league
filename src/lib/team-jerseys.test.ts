@@ -42,7 +42,7 @@ const VOID_VANGUARDS = "cmw8296kp0002w4wo8hvytp2h";
 /** A served jersey picture: a 600 × 600 transparent WebP, small enough for
  *  six on one page. */
 function expectWebPicture(image: string) {
-  const file = path.join(__dirname, "..", "..", "public", ...image.split("/"));
+  const file = path.join(__dirname, "..", "..", "public", ...image.split("?")[0].split("/"));
   expect(existsSync(file), image).toBe(true);
   const bytes = readFileSync(file);
   expect(bytes.subarray(0, 4).toString("latin1"), image).toBe("RIFF");
@@ -201,10 +201,10 @@ describe("getTeamJersey", () => {
       expect(jersey.products.map((product) => product.position), id).toEqual(
         id === VOID_VANGUARDS ? [1, 2, 3, 5] : [1, 2, 3, 4, 5],
       );
-      expect(jersey.frontImage).toBe(`/merch/europe-season-1/${slug}/front.webp`);
+      expect(jersey.frontImage).toBe(`/merch/europe-season-1/${slug}/front.webp?v=2`);
       files.add(jersey.frontImage);
       for (const product of jersey.products) {
-        expect(product.backImage).toBe(`/merch/europe-season-1/${slug}/${product.position}.webp`);
+        expect(product.backImage).toBe(`/merch/europe-season-1/${slug}/${product.position}.webp?v=2`);
         expect(product.url.startsWith(`${MERCH_SHOP_URLS.EU}products/${slug}-`)).toBe(true);
         expect(product.url).toMatch(new RegExp(`-${product.position}-[a-z-]+$`));
         urls.add(product.url);
@@ -223,7 +223,7 @@ describe("getTeamJersey", () => {
       player: "༒☬Ov3rK!LLed☬༒",
       position: 5,
       url: "https://ggd2l-europe-shop.fourthwall.com/products/void-vanguards-ov3rk-lled-5-woodgrain",
-      backImage: "/merch/europe-season-1/void-vanguards/5.webp",
+      backImage: "/merch/europe-season-1/void-vanguards/5.webp?v=2",
     });
   });
 

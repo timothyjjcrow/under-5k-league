@@ -63,7 +63,9 @@ against every listing's live photos on 2026-12-06: the same design, name,
 number and role on all 60 backs and the same front on each team's five
 listings. The Europe ones were cut from the listings' own flat shop photos on
 2026-12-27. When a listing changes hands, replace that position's file (same
-name) and the player in `JERSEYS`. The page loads them lazily as plain
+name) and the player in `JERSEYS`. When a picture that is already live changes,
+raise its season's `PICTURE_VERSION` too, or browsers and Cloudflare show the
+old one for up to a day. The page loads them lazily as plain
 `<img>` (no `/_next/image` resizing on the box), and `next.config.ts` keeps
 `/merch/` a day fresh like `/brand/`. `team-jerseys.test.ts` fails if any of
 the 119 files (72 US, 47 Europe) is missing, not a 600 × 600 WebP, or over 120 KB.

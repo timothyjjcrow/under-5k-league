@@ -32,17 +32,24 @@ export type TeamJersey = {
 };
 
 /**
+ * Browsers and Cloudflare keep a jersey picture for a day. Raise a season's
+ * version when its pictures change after they are live, or the old ones stay
+ * on the page until that day is up.
+ */
+const PICTURE_VERSION = { "season-2": "", "europe-season-1": "?v=2" } as const;
+
+/**
  * Where a set's pictures are served from: `public/merch/<season>/<team>/`,
  * `front.webp` and one `<position>.webp` back per player. Each is Fourthwall's
  * flat view of the listed jersey (600 × 600, transparent), so a roster change
  * replaces one file and never renames one.
  */
 function jerseyImage(
-  season: "season-2" | "europe-season-1",
+  season: keyof typeof PICTURE_VERSION,
   teamSlug: string,
   view: "front" | number,
 ): string {
-  return `/merch/${season}/${teamSlug}/${view}.webp`;
+  return `/merch/${season}/${teamSlug}/${view}.webp${PICTURE_VERSION[season]}`;
 }
 
 /**
