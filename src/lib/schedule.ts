@@ -933,7 +933,8 @@ export function isRelevantOpenMatch(match: SlateMatch, nowMs: number): boolean {
 /**
  * The slate the dashboard leads with: during PLAYOFFS every open bracket
  * match, otherwise the EARLIEST week that still has an unplayed regular or
- * tiebreaker fixture — plus the heading that describes it.
+ * tiebreaker fixture — plus the heading that describes it. A bracket round
+ * is "in progress" once one of its series has kicked off or finished.
  *
  * Shared rather than computed twice, and that sharing is the point. The
  * dashboard used to derive this inside its This-week card while the Upcoming
@@ -950,11 +951,20 @@ export function focusSlate<T extends SlateMatch>(
 ): { slate: T[]; title: string } {
   const open = matches.filter((m) => isRelevantOpenMatch(m, nowMs));
   if (seasonStatus === "PLAYOFFS") {
+    const bracket = (m: T) =>
+      m.phase === MATCH_PHASE.PLAYOFF || m.phase === MATCH_PHASE.FINAL;
+    const slate = open.filter(bracket);
+    const round = Math.min(...slate.map((m) => m.week));
+    const started = matches.some(
+      (m) =>
+        bracket(m) &&
+        m.week === round &&
+        (m.status !== MATCH_STATUS.SCHEDULED ||
+          (m.scheduledAt != null && m.scheduledAt.getTime() <= nowMs)),
+    );
     return {
-      slate: open.filter(
-        (m) => m.phase === MATCH_PHASE.PLAYOFF || m.phase === MATCH_PHASE.FINAL,
-      ),
-      title: "The round in progress",
+      slate,
+      title: started ? "The round in progress" : "Next round",
     };
   }
   const openRegular = open.filter(

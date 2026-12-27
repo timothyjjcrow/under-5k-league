@@ -221,7 +221,16 @@ export default async function TeamsPage({
   // "Draft night" recap returns with the next draft.
   const recap =
     draft?.activeRunId && draft.activeRun?.provenance === "COMMAND"
-      ? draftRecap(await readDraftSales(prisma, draft.activeRunId))
+      ? draftRecap(
+          // The receipt keeps the name a team had that night; this page calls
+          // every team what it is called now.
+          (await readDraftSales(prisma, draft.activeRunId)).map((sale) => ({
+            ...sale,
+            teamName:
+              teams.find((team) => team.id === sale.teamId)?.name ??
+              sale.teamName,
+          })),
+        )
       : null;
 
   const rolesByPlayer = new Map(regs.map(r => [r.userId, r.roles]));

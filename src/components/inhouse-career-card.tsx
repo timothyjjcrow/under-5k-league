@@ -124,7 +124,9 @@ async function InhouseCareer({ userId }: { userId: string }) {
               <Link
                 key={lobby.id}
                 href={`/inhouse/history?game=${lobby.id}#result-${lobby.id}`}
-                className="flex items-center gap-3 py-2 text-sm transition-colors hover:bg-surface-2/40"
+                // Two lines when a phone has no room for one: the row used to
+                // squeeze until the hero icon covered the score.
+                className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm transition-colors hover:bg-surface-2/40"
               >
                 <span className="w-24 shrink-0 text-xs text-muted">
                   <LocalTime
@@ -136,10 +138,10 @@ async function InhouseCareer({ userId }: { userId: string }) {
                 <Badge tone={won ? "success" : "danger"}>
                   {won ? "Win" : "Loss"}
                 </Badge>
-                <span className="font-mono text-xs tabular-nums text-muted">
+                <span className="shrink-0 whitespace-nowrap font-mono text-xs tabular-nums text-muted">
                   {lobby.radiantScore ?? 0}–{lobby.direScore ?? 0}
                 </span>
-                <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
+                <span className="ml-auto flex max-w-full items-center justify-end gap-2">
                   {hero ? (
                     <>
                       <HeroIcon hero={hero} size={24} />
