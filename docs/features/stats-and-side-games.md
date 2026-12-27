@@ -232,11 +232,14 @@ match preview) and `season-schedule-playoffs.md` (the standings chip).
 - **A win streak is consecutive series wins in play order**
   (`seriesWinStreak` through `standingsForm`, `team-matches.ts`): week,
   kickoff (untimed last), then id, never a query's row order. A draw or a
-  loss ends it and every phase counts, as in the Last 5 strip, which reads
-  the same sorted list so the chip and the strip always agree. Shown from
+  loss ends it. The table's strip and chip read one sorted list
+  (`standingsForm`), so they always agree: regular-season and tiebreaker
+  series, never playoff ones, which don't move the table (Schedule counted
+  them and the season page didn't, so one team had two strips). Shown from
   `WIN_STREAK_MIN` (2), wins only (no losing streaks), and only on a live
-  table (`standingsStreaksShown`: the active season in REGULAR_SEASON or
-  PLAYOFFS), never a finished or archived one.
+  table (`standingsStreaksShown`: the active season in REGULAR_SEASON),
+  never a final one (from the playoffs on) or an archived one. The stream
+  overlay's streak counts every phase.
 - **Record watch is the league record minus a career best**
   (`recordWatchBook`, `recordWatchFor`, `recordWatchLines` in `records.ts`),
   both read through the record book's own mapping and metrics, and cached

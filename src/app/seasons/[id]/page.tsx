@@ -294,7 +294,7 @@ export default async function SeasonArchivePage({
     season.matches,
   );
   const weeks = [...new Set(regular.map((m) => m.week))].sort((a, b) => a - b);
-  const { form } = standingsForm([...teamName.keys()], regular, { streaks: false });
+  const { form } = standingsForm([...teamName.keys()], season.matches, { streaks: false });
   const weeklyResults = weeks.map((week) => {
     const matches = regular.filter((match) => match.week === week);
     return {

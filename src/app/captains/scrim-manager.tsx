@@ -86,6 +86,7 @@ export async function ScrimManager({
           teamId: true,
           userId: true,
           displayName: true,
+          user: { select: { name: true } },
           dotaAccountId: true,
           guest: true,
         },

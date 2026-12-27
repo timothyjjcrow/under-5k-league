@@ -218,11 +218,12 @@ export default async function LeadersPage({
     }),
     prisma.team.findMany({
       where: { seasonId: season.id },
-      select: { id: true, name: true },
+      select: { id: true, name: true, logoUrl: true },
     }),
   ]);
   const teamOf = new Map(members.map((m) => [m.userId, m.teamId]));
   const teamNameOf = new Map(teams.map((t) => [t.id, t.name]));
+  const teamLogoOf = new Map(teams.map((t) => [t.id, t.logoUrl]));
   // null for unrostered players (free agents/standins) — the row suffix
   // simply doesn't render.
   const teamNameFor = (userId: string) =>
@@ -313,7 +314,7 @@ export default async function LeadersPage({
         {honors.team ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className="flex min-w-0 items-center gap-1.5">
-              <TeamCrest name={teamNameOf.get(honors.team.teamId) ?? "Team"} seed={honors.team.teamId} size={24} />
+              <TeamCrest name={teamNameOf.get(honors.team.teamId) ?? "Team"} seed={honors.team.teamId} logoUrl={teamLogoOf.get(honors.team.teamId)} size={24} />
               <Link
                 href={`/teams/${honors.team.teamId}`}
                 className="py-1 -my-1 font-medium hover:text-info"

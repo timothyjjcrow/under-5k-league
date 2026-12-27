@@ -212,6 +212,7 @@ describe("win streaks", () => {
   ): SeriesOrderMatch => ({
     id,
     week,
+    phase: "REGULAR",
     scheduledAt: night(week),
     homeTeamId: home,
     awayTeamId: away,
@@ -309,13 +310,32 @@ describe("win streaks", () => {
     expect(streaks?.get(A)).toBe(3);
   });
 
+  // US season 2: the group tables gave a quarterfinal winner "WWWWW" on
+  // /schedule and "WWWWD" on the season page.
+  it("leaves playoff series out, wherever the list came from", () => {
+    const league = [
+      played("1", 1, A, B, null),
+      played("2", 2, A, C, A),
+      played("tb", 3, A, C, A, { phase: "TIEBREAKER" }),
+    ];
+    const withPlayoffs = [
+      ...league,
+      played("qf", 4, A, B, B, { phase: "PLAYOFF" }),
+      played("gf", 5, A, C, C, { phase: "FINAL" }),
+    ];
+    const { form, streaks } = standingsForm([A], withPlayoffs, { streaks: true });
+    expect(form.get(A)).toEqual(["W", "W", "D"]);
+    expect(streaks?.get(A)).toBe(2);
+    expect(form).toEqual(standingsForm([A], league, { streaks: false }).form);
+  });
+
   it("leaves streaks out unless the table is live", () => {
     const matches = [played("1", 1, A, B, A), played("2", 2, A, C, A)];
     expect(standingsForm([A], matches, { streaks: false }).streaks).toBe(
       undefined,
     );
     expect(standingsStreaksShown({ isActive: true, status: "REGULAR_SEASON" })).toBe(true);
-    expect(standingsStreaksShown({ isActive: true, status: "PLAYOFFS" })).toBe(true);
+    expect(standingsStreaksShown({ isActive: true, status: "PLAYOFFS" })).toBe(false);
     expect(standingsStreaksShown({ isActive: true, status: "COMPLETE" })).toBe(false);
     expect(standingsStreaksShown({ isActive: false, status: "REGULAR_SEASON" })).toBe(false);
     expect(standingsStreaksShown({ isActive: true, status: "DRAFT" })).toBe(false);

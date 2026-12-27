@@ -33,6 +33,7 @@ export const HEROES: Hero[] = [
   { id: 3, key: "bane", name: "Bane" },
   { id: 65, key: "batrider", name: "Batrider" },
   { id: 38, key: "beastmaster", name: "Beastmaster" },
+  { id: 150, key: "bex", name: "Bex & Bogg" },
   { id: 4, key: "bloodseeker", name: "Bloodseeker" },
   { id: 62, key: "bounty_hunter", name: "Bounty Hunter" },
   { id: 78, key: "brewmaster", name: "Brewmaster" },
