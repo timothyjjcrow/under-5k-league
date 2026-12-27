@@ -251,7 +251,7 @@ export default async function Home() {
             // so neither follows the view below.
             rail={
               <Suspense fallback={null}>
-                <LeagueNews />
+                <LeagueNews playingSeasonId={season.id} />
               </Suspense>
             }
           />

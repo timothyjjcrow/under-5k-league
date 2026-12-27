@@ -629,6 +629,14 @@ image has changed. The rules are in `next.config.ts`, and
   playoffs stay one column, because the two-sided bracket needs the full
   width. Below `xl` everything is one column in that order, rail before the
   honors and news.
+- **The playoffs hide Coming up and Recent results from `xl` once the bracket
+  is drawn** (`drawnBelow` in `season-view.tsx`): the bracket above them has
+  every score and pairing they repeat. A phone sees one round of the bracket
+  at a time, so it keeps both lists.
+- **While a season is playing, Home's League news leaves out posts older than
+  the end of its draft** (`LeagueNews playingSeasonId`, from
+  `DraftRun.endedAt`): "Signups closing soon" was still there in the
+  playoffs. Pinned posts always show, and /news keeps everything.
 - **`SeasonViewSkeleton` mirrors the season bands** (`playoffs` picks the
   one-column shape); change both together or the page rearranges after
   streaming.
@@ -801,8 +809,9 @@ the league is already draftable and many visitors have joined. Write for both.
   when the phase shows them. The server renders every panel and hides the
   inactive ones, so the table shows before hydration. The Head-to-head and
   Playoff race tabs carry the old fold ids (`#head-to-head`,
-  `#playoff-analysis`): a link to either selects it, and the jump bar's chips
-  land on them (tabs select on focus, which the bar gives its target).
+  `#playoff-analysis`): a link to either selects it. The jump bar has a chip
+  for the race and none for Head-to-head, which is one tap from Standings
+  (tabs select on focus, which the bar gives its target).
 - **From `xl` the regular season leads with that card at full width,** above
   the weeks (`xl:order-first`; phones keep the weeks first, with the jump bar
   down to the table). Two groups' tables sit side by side once each has
@@ -825,6 +834,12 @@ the league is already draftable and many visitors have joined. Write for both.
   (`@container`, `@2xl`/`@5xl`), and `GridFillers` paints the empty cells of a
   part-filled last row the surface colour; the grid draws its hairlines as
   the gap colour, so an empty cell showed as a grey block.
+- **The week buttons are the only week control.** The select beside the team
+  filter is "Filter by status" (live, results, open…) and reads "Any status"
+  while a week is picked. It used to list the weeks again, with previous/next
+  arrows beside it: three controls for one choice. `?week=` holds either.
+- **The featured strip skips the reader's own next match**
+  (`FixtureStrip skipMatchId`): the check-in card under it is that match.
 - **The section title and the team filter share a row** (`ScheduleWeeks
   heading`); there is no dot legend.
 - **The page opens on the whole league, never filtered to the reader's
@@ -854,7 +869,9 @@ the league is already draftable and many visitors have joined. Write for both.
   (`playoffRaceGroups`), the reader's team first in its list and marked. A
   settled team, and one nothing is decided for (`outlookStillOpen`), is its
   name and one line; the Win/Draw/Loss outlook is for a team whose next
-  result changes something. The projected first round ("Playoff picture")
+  result changes something. When every team makes the playoffs it is one list,
+  "Everyone is in", with the seeds each team can still reach
+  ([season-schedule-playoffs](season-schedule-playoffs.md)). The projected first round ("Playoff picture")
   follows. It draws into the standings card's panel, not a card of its own.
 - **The season plan closes the page, and the subtitle is three facts** (the
   season, the week and series count, the match night); "Kickoffs are shown
@@ -866,7 +883,8 @@ the league is already draftable and many visitors have joined. Write for both.
   flickered to "All teams"; `e2e-mid/quality-of-life.spec.ts` reads it back
   at once).
 - **The jump bar** (`SectionNav`, in page order) lists what the phase renders
-  when there are three or more sections; the regular season hides it from
+  when there are three or more sections, or two in the regular season, where
+  the table is under every week; the regular season hides it from
   `xl`, where the standings come first.
 - **The jump bar leaves the hash to the page** (`followHash={false}`,
   `openNested="marked"`): the browser scrolls to `#fixtures` or

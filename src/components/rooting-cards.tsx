@@ -32,7 +32,7 @@ function headline({ options, impact }: RootingSeries, home: string, away: string
   if (impact === "table") return "How the standings change";
   if (impact === "none") return "Any score works";
   const favorites = options.filter((option) => option.recommended);
-  if (!favorites.length) return "No clear favorite";
+  if (!favorites.length) return "Depends on the other results";
   const results = new Set(favorites.map(({ score }) => Math.sign(score.homeScore - score.awayScore)));
   if (results.has(1) && results.has(-1)) return "Root for the highlighted scores";
   if (results.has(0) && results.size === 1) return "Root for a draw";
@@ -64,8 +64,9 @@ function Team({ team, side }: { team: SimTeam; side?: string }) {
   );
 }
 
-function Outcome({ option, groupKey, compact }: {
+function Outcome({ option, groupKey, compact, seedsOnly }: {
   option: RootingOption;
+  seedsOnly: boolean;
   groupKey: string | null;
   compact: boolean;
 }) {
@@ -80,11 +81,12 @@ function Outcome({ option, groupKey, compact }: {
     </span>
   );
   const { total, qualified, qualificationTiebreaker, eliminated, seedingTiebreaker } = outlook;
-  const result = total > 1 ? qualified + " of " + total + " in"
+  // Both ends of a seeding-only series qualify: the seed is the news.
+  const result = seedsOnly ? "" : total > 1 ? qualified + " of " + total + " in"
     : qualified ? "Qualified" : eliminated ? "Eliminated" : "Tiebreaker for a spot";
   return (
     <span>
-      <strong className="block font-semibold text-fg">{result} · Finish {range}</strong>
+      <strong className="block font-semibold text-fg">{result && result + " · "}Finish {range}</strong>
       {total > 1 && (!compact || qualificationTiebreaker > 0) && (
         <span className="block">{qualificationTiebreaker} tied for a spot · {eliminated} out</span>
       )}
@@ -199,7 +201,7 @@ export function RootingCards({ guide, teams, matches, streams, focus, scoreHref,
                             {recommended && <span className="font-bold text-accent">Best</span>}
                           </span>
                           <span className="sr-only">Impact on {teamName}</span>
-                          <Outcome option={option} groupKey={guide.groupKey} compact={compact} />
+                          <Outcome option={option} groupKey={guide.groupKey} compact={compact} seedsOnly={series.impact === "seeding"} />
                           <LinkArrow />
                         </Link>
                       );

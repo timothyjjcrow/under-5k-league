@@ -19,8 +19,8 @@ type Spotlight = {
 
 /** A confirmed live score always wins. Otherwise feature the nearest
  * scheduled start, including a kickoff awaiting its first import. */
-function spotlight(weeks: WeekView[], nowMs: number): Spotlight | null {
-  const games = weeks.flatMap((week) => week.matches);
+function spotlight(weeks: WeekView[], nowMs: number, skipId?: string): Spotlight | null {
+  const games = weeks.flatMap((week) => week.matches).filter((m) => m.id !== skipId);
   const live = games.filter((m) => m.live);
   if (live.length) return { title: "Live now", matches: live, period: "live" };
 
@@ -32,7 +32,7 @@ function spotlight(weeks: WeekView[], nowMs: number): Spotlight | null {
     const week = weeks.find((w) => w.matches.includes(next))!;
     return {
       title: next.whenTs! > nowMs ? "Next up" : "Scheduled",
-      matches: week.matches.filter((m) => !m.done && m.whenTs === next.whenTs),
+      matches: games.filter((m) => week.matches.includes(m) && !m.done && m.whenTs === next.whenTs),
       period: String(week.week),
       kickoff: next,
     };
@@ -61,14 +61,17 @@ export function FixtureStrip({
   weeks,
   viewerTeamId,
   nowMs,
+  skipMatchId,
 }: {
   weeks: WeekView[];
   viewerTeamId?: string;
   nowMs: number;
+  /** The reader's next match, which has the check-in card right below. */
+  skipMatchId?: string;
 }) {
   const selection = useSearchParams()?.get("slate");
   const ordered = weeks.filter((week) => week.matches.length).sort((a, b) => a.week - b.week);
-  const focus = spotlight(ordered, nowMs);
+  const focus = spotlight(ordered, nowMs, skipMatchId);
   if (!focus) return null;
   const chosen = ordered.find((week) => String(week.week) === selection);
   const { title, matches, period, kickoff } = chosen ? preview(chosen) : focus;

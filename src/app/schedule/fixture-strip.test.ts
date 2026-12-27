@@ -15,13 +15,13 @@ const series = (id: string, extra: Partial<MatchView> = {}): MatchView => ({
   isFinalPhase: false, reschedulePending: null,
   ...extra,
 });
-function show(matches: MatchView[], viewerTeamId?: string) {
+function show(matches: MatchView[], viewerTeamId?: string, skipMatchId?: string) {
   const week: WeekView = {
     week: 3, matches, isCurrent: true, isOverdue: false, byes: [],
     completed: matches.filter((m) => m.done).length, total: matches.length,
   };
   return renderToStaticMarkup(createElement(FixtureStrip, {
-    weeks: [week], viewerTeamId, nowMs: kickoff - 1,
+    weeks: [week], viewerTeamId, nowMs: kickoff - 1, skipMatchId,
   }));
 }
 
@@ -43,6 +43,12 @@ describe("regular season featured matches", () => {
     expect(html).toMatch(/\/matches\/mine.*\/matches\/one/);
     expect(html).not.toContain("/matches/later");
     expect(html).not.toContain("/matches/old");
+  });
+
+  it("skips the series the check-in card right below already shows", () => {
+    const html = show([series("one"), series("mine")], "mine-away", "mine");
+    expect(html).toContain("/matches/one");
+    expect(html).not.toContain("/matches/mine");
   });
 
   it("distinguishes an unfinished series, a ruled result and an empty week", () => {

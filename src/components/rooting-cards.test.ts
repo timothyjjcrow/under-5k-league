@@ -78,7 +78,7 @@ describe("rooting guide cards", () => {
   });
 
   it("does not infer a favorite from totals and names required winning margins", () => {
-    expect(render([{ ...series, options: [{ ...draw, recommended: false }, win] }])).toContain("No clear favorite");
+    expect(render([{ ...series, options: [{ ...draw, recommended: false }, win] }])).toContain("Depends on the other results");
     const html = render([{ ...series, match: { ...match, bestOf: 3 }, options: [
       { ...win, score: { homeScore: 1, awayScore: 2 } },
       { ...win, score: { homeScore: 2, awayScore: 1 } },
@@ -94,8 +94,10 @@ describe("rooting guide cards", () => {
       { ...win, outlook: { ...inField, bestRank: 2, worstRank: 2 } },
     ] }]);
     expect(html).toContain("Seeding only");
-    expect(html).toContain("Qualified · Finish A1");
-    expect(html).toContain("Qualified · Finish A2");
+    expect(html).toContain("Finish A1");
+    expect(html).toContain("Finish A2");
+    // Both ends qualify, so the word tells the two scores apart from nothing.
+    expect(html).not.toContain("Qualified");
   });
 
   it("restricts large projections to standings and points, without promising a playoff outcome", () => {

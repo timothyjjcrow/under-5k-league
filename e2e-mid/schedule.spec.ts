@@ -379,22 +379,23 @@ test("week links, results and live filters keep the selected team and browser hi
   await page.setViewportSize({ width: 320, height: 750 });
   await page.goto("/schedule?week=1&team=all#fixtures");
   const fixtures = page.locator("#fixtures");
-  const filter = fixtures.getByRole("combobox", { name: "Filter by week or status" });
+  const filter = fixtures.getByRole("combobox", { name: "Filter by status" });
   const team = fixtures.getByRole("combobox", { name: "Show matches for" });
   await untilHydrated(page, filter);
-  await expect(filter).toHaveValue("1");
+  const shortcuts = fixtures.getByRole("group", { name: "Season by week" });
+  const pressed = (name: RegExp) => expect(shortcuts.getByRole("button", { name }))
+    .toHaveAttribute("aria-pressed", "true");
+  await pressed(/^Show W1 /);
+  await expect(filter).toHaveValue("all");
   await expect(fixtures.getByRole("button", { name: "Week 1" })).toHaveAttribute("aria-expanded", "true");
   await expect(fixtures.getByRole("article")).toHaveCount(3);
-  await expect(fixtures.getByRole("button", { name: "Previous week" })).toBeDisabled();
-  await fixtures.getByRole("button", { name: "Next week" }).click();
-  await expect(filter).toHaveValue("2");
+  await shortcuts.getByRole("button", { name: /^Show W2 / }).click();
+  await pressed(/^Show W2 /);
   await expect(fixtures.getByRole("button", { name: "Week 2" })).toBeVisible();
-  const shortcuts = fixtures.getByRole("group", { name: "Season by week" });
   await shortcuts.getByRole("button", { name: /^Show W1 / }).click();
-  await expect(filter).toHaveValue("1");
-  await expect(shortcuts.getByRole("button", { name: /^Show W1 / })).toHaveAttribute("aria-pressed", "true");
+  await pressed(/^Show W1 /);
 
-  await filter.selectOption("all");
+  await shortcuts.getByRole("button", { name: "View full season" }).click();
   await fixtures.getByRole("button", { name: "1 live now" }).click();
   await expect(filter).toHaveValue("live");
   await expect(fixtures.getByRole("article")).toHaveCount(1);
@@ -529,7 +530,6 @@ test("shared standings links land on the selected panel on a phone", async ({ pa
   const current = page.getByRole("navigation", { name: "Schedule sections" })
     .locator('a[aria-current="location"]');
   for (const [fragment, name] of [
-    ["head-to-head", "Head-to-head"],
     ["playoff-analysis", "Playoff race"],
     ["standings", "Table"],
   ]) {
@@ -543,8 +543,12 @@ test("shared standings links land on the selected panel on a phone", async ({ pa
     await expect(page.getByRole("tabpanel", { name, exact: true })).toBeInViewport();
     await expect(current).toHaveText(name === "Table" ? "Standings" : name);
   }
-  await page.getByRole("tab", { name: "Table", exact: true }).press("ArrowRight");
-  await expect(current).toHaveText("Head-to-head");
+  // Head-to-head is a tab of the card, not a second jump beside it.
+  await expect(page.getByRole("navigation", { name: "Schedule sections" })
+    .getByRole("link", { name: "Head-to-head" })).toHaveCount(0);
+  await page.goto("about:blank");
+  await page.goto("/schedule#head-to-head");
+  await expect(page.getByRole("tabpanel", { name: "Head-to-head", exact: true })).toBeInViewport();
   await page.getByRole("tab", { name: "Playoff race", exact: true }).click();
   await expect(current).toHaveText("Playoff race");
 });
@@ -558,7 +562,7 @@ test("previewing another week keeps the full schedule filters and survives a mat
   await expect(strip.getByRole("button", { name: "Preview previous week" })).toBeDisabled();
   await next.click();
   await expect(strip.getByText("Week 2", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Filter by week or status" })).toHaveValue("results");
+  await expect(page.getByRole("combobox", { name: "Filter by status" })).toHaveValue("results");
   const link = strip.locator('a[href^="/matches/"]').first();
   await link.click();
   await page.locator("#main a[data-context-back]").click();
@@ -566,7 +570,7 @@ test("previewing another week keeps the full schedule filters and survives a mat
   await expect(link).toBeFocused();
   await expect(link).toBeInViewport();
   await strip.getByRole("link", { name: /Week 2 fixtures/ }).click();
-  await expect(page.getByRole("combobox", { name: "Filter by week or status" })).toHaveValue("2");
+  await expect(page.getByRole("button", { name: /^Show W2 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#fixtures")).toBeInViewport();
 });
 

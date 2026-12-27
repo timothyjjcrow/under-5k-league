@@ -651,6 +651,13 @@ A break is a league night with no games, for a holiday (Tim's call,
   `playoffStatusLine`, `playoffPathLines`) and `PlayoffStatusLine`: clinch marks,
   /schedule's Playoff race tab, "Tonight's stakes" on regular-season match pages
   (`src/app/matches/[id]/stakes-banner.tsx`), "What we need" on /teams/[id], home.
+- **When every team makes the playoffs, say seeds, never "Qualified"**
+  (`TeamScenario.seedsOnly`, set by `seasonScenarioReport`;
+  `everyoneQualifies` in `home-slate.ts`). Europe's eight teams all make an
+  eight-team bracket, so "Qualified for playoffs" was on every row from week
+  one. Status lines read "Can finish A1–A3" or "Seed A2", a path reads
+  "Finish A1–A2", a team is settled once its seed is, and the clinch marks
+  are off.
 - **"Tonight's stakes" stays silent until the night decides something.**
   `StakesBanner` renders only for a REGULAR match in REGULAR_SEASON once a side
   has `paths`, a sealed `status` or an `outlook` (forecasts exist only when
@@ -920,6 +927,12 @@ that another viewer can open without signing in. It never posts to Discord.
   grand final reset if the format allows it. Unresolved seeds wait for the
   tie to be decided. A published draw and completed games take priority over
   guesses. Changing the teams feeding a later match clears its old pick.
+- Once every regular and tiebreaker series is final the bracket comes first,
+  and the team list keeps only teams with a playoff series left
+  (`teamsStillIn`, `sim-bracket.ts`). It also opens on one of them.
+- On a phone, where rounds stack, a round no team has reached waits behind
+  "Show 2 rounds waiting for teams" (`EmptyRounds`). CSS shows every round
+  as soon as they sit side by side.
 - `src/lib/simulator.ts` uses stable fixture ordering and a fingerprint of
   the draw. A moved kickoff keeps existing picks. Replacing fixtures, new
   live scores and official results can invalidate a pick. The page warns

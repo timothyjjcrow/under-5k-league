@@ -96,6 +96,12 @@ export type TeamScenario = {
    * ranks and cut are its group's, and playoff order reads "A2".
    */
   groupKey?: string;
+  /**
+   * Set when every team in this table makes the playoffs, to the number of
+   * teams: only the seed is at stake, so "Qualified" says nothing about any
+   * one of them (`seasonScenarioReport`).
+   */
+  seedsOnly?: number;
 };
 
 export type ScenarioReport = {

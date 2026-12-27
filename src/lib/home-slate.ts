@@ -70,6 +70,12 @@ export function playoffVerdict(
   return "open";
 }
 
+/** Every team in the league makes the playoffs, so the race is for seeds. */
+export function everyoneQualifies(report: Pick<ScenarioReport, "teams"> | null): boolean {
+  return !!report && report.teams.size > 0 &&
+    [...report.teams.values()].every((team) => team.seedsOnly);
+}
+
 export type PlayoffRace = {
   /** Teams sure of a playoff place. */
   in: number;
@@ -79,6 +85,8 @@ export type PlayoffRace = {
   open: number;
   /** Playoff places nobody has secured yet. */
   placesLeft: number;
+  /** Set when every team makes the playoffs and only seeds are open. */
+  everyone?: true;
 };
 
 /**
@@ -91,6 +99,8 @@ export function playoffRace(
   places: number,
 ): PlayoffRace | null {
   if (!report || places <= 0) return null;
+  if (everyoneQualifies(report))
+    return { in: report.teams.size, out: 0, open: 0, placesLeft: 0, everyone: true };
   const race = { in: 0, out: 0, open: 0 };
   for (const scenario of report.teams.values()) race[playoffVerdict(scenario)]++;
   if (race.in === 0 && race.out === 0) return null;
@@ -102,6 +112,8 @@ export function playoffRaceParts(
   race: PlayoffRace,
 ): { key: PlayoffVerdict; text: string }[] {
   const teams = (n: number) => `${n} ${n === 1 ? "team" : "teams"}`;
+  if (race.everyone)
+    return [{ key: "in", text: `All ${teams(race.in)} are in, playing for seeds` }];
   const parts: { key: PlayoffVerdict; text: string }[] = [];
   if (race.in > 0) parts.push({ key: "in", text: `${teams(race.in)} in` });
   if (race.open > 0)

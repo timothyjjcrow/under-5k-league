@@ -12,8 +12,9 @@ import {
   fixtureStake,
   outlookStillOpen,
   playoffStatusLine,
+  settledPlayoffStatus,
 } from "@/components/playoff-outlook";
-import { playoffRaceGroups, type PlayoffVerdict } from "@/lib/home-slate";
+import { everyoneQualifies, playoffRaceGroups, type PlayoffVerdict } from "@/lib/home-slate";
 import { AnalysisDisclosure } from "@/components/analysis-disclosure";
 import { leagueProgress, progressSummary } from "@/lib/league-progress";
 import Link from "@/components/app-link";
@@ -1173,6 +1174,8 @@ export default async function SchedulePage() {
           label: postseasonPhase ? "Regular season" : "Fixtures",
         }
       : null,
+    // Head-to-head is a tab of the same card, one tap from here; the race
+    // keeps its own chip because Home points readers at it.
     // Focus the table tab to switch back from analysis. The card keeps
     // #standings for external links and seasons without a tab row.
     hasFixtures
@@ -1181,14 +1184,16 @@ export default async function SchedulePage() {
           label: "Standings",
         }
       : null,
-    showHeadToHead ? { id: "head-to-head", label: "Head-to-head" } : null,
     showPlayoffRace ? { id: "playoff-analysis", label: "Playoff race" } : null,
     tiebreakersSettled ? tiebreakerJump : null,
     preview ? { id: "playoff-bracket", label: "Bracket" } : null,
   ].filter((item): item is { id: string; label: string } => item !== null);
 
+  // Mid-season even two are worth a bar: the table is under every week.
+  const showJumps = jumpItems.length >= (standingsBand ? 2 : 3);
+
   return (
-    <div className={cn("space-y-5", standingsBand && jumpItems.length >= 3 && "schedule-with-tabs")}
+    <div className={cn("space-y-5", standingsBand && showJumps && "schedule-with-tabs")}
       data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
       <SectionHashReveal
         ids={[
@@ -1233,9 +1238,10 @@ export default async function SchedulePage() {
 
       {coverage ? <StreamDirectory coverage={coverage} schedule signedIn={!!viewer} /> : null}
       {standingsBand ? (
-        <FixtureStrip weeks={weekViews} viewerTeamId={[...myTeamIds][0]} nowMs={scheduleNow} />
+        <FixtureStrip weeks={weekViews} viewerTeamId={[...myTeamIds][0]} nowMs={scheduleNow}
+          skipMatchId={myNextMatch?.id} />
       ) : null}
-      {jumpItems.length >= 3 ? (
+      {showJumps ? (
         <div className={cn(
           "max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-[13px] max-sm:[&_ul]:justify-between",
           jumpItems.length === 4 && "max-[370px]:[&_ul]:grid max-[370px]:[&_ul]:grid-cols-2 max-[370px]:[&_a]:w-full max-[370px]:[&_a]:justify-center",
@@ -1525,6 +1531,7 @@ function PlayoffPicture({
   const pairings =
     pendingTeamIds.length > 0 || tiebreakerError ? [] : projectedPairings;
   const groups = playoffRaceGroups(order, report, viewerTeamId);
+  const everyone = everyoneQualifies(report);
   const qualified = groups.find((group) => group.key === "in")?.teamIds.length ?? 0;
   const remaining = places - qualified;
   const scenarios = groups.flatMap((group) =>
@@ -1575,7 +1582,9 @@ function PlayoffPicture({
             </div>
           ) : null}
           {groups.map((group) => {
-            const copy = RACE_GROUP[group.key];
+            const copy = everyone
+              ? { title: "Everyone is in", note: "Results decide the seeds", tone: "text-success" }
+              : RACE_GROUP[group.key];
             return (
               <section
                 key={group.key}
@@ -1604,7 +1613,9 @@ function PlayoffPicture({
                     // name and one line; the full outlook is for a team whose
                     // next result changes something.
                     const brief =
-                      group.key !== "open" || outlookStillOpen(scenario);
+                      everyone
+                        ? !!settledPlayoffStatus(scenario) || outlookStillOpen(scenario)
+                        : group.key !== "open" || outlookStillOpen(scenario);
                     return (
                       <li
                         key={teamId}
