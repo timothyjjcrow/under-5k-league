@@ -61,6 +61,10 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   too); the Hall of Fame waits for `hasOfficialChampion` (via
   `getPublicLeagueContent`), so no link opens onto an empty page. "Season
   recap" resolves to the finished season's own `/seasons/<id>`.
+- **Inhouse holds a phone tab in every phase** (`phoneDock`): the bar is Home,
+  the draft room or Schedule once there is one, Inhouse, then the viewer's
+  team, Join or Players, then Explore. It sat in the sheet from the draft to
+  the final, when the queue needs players most.
 - **`isActive` (`site-header.tsx`) stops "Teams" and "My Team" both
   highlighting** on your own team page.
 - **A sitting captain gets "Captains" right after My Team**
@@ -885,6 +889,11 @@ the league is already draftable and many visitors have joined. Write for both.
 
 - **The index is three across from `xl`** (two from `md`), each card a
   compact header (56px crest, name, one summary line) over the roster chips.
+- **A phone opens /teams as the compact list,** players folded away; a search
+  or the List button brings the cards back (`?view=cards`). CSS decides
+  (`data-view="auto"` with the `roster-list` and `roster-bare` variants in
+  `globals.css`), so the first paint is right. Open rosters for twelve teams
+  ran to about ten phone screens.
 - **The summary line ends with the roster's average MMR** ("3394 avg MMR"):
   `rosterAverageMmr` (`pool-stats.ts`), the members' known signup MMRs in the
   season, the same figure as the team page's "Avg MMR" tile. It is left out,
@@ -994,6 +1003,11 @@ the filter rules are pure in `src/lib/player-pool.ts`
   row that is not a link, a button or a text selection opens it too.
   "Full scouting" is the reader's own (`usePersistedFlag
   "playerPoolScoutFull"`).
+- **A list of more than 40 draws its first 30, then "Show all N players"**
+  (`FOLD_OVER`, `FOLDED_ROWS`). Search, filters, sorts, counts and the Rows
+  menu cover everyone; choosing a hidden row there draws them all. Showing
+  all is `all=1` in the URL, so Back from a profile finds its row, and a
+  shared link's open card is never left out.
 - **"Scouting details" sets row density, not a filter:** off (the default
   everywhere since 2026-11-12), a row is one line; on, a line across the
   row under the name carries the last season, the pub record, the scouting
@@ -1423,7 +1437,7 @@ of averages.
   `getSessionUser`.
 - **`MatchPreview` renders while a match has no games and is not COMPLETED:**
   rosters, recent form, prior meetings, stakes banner, tale of the tape,
-  record watch, scouting report, and the `/schedule` check-in banner. A COMPLETED match with
+  record watch, scouting report. A COMPLETED match with
   no games says it was a forfeit ruling or a manual score.
 - **The tale of the tape** (`tale-of-the-tape.tsx` over the pure
   `src/lib/tale-of-the-tape.ts`) compares the two teams' season: the regular
@@ -1459,8 +1473,7 @@ of averages.
   "Set up & report" (or "Record next game", or "Captain tools" while results
   are closed). "Find a standin" goes to the game on the Standins page, where
   every standin control lives (`captainCardHref`); Captain tools keeps a
-  Standins summary card at `#match-standins` that links there. Captain tools sit below the preview and every box score, and
-  the one button used to read "Set up & report" three days before kickoff, so
+  Standins summary card at `#match-standins` that links there. The one button used to read "Set up & report" three days before kickoff, so
   nothing said the page could find cover or move the match (audit,
   2026-11-10). Days out, cover and the time lead and nothing is primary; from
   `MATCH_NIGHT_LEAD_MS` (3h) before kickoff, and once a game is in, lobby
@@ -1468,6 +1481,14 @@ of averages.
   card would take the action (`captainCardsOpen`: the cards' own
   `standinAssignmentOpen` and `matchLogisticsOpen` gates). The team page's
   Match prep card reuses the same list.
+- **What you came to do sits above the numbers** (2026-12-27). An unplayed
+  match's check-in (`match-checkin.tsx`) is straight under the scoreboard,
+  not streamed, so it never lands under a thumb; a live series has
+  `LiveSeriesCheckin` in the same place. Captain tools come before the
+  preview and the box scores. Both used to sit below them.
+- **On a phone, Compare teams, Broadcast plans, OBS graphics and Submit clip
+  open from More** (`more-menu.tsx`) beside Share; from `sm` they are in the
+  row above the teams.
 - **The scoreboard's crests are the header's centrepiece:** each sits over
   its team's name at every width, about 110px on a phone, 140px from `sm`
   and 190px from `lg` (`TeamSide`; they were 64px, and from `lg` the row was

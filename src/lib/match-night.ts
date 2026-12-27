@@ -95,6 +95,48 @@ export function fixturesMatchNightLabel(
 }
 
 /**
+ * A kickoff in the season's usual slot, to show that slot on another clock:
+ * the next one to play, else the last one. A real date and not "Saturday",
+ * because the gap between two zones changes with daylight saving.
+ */
+export function usualSlotKickoff(
+  fixtures: readonly FixtureKickoff[],
+  nowMs: number,
+  timeZone: string = LEAGUE_CONFIG.timeZone,
+  locale: string = LEAGUE_LOCALE,
+): number | null {
+  const label = fixturesMatchNightLabel(fixtures, timeZone, locale);
+  if (!label) return null;
+  const slotOf = weeklySlotFormatter(timeZone, locale);
+  const times = fixtures
+    .flatMap(({ scheduledAt }) =>
+      scheduledAt && slotOf(scheduledAt) === label ? [scheduledAt.getTime()] : [],
+    )
+    .sort((a, b) => a - b);
+  return times.find((ts) => ts >= nowMs) ?? times.at(-1) ?? null;
+}
+
+/**
+ * That kickoff as a weekly slot on the reader's clock ("Sunday, 3:00 AM"),
+ * or null when their clock agrees with the league's. Without a zone it reads
+ * the clock of whoever runs it, so only the browser should.
+ */
+export function slotOnClock(
+  ts: number,
+  readerZone?: string,
+  locale?: string,
+  leagueZone: string = LEAGUE_CONFIG.timeZone,
+): string | null {
+  const at = new Date(ts);
+  const on = (timeZone: string | undefined) =>
+    `${new Intl.DateTimeFormat(locale, { timeZone, weekday: "long" }).format(at)}|${new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit" }).format(at)}`;
+  const mine = on(readerZone);
+  if (mine === on(leagueZone)) return null;
+  const [day, time] = mine.split("|");
+  return `${day}, ${time}`;
+}
+
+/**
  * The season's match night when there is one to name: the fixtures' weekly
  * slot once any has a kickoff, else the admin's text, else the deployment
  * default if that region has announced one. Null when nothing is announced

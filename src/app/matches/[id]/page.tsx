@@ -16,6 +16,7 @@ import { getSetting, missingTicketKey } from "@/lib/settings";
 import { groupPlayoffRounds, matchRoundLabel } from "@/lib/schedule";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
+import { MoreMenu } from "@/components/more-menu";
 import { AdminMatchTools } from "@/components/admin-match-tools";
 import { MatchStreamPanel } from "@/components/match-streams";
 import { TeamRoomLinks } from "@/components/team-room-links";
@@ -29,6 +30,7 @@ import { CaptainTodos } from "./captain-todos";
 import { CaptainTools } from "./captain-tools";
 import { loadMatchHighlights, MatchHighlights } from "./highlights";
 import { LiveSeriesCheckin } from "./live-series-checkin";
+import { MatchCheckin } from "./match-checkin";
 import {
   loadMatch,
   loadPostseason,
@@ -143,18 +145,46 @@ export default async function MatchDetailPage({
     ...(hasPreview
       ? [
           { id: "series-score", label: "Overview" },
+          ...(showCaptainTools
+            ? [{ id: MATCH_ANCHOR.tools, label: "Captain tools" }]
+            : []),
           { id: "match-matchup", label: "Matchup" },
           { id: "match-scouting", label: "Scouting" },
         ]
       : []),
-    ...(showCaptainTools
-      ? [{ id: MATCH_ANCHOR.tools, label: "Captain tools" }]
-      : []),
   ];
+
+  // Links a phone has no room for in the row: they wrapped to three lines
+  // above the teams. On a phone they open from More; from sm they sit in it.
+  const compare = match.season.isActive ? (
+    <Link href={comparisonPath(match.homeTeamId, match.awayTeamId)}
+      className={textLink("inline-flex min-h-10 items-center text-sm")}>
+      Compare teams
+    </Link>
+  ) : null;
+  const extras = (
+    <>
+      {plans[id] && (
+        <SectionLink id="cast-plans" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+          Broadcast plans
+        </SectionLink>
+      )}
+      {match.season.isActive && (
+        <SectionLink id="match-overlay" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+          OBS graphics
+        </SectionLink>
+      )}
+      {highlights && (
+        <SectionLink id="highlights" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+          {highlights.clips.length || !highlights.canSubmit ? "Highlights" : "Submit clip"}
+        </SectionLink>
+      )}
+    </>
+  );
 
   // Keep the return path and share action together above the teams.
   const navigation = (
-    <div className="landscape-tools max-sm:[&_a]:text-[0.8125rem]">
+    <div className="landscape-tools z-10 max-sm:[&_a]:text-[0.8125rem]">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 sm:gap-x-4">
         <SourceBackLink />
         {match.season.isActive && (
@@ -193,34 +223,24 @@ export default async function MatchDetailPage({
             scope={`match-${match.id}`}
           />
         )}
-        {plans[id] && (
-          <SectionLink id="cast-plans" className={textLink("inline-flex min-h-10 items-center text-sm")}>
-            Broadcast plans
-          </SectionLink>
-        )}
-        {match.season.isActive && (
-          <SectionLink id="match-overlay" className={textLink("inline-flex min-h-10 items-center text-sm")}>
-            OBS graphics
-          </SectionLink>
-        )}
-        {highlights && (
-          <SectionLink id="highlights" className={textLink("inline-flex min-h-10 items-center text-sm")}>
-            {highlights.clips.length || !highlights.canSubmit ? "Highlights" : "Submit clip"}
-          </SectionLink>
-        )}
+        {/* A phone keeps these behind More, beside Share. */}
+        <span className="contents max-sm:hidden">{extras}</span>
       </div>
       <span>
-        {match.season.isActive && (
-          <Link href={comparisonPath(match.homeTeamId, match.awayTeamId)}
-            className={textLink("inline-flex min-h-10 items-center text-sm")}>
-            <span>Compare<span className="max-sm:sr-only"> teams</span></span>
-          </Link>
-        )}
+        {compare && <span className="max-sm:hidden">{compare}</span>}
         <ShareButton
           path={`/matches/${match.id}`}
           className="min-h-10 max-sm:text-[0.8125rem] max-[23rem]:[&_svg]:hidden"
           title={`${postseasonLabel} · ${match.homeTeam.name} vs ${match.awayTeam.name}`}
         />
+        {compare || plans[id] || highlights ? (
+          <span className="sm:hidden">
+            <MoreMenu label="More for this match">
+              {compare}
+              {extras}
+            </MoreMenu>
+          </span>
+        ) : null}
       </span>
     </div>
   );
@@ -249,6 +269,9 @@ export default async function MatchDetailPage({
         showCaptainTools={showCaptainTools}
         renderedAt={renderedAt}
       />
+      {/* Not streamed: a late banner would push the page down under the
+          reader's thumb. */}
+      {hasPreview ? <MatchCheckin match={match} viewer={viewer} /> : null}
       {coverage ? (
         <MatchStreamPanel coverage={coverage} matchId={id} requested={requested} signedIn={!!viewer} />
       ) : null}
@@ -350,7 +373,7 @@ export default async function MatchDetailPage({
       ) : null}
 
       {/* Pending time changes stay visible to spectators. Captain controls
-          live together below the match, with their jumps in the scoreboard;
+          live together in Captain tools below, with their jumps in the scoreboard;
           a captain still gets "moved by ready check" up here, where the
           players see it, not at the bottom of the page. */}
       {match.status !== "COMPLETED" ? (
@@ -358,6 +381,15 @@ export default async function MatchDetailPage({
           match={match}
           viewer={viewer}
           part={showCaptainTools ? "moved" : "all"}
+        />
+      ) : null}
+
+      {/* A captain has a job on this page, so it comes before the numbers. */}
+      {showCaptainTools ? (
+        <CaptainTools
+          match={match}
+          viewer={viewer!}
+          renderedAt={renderedAt}
         />
       ) : null}
 
@@ -369,7 +401,7 @@ export default async function MatchDetailPage({
         {games.length === 0 && match.status !== "COMPLETED" ? (
           <Suspense fallback={<CardSkeleton rows={5} />}>
             {/* Rosters, scouting (scans all seasons' box scores) and the stakes
-              banner stream in so the header + check-in paint immediately. */}
+              banner stream in; the header and check-in paint first. */}
             <MatchPreview
               match={match}
               viewer={viewer}
@@ -412,14 +444,6 @@ export default async function MatchDetailPage({
           Result wrong? Send an admin this page and the Dota match ID.
         </p>
       ) : null}
-      {showCaptainTools ? (
-        <CaptainTools
-          match={match}
-          viewer={viewer!}
-          renderedAt={renderedAt}
-        />
-      ) : null}
-
       {highlights && (
         <MatchHighlights match={match} data={highlights} signedIn={!!viewer} />
       )}

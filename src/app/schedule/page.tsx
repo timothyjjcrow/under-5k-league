@@ -22,6 +22,7 @@ import { getActiveSeason } from "@/lib/season";
 import { getSeasonMatches, getViewerRegistration } from "@/lib/queries";
 import {
   fixturesMatchNightLabel,
+  usualSlotKickoff,
   pollCanDecideMatchNight,
   pollDecidesMatchNight,
   seasonMatchNightLabel,
@@ -1214,9 +1215,11 @@ export default async function SchedulePage() {
         }
         season={season.name}
         progress={season.status === "REGULAR_SEASON" ? progressSummary(progress) : null}
-        // The weekly slot uses the league's zone. Each fixture shows
-        // its own kickoff in the reader's zone.
+        // The weekly slot is on the league's clock, then on the reader's
+        // when the two differ. Each fixture shows its own kickoff in the
+        // reader's zone.
         matchNight={season.status !== "COMPLETE" ? matchNight : null}
+        matchNightTs={usualSlotKickoff(matches, scheduleNow)}
         calendar={
           hasTimes ? (
             <AddToCalendar

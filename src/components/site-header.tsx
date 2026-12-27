@@ -683,7 +683,11 @@ export function SiteHeader({
         <div
           className={cn(
             "mx-auto grid max-w-lg gap-1",
-            dock.tabs.length < 3 ? "grid-cols-3" : "grid-cols-4",
+            dock.tabs.length < 3
+              ? "grid-cols-3"
+              : dock.tabs.length === 3
+                ? "grid-cols-4"
+                : "grid-cols-5",
           )}
         >
           {dock.tabs.map((item) => {
@@ -882,6 +886,13 @@ function DockIcon({ name }: { name: DockIconName | "explore" }) {
         <>
           <rect x="3" y="5" width="18" height="16" rx="3" />
           <path d="M7 3v4M17 3v4M3 10h18m-14 5 2 2 4-4M16 15h1" />
+        </>
+      ) : null}
+      {name === "inhouse" ? (
+        // Crossed swords: a game to play, beside Schedule's calendar.
+        <>
+          <path d="M4 4l11 11M20 4 9 15M4 4v3l9 9M20 4v3l-9 9" />
+          <path d="m13 19 6-6m-1 5 3 3M5 13l6 6m-5-1-3 3" />
         </>
       ) : null}
       {name === "team" ? (

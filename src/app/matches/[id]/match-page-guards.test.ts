@@ -579,3 +579,20 @@ describe("match page captain shortcuts", () => {
     );
   });
 });
+
+describe("match page order", () => {
+  // What a player and a captain came to do sits above the numbers. The
+  // check-in was the ninth thing on the page and Captain tools the last.
+  it("puts check-in under the scoreboard and Captain tools before the games", () => {
+    const at = (text: string) => {
+      const i = CARD("page.tsx").indexOf(text);
+      expect(i, text).toBeGreaterThan(-1);
+      return i;
+    };
+    expect(at("<MatchCheckin match={match}")).toBeGreaterThan(at("<MatchScoreboard"));
+    expect(at("<MatchCheckin match={match}")).toBeLessThan(at("<MatchStreamPanel"));
+    expect(at("<CaptainTools")).toBeLessThan(at('id="match-games"'));
+    // One check-in for an unplayed match, never a second in the preview.
+    expect(CARD("match-preview.tsx")).not.toContain("<CheckinBanner");
+  });
+});

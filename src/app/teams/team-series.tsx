@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import type { rosterMatch } from "./team-directory";
 
 const linkClasses =
-  "group mt-auto flex min-h-14 items-center gap-2.5 border-t border-line-soft bg-surface-2/45 px-3.5 py-2.5 transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2 group-data-[view=list]/directory:min-h-11 group-data-[view=list]/directory:py-1.5 group-data-[view=list]/directory:lg:mt-0 group-data-[view=list]/directory:lg:w-1/3 group-data-[view=list]/directory:lg:border-t-0";
+  "group mt-auto flex min-h-14 items-center gap-2.5 border-t border-line-soft bg-surface-2/45 px-3.5 py-2.5 transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2 roster-list:min-h-11 roster-list:py-1.5 group-data-[view=list]/directory:lg:mt-0 group-data-[view=list]/directory:lg:w-1/3 group-data-[view=list]/directory:lg:border-t-0";
 
 // Bracket status takes the place of a regular fixture, so eliminated teams
 // never get a second, possibly unrelated, result under their playoff line.

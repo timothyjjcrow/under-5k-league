@@ -91,6 +91,9 @@ test("an admin bans a queued player, /inhouse lists it, and a lift lets them bac
     await page.goto("/inhouse");
     const card = page.getByRole("region", { name: "Banned from inhouse" });
     await expect(card).toBeVisible();
+    // One line until opened, then who, why and until when.
+    await expect(card.getByText(REASON, { exact: true })).toBeHidden();
+    await card.locator("summary").click();
     await expect(card.getByText(NAME, { exact: true })).toBeVisible();
     await expect(card.getByText(REASON, { exact: true })).toBeVisible();
     expect(
