@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Route } from "@playwright/test";
 import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 
 test("search opens only on demand, works with a keyboard and navigates to public teams", async ({
@@ -182,10 +182,14 @@ test("a late queue keeps the ladder in view unless the reader moved on", async (
   for (const move of [false, true]) {
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
-    await page.route("**/api/inhouse", async route => {
+    // Hold every request, not just the first: when the page asks twice (a
+    // retry, or a request the first render dropped), the second answer would
+    // end the loading state this test is about.
+    const hold = async (route: Route) => {
       await held;
-      await route.continue();
-    }, { times: 1 });
+      await route.continue().catch(() => {}); // The page may have dropped it.
+    };
+    await page.route("**/api/inhouse", hold);
     const loading = page.waitForRequest("**/api/inhouse");
     try {
       await page.goto(move ? "/inhouse?ladder=month#inhouse-ladder" : "/inhouse#inhouse-ladder");
@@ -199,6 +203,7 @@ test("a late queue keeps the ladder in view unless the reader moved on", async (
     } finally {
       release();
     }
+    await page.unroute("**/api/inhouse", hold);
     await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeVisible();
     await expect(page.locator(move ? "main h1" : "#inhouse-ladder")).toBeInViewport();
   }
