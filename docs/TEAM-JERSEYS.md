@@ -41,7 +41,8 @@ nothing on the site checks the shops.
 A team's page (`/teams/[id]`) shows the set only while its season is the
 active one (`TeamJerseyLinks`): the front its players share, then each
 player's back, each a link to that player's product, then "All Group A
-jerseys" ("All Season 1 jerseys" in Europe). `/teams` links each such team's card to that section.
+jerseys" ("All Season 1 jerseys" in Europe). `/teams` links each such team's
+card to that section.
 
 A Europe set (`europeJersey`) writes each position out, because a team can
 lack one: Void Vanguards signed no position 4, so it has four backs. A
@@ -53,7 +54,8 @@ shop, never on a team page.
 ## The jersey pictures
 
 The pictures are `public/merch/season-2/<team>/` (US) and
-`public/merch/europe-season-1/<team>/`, `front.webp` and `<position>.webp` (`jerseyImage` builds the paths). Each is Fourthwall's flat
+`public/merch/europe-season-1/<team>/`, `front.webp` and `<position>.webp`
+(`jerseyImage` builds the paths). Each is Fourthwall's flat
 view of the listed jersey, the shirt on its own with no model: 600 × 600,
 transparent WebP, about 20-55 KB. The US ones were made from the reviewed flats in
 `output/merch/na-store-replacement/individual-proofs/` (800 × 800) and checked

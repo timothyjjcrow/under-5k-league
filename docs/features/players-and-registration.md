@@ -604,4 +604,5 @@ Grid, filter and URL rules: `pages-and-ui.md`.
   `team-jerseys.ts`, so a renamed or replaced product needs its address
   changed there ([TEAM-JERSEYS](../TEAM-JERSEYS.md)). The team page shows each
   set as pictures, the shared front and each player's back with no model
-  (`public/merch/season-2/`, `public/merch/europe-season-1/`), each back linking to its product.
+  (`public/merch/season-2/`, `public/merch/europe-season-1/`), each back
+  linking to its product.
