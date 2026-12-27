@@ -8,7 +8,7 @@ test("the schedule picker fits a phone and supports cancel and commit", async ({
   await page.goto("/schedule?week=1&team=all#fixtures");
   const fixtures = page.locator("#fixtures");
   const team = fixtures.getByRole("combobox", { name: "Show matches for" });
-  const week = fixtures.getByRole("combobox", { name: "Filter by week or status" });
+  const status = fixtures.getByRole("combobox", { name: "Filter by status" });
   const picker = fixtures.locator("select:open");
   await untilHydrated(page, team);
 
@@ -22,22 +22,20 @@ test("the schedule picker fits a phone and supports cancel and commit", async ({
   await expect(team).toHaveValue("all");
   await expect(fixtures.getByRole("article")).toHaveCount(3);
 
-  await week.click();
-  await expect(picker.locator('optgroup[label="By status"]')).toBeVisible();
-  const selected = picker.locator('optgroup[label="By week"] option:checked');
-  await expect(selected).toHaveText(/^W1 ·/);
+  await status.click();
+  const selected = picker.locator("option:checked");
+  await expect(selected).toHaveText("Any status");
   await expect(selected).toBeInViewport({ ratio: 0.98 });
   await expectNoHorizontalOverflow(page, "open schedule picker");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(picker).toHaveCount(0);
-  await expect(week).toHaveValue("2");
-  await expect(page).toHaveURL(/week=2/);
-  await expect(fixtures.getByRole("button", { name: "Week 2" })).toBeVisible();
+  await expect(status).not.toHaveValue("all");
+  await expect(page).toHaveURL(/week=[a-z]+/);
   // A long label can overlap the arrow without widening the page.
   await team.selectOption({ index: 1 });
   await page.evaluate(() => document.fonts.ready.then(() => true));
-  for (const control of [team, week]) {
+  for (const control of [team, status]) {
     const fits = await control.evaluate(
       (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
     );

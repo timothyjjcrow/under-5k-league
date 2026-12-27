@@ -7,6 +7,7 @@ import { LEAGUE_CONFIG } from "./league-config";
 import { wallTime, zoneFormatter } from "./zoned-time";
 import { scenarioReport, type ScenarioMatch, type ScenarioReport } from "./scenarios";
 import type { ClinchStatus, MatchLike, TeamStanding } from "./standings";
+import { everyoneQualifies } from "./home-slate";
 import type { PlayoffFieldProjection } from "./playoff-field";
 import { applyFinalOutlook, applyNormalOutlook, partialTiebreakerStandings } from "./scenario-outlook";
 
@@ -133,6 +134,8 @@ export function seasonScenarioReport(
     [field.standings, field.eligibleStandings, field.tiebreakers, matches]]);
   return memoized(key, () => {
     const report = scenarioReport(standings, remaining, cut);
+    if (cut >= standings.length)
+      for (const team of report.teams.values()) team.seedsOnly = standings.length;
     if (field.tiebreakers.error) {
       if (remaining.length === 0) for (const team of report.teams.values()) {
         team.status = null;
@@ -221,7 +224,8 @@ function groupScenarioReport(
 export function clinchFromReport(
   report: ScenarioReport | null,
 ): Map<string, ClinchStatus> | undefined {
-  if (!report) return undefined;
+  // "Qualified" on every row tells no two teams apart.
+  if (!report || everyoneQualifies(report)) return undefined;
   return new Map(
     [...report.teams.entries()].map(([teamId, s]) => [teamId, s.status]),
   );

@@ -103,8 +103,8 @@ test("the dashboard opens the chosen week for the whole league", async ({
   await page.getByRole("link", { name: /^Week 1: .* series final/ }).click();
   await expect(page).toHaveURL(/\/schedule\?week=1&team=all#fixtures$/);
   await expect(
-    page.getByRole("combobox", { name: "Filter by week or status" }),
-  ).toHaveValue("1");
+    page.getByRole("button", { name: /^Show W1 / }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#fixtures")).toBeInViewport();
 });
 

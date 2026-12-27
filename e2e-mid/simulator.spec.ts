@@ -166,6 +166,16 @@ test("hypothetical scores and bracket survive a Discord link and never change th
     await expect(points).toHaveAttribute("data-sim-points", String(original));
     await friend.goto("/simulator?p=stale.000");
     await expect(friend.locator("#main")).toContainText("Some picks no longer fit");
+    // On a phone the rounds nobody has reached wait behind one button.
+    const rounds = friend.locator("[data-sim-slot]:visible");
+    await expect(rounds).toHaveCount(2);
+    const later = friend.getByRole("button", { name: "Show 1 round waiting for teams" });
+    await untilHydrated(friend, later);
+    await later.click();
+    await expect(rounds).toHaveCount(3);
+    await friend.setViewportSize({ width: 1280, height: 800 });
+    await expect(friend.getByRole("button", { name: /waiting for teams$/ })).toBeHidden();
+    await expect(rounds).toHaveCount(3);
     expect(await snapshot()).toEqual(before);
     check();
     friendCheck();

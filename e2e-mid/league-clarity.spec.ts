@@ -70,7 +70,7 @@ test("schedule keeps analysis discoverable and labels filtered counts for the se
   await expect(
     page.getByRole("heading", { name: "Playoff picture", exact: true }),
   ).toBeVisible();
-  await jumps.getByRole("link", { name: "Head-to-head", exact: true }).click();
+  await page.getByRole("tab", { name: "Head-to-head", exact: true }).click();
   await expect(
     page.getByRole("table", { name: /^Head-to-head results\./ }),
   ).toBeVisible();

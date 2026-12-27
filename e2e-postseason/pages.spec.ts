@@ -1287,6 +1287,10 @@ test("playoff simulator keeps official quarterfinals and plays out the remaining
   const bracket = page.locator("#sim-bracket");
   const rows = bracket.locator("[data-sim-slot]");
   await expect(rows).toHaveCount(7);
+  // Only the bracket is left to pick, so it leads, and the team list is
+  // the three teams still in it.
+  await expect(page.locator("#sim-bracket ~ * [data-sim-team]").first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Focus team" }).getByRole("link")).toHaveCount(3);
   const decided = rows.filter({ hasText: "Official result" });
   await expect(decided).toHaveCount(5);
   await expect(decided.locator("[data-sim-score]")).toHaveCount(0);
@@ -1298,6 +1302,11 @@ test("playoff simulator keeps official quarterfinals and plays out the remaining
   await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
   await expectNoHorizontalOverflow(page, "projected title after official results");
+  // Home draws the same bracket and doesn't list its scores again under it.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Playoff bracket" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent results" })).toBeHidden();
   await reseed(page, "complete");
   await page.goto("/simulator");
   await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
