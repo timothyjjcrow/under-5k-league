@@ -172,17 +172,21 @@ test("captains can report an open series and get a clear correction handoff once
   await expect(page.getByRole("group", { name: /Quick picks/ })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(
-    page.locator("#match-games").getByRole("button", { name: "✓ I'm in" }),
+    page.locator("#match-checkin").getByRole("button", { name: "✓ I'm in" }),
   ).toBeVisible();
+  // The check-in, then the captain's tools, then the matchup and its numbers.
+  const top = async (id: string) => (await page.locator(id).boundingBox())!.y;
+  expect(await top("#match-checkin")).toBeLessThan(await top("#match-tools"));
+  expect(await top("#match-tools")).toBeLessThan(await top("#match-matchup"));
   // Captains also get a shortcut to their tools.
   const matchSections = page.getByRole("navigation", {
     name: "Match sections",
   });
   await expect(matchSections.getByRole("link")).toHaveText([
     "Overview",
+    "Captain tools",
     "Matchup",
     "Scouting",
-    "Captain tools",
   ]);
   await matchSections
     .getByRole("link", { name: "Scouting", exact: true })

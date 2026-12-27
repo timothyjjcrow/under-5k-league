@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import Link from "@/components/app-link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -90,6 +91,9 @@ import { PoolJump, SavedComparison } from "./player-pool-tools";
 // jump target and signup MMR in the initial document. The existing pinned
 // list hydration pass fills in the rest without a round trip or a pager.
 const INITIAL_SCOUTING_ROWS = 16;
+/** A list longer than FOLD_OVER draws its first FOLDED_ROWS, then "Show all". */
+const FOLD_OVER = 40;
+const FOLDED_ROWS = 30;
 
 /** Which team drafted a player, keyed by userId (parallel to the frozen
  * PoolPlayer type). `price` is null for captains — no draft price shown.
@@ -242,6 +246,9 @@ export function PlayerPool({
     const id = params.get("scout");
     return id && facts.has(id) ? id : null;
   });
+  // "Show all" is in the URL too, so Back from a profile far down the list
+  // finds the row it left.
+  const [showAll, setShowAll] = useState(() => params.get("all") === "1");
   const [panelOpen, setPanelOpen] = useState(false);
   const filterAtOpen = useRef(filter);
   const update = (patch: Partial<PoolPageFilter>) =>
@@ -255,7 +262,7 @@ export function PlayerPool({
   useEffect(() => {
     const syncFilters = () => {
       if (window.location.pathname !== "/players") return;
-      const qs = [poolParamsQuery(filter, sort, openId), savedOnly && "saved=1"].filter(Boolean).join("&");
+      const qs = [poolParamsQuery(filter, sort, openId), savedOnly && "saved=1", showAll && "all=1"].filter(Boolean).join("&");
       const next =
         (qs ? `${window.location.pathname}?${qs}` : window.location.pathname) +
         window.location.hash;
@@ -272,7 +279,7 @@ export function PlayerPool({
       clearTimeout(t);
       window.removeEventListener(SAVE_LIST_CONTEXT_EVENT, syncFilters);
     };
-  }, [filter, sort, openId, savedOnly]);
+  }, [filter, sort, openId, savedOnly, showAll]);
 
   const heroes = useMemo(
     () => heroesForPlayerSearch(filter.query),
@@ -287,6 +294,13 @@ export function PlayerPool({
       }),
     [source, facts, filter, heroIds, sort, scoutMap, signups],
   );
+  // The whole pool ran to 20 phone screens. Search, filters and counts still
+  // cover everyone, and a shared link's open card is never left out.
+  const folded =
+    !showAll &&
+    shown.length > FOLD_OVER &&
+    !shown.slice(FOLDED_ROWS).some((p) => p.userId === openId);
+  const rows = folded ? shown.slice(0, FOLDED_ROWS) : shown;
   const counts = useMemo(
     () => poolFacetCounts(source, facts, filter, heroIds),
     [source, facts, filter, heroIds],
@@ -339,7 +353,7 @@ export function PlayerPool({
   return (
     <div ref={pool} data-player-pool className="grid grid-cols-[minmax(0,1fr)] gap-2.5 xl:grid-cols-[minmax(0,1fr)_16.25rem] xl:grid-rows-[auto_auto_auto_1fr] xl:gap-x-5">
       <Toolbar
-        jump={<PoolJump shown={shown} sort={sort} onTop={returnToFilters} />}
+        jump={<PoolJump shown={shown} sort={sort} onTop={returnToFilters} onJump={() => { if (folded) flushSync(() => setShowAll(true)); }} />}
         savedCount={saved.length}
         savedOnly={savedOnly}
         onSaved={() => {
@@ -520,7 +534,7 @@ export function PlayerPool({
               <span className="sr-only">Save or scout</span>
             </div>
             <ul aria-labelledby={titleId} className="divide-y divide-line/70">
-              {shown.map((p, index) => !ready && index >= INITIAL_SCOUTING_ROWS && p.userId !== openId ? (
+              {rows.map((p, index) => !ready && index >= INITIAL_SCOUTING_ROWS && p.userId !== openId ? (
                 <li
                   key={p.userId}
                   id={`pool-row-${p.userId}`}
@@ -555,7 +569,16 @@ export function PlayerPool({
                 />
               ))}
             </ul>
-            {shown.length > 12 ? (
+            {folded ? (
+              <button
+                type="button"
+                onClick={() => setShowAll(true)}
+                className="flex min-h-12 w-full items-center justify-center border-t border-line bg-surface-2/50 text-sm font-semibold text-info hover:bg-surface-2"
+              >
+                Show all {shown.length} players
+              </button>
+            ) : null}
+            {rows.length > 12 ? (
               <button
                 type="button"
                 onClick={returnToFilters}

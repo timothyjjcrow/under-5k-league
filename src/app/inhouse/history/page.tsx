@@ -1,6 +1,7 @@
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { lobbyWhere, historyFilters, historyHref, type HistoryQuery } from "./history-filters";
 import { HistorySearch } from "./history-search";
+import { NightHeading } from "./night-heading";
 import { shareMetadata } from "@/lib/share-metadata";
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
@@ -156,7 +157,7 @@ export default async function InhouseHistoryPage({
   const last = skip + lobbies.length;
 
   // Only the selected match needs roster/avatars. The archive retains its
-  // 100-game summaries without sending 1,000 rendered player lines each time.
+  // summaries without sending ten rendered player lines for each game.
   const roster = expanded
     ? await prisma.inhouseLobbyPlayer.findMany({
         where: { lobbyId: expanded.id },
@@ -255,7 +256,7 @@ export default async function InhouseHistoryPage({
                 aria-label="Completed inhouse games"
                 className="divide-y divide-line"
               >
-                {rows.map((row) => {
+                {rows.map((row, index) => {
                   const { lobby, players, radiantWin, mvp, sides, playedAt } =
                     row;
                   const isExpanded = lobby.id === expanded?.id;
@@ -278,6 +279,10 @@ export default async function InhouseHistoryPage({
                         isExpanded && "bg-surface-2/25",
                       )}
                     >
+                      <NightHeading
+                        ts={playedAt.getTime()}
+                        newerTs={index > 0 ? rows[index - 1].playedAt.getTime() : null}
+                      />
                       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 sm:px-5">
                         <div className="min-w-0 flex-1 basis-72">
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

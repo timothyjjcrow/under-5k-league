@@ -1,4 +1,5 @@
-import { Avatar, Card, CardBody, CardHeader, PlayerLink } from "@/components/ui";
+import { Avatar, Card, CardBody, PlayerLink } from "@/components/ui";
+import { SectionHashReveal } from "@/components/section-nav";
 import { LocalTime } from "@/components/local-time";
 import { activeInhouseBans, INHOUSE_BANS_ANCHOR } from "@/lib/inhouse-ban";
 import { loadActiveInhouseBanRows } from "@/lib/inhouse-ban-service";
@@ -8,9 +9,11 @@ import { prisma } from "@/lib/prisma";
 /**
  * The inhouse bans running now, with their reasons (Tim, 2026-11-02): who
  * can't queue, until when (the viewer's clock) and why. The same list as the
- * Discord queue board's. Nothing renders while nobody is banned. Streamed in
- * its own Suspense on /inhouse, under the room and the plans, so it never
- * holds up or pushes down the queue.
+ * Discord queue board's. Folded to one line that says how many: the open list
+ * filled a phone's screen between the queue and the ladder. The board's "+N
+ * more" link opens it. Nothing renders while nobody is banned. Streamed in its
+ * own Suspense on /inhouse, under the room and the plans, so it never holds up
+ * or pushes down the queue.
  */
 export async function InhouseBansCard() {
   // eslint-disable-next-line react-hooks/purity -- async server component
@@ -23,13 +26,27 @@ export async function InhouseBansCard() {
       className="scroll-mt-28"
       aria-label="Banned from inhouse"
     >
+      <SectionHashReveal ids={[INHOUSE_BANS_ANCHOR]} />
       <Card>
-        <CardHeader
-          headingLevel={2}
-          title="Banned from inhouse"
-          subtitle="These players can't join the 5v5 or the 1v1 queue until their ban ends."
-        />
-        <CardBody>
+        <details className="group">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-[var(--radius)] px-4 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:px-5 [&::-webkit-details-marker]:hidden">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <h2 className="font-semibold">Banned from inhouse</h2>
+              <span className="text-sm text-muted">
+                {bans.length} {bans.length === 1 ? "player" : "players"} · who, why and until when
+              </span>
+            </span>
+            <span
+              aria-hidden
+              className="text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            >
+              ▾
+            </span>
+          </summary>
+          <CardBody>
+          <p className="mb-3 text-sm text-muted">
+            They can&apos;t join the 5v5 or the 1v1 queue until their ban ends.
+          </p>
           <ul className="divide-y divide-line">
             {bans.map((ban) => (
               <li key={ban.id} className="min-w-0 py-3 first:pt-0 last:pb-0">
@@ -64,7 +81,8 @@ export async function InhouseBansCard() {
               </li>
             ))}
           </ul>
-        </CardBody>
+          </CardBody>
+        </details>
       </Card>
     </section>
   );

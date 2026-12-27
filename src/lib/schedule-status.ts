@@ -147,11 +147,15 @@ export function standingsCaption({
   /** Places each group sends, in a group-stage season. */
   groupQualifiers?: number[] | null;
 }): string {
-  const places = playoffPlacesPhrase(bracketSize, groupQualifiers);
+  const everyone = eligibleTeams > 0 && bracketSize >= eligibleTeams;
+  const places = everyone
+    ? `All ${eligibleTeams} teams make the playoffs`
+    : playoffPlacesPhrase(bracketSize, groupQualifiers);
   if (status.completed === 0)
     return ["No results yet", places].filter(Boolean).join(" · ");
   if (status.allComplete || postseason)
     return groupQualifiers ? "Final group tables" : "Final regular-season table";
+  if (everyone) return `${places} · results decide the seeds`;
   return [places, `${eligibleTeams} eligible teams`]
     .filter(Boolean)
     .join(" · ");

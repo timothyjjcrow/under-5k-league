@@ -201,16 +201,6 @@ function filteredWeek(week: WeekView, test: (match: MatchView) => boolean): Week
   };
 }
 
-function WeekOption({ week }: { week: WeekView }) {
-  const date = useLocalTimeText(week.nightTs ?? 0, "date", week.nightInitial ?? "");
-  const hint = !week.matches.length ? "Bye" : week.nightTs != null ? date : "Time TBD";
-  return (
-    <option value={week.week}>
-      W{week.week} · {week.isCurrent && week.matches.length ? "This week" : hint}
-    </option>
-  );
-}
-
 /** What happened in a week from the chosen side's perspective. A postponed
  * double-header still needs a count, not one of its two different results. */
 function weekSummary(week: WeekView, team: string) {
@@ -270,16 +260,16 @@ function ScheduleFilters({
   const { pinned } = useTeamPins(seasonId ?? "");
   const followed = seasonId ? teams.filter(t => pinned.includes(t.id)) : [];
   const selectedTeam = teams.find((t) => t.id === team);
-  // The list leads with this week. In the picker and previous/next controls
-  // the order is always chronological, including byes.
+  // The list leads with this week. The week buttons are always
+  // chronological, including byes.
   const ordered = [...weeks].sort((a, b) => a.week - b.week);
-  const index = ordered.findIndex((w) => String(w.week) === period);
   const matches = weeks.flatMap((w) => w.matches);
   const statuses = statusFilters.map(({ value, label, test }) => ({
     value,
     label,
     count: matches.filter(test).length,
   }));
+  const status = statuses.some(({ value }) => value === period) ? period : "all";
   const live = statuses.find((status) => status.value === "live")?.count ?? 0;
   const played = matches.filter((m) => m.done);
   const wins = played.filter((m) => m.homeWin).length;
@@ -293,27 +283,7 @@ function ScheduleFilters({
         heading && "xl:sticky xl:top-16 xl:z-20 xl:bg-bg xl:py-2",
       )}>
         {heading}
-        {index >= 0 && ordered.length > 1 ? (
-          <div role="group" aria-label="Browse by week" className="flex gap-1">
-            {[-1, 1].map((step) => {
-              const target = ordered[index + step];
-              return (
-                <Button
-                  key={step}
-                  variant="secondary"
-                  type="button"
-                  className="w-11 px-0 text-lg sm:w-10"
-                  disabled={!target}
-                  aria-label={step < 0 ? "Previous week" : "Next week"}
-                  title={target ? `Week ${target.week}` : undefined}
-                  onClick={() => setPeriod(String(target.week))}
-                >
-                  <span aria-hidden>{step < 0 ? "←" : "→"}</span>
-                </Button>
-              );
-            })}
-          </div>
-        ) : live > 0 ? (
+        {live > 0 ? (
           <Button
             variant="ghost"
             size="sm"
@@ -351,32 +321,23 @@ function ScheduleFilters({
             </select>
             {ordered.length ? (
               <select
-                aria-label="Filter by week or status"
+                aria-label="Filter by status"
                 disabled={!interactive}
-                value={period}
+                // The week buttons below pick a week; this reads "Any status" then.
+                value={status}
                 onChange={(event) => setPeriod(event.target.value)}
                 className={cn(
                   filterClasses,
                   "min-w-36 sm:w-40 md:w-44",
-                  period === "all" ? "border-line" : "border-accent/60",
+                  status === "all" ? "border-line" : "border-accent/60",
                 )}
               >
-                <option value="all">All weeks</option>
-                <optgroup label="By status">
+                <option value="all">Any status</option>
                   {statuses.map(({ value, label, count }) => count || value === period ? (
                     <option key={value} value={value}>
                       {label} ({count})
                     </option>
                   ) : null)}
-                </optgroup>
-                <optgroup label="By week">
-                  {index === -1 && /^\d+$/.test(period) && (
-                    <option value={period}>Week {period} · No fixture</option>
-                  )}
-                  {ordered.map((w) => (
-                    <WeekOption key={w.week} week={w} />
-                  ))}
-                </optgroup>
               </select>
             ) : null}
             <span role="status" className="sr-only">{shown} series shown</span>

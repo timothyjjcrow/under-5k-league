@@ -344,6 +344,7 @@ describe("site navigation", () => {
     expect(hrefs(phoneDock(seasonNav(soon), null).tabs)).toEqual([
       "/",
       "/draft",
+      "/inhouse",
       "/players",
     ]);
     // Only during signups; the DRAFT phase lists the room anyway.
@@ -598,7 +599,7 @@ describe("phone tab bar and its sheet", () => {
           items,
           myTeamId ? `/teams/${myTeamId}` : null,
         );
-        expect(tabs.length).toBeLessThanOrEqual(3);
+        expect(tabs.length).toBeLessThanOrEqual(4);
         expect(tabs[0]).toMatchObject({ href: "/", label: "Home" });
         const tabHrefs = hrefs(tabs);
         expect(new Set(tabHrefs).size).toBe(tabHrefs.length);
@@ -621,7 +622,7 @@ describe("phone tab bar and its sheet", () => {
       const { tabs, sheet } = phoneDock(signups, null, join);
       expect(tabs).toEqual([
         { href: "/", label: "Home", icon: "home" },
-        { href: "/inhouse", label: "Inhouse", icon: "matches" },
+        { href: "/inhouse", label: "Inhouse", icon: "inhouse" },
         {
           href: join.href,
           label: "Join",
@@ -633,16 +634,12 @@ describe("phone tab bar and its sheet", () => {
     }
   });
 
-  // The inhouse queue is never de-promoted: whenever the season has no
-  // draft or schedule to focus on, Inhouse holds a tab, Join or not.
-  it("keeps Inhouse a tab whenever the season has nothing else to focus on", () => {
+  // The inhouse queue is never de-promoted: a phone reaches it in one tap in
+  // every phase, Join or not. It sat in the sheet from the draft to the final.
+  it("keeps Inhouse a tab in every phase", () => {
     const join = { href: "/me", label: "Join Season 7" };
     for (const s of allStates()) {
       const items = seasonNav(s);
-      const hrefList = hrefs(items);
-      if (hrefList.includes("/draft") || hrefList.includes("/schedule")) {
-        continue;
-      }
       for (const cta of [null, join]) {
         expect(hrefs(phoneDock(items, null, cta).tabs)).toContain("/inhouse");
       }
@@ -670,23 +667,21 @@ describe("phone tab bar and its sheet", () => {
     expect(hrefs(phoneDock(live, null).tabs)).toEqual([
       "/",
       "/draft",
+      "/inhouse",
       "/teams",
     ]);
-    expect(hrefs(phoneDock(live, null).sheet)).toEqual([
-      "/players",
-      "/inhouse",
-    ]);
+    expect(hrefs(phoneDock(live, null).sheet)).toEqual(["/players"]);
 
     const regular = seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1");
     const dock = phoneDock(regular, "/teams/team-1");
     expect(dock.tabs.map((tab) => tab.label)).toEqual([
       "Home",
       "Schedule",
+      "Inhouse",
       "My Team",
     ]);
     expect(dock.sheet.map((link) => link.label)).toEqual([
       "Players",
-      "Inhouse",
       "Teams",
     ]);
   });

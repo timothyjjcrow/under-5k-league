@@ -1087,6 +1087,27 @@ describe("focusSlate", () => {
     expect(title).toBe("The round in progress");
   });
 
+  it("calls a bracket round next until one of its series starts", () => {
+    const now = new Date("2026-12-27T12:00:00Z").getTime();
+    const later = new Date("2027-01-02T22:00:00Z");
+    const semis = (first: Partial<{ status: string; scheduledAt: Date }>) =>
+      focusSlate(
+        "PLAYOFFS",
+        [
+          { ...m("qf", 6, "COMPLETED", "PLAYOFF"), scheduledAt: new Date("2026-12-19T22:00:00Z") },
+          { ...m("sf1", 7, "SCHEDULED", "PLAYOFF"), scheduledAt: later, ...first },
+          { ...m("sf2", 7, "SCHEDULED", "PLAYOFF"), scheduledAt: later },
+          { ...m("gf", 8, "SCHEDULED", "FINAL"), scheduledAt: null },
+        ],
+        now,
+      ).title;
+    expect(semis({})).toBe("Next round");
+    // Kicked off without a game recorded yet, live, or one series done.
+    expect(semis({ scheduledAt: new Date(now - 60_000) })).toBe("The round in progress");
+    expect(semis({ status: "LIVE" })).toBe("The round in progress");
+    expect(semis({ status: "COMPLETED" })).toBe("The round in progress");
+  });
+
   it("is empty once every regular fixture is played", () => {
     const { slate } = focusSlate("REGULAR_SEASON", [
       m("a", 1, "COMPLETED"),

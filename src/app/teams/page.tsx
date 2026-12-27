@@ -221,7 +221,16 @@ export default async function TeamsPage({
   // "Draft night" recap returns with the next draft.
   const recap =
     draft?.activeRunId && draft.activeRun?.provenance === "COMMAND"
-      ? draftRecap(await readDraftSales(prisma, draft.activeRunId))
+      ? draftRecap(
+          // The receipt keeps the name a team had that night; this page calls
+          // every team what it is called now.
+          (await readDraftSales(prisma, draft.activeRunId)).map((sale) => ({
+            ...sale,
+            teamName:
+              teams.find((team) => team.id === sale.teamId)?.name ??
+              sale.teamName,
+          })),
+        )
       : null;
 
   const rolesByPlayer = new Map(regs.map(r => [r.userId, r.roles]));
@@ -418,7 +427,7 @@ export default async function TeamsPage({
                     aria-labelledby={`team-title-${t.id}`}
                     data-page-jump={t.name}
                     aria-describedby={`team-place-${t.id}${showBudget || row ? ` team-tally-${t.id}` : ""}`}
-                    className="group relative flex min-w-0 flex-1 items-center gap-2.5 py-4 pl-3.5 focus-visible:-outline-offset-2 group-data-[view=list]/directory:py-2"
+                    className="group relative flex min-w-0 flex-1 items-center gap-2.5 py-4 pl-3.5 focus-visible:-outline-offset-2 roster-list:py-2"
                   >
                     <TeamCrest
                       name={t.name}
@@ -427,12 +436,12 @@ export default async function TeamsPage({
                       size={56}
                       imageFit="cover"
                       fluid
-                      className="size-14 text-[22px] group-data-[view=list]/directory:size-10 group-data-[view=list]/directory:text-base"
+                      className="size-14 text-[22px] roster-list:size-10 roster-list:text-base"
                     />
                     <div className="min-w-0 flex-1">
                       <h3
                         id={`team-title-${t.id}`}
-                        className="font-display text-[1.375rem] font-semibold leading-tight group-hover:text-info [overflow-wrap:anywhere] group-data-[view=list]/directory:text-lg"
+                        className="font-display text-[1.375rem] font-semibold leading-tight group-hover:text-info [overflow-wrap:anywhere] roster-list:text-lg"
                       >
                         {t.name}
                         {isChampion ? <SiteResult><span className="team-champion" role="img" aria-label="Champion"> 🏆</span></SiteResult> : null}
@@ -502,7 +511,7 @@ export default async function TeamsPage({
                   <div className={cn(
                     "flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-y border-line-soft bg-surface-2/35 px-3.5 py-2 text-xs tabular-nums",
                     "group-data-[view=list]/directory:lg:w-[33%] group-data-[view=list]/directory:lg:border-x group-data-[view=list]/directory:lg:border-y-0",
-                    (fixture || status) && "group-data-[view=list]/directory:max-lg:hidden",
+                    (fixture || status) && "roster-list:max-lg:hidden",
                   )}>
                     {row ? <SiteResult>
                       <span className="font-semibold">
@@ -528,7 +537,7 @@ export default async function TeamsPage({
                     </SiteResult> : null}
                   </div>
                 ) : null}
-                <CardBody className="p-3.5 group-data-[hide-rosters]/directory:hidden group-data-[view=list]/directory:lg:order-last group-data-[view=list]/directory:lg:w-full">
+                <CardBody className="p-3.5 roster-bare:hidden group-data-[view=list]/directory:lg:order-last group-data-[view=list]/directory:lg:w-full">
                   {/* Custom padding must reset PlayerLink's TAP_SAFE outdent so
                       wrapped roster links never overlap another tap target. */}
                   {showCaptain ? (

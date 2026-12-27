@@ -46,6 +46,6 @@ test("sign-in keeps public schedule filters for guests and Steam", async ({ page
   await expect(page.locator('a[href^="/api/auth/steam"]')).toHaveAttribute("href", "/api/auth/steam?next=" + encodeURIComponent(path));
   await guest.click();
   await expect(page).toHaveURL(/\/schedule\?week=2#fixtures$/);
-  await expect(page.getByRole("combobox", { name: "Filter by week or status" })).toHaveValue("2");
+  await expect(page.getByRole("button", { name: /^Show W2 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#fixtures")).toBeInViewport();
 });

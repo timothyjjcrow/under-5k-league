@@ -1,5 +1,6 @@
 import { Landscape } from "@/components/landscape/landscape";
 import type { ReactNode } from "react";
+import { SlotYours } from "./slot-yours";
 import styles from "./schedule-header.module.css";
 
 export function ScheduleHeader({
@@ -7,12 +8,15 @@ export function ScheduleHeader({
   season,
   progress,
   matchNight,
+  matchNightTs,
   calendar,
 }: {
   title: string;
   season?: string;
   progress?: string | null;
   matchNight?: string | null;
+  /** A kickoff in that slot (usualSlotKickoff), for the reader's own clock. */
+  matchNightTs?: number | null;
   calendar?: ReactNode;
 }) {
   return (
@@ -25,7 +29,12 @@ export function ScheduleHeader({
       </div>
       {calendar && (
         <div className={styles.footer}>
-          {matchNight && <p>Usual slot · {matchNight}</p>}
+          {matchNight && (
+            <p>
+              Usual slot · {matchNight}
+              {matchNightTs != null ? <SlotYours ts={matchNightTs} /> : null}
+            </p>
+          )}
           {calendar}
         </div>
       )}

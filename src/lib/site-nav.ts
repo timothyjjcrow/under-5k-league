@@ -392,7 +392,7 @@ export function joinSeasonCta({
   };
 }
 
-export type DockIconName = "home" | "matches" | "team" | "join";
+export type DockIconName = "home" | "matches" | "inhouse" | "team" | "join";
 
 export type DockTab = NavLink & {
   icon: DockIconName;
@@ -401,20 +401,19 @@ export type DockTab = NavLink & {
 };
 
 /**
- * The phone tab bar and its one menu sheet. The bar holds three pages (Home,
- * the season's current focus, and the viewer's team or the player list) and
- * a last slot that opens the sheet. Between seasons there is no player list,
- * so it holds two. The sheet lists every OTHER primary page,
+ * The phone tab bar and its one menu sheet. The bar holds Home, the season's
+ * current focus (the draft room or Schedule), Inhouse, and the viewer's team
+ * or the player list, then a last slot that opens the sheet. The inhouse queue
+ * is never de-promoted: a phone reaches it in one tap in every phase. During
+ * signups it is the focus itself, so there is no fourth page; between seasons
+ * there is no player list either. The sheet lists every OTHER primary page,
  * so no page is ever both a tab and a sheet entry; the Explore groups follow
  * it. Phones used to have a ☰ menu as well, which listed the same pages a
  * third time.
  *
- * During signups, a viewer who hasn't joined gets "Join" in the third slot,
- * where Players would be, and Players moves to the sheet. The second slot
- * keeps Inhouse, the one thing to play while signups run: the inhouse queue
- * is never de-promoted. The one exception is draft night (draftRoomSoon):
- * for the few hours before Start the draft room takes that slot, as it does
- * through the whole DRAFT phase, and Inhouse moves to the sheet.
+ * During signups, a viewer who hasn't joined gets "Join" in the last page
+ * slot, where Players would be, and Players moves to the sheet. From draft
+ * night on (draftRoomSoon) the draft room joins the bar before Inhouse.
  */
 export function phoneDock(
   items: NavLink[],
@@ -443,7 +442,8 @@ export function phoneDock(
   const teamTab: DockTab[] = pick(teamHref, "team");
   const tabs: DockTab[] = [
     ...pick("/", "home"),
-    ...pick(focusHref, "matches"),
+    ...pick(focusHref, focusHref === "/inhouse" ? "inhouse" : "matches"),
+    ...(focusHref === "/inhouse" ? [] : pick("/inhouse", "inhouse")),
     ...(join
       ? [
           {

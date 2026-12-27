@@ -2,7 +2,7 @@
 // (no DB). Unlike standings (regular season only), these summarize *all*
 // completed meetings, so playoff rematches show up in a team's history too.
 
-import { MATCH_STATUS, SEASON_STATUS } from "./constants";
+import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "./constants";
 
 export type TeamMatchLike = {
   homeTeamId: string;
@@ -58,6 +58,7 @@ export function formByTeam(
 
 export type SeriesOrderMatch = TeamMatchLike & {
   id: string;
+  phase: string;
   week: number;
   scheduledAt: Date | null;
 };
@@ -85,7 +86,7 @@ export const WIN_STREAK_MIN = 2;
  * Consecutive series wins up to the team's latest result: a draw or a loss
  * ends it. `orderedMatches` must be in play order (`compareSeriesOrder`), the
  * same list the Last 5 strip reads, so the chip and the strip always agree.
- * Every phase counts, as in the strip.
+ * Every series in the list counts: the caller picks the phases.
  */
 export function seriesWinStreak(
   teamId: string,
@@ -105,23 +106,24 @@ export function seriesWinStreak(
 }
 
 /**
- * Streak chips belong on a live table: the active season's regular season or
- * playoffs. A finished or archived season's last run is history, not news.
+ * Streak chips belong on a live table: the active season's regular season.
+ * From the playoffs on the table is final, so its last run is history, not
+ * news.
  */
 export function standingsStreaksShown(season: {
   isActive: boolean;
   status: string;
 }): boolean {
   return (
-    season.isActive &&
-    (season.status === SEASON_STATUS.REGULAR_SEASON ||
-      season.status === SEASON_STATUS.PLAYOFFS)
+    season.isActive && season.status === SEASON_STATUS.REGULAR_SEASON
   );
 }
 
 /**
  * The standings' Last 5 strip and win streaks for every team, from ONE list
- * in play order, so a "W3" chip always matches the strip beside it.
+ * in play order, so a "W3" chip always matches the strip beside it. Playoff
+ * series are left out: they never move the table, and counting them on one
+ * page and not another gave one team two different strips.
  * `streaks` is set only when asked for (`standingsStreaksShown`).
  */
 export function standingsForm(
@@ -129,7 +131,12 @@ export function standingsForm(
   matches: readonly SeriesOrderMatch[],
   options: { streaks: boolean },
 ): { form: Map<string, FormResult[]>; streaks?: Map<string, number> } {
-  const ordered = [...matches].sort(compareSeriesOrder);
+  const ordered = matches
+    .filter(
+      (m) =>
+        m.phase === MATCH_PHASE.REGULAR || m.phase === MATCH_PHASE.TIEBREAKER,
+    )
+    .sort(compareSeriesOrder);
   return {
     form: formByTeam(teamIds, ordered),
     streaks: options.streaks

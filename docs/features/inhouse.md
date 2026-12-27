@@ -884,7 +884,8 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   An ended ban can't be lifted ("already ended").
 - **Players see the bans in two places, never a ping:** a "Banned from
   inhouse" card on /inhouse (`src/app/inhouse/bans-card.tsx`, under the room,
-  the plans and the night, nothing while nobody is banned; anchor
+  the plans and the night, one line that opens to who, why and until when,
+  nothing while nobody is banned; anchor
   `INHOUSE_BANS_ANCHOR`; times in the viewer's zone) and a "BANNED FROM
   INHOUSE" field under every state of the Discord queue board (below). A
   banned viewer gets the refusal where Join would be: the page's
@@ -1704,7 +1705,8 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   `router.refresh()` when a lobby ends or after a void; `shouldFocusStage`
   scrolls a member's stage into view once per stage, to 128px (`scroll-mt-32`:
   the header plus the room's own header row, which 96px left half hidden). `/inhouse/history` shows
-  `INHOUSE_HISTORY_PAGE_SIZE` games a page. `/inhouse` page order is in
+  `INHOUSE_HISTORY_PAGE_SIZE` games a page, under a "Night of" heading per
+  evening on the reader's clock (`inhouseNight`: a night ends at 6 AM). `/inhouse` page order is in
   `docs/features/pages-and-ui.md`.
 
 ## Inhouse night

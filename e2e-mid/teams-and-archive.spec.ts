@@ -107,6 +107,11 @@ test("pinning a team works across list, profile, reload and filtered return", as
   const star = directory.getByRole("button", { name: `Pin ${name} in this browser`, exact: true });
   const search = directory.getByRole("searchbox");
   const sort = directory.getByRole("combobox", { name: "Sort teams by" });
+  // A phone opens on the compact list; the button swaps to cards and back.
+  await expect(compact).toHaveAttribute("aria-pressed", "true");
+  await compact.click();
+  await expect(page).toHaveURL(/view=cards/);
+  await expect(directory.locator('a[href^="/players/"]').first()).toBeVisible();
   await compact.click();
   await expect(compact).toHaveAttribute("aria-pressed", "true");
   await expect(directory.locator('a[href^="/players/"]').first()).toBeHidden();

@@ -50,6 +50,7 @@ import { buildBracketRounds, seedsFromFirstRound } from "@/lib/bracket-view";
 import { REGISTRATION_TYPE } from "@/lib/constants";
 import { heroById } from "@/lib/heroes";
 import {
+  everyoneQualifies,
   playoffRace,
   playoffRaceParts,
   standingSummary,
@@ -217,7 +218,8 @@ export function seasonHero(
             season, field, matches, myTeam?.withdrawn ? undefined : myTeam?.id,
           )}
           race={playoffRace(report, field.bracketSize)}
-          places={playoffPlacesPhrase(
+          // "All 8 teams are in" already says how many places there are.
+          places={everyoneQualifies(report) ? null : playoffPlacesPhrase(
             field.bracketSize,
             field.groups?.map((group) => group.qualifiers) ?? null,
           )}
@@ -467,7 +469,7 @@ function MyStanding({
     scenario &&
     lines.length === 1 &&
     lines[0].key === "any" &&
-    settledPlayoffStatus(scenario)
+    (settledPlayoffStatus(scenario) || scenario.seedsOnly)
       ? []
       : lines;
   return (
@@ -972,9 +974,13 @@ export async function SeasonView({
     </div>
   );
 
+  // From xl the whole bracket is on screen just above, with every playoff
+  // score and pairing these two lists repeat. A phone sees one round of it at
+  // a time, so it keeps them.
+  const drawnBelow = showBracket && "xl:hidden";
   const nextMatches =
     upcoming.length > 0 ? (
-      <Card className="@container min-w-0 overflow-hidden">
+      <Card className={cn("@container min-w-0 overflow-hidden", drawnBelow)}>
         <CardHeader
           headingLevel={2}
           prominent
@@ -1025,7 +1031,7 @@ export async function SeasonView({
     recentResults.length > 0 ? (
       <Card
         id="results"
-        className="@container min-w-0 scroll-mt-20 overflow-hidden"
+        className={cn("@container min-w-0 scroll-mt-20 overflow-hidden", drawnBelow)}
       >
         <CardHeader headingLevel={2} focusableHeading prominent title="Recent results" />
         <ul className={LIST_GRID}>
@@ -1137,7 +1143,7 @@ export async function SeasonView({
         </>
       )}
       {myPlayoffCard || recap || nextMatches ? (
-        <div className="grid items-start gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(22rem,100%),1fr))]">
+        <div className={cn(!myPlayoffCard && drawnBelow, "grid items-start gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(22rem,100%),1fr))]")}>
           {myPlayoffCard}
           {recap}
           {nextMatches}

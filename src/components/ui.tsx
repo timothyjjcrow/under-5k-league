@@ -436,10 +436,15 @@ export function textLink(className?: string) {
  * which otherwise read the glyph ("right arrow") as part of the link's name.
  * `textLink()` returns class names only, so the arrow is its own element:
  * keep it on the SAME source line as the words before it, or JSX drops the
- * space between them.
+ * space between them. A flex link drops that space too, so `globals.css`
+ * puts it back on `data-link-arrow` where the link has no gap of its own.
  */
 export function LinkArrow({ out = false }: { out?: boolean }) {
-  return <span aria-hidden="true">{out ? "↗" : "→"}</span>;
+  return (
+    <span aria-hidden="true" data-link-arrow="">
+      {out ? "↗" : "→"}
+    </span>
+  );
 }
 
 /**

@@ -24,8 +24,30 @@ export function outlookSummary(outlook: ScenarioOutlook): string {
 
 /** The status of a team nothing has been decided for yet. */
 const STILL_OPEN = "Playoff spot still open";
+/** The same where every team makes the playoffs and only seeds are open. */
+const SEEDS_OPEN = "Any seed still possible";
+
+/** "A2", "A1–A3", or "#1–#3" in a one-table season. */
+function seedRange({ bestRank, worstRank }: { bestRank: number; worstRank: number }, groupKey = "#") {
+  return groupKey + bestRank + (bestRank === worstRank ? "" : `–${groupKey}${worstRank}`);
+}
+
+/**
+ * Where the whole league qualifies (Europe's eight-team bracket), a status
+ * says which seeds a team can still reach. "Qualified for playoffs" was true
+ * of everyone from the first week, on every row of every page.
+ */
+function seedStatusLine(scenario: TeamScenario): string {
+  const { outlook, groupKey, seedsOnly } = scenario;
+  if (outlook && outlook.seedingTiebreaker === outlook.total) return "Seeding tiebreaker";
+  const order = outlook ?? scenario;
+  if (order.bestRank === order.worstRank) return `Seed ${seedRange(order, groupKey)}`;
+  if (order.bestRank === 1 && order.worstRank === seedsOnly) return SEEDS_OPEN;
+  return `Can finish ${seedRange(order, groupKey)}`;
+}
 
 export function playoffStatusLine(scenario: TeamScenario): string {
+  if (scenario.seedsOnly) return seedStatusLine(scenario);
   const outlook = scenario.outlook;
   if (outlook) {
     if (outlook.qualified === outlook.total)
@@ -101,7 +123,8 @@ export type PlayoffPathLine = {
  * the short label lumps "qualify in 8 of 9" and "qualify in 1 of 9" together
  * as "Qualify or out".
  */
-function verdictKey(outlook: ScenarioOutlook): string {
+function verdictKey(outlook: ScenarioOutlook, seedsOnly = false): string {
+  if (seedsOnly) return `${outlook.bestRank}-${outlook.worstRank}`;
   const { total, qualified, qualificationTiebreaker, eliminated } = outlook;
   if (qualified === total) return "qualified";
   if (eliminated === total) return "eliminated";
@@ -121,14 +144,16 @@ export function playoffPathLines(
   const lines = results.map(({ outcome, result }) => ({
     key: outcome,
     label: outcome === "win" ? "Win" : outcome === "draw" ? "Draw" : "Loss",
-    description: shortOutlook(result),
+    description: scenario.seedsOnly
+      ? `Finish ${seedRange(result, scenario.groupKey)}` : shortOutlook(result),
     detail: outlookSummary(result),
   }));
   // "Win Qualify · Draw Qualify · Loss Qualify" is three lines that say the
   // next result changes nothing: fold them into one. Only when every result
   // really leads to the same place, not merely the same short label.
-  const firstKey = results[0] ? verdictKey(results[0].result) : null;
-  if (lines.length > 1 && results.every(({ result }) => verdictKey(result) === firstKey)) {
+  const keyOf = (result: ScenarioOutlook) => verdictKey(result, !!scenario.seedsOnly);
+  const firstKey = results[0] ? keyOf(results[0].result) : null;
+  if (lines.length > 1 && results.every(({ result }) => keyOf(result) === firstKey)) {
     return [{
       key: "any",
       label: "Any result",
@@ -179,7 +204,10 @@ export function settledPlayoffStatus(
   scenario: TeamScenario,
 ): { text: string; tone: "success" | "accent" | "neutral" } | null {
   const outlook = scenario.outlook;
-  const isSettled = outlook
+  const order = outlook ?? scenario;
+  const isSettled = scenario.seedsOnly
+    ? order.bestRank === order.worstRank
+    : outlook
     ? settled(outlook)
     : scenario.status === "CLINCHED" || scenario.status === "ELIMINATED";
   if (!isSettled) return null;
@@ -206,7 +234,8 @@ export function slateStakeLine(
 ): { text: string; tone: "success" | "accent" | "neutral" } | null {
   if (!scenario || scenario.nextMatchId !== matchId) return null;
   const text = playoffStatusLine(scenario);
-  if (text === STILL_OPEN) return null;
+  if (text === STILL_OPEN || text === SEEDS_OPEN) return null;
+  if (scenario.seedsOnly) return { text, tone: "neutral" };
   const verdict = playoffVerdict(scenario);
   return {
     text,
@@ -243,7 +272,7 @@ export function fixtureStake(
  */
 export function outlookStillOpen(scenario: TeamScenario): boolean {
   return (
-    playoffStatusLine(scenario) === STILL_OPEN &&
+    [STILL_OPEN, SEEDS_OPEN].includes(playoffStatusLine(scenario)) &&
     playoffPathLines(scenario).length === 0
   );
 }

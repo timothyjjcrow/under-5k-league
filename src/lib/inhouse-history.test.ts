@@ -4,6 +4,7 @@ import {
   inhouseEndedAt,
   inhouseHistoryPage,
   inhouseHistorySides,
+  inhouseNight,
   inhousePlayedAt,
   type InhouseHistorySidePlayer,
 } from "./inhouse-history";
@@ -69,7 +70,7 @@ describe("inhouseHistoryPage", () => {
   });
 
   it("clamps to the last real page and returns its offset", () => {
-    expect(inhouseHistoryPage("9", 201)).toEqual({
+    expect(inhouseHistoryPage("9", INHOUSE_HISTORY_PAGE_SIZE * 2 + 1)).toEqual({
       page: 3,
       pages: 3,
       skip: INHOUSE_HISTORY_PAGE_SIZE * 2,
@@ -144,5 +145,14 @@ describe("inhouseHistorySides", () => {
     expect(
       inhouseHistorySides([...lobby, player("pool", null)], 1, "pool").viewer,
     ).toBeNull();
+  });
+});
+
+describe("inhouseNight", () => {
+  const on = (iso: string) => inhouseNight(new Date(iso), "America/Los_Angeles", "en-US");
+  it("keeps a session that runs past midnight under one night", () => {
+    expect(on("2026-12-27T05:00:00Z")).toBe("Sat, Dec 26"); // 9 PM Saturday
+    expect(on("2026-12-27T10:30:00Z")).toBe("Sat, Dec 26"); // 2:30 AM Sunday
+    expect(on("2026-12-27T22:00:00Z")).toBe("Sun, Dec 27"); // 2 PM Sunday
   });
 });
