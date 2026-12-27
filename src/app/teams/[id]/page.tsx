@@ -1255,8 +1255,7 @@ export default async function TeamPage({
               Team jerseys
             </h2>
             <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
-              Each player&apos;s jersey has their name, number and role on
-              the back. Tap one to see it in the league&apos;s Fourthwall
+              Each player&apos;s jersey has their name and number on the back. Tap one to see it in the league&apos;s Fourthwall
               shop.
             </p>
           </div>

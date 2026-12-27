@@ -9,7 +9,7 @@ export type JerseyProduct = {
   player: string;
   position: number;
   url: string;
-  /** The jersey's back on its own (name, number and role), no model. */
+  /** The jersey's back on its own (name and number), no model. */
   backImage: string;
 };
 

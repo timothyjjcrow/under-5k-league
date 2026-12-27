@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * A team's jerseys as a lineup: the front they all share, then each player's
- * back (name, number and role on the shirt), each a link to that player's own
+ * back (the name and number on the shirt), each a link to that player's own
  * product, then the whole shop that sells the set. The pictures are the
  * jerseys on their own, no model, served from public/ and loaded lazily
  * (plain <img>, not next/image: the files are already web-sized, and resizing
