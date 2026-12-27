@@ -173,7 +173,7 @@ test("a captain runs their team from the Captains page", async ({ page, request 
       primary.getByRole("link", { name: "Captains", exact: true }),
     ).toHaveAttribute("href", "/captains");
     const strip = page.getByTestId("captain-strip");
-    await expect(strip).toContainText("1 thing needs you");
+    await expect(strip).toContainText("2 things need you");
     await expect(strip).toContainText(`vs ${f.awayName}`);
     await untilHydrated(page, strip);
     await strip.click();
@@ -238,7 +238,16 @@ test("a captain runs their team from the Captains page", async ({ page, request 
       .toBe(1);
     await expect(standins).toContainText(`${f.standin.name} in for ${f.out.name}`);
     await page.goto("/captains");
-    await expect(main).toContainText("Nothing needs you right now");
+    // Cover is sorted, so what's left is who hasn't answered for the match.
+    const unanswered = main.locator("#needs-you");
+    const everyone = await db.teamMember.count({ where: { teamId: f.homeId } });
+    await expect(needs).toHaveCount(0);
+    await expect(unanswered).toContainText(`${everyone} of ${everyone} haven't checked in`);
+    await expect(unanswered).toContainText(`Waiting on you, ${f.teammate.name}`);
+    await expect(unanswered).toContainText(f.standin.name);
+    await expect(unanswered).not.toContainText(f.out.name);
+    await expect(unanswered.getByRole("link", { name: "Answer for yourself" }))
+      .toHaveAttribute("href", `/captains?match=${f.matchId}#captain-check-in`);
 
     // The captain's own check-in.
     await main.getByRole("button", { name: "✓ I'm in", exact: true }).first().click();
@@ -250,6 +259,18 @@ test("a captain runs their team from the Captains page", async ({ page, request 
         }),
       )
       .toEqual({ status: "IN" });
+    await expect(unanswered).toContainText(`${everyone - 1} of ${everyone} haven't checked in`);
+    await expect(unanswered.getByRole("link", { name: "Answer for yourself" })).toHaveCount(0);
+    // Once the whole side has answered, nothing is left to do.
+    const side = await db.teamMember.findMany({ where: { teamId: f.homeId }, select: { userId: true } });
+    const playing = [...side.map((m) => m.userId), f.standin.id]
+      .filter((id) => id !== f.captain.id && id !== f.out.id);
+    await db.matchAvailability.createMany({
+      data: playing.map((userId) => ({ matchId: f.matchId, userId, status: "IN" })),
+    });
+    await page.reload();
+    await expect(main).toContainText("Nothing needs you right now");
+    await db.matchAvailability.deleteMany({ where: { matchId: f.matchId, userId: { in: playing } } });
 
     // The player's private team view uses this same kickoff revision and
     // leads the captain back to the selected fixture, even at phone width.

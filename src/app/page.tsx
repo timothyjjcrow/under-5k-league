@@ -262,6 +262,7 @@ export default async function Home() {
       heroParts = completeHero(
         season.id,
         parseNextSeasonPlan(nextSeasonRaw, season.id)?.signupsAtMs ?? null,
+        user?.id,
       );
       view = (
         <Suspense fallback={<CardSkeleton rows={4} />}>

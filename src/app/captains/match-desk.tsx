@@ -82,6 +82,7 @@ export async function MatchDesk({
   nowMs,
   todoCounts,
   scrimId,
+  nudgedMatchId,
 }: {
   /** `openFixtures`, never empty. */
   fixtures: Match[];
@@ -96,6 +97,8 @@ export async function MatchDesk({
   todoCounts: ReadonlyMap<string, number>;
   /** The scrim open further down (`?scrim=`), kept in the tiles' links. */
   scrimId: string | null;
+  /** The match whose Remind control "Needs you" already draws, if any. */
+  nudgedMatchId: string | null;
 }) {
   const nameOf = (id: string) => teams.find((t) => t.id === id)?.name ?? "TBD";
   const opponentOf = (m: Match) =>
@@ -129,7 +132,8 @@ export async function MatchDesk({
       match,
       teamId,
       viewerId: viewer.id,
-      checkinOpen,
+      // One Remind control per match on this page.
+      checkinOpen: checkinOpen && match.id !== nudgedMatchId,
       nowMs,
     }),
   ]);

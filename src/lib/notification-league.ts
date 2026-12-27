@@ -24,8 +24,9 @@ const recent = (now: number) => ({ gte: new Date(now - 7 * DAY), lte: new Date(n
 // The poll and roll call on Home share the season, but stand-ins can vote
 // and aren't on the roll call. Read only this viewer's answers and roles.
 async function participation({ userId, season, enabled, now }: NotificationContext): Promise<Notice[]> {
-  const signup = enabled("registration") && season?.status === SEASON_STATUS.SIGNUPS &&
-    season.createdAt.getTime() >= now - 7 * DAY;
+  // Kept for as long as signups are open, unlike the week other news gets:
+  // someone who asked to hear about them may not be back for a fortnight.
+  const signup = enabled("registration") && season?.status === SEASON_STATUS.SIGNUPS;
   const roll = enabled("rollCall") && !!season?.rollCallOpenedAt && rollCallPhase(season.status);
   // A vote in progress can suspend roll call even for someone who muted polls.
   const poll = enabled("poll") || (roll && pollCanDecideMatchNight(season))
@@ -62,7 +63,7 @@ async function participation({ userId, season, enabled, now }: NotificationConte
   if (signup && season && !participating && !registration) {
     notices.push({
       kind: "registration", key: "registration:" + season.id, at: season.createdAt.getTime(),
-      title: "Registration is open for " + season.name, href: "/me#profile-signup",
+      title: "Signups are open for " + season.name, href: "/me#profile-signup",
     });
   }
   if (vote && poll && participating) {

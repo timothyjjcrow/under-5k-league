@@ -657,7 +657,7 @@ the rows in `StandinRequest`.
 - **The captain's reminder is one press, no confirm.** The
   `remindUnansweredCheckins` action calls `sendCheckinNudge`
   (`checkin-nudge-service.ts`, `checkin-nudge.itest.ts`) from under the captain's
-  own side in the Matchup card. One post names and mentions only that team's
+  own side in the Matchup card, or on the Captains page. One post names and mentions only that team's
   unanswered players, never the captain or the other side. Throttle:
   `claimThrottle` on `checkinNudge:<match>:<team>:<scheduleRevision>` for
   `CHECKIN_NUDGE_THROTTLE_SECONDS` (a retime gets a fresh window). Claim after

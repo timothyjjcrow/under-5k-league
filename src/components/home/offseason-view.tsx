@@ -1,6 +1,7 @@
 import Link from "@/components/app-link";
 import { Suspense, type ReactNode } from "react";
 import { DiscordButton, LinkArrow, buttonClasses } from "@/components/ui";
+import { SignupAlert, SignupAlertSignIn } from "@/components/signup-alert";
 import type { SessionUser } from "@/lib/auth";
 import { announcedMatchNight } from "@/lib/match-night";
 import type { DefendingChampion } from "@/lib/official-champion";
@@ -88,6 +89,15 @@ export function OffseasonView({
             Create a season
           </Link>
         ) : null}
+      </div>
+      <div className="mt-4 text-center text-sm">
+        {user ? (
+          <Suspense fallback={null}>
+            <SignupAlert userId={user.id} />
+          </Suspense>
+        ) : (
+          <SignupAlertSignIn next="/" />
+        )}
       </div>
       {/* News has no season, and between seasons is when the next one gets
           announced: the pinned strip and the latest posts show here too. */}

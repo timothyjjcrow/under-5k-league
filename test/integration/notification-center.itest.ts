@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { changeNotifications, readNotifications } from "@/app/actions/notifications";
+import { changeNotifications, readNotifications, turnOnSignupAlert } from "@/app/actions/notifications";
 import { GET } from "@/app/api/notifications/route";
 import { getSessionUser } from "@/lib/auth";
 import { readPreferences, notificationFeed, previewItems } from "@/lib/notification-service";
@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { __resetRateLimits } from "@/lib/rate-limit";
 import { makeSeason, makeUser, sessionFor } from "./factories";
 
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getSessionUser: vi.fn() }));
 const session = vi.mocked(getSessionUser);
 beforeEach(() => {
@@ -43,6 +44,20 @@ it("keeps private preferences account-bound, including mute-all and stale tabs",
   expect(await changeNotifications(a.id, update)).toBeNull();
   await prisma.user.delete({ where: { id: a.id } });
   expect(await prisma.notificationPreference.count({ where: { userId: a.id } })).toBe(0);
+});
+
+it("turns the signup alert back on without touching the player's other choices", async () => {
+  const a = await makeUser("A");
+  session.mockResolvedValue(null);
+  expect(await turnOnSignupAlert()).toMatchObject({ error: expect.any(String) });
+  session.mockResolvedValue(sessionFor(a));
+  await changeNotifications(a.id, { enabled: ["checkin"], revision: "" });
+  expect(await turnOnSignupAlert()).toMatchObject({ message: expect.any(String) });
+  const saved = await readPreferences(a.id);
+  expect([...saved.enabled].sort()).toEqual(["checkin", "registration"]);
+  // Pressing it again saves nothing, so an open settings tab stays current.
+  expect(await turnOnSignupAlert()).toMatchObject({ message: expect.any(String) });
+  expect(await readPreferences(a.id)).toEqual(saved);
 });
 
 it("acknowledges only the displayed events and leaves fresh alerts and Discord settings alone", async () => {

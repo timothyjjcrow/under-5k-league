@@ -8,7 +8,7 @@ import { leagueNotices } from "./notification-league";
 import { matchNotices } from "./notification-matches";
 import { awardNotices } from "./notification-awards";
 import {
-  defaultKinds, notificationKinds, type BellPreview, type NotificationContext, type NotificationItem,
+  defaultKinds, notificationKinds, type BellPreview, type NotificationContext, type NotificationItem, type NotificationKind,
   type Notice, type NotificationPreferences,
 } from "./notification-types";
 
@@ -39,6 +39,18 @@ export async function savePreferences(userId: string, input: NotificationPrefere
     }
   }
   return { enabled, revision: data.revision };
+}
+
+/** Turn one alert on and leave every other choice alone. False if it didn't save. */
+export async function enableNotification(userId: string, kind: NotificationKind) {
+  // A settings tab saving between the read and the write wins the revision;
+  // read its choices and add to those.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { enabled, revision } = await readPreferences(userId);
+    if (enabled.includes(kind)) return true;
+    if (await savePreferences(userId, { enabled: [...enabled, kind], revision })) return true;
+  }
+  return false;
 }
 
 export const inboxLimit = 60;

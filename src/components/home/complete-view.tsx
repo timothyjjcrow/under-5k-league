@@ -1,10 +1,11 @@
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Bracket } from "@/components/bracket";
 import { ChampionMoment } from "@/components/champion-moment";
 import { Countdown } from "@/components/countdown";
 import { LocalTime } from "@/components/local-time";
+import { SignupAlert, SignupAlertSignIn } from "@/components/signup-alert";
 import { SeasonStandings } from "@/components/season-standings";
 import { bracketSeedLabels, groupTablesFromResults } from "@/lib/season-groups";
 import {
@@ -41,6 +42,7 @@ import { fmtWhen } from "./when";
 export function completeHero(
   seasonId: string,
   nextSignupsAtMs: number | null,
+  userId: string | undefined,
 ): HeroParts {
   return {
     action: (
@@ -60,7 +62,18 @@ export function completeHero(
         )}
       </>
     ),
-    meta: <NextSeasonLine signupsAtMs={nextSignupsAtMs} />,
+    meta: (
+      <>
+        <NextSeasonLine signupsAtMs={nextSignupsAtMs} />
+        {userId ? (
+          <Suspense fallback={null}>
+            <SignupAlert userId={userId} className="w-full" />
+          </Suspense>
+        ) : (
+          <SignupAlertSignIn next="/" />
+        )}
+      </>
+    ),
   };
 }
 

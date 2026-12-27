@@ -21,7 +21,7 @@ export const notificationGroups = [
     ["allCheckedIn", "Everyone has checked in", true],
   ] },
   { label: "League & account", options: [
-    ["registration", "Season registration opens", true],
+    ["registration", "Signups open for a new season", true],
     ["rollCall", "I need to answer roll call", true],
     ["drafted", "I’ve been drafted", true],
     ["bracket", "The playoff bracket is live", true],

@@ -20,7 +20,9 @@ it("distinguishes new signups, stand-ins, players and removed players on roll ca
   const { id: userId } = await makeUser("Player");
   const ctx = context(userId, season, "registration", "rollCall");
   expect(await leagueNotices(ctx)).toMatchObject([{ kind: "registration", href: "/me#profile-signup" }]);
-  expect(await leagueNotices({ ...ctx, now: ctx.now + 8 * DAY })).toEqual([]);
+  // For as long as signups stay open, not the week other news gets.
+  expect(await leagueNotices({ ...ctx, now: ctx.now + 30 * DAY })).toMatchObject([{ kind: "registration" }]);
+  expect(await leagueNotices({ ...ctx, season: { ...season, status: "DRAFT" } })).toEqual([]);
   const { id } = await prisma.registration.create({ data: { userId, seasonId, type: "STANDIN" } });
   expect(await leagueNotices(ctx)).toEqual([]);
   await prisma.registration.update({ where: { id }, data: { type: "PLAYER" } });
