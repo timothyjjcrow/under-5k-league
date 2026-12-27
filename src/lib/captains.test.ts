@@ -70,10 +70,11 @@ describe("captain surfaces share their rules", () => {
       "captainTodos({",
     );
     expect(read("src/lib/captains-service.ts")).toContain("captainTodos({");
-    expect(read("src/components/home/captain-strip.tsx")).toContain(
-      "loadCaptainTodoRows({",
-    );
-    expect(PAGE).toContain("loadCaptainTodoRows({");
+    // Home's count and the page's must agree, missing check-ins included.
+    for (const src of [read("src/components/home/captain-strip.tsx"), PAGE]) {
+      expect(src).toContain("loadCaptainTodoRows(");
+      expect(src).toContain("loadCaptainCheckins(");
+    }
     // The lines render through one component and one link rule: standin
     // work on the Standins page, a time change on the Reschedule card (here,
     // that match's controls on this page).

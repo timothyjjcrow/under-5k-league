@@ -17,7 +17,7 @@ import {
   CAPTAINS_HREF,
   captainsPageOpen,
 } from "@/lib/captains";
-import { getCaptainTeam, loadCaptainTodoRows } from "@/lib/captains-service";
+import { getCaptainTeam, loadCaptainCheckins, loadCaptainTodoRows } from "@/lib/captains-service";
 import { SEASON_STATUS } from "@/lib/constants";
 import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { getSeasonMatches, getSeasonSnapshot } from "@/lib/queries";
@@ -43,7 +43,8 @@ export const metadata = { title: "Captains" };
  * instead. Each control posts to the same server action, which
  * re-checks the captain and the season, so nothing here can do more than
  * those cards can. "Needs you" is `captainTodos` over every open match, the
- * rule the match page's "Waiting on you" list and Home's captain line read.
+ * rule the match page's "Waiting on you" list and Home's captain line read,
+ * plus who still owes a check-in for the next match (`loadCaptainCheckins`).
  */
 export default async function CaptainsPage({
   searchParams,
@@ -68,15 +69,11 @@ export default async function CaptainsPage({
   const nowMs = Date.now();
   const fixturesOpen = postAuctionWorkOpen(season.status, draftStatus);
   const seasonOpen = season.isActive && season.status !== SEASON_STATUS.COMPLETE;
-  const [matches, todos] = await Promise.all([
+  const work = { season, draftStatus, teamId: team.id, viewerId: user.id, nowMs };
+  const [matches, todos, checkins] = await Promise.all([
     fixturesOpen ? getSeasonMatches(season.id) : Promise.resolve([] as Match[]),
-    loadCaptainTodoRows({
-      season,
-      draftStatus,
-      teamId: team.id,
-      viewerId: user.id,
-      nowMs,
-    }),
+    loadCaptainTodoRows(work),
+    loadCaptainCheckins(work),
   ]);
   const fixtures = openFixtures(matches, team.id, nowMs);
   // A repeated or unknown ?match= falls back to the next fixture.
@@ -89,9 +86,13 @@ export default async function CaptainsPage({
   for (const row of todos) {
     todoCounts.set(row.matchId, (todoCounts.get(row.matchId) ?? 0) + 1);
   }
+  if (checkins) {
+    todoCounts.set(checkins.matchId, (todoCounts.get(checkins.matchId) ?? 0) + 1);
+  }
+  const needs = todos.length + (checkins ? 1 : 0);
   const sections = [
     fixturesOpen
-      ? { id: CAPTAINS_ANCHOR.needsYou, label: todos.length ? `Needs you (${todos.length})` : "Needs you" }
+      ? { id: CAPTAINS_ANCHOR.needsYou, label: needs ? `Needs you (${needs})` : "Needs you" }
       : { id: "draft", label: "Draft" },
     ...(selected ? [{ id: CAPTAINS_ANCHOR.matches, label: "Matches" }] : []),
     { id: CAPTAINS_ANCHOR.scrims, label: "Scrims" },
@@ -114,7 +115,7 @@ export default async function CaptainsPage({
         <SectionNav items={sections} label="Captains sections" openNested="marked" firstVisible />
       </div>
       {fixturesOpen ? (
-        <NeedsYou todos={todos} fixtures={fixtures} />
+        <NeedsYou todos={todos} fixtures={fixtures} checkins={checkins} />
       ) : (
         <Suspense fallback={<CardSkeleton rows={3} />}>
           <DraftDesk snapshot={snapshot} teamId={team.id} />
@@ -132,6 +133,7 @@ export default async function CaptainsPage({
             nowMs={nowMs}
             todoCounts={todoCounts}
             scrimId={requestedScrim}
+            nudgedMatchId={checkins?.nudge ? checkins.matchId : null}
           />
         </Suspense>
       ) : fixturesOpen ? (

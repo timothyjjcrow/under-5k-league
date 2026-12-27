@@ -2,6 +2,7 @@ import Link from "@/components/app-link";
 import { DiscordTag } from "@/components/discord-tag";
 import { Countdown } from "@/components/countdown";
 import { LocalTime } from "@/components/local-time";
+import { SignupAlertSignIn } from "@/components/signup-alert";
 import {
   SteamSignInButton,
   SteamSignInLink,
@@ -64,6 +65,7 @@ export function NewcomerStandinLine() {
         How it works
       </Link>
       <SteamSignInLink next="/me">Sign in to join as a standin</SteamSignInLink>
+      <SignupAlertSignIn next="/me" />
     </p>
   );
 }

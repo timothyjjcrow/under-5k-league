@@ -1,7 +1,8 @@
 import Link from "@/components/app-link";
 import { Badge, LinkArrow } from "@/components/ui";
 import { CAPTAINS_HREF } from "@/lib/captains";
-import { loadCaptainTodoRows } from "@/lib/captains-service";
+import { checkinsMissingLine } from "@/lib/captain-checkins";
+import { loadCaptainCheckins, loadCaptainTodoRows } from "@/lib/captains-service";
 import { captainTodoCountLine } from "@/lib/captain-todos";
 import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import type { SeasonSnapshot } from "@/lib/queries";
@@ -9,7 +10,8 @@ import type { SeasonSnapshot } from "@/lib/queries";
 /**
  * For a sitting captain only, one line under the hero: how many things wait
  * on them across their team's open matches (`captainTodos`, the rule the
- * match page and the Captains page read), linking the Captains page. Like
+ * match page and the Captains page read) plus the next match's missing
+ * check-ins, as the Captains page counts them, linking that page. Like
  * AdminStrip, database reads only, never Discord, and only captains (about a
  * dozen people a league) ever run them.
  */
@@ -26,14 +28,13 @@ export async function CaptainStrip({
   // A server component renders once per request; the line is a snapshot.
   // eslint-disable-next-line react-hooks/purity
   const nowMs = Date.now();
-  const todos = await loadCaptainTodoRows({
-    season,
-    draftStatus,
-    teamId: team.id,
-    viewerId,
-    nowMs,
-  });
-  const first = todos[0];
+  const input = { season, draftStatus, teamId: team.id, viewerId, nowMs };
+  const [todos, checkins] = await Promise.all([
+    loadCaptainTodoRows(input),
+    loadCaptainCheckins(input),
+  ]);
+  const first = todos[0] ?? checkins;
+  const count = todos.length + (checkins ? 1 : 0);
   return (
     <Link
       href={CAPTAINS_HREF}
@@ -45,12 +46,14 @@ export async function CaptainStrip({
         {first ? (
           <>
             <span className="font-medium text-fg">
-              {captainTodoCountLine(todos.length)}
+              {todos.length === 0 && checkins
+                ? checkinsMissingLine(checkins.waiting.length, checkins.of)
+                : captainTodoCountLine(count)}
             </span>
             <span className="min-w-0 text-muted [overflow-wrap:anywhere]">
               <span aria-hidden>· </span>
               {first.roundLabel} vs {first.opponentName}
-              {todos.length > 1 ? " first" : ""}
+              {count > 1 ? " first" : ""}
             </span>
           </>
         ) : (

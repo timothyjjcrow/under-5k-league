@@ -128,6 +128,7 @@ import {
 import { adminInhouseMmr } from "@/lib/inhouse-mmr-cap";
 import { hasFinishedInhouse } from "@/lib/inhouse-service";
 import { CheckinBanner } from "@/components/checkin-banner";
+import { SignupAlert } from "@/components/signup-alert";
 import { AwayDatesCard } from "@/components/away-dates-card";
 import { listAwayFixtures } from "@/lib/availability-service";
 import {
@@ -551,6 +552,7 @@ export default async function MePage({
                 .
               </p>
             )}
+            <SignupAlert userId={user.id} />
           </CardBody>
         </Card>
       ) : (
@@ -590,6 +592,11 @@ export default async function MePage({
             }
           />
           <CardBody className="space-y-5">
+            {/* Player signups are closed and they have no place this season:
+                what they are waiting for is the next one. */}
+            {!signupsOpen && !isRegistered && !isRostered && !registrationRemoved ? (
+              <SignupAlert userId={user.id} />
+            ) : null}
             {season.draftAt && draftConfirmationOpen ? (
               <p className="text-sm text-muted">
                 🗓️ Draft night:{" "}

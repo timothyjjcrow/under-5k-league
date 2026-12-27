@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   getCaptainTeam,
+  loadCaptainCheckins,
   loadCaptainTodoRows,
 } from "@/lib/captains-service";
 import { prisma } from "@/lib/prisma";
@@ -159,6 +160,73 @@ describe("loadCaptainTodoRows", () => {
       await load({ ...season, isActive: false }, home.team.id, home.user.id),
     ).toEqual([]);
     expect(await load(season, home.team.id, home.user.id)).toHaveLength(1);
+  });
+});
+
+describe("loadCaptainCheckins", () => {
+  beforeEach(async () => {
+    await resetDb();
+  });
+  const soon = () => new Date(Date.now() + 24 * 3600_000);
+  const checkins = (
+    season: { id: string; status: string; isActive: boolean; teamSize: number },
+    teamId: string,
+    viewerId: string,
+  ) =>
+    loadCaptainCheckins({ season, draftStatus: null, teamId, viewerId, nowMs: Date.now() });
+
+  it("names who on the captain's side owes an answer for the next match", async () => {
+    const { season, home, away, player, match } = await setup();
+    const week1 = await match(1, { scheduledAt: soon(), scheduleRevision: 1 });
+    expect(await checkins(season, home.team.id, home.user.id)).toMatchObject({
+      matchId: week1.id,
+      roundLabel: "Week 1",
+      opponentName: away.team.name,
+      waiting: ["you", "Paz"],
+      of: 2,
+      // No Discord channel is set up here: the list shows without Remind.
+      nudge: null,
+    });
+    const answer = (userId: string, status: string, scheduleRevision = 1) =>
+      prisma.matchAvailability.create({
+        data: { matchId: week1.id, userId, status, scheduleRevision },
+      });
+    await answer(home.user.id, "IN");
+    // The other side's answer, and one for the old kickoff, change nothing.
+    await answer(away.user.id, "IN");
+    await answer(player.id, "IN", 0);
+    expect((await checkins(season, home.team.id, home.user.id))?.waiting).toEqual(["Paz"]);
+    await prisma.matchAvailability.updateMany({
+      where: { userId: player.id },
+      data: { status: "OUT", scheduleRevision: 1 },
+    });
+    // "Can't make it" is an answer.
+    expect(await checkins(season, home.team.id, home.user.id)).toBeNull();
+  });
+
+  it("waits on the standin, not the player they cover", async () => {
+    const { season, home, player, sub, match } = await setup();
+    const week1 = await match(1, { scheduledAt: soon() });
+    await prisma.standinAssignment.create({
+      data: {
+        matchId: week1.id,
+        teamId: home.team.id,
+        standinUserId: sub.id,
+        replacingUserId: player.id,
+      },
+    });
+    expect((await checkins(season, home.team.id, home.user.id))?.waiting).toEqual(["you", "Sub"]);
+  });
+
+  it("stays quiet while the match is days off, and on an archived season", async () => {
+    const { season, home, match } = await setup();
+    await match(1);
+    expect(await checkins(season, home.team.id, home.user.id)).toBeNull();
+    await match(2, { scheduledAt: soon() });
+    expect(await checkins(season, home.team.id, home.user.id)).not.toBeNull();
+    expect(
+      await checkins({ ...season, isActive: false }, home.team.id, home.user.id),
+    ).toBeNull();
   });
 });
 

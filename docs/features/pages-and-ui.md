@@ -711,7 +711,8 @@ image has changed. The rules are in `next.config.ts`, and
   `AdminStrip`:** "N things need you · Week 3 vs X first", "Nothing needs
   you right now", or before the auction "Your team: X", and "Manage your
   team" opens `/captains`. It counts what `loadCaptainTodoRows` finds, the
-  same rule the page and the match page read. Database reads only, run for
+  same rule the page and the match page read, plus one for missing check-ins
+  (`loadCaptainCheckins`; "3 of 5 haven't checked in" when that is all). Database reads only, run for
   captains only.
 - **`AdminStrip` (admins only) repeats `/admin`'s next step word for word**
   plus the Needs attention count (`adminHomeLine`). Feed `adminNextStep` and
@@ -2113,6 +2114,15 @@ check (`src/lib/captains.test.ts` pins every one of them):
   "Waiting on you" list is the same function over one match, and both render
   through `<CaptainTodoItem>`. Before the auction is done it reads nothing
   and the page shows the draft card instead.
+- **Needs you also lists missing check-ins** (`loadCaptainCheckins`,
+  2026-12-27): "3 of 5 haven't checked in", their names and the Remind
+  control, for the team's next match from `CHASE_CHECKINS_HOURS` (72) before
+  kickoff (`nextCheckinFixture`, `captain-checkins.ts`). Any earlier it would
+  sit there all week. "Can't make it" is an answer; that seat is the standin
+  line's. It counts as one thing in the jump bar, the match's tile and Home's
+  `CaptainStrip`, but not in the match page's "Waiting on you", whose Matchup
+  card already lists the answers. While Needs you draws Remind for a match,
+  the match controls below don't (`nudgedMatchId`): one per match on the page.
 - **Your matches** (`match-desk.tsx`): tiles pick one of the team's open
   fixtures (`?match=`, read with `singleSearchParam`; live first, then week
   and kickoff; a bad value falls back to the next fixture). Each tile shows
@@ -2295,6 +2305,13 @@ this league across devices. They control the website only.
 - Captain duties include unavailable players, stand-in offers and approvals,
   overdue results and a fully checked-in team. Only the relevant captain
   receives them.
+- **"Signups open for a new season" stays for as long as signups are open,**
+  not the week other news gets, until the player signs up. Between signups
+  `<SignupAlert>` says it is set (Home once the season is complete or in the
+  offseason, and `/me` for anyone with no place this season), or offers "Tell
+  me when signups open" to a player who muted it (`turnOnSignupAlert`, which
+  leaves their other choices alone). Signed out, "Sign in to hear when
+  signups open" sits beside the standin link. The bell only: no Discord ping.
 - League and account updates cover registration, roll call, draft picks,
   the playoff bracket, match night voting, pinned news and medal reviews.
   Follow updates respect each rule's categories and spoiler choices.

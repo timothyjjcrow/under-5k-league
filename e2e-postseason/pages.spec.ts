@@ -735,6 +735,50 @@ test("complete champion and recap remain usable at 360px", async ({ page }) => {
   assertNoErrors();
 });
 
+test("between signups, Home says the bell will announce the next ones, and turns that on for anyone who muted it", async ({
+  page,
+}) => {
+  await reseed(page, "complete");
+  const assertNoErrors = trackPageErrors(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  const main = page.locator("#main");
+  await expect(
+    main.getByRole("link", { name: "Sign in to hear when signups open" }),
+  ).toBeVisible();
+  await expectNoHorizontalOverflow(page, "/ complete, signed out");
+
+  await page.goto(
+    "/api/auth/dev?name=Signup%20Waiter&steamId=76561190000995001&redirect=/",
+  );
+  const set = main.getByText(/tell you in the bell .* when signups open/);
+  await expect(set).toBeVisible();
+  await expectNoHorizontalOverflow(page, "/ complete, signup alert on");
+
+  await page.goto("/me/notifications/settings");
+  const mute = page.getByRole("button", { name: "Mute all" });
+  await untilHydrated(page, mute);
+  await mute.click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Notification settings saved.")).toBeVisible();
+
+  // Their season is over and they have no signup, so /me offers it too.
+  await page.goto("/me");
+  await expect(
+    main.getByRole("button", { name: "Tell me when signups open" }),
+  ).toBeVisible();
+  await page.goto("/");
+  const tell = main.getByRole("button", { name: "Tell me when signups open" });
+  await untilHydrated(page, tell);
+  await tell.click();
+  await expect(
+    page.getByText("Done. The bell will tell you when signups open."),
+  ).toBeVisible();
+  await expect(set).toBeVisible();
+  await expect(tell).toHaveCount(0);
+  assertNoErrors();
+});
+
 test("after the final, Home says what's next and the champion's page shows the title", async ({
   page,
 }) => {

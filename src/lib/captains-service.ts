@@ -8,7 +8,8 @@
 // control needs before it is drawn.
 
 import { cache } from "react";
-import { matchNightRoster, teamAvailability } from "./availability";
+import { expectedSideSize, matchNightRoster, teamAvailability } from "./availability";
+import { nextCheckinFixture } from "./captain-checkins";
 import { captainTodos, type CaptainTodo } from "./captain-todos";
 import { previewCheckinNudge, type CaptainNudge } from "./checkin-nudge-service";
 import { MATCH_STATUS, STANDIN_REQUEST_STATUS } from "./constants";
@@ -210,14 +211,33 @@ export async function loadCaptainNudge({
   nowMs: number;
 }): Promise<CaptainNudge | null> {
   if (!checkinOpen) return null;
+  const { answers } = await loadSideAnswers(match, teamId);
+  return previewCheckinNudge(
+    match,
+    teamId,
+    answers.unansweredUserIds.filter((id) => id !== viewerId),
+    nowMs,
+  );
+}
+
+/** One side's match-night roster (standins in) and its current answers. */
+async function loadSideAnswers(
+  match: { id: string; seasonId: string; scheduleRevision: number },
+  teamId: string,
+) {
   const [members, standins, rsvps] = await Promise.all([
     prisma.teamMember.findMany({
       where: { seasonId: match.seasonId, teamId },
-      select: { userId: true },
+      orderBy: [{ isCaptain: "desc" }, { price: "desc" }, { user: { name: "asc" } }],
+      select: { userId: true, user: { select: { name: true } } },
     }),
     prisma.standinAssignment.findMany({
       where: { matchId: match.id, teamId },
-      select: { standinUserId: true, replacingUserId: true },
+      select: {
+        standinUserId: true,
+        replacingUserId: true,
+        standin: { select: { name: true } },
+      },
     }),
     prisma.matchAvailability.findMany({
       where: { matchId: match.id, scheduleRevision: match.scheduleRevision },
@@ -228,10 +248,78 @@ export async function loadCaptainNudge({
     members.map((m) => m.userId),
     standins,
   );
-  const waiting = teamAvailability(roster, rsvps).unansweredUserIds.filter(
-    (id) => id !== viewerId,
-  );
-  return previewCheckinNudge(match, teamId, waiting, nowMs);
+  return {
+    answers: teamAvailability(roster, rsvps),
+    rosterSize: roster.length,
+    names: new Map([
+      ...members.map((m) => [m.userId, m.user.name] as const),
+      ...standins.map((s) => [s.standinUserId, s.standin.name] as const),
+    ]),
+  };
+}
+
+export type CaptainCheckins = {
+  matchId: string;
+  roundLabel: string;
+  opponentName: string;
+  scheduledAt: Date;
+  /** Who hasn't answered; the captain reads as "you". Never empty. */
+  waiting: string[];
+  /** The season's side size, as every check-in count is out of. */
+  of: number;
+  /** The Remind control, or null where a reminder couldn't be sent. */
+  nudge: CaptainNudge | null;
+};
+
+/**
+ * Who on the captain's side still owes a check-in for their next match, once
+ * it is close enough to chase (`nextCheckinFixture`); null when nobody does.
+ * Home's captain line and the Captains page both read it, so they agree.
+ */
+export async function loadCaptainCheckins({
+  season,
+  draftStatus,
+  teamId,
+  viewerId,
+  nowMs,
+}: {
+  season: { id: string; status: string; isActive: boolean; teamSize: number };
+  draftStatus: string | null;
+  teamId: string;
+  viewerId: string;
+  nowMs: number;
+}): Promise<CaptainCheckins | null> {
+  if (!season.isActive || !postAuctionWorkOpen(season.status, draftStatus)) {
+    return null;
+  }
+  const matches = await getSeasonMatches(season.id);
+  const match = nextCheckinFixture(matches, teamId, season.status, draftStatus, nowMs);
+  if (!match?.scheduledAt) return null;
+  const { answers, rosterSize, names } = await loadSideAnswers(match, teamId);
+  if (answers.unansweredUserIds.length === 0) return null;
+  const [opponent, nudge] = await Promise.all([
+    prisma.team.findUnique({
+      where: { id: match.homeTeamId === teamId ? match.awayTeamId : match.homeTeamId },
+      select: { name: true },
+    }),
+    previewCheckinNudge(
+      match,
+      teamId,
+      answers.unansweredUserIds.filter((id) => id !== viewerId),
+      nowMs,
+    ),
+  ]);
+  return {
+    matchId: match.id,
+    roundLabel: matchRoundLabel(match, playoffTotalRounds(matches)),
+    opponentName: opponent?.name ?? "TBD",
+    scheduledAt: match.scheduledAt,
+    waiting: answers.unansweredUserIds.map((id) =>
+      id === viewerId ? "you" : (names.get(id) ?? "?"),
+    ),
+    of: expectedSideSize(season.teamSize, rosterSize),
+    nudge,
+  };
 }
 
 /** A side's need as the captain's to-dos read it (`captainTodos`' `cover`). */
