@@ -36,7 +36,7 @@ export function MerchShopLinks({
     <>
       {LEAGUE_CONFIG.merch.shops.map((shop) => (
         <a
-          key={shop.group}
+          key={shop.key}
           href={shop.url}
           target="_blank"
           rel="noopener noreferrer"

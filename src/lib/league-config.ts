@@ -14,15 +14,21 @@ type LeagueEnvironment = {
 
 const US_DISCORD_INVITE = "https://discord.gg/H7PJ4VxUGh";
 
-/** The league's Fourthwall shops: one per regular-season group of the US
- * league's Season 2, each holding its six teams' player jerseys
- * (`src/lib/team-jerseys.ts` links every team to its own five). */
+/** The leagues' Fourthwall shops. The US league's Season 2 has one per
+ * regular-season group (`A`, `B`), each holding its six teams' player
+ * jerseys. Europe has one shop for its whole season: the four league shirts
+ * and all eight teams' player jerseys. `src/lib/team-jerseys.ts` links every
+ * team to its own. */
 export const MERCH_SHOP_URLS = {
   A: "https://ggd2l-shop.fourthwall.com/",
   B: "https://ggd2l-group-b-shop.fourthwall.com/",
+  EU: "https://ggd2l-europe-shop.fourthwall.com/",
 } as const;
 
-export type MerchShopGroup = keyof typeof MERCH_SHOP_URLS;
+export type MerchShopKey = keyof typeof MERCH_SHOP_URLS;
+
+/** One Merch link: which shop, what it is called, where it goes. */
+export type MerchShop = { key: MerchShopKey; label: string; url: string };
 
 /** Public deployment identity. Each region still owns a separate database,
  * Discord server, and bot; changing this setting never partitions shared data. */
@@ -77,25 +83,18 @@ export function createLeagueConfig(env: LeagueEnvironment) {
     // or each subscriber gets a duplicate of every event. Links in the events
     // still use the site URL.
     calendarUidHost: europe ? "ggd2l-europe.vercel.app" : "ggd2l.vercel.app",
-    // Every Merch link on the site lists these, in this order. Both leagues
-    // link the same shops; Europe's labels say whose jerseys they are, since
-    // its own season has groups too.
+    // Every Merch link on the site lists these, in this order: each league
+    // links the shops that sell its own season's jerseys.
     merch: {
       note: europe
-        ? "The US league's Season 2 player jerseys, in one shop per group."
+        ? "Season 1 team and league jerseys."
         : "Season 2 player jerseys, in one shop per group.",
-      shops: [
-        {
-          group: "A",
-          label: europe ? "US Group A jerseys" : "Group A jerseys",
-          url: MERCH_SHOP_URLS.A,
-        },
-        {
-          group: "B",
-          label: europe ? "US Group B jerseys" : "Group B jerseys",
-          url: MERCH_SHOP_URLS.B,
-        },
-      ],
+      shops: (europe
+        ? [{ key: "EU", label: "Season 1 jerseys", url: MERCH_SHOP_URLS.EU }]
+        : [
+            { key: "A", label: "Group A jerseys", url: MERCH_SHOP_URLS.A },
+            { key: "B", label: "Group B jerseys", url: MERCH_SHOP_URLS.B },
+          ]) satisfies MerchShop[] as readonly MerchShop[],
     },
     branding: {
       blendMode: europe ? "lighten" : "normal",
