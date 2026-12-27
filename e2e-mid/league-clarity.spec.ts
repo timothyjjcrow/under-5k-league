@@ -77,8 +77,9 @@ test("schedule keeps analysis discoverable and labels filtered counts for the se
   await expectNoHorizontalOverflow(page, "expanded league analysis");
   await jumps.getByRole("link", { name: "Standings", exact: true }).click();
   await expect(page.getByRole("tabpanel", { name: "Table", exact: true })).toBeInViewport();
+  // Back follows the jumps; a tab press adds nothing to the history.
   await page.goBack();
-  await expect(page.getByRole("tabpanel", { name: "Head-to-head" })).toBeInViewport();
+  await expect(page.getByRole("tabpanel", { name: "Playoff race" })).toBeInViewport();
   await page
     .getByRole("combobox", { name: "Show matches for" })
     .selectOption({ label: "Dire Straits" });
