@@ -1,10 +1,11 @@
 import { LinkArrow, textLink } from "@/components/ui";
 import type { TeamJersey } from "@/lib/team-jerseys";
+import { cn } from "@/lib/utils";
 
 /**
- * A team's jerseys as a lineup: the front all five share, then each player's
+ * A team's jerseys as a lineup: the front they all share, then each player's
  * back (name, number and role on the shirt), each a link to that player's own
- * product, then the whole shop of the team's group. The pictures are the
+ * product, then the whole shop that sells the set. The pictures are the
  * jerseys on their own, no model, served from public/ and loaded lazily
  * (plain <img>, not next/image: the files are already web-sized, and resizing
  * them would cost the box's one CPU per cold copy). Every link leaves the site
@@ -20,9 +21,14 @@ export function TeamJerseyLinks({
 }) {
   return (
     <article className="min-w-0 overflow-hidden rounded-[var(--radius)] border border-line bg-surface shadow-sm shadow-black/10">
-      {/* Six fixed tiles: two a row on a phone, three on a tablet, one row
-          on a desktop. */}
-      <ul className="grid grid-cols-2 gap-1.5 p-2 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Two tiles a row on a phone, three on a tablet, one row on a desktop:
+          six for a full team, five for one with a position short. */}
+      <ul
+        className={cn(
+          "grid grid-cols-2 gap-1.5 p-2 sm:grid-cols-3",
+          jersey.products.length < 5 ? "lg:grid-cols-5" : "lg:grid-cols-6",
+        )}
+      >
         <li className="min-w-0">
           <figure className="flex h-full flex-col rounded-md px-1.5 pb-2 pt-1.5">
             <JerseyPicture
@@ -67,10 +73,10 @@ export function TeamJerseyLinks({
           href={jersey.shopUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`All Group ${jersey.group} jerseys on Fourthwall (opens in a new tab)`}
+          aria-label={`All ${jersey.shopLabel} on Fourthwall (opens in a new tab)`}
           className={textLink()}
         >
-          All Group {jersey.group} jerseys <LinkArrow out />
+          All {jersey.shopLabel} <LinkArrow out />
         </a>
       </p>
     </article>

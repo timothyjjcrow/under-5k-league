@@ -597,9 +597,11 @@ Grid, filter and URL rules: `pages-and-ui.md`.
 - **Jerseys follow the team id, never the name** (`getTeamJersey`), since
   renames are open all season. Fixtures fall back to `JERSEY_ROSTER_MATCH_MIN`
   of the set's five players by Steam name (a majority, so no two teams match).
-  US league only. A set is the team's five Season 2 products in its group's
-  shop (`MERCH_SHOP_URLS`); the product addresses are listed in
+  A set belongs to one league (`region`) and never shows in the other. It is
+  the team's player products in its shop (`MERCH_SHOP_URLS`: one per group in
+  the US, one for Europe); a Europe team can lack a position, so its positions
+  are written out. The product addresses are listed in
   `team-jerseys.ts`, so a renamed or replaced product needs its address
   changed there ([TEAM-JERSEYS](../TEAM-JERSEYS.md)). The team page shows each
   set as pictures, the shared front and each player's back with no model
-  (`public/merch/season-2/`), each back linking to its product.
+  (`public/merch/season-2/`, `public/merch/europe-season-1/`), each back linking to its product.

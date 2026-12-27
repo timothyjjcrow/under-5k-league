@@ -124,7 +124,7 @@ export function SiteFooter({
               •
             </span>
             {LEAGUE_CONFIG.merch.shops.map((shop) => (
-              <Fragment key={shop.group}>
+              <Fragment key={shop.key}>
                 <a
                   href={shop.url}
                   target="_blank"

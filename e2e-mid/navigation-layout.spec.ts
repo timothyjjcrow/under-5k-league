@@ -280,15 +280,18 @@ test("switching layouts clears hidden panels and keeps phone navigation reachabl
     const sheet = page.locator("#mobile-discovery");
     // One full-width link per shop, each a 44px target, 8px apart.
     const merch = sheet.getByRole("link", { name: /Merch/ });
-    await expect(merch).toHaveCount(2);
+    await expect(merch).toHaveCount(LEAGUE_CONFIG.merch.shops.length);
     for (const shopLink of await merch.all()) {
       await expect(shopLink).toBeVisible();
       await expect(shopLink).toHaveCSS("min-height", "44px");
     }
-    const [groupA, groupB] = await Promise.all(
+    const boxes = await Promise.all(
       (await merch.all()).map((shopLink) => shopLink.boundingBox()),
     );
-    expect(groupB!.y - (groupA!.y + groupA!.height)).toBeGreaterThanOrEqual(8);
+    for (const [index, box] of boxes.slice(1).entries()) {
+      const above = boxes[index]!;
+      expect(box!.y - (above.y + above.height)).toBeGreaterThanOrEqual(8);
+    }
     await sheet.getByRole("link", { name: "Players", exact: true }).click();
     await expect(sheet).toHaveCount(0);
     await expect(page).toHaveURL(/\/players$/);
@@ -350,11 +353,9 @@ test("signed-out desktop and merch stay usable at the laptop breakpoint", async 
   await page.keyboard.press("Escape");
 
   // Assert the new-tab flow without making CI depend on Fourthwall uptime.
-  for (const shopHost of [
-    "https://ggd2l-shop.fourthwall.com/**",
-    "https://ggd2l-group-b-shop.fourthwall.com/**",
-  ]) {
-    await context.route(shopHost, (route) =>
+  const shops = LEAGUE_CONFIG.merch.shops;
+  for (const { url } of shops) {
+    await context.route(`${url}**`, (route) =>
       route.fulfill({
         contentType: "text/html",
         body: "<title>GGD2L shop</title>",
@@ -367,14 +368,11 @@ test("signed-out desktop and merch stay usable at the laptop breakpoint", async 
     .locator("header")
     .getByRole("button", { name: "Merch", exact: true });
   const merchMenu = page.locator("#merch-nav");
-  for (const [label, url] of [
-    ["Group A jerseys", "https://ggd2l-shop.fourthwall.com/"],
-    ["Group B jerseys", "https://ggd2l-group-b-shop.fourthwall.com/"],
-  ] as const) {
+  for (const { label, url } of shops) {
     await merchButton.click();
     await expect(merchButton).toHaveAttribute("aria-expanded", "true");
     await expectPanelFits(merchMenu);
-    await expect(merchMenu.getByRole("link")).toHaveCount(2);
+    await expect(merchMenu.getByRole("link")).toHaveCount(shops.length);
     const popupReady = page.waitForEvent("popup");
     await merchMenu.getByRole("link", { name: new RegExp(label) }).click();
     const shop = await popupReady;

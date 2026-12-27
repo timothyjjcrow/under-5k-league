@@ -702,6 +702,13 @@ listed no custom rules at all (0/5), yet this check printed `401` with an empty
 Integrity Check does not challenge the scheduler today. Create the skip rule
 above if the check ever shows `challenge`.
 
+Since 2026-12-27 the zone has one custom rule (1/5), "Check bots on simulator
+and rooting pick links": a Managed Challenge on `/simulator` and `/rooting`
+with a query string and no `rsc` header, on both leagues' hosts
+([decision](DECISIONS.md)). The cron check above still printed `401` with an
+empty `cf-mitigated` after it went on. `/simulator?p=x` with curl prints `403`
+and `challenge`; that is the rule working, not an outage.
+
 **No edge cache for dynamic routes.** The zone has **no Cache Rules** and
 never "Cache Everything". The `vercel-cdn-cache-control` headers in the code
 stay and do nothing here; the box answers `/api/sync`, the calendar and the

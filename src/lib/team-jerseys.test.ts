@@ -25,6 +25,35 @@ const GROUP_B = [
   "cmvh95h4q001jd489obr574lh",
 ];
 
+// The eight production Team ids of the Europe league's Season 1, and each
+// one's picture folder.
+const EUROPE = {
+  cmwzcz9k2000311dfwz8j6twq: "jendex",
+  cmwtudqhg0009vfabnu9ybpl1: "kouraggs-team",
+  cmwcpv1w4000dldlut0dhku1p: "cyber-kappa",
+  cmx4kdedi005711dfq54fmbq4: "team-vortex",
+  cmwtbarub0015i21jyf1kvo7z: "st4lk3rs-team",
+  cmw8296kp0002w4wo8hvytp2h: "void-vanguards",
+  cmw83jp8g000ew4wo5bbvndzf: "tavern-brawlers",
+  cmwcpunxl0004ldlulpa4bpwm: "landodger",
+};
+const VOID_VANGUARDS = "cmw8296kp0002w4wo8hvytp2h";
+
+/** A served jersey picture: a 600 × 600 transparent WebP, small enough for
+ *  six on one page. */
+function expectWebPicture(image: string) {
+  const file = path.join(__dirname, "..", "..", "public", ...image.split("/"));
+  expect(existsSync(file), image).toBe(true);
+  const bytes = readFileSync(file);
+  expect(bytes.subarray(0, 4).toString("latin1"), image).toBe("RIFF");
+  expect(bytes.subarray(8, 12).toString("latin1"), image).toBe("WEBP");
+  // An extended (transparent) WebP stores width - 1 and height - 1.
+  expect(bytes.subarray(12, 16).toString("latin1"), image).toBe("VP8X");
+  expect(bytes.readUIntLE(24, 3) + 1, image).toBe(600);
+  expect(bytes.readUIntLE(27, 3) + 1, image).toBe(600);
+  expect(statSync(file).size, image).toBeLessThan(120 * 1024);
+}
+
 // Heart Made of Steel as its shop spells the five players.
 const HEART_MADE_OF_STEEL = team(
   "Chande.4Norman",
@@ -53,7 +82,8 @@ describe("getTeamJersey", () => {
     for (const [group, ids] of [["A", GROUP_A], ["B", GROUP_B]] as const) {
       for (const id of ids) {
         const jersey = getTeamJersey({ id, roster: [] }, "us");
-        expect(jersey?.group, id).toBe(group);
+        expect(jersey?.shop, id).toBe(group);
+        expect(jersey?.shopLabel).toBe(`Group ${group} jerseys`);
         expect(jersey?.shopUrl).toBe(MERCH_SHOP_URLS[group]);
         expect(jersey?.products.map((product) => product.position)).toEqual([
           1, 2, 3, 4, 5,
@@ -109,7 +139,6 @@ describe("getTeamJersey", () => {
   });
 
   it("serves a front and five backs for every set, each a web-sized square", () => {
-    const publicDir = path.join(__dirname, "..", "..", "public");
     const files = new Set<string>();
     for (const id of [...GROUP_A, ...GROUP_B]) {
       const jersey = getTeamJersey({ id, roster: [] }, "us")!;
@@ -119,17 +148,7 @@ describe("getTeamJersey", () => {
         expect(product.backImage).toBe(`${team}/${product.position}.webp`);
       }
       for (const image of [jersey.frontImage, ...jersey.products.map((p) => p.backImage)]) {
-        const file = path.join(publicDir, ...image.split("/"));
-        expect(existsSync(file), image).toBe(true);
-        // 600 × 600 WebP, small enough for six on one page.
-        const bytes = readFileSync(file);
-        expect(bytes.subarray(0, 4).toString("latin1"), image).toBe("RIFF");
-        expect(bytes.subarray(8, 12).toString("latin1"), image).toBe("WEBP");
-        // An extended (transparent) WebP stores width - 1 and height - 1.
-        expect(bytes.subarray(12, 16).toString("latin1"), image).toBe("VP8X");
-        expect(bytes.readUIntLE(24, 3) + 1, image).toBe(600);
-        expect(bytes.readUIntLE(27, 3) + 1, image).toBe(600);
-        expect(statSync(file).size, image).toBeLessThan(120 * 1024);
+        expectWebPicture(image);
         files.add(image);
       }
     }
@@ -170,7 +189,50 @@ describe("getTeamJersey", () => {
     expect(getTeamJersey(team("Heart Made of Steel", "PPD"), "us")).toBeNull();
   });
 
-  it("belongs to the US league only", () => {
+  it("gives every Europe team its players' jerseys in Europe's one shop", () => {
+    const urls = new Set<string>();
+    const files = new Set<string>();
+    for (const [id, slug] of Object.entries(EUROPE)) {
+      const jersey = getTeamJersey({ id, roster: [] }, "eu")!;
+      expect(jersey.shop, id).toBe("EU");
+      expect(jersey.shopLabel).toBe("Season 1 jerseys");
+      expect(jersey.shopUrl).toBe(MERCH_SHOP_URLS.EU);
+      // Void Vanguards signed no position 4.
+      expect(jersey.products.map((product) => product.position), id).toEqual(
+        id === VOID_VANGUARDS ? [1, 2, 3, 5] : [1, 2, 3, 4, 5],
+      );
+      expect(jersey.frontImage).toBe(`/merch/europe-season-1/${slug}/front.webp`);
+      files.add(jersey.frontImage);
+      for (const product of jersey.products) {
+        expect(product.backImage).toBe(`/merch/europe-season-1/${slug}/${product.position}.webp`);
+        expect(product.url.startsWith(`${MERCH_SHOP_URLS.EU}products/${slug}-`)).toBe(true);
+        expect(product.url).toMatch(new RegExp(`-${product.position}-[a-z-]+$`));
+        urls.add(product.url);
+        files.add(product.backImage);
+      }
+    }
+    // 39 products and backs, and eight fronts.
+    expect(urls.size).toBe(39);
+    expect(files.size).toBe(47);
+    for (const file of files) expectWebPicture(file);
+  });
+
+  it("builds a Europe product's address from its team, player, position and design", () => {
+    const jersey = getTeamJersey({ id: VOID_VANGUARDS, roster: [] }, "eu");
+    expect(jersey?.products[3]).toEqual({
+      player: "༒☬Ov3rK!LLed☬༒",
+      position: 5,
+      url: "https://ggd2l-europe-shop.fourthwall.com/products/void-vanguards-ov3rk-lled-5-woodgrain",
+      backImage: "/merch/europe-season-1/void-vanguards/5.webp",
+    });
+  });
+
+  it("never shows one league's set in the other", () => {
     expect(getTeamJersey(HEART_MADE_OF_STEEL, "eu")).toBeNull();
+    expect(getTeamJersey({ id: GROUP_A[0], roster: [] }, "eu")).toBeNull();
+    expect(getTeamJersey({ id: VOID_VANGUARDS, roster: [] }, "us")).toBeNull();
+    const jendex = team("Mr.C", "WasKO", "Sicario", "Potatolove", "Someone");
+    expect(getTeamJersey(jendex, "eu")?.teamName).toBe("Jendex");
+    expect(getTeamJersey(jendex, "us")).toBeNull();
   });
 });

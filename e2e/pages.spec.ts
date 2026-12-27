@@ -474,9 +474,11 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
     await expect(sheet.getByRole("link", { name: label })).toHaveCount(0);
   }
   // How it works lives in Explore's League group, listed once; Merch is one
-  // link per shop (Group A, Group B).
+  // link per shop: two in the US league (Group A, Group B), one in Europe.
   await expect(sheet.getByRole("link", { name: "How it works" })).toHaveCount(1);
-  await expect(sheet.getByRole("link", { name: /Merch/ })).toHaveCount(2);
+  await expect(sheet.getByRole("link", { name: /Merch/ })).toHaveCount(
+    LEAGUE_CONFIG.merch.shops.length,
+  );
   // No page is both a tab and an entry in the sheet.
   for (const label of await dock.getByRole("link").allTextContents()) {
     await expect(
