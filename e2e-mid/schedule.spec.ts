@@ -226,7 +226,11 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
   await page.getByRole("link", { name: /^Answer/ }).click();
   await expect(page).toHaveURL(/#match-reschedule$/);
   await expect(page.getByText("Two of us have exams that night")).toBeVisible();
-  const imIn = page.getByRole("button", { name: "✓ I'm in" }).first();
+  // The match-day check-in above it has an "I'm in" of its own.
+  const imIn = page
+    .locator("#match-reschedule")
+    .getByRole("button", { name: "✓ I'm in" })
+    .first();
   await imIn.click();
   await expect(imIn).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Thanks — answer the rest too")).toBeVisible();
