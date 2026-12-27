@@ -481,7 +481,9 @@ image has changed. The rules are in `next.config.ts`, and
   padding grows the hit box, the negative margin gives the space back, nothing
   moves) and `textLink()`, `buttonClasses`' sibling for inline links, which
   also adds the focus ring. Never hand-roll `text-info hover:underline`.
-  Put the arrow in `<LinkArrow />` on the same source line as the words.
+  Put the arrow in `<LinkArrow />` on the same source line as the words. A
+  flex link swallows the space before it, so `globals.css` gives a
+  `[data-link-arrow]` in a flex row without a `gap-*` its own margin.
 - **`TAP_SAFE` is a pair that twMerge can split:** a caller's own `py-*` drops
   `py-1` but keeps `-my-1`, so the element reserves 8px less than it paints and
   wrapped rows overlap. A caller setting vertical padding also passes `my-0`
@@ -664,7 +666,9 @@ image has changed. The rules are in `next.config.ts`, and
   [match-night-poll](match-night-poll.md).
 - **Show a fixture once per job.** `focusSlate` (`schedule.ts`) is This week's
   slate; "Coming up" is the open matches minus that slate, so no match is in
-  both.
+  both. A playoff slate is titled "Next round" until one of that round's
+  series has kicked off or finished, then "The round in progress": it said
+  "in progress" six days before the semifinals (2026-12-27).
 - **This week is a list of compact rows** once the slate has two or more
   series (`this-week.tsx`): both sides, each with its standin-aware check-in
   count ("3/5 in", shared `matchNightRoster`, as on `/schedule`) and one
