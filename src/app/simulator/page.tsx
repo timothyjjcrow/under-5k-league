@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { playoffStatusLine } from "@/components/playoff-outlook";
 import { ScenarioComparison } from "./comparison";
 import { SeriesFilter } from "./series-filter";
+import { teamsStillIn } from "@/lib/sim-bracket";
 import { SimDraw } from "./draw";
 import { SimOutlook } from "./outlook";
 import { ScenarioNavigation, ScenarioTeams } from "./scenario-navigation";
@@ -80,6 +81,11 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
     ? rootingGuide({ ...input, matches: view.matches }, focus) : null;
   const preview = guide?.series.some(s => s.impact !== "none") ? guide : null;
   const coverage = preview ? await getMatchStreams() : null;
+  // With every regular result in, the bracket is what is left to pick.
+  const decided = options.length === 0 && bracket.rows.length > 0;
+  const alive = decided ? teamsStillIn(bracket.rows) : null;
+  const listed = alive ? teams.filter((team) => alive.has(team.id) || team.id === focus) : teams;
+  const draw = <SimDraw bracket={bracket} teams={teams} focus={focus} scoreHref={scoreHref} />;
   const teamById = (id: string) => byId.get(id)!;
   return (
     <ScenarioNavigation>
@@ -94,7 +100,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
             className={sectionLink}>Official standings →</Link>
         </div>
         <p className="text-sm leading-relaxed text-muted">
-          Pick scores to update the standings and bracket. Completed results and games already won stay locked.
+          {decided ? "Pick scores to play out the bracket." : "Pick scores to update the standings and bracket."} Completed results and games already won stay locked.
           Your picks live in this link and never change the league.
         </p>
         {focused && !focused.withdrawn && !view.field.tiebreakers.error && scenario && points !== undefined && (
@@ -107,8 +113,8 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         {stale && <p role="status" className="text-sm text-accent">
           Some picks no longer fit the fixtures or results. Only valid scores are shown.
         </p>}
-        <ScenarioTeams label="Focus team" count={teams.length}>
-          {teams.map((team) => <Link rel="nofollow" key={team.id} href={teamHref(team.id)} scroll={false}
+        <ScenarioTeams label="Focus team" count={listed.length}>
+          {listed.map((team) => <Link rel="nofollow" key={team.id} href={teamHref(team.id)} scroll={false}
             aria-current={focus === team.id ? "true" : undefined}
             className={buttonClasses(focus === team.id ? "primary" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
             <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={22} />
@@ -116,13 +122,15 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
           </Link>)}
         </ScenarioTeams>
         <nav className="flex flex-wrap items-center gap-x-5" aria-label="Simulator sections">
+          {decided && <a href="#sim-bracket" className={sectionLink}>Bracket</a>}
           {!!options.length && <a href="#sim-games" className={sectionLink}>Remaining series</a>}
           <a href="#sim-outlook" className={sectionLink}>Standings and paths</a>
           {preview ? <a href="#sim-rooting" className={sectionLink}>Other games that matter</a>
             : guide && <Link rel="nofollow" href={href(state, "/rooting")} className={sectionLink}>Rooting guide →</Link>}
-          <a href="#sim-bracket" className={sectionLink}>Bracket</a>
+          {!decided && <a href="#sim-bracket" className={sectionLink}>Bracket</a>}
         </nav>
       </Card>
+      {decided && draw}
       <div className={cn("grid min-w-0 items-start gap-5", options.length && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]")}>
         {!!options.length && (
           <section id="sim-games" className="min-w-0 scroll-mt-24 space-y-3">
@@ -171,7 +179,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
             scoreHref={(id, score) => href({ ...state, results: withScore(state.results, id, score) })} />
         </section>
       )}
-      <SimDraw bracket={bracket} teams={teams} focus={focus} scoreHref={scoreHref} />
+      {!decided && draw}
     </ScenarioNavigation>
   );
 }

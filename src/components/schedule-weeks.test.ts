@@ -419,16 +419,14 @@ describe("ScheduleWeeks filters", () => {
     expect(articles(show("week=1"))).toEqual(["Radiant Raiders vs Dire Wolves · Final score"]);
   });
 
-  it("labels the picker with the selected team's date after a reschedule", () => {
-    const moved = {
-      ...weeks[0], isCurrent: false,
-      nightTs: earlier.whenTs, nightInitial: earlier.whenDate,
-    };
-    expect(show("", [moved])).toContain("W2 · Sun, Aug 30");
-    expect(show("team=home", [moved])).toContain("W2 · Sun, Sep 6");
-    const unscheduled = { ...baseMatch, whenTs: null, whenDate: null };
-    expect(show("team=home", [{ ...moved, matches: [unscheduled] }])).toContain("W2 · Time TBD");
-    expect(show("team=guest")).toContain("W1 · Bye");
+  it("leaves weeks to the week buttons: the select only filters by status", () => {
+    const html = show("week=2");
+    const select = html.split('aria-label="Filter by status"')[1].split("</select>")[0];
+    expect(select).toContain("Any status");
+    expect(select).not.toMatch(/W\d|optgroup/);
+    expect(select).toMatch(/<option value="all" selected="">/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="Show W2 |aria-label="Show W2 [^>]*aria-pressed="true"/);
+    expect(html).not.toMatch(/Previous week|Next week/);
   });
 
   it("includes partial weeks in both results and unfinished views", () => {

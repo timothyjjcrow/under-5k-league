@@ -397,3 +397,38 @@ describe("outlookStillOpen", () => {
     ).toBe(false);
   });
 });
+
+describe("a league where every team qualifies", () => {
+  const all = { total: 9, qualified: 9 };
+  const seeds = (bestRank: number, worstRank: number, extra: Partial<TeamScenario> = {}) =>
+    team({ seedsOnly: 4, groupKey: "A", nextMatchId: "match",
+      outlook: result({ ...all, bestRank, worstRank }), ...extra });
+
+  it("says which seeds are possible instead of Qualified", () => {
+    expect(playoffStatusLine(seeds(1, 3))).toBe("Can finish A1–A3");
+    expect(playoffStatusLine(seeds(2, 2))).toBe("Seed A2");
+    expect(playoffStatusLine(seeds(1, 4))).toBe("Any seed still possible");
+    expect(playoffStatusLine(seeds(1, 2, { groupKey: undefined }))).toBe("Can finish #1–#2");
+    // Only the points bounds are known in a long race.
+    expect(playoffStatusLine(team({ seedsOnly: 8, status: "CLINCHED", bestRank: 2, worstRank: 6 }))).toBe("Can finish #2–#6");
+  });
+
+  it("settles on a locked seed, and says nothing on a slate where all are open", () => {
+    expect(settledPlayoffStatus(seeds(2, 3))).toBeNull();
+    expect(settledPlayoffStatus(seeds(2, 2))).toEqual({ text: "Seed A2", tone: "success" });
+    expect(slateStakeLine(seeds(1, 4), "match")).toBeNull();
+    expect(slateStakeLine(seeds(2, 3), "match")).toEqual({ text: "Can finish A2–A3", tone: "neutral" });
+  });
+
+  it("gives each result its own seeds, and folds results that change none", () => {
+    const paths = {
+      win: result({ ...all, bestRank: 1, worstRank: 2 }),
+      draw: result({ ...all, bestRank: 2, worstRank: 3 }),
+      loss: result({ ...all, bestRank: 3, worstRank: 3 }),
+    };
+    expect(playoffPathLines(seeds(1, 3, { paths })).map((line) => `${line.label}: ${line.description}`))
+      .toEqual(["Win: Finish A1–A2", "Draw: Finish A2–A3", "Loss: Finish A3"]);
+    const same = { win: paths.win, draw: paths.win, loss: paths.win };
+    expect(playoffPathLines(seeds(1, 2, { paths: same }))).toHaveLength(1);
+  });
+});

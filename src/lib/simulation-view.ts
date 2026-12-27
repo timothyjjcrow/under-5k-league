@@ -54,6 +54,8 @@ export async function loadSimulationView(params: Record<string, string | string[
   const byId = new Map(teams.map((team) => [team.id, team]));
   if (requested && !byId.has(requested)) notFound();
   const focus = requested ?? (mine && !byId.get(mine.teamId)?.withdrawn ? mine.teamId : null)
+    // Once the playoffs start, open on a team that still has a series to play.
+    ?? matches.find((m) => (m.phase === "PLAYOFF" || m.phase === "FINAL") && m.status !== "COMPLETED")?.homeTeamId
     ?? teams.find((t) => !t.withdrawn)?.id ?? null;
   const input = { teams, matches, season };
   const { href, read: decode } = simulationCodec(input);

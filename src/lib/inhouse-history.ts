@@ -1,3 +1,6 @@
+import { LEAGUE_CONFIG } from "./league-config";
+import { LEAGUE_LOCALE } from "./zoned-time";
+
 /**
  * Presentation helpers shared by the inhouse archive, recent-result cards and
  * player profiles. The lobby's `createdAt` is when the ten were pulled from
@@ -38,7 +41,29 @@ export function inhouseEndedAt(row: InhouseCompletionTimeline): Date {
   return row.completedAt ?? started;
 }
 
-export const INHOUSE_HISTORY_PAGE_SIZE = 100;
+/** One page of either archive: about a week of games. 100 ran to 15 phone
+ * screens; search, the dates and the page box reach the rest. */
+export const INHOUSE_HISTORY_PAGE_SIZE = 25;
+
+const NIGHT_ENDS_HOUR = 6;
+
+/**
+ * The night a game belongs to, on the given clock: "Sat, Dec 26". A game
+ * that starts before 6 AM belongs to the evening before, so a session that
+ * runs past midnight stays under one heading.
+ */
+export function inhouseNight(
+  playedAt: Date,
+  timeZone: string = LEAGUE_CONFIG.timeZone,
+  locale: string = LEAGUE_LOCALE,
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    timeZone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(playedAt.getTime() - NIGHT_ENDS_HOUR * 3_600_000));
+}
 
 /** Clamp a URL page number to the permanent archive's actual bounds. */
 export function inhouseHistoryPage(

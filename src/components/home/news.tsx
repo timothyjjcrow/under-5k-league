@@ -21,26 +21,38 @@ import { cn } from "@/lib/utils";
 // the hero, and the League news card lists the latest of the rest, so a pinned
 // post is never shown twice. Each part is capped at three; /news has them all.
 // News has no season, so the offseason view renders both too.
-const loadHomeNews = cache(async () => {
-  const newest = [{ createdAt: "desc" as const }, { id: "desc" as const }];
-  const [pinned, latest] = await Promise.all([
-    prisma.newsPost.findMany({
-      where: { pinned: true },
-      orderBy: newest,
-      take: 3,
-      select: { id: true, title: true },
-    }),
-    prisma.newsPost.findMany({
-      where: { pinned: false },
-      orderBy: newest,
-      take: 3,
-    }),
-  ]);
-  return { pinned, latest };
-});
+const NEWEST = [{ createdAt: "desc" as const }, { id: "desc" as const }];
+const loadPinned = cache(() =>
+  prisma.newsPost.findMany({
+    where: { pinned: true },
+    orderBy: NEWEST,
+    take: 3,
+    select: { id: true, title: true },
+  }),
+);
+
+/** Once a season is playing, its signup and draft-day posts are over:
+ * "Signups closing soon" sat on Home into the playoffs. /news keeps them. */
+async function loadLatest(playingSeasonId?: string) {
+  const draft = playingSeasonId
+    ? await prisma.draftRun.findFirst({
+        where: { seasonId: playingSeasonId, status: "COMPLETE" },
+        orderBy: { runNumber: "desc" },
+        select: { endedAt: true },
+      })
+    : null;
+  return prisma.newsPost.findMany({
+    where: {
+      pinned: false,
+      ...(draft?.endedAt ? { createdAt: { gte: draft.endedAt } } : {}),
+    },
+    orderBy: NEWEST,
+    take: 3,
+  });
+}
 
 export async function PinnedNotices({ className }: { className?: string }) {
-  const { pinned: posts } = await loadHomeNews();
+  const posts = await loadPinned();
   if (!posts.length) return null;
   return (
     <aside
@@ -69,8 +81,12 @@ export async function PinnedNotices({ className }: { className?: string }) {
   );
 }
 
-export async function LeagueNews({ className }: { className?: string }) {
-  const { latest: posts } = await loadHomeNews();
+export async function LeagueNews({ className, playingSeasonId }: {
+  className?: string;
+  /** The season being played: leaves out posts from before its draft ended. */
+  playingSeasonId?: string;
+}) {
+  const posts = await loadLatest(playingSeasonId);
   if (posts.length === 0) return null;
 
   return (

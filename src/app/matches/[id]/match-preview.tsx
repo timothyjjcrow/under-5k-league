@@ -1,13 +1,8 @@
 import { rosterOrder } from "@/lib/team-roster";
 import { MATCH_LIST_ORDER } from "@/lib/schedule";
-import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
 import { REGISTRATION_STATUS } from "@/lib/constants";
 import { recentForm, headToHead } from "@/lib/team-matches";
-import { CheckinBanner } from "@/components/checkin-banner";
-import { loadCheckinSide } from "@/lib/checkin-side-service";
-import { signInHref } from "@/lib/sign-in";
-import { formatLeagueMatchTime } from "@/lib/match-time";
 import { matchNightRoster, teamAvailability } from "@/lib/availability";
 import { previewCheckinNudge } from "@/lib/checkin-nudge-service";
 import {
@@ -20,7 +15,6 @@ import {
 } from "@/lib/league-lifecycle";
 import { pickemControlFor } from "@/lib/pickem";
 import { recordWatchLines, type RecordWatchBook } from "@/lib/records";
-import { textLink } from "@/components/ui";
 import {
   loadDraftStatus,
   loadRosters,
@@ -167,9 +161,6 @@ export async function MatchPreview({
       match.scheduledAt,
       previewNow,
     );
-  const isParticipant =
-    !!viewer && checkinOpen && activeNightRoster.has(viewer.id);
-  const myRsvp = viewer ? (rsvpByUser.get(viewer.id) ?? null) : null;
   // A captain's optional "Remind the N who haven't answered" under their own
   // side: shown only while check-in is open, someone else on their side owes
   // an answer, and the league has a Discord channel. Once sent, it says when
@@ -187,15 +178,10 @@ export async function MatchPreview({
           rsvps,
         ).unansweredUserIds.filter((id) => id !== viewer!.id)
       : [];
-  const [checkinSideView, nudge] = await Promise.all([
-    // The Matchup card already names each answer for authorized captains.
-    isParticipant && viewer
-      ? loadCheckinSide({ matchId: match.id, viewer, names: false })
-      : null,
+  const nudge =
     nudgeTeamId && nudgeWaiting.length
-      ? previewCheckinNudge(match, nudgeTeamId, nudgeWaiting, previewNow)
-      : null,
-  ]);
+      ? await previewCheckinNudge(match, nudgeTeamId, nudgeWaiting, previewNow)
+      : null;
   // Same rule as the dashboard's This-week cards. The season gate mirrors
   // /pickem's canPlay: savePrediction only ever writes to the ACTIVE season,
   // so an archived fixture must never render live buttons.
@@ -256,36 +242,6 @@ export async function MatchPreview({
 
   return (
     <div className="space-y-5">
-      {isParticipant ? (
-        <CheckinBanner
-          matchId={match.id}
-          scheduleRevision={match.scheduleRevision}
-          remainingGames={match.status === "LIVE"}
-          heading="You're playing in this match"
-          viewerIsCaptain={
-            viewer?.id === match.homeTeam.captainId ||
-            viewer?.id === match.awayTeam.captainId
-          }
-          when={
-            match.scheduledAt
-              ? formatLeagueMatchTime(match.scheduledAt, "full")
-              : undefined
-          }
-          whenTs={match.scheduledAt?.getTime()}
-          myRsvp={myRsvp}
-          side={checkinSideView}
-        />
-      ) : !viewer && checkinOpen ? (
-        // Signed out, nothing above tells a player they can check in here.
-        // Sign-in returns to this page, where the banner then appears.
-        <p className="rounded-lg border border-line bg-surface-2/40 px-4 py-3 text-sm text-muted">
-          Playing in this match?{" "}
-          <Link href={signInHref(`/matches/${match.id}`)} className={textLink()}>
-            Sign in to check in
-          </Link>
-        </p>
-      ) : null}
-
       <StakesBanner
         match={match}
         seasonMatches={seasonMatches}

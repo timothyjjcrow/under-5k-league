@@ -63,6 +63,10 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   waits for an approved clip the same way (`hasClips`; a review reaches the
   menu within the snapshot's 60 seconds). "Season
   recap" resolves to the finished season's own `/seasons/<id>`.
+- **Inhouse holds a phone tab in every phase** (`phoneDock`): the bar is Home,
+  the draft room or Schedule once there is one, Inhouse, then the viewer's
+  team, Join or Players, then Explore. It sat in the sheet from the draft to
+  the final, when the queue needs players most.
 - **`isActive` (`site-header.tsx`) stops "Teams" and "My Team" both
   highlighting** on your own team page.
 - **A sitting captain gets "Captains" right after My Team**
@@ -487,7 +491,9 @@ image has changed. The rules are in `next.config.ts`, and
   padding grows the hit box, the negative margin gives the space back, nothing
   moves) and `textLink()`, `buttonClasses`' sibling for inline links, which
   also adds the focus ring. Never hand-roll `text-info hover:underline`.
-  Put the arrow in `<LinkArrow />` on the same source line as the words.
+  Put the arrow in `<LinkArrow />` on the same source line as the words. A
+  flex link swallows the space before it, so `globals.css` gives a
+  `[data-link-arrow]` in a flex row without a `gap-*` its own margin.
 - **`TAP_SAFE` is a pair that twMerge can split:** a caller's own `py-*` drops
   `py-1` but keeps `-my-1`, so the element reserves 8px less than it paints and
   wrapped rows overlap. A caller setting vertical padding also passes `my-0`
@@ -629,6 +635,14 @@ image has changed. The rules are in `next.config.ts`, and
   playoffs stay one column, because the two-sided bracket needs the full
   width. Below `xl` everything is one column in that order, rail before the
   honors and news.
+- **The playoffs hide Coming up and Recent results from `xl` once the bracket
+  is drawn** (`drawnBelow` in `season-view.tsx`): the bracket above them has
+  every score and pairing they repeat. A phone sees one round of the bracket
+  at a time, so it keeps both lists.
+- **While a season is playing, Home's League news leaves out posts older than
+  the end of its draft** (`LeagueNews playingSeasonId`, from
+  `DraftRun.endedAt`): "Signups closing soon" was still there in the
+  playoffs. Pinned posts always show, and /news keeps everything.
 - **`SeasonViewSkeleton` mirrors the season bands** (`playoffs` picks the
   one-column shape); change both together or the page rearranges after
   streaming.
@@ -670,7 +684,9 @@ image has changed. The rules are in `next.config.ts`, and
   [match-night-poll](match-night-poll.md).
 - **Show a fixture once per job.** `focusSlate` (`schedule.ts`) is This week's
   slate; "Coming up" is the open matches minus that slate, so no match is in
-  both.
+  both. A playoff slate is titled "Next round" until one of that round's
+  series has kicked off or finished, then "The round in progress": it said
+  "in progress" six days before the semifinals (2026-12-27).
 - **This week is a list of compact rows** once the slate has two or more
   series (`this-week.tsx`): both sides, each with its standin-aware check-in
   count ("3/5 in", shared `matchNightRoster`, as on `/schedule`) and one
@@ -799,8 +815,9 @@ the league is already draftable and many visitors have joined. Write for both.
   when the phase shows them. The server renders every panel and hides the
   inactive ones, so the table shows before hydration. The Head-to-head and
   Playoff race tabs carry the old fold ids (`#head-to-head`,
-  `#playoff-analysis`): a link to either selects it, and the jump bar's chips
-  land on them (tabs select on focus, which the bar gives its target).
+  `#playoff-analysis`): a link to either selects it. The jump bar has a chip
+  for the race and none for Head-to-head, which is one tap from Standings
+  (tabs select on focus, which the bar gives its target).
 - **From `xl` the regular season leads with that card at full width,** above
   the weeks (`xl:order-first`; phones keep the weeks first, with the jump bar
   down to the table). Two groups' tables sit side by side once each has
@@ -823,6 +840,12 @@ the league is already draftable and many visitors have joined. Write for both.
   (`@container`, `@2xl`/`@5xl`), and `GridFillers` paints the empty cells of a
   part-filled last row the surface colour; the grid draws its hairlines as
   the gap colour, so an empty cell showed as a grey block.
+- **The week buttons are the only week control.** The select beside the team
+  filter is "Filter by status" (live, results, open…) and reads "Any status"
+  while a week is picked. It used to list the weeks again, with previous/next
+  arrows beside it: three controls for one choice. `?week=` holds either.
+- **The featured strip skips the reader's own next match**
+  (`FixtureStrip skipMatchId`): the check-in card under it is that match.
 - **The section title and the team filter share a row** (`ScheduleWeeks
   heading`); there is no dot legend.
 - **The page opens on the whole league, never filtered to the reader's
@@ -852,7 +875,9 @@ the league is already draftable and many visitors have joined. Write for both.
   (`playoffRaceGroups`), the reader's team first in its list and marked. A
   settled team, and one nothing is decided for (`outlookStillOpen`), is its
   name and one line; the Win/Draw/Loss outlook is for a team whose next
-  result changes something. The projected first round ("Playoff picture")
+  result changes something. When every team makes the playoffs it is one list,
+  "Everyone is in", with the seeds each team can still reach
+  ([season-schedule-playoffs](season-schedule-playoffs.md)). The projected first round ("Playoff picture")
   follows. It draws into the standings card's panel, not a card of its own.
 - **The season plan closes the page, and the subtitle is three facts** (the
   season, the week and series count, the match night); "Kickoffs are shown
@@ -864,7 +889,8 @@ the league is already draftable and many visitors have joined. Write for both.
   flickered to "All teams"; `e2e-mid/quality-of-life.spec.ts` reads it back
   at once).
 - **The jump bar** (`SectionNav`, in page order) lists what the phase renders
-  when there are three or more sections; the regular season hides it from
+  when there are three or more sections, or two in the regular season, where
+  the table is under every week; the regular season hides it from
   `xl`, where the standings come first.
 - **The jump bar leaves the hash to the page** (`followHash={false}`,
   `openNested="marked"`): the browser scrolls to `#fixtures` or
@@ -887,6 +913,11 @@ the league is already draftable and many visitors have joined. Write for both.
 
 - **The index is three across from `xl`** (two from `md`), each card a
   compact header (56px crest, name, one summary line) over the roster chips.
+- **A phone opens /teams as the compact list,** players folded away; a search
+  or the List button brings the cards back (`?view=cards`). CSS decides
+  (`data-view="auto"` with the `roster-list` and `roster-bare` variants in
+  `globals.css`), so the first paint is right. Open rosters for twelve teams
+  ran to about ten phone screens.
 - **The summary line ends with the roster's average MMR** ("3394 avg MMR"):
   `rosterAverageMmr` (`pool-stats.ts`), the members' known signup MMRs in the
   season, the same figure as the team page's "Avg MMR" tile. It is left out,
@@ -996,6 +1027,11 @@ the filter rules are pure in `src/lib/player-pool.ts`
   row that is not a link, a button or a text selection opens it too.
   "Full scouting" is the reader's own (`usePersistedFlag
   "playerPoolScoutFull"`).
+- **A list of more than 40 draws its first 30, then "Show all N players"**
+  (`FOLD_OVER`, `FOLDED_ROWS`). Search, filters, sorts, counts and the Rows
+  menu cover everyone; choosing a hidden row there draws them all. Showing
+  all is `all=1` in the URL, so Back from a profile finds its row, and a
+  shared link's open card is never left out.
 - **"Scouting details" sets row density, not a filter:** off (the default
   everywhere since 2026-11-12), a row is one line; on, a line across the
   row under the name carries the last season, the pub record, the scouting
@@ -1438,7 +1474,7 @@ of averages.
   `getSessionUser`.
 - **`MatchPreview` renders while a match has no games and is not COMPLETED:**
   rosters, recent form, prior meetings, stakes banner, tale of the tape,
-  record watch, scouting report, and the `/schedule` check-in banner. A COMPLETED match with
+  record watch, scouting report. A COMPLETED match with
   no games says it was a forfeit ruling or a manual score.
 - **The tale of the tape** (`tale-of-the-tape.tsx` over the pure
   `src/lib/tale-of-the-tape.ts`) compares the two teams' season: the regular
@@ -1474,8 +1510,7 @@ of averages.
   "Set up & report" (or "Record next game", or "Captain tools" while results
   are closed). "Find a standin" goes to the game on the Standins page, where
   every standin control lives (`captainCardHref`); Captain tools keeps a
-  Standins summary card at `#match-standins` that links there. Captain tools sit below the preview and every box score, and
-  the one button used to read "Set up & report" three days before kickoff, so
+  Standins summary card at `#match-standins` that links there. The one button used to read "Set up & report" three days before kickoff, so
   nothing said the page could find cover or move the match (audit,
   2026-11-10). Days out, cover and the time lead and nothing is primary; from
   `MATCH_NIGHT_LEAD_MS` (3h) before kickoff, and once a game is in, lobby
@@ -1483,6 +1518,14 @@ of averages.
   card would take the action (`captainCardsOpen`: the cards' own
   `standinAssignmentOpen` and `matchLogisticsOpen` gates). The team page's
   Match prep card reuses the same list.
+- **What you came to do sits above the numbers** (2026-12-27). An unplayed
+  match's check-in (`match-checkin.tsx`) is straight under the scoreboard,
+  not streamed, so it never lands under a thumb; a live series has
+  `LiveSeriesCheckin` in the same place. Captain tools come before the
+  preview and the box scores. Both used to sit below them.
+- **On a phone, Compare teams, Broadcast plans, OBS graphics and Submit clip
+  open from More** (`more-menu.tsx`) beside Share; from `sm` they are in the
+  row above the teams.
 - **The scoreboard's crests are the header's centrepiece:** each sits over
   its team's name at every width, about 110px on a phone, 140px from `sm`
   and 190px from `lg` (`TeamSide`; they were 64px, and from `lg` the row was

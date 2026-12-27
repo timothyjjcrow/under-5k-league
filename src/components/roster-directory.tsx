@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
 import { useTeamPins } from "@/components/team-pins";
@@ -18,6 +18,15 @@ type RosterCard = {
   kickoff?: number;
   live?: boolean;
   hasRoles?: boolean;
+};
+
+// Below sm, where the page reads as a list until the reader picks cards. Keep
+// it the same width as `roster-list` and `roster-bare` in globals.css.
+const PHONE = "(width < 40rem)";
+const watchPhone = (onChange: () => void) => {
+  const media = window.matchMedia(PHONE);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
 };
 
 type Sort = "default" | "name" | "mmr" | "budget" | "next";
@@ -70,8 +79,13 @@ export function RosterDirectory({
   const [group, setGroup] = useState(() => seed("group"));
   const hasRoles = !!seasonId && rosters.some(r => r.hasRoles);
   const [view, setView] = useState(() => seed("view"));
-  const list = view === "list";
+  const phone = useSyncExternalStore(watchPhone, () => window.matchMedia(PHONE).matches, () => false);
   const roles = hasRoles && view === "roles";
+  // No choice made: CSS lists the teams on a phone (twelve open rosters ran to
+  // ten screens) and shows cards from sm, so the first paint is already right.
+  // `phone` only tells the List button what the reader is looking at.
+  const auto = !!seasonId && !roles && view !== "list" && view !== "cards";
+  const list = view === "list" || (auto && phone);
   const [following, setFollowing] = useState(() => seed("following") === "1");
   const { pinned } = useTeamPins(seasonId ?? "");
   const followed = rosters.filter((r) => r.teamId && pinned.includes(r.teamId));
@@ -102,7 +116,7 @@ export function RosterDirectory({
         q: query,
         group: groupFilter,
         sort: order === "default" ? "" : order,
-        view: list ? "list" : roles ? "roles" : "",
+        view: view === "list" || view === "cards" ? view : roles ? "roles" : "",
         following: following ? "1" : "",
       };
       for (const [key, value] of Object.entries(values)) {
@@ -123,7 +137,7 @@ export function RosterDirectory({
       window.removeEventListener(SAVE_LIST_CONTEXT_EVENT, sync);
       window.removeEventListener("pagehide", sync);
     };
-  }, [seasonId, query, groupFilter, order, list, roles, following]);
+  }, [seasonId, query, groupFilter, order, view, roles, following]);
   const clear = () => {
     setQuery("");
     input.current?.focus();
@@ -198,7 +212,7 @@ export function RosterDirectory({
                 aria-pressed={list}
                 aria-label="Compact list"
                 title={list ? "Show roster cards" : "Show compact list"}
-                onClick={() => setView(list ? "" : "list")}
+                onClick={() => setView(list ? (phone ? "cards" : "") : phone ? "" : "list")}
                 className={cn(
                   "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium",
                   list ? "border-accent/50 bg-accent/10 text-accent" : "border-line bg-surface text-muted hover:text-fg",
@@ -286,9 +300,9 @@ export function RosterDirectory({
       )}
       {visible.length ? (
         <div
-          data-view={list ? "list" : roles ? "roles" : undefined}
-          data-hide-rosters={list && !query.trim() ? "" : undefined}
-          className={cn("group/directory", list ? "grid grid-cols-1 gap-2" : className)}
+          data-view={view === "list" ? "list" : roles ? "roles" : auto ? "auto" : undefined}
+          data-hide-rosters={query.trim() ? undefined : view === "list" ? "" : auto ? "auto" : undefined}
+          className={cn("group/directory", view === "list" ? "grid grid-cols-1 gap-2" : className, auto && "max-sm:gap-2")}
         >
           {visible.map(({ card }) => card)}
         </div>

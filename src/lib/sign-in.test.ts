@@ -62,13 +62,14 @@ describe("the signed-out form error", () => {
 describe("signed-out visitors on a match that's open for check-in", () => {
   it("are told they can sign in to check in, and come back to the match", () => {
     const page = readFileSync(
-      join(__dirname, "../app/matches/[id]/match-preview.tsx"),
+      join(__dirname, "../app/matches/[id]/match-checkin.tsx"),
       "utf8",
     ).replace(/\s+/g, " ");
     // Same gate as the player's own banner, minus the roster check that
     // needs a viewer.
-    expect(page).toContain("!!viewer && checkinOpen && activeNightRoster.has(viewer.id)");
-    expect(page).toContain(") : !viewer && checkinOpen ? (");
+    const gate = page.indexOf("!matchCheckinOpen(");
+    expect(gate).toBeGreaterThan(-1);
+    expect(page.indexOf("if (!viewer) {")).toBeGreaterThan(gate);
     expect(page).toContain("Playing in this match?");
     expect(page).toContain("href={signInHref(`/matches/${match.id}`)}");
     expect(page).toContain("Sign in to check in");

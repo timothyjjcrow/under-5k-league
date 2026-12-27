@@ -28,7 +28,7 @@ export async function AuctionHistory({ seasonId }: { seasonId: string }) {
   ]);
   if (!count) return null;
   return <Card>
-    <CardHeader title="Auction history" subtitle="Original auction receipts survive roster moves, undone picks, and restarts." />
+    <CardHeader title="Auction history" subtitle="Every nomination and bid as it happened, including undone picks and restarts." />
     <CardBody>
       <details>
         <summary className="cursor-pointer py-2 text-sm font-semibold">View {count > lots.length ? `latest ${lots.length} of ${count}` : count} recorded nominations</summary>

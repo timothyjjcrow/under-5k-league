@@ -108,7 +108,10 @@ export type ScrimLineupSide = {
   participants: readonly {
     id: string;
     userId: string | null;
+    /** The name when the scrim was booked. */
     displayName: string;
+    /** Their profile now, so a renamed player reads as on the rest of the site. */
+    user: { name: string } | null;
     dotaAccountId: number;
     guest: boolean;
   }[];
@@ -162,7 +165,7 @@ export function ScrimLineups({
                       userId={participant.userId}
                       className="max-w-full truncate"
                     >
-                      {participant.displayName}
+                      {participant.user?.name ?? participant.displayName}
                     </PlayerLink>
                   ) : (
                     <span className="block truncate font-medium">

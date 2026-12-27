@@ -2,6 +2,16 @@
   container-type: inline-size;
 }
 
+.fold {
+  display: none;
+}
+
+/* Stacked on a phone: rounds nobody has reached wait behind one button. */
+@container (max-width: 33.99rem) {
+  [data-empty-rounds="folded"] .round[data-waiting] { display: none; }
+  .fold { display: flex; }
+}
+
 /* Each round gets a column once every match has 16rem of usable width.
    Until then, show rounds in play order with their named feeders. */
 @container (min-width: 34rem) {

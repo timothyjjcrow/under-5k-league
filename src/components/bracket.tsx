@@ -126,7 +126,7 @@ export function Bracket({
         </p>
       ) : null}
       {double || layout?.left.length ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3">
           {!preview ? <select
             aria-label="Follow a team through the playoff bracket"
             className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-surface-2 px-2 text-base text-fg sm:max-w-64 sm:text-sm"
@@ -224,9 +224,13 @@ export function Bracket({
           </div>
         ) : null}
       </div>
-      <p id={cueId} className="mt-1 px-4 text-center text-xs text-muted">
-        Swipe or scroll sideways to explore every round. Keyboard: focus the
-        bracket, then use ← and →.{preview ? null : " Focus or select a team to trace its run."}
+      <p id={cueId} className="mt-1 px-4 pb-3 text-center text-xs text-muted">
+        {/* Only a bracket wider than its card scrolls. */}
+        <span className={scrollable ? undefined : "sr-only"}>
+          Swipe or scroll sideways to explore every round. Keyboard: focus the
+          bracket, then use ← and →.
+        </span>
+        {preview ? null : " Focus or select a team to trace its run."}
       </p>
     </div>
   );

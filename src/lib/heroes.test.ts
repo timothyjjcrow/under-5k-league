@@ -6,6 +6,7 @@ import {
   heroPortrait,
   parseHeroList,
   clampHeroList,
+  heroById,
   heroBySlug,
   heroPagePath,
   heroSearchDestination,
@@ -33,6 +34,16 @@ describe("findHero", () => {
   it("returns null for unknown or empty input", () => {
     expect(findHero("Definitely Not A Hero")).toBeNull();
     expect(findHero("")).toBeNull();
+  });
+});
+
+describe("HEROES", () => {
+  // Hero 150 was missing: it showed with no icon, and a league game with it
+  // counted as incomplete.
+  it("knows Bex & Bogg", () => {
+    expect(heroById(150)?.name).toBe("Bex & Bogg");
+    expect(findHero("bex & bogg")?.id).toBe(150);
+    expect(new Set(HEROES.map((h) => h.id)).size).toBe(HEROES.length);
   });
 });
 

@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import { Badge, DiscordButton } from "@/components/ui";
@@ -103,7 +102,7 @@ export function SiteFooter({
           <p className="leading-relaxed lg:max-w-2xl">
             {LEAGUE_CONFIG.footerNote}
           </p>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 lg:justify-end">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 lg:justify-end">
             {seasonName ? (
               <span className="inline-flex max-w-full flex-wrap items-center gap-2">
                 <span className="[overflow-wrap:anywhere]">{seasonName}</span>
@@ -114,30 +113,18 @@ export function SiteFooter({
                 ) : null}
               </span>
             ) : null}
-            {seasonName ? (
-              <span aria-hidden="true" className="text-line">
-                •
-              </span>
-            ) : null}
             <span>© {year} {LEAGUE_CONFIG.name}</span>
-            <span aria-hidden="true" className="text-line">
-              •
-            </span>
             {LEAGUE_CONFIG.merch.shops.map((shop) => (
-              <Fragment key={shop.key}>
-                <a
-                  href={shop.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Merch — ${shop.label} (opens in a new tab)`}
-                  className="-my-1 inline-flex items-center gap-1 rounded py-1 transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                >
-                  {shop.label} <span aria-hidden="true">↗</span>
-                </a>
-                <span aria-hidden="true" className="text-line">
-                  •
-                </span>
-              </Fragment>
+              <a
+                key={shop.key}
+                href={shop.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Merch — ${shop.label} (opens in a new tab)`}
+                className="-my-1 inline-flex items-center gap-1 rounded py-1 transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              >
+                {shop.label} <span aria-hidden="true">↗</span>
+              </a>
             ))}
             <a
               href="https://buymeacoffee.com/vgedota"

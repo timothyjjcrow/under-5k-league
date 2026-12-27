@@ -86,12 +86,12 @@ export default async function RivalsPage(props: Props) {
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]" data-rival-scope={seasonId ?? "all"}>
       <LandscapeHeader scene="grove" compact title="Teammates and rivals"
         subtitle={name + " · " + (seasonId ? view.label : "All seasons")}
-        action={<>
+        action={<div className="flex flex-wrap items-start gap-2 [&_button]:min-h-11">
           <Link href={profile} className={buttonClasses("secondary", "sm")}>← Career</Link>
           {mixed && chosen
             ? <RivalShare playerId={id} seasonId={seasonId} peerId={chosen.id} caption={caption} />
             : <ShareScenario key={path} caption={caption} path={path} label="Copy player history" />}
-        </>} />
+        </div>} />
       <nav aria-label="Rivalry seasons" className="flex max-h-36 flex-wrap items-center gap-2 overflow-y-auto py-1">
         {[{ id: null, name: "All seasons" }, ...seasons].map(s => {
           const shared = s.id && counts ? counts.get(s.id) ?? 0 : null;

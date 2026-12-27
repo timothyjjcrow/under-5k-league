@@ -103,7 +103,7 @@ export function Setup({ data, initial, start, cancel }: {
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
         <div className="text-sm">
           <p>{plan.captains.length} teams · {data.teamSize} per roster · {open} players for {need} seats</p>
-          {open < need && <p className="text-accent">The auction will end with {need - open} open seats.</p>}
+          {open < need && <p className="text-accent">The auction will end with {need - open} open {need - open === 1 ? "seat" : "seats"}.</p>}
           {!teams.length && <p role="alert">Use a seed from 1 to 999999 and leave at least one player in the pool.</p>}
         </div>
         <div className="flex flex-wrap gap-2">

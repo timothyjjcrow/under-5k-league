@@ -149,7 +149,7 @@ export function AdminInhouseBansCard({
       <CardHeader
         headingLevel={2}
         title="Inhouse bans"
-        subtitle="A banned player can't join the 5v5 or the 1v1 queue until the ban ends. /inhouse and the Discord queue board list every running ban with its reason. Ban a player from their row below."
+        subtitle="A banned player can't join the 5v5 or the 1v1 queue until the ban ends. /inhouse and the Discord queue board list every running ban with its reason. Ban a player from their row under Inhouse players."
       />
       <CardBody className="space-y-5">
         {running.length === 0 ? (

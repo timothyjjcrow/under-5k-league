@@ -156,7 +156,15 @@ export function PubRecentHeroes({
               className="flex items-center gap-1.5"
               title={summary}
             >
-              {hero ? <HeroIcon hero={hero} size={24} title={summary} /> : null}
+              {/* A hero newer than our list has no icon: name it, or the
+                  numbers stand alone. */}
+              {hero ? (
+                <HeroIcon hero={hero} size={24} title={summary} />
+              ) : (
+                <span aria-hidden className="text-xs text-muted">
+                  {name}
+                </span>
+              )}
               <span className="sr-only">{summary}</span>
               <span
                 aria-hidden

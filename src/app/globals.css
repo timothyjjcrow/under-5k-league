@@ -1,6 +1,31 @@
 @import "tailwindcss";
 @import "./menus.css";
 
+/* /teams as a compact list: chosen with List, or a phone's default until the
+   reader picks a view (`auto`, src/components/roster-directory.tsx). CSS
+   decides, so a phone's first paint is already the list. */
+@custom-variant roster-list {
+  &:is([data-view="list"] *) {
+    @slot;
+  }
+  @media (width < 40rem) {
+    &:is([data-view="auto"] *) {
+      @slot;
+    }
+  }
+}
+/* The same list with its players folded away; a search shows them again. */
+@custom-variant roster-bare {
+  &:is([data-hide-rosters=""] *) {
+    @slot;
+  }
+  @media (width < 40rem) {
+    &:is([data-hide-rosters="auto"] *) {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --color-bg: #0b0f17;
   --color-surface: #121a27;
@@ -592,6 +617,12 @@ body:has(.landscape-band) {
 
 html:has(dialog:modal), html:has(#mobile-discovery) {
   overflow: hidden;
+}
+
+/* A flex link collapses the space before its arrow ("Leaders→"). Put it back
+   unless the link spaces its children itself. */
+:is(.flex, .inline-flex):not([class*="gap-"]) > [data-link-arrow] {
+  margin-inline-start: 0.25em;
 }
 
 /* Echo the dashboard's gold section markers without changing title height. */

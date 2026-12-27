@@ -7,6 +7,7 @@ import {
   stakesCardTitle,
   type StakesMatchRow,
 } from "./stakes";
+import { everyoneQualifies, playoffRace, playoffRaceParts } from "./home-slate";
 import { projectPlayoffField } from "./playoff-field";
 import { computeStandings, type MatchLike } from "./standings";
 
@@ -303,5 +304,37 @@ describe("stakesCardTitle", () => {
     expect(stakesCardTitle(null, Date.UTC(2026, 9, 7, 8, 0), BERLIN)).toBe(
       "What's at stake",
     );
+  });
+});
+
+describe("a season where every team makes the playoffs", () => {
+  const four = ["A", "B", "C", "D"];
+  const games = [
+    row({ id: "ab", status: "COMPLETED", homeScore: 1, awayScore: 0, winnerTeamId: "A" }),
+    row({ id: "cd", homeTeamId: "C", awayTeamId: "D", status: "COMPLETED", homeScore: 1, awayScore: 0, winnerTeamId: "C" }),
+    row({ id: "ac", homeTeamId: "A", awayTeamId: "C", week: 2 }),
+  ];
+  const reportOf = (ids: string[], matches: StakesMatchRow[]) => {
+    const field = fieldOf(ids, matches as MatchLike[]);
+    return seasonScenarioReport(field.eligibleStandings, matches, ids.length, field);
+  };
+
+  it("marks the race as seeds only and drops the Qualified marks", () => {
+    const report = reportOf(four, games)!;
+    expect(report.cut).toBe(4);
+    expect([...report.teams.values()].map((team) => team.seedsOnly)).toEqual([4, 4, 4, 4]);
+    expect(everyoneQualifies(report)).toBe(true);
+    expect(clinchFromReport(report)).toBeUndefined();
+    expect(playoffRaceParts(playoffRace(report, 4)!)).toEqual([
+      { key: "in", text: "All 4 teams are in, playing for seeds" },
+    ]);
+  });
+
+  it("changes nothing once one team can miss out", () => {
+    const report = reportOf([...four, "E"], games)!;
+    expect([...report.teams.values()].some((team) => team.seedsOnly)).toBe(false);
+    expect(everyoneQualifies(report)).toBe(false);
+    expect(clinchFromReport(report)?.size).toBe(5);
+    expect(everyoneQualifies(null)).toBe(false);
   });
 });

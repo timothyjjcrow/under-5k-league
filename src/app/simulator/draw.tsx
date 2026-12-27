@@ -7,6 +7,7 @@ import type { SimBracket, SimBracketRow, SimSide } from "@/lib/sim-bracket";
 import { sameScore, type SimScore, type SimTeam } from "@/lib/simulator";
 import { cn } from "@/lib/utils";
 import styles from "./draw.module.css";
+import { EmptyRounds } from "./empty-rounds";
 
 type DrawProps = {
   bracket: SimBracket;
@@ -136,12 +137,12 @@ function Tree({ rows, label, context }: { rows: SimBracketRow[]; label: string; 
     rounds.set(row.round, stage);
   }
   const stages = Array.from(rounds.values());
-  return (
-    <section className={styles.tree}>
-      <h3 className={cn("mb-2 font-display text-lg font-semibold", !label && "sr-only")}>{label || "Knockout rounds"}</h3>
+  const waiting = (stage: SimBracketRow[]) => stage.every((row) => !row.home.teamId && !row.away.teamId);
+  const empty = stages.filter(waiting).length;
+  const tree = (
       <div className={styles.stages} data-stages={stages.length}>
         {stages.map((stage, index) => (
-          <div className={styles.round} key={stage[0].round}>
+          <div className={styles.round} key={stage[0].round} data-waiting={waiting(stage) || undefined}>
             {stage.map((row) => {
               const next = stages[index + 1];
               const target = next?.find((game) => game.home.from === row.slot || game.away.from === row.slot);
@@ -156,6 +157,11 @@ function Tree({ rows, label, context }: { rows: SimBracketRow[]; label: string; 
           </div>
         ))}
       </div>
+  );
+  return (
+    <section className={styles.tree}>
+      <h3 className={cn("mb-2 font-display text-lg font-semibold", !label && "sr-only")}>{label || "Knockout rounds"}</h3>
+      {empty > 0 ? <EmptyRounds count={empty}>{tree}</EmptyRounds> : tree}
     </section>
   );
 }

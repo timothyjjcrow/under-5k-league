@@ -4,7 +4,7 @@ import {
 } from "./double-elimination";
 import { projectPlayoffField } from "./playoff-field";
 import { serializeFormatConfig } from "./season-format";
-import { bracketPickKey, simulateBracket } from "./sim-bracket";
+import { bracketPickKey, simulateBracket, teamsStillIn, type SimBracketRow } from "./sim-bracket";
 import type { SimInput, SimMatch, SimScore } from "./simulator";
 
 const win: SimScore = { homeScore: 2, awayScore: 0 };
@@ -200,5 +200,25 @@ describe("simulated playoff bracket", () => {
     const published = simulate(input);
     expect(published.championId).toBe(championId);
     expect(published.rows.every((row) => row.official && !row.key)).toBe(true);
+  });
+});
+
+describe("teamsStillIn", () => {
+  const side = (teamId: string | null) => ({ teamId, label: "", from: null });
+  const game = (home: string | null, away: string | null, official = false) => ({
+    home: side(home), away: side(away),
+    official: official ? { homeScore: 2, awayScore: 0 } : null,
+  }) as SimBracketRow;
+
+  it("lists teams with a series left, a lower bracket loss included", () => {
+    expect(teamsStillIn([game("a", "b"), game("c", "d")])).toBeNull();
+    // b lost its first series but plays on in the lower bracket; d is out.
+    expect(teamsStillIn([game("a", "b", true), game("c", "d", true), game("a", "c"), game("b", null)]))
+      .toEqual(new Set(["a", "c", "b"]));
+  });
+
+  it("lists everyone again once the title is decided", () => {
+    expect(teamsStillIn([game("a", "b", true)])).toBeNull();
+    expect(teamsStillIn([])).toBeNull();
   });
 });

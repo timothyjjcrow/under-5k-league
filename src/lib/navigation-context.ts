@@ -10,7 +10,7 @@ export function sectionHash(hash: string) {
 // accept a queue invite, submit a signup or repeat an authentication error.
 const readingKeys: Record<string, string[]> = {
   "/": ["slate"],
-  "/players": ["q", "pos", "sort", "cap", "status", "team", "mmr", "history", "inhouse", "discord", "active", "scout", "saved"],
+  "/players": ["q", "pos", "sort", "cap", "status", "team", "mmr", "history", "inhouse", "discord", "active", "scout", "saved", "all"],
   "/players/compare": ["a", "b"],
   "/leaders": ["season", "team", "stat"],
   "/records": ["season"],

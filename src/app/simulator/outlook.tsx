@@ -82,13 +82,17 @@ function TeamOutlook({ team, scenario, matches, byId, error }: {
           {next && opponent && (
             <p className="text-sm">Next series without a pick · Week {next.week} vs <strong>{opponent.name}</strong></p>
           )}
-          {paths.length > 0 && status === "open" && (
+          {paths.length > 0 && (status === "open" || scenario.seedsOnly) && (
             <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2 text-xs">
               {paths.map(({ key, label, path }) => (
                 <div key={key} className="rounded-lg border border-line-soft bg-surface/75 px-3 py-2">
                   <dt className={cn("font-semibold", key === "win" ? "text-success" : key === "loss" ? "text-danger-soft" : "text-fg")}>{label}</dt>
-                  <dd className="mt-1 leading-relaxed">{shortOutlook(path)}</dd>
-                  {path.total > 1 && (
+                  <dd className="mt-1 leading-relaxed">
+                    {scenario.seedsOnly
+                      ? "Finish " + place(path.bestRank) + (path.bestRank === path.worstRank ? "" : "–" + place(path.worstRank))
+                      : shortOutlook(path)}
+                  </dd>
+                  {path.total > 1 && !scenario.seedsOnly && (
                     <dd className="mt-1 tabular-nums text-muted">
                       {path.qualified} in · {path.qualificationTiebreaker} tied · {path.eliminated} out
                     </dd>
@@ -99,9 +103,9 @@ function TeamOutlook({ team, scenario, matches, byId, error }: {
           )}
           {outlook && remaining && (
             <p className="text-xs leading-relaxed text-muted">
-              {outlook.total === 1 ? "One score combination remains." : (
+              {scenario.seedsOnly ? "Every team here makes the playoffs. These scores decide the seeds." : outlook.total === 1 ? "One score combination remains." : (
                 <>{outlook.total} possible score combinations · {outlook.qualified} in · {outlook.qualificationTiebreaker} tied for a spot · {outlook.eliminated} out.</>
-              )} Counts assume all remaining series finish normally. They don’t measure odds.
+              )} {scenario.seedsOnly ? "Ranges" : "Counts"} assume all remaining series finish normally. They don’t measure odds.
             </p>
           )}
           {outlook && !remaining && !drawStarted && outlook.qualificationTies.map(({ teamIds, spots }) => (
@@ -146,7 +150,9 @@ export function SimOutlook({ field, baseline, report, teams, focus, teamHref, ma
               <div key={table.key ?? "league"} className="@container min-w-0 border-b border-line last:border-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-2/50 px-3 py-2 text-xs">
                   <h3 className="font-semibold">{table.title ?? "League table"}</h3>
-                  <p className="text-muted">{table.playoffCut} playoff {table.playoffCut === 1 ? "place" : "places"} · {table.eligibleTeams} eligible</p>
+                  <p className="text-muted">{table.playoffCut >= table.eligibleTeams
+                    ? "All " + table.eligibleTeams + " make the playoffs"
+                    : table.playoffCut + " playoff " + (table.playoffCut === 1 ? "place" : "places") + " · " + table.eligibleTeams + " eligible"}</p>
                 </div>
                 <table aria-label={"Projected " + table.label} className="w-full table-fixed text-right text-xs tabular-nums @lg:text-sm">
                   <thead className="text-muted">
@@ -170,7 +176,7 @@ export function SimOutlook({ field, baseline, report, teams, focus, teamHref, ma
                       const status = !error && scenario ? playoffVerdict(scenario) : null;
                       const seed = field.seedLabelByTeam.get(team.id);
                       const tied = unresolved.has(team.id) && row.played > 0;
-                      const label = team.withdrawn ? "Withdrawn" : status === "in" ? "Qualified" : status === "out" ? "Eliminated" : null;
+                      const label = team.withdrawn ? "Withdrawn" : status === "in" ? (scenario?.seedsOnly ? null : "Qualified") : status === "out" ? "Eliminated" : null;
                       return (
                         <tr key={team.id} data-sim-team={team.id}
                           className={cn("border-t border-line-soft hover:bg-surface-2/70", active && "bg-accent/10",

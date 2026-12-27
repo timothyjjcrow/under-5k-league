@@ -45,6 +45,19 @@ export type SimBracket = {
   provisional: boolean;
 };
 
+/**
+ * The teams with a playoff series still to finish, for the simulator's team
+ * list. A team your picks knock out stays; an official loss with no series
+ * after it doesn't. Null when nobody is out yet, there is no draw, or the
+ * champion is decided.
+ */
+export function teamsStillIn(rows: readonly SimBracketRow[]): Set<string> | null {
+  if (!rows.some((row) => row.official)) return null;
+  const open = rows.filter((row) => !row.official);
+  if (!open.length) return null;
+  return new Set(open.flatMap((row) => [row.home.teamId, row.away.teamId]).filter((id) => id !== null));
+}
+
 export function bracketPickKey(slot: string, home: string, away: string): string {
   return createHash("sha256").update(JSON.stringify([slot, home, away])).digest("hex").slice(0, 16);
 }
