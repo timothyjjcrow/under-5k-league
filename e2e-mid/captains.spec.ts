@@ -281,6 +281,12 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     const tools = main.getByRole("link", { name: "Captain tools", exact: true });
     await expect(tools).toHaveAttribute("href", `/captains?match=${f.matchId}#matches`);
     await expectNoHorizontalOverflow(page, "captain team prep");
+    // The captain's Share sits in More, whose panel stays on the screen.
+    await expect(main.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+    await main.locator('summary[aria-label="More for this team"]').click();
+    const share = main.getByRole("button", { name: "Share", exact: true });
+    await expect(share).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
     await tools.click();
     await expect(page.locator("#captain-check-in")).toBeVisible();
     const brief = main.locator("summary").filter({ hasText: "Match brief for Discord" });

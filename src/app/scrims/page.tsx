@@ -273,6 +273,7 @@ export default async function ScrimsPage({
         <Card tone={myCaptainTeam ? "feature" : "default"} id="your-team" className="scroll-mt-24 lg:scroll-mt-32">
           <CardHeader
             title={`${myTeam.name} scrims`}
+            subtitleBelow
             action={<Link href={scrimHistoryHref(season.id, myTeam.id)} className={textLink("inline-flex min-h-10 items-center gap-1 text-sm")}>Our results <LinkArrow /></Link>}
             subtitle={
               myCaptainTeam

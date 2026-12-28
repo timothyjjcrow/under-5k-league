@@ -78,7 +78,10 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
 - **My account's two rows do different things:** the buttons beside the title
   ("Account pages": Following, Availability, My coach, the team room) leave
   the page; the links under it ("Account sections") jump within it. Away
-  dates has no link of its own: Availability links to the card.
+  dates has no link of its own: Availability links to the card. Someone who
+  can still join the season sees the signup form first, with those buttons
+  under it (`joining` in `me/page.tsx`): they came for the form, and on a
+  phone the buttons filled the screen above it.
 - **The account menu has My account (`/me`), My profile
   (`/players/<id>`) and Following (`/me/following`).** My profile opens the
   public page captains scout. The layout passes the header
@@ -374,7 +377,9 @@ image has changed. The rules are in `next.config.ts`, and
 - **`CardHeader` wraps instead of crushing:** `flex-wrap` + `basis-48` on the
   title keeps a link action inline and drops a whole form to its own line.
   Title and subtitle clamp (`min-w-0`, `[overflow-wrap:anywhere]`), so free
-  text is safe there.
+  text is safe there. A sentence-long subtitle beside a button or badge takes
+  `subtitleBelow`: on a phone it gets its own full-width line, where it was
+  squeezed into half the card and ran to seven lines.
 - **One `<h1>` per page; page sections are `<h2>`.** On Home the season name
   is the h1 and dashboard cards pass `headingLevel={2}` (nested cards default to
   h3), or heading navigation skips what the page is for.
@@ -586,7 +591,10 @@ image has changed. The rules are in `next.config.ts`, and
 - **The slot addresses the viewer.** Mid-season: `MyNextMatch` (their next
   check-in, `<CheckinBanner variant="panel">`) with "Where you stand" under
   it in the regular season, or for someone with no team and no signup, the
-  late standin signup plus the inhouse queue. A rostered player's team's
+  late standin signup plus the inhouse queue. With nothing to check in for,
+  the card says why: a fixture past the result window with no result
+  (`result-due`, `src/lib/my-match-panel.ts`) links to that match, apart
+  from one with no kickoff time yet. A rostered player's team's
   booked scrim adds one "Scrim" line to its lobby setup from 12 hours before
   to 4 hours after its start, in every branch of `MyNextMatch`
   ([scrims](stats-and-side-games.md#scrims)).
@@ -970,7 +978,11 @@ the league is already draftable and many visitors have joined. Write for both.
   everything the captain came for. /captains folds the same form.
 - **On a phone the header's other links sit behind More** (`MoreMenu`:
   Compare teams, the team room, the pool, the draft room, archived
-  standings); Captain tools, pin, follow and Share stay out.
+  standings); Captain tools, pin, follow and Share stay out. The team's
+  captain finds Share in More, since Captain tools takes its place in the
+  row. The panel hangs from the button's right edge, or its left edge where
+  the row wrapped and left the button at the screen's left. A match's More
+  also holds Standings, so its two ways back and Share keep one row.
 - **The Scrims card and its tab show once the team has a scrim**
   (`loadTeamScrims`). The team's captain sees them empty, since they can
   post one.

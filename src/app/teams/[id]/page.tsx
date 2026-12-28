@@ -555,10 +555,19 @@ export default async function TeamPage({
                 ) : null}
                 {team.season.isActive && !team.withdrawn &&
                   <FollowLink userId={viewer?.id} kind="team" subjectId={team.id} label={team.name} />}
-                <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
-                {comparable || preDraft || !team.season.isActive ? (
+                {/* A captain's row also holds Captain tools, which pushed More
+                    onto a line of its own: their Share opens from More. */}
+                <span className={cn("contents", managesTeam && "max-sm:hidden")}>
+                  <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
+                </span>
+                {comparable || preDraft || managesTeam || !team.season.isActive ? (
                   <span className="sm:hidden">
-                    <MoreMenu label="More for this team">{extras}</MoreMenu>
+                    <MoreMenu label="More for this team">
+                      {extras}
+                      {managesTeam ? (
+                        <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
+                      ) : null}
+                    </MoreMenu>
                   </span>
                 ) : null}
               </span>

@@ -308,7 +308,7 @@ export default async function StandinsPage({
               description="This board covers the coming week. A match appears when a player can’t make it or a team is short."
               action={
                 viewer && offerViewer?.activeSignup ? undefined : (
-                  <SignupStep viewer={viewer} next="/standins" />
+                  <SignupStep viewer={viewer} next="/standins" centered />
                 )
               }
             />
@@ -369,6 +369,7 @@ function SignupStep({
   game,
   steamNote = true,
   signInLabel = "Sign in with Steam to play",
+  centered = false,
 }: {
   viewer: SessionUser | null;
   /**
@@ -385,11 +386,13 @@ function SignupStep({
   steamNote?: boolean;
   /** The sign-in button's words. */
   signInLabel?: string;
+  /** Under the empty board's centred words. */
+  centered?: boolean;
 }) {
   if (!viewer) {
     return (
-      <div className="flex max-w-sm flex-col gap-2">
-        <SteamSignInButton next={next} size="md" className="self-start">
+      <div className={cn("flex max-w-sm flex-col gap-2", centered && "items-center")}>
+        <SteamSignInButton next={next} size="md" className={centered ? undefined : "self-start"}>
           {signInLabel}
         </SteamSignInButton>
         {steamNote ? <SteamSignInNote /> : null}
@@ -397,13 +400,13 @@ function SignupStep({
     );
   }
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={cn("flex flex-col gap-1.5", centered && "items-center")}>
       {game ? (
         <RegisterForStandinGame {...game} className="self-start" />
       ) : (
         <Link
           href="/me#profile-signup"
-          className={buttonClasses("accent", "md", "self-start")}
+          className={buttonClasses("accent", "md", centered ? undefined : "self-start")}
         >
           Register as a standin
         </Link>

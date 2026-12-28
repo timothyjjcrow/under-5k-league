@@ -164,6 +164,11 @@ export default async function MatchDetailPage({
   ) : null;
   const extras = (
     <>
+      {match.season.isActive && (
+        <Link href="/schedule#standings" className={textLink("inline-flex min-h-10 items-center text-sm")}>
+          Standings
+        </Link>
+      )}
       {plans[id] && (
         <SectionLink id="cast-plans" className={textLink("inline-flex min-h-10 items-center text-sm")}>
           Broadcast plans
@@ -210,11 +215,6 @@ export default async function MatchDetailPage({
               : "← Playoff bracket"
             : `← ${match.season.name}`}
         </ContextBackLink>
-        {match.season.isActive ? (
-          <Link href="/schedule#standings" className={textLink("inline-flex min-h-10 items-center text-sm")}>
-            Standings
-          </Link>
-        ) : null}
         {match.season.isActive && (
           <TeamRoomLinks
             userId={viewer?.id}

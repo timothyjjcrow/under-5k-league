@@ -173,6 +173,22 @@ describe("myMatchPanel: when there is nothing to check in for", () => {
     ).toBe("no-upcoming");
   });
 
+  it("names the earliest match still missing its result", () => {
+    const old = (id: string, day: number) =>
+      match({ id, scheduledAt: new Date(Date.UTC(2020, 0, day)) });
+    const result = panel({
+      matches: [
+        old("later", 9),
+        old("first", 2),
+        { ...old("theirs", 1), homeTeamId: "C", awayTeamId: "D" },
+        match({ id: "untimed", scheduledAt: null }),
+      ],
+    });
+    expect(result.idle).toBe("result-due");
+    expect(result.due?.id).toBe("first");
+    expect(result.next).toBeNull();
+  });
+
   describe("in the playoffs", () => {
     const regular = match({ id: "r", status: "COMPLETED", winnerTeamId: "A" });
     const playoffs = (

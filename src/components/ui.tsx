@@ -122,6 +122,7 @@ export function CardHeader({
   headingLevel = 3,
   focusableHeading = false,
   prominent = false,
+  subtitleBelow = false,
   className,
 }: {
   title: React.ReactNode;
@@ -133,9 +134,15 @@ export function CardHeader({
   focusableHeading?: boolean;
   /** Emphasize a main dashboard section with the SectionTitle accent. */
   prominent?: boolean;
+  /**
+   * On a phone, give the subtitle its own full-width line under the title and
+   * action. Beside a button a sentence was squeezed into half the card.
+   */
+  subtitleBelow?: boolean;
   className?: string;
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
+  const below = subtitleBelow && action != null;
   return (
     // flex-wrap + a basis on the title: a header whose `action` is a link
     // ("Full schedule →") keeps it inline as before, but one whose action is a
@@ -153,7 +160,7 @@ export function CardHeader({
         className,
       )}
     >
-      <div className={cn("min-w-0 flex-1", prominent ? "basis-28" : "basis-48")}>
+      <div className={cn("min-w-0 flex-1", prominent ? "basis-28" : "basis-48", below && "max-sm:contents")}>
         <Heading
           tabIndex={focusableHeading ? -1 : undefined}
           className={cn(
@@ -161,12 +168,18 @@ export function CardHeader({
             prominent
               ? "flex items-center gap-2 text-lg before:h-4 before:w-1 before:shrink-0 before:rounded-full before:bg-accent"
               : "text-[0.9375rem]",
+            below && "max-sm:min-w-0 max-sm:flex-1 max-sm:basis-32",
           )}
         >
           {title}
         </Heading>
         {subtitle ? (
-          <p className="mt-0.5 text-[13px] leading-relaxed text-muted [overflow-wrap:anywhere]">
+          <p
+            className={cn(
+              "mt-0.5 text-[13px] leading-relaxed text-muted [overflow-wrap:anywhere]",
+              below && "max-sm:order-last max-sm:mt-0 max-sm:basis-full",
+            )}
+          >
             {subtitle}
           </p>
         ) : null}

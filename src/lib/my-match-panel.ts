@@ -33,8 +33,9 @@ export type PanelBooking = {
  * What to say when there is nothing to check in for:
  * - `no-fixtures`: on a team whose fixtures aren't published yet
  * - `games-played`: every regular-season fixture of the team is final
- * - `no-upcoming`: the team's next fixture has no kickoff time yet, or its
- *   result is overdue
+ * - `result-due`: a fixture of the team has kicked off and has no result
+ *   (`due` names it)
+ * - `no-upcoming`: the team's next fixture has no kickoff time yet
  * - `bracket-pending`: playoffs, but the bracket isn't drawn yet
  * - `through`: won their round; the next one isn't drawn yet
  * - `champion`: won the final, and the league has confirmed the title
@@ -48,6 +49,7 @@ export type PanelBooking = {
 export type PanelIdle =
   | "no-fixtures"
   | "games-played"
+  | "result-due"
   | "no-upcoming"
   | "bracket-pending"
   | "through"
@@ -69,6 +71,8 @@ export type MyMatchPanel<M extends PanelMatch, B extends PanelBooking> = {
    *  comes before `next` (or there is no `next`). */
   covered: { match: M; booking: B } | null;
   idle: PanelIdle;
+  /** With `result-due`: the team's earliest fixture still missing a result. */
+  due: M | null;
   /** The roster the idle state speaks for (not withdrawn), if any. */
   teamId: string | null;
 };
@@ -140,11 +144,25 @@ export function myMatchPanel<
 
   const activeTeamId =
     rosterTeamIds.find((id) => !input.withdrawnTeamIds.has(id)) ?? null;
+  const idle = idleState(input, activeTeamId);
+  const due =
+    idle === "no-upcoming"
+      ? (input.matches
+          .filter(
+            (m) =>
+              (m.homeTeamId === activeTeamId || m.awayTeamId === activeTeamId) &&
+              m.status !== MATCH_STATUS.COMPLETED &&
+              m.scheduledAt != null &&
+              m.scheduledAt.getTime() <= input.nowMs,
+          )
+          .sort(byKickoff)[0] ?? null)
+      : null;
   return {
     next,
     live,
     covered,
-    idle: idleState(input, activeTeamId),
+    idle: due ? "result-due" : idle,
+    due,
     teamId: activeTeamId,
   };
 }

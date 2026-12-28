@@ -101,7 +101,9 @@ Captain report, admin import, league feed and roster scan all end in
   (`src/app/actions/match-report.ts`, via `src/app/matches/[id]/report-result.tsx`).
   It is one `<ActionForm>` with a `detect`/`import` intent, so results toast.
   `admin-copy-guard.test.ts` and `match-import-controls.test.ts` pin the button
-  names ("Auto-fetch games", "Add game") and the wiring.
+  names ("Auto-fetch games", "Add game") and the wiring. One line at a time
+  sits under the field: the help while it is empty, then what the typed text
+  will import, or in red that no match ID was found in it.
 - **Captains import; only admins type a score.** Guards live in
   `src/lib/match-report-service.ts` (`test/integration/match-report.itest.ts`):
   active season, results open for the phase, match not COMPLETED, viewer
