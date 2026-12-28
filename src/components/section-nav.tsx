@@ -6,6 +6,7 @@ import {
   aboveAllSections,
   chipBarEdges,
   chipBarMask,
+  enteredSection,
   revealChipScrollLeft,
   type ChipBarEdges,
 } from "@/lib/chip-bar";
@@ -315,9 +316,15 @@ export function SectionNav({
             return;
           }
         }
-        const entered = entries.find((entry) => entry.isIntersecting);
+        const entered = enteredSection(
+          entries.map((entry) => ({
+            id: sectionId(entry.target),
+            entered: entry.isIntersecting,
+          })),
+          inBand,
+        );
         if (entered) {
-          setActive(sectionId(entered.target));
+          setActive(entered);
           return;
         }
         const remaining = inBand.values().next().value;

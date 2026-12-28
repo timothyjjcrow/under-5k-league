@@ -553,6 +553,53 @@ test("shared standings links land on the selected panel on a phone", async ({ pa
   await expect(current).toHaveText("Playoff race");
 });
 
+test("the jump bar names the section on screen when scroll updates arrive together", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // A busy page delivers several observer records in one callback. Hold them
+  // while the page passes Fixtures, then let them all arrive at once.
+  await page.addInitScript(() => {
+    const state = window as unknown as { holdRecords: boolean; releaseRecords: () => void };
+    const waiting: (() => void)[] = [];
+    const Native = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Native {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        const held: IntersectionObserverEntry[] = [];
+        super((entries, observer) => {
+          held.push(...entries);
+          const deliver = () => {
+            const batch = held.splice(0);
+            if (batch.length) callback(batch, observer);
+          };
+          if (state.holdRecords) waiting.push(deliver);
+          else deliver();
+        }, options);
+      }
+    };
+    state.releaseRecords = () => {
+      state.holdRecords = false;
+      for (const deliver of waiting.splice(0)) deliver();
+    };
+  });
+  await page.goto("/schedule");
+  const bar = page.getByRole("navigation", { name: "Schedule sections" });
+  await untilHydrated(page, bar);
+  await page.evaluate(async () => {
+    const state = window as unknown as { holdRecords: boolean; releaseRecords: () => void };
+    const painted = () => new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 50))));
+    window.scrollTo(0, 0);
+    await painted();
+    state.holdRecords = true;
+    for (const id of ["fixtures", "standings"]) {
+      document.getElementById(id)!.scrollIntoView({ behavior: "instant", block: "start" });
+      await painted();
+    }
+    state.releaseRecords();
+  });
+  await expect(page.getByRole("tabpanel", { name: "Table", exact: true })).toBeInViewport();
+  await expect(bar.locator('a[aria-current="location"]')).toHaveText("Standings");
+});
+
 test("previewing another week keeps the full schedule filters and survives a match visit", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/schedule?week=results&slate=1");

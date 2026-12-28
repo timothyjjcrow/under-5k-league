@@ -932,6 +932,10 @@ the league is already draftable and many visitors have joined. Write for both.
   it (the tiebreaker folds stayed shut in `e2e-postseason/tiebreaker.spec.ts`).
   A chip opens only its own section, never a card's inner disclosures.
   `schedule-jump-bar.test.ts` pins both props.
+- **Every `SectionNav` lights only a section still on screen**
+  (`enteredSection` in `chip-bar.ts`): a busy phone delivers several scroll
+  updates at once, and lighting the first one to enter left "Fixtures" lit
+  over the standings.
 - **A side's playoff stakes flow as one wrapping line of outcome pairs**
   (Win, Draw, Loss, each with its result), not a row per outcome.
 - **Before fixtures, the empty state's match-night callout follows an open

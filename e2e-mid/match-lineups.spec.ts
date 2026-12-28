@@ -270,6 +270,9 @@ test("former players retain actual appearances and auction receipts while identi
 
     await page.goto(`/seasons/${f.seasonId}`);
     await expect(page.getByRole("heading", { name: "Auction history", exact: true })).toBeVisible();
+    // The rosters above unfold on a wide screen once the page hydrates, which
+    // moves this card; clicking before that can miss the summary.
+    await expect(page.locator("#roster-list")).toHaveAttribute("open", "");
     await page.getByText("View 1 recorded nominations", { exact: true }).click();
     await expect(page.getByRole("link", { name: f.oldName, exact: true })).toBeVisible();
     await expect(page.getByText("$47 ·", { exact: false })).toBeVisible();

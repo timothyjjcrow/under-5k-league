@@ -105,3 +105,17 @@ export function aboveAllSections({
   if (anyInBand || sectionTops.length === 0) return false;
   return Math.min(...sectionTops) > viewportHeight * SECTION_BAND_BOTTOM;
 }
+
+/**
+ * The section to light after a batch of observer records: the first one that
+ * entered and is still in the band. A busy page delivers several frames in
+ * one callback, so a section can enter and leave within the batch; lighting
+ * it anyway left "Fixtures" lit over the standings, with nothing more to
+ * come that would correct it. `inBand` is the state after the whole batch.
+ */
+export function enteredSection(
+  batch: readonly { id: string; entered: boolean }[],
+  inBand: ReadonlySet<string>,
+): string | undefined {
+  return batch.find(({ id, entered }) => entered && inBand.has(id))?.id;
+}
