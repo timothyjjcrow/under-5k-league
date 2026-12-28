@@ -98,14 +98,6 @@ describe("player profile identity panel", () => {
     expect(unjoined).not.toContain('href="/meta/');
   });
 
-  it("only offers a shortlist for players in the current pool and hydrates unsaved", () => {
-    expect(render({ poolListed: true })).not.toContain("shortlist");
-    const active = render({ poolListed: true, poolSeasonId: "season-9" });
-    expect(active).toContain("Save Aster to this season’s shortlist");
-    expect(active).toContain('aria-pressed="false"');
-    expect(active).not.toContain("player-pins");
-  });
-
   it("names signup positions and links played games to the individual box score", () => {
     const html = render({
       signup: { roles: "1,4" },

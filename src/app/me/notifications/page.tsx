@@ -7,12 +7,13 @@ import { getSessionUser } from "@/lib/auth";
 import { signInHref } from "@/lib/sign-in";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { InboxBellSync } from "@/components/notification-bell";
-import { feedPreview, notificationFeed } from "@/lib/notification-service";
+import { AccountHeader } from "@/components/account-tabs";
+import { feedPreview, notificationFeed, readPreferences } from "@/lib/notification-service";
 import { groupLabels, type NotificationItem } from "@/lib/notification-types";
 import { InboxAction, RefreshInbox } from "../following/controls";
+import { PreferenceEditor } from "./preference-editor";
 
-export const metadata = { title: "Notifications", robots: { index: false, follow: false, nocache: true } };
-const link = textLink("my-0 inline-flex min-h-11 items-center gap-1 text-sm");
+export const metadata = { title: "Alerts", robots: { index: false, follow: false, nocache: true } };
 
 function Section({ label, items, userId }: { label: string; items: NotificationItem[]; userId: string }) {
   if (!items.length) return null;
@@ -54,35 +55,37 @@ function Section({ label, items, userId }: { label: string; items: NotificationI
 export default async function Notifications() {
   const user = await getSessionUser();
   if (!user) redirect(signInHref("/me/notifications"));
-  const feed = await notificationFeed(user.id);
-  const { items, followingCount } = feed;
+  const [feed, preferences] = await Promise.all([notificationFeed(user.id), readPreferences(user.id)]);
+  const { items } = feed;
   const unread = items.filter(i => !i.read).map(i => i.key);
   return (
-    <div className="mx-auto max-w-3xl space-y-4 [overflow-wrap:anywhere]" data-notifications>
+    <div className="space-y-5 [overflow-wrap:anywhere]" data-notifications>
       <InboxBellSync preview={feedPreview(user.id, feed)} />
-      <header>
-        <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <h1 className="font-display text-3xl font-semibold">Notifications</h1>
-          <nav className="flex flex-wrap items-center gap-x-5" aria-label="Notification options">
-            <Link href="/me/following" className={link}>My follows ({followingCount})</Link>
-            <Link href="/me/notifications/settings" className={link}>Notification settings <LinkArrow /></Link>
-          </nav>
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <p className="mr-auto text-sm text-muted" role="status">{unread.length ? `${unread.length} unread` : "You’re all caught up."}</p>
+      <AccountHeader active="alerts" title="Alerts"
+        subtitle={<span role="status">{unread.length ? `${unread.length} unread` : "You’re all caught up."}</span>}>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="#settings" className={textLink("my-0 mr-2 inline-flex min-h-11 items-center text-sm lg:not-focus:sr-only")}>Alert settings ↓</a>
           {!!unread.length && <InboxAction all keys={unread} notifications viewerId={user.id} />}
           <RefreshInbox syncsBell />
         </div>
-      </header>
+      </AccountHeader>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+      <div className="min-w-0 space-y-4">
       <Section label="Needs your attention" items={items.filter(i => i.action)} userId={user.id} />
       <Section label="Recent" items={items.filter(i => !i.action)} userId={user.id} />
       {!items.length && (
         <Card className="p-5">
           <h2 className="font-display text-xl font-semibold">No updates yet</h2>
           <p className="mt-1 text-sm text-muted">When there’s news about your team, matches or follows, you’ll find it here.</p>
-          <Link href="/me/notifications/settings" className={link}>Choose what to receive <LinkArrow /></Link>
         </Card>
       )}
+      </div>
+      <section id="settings" aria-labelledby="alert-settings" tabIndex={-1} className="min-w-0 scroll-mt-24 focus-visible:outline-accent">
+        <h2 id="alert-settings" className="font-display text-xl font-semibold">Alert settings</h2>
+        <p className="mt-1 text-sm text-muted">Choose what appears in your bell and this list, on every device. Discord is separate.</p>
+        <PreferenceEditor key={user.id} userId={user.id} initial={preferences} />
+      </section>
+      </div>
     </div>
   );
 }

@@ -2,8 +2,9 @@
 
 import { useRef, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { useTeamPins } from "@/components/team-pins";
-import { TeamCrest } from "@/components/ui";
+import Link from "@/components/app-link";
+import { useFollows } from "@/components/follows";
+import { TeamCrest, textLink } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 type Team = { id: string; name: string; logoUrl: string | null };
@@ -20,14 +21,14 @@ type Series = {
 // Leave the match cards and their check-in / prediction forms mounted when
 // switching groups. Only the visible subset changes.
 export function SlateBrowser({
-  seasonId, teams, series, children,
+  teams, series, children,
 }: {
-  seasonId: string;
   teams: Team[];
   series: Series[];
   children: ReactNode[];
 }) {
-  const { pinned, togglePin } = useTeamPins(seasonId);
+  const { followed, toggle, signedIn } = useFollows("teams");
+  const pinned = teams.filter(t => followed.includes(t.id)).map(t => t.id);
   const filter = useSearchParams().get("slate") ?? "all";
   function setFilter(next: string) {
     const url = new URL(window.location.href);
@@ -50,7 +51,7 @@ export function SlateBrowser({
       id: "group-" + group, label: "Group " + group,
       count: series.filter(m => m.group === group).length,
     })) : []),
-    { id: "following", label: "★ Pinned", count: series.filter(follows).length },
+    { id: "following", label: "★ Following", count: series.filter(follows).length },
   ].filter(item => item.count > 0 && !(item.id === "race" && item.count === series.length));
   const selected = filters.find(item => item.id === filter) ?? filters[0];
   function visible(m: Series) {
@@ -102,18 +103,20 @@ export function SlateBrowser({
           className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-info hover:underline sm:min-h-9"
         >
           <span aria-hidden className="text-lg text-accent">{pinned.length ? "★" : "☆"}</span>
-          {pinned.length ? "Edit pins" : "Pin teams"}
+          {pinned.length ? "Teams you follow" : "Follow teams"}
         </button>
       </div>
-      <dialog ref={dialog} aria-label="Pin teams"
+      <dialog ref={dialog} aria-label="Follow teams"
         className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl border border-line bg-surface p-0 text-fg shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-sm"
         onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}
       >
         <div className="flex max-h-[80dvh] flex-col">
           <div className="flex items-center justify-between gap-3 border-b border-line-soft p-4">
             <div>
-              <p className="font-display text-xl font-semibold">Pin teams</p>
-              <p className="mt-1 text-xs text-muted">Pins stay in this browser for the season. Pinning a team won’t turn on alerts.</p>
+              <p className="font-display text-xl font-semibold">Follow teams</p>
+              <p className="mt-1 text-xs text-muted">Their matches come first here. {signedIn
+                ? <>Turn on alerts from a team’s page or <Link href="/me/following#settings" className={textLink()}>Following</Link>.</>
+                : "Kept on this device. Sign in to get alerts too."}</p>
             </div>
             <button type="button" onClick={() => dialog.current?.close()} className="min-h-11 rounded-lg bg-accent px-4 font-semibold text-bg hover:bg-amber-300">Done</button>
           </div>
@@ -121,7 +124,7 @@ export function SlateBrowser({
             {teams.map(team => {
               const active = pinned.includes(team.id);
               return (
-                <button key={team.id} type="button" aria-pressed={active} onClick={() => togglePin(team.id)}
+                <button key={team.id} type="button" aria-pressed={active} onClick={() => toggle(team.id, team.name)}
                   className={cn("flex min-h-12 items-center gap-3 rounded-lg border p-2.5 text-left text-sm font-medium hover:bg-surface-2",
                     active ? "border-accent/60 bg-accent/5" : "border-line")}>
                   <TeamCrest seed={team.id} name={team.name} logoUrl={team.logoUrl} size={28} />
@@ -143,7 +146,7 @@ export function SlateBrowser({
           >
             {children[i]}
             {follows(m) && <span className="pointer-events-none absolute right-2.5 top-1 text-base text-accent">
-              <span aria-hidden>★</span><span className="sr-only">Pinned in this browser</span>
+              <span aria-hidden>★</span><span className="sr-only">You follow a team in this match</span>
             </span>}
           </li>
         ))}

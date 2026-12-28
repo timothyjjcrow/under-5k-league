@@ -25,8 +25,8 @@ describe("player directory first response", () => {
     expect(html.match(/id="pool-row-user/g)).toHaveLength(30);
     expect(html).toContain('href="/players/user29"');
     expect(html).toContain("3971 MMR");
-    expect(html).toContain("Bookmark Participant 0");
-    expect(html).not.toContain("Bookmark Participant 29");
+    expect(html).toContain("Follow Participant 0");
+    expect(html).not.toContain("Follow Participant 29");
   });
 
   it("folds a long pool to its first 30 rows, never hiding a linked card", () => {
@@ -43,7 +43,7 @@ describe("player directory first response", () => {
 
   it("always includes the scouting card opened by a shared link", () => {
     const html = directory("scout=user29");
-    expect(html).toContain("Bookmark Participant 29");
+    expect(html).toContain("Follow Participant 29");
     expect(html).toContain("data-pool-card");
   });
 });

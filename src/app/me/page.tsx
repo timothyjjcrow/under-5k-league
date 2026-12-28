@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { InviteLink } from "@/components/invite-link";
+import { AccountTabs } from "@/components/account-tabs";
 import { TeamRoomLinks } from "@/components/team-room-links";
 import { SectionHashReveal, SectionLink } from "@/components/section-nav";
 import type { User } from "@prisma/client";
@@ -497,23 +498,16 @@ export default async function MePage({
   // it for them, instead of taking the first screen of a phone.
   const joining =
     signupsOpen && !isRegistered && !isRostered && !registrationRemoved;
-  const accountPages = (
-    <nav aria-label="Account pages" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-      <Link data-follow-entry href="/me/following" className={buttonClasses("secondary", "sm", "min-h-11")}>Following</Link>
-      <Link data-hours-entry href="/me/availability" className={buttonClasses("secondary", "sm", "min-h-11")}>Availability</Link>
-      <Link data-coach-entry href="/me/coach" className={buttonClasses("secondary", "sm", "min-h-11")}>My coach</Link>
-      {season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
-    </nav>
-  );
 
   return (
     <div className="space-y-5">
       <SectionHashReveal ids={["profile-away", "profile-signup", "profile-discord", "profile-streaming", "profile-obs", "profile-dota"]} openNested="marked" />
+      {joining ? null : <AccountTabs active="account" />}
       <PageTitle
         title="My account"
-        action={joining ? null : accountPages}
+        action={season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
       />
-      {/* Jumps within this page; the links beside the title leave it. */}
+      {/* Jumps within this page; the tabs above the title leave it. */}
       <nav aria-label="Account sections" className="flex flex-wrap gap-x-4 text-sm">
         <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-signup">{isRostered ? "My team" : "Signup"}</SectionLink>
         <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-discord">Discord</SectionLink>
@@ -1310,7 +1304,7 @@ export default async function MePage({
       )}
       </section>
 
-      {joining ? accountPages : null}
+      {joining ? <AccountTabs active="account" /> : null}
 
       <Suspense fallback={null}>
         <AwayDatesSection away={away} />

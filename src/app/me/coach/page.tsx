@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "@/components/app-link";
-import { Badge, Button, Card, textLink } from "@/components/ui";
+import { AccountHeader } from "@/components/account-tabs";
+import { Button, Card, textLink } from "@/components/ui";
 import { CoachGames } from "@/components/coach-games";
 import { getSessionUser } from "@/lib/auth";
 import { signInHref } from "@/lib/sign-in";
@@ -13,7 +14,7 @@ import { loadCoach } from "@/lib/coach-data";
 import { ReplayCheck } from "./check";
 
 export const metadata = {
-  title: "My performance coach",
+  title: "My coach",
   robots: { index: false, follow: false, nocache: true },
   referrer: "no-referrer",
 };
@@ -185,14 +186,8 @@ export default async function CoachPage({ searchParams }: {
   const data = await loadCoach(user.id, season);
   if (!data && season) notFound();
   const masthead = (
-    <header className="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <Badge tone="accent">Only you</Badge>
-        <h1 className="mt-2 font-display text-3xl font-semibold">My performance coach</h1>
-        <p className="mt-1 text-sm text-muted">Review your league games and find something to practice.</p>
-      </div>
-      <Link href="/me" className={link}>My account →</Link>
-    </header>
+    <AccountHeader active="coach" title="My coach"
+      subtitle="Review your league games and find something to practice. Only you see this." />
   );
   if (!data) return (
     <div className="space-y-5">{masthead}

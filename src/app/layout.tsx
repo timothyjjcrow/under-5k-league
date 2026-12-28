@@ -1,3 +1,4 @@
+import { FollowsProvider } from "@/components/follows";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import type { Metadata, Viewport } from "next";
 // Condensed display face for headings & stat numbers — the "jersey/billboard"
@@ -208,6 +209,7 @@ export default async function RootLayout({
         </a>
         {/* Remembers whose invite link opened this browser (invite-credit.ts). */}
         <InviteRefCapture />
+        <FollowsProvider viewerId={user?.id ?? null}>
         <SiteResultsProvider>
           <SiteHeader
             // Display fields only: the header is a client component, so the
@@ -242,6 +244,7 @@ export default async function RootLayout({
             <TvPlayerProvider>{children}</TvPlayerProvider>
           </main>
         </SiteResultsProvider>
+        </FollowsProvider>
         <SiteFooter
           phase={season?.status ?? null}
           draftStatus={draftStatus}

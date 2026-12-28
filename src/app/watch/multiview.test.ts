@@ -55,12 +55,12 @@ it("shows verified names and local kickoff per fixture without scores, with dire
   expect(render(false).match(/href="https:\/\/twitch.tv\//g)).toHaveLength(4);
 });
 
-it("brings pinned fixtures forward, preserves direct links and keeps each followed channel in one guide row", () => {
+it("brings followed teams forward, preserves direct links and keeps each followed channel in one guide row", () => {
   function render(enabled: boolean, requested?: string) {
     return renderToStaticMarkup(createElement(ChannelGuide, {
       streams: [caster, a, other, pub], guide, requested, fits: true, hidden: false,
       follows: {}, following: ["caster"], context: {}, playing: [], watch: vi.fn(),
-      teamOrder: { matches: new Set(["b"]), enabled, toggle: vi.fn(), hasPins: true },
+      teamOrder: { matches: new Set(["b"]), enabled, toggle: vi.fn(), hasTeams: true },
     }));
   }
   const firstSeries = (html: string) => html.match(/data-tv-series="([^"]+)"/)?.[1];

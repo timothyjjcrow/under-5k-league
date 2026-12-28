@@ -397,7 +397,6 @@ export default async function PlayerProfilePage({
         user={user}
         isSelf={isSelf}
         poolListed={!!season}
-        poolSeasonId={activeReg ? season?.id : undefined}
         canSeeLeagueContact={canSeeLeagueContact}
         comparable={hasLeagueGames}
         hasBroadcast={!!broadcast}

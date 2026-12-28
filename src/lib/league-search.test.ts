@@ -123,7 +123,7 @@ describe("search destinations", () => {
     const signedIn = searchPages(pages, [], "player", null);
     expect(leagueSearch(signedIn, null, "followed players")[0]?.href).toBe("/me/following");
     expect(leagueSearch(signedIn, null, "bell")[0]?.href).toBe("/me/notifications");
-    expect(leagueSearch(signedIn, null, "notification settings")[0]?.href).toBe("/me/notifications/settings");
+    expect(leagueSearch(signedIn, null, "notification settings")[0]?.href).toBe("/me/notifications#settings");
     expect(searchPages(pages, [], null, null).some(p =>
       p.href === "/me/following" || p.href.startsWith("/me/notifications"))).toBe(false);
   });

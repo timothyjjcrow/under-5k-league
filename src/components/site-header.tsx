@@ -542,7 +542,7 @@ export function SiteHeader({
                   }}
                   className={cn(
                     "league-menu-trigger flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
-                    accountOpen || adminActive || pathname === "/me" || pathname === "/me/following" || pathname.startsWith("/me/notifications")
+                    accountOpen || adminActive || pathname === "/me" || pathname.startsWith("/me/")
                       ? "border-accent/40 bg-accent/5"
                       : "border-line",
                   )}
@@ -665,7 +665,6 @@ export function SiteHeader({
       {onAir && <LivePlayerRings listings={listings} />}
       {searchLogin ? (
         <LeagueSearch
-          seasonId={seasonId ?? null}
           key={`${seasonId}:${phase}`}
           pages={searchPages(
             items, searchNav(navState), user?.id ?? null, join,

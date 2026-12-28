@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar, buttonClasses, textLink } from "@/components/ui";
-import { usePlayerPins } from "@/components/team-pins";
+import { useFollows } from "@/components/follows";
 import { comparePlayerMatches } from "@/lib/compare";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +14,7 @@ const FIELD =
 
 /**
  * One side of the comparison: a box to type a name in, with the players under
- * it. Empty, it lists everyone (saved players first), so it still browses
+ * it. Empty, it lists everyone (followed players first), so it still browses
  * like the menu it replaced. Up and Down move, Enter picks, Escape closes.
  */
 function PlayerBox({ label, value, players, saved, inputRef, onChoose }: {
@@ -125,7 +125,7 @@ function PlayerBox({ label, value, players, saved, inputRef, onChoose }: {
                 <span aria-hidden><Avatar name={player.name} src={player.avatar} size={26} /></span>
                 <span className="min-w-0 flex-1 truncate">{player.name}</span>
                 {saved.includes(player.id) ? (
-                  <span role="img" aria-label="Saved" className="text-accent">★</span>
+                  <span role="img" aria-label="Following" className="text-accent">★</span>
                 ) : null}
               </li>
             ))}
@@ -151,20 +151,18 @@ function PlayerBox({ label, value, players, saved, inputRef, onChoose }: {
  */
 export function ComparePicker({
   players,
-  seasonId,
   defaultA,
   defaultB,
 }: {
   players: Option[];
-  seasonId: string | null;
   defaultA: string;
   defaultB: string;
 }) {
   const router = useRouter();
   const boxes = { a: useRef<HTMLInputElement>(null), b: useRef<HTMLInputElement>(null) };
   const [pair, setPair] = useState({ a: defaultA, b: defaultB });
-  const { pinned } = usePlayerPins(seasonId ?? "");
-  const saved = seasonId ? pinned : [];
+  const { followed } = useFollows("players");
+  const saved = followed;
   const ready = pair.a && pair.b && pair.a !== pair.b;
 
   function open({ a, b }: typeof pair) {

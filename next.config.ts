@@ -150,6 +150,8 @@ const nextConfig: NextConfig = {
       // The rooting guide is a section of the Playoff race page. The team and
       // picks in an old link carry over (2026-12-28).
       { source: "/rooting", destination: "/simulator#sim-rooting", permanent: true },
+      // Alert settings sit beside the alerts (2026-12-28).
+      { source: "/me/notifications/settings", destination: "/me/notifications#settings", permanent: true },
       ...leagueIconRedirects(),
     ];
   },

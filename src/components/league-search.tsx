@@ -12,7 +12,7 @@ import Link from "@/components/app-link";
 import { Avatar, TeamCrest } from "@/components/ui";
 import { PageSymbol } from "@/components/page-symbol";
 import { HeroIcon } from "@/components/hero-icon";
-import { usePlayerPins, useTeamPins } from "@/components/team-pins";
+import { useFollows } from "@/components/follows";
 import { leagueSearch, type LeagueDirectory } from "@/lib/league-search";
 import type { NavLink } from "@/lib/site-nav";
 import { cn } from "@/lib/utils";
@@ -68,11 +68,9 @@ export function SearchTrigger({ onOpen }: { onOpen: () => void }) {
  * opener. Keep navigation usable while names load, or if the request fails. */
 export function LeagueSearch({
   pages,
-  seasonId,
   onDismiss,
 }: {
   pages: NavLink[];
-  seasonId: string | null;
   onDismiss: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -86,8 +84,8 @@ export function LeagueSearch({
   const hasPool = pages.some((page) => page.href === "/players");
   const hasTeams = pages.some((page) => page.href === "/teams");
   const hasHeroes = pages.some(page => page.href === "/meta");
-  const { pinned } = useTeamPins(seasonId ?? "");
-  const { pinned: savedPlayers } = usePlayerPins(seasonId ?? "");
+  const { followed: followedTeams } = useFollows("teams");
+  const { followed: followedPlayers } = useFollows("players");
   const hint = hasHeroes && hasTeams
     ? "Find a player, team, hero or page"
     : hasTeams
@@ -126,12 +124,12 @@ export function LeagueSearch({
   }, [hasPool, attempt]);
 
   const followed = !query.trim() && hasTeams
-    ? (directory?.teams ?? []).filter(t => pinned.includes(t.id)).map(t => ({
+    ? (directory?.teams ?? []).filter(t => followedTeams.includes(t.id)).map(t => ({
         ...t, label: t.name, href: "/teams/" + t.id, kind: "Team" as const,
       }))
     : [];
   const saved = !query.trim() && hasPool
-    ? (directory?.players ?? []).filter(p => savedPlayers.includes(p.id)).map(p => ({
+    ? (directory?.players ?? []).filter(p => followedPlayers.includes(p.id)).map(p => ({
         ...p, label: p.name, href: "/players/" + p.id, kind: "Player" as const,
       }))
     : [];
@@ -292,11 +290,11 @@ export function LeagueSearch({
                 <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
                   {item.label}
                 </span>
-                {item.kind === "Team" && pinned.includes(item.id) && (
-                  <span className="text-accent" aria-label="Pinned in this browser" role="img">★</span>
+                {item.kind === "Team" && followedTeams.includes(item.id) && (
+                  <span className="text-accent" aria-label="Following" role="img">★</span>
                 )}
-                {item.kind === "Player" && savedPlayers.some(id => item.href === "/players/" + id) && (
-                  <span className="text-accent" aria-label="Saved player" role="img">★</span>
+                {item.kind === "Player" && followedPlayers.some(id => item.href === "/players/" + id) && (
+                  <span className="text-accent" aria-label="Following" role="img">★</span>
                 )}
                 <span className="text-xs text-muted">{item.kind}</span>
                 <span

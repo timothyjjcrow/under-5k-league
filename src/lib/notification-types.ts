@@ -1,3 +1,4 @@
+import type { FollowedIds } from "./followed-ids";
 import type { Season } from "@prisma/client";
 import type { FollowRow, FollowKind } from "./follow-types";
 
@@ -92,4 +93,5 @@ export type BellPreview = {
   items: NotificationItem[];
   follows: { kind: FollowKind; label: string; href: string }[];
   followingCount: number;
+  followed: FollowedIds;
 };

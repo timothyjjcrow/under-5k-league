@@ -59,7 +59,6 @@ import { HeroIcon } from "@/components/hero-icon";
 import { Landscape } from "@/components/landscape/landscape";
 import styles from "./team-banner.module.css";
 import { rosterHero } from "../team-directory";
-import { FollowTeam } from "../follow-team";
 import { comparisonPath, teamProgress } from "../compare-data";
 import { SeasonTrend } from "./season-trend";
 import { CAPTAINS_ANCHOR, CAPTAINS_HREF, captainsMatchHref, captainsPageOpen } from "@/lib/captains";
@@ -549,9 +548,6 @@ export default async function TeamPage({
                   <Link href={captainHref} className={textLink("text-sm")}>
                     Captain tools <LinkArrow />
                   </Link>
-                ) : null}
-                {team.season.isActive ? (
-                  <FollowTeam seasonId={team.season.id} teamId={team.id} name={team.name} />
                 ) : null}
                 {team.season.isActive && !team.withdrawn &&
                   <FollowLink userId={viewer?.id} kind="team" subjectId={team.id} label={team.name} />}

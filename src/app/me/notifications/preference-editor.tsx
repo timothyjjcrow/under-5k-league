@@ -30,7 +30,7 @@ export function PreferenceEditor({ userId, initial }: { userId: string; initial:
         setSaved(result);
         refreshBell();
         router.refresh();
-        pushToast("success", "Notification settings saved.");
+        pushToast("success", "Alert settings saved.");
       } catch {
         setError("Couldn’t save your settings. Check your connection and try again.");
       }
@@ -40,7 +40,7 @@ export function PreferenceEditor({ userId, initial }: { userId: string; initial:
   return (
     <form onSubmit={e => { e.preventDefault(); save(); }} className="mt-4 space-y-3" aria-busy={pending}>
       <fieldset disabled={pending} className="min-w-0">
-        <legend className="sr-only">Website notifications</legend>
+        <legend className="sr-only">Website alerts</legend>
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
           <Button type="button" variant="secondary" onClick={() => setChosen([])} disabled={!chosen.length}>Mute all</Button>
           <Button type="button" variant="ghost" onClick={() => setChosen(defaultKinds)}>Restore defaults</Button>

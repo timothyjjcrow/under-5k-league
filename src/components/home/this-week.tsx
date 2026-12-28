@@ -218,7 +218,6 @@ export async function ThisWeek({
   if (focus.length > 1) {
     const rows = (
           <SlateBrowser
-            seasonId={season.id}
             teams={teams.map(team => pickSide(team.id)).sort((a, b) => a.name.localeCompare(b.name, "en"))}
             series={focus.map(m => ({
               id: m.id,

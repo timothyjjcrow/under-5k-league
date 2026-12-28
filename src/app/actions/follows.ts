@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { requireUser } from "@/lib/auth";
 import { invalidateAutomationGateBestEffort } from "@/lib/automation-gate-invalidation";
-import { changeFollow, followInbox, type FollowChange, type FollowUpdate } from "@/lib/follow-service";
+import { changeFollow, followInbox, importDeviceFollows, quickFollowChange, type FollowChange, type FollowUpdate } from "@/lib/follow-service";
+import type { FollowedIds, FollowedKind } from "@/lib/followed-ids";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -23,6 +24,30 @@ export async function setFollow(input: FollowChange): Promise<FollowUpdate> {
     if (update.ok) invalidateAutomationGateBestEffort();
     return update;
   } catch { return failed; }
+}
+
+/** The star in a list: follow without alerts, or unfollow. */
+export async function quickFollow(input: { viewerId: string; kind: FollowedKind; id: string; on: boolean }):
+  Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const user = await requireUser();
+    // A captain building a draft shortlist taps far more often than anyone
+    // edits alerts, so the star has its own allowance.
+    if (!rateLimit("follow-star:" + user.id, { limit: 120, windowMs: 60_000 }, Date.now()).allowed) return busy;
+    if (input?.viewerId !== user.id) return switched;
+    const result = await quickFollowChange(user.id, input);
+    if (!result.ok) return result;
+    if (result.discord) invalidateAutomationGateBestEffort();
+    return { ok: true };
+  } catch { return failed; }
+}
+
+/** Null when nothing was saved: the browser keeps its list and tries again. */
+export async function importFollows(viewerId: string, device: FollowedIds): Promise<FollowedIds | null> {
+  try {
+    const userId = await subscriber();
+    return userId && userId === viewerId ? await importDeviceFollows(userId, device) : null;
+  } catch { return null; }
 }
 
 const switched = { ok: false, message: "Account changed. Refresh before updating alerts." } as const;

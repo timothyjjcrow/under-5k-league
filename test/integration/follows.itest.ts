@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { markFollowRead, muteFollowMessages, setFollow } from "@/app/actions/follows";
+import { importFollows, markFollowRead, muteFollowMessages, quickFollow, setFollow } from "@/app/actions/follows";
 import { requireUser } from "@/lib/auth";
 import { loadAutomationGateSnapshot } from "@/lib/automation-gate";
 import { linkDiscordAccount, unlinkDiscordAccount } from "@/lib/discord-link-service";
 import { claimFollowDelivery, sendDueFollowAlerts } from "@/lib/follow-delivery";
-import { followInbox, type FollowChange } from "@/lib/follow-service";
+import { followedIds, followInbox, type FollowChange } from "@/lib/follow-service";
 import { prisma } from "@/lib/prisma";
 import { __resetRateLimits } from "@/lib/rate-limit";
 import { runResultSync } from "@/lib/result-sync-service";
@@ -98,6 +98,51 @@ describe("private follows", () => {
     expect(await setFollow({ ...input, revision: changed.revision, remove: true })).toEqual({ ok: true, rule: null });
     expect(await prisma.followRule.count()).toBe(0);
     expect(network).not.toHaveBeenCalled();
+  });
+
+  it("keeps a starred team without alerts until its page turns them on", async () => {
+    const { user, home, away, scheduledAt, input } = await setup();
+    const star = { viewerId: user.id, kind: "teams" as const, id: home.team.id, on: true };
+    const rules = () => prisma.followRule.findMany({ where: { userId: user.id } });
+    expect((await quickFollow({ ...star, viewerId: "someone-else" })).ok).toBe(false);
+    expect((await quickFollow({ ...star, id: "missing" })).ok).toBe(false);
+    // Two tabs tapping the same star make one follow.
+    await raceN(2, () => quickFollow(star));
+    expect(await rules()).toMatchObject([{ kind: "team", subjectId: home.team.id, categories: "", discordId: null }]);
+    expect(await followedIds(await rules())).toEqual({ teams: [home.team.id], players: [], channels: [], alerts: [] });
+    at(scheduledAt);
+    expect(await followInbox(user.id)).toEqual([]);
+    vi.useRealTimers();
+    // DMs without a single alert to send are refused.
+    expect((await setFollow({ ...input, categories: [] })).ok).toBe(false);
+    // The team page may have loaded before the star was tapped.
+    await save({ ...input, discord: false });
+    expect((await followedIds(await rules())).alerts).toEqual([home.team.id]);
+    // The star never strips alerts chosen elsewhere.
+    expect(await quickFollow(star)).toEqual({ ok: true });
+    expect((await rules())[0].categories).toBe("start,result");
+    at(scheduledAt);
+    expect(await followInbox(user.id)).toHaveLength(1);
+    vi.useRealTimers();
+    expect(await quickFollow({ ...star, on: false })).toEqual({ ok: true });
+    expect(await quickFollow({ ...star, id: away.team.id, on: false })).toEqual({ ok: true });
+    expect(await rules()).toEqual([]);
+  });
+
+  it("moves a device's follows onto the account once, without touching its alerts", async () => {
+    const { user, home, away, input } = await setup();
+    await save({ ...input, discord: false });
+    const old = await makeSeason({ status: "COMPLETE", isActive: false });
+    const past = await makeCaptain(old.id, "Last season", 100, 1);
+    const device = { teams: [home.team.id, away.team.id, past.team.id, "../x"], players: [away.user.id, user.id], channels: ["nobody"], alerts: [away.team.id] };
+    expect(await importFollows("someone-else", device)).toBeNull();
+    const moved = await importFollows(user.id, device);
+    // The viewer never joined anything, and last season's team is gone.
+    expect(moved?.teams.sort()).toEqual([home.team.id, away.team.id].sort());
+    expect(moved?.players).toEqual([away.user.id]);
+    expect(moved?.alerts).toEqual([home.team.id]);
+    expect(await importFollows(user.id, device)).toEqual(moved);
+    expect(await prisma.followRule.count()).toBe(3);
   });
 
   it("gives only one worker the DM slot when both found an existing read receipt", async () => {

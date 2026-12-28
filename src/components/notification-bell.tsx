@@ -8,6 +8,7 @@ import { SiteResult } from "@/components/tv-spoilers";
 import { LocalTime } from "@/components/local-time";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { BellPreview, NotificationItem } from "@/lib/notification-types";
+import { syncFollows } from "@/components/follows";
 import { cn } from "@/lib/utils";
 
 const refreshEvent = "league-notifications-changed";
@@ -82,6 +83,7 @@ export function NotificationBell({ userId }: { userId: string }) {
     active.current?.abort();
     const request = new AbortController();
     active.current = request;
+    const readAt = Date.now();
     try {
       const response = await fetch("/api/notifications", { cache: "no-store", signal: request.signal });
       const data: BellPreview | null = response.ok ? await response.json() : null;
@@ -89,6 +91,7 @@ export function NotificationBell({ userId }: { userId: string }) {
       // A different tab can change the login without remounting this header.
       if (!data || data.userId !== userId) throw new Error();
       setPreview(data);
+      syncFollows(userId, data.followed, readAt);
       setFailed(false);
       last.current = Date.now();
     } catch {
@@ -109,6 +112,7 @@ export function NotificationBell({ userId }: { userId: string }) {
       if (data.userId !== userId || document.visibilityState !== "visible") return;
       active.current?.abort();
       setPreview(data);
+      syncFollows(userId, data.followed, Date.now());
       setFailed(false);
       last.current = Date.now();
     };
@@ -160,7 +164,7 @@ export function NotificationBell({ userId }: { userId: string }) {
   }, [open]);
 
   const unread = preview?.unread ?? 0;
-  const label = unread ? `Notifications · ${unread} unread` : "Notifications";
+  const label = unread ? `Alerts · ${unread} unread` : "Alerts";
   return (
     <div ref={root}>
       <button
@@ -188,17 +192,17 @@ export function NotificationBell({ userId }: { userId: string }) {
         )}
       </button>
       {open && (
-        <nav id={id} aria-label="Notifications"
+        <nav id={id} aria-label="Alerts"
           onClick={event => { if ((event.target as Element).closest("a")) setOpenPath(null); }}
           className="league-popover absolute right-0 top-full z-40 mt-3 max-h-[calc(100dvh-var(--mobile-dock-height)-6rem)] w-[23rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line p-2 text-sm [overflow-wrap:anywhere] max-[360px]:max-w-[calc(100vw-1rem)]">
           <div className="flex items-center gap-1 pb-1">
-            <h2 className="ml-2 font-display text-xl font-semibold">Notifications</h2>
+            <h2 className="ml-2 font-display text-xl font-semibold">Alerts</h2>
             {unread > 0 && <span className="ml-1 text-xs text-accent">{unread} new</span>}
-            <Link href="/me/notifications" aria-label="View all notifications"
+            <Link href="/me/notifications" aria-label="View all alerts"
               className={textLink("my-0 ml-auto inline-flex min-h-11 items-center px-1.5 text-xs font-medium")}>
               View all
             </Link>
-            <Link href="/me/notifications/settings" aria-label="Notification settings" title="Notification settings"
+            <Link href="/me/notifications#settings" aria-label="Alert settings" title="Alert settings"
               className={cn(row, "size-11 justify-center text-muted")}>
               <svg aria-hidden width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
                 <path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h5m5 0h8" />

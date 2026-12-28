@@ -40,7 +40,7 @@ export async function loadMatchStreams(
 // Resolve follow targets from precisely the verified channel shown on TV.
 // Logins can be reassigned. Never look up a Twitch identity by login alone.
 export async function loadTvCoverage(userId?: string, nowMs = Date.now()) {
-  const creators: { kind: "streamer"; subjectId: string; label: string }[] = [];
+  const creators: { kind: "streamer"; subjectId: string; label: string; ownerId: string }[] = [];
   // Keep verification times out of the public rows and their change cursor.
   const verifiedAtMs: Record<string, number> = {};
   if (!twitchConfigured()) return { coverage: null, creators, verifiedAtMs };
@@ -88,7 +88,7 @@ export async function loadTvCoverage(userId?: string, nowMs = Date.now()) {
       const name = channel.user.name || login;
       if (match) {
         // Following a caster is about league fixtures, not personal sessions.
-        creators.push({ kind: "streamer", subjectId: channel.twitchUserId, label: login });
+        creators.push({ kind: "streamer", subjectId: channel.twitchUserId, label: login, ownerId: channel.userId });
         result.streams.push({ login, name, match, kind, userId: channel.userId, avatarUrl: channel.user.avatar });
       } else {
         result.players.push({ login, name, userId: channel.userId, avatarUrl: channel.user.avatar });

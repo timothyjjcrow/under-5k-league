@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { cache } from "react";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { followedKinds, type FollowedIds, type FollowedKind } from "./followed-ids";
 import { retrySerializable } from "./serializable-retry";
 import { isUniqueViolation } from "./prisma-errors";
 import { castRemindersEnabled } from "./cast-reminders";
@@ -21,7 +23,11 @@ const bad = { ok: false, message: "Check the follow settings and try again." } a
 const stale = { ok: false, message: "These settings changed. Refresh before saving again." } as const;
 const unavailable = { ok: false, message: "This profile, team or stream is no longer available." } as const;
 const link = { ok: false, message: "Check your Discord link and notification settings." } as const;
+// Rules that can alert cost work in every feed and delivery; a quiet follow
+// is only a remembered id.
 const limit = 50;
+const quietLimit = 200;
+const QUIET = "";
 
 function view(row: FollowRow & { revision: string }, linked: string | null): FollowView {
   return {
@@ -53,7 +59,83 @@ async function targetLabel({ kind, subjectId }: FollowTarget) {
     if (!await hasJoinedLeague(subjectId)) return;
     return (await prisma.user.findUnique({ where: { id: subjectId }, select: { name: true } }))?.name;
   }
-  return (await loadTvCoverage()).creators.find(s => s.subjectId === subjectId)?.label;
+  const live = (await loadTvCoverage()).creators.find(s => s.subjectId === subjectId)?.label;
+  // A channel that has broadcast a league series keeps a public caster page.
+  return live ?? (await prisma.streamChannel.findFirst({
+    where: { twitchUserId: subjectId, broadcasts: { some: {} } }, select: { login: true },
+  }))?.login;
+}
+
+async function overLimit(db: Prisma.TransactionClient, key: FollowTarget & { userId: string }, quiet: boolean) {
+  const { userId, ...own } = key;
+  const others = await db.followRule.count({
+    where: { userId, NOT: own, categories: quiet ? QUIET : { not: QUIET } },
+  });
+  if (others < (quiet ? quietLimit : limit)) return null;
+  return quiet ? "You follow 200 already. Unfollow some to add another."
+    : "You have alerts on for 50 follows. Turn some off to add another.";
+}
+
+/** The ids behind these follows, for the lists that show a star beside them. */
+export async function followedIds(rows: readonly Pick<FollowRow, "kind" | "subjectId" | "categories">[]): Promise<FollowedIds> {
+  const channels = rows.some(r => r.kind === "streamer") ? await prisma.streamChannel.findMany({
+    where: { twitchUserId: { in: rows.filter(r => r.kind === "streamer").map(r => r.subjectId) } },
+    select: { twitchUserId: true, userId: true },
+  }) : [];
+  const owner = new Map(channels.map(c => [c.twitchUserId, c.userId]));
+  const ids: FollowedIds = { teams: [], players: [], channels: [], alerts: [] };
+  for (const { kind, subjectId, categories } of rows) {
+    const id = kind === "streamer" ? owner.get(subjectId) : subjectId;
+    if (!id) continue;
+    ids[kind === "streamer" ? "channels" : kind === "team" ? "teams" : "players"].push(id);
+    if (categories !== QUIET) ids.alerts.push(id);
+  }
+  return ids;
+}
+
+async function quickTarget(kind: FollowedKind, id: string): Promise<FollowTarget | null> {
+  if (kind !== "channels") return { kind: kind === "teams" ? "team" : "player", subjectId: id };
+  const channel = await prisma.streamChannel.findUnique({ where: { userId: id }, select: { twitchUserId: true } });
+  return channel && { kind: "streamer", subjectId: channel.twitchUserId };
+}
+
+const validId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+
+/** One tap in a list: follow without alerts, or stop following. */
+export async function quickFollowChange(userId: string, input: { kind: FollowedKind; id: string; on: boolean }):
+  Promise<{ ok: true; discord: boolean } | { ok: false; message: string }> {
+  if (!followedKinds.includes(input.kind) || !validId(input.id) || typeof input.on !== "boolean") return bad;
+  const target = await quickTarget(input.kind, input.id);
+  if (!target) return unavailable;
+  const key = { userId, ...target };
+  if (!input.on) {
+    const removed = await prisma.followRule.findFirst({ where: key, select: { discordId: true } });
+    await prisma.followRule.deleteMany({ where: key });
+    return { ok: true, discord: !!removed?.discordId };
+  }
+  const label = await targetLabel(target);
+  if (!label) return unavailable;
+  const full = await overLimit(prisma, key, true);
+  if (full) return { ok: false, message: full };
+  try {
+    await prisma.followRule.create({ data: { ...key, label: label.slice(0, 150), categories: QUIET, hideScores: true,
+      revision: randomUUID(), updatedAt: new Date() } });
+  } catch (error) {
+    // Already followed, perhaps with alerts on another device: leave it alone.
+    if (!isUniqueViolation(error)) throw error;
+  }
+  return { ok: true, discord: false };
+}
+
+/** Follows kept on a device before signing in join the account, without alerts. */
+export async function importDeviceFollows(userId: string, device: FollowedIds): Promise<FollowedIds> {
+  for (const kind of followedKinds) {
+    if (!Array.isArray(device?.[kind])) continue;
+    for (const id of device[kind].slice(0, quietLimit)) {
+      if (validId(id)) await quickFollowChange(userId, { kind, id, on: true });
+    }
+  }
+  return followedIds(await prisma.followRule.findMany({ where: { userId } }));
 }
 
 export async function changeFollow(userId: string, input: FollowChange): Promise<FollowUpdate> {
@@ -71,9 +153,11 @@ export async function changeFollow(userId: string, input: FollowChange): Promise
   }
   const allowed = allowedCategories(kind);
   if (typeof input.hideScores !== "boolean" || typeof input.discord !== "boolean" ||
-    !Array.isArray(input.categories) || !input.categories.length || input.categories.length > allowed.length ||
+    !Array.isArray(input.categories) || input.categories.length > allowed.length ||
     !input.categories.every(v => allowed.includes(v)) || new Set(input.categories).size !== input.categories.length) return bad;
   const categories = allowed.filter(v => input.categories.includes(v)).join(",");
+  // No categories is a follow without alerts, so there is nothing to DM.
+  if (!categories && input.discord) return bad;
   const account = input.discord ? (await prisma.user.findUnique({ where: { id: userId }, select: { discordId: true } }))?.discordId : null;
   if (input.discord && (!account || !/^\d{5,25}$/.test(account) || !castRemindersEnabled())) return link;
   // Existing rules can be changed or removed after the broadcast ends.
@@ -90,9 +174,14 @@ export async function changeFollow(userId: string, input: FollowChange): Promise
         if (current.count !== 1) return link;
       }
       const data = { updatedAt: new Date(), categories, hideScores: input.hideScores, discordId: account ?? null, revision: randomUUID() };
+      const full = await overLimit(tx, key, !categories);
+      if (full) return { ok: false, message: full };
       if (!revision) {
-        if (await tx.followRule.count({ where: { userId } }) >= limit) {
-          return { ok: false, message: "You have 50 follows. Remove one to add another." };
+        // A star tapped in a list may have made a follow without alerts
+        // since this page loaded: give that one the alerts chosen here.
+        const quiet = await tx.followRule.updateMany({ where: { ...key, categories: QUIET }, data });
+        if (quiet.count) {
+          return { ok: true, rule: view(await tx.followRule.findUniqueOrThrow({ where: { userId_kind_subjectId: key } }), account ?? null) };
         }
         const row = await tx.followRule.create({ data: { ...key, ...data, label: label!.slice(0, 150) } });
         return { ok: true, rule: view(row, account ?? null) };
@@ -132,7 +221,8 @@ export async function followingFeed(userId: string, now = Date.now()): Promise<{
   };
 }
 
-export async function followItems(rows: FollowRow[], now: number) {
+export async function followItems(follows: FollowRow[], now: number) {
+  const rows = follows.filter(r => r.categories);
   if (!rows.length) return { items: [], liveChannels: new Map() };
   const since = Math.max(now - 7 * 86_400_000, Math.min(...rows.map(r => r.updatedAt.getTime())));
   const categories = categoryKeys.filter(k => rows.some(r => r.categories.split(",").includes(k)));

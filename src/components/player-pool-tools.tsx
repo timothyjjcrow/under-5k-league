@@ -1,3 +1,4 @@
+import { parseIdList } from "@/lib/followed-ids";
 import { useState, type ReactNode } from "react";
 import Link from "@/components/app-link";
 import { Avatar, HeroList, LinkArrow, RoleBadges, textLink } from "@/components/ui";
@@ -5,7 +6,6 @@ import { pubToken, type PoolPageSort, type PoolPlayer, type PoolScoutInfo } from
 import { pubHasWindow } from "@/lib/pub-stats";
 import { parseRoles } from "@/lib/roles";
 import { hasText } from "@/lib/utils";
-import { parseTeamPins } from "./team-pins";
 
 /** Every player is listed here, the ones "Show all" still hides included.
  * A native select gives keyboard and touch users the same shortcuts. */
@@ -68,10 +68,10 @@ export function SavedComparison({ players, scout, careers, now, seasonId }: {
 }) {
   // This panel mounts once local bookmarks are available. Keep the pair
   // within this tab so a career comparison returns to the same link,
-  // without putting the reader's private shortlist in the directory URL.
+  // without putting who the reader follows in the directory URL.
   const key = `ggd2l:saved-pair:${seasonId}`;
   const [choice, setChoice] = useState(() => {
-    try { return parseTeamPins(sessionStorage.getItem(key)); }
+    try { return parseIdList(sessionStorage.getItem(key)); }
     catch { return []; }
   });
   const first = players.find(p => p.userId === choice[0]) ?? players[0];
@@ -106,7 +106,7 @@ export function SavedComparison({ players, scout, careers, now, seasonId }: {
             <span className="league-select-trigger relative flex min-h-11 w-full max-w-64 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-1.5 py-1 text-sm hover:bg-surface-3 focus-within:ring-2 focus-within:ring-accent">
               <span aria-hidden>{player.name}</span>
               <select
-                aria-label={`Saved player ${index + 1}`}
+                aria-label={`Followed player ${index + 1}`}
                 value={player.userId}
                 className="absolute inset-0 size-full cursor-pointer text-base opacity-0"
                 onChange={e => choose(index, e.target.value)}
@@ -122,7 +122,7 @@ export function SavedComparison({ players, scout, careers, now, seasonId }: {
     );
   }
   return (
-    <section aria-label="Saved player comparison" className="rounded-xl border border-line bg-gradient-to-br from-surface-2 to-surface p-2 sm:p-3">
+    <section aria-label="Compare players you follow" className="rounded-xl border border-line bg-gradient-to-br from-surface-2 to-surface p-2 sm:p-3">
       <div className="flex flex-wrap items-center justify-between gap-x-2 px-1">
         <h3 className="font-display text-lg font-semibold">Side by side</h3>
         {pair.every(p => careers.has(p.userId)) && (
@@ -131,7 +131,7 @@ export function SavedComparison({ players, scout, careers, now, seasonId }: {
             prefetch={false}
             className={textLink("inline-flex min-h-9 items-center gap-1 text-xs font-medium")}
           >
-            Compare saved careers <LinkArrow />
+            Compare careers <LinkArrow />
           </Link>
         )}
       </div>

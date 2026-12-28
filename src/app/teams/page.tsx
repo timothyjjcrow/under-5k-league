@@ -6,7 +6,7 @@ import { teamTint } from "@/lib/team-tint";
 import { roleLabels } from "@/lib/roles";
 import { rosterHero, rosterMatch } from "./team-directory";
 import { TeamSeries } from "./team-series";
-import { FollowTeam } from "./follow-team";
+import { FollowStar } from "@/components/follow-star";
 import { CompareToggle, TeamComparison } from "./team-comparison";
 import { weeklyRecords } from "./compare-data";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
@@ -333,7 +333,6 @@ export default async function TeamsPage({
 
       {records && (
         <TeamComparison
-          seasonId={season.id}
           viewerTeamId={viewerTeamId}
           teams={ordered.map(t => {
             const place = placeInTable(field, t.id);
@@ -494,7 +493,7 @@ export default async function TeamsPage({
                       </div>
                     ) : null}
                   </Link>
-                  <FollowTeam iconOnly seasonId={season.id} teamId={t.id} name={t.name} />
+                  {!t.withdrawn && <FollowStar kind="teams" id={t.id} name={t.name} />}
                 </div>
                 {row || form.length || avgMmr || captainRoles.length ? (
                   <div className={cn(

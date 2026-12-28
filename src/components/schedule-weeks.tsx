@@ -21,7 +21,7 @@ import type { CastListing } from "@/lib/cast-planning";
 import { useHideResults, useSpoilers } from "./tv-spoilers";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, LinkArrow, TeamCrest, textLink } from "@/components/ui";
-import { useTeamPins } from "@/components/team-pins";
+import { useFollows } from "@/components/follows";
 import { useInteractive } from "@/components/use-interactive";
 import { LocalTime, useLocalTimeText } from "@/components/local-time";
 import { cn } from "@/lib/utils";
@@ -257,8 +257,8 @@ function ScheduleFilters({
   const hideResults = useHideResults();
   const viewerTeam = teams.find((t) => t.id === viewerTeamId);
   const interactive = useInteractive();
-  const { pinned } = useTeamPins(seasonId ?? "");
-  const followed = seasonId ? teams.filter(t => pinned.includes(t.id)) : [];
+  const { followed: followedIds } = useFollows("teams");
+  const followed = seasonId ? teams.filter(t => followedIds.includes(t.id)) : [];
   const selectedTeam = teams.find((t) => t.id === team);
   // The list leads with this week. The week buttons are always
   // chronological, including byes.
@@ -345,9 +345,9 @@ function ScheduleFilters({
         ) : null}
       </div>
       {followed.length > 0 && (
-        <div role="group" aria-label="Pinned teams" className="flex w-full min-w-0 items-center gap-2 overflow-x-auto py-1">
+        <div role="group" aria-label="Teams you follow" className="flex w-full min-w-0 items-center gap-2 overflow-x-auto py-1">
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
-            <span aria-hidden className="text-accent">★</span> Pinned
+            <span aria-hidden className="text-accent">★</span> Following
           </span>
           {followed.map(t => (
             <button key={t.id} type="button" aria-pressed={team === t.id}

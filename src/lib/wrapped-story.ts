@@ -1,5 +1,5 @@
 import { careerPath, type CareerRow, type CareerView } from "./career-data";
-import { careerProfilePath, playerGamesPath } from "./career-links";
+import { playerGamesPath } from "./career-links";
 import { fantasyPoints } from "./fantasy";
 import { heroById, heroPagePath } from "./heroes";
 import { formatPlayTime } from "./play-time";

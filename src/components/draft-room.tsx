@@ -30,8 +30,8 @@ import { DraftPlayerCard } from "@/components/draft-player-card";
 import { DraftClockControls } from "@/components/admin/draft-clock-controls";
 import { DraftInvite } from "@/components/admin/draft-invite";
 import { draftPoolView } from "./draft-room-pool";
-import { Bookmark } from "@/components/player-shortlist";
-import { usePlayerPins } from "@/components/team-pins";
+import { Star } from "@/components/follow-star";
+import { useFollows } from "@/components/follows";
 import {
   armAudioUnlock,
   audioReady,
@@ -2404,7 +2404,6 @@ export function DraftRoom({
             >
               <AvailableList
                 state={state}
-                seasonId={seasonId}
                 scout={scout ?? null}
                 role={poolRole}
                 onRoleChange={setPoolRole}
@@ -2579,7 +2578,6 @@ function DraftAdminToolbar({
 // everyone else the row they opened (a second tap closes it).
 function AvailableList({
   state,
-  seasonId,
   scout,
   role,
   onRoleChange: setRole,
@@ -2590,7 +2588,6 @@ function AvailableList({
   onScoutFullChange,
 }: {
   state: DraftState;
-  seasonId: string;
   /** The page's scouting map, or null when it isn't loaded. */
   scout: DraftScoutInfo | null;
   /** The position filter, owned by the room (see `poolRole`). */
@@ -2606,11 +2603,11 @@ function AvailableList({
 }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<PoolSort>("mmr");
-  const { pinned, togglePin } = usePlayerPins(seasonId);
+  const { followed, toggle } = useFollows("players");
   const [savedOnly, setSavedOnly] = useState(false);
   const savedToggle = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const { savedCount, savedIds, shown } = draftPoolView(state.available, pinned, {
+  const { savedCount, savedIds, shown } = draftPoolView(state.available, followed, {
     savedOnly, query, role, sort,
   });
   const selectedHidden = canPick && selected && !shown.some((p) => p.userId === selected);
@@ -2662,10 +2659,10 @@ function AvailableList({
               "inline-flex min-h-10 scroll-mt-44 items-center gap-1.5 rounded-md px-2 text-xs font-medium tabular-nums lg:scroll-mt-32",
               savedOnly ? "bg-accent/15 text-accent" : "text-info hover:bg-surface-2",
             )}
-            title="Only available players saved on this browser for this season"
+            title="Only available players you follow"
             onClick={() => setSavedOnly(!savedOnly)}
           >
-            <Bookmark filled={savedOnly} /> Saved · {savedCount}
+            <Star filled={savedOnly} /> Following · {savedCount}
           </button>
         ) : null}
       </div>
@@ -2837,22 +2834,22 @@ function AvailableList({
                     <label
                       className={cn("relative flex h-11 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-surface-2 focus-within:ring-2 focus-within:ring-accent sm:h-9",
                         isSaved ? "text-accent" : "text-muted hover:text-info")}
-                      title={isSaved ? "Remove from shortlist" : "Save to this season’s shortlist on this browser"}
+                      title={isSaved ? `Unfollow ${p.name}` : `Follow ${p.name}`}
                     >
                       <input
                         type="checkbox"
                         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                         checked={isSaved}
-                        aria-label={`Save ${p.name} to this season’s shortlist`}
+                        aria-label={`Follow ${p.name}`}
                         onChange={event => {
-                          // Unchecking in Saved removes this entire row.
+                          // Unchecking in Following removes this entire row.
                           if (savedOnly && isSaved && event.currentTarget.matches(":focus-visible")) {
                             savedToggle.current?.focus();
                           }
-                          togglePin(p.userId);
+                          toggle(p.userId, p.name);
                         }}
                       />
-                      <Bookmark filled={isSaved} />
+                      <Star filled={isSaved} />
                     </label>
                     <Link
                       href={`/players/${p.userId}`}
@@ -2887,7 +2884,7 @@ function AvailableList({
         ) : shown.length === 0 ? (
           <p className="p-2 text-sm text-muted">
             {savedOnly && !savedCount
-              ? "No saved players are available. Clear filters and use a bookmark to save a player for this season."
+              ? "Nobody you follow is available. Clear filters and use the star to follow a player."
               : "No players match these filters."}
           </p>
         ) : null}

@@ -4,8 +4,8 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { Avatar, Badge, Button, Card, LinkArrow, PlayerLink, TeamCrest, buttonClasses, textLink } from "@/components/ui";
 import Link from "@/components/app-link";
 import { CopyPostLink } from "@/components/copy-post-link";
-import { FavoriteChannel, useFavoriteChannels } from "@/components/favorite-channel";
-import { usePlayerPins } from "@/components/team-pins";
+import { FollowStar } from "@/components/follow-star";
+import { useFollows } from "@/components/follows";
 import { tvPath } from "@/lib/tv-discovery";
 import type { TvGuide } from "@/lib/tv-guide";
 import {
@@ -81,7 +81,7 @@ function Channel({ stream, preferred, fits, playing, watch, follows, following }
         {following.includes(login) && <span className="text-xs text-accent">★ Following</span>}
       </div>
       <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1">
-        {userId && <FavoriteChannel login={login} userId={userId} />}
+        {userId && !Object.hasOwn(follows, login) && <FollowStar kind="players" id={userId} name={name} />}
         <a href={stream.url} target="_blank" rel="noreferrer" aria-label={"Open @" + login + " on Twitch"}
           className={fits ? jump : buttonClasses("danger", "sm", compact)}>
           {fits ? "Twitch" : "Watch on Twitch"} <LinkArrow out />
@@ -110,10 +110,12 @@ export function ChannelGuide(props: Props) {
   const angle = temporary ?? saved;
   const [query, search] = useState("");
   const [filter, choose] = useState("all");
-  const favorites = useFavoriteChannels();
-  const { pinned: playersPinned } = usePlayerPins(guide.seasonId ?? "");
-  const savedPeople = new Set([...favorites, ...playersPinned]);
-  const favorite = (stream: TvStream) => (!!stream.userId && savedPeople.has(stream.userId)) ||
+  const { followed: channels } = useFollows("channels");
+  const { followed: people } = useFollows("players");
+  const followedPeople = new Set([...channels, ...people]);
+  const followsStreamer = (stream: TvStream) => following.includes(stream.login) ||
+    (!!stream.userId && followedPeople.has(stream.userId));
+  const follows = (stream: TvStream) => followsStreamer(stream) ||
     (!!stream.match && teamOrder.matches.has(stream.match.id));
   const matches = streams.filter(s => s.match);
   const players = streams.filter(s => !s.match);
@@ -122,16 +124,15 @@ export function ChannelGuide(props: Props) {
     { value: "all", label: "All live", rows: streams },
     { value: "match", label: "League", rows: matches },
     { value: "pubs", label: "Player streams", rows: players },
-    { value: "favorites", label: "Favorites", rows: streams.filter(favorite) },
-    { value: "following", label: "Following", rows: streams.filter(s => following.includes(s.login)) },
+    { value: "following", label: "Following", rows: streams.filter(follows) },
   ].filter(tab => tab.value === "all" || (tab.rows.length && tab.rows.length !== streams.length));
   const current = tabs.find(t => t.value === filter) ?? tabs[0];
   const visible = current.rows.filter(s => matchesChannel(s, query));
   // Sort before liveGuide so an explicit series or channel still wins.
   const priority = (s: TvStream) => teamOrder.enabled && s.match && teamOrder.matches.has(s.match.id) ? 0 :
-    (s.userId && savedPeople.has(s.userId)) || following.includes(s.login) ? 1 : 2;
+    followsStreamer(s) ? 1 : 2;
   visible.sort((a, b) => priority(a) - priority(b));
-  const followed = visible.filter(s => following.includes(s.login));
+  const followed = visible.filter(followsStreamer);
   const { groups, spotlight } = liveGuide(visible, target, requested, angle);
   // Start with one preferred perspective per game or a player stream.
   // Each series card already offers all angles of the same game.
@@ -229,7 +230,7 @@ export function ChannelGuide(props: Props) {
                   <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone="danger">Live</Badge>
-                      {teamOrder.matches.has(match.id) && <span className="text-accent">★ Pinned</span>}
+                      {teamOrder.matches.has(match.id) && <span className="text-accent">★ Following</span>}
                       {fixture && <span>{fixture.round} · </span>}Best of {match.bestOf} · {members.length} {members.length === 1 ? "stream" : "streams"}
                     </div>
                     <CopyPostLink path={tvPath(match.id)} title={match.home + " vs " + match.away} />

@@ -3,7 +3,6 @@ import Link from "@/components/app-link";
 import { LiveWatchLink } from "./live-watch-link";
 import { Landscape } from "@/components/landscape/landscape";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
-import { SavePlayer } from "@/components/player-shortlist";
 import { PlayerSeasonCard } from "@/components/player-season-card";
 import { ProfileCareerLinks } from "@/components/profile-career-links";
 import { playerGamesPath, type ProfileCareerScope } from "@/lib/career-links";
@@ -53,7 +52,6 @@ export function ProfileHeader({
   user,
   isSelf,
   poolListed,
-  poolSeasonId,
   canSeeLeagueContact,
   comparable,
   hasBroadcast,
@@ -89,7 +87,6 @@ export function ProfileHeader({
   /** An active season exists, so the menus list /players (site-nav). With
    *  none, the pool is empty and the menus hide it; so does the back link. */
   poolListed: boolean;
-  poolSeasonId?: string;
   /** The shared league-contact policy (canViewLeagueContact): the Discord
    *  tokens and the private-match-data flag are members-only. */
   canSeeLeagueContact: boolean;
@@ -140,7 +137,6 @@ export function ProfileHeader({
             </ContextBackLink>
           ) : null}
           <span>
-            {poolSeasonId && <SavePlayer seasonId={poolSeasonId} id={user.id} name={user.name} compact />}
             {/* Compare lists players with an imported league game (the same
                 trusted lines as gameRows); anyone else, such as a standin who
                 never played, would open onto "Player unavailable". */}
