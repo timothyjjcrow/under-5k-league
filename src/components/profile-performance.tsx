@@ -44,6 +44,7 @@ type StandoutGame = {
  * renders the band only when at least one of its cards shows.
  */
 export function ProfilePerformance({
+  scope,
   showPerformance,
   showReportCard,
   avgNet,
@@ -54,6 +55,8 @@ export function ProfilePerformance({
   reportCard,
   verdicts,
 }: {
+  /** The season these games are from; every season when omitted. */
+  scope?: string;
   showPerformance: boolean;
   showReportCard: boolean;
   avgNet: number | null;
@@ -77,7 +80,7 @@ export function ProfilePerformance({
           <Card className="min-w-0">
             <CardHeader
               title="Performance"
-              subtitle="Per-game averages across every season's imported games"
+              subtitle={`Per-game averages${scope ? ` in ${scope}` : " across every season"}`}
             />
             <CardBody className="space-y-4">
               {/* auto-fit, not grid-cols-3: each Stat is individually

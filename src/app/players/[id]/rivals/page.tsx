@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
-import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { PlayerPageHeader } from "@/components/player-page-header";
 import { RivalDirectory } from "@/components/rival-directory";
 import { RivalMeetings, RivalShare } from "@/components/rival-meetings";
 import { SeasonCaptains } from "@/components/season-captains";
@@ -13,7 +13,6 @@ import { prisma } from "@/lib/prisma";
 import { rivalDetail, rivalHeroes, rivalPath, rivalPeers, sharedGameCounts, type RivalHero } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
 import { shareMetadata } from "@/lib/share-metadata";
-import { wrappedPath } from "@/lib/wrapped";
 import { ShareScenario } from "@/app/simulator/share";
 
 type Props = {
@@ -84,14 +83,13 @@ export default async function RivalsPage(props: Props) {
   const story = playedSeasons(view.games)[0];
   return (
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]" data-rival-scope={seasonId ?? "all"}>
-      <LandscapeHeader scene="grove" compact title="Teammates and rivals"
-        subtitle={name + " · " + (seasonId ? view.label : "All seasons")}
-        action={<div className="flex flex-wrap items-start gap-2 [&_button]:min-h-11">
-          <Link href={profile} className={buttonClasses("secondary", "sm")}>← Career</Link>
-          {mixed && chosen
-            ? <RivalShare playerId={id} seasonId={seasonId} peerId={chosen.id} caption={caption} />
-            : <ShareScenario key={path} caption={caption} path={path} label="Copy player history" />}
-        </div>} />
+      <PlayerPageHeader player={player} active="rivals" seasonId={seasonId} story={story} tabs={data.games.length > 0}
+        subtitle={"Teammates and rivals · " + (seasonId ? view.label : "All seasons")}>
+        {!data.games.length && <Link href={profile} className={buttonClasses("secondary", "sm")}>← Career</Link>}
+        {mixed && chosen
+          ? <RivalShare playerId={id} seasonId={seasonId} peerId={chosen.id} caption={caption} />
+          : <ShareScenario key={path} caption={caption} path={path} label="Copy player history" />}
+      </PlayerPageHeader>
       <nav aria-label="Rivalry seasons" className="flex max-h-36 flex-wrap items-center gap-2 overflow-y-auto py-1">
         {[{ id: null, name: "All seasons" }, ...seasons].map(s => {
           const shared = s.id && counts ? counts.get(s.id) ?? 0 : null;
@@ -109,9 +107,6 @@ export default async function RivalsPage(props: Props) {
           <span className="py-2">{view.stats.teammates.length} teammates · {view.stats.opponents.length} opponents</span>
           {!!peers.length && <a href="#directory" className={jump}>Find a player</a>}
           {!!heroes.length && <a href="#enemy-heroes" className={jump}>Heroes faced</a>}
-          {story && <Link href={wrappedPath(id, story.id)} data-rival-wrapped className={jump}>
-            Season Wrapped{!seasonId && " · " + story.name}
-          </Link>}
           {chosen && <Link href={rivalPath(id, seasonId)} className={jump}>Clear selection</Link>}
         </div>
       )}

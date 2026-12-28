@@ -23,7 +23,8 @@ const readingKeys: Record<string, string[]> = {
 
 export function readingPath({ pathname, search, hash }: Pick<URL,"pathname"|"search"|"hash">) {
   const allowed = readingKeys[pathname] ??
-    (/^\/players\/[\w-]+$/.test(pathname) ? ["season", "metric", "point"]
+    (/^\/players\/[\w-]+(?:\/(?:games|heroes|career))?$/.test(pathname) ? ["season", "metric", "point"]
+      : /^\/players\/[\w-]+\/rivals$/.test(pathname) ? ["season", "peer", "side"]
       : /^\/meta\/[\w-]+$/.test(pathname) ? ["season", "player", "result", "build"] : undefined);
   if (!allowed) return safeReturnPath(pathname) ?? "/";
   const filters = new URLSearchParams();
@@ -45,7 +46,7 @@ const sources = new Map([
 
 export function sourceLabel(path: string) {
   if (sources.has(path)) return sources.get(path);
-  if (/^\/players\/[\w-]+$/.test(path)) return "Player profile";
+  if (/^\/players\/[\w-]+(?:\/(?:games|heroes|career|rivals))?$/.test(path)) return "Player profile";
   if (/^\/teams\/[\w-]+$/.test(path)) return "Team page";
   if (/^\/matches\/[\w-]+$/.test(path)) return "Match";
   if (/^\/meta\/[\w-]+$/.test(path)) return "Hero stats";

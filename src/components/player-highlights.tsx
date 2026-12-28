@@ -1,12 +1,10 @@
 import Link from "@/components/app-link";
 import { LinkArrow } from "@/components/ui";
-import type { CareerRow } from "@/lib/career-data";
 import type { leagueImpact } from "@/lib/career-stats";
 import { heroById, heroPagePath, heroPortrait, type Hero } from "@/lib/heroes";
 import { formatPlayTime } from "@/lib/play-time";
 import { pubSnapshotDate, type PlayerActivity } from "@/lib/player-activity";
 import type { HeroTally } from "@/lib/player-stats";
-import { wrappedPath } from "@/lib/wrapped";
 import styles from "./player-highlights.module.css";
 
 const number = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -16,17 +14,12 @@ function portrait(hero: Hero) {
   return { backgroundImage: 'url("' + heroPortrait(hero) + '")' };
 }
 
-/** Every portrait on this link comes from the season the story will open.
- * The figures beside it follow the page scope, which may span more seasons. */
-export function LeagueHighlights({ playerId, story, games, impact, career }: {
-  playerId: string;
-  story: { id: string; name: string };
-  games: readonly CareerRow[];
+/** Totals no other card has: time in game, kill participation, damage. */
+export function LeagueImpact({ games, impact, career }: {
+  games: number;
   impact: ReturnType<typeof leagueImpact>;
   career: boolean;
 }) {
-  const picks = new Set(games.filter(r => r.game.match.seasonId === story.id).map(r => r.stat.heroId));
-  const heroes = Array.from(picks).map(heroById).filter(h => h != null).slice(0, 3);
   const stats = [
     ["In game", impact.durationSecs ? formatPlayTime(impact.durationSecs) : null],
     ["Kill participation", impact.killParticipation != null ? impact.killParticipation + "%" : null],
@@ -36,37 +29,18 @@ export function LeagueHighlights({ playerId, story, games, impact, career }: {
     ["Last hits", impact.lastHits],
   ] as const;
   const available = stats.filter(([, value]) => value != null);
+  if (!available.length) return null;
   return (
-    <div className={styles.recap} data-league-highlights="">
-      <Link href={wrappedPath(playerId, story.id)} data-wrapped-entry="" className={styles.story}>
-        <span className={styles.deck} aria-hidden>
-          {heroes.map(hero => <span key={hero.id} style={portrait(hero)} />)}
-        </span>
-        <span className="relative min-w-0 max-w-[67%] [overflow-wrap:anywhere]">
-          <span className="block text-xs font-medium text-amber-100">{story.name}</span>
-          <span className="mt-1 block font-display text-[1.65rem] font-bold leading-tight text-white">Season Wrapped</span>
-          <span className="mt-2 flex items-center gap-2 text-sm font-semibold text-accent">
-            <svg aria-hidden width="20" height="20" viewBox="0 0 20 20">
-              <circle cx="10" cy="10" r="10" fill="currentColor" />
-              <path d="M8 5.6 14.5 10 8 14.4Z" fill="#27152c" />
-            </svg>
-            Play story
-          </span>
-        </span>
-      </Link>
-      {available.length > 0 && (
-        <div className={styles.impact}>
-          <h2 className={styles.kicker}>{career ? "League career" : "League season"} · {gameCount(games.length)}</h2>
-          <dl className={styles.figures}>
-            {available.map(([label, value]) => (
-              <div key={label}>
-                <dt>{label}</dt>
-                <dd>{typeof value === "number" ? number(value) : value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
+    <div className={styles.impact} data-league-highlights="">
+      <h2 className={styles.kicker}>{career ? "League career" : "League season"} · {gameCount(games)}</h2>
+      <dl className={styles.figures}>
+        {available.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{typeof value === "number" ? number(value) : value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

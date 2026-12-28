@@ -6,7 +6,7 @@ import { ContextBackLink, SourceBackLink } from "@/components/context-back-link"
 import { SavePlayer } from "@/components/player-shortlist";
 import { PlayerSeasonCard } from "@/components/player-season-card";
 import { ProfileCareerLinks } from "@/components/profile-career-links";
-import type { ProfileCareerScope } from "@/lib/career-links";
+import { playerGamesPath, type ProfileCareerScope } from "@/lib/career-links";
 import { ShareButton } from "@/components/share-button";
 import { DiscordTag } from "@/components/discord-tag";
 import {
@@ -243,7 +243,7 @@ export function ProfileHeader({
               </div>
               {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} />}
               <SiteResult>
-                {recentGames.length > 0 ? <LatestGames games={recentGames} /> : null}
+                {recentGames.length > 0 ? <LatestGames games={recentGames} href={playerGamesPath(user.id, careerScope?.selected?.seasonId)} /> : null}
               </SiteResult>
             </div>
           </div>
@@ -420,16 +420,16 @@ function SignatureHero({ hero, label }: { hero: Hero; label: string }) {
   );
 }
 
-function LatestGames({ games }: { games: RecentGame[] }) {
+function LatestGames({ games, href }: { games: RecentGame[]; href: string }) {
   return (
     <div className={styles.games}>
-      <a
-        href="#player-matches"
+      <Link
+        href={href}
         className={textLink("inline-flex min-h-9 items-center gap-1 text-xs font-medium text-fg")}
       >
         <span>Latest<span className="max-[370px]:sr-only"> games</span></span>
-        <span aria-hidden>↓</span>
-      </a>
+        <LinkArrow />
+      </Link>
       <div role="group" aria-label="Recent league games, newest first" className="flex flex-wrap gap-1 min-[371px]:gap-1.5">
         {games.map((game, i) => {
           const hero = heroById(game.heroId);

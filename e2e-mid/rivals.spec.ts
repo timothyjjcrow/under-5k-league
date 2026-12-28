@@ -54,7 +54,7 @@ test("rivals browse teammates, opponents and hero picks from either perspective"
   await expectNoHorizontalOverflow(page, "shared games on a phone");
   await main.getByRole("navigation", { name: "Rivalry seasons" }).locator('a[href*="season=' + season + '"]').click();
   await expect(main.locator('[data-rival-scope="' + season + '"]')).toBeVisible();
-  await expect(main.locator("[data-rival-wrapped]")).toHaveAttribute("href", "/players/" + me + "/wrapped?season=" + season);
+  await expect(main.locator("[data-wrapped-entry]")).toHaveAttribute("href", "/players/" + me + "/wrapped?season=" + season);
   await expect(detail.locator('a[href="/players/' + peer + '?season=' + season + '"]')).toBeVisible();
   await expect(detail).toHaveAttribute("data-rival-detail", peer);
   await detail.locator("[data-rival-swap]").click();

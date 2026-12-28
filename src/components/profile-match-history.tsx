@@ -13,14 +13,14 @@ import {
   KDA,
 } from "@/components/ui";
 import { heroById } from "@/lib/heroes";
-import { careerProfilePath } from "@/lib/career-links";
+import { playerGamesPath } from "@/lib/career-links";
 import type { PlayerStat } from "@/lib/match-import";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { historyGameForm, SeasonHistoryView, SeriesOutcome } from "@/lib/profile-history";
 import { cn } from "@/lib/utils";
 
 /** Latest series shown before "Show all". */
-const HISTORY_PREVIEW = 3;
+const HISTORY_PREVIEW = 6;
 
 type HistorySeries = {
   matchId: string;
@@ -55,7 +55,7 @@ export function ProfileMatchHistory({
     <Card id="player-matches" className="scroll-mt-40">
       <CardHeader title="Match history" headingLevel={2}
         subtitle={emptySeason + " · No imported games in this season."}
-        action={<Link href={careerProfilePath(playerId) + "#player-matches"}
+        action={<Link href={playerGamesPath(playerId) + "#player-matches"}
           className={buttonClasses("secondary", "sm", "min-h-11")}>All seasons</Link>} />
     </Card>
   );
@@ -77,7 +77,7 @@ export function ProfileMatchHistory({
               {history.multiSeason ? (
                 <form
                   method="get"
-                  action={careerProfilePath(playerId) + "#player-matches"}
+                  action={playerGamesPath(playerId) + "#player-matches"}
                   className="flex min-w-0 max-w-full items-center gap-2"
                 >
                   <label className="min-w-0">

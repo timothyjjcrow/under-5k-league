@@ -1,79 +1,21 @@
 import Link from "@/components/app-link";
-import { InhouseCareerCard } from "@/components/inhouse-career-card";
-import { PlayerSeasons } from "@/components/player-seasons";
-import { ShowMore } from "@/components/show-more";
-import { Card, CardBody, CardHeader, SectionTitle } from "@/components/ui";
+import { Card, CardBody, CardHeader } from "@/components/ui";
 import { heroById, heroPortrait } from "@/lib/heroes";
 import type { Achievement } from "@/lib/achievements";
-import type { ProfileSeasonRow } from "@/lib/profile-seasons";
 
-/** Achievements shown on the profile before "Show all". */
-const ACHIEVEMENT_PREVIEW = 4;
-
-/**
- * The profile's career band: achievements, every season they played in, and
- * the inhouse card when it isn't already leading the page. The player card,
- * Rivals and Wrapped are linked once, under the player's name.
- */
-export function ProfileCareer({
-  badges,
-  seasonRows,
-  teamLogos,
-  inhouseUserId,
-}: {
-  badges: Achievement[];
-  seasonRows: ProfileSeasonRow[];
-  teamLogos: ReadonlyMap<string, string | null>;
-  /** Set when the inhouse card belongs here rather than in the overview. */
-  inhouseUserId: string | null;
-}) {
-  return (
-    <section
-      id="player-career"
-      aria-label="Player career"
-      className="scroll-mt-40 space-y-3"
-    >
-      <SectionTitle>Career</SectionTitle>
-      <div
-        data-profile-cards=""
-        data-wide-first={
-          badges.length > 0 && seasonRows.length > 0 && inhouseUserId ? true : undefined
-        }
-      >
-        <CareerAchievements badges={badges} preview={ACHIEVEMENT_PREVIEW} />
-
-        <PlayerSeasons rows={seasonRows} teamLogos={teamLogos} />
-
-        {/* Inhouse career — only stream for players with a completed game
-            (players with no league games get it at the top instead). */}
-        {inhouseUserId ? <InhouseCareerCard userId={inhouseUserId} /> : null}
-      </div>
-    </section>
-  );
-}
-
-export function CareerAchievements({ badges, season = false, preview }: {
+/** Every achievement they have earned, in one season or all of them. */
+export function CareerAchievements({ badges, season = false }: {
   badges: Achievement[];
   season?: boolean;
-  /** Show this many, the rest behind "Show all". Omitted, all of them show. */
-  preview?: number;
 }) {
   if (!badges.length) return null;
-  const folds = preview != null && badges.length > preview;
   return (
     <Card id="career-achievements" className="scroll-mt-28">
       <CardHeader title="Achievements"
         subtitle={season ? "Earned in this season’s imported games" : "Earned across every season's imported games"} />
       <CardBody>
-        <AchievementTiles badges={folds ? badges.slice(0, preview) : badges} season={season} />
+        <AchievementTiles badges={badges} season={season} />
       </CardBody>
-      {folds ? (
-        <ShowMore showLabel={`Show all ${badges.length} achievements`} hideLabel="Show fewer">
-          <CardBody className="pt-0">
-            <AchievementTiles badges={badges.slice(preview)} season={season} />
-          </CardBody>
-        </ShowMore>
-      ) : null}
     </Card>
   );
 }

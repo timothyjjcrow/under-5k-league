@@ -10,11 +10,11 @@ test("a player can share a specific Wrapped moment, download it and replay the s
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/leaders");
   await page.locator('#main a[href^="/players/"]:not([href*="compare"])').first().click();
-  // Linked once, under the name; the Career section no longer repeats them.
+  // One button under the name, and the same one on every other tab.
   const shortcuts = page.getByRole("navigation", { name: "Player stats and stories" });
   await expect(shortcuts.getByText("Wrapped")).toHaveAttribute("href", /\/wrapped$/);
-  await expect(page.locator('#player-career a[href$="/wrapped"]')).toHaveCount(0);
-  await shortcuts.getByText("Player card").click();
+  await expect(page.locator('#main a[href*="/wrapped"]')).toHaveCount(1);
+  await page.getByRole("navigation", { name: "Player pages" }).getByRole("link", { name: "Career" }).click();
   const entry = page.locator("[data-wrapped-entry]");
   await untilHydrated(page, entry);
   await entry.click();
@@ -101,7 +101,7 @@ test("a player can share a specific Wrapped moment, download it and replay the s
     const more = friend.getByRole("navigation", { name: "More from this season" });
     await expect(more.getByText("Player profile")).toHaveAttribute("href", profilePath + scope);
     await more.getByText("Teammates and rivals").click();
-    await expect(friend.locator("[data-rival-wrapped]")).toHaveAttribute("href", profilePath + "/wrapped" + scope);
+    await expect(friend.locator("[data-wrapped-entry]")).toHaveAttribute("href", profilePath + "/wrapped" + scope);
     await expectNoHorizontalOverflow(friend, "rivalries entered from Wrapped");
     friendCheck();
   } finally { await friend.close(); }

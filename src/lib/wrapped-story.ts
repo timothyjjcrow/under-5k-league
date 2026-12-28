@@ -1,5 +1,5 @@
 import { careerPath, type CareerRow, type CareerView } from "./career-data";
-import { careerProfilePath } from "./career-links";
+import { careerProfilePath, playerGamesPath } from "./career-links";
 import { fantasyPoints } from "./fantasy";
 import { heroById, heroPagePath } from "./heroes";
 import { formatPlayTime } from "./play-time";
@@ -204,7 +204,7 @@ export function wrappedStory(
     results: dated ? games.slice(0, 6).reverse().map(row => ({
       heroId: row.stat.heroId, won: row.won, kda: kda(row), href: box(row).href,
     })) : undefined,
-    link: { href: careerProfilePath(id, seasonId) + "#player-matches", label: "Game history" },
+    link: { href: playerGamesPath(id, seasonId), label: "Game history" },
   });
 
   const top = s.signature;
