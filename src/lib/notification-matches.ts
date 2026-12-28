@@ -132,7 +132,8 @@ async function readyChecks(matches: Fixture[], userId: string, now: number): Pro
     const lock = proposer && captain
       ? rows.find(v => v.userId === opponent.captainId && v.ready && options.includes(v.time.getTime()))
       : undefined;
-    const unanswered = options.find(t => !answers.some(v => v.userId === userId && v.timeMs === t));
+    const toAnswer = options.filter(t => !answers.some(v => v.userId === userId && v.timeMs === t));
+    const unanswered = toAnswer[0] as number | undefined;
     // An opposing captain who voted no everywhere still needs to close
     // the proposal or suggest alternatives, as on the Captains page.
     const decision = captain && !proposer && options.length > 0 && unanswered == null &&
@@ -144,6 +145,7 @@ async function readyChecks(matches: Fixture[], userId: string, now: number): Pro
       detail: `${match.homeTeam.name} vs ${match.awayTeam.name}`,
       href: matchAnchorPath(match.id, MATCH_ANCHOR.reschedule), action: true,
       at: (lock?.updatedAt ?? request.createdAt).getTime(), time: lock?.time.getTime() ?? unanswered,
+      ...(!lock && toAnswer.length > 1 && { times: toAnswer }),
     });
   }
   return notices;

@@ -83,6 +83,8 @@ export type Notice = {
   /** When it became relevant, and optionally the local time of the event. */
   at: number;
   time?: number;
+  /** Every offered time still to answer, when `time` is only the first. */
+  times?: number[];
   undated?: boolean;
   action?: boolean;
 };

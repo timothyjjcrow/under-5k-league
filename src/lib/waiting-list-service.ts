@@ -91,7 +91,7 @@ export async function loadWaitingRows({
       matchId,
       // The bell's own "Home vs Away": right for a booked standin too.
       detail: `${roundLabel} · ${notice.detail}`,
-      times: notice.time == null ? [] : [notice.time],
+      times: notice.times ?? (notice.time == null ? [] : [notice.time]),
       href: notice.href,
     };
     if (notice.kind === "checkin") {

@@ -73,18 +73,27 @@ describe("loadWaitingRows", () => {
     const { away, player, match, load, nowMs } = await setup();
     const week2 = await match(2, 200);
     const option = new Date(nowMs + 100 * HOUR);
+    const other = new Date(nowMs + 124 * HOUR);
     await prisma.notificationPreference.create({
       data: { userId: player.id, enabled: "", revision: "off" },
     });
-    await prisma.rescheduleRequest.create({
+    const request = await prisma.rescheduleRequest.create({
       data: {
         matchId: week2.id, proposedById: away.user.id, proposedTime: option,
-        options: JSON.stringify([option.getTime()]),
+        options: JSON.stringify([option.getTime(), other.getTime()]),
       },
     });
+    // Every time on offer, so nobody thinks the first is the only one.
     expect(await load(player.id)).toMatchObject([
-      { kind: "new-time", matchId: week2.id, title: "New time proposed", times: [option.getTime()] },
+      {
+        kind: "new-time", matchId: week2.id, title: "New time proposed",
+        times: [option.getTime(), other.getTime()],
+      },
     ]);
+    await prisma.rescheduleVote.create({
+      data: { requestId: request.id, userId: player.id, time: option, ready: true },
+    });
+    expect(await load(player.id)).toMatchObject([{ kind: "new-time", times: [other.getTime()] }]);
   });
 
   it("gives a captain their duties, once each, and a player none of them", async () => {
