@@ -77,13 +77,13 @@ describe("the Record watch card", () => {
 });
 
 describe("the Record watch hand-off", () => {
-  it("sits after the tale of the tape and before the Matchup card", () => {
+  it("sits after the tale of the tape and before the scouting report", () => {
     const preview = CARD("match-preview.tsx");
     const tape = preview.indexOf("<TaleOfTheTape");
     const watch = preview.indexOf("<RecordWatch ");
     expect(tape).toBeGreaterThan(-1);
     expect(watch).toBeGreaterThan(tape);
-    expect(preview.indexOf("<MatchupCard")).toBeGreaterThan(watch);
+    expect(preview.indexOf("<ScoutingReport")).toBeGreaterThan(watch);
     // The players expected tonight: standins in, the covered players out.
     expect(preview).toContain(
       "recordWatchLines(recordBook, [...activeNightRoster])",

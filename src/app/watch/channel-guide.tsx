@@ -169,7 +169,7 @@ export function ChannelGuide(props: Props) {
           {tabs.length > 1 && (
             <div role="group" aria-label="Filter live channels" className="flex flex-wrap gap-1.5">
               {tabs.map(tab => (
-                <Button key={tab.value} className={compact} variant={current === tab ? "primary" : "secondary"} size="sm"
+                <Button key={tab.value} className={compact} variant={current === tab ? "selected" : "secondary"} size="sm"
                   aria-pressed={current === tab} onClick={() => choose(tab.value)}>{tab.label}</Button>
               ))}
             </div>

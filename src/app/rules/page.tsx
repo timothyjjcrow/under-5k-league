@@ -1,5 +1,5 @@
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
-import { FinderText, ListFinder } from "@/components/list-finder";
+import { FinderSection, FinderText, ListFinder } from "@/components/list-finder";
 import { prisma } from "@/lib/prisma";
 import { getActiveSeason } from "@/lib/season";
 import { latestSeason } from "@/lib/season-scope";
@@ -12,13 +12,7 @@ import {
 import { matchNightPollOpen } from "@/lib/match-night-poll-service";
 import { leagueRules, regularScheduleMade, rulesSeasonFormat } from "@/lib/league-rules";
 import { shareMetadata } from "@/lib/share-metadata";
-import {
-  Badge,
-  Card,
-  CardBody,
-  CardHeader,
-  textLink,
-} from "@/components/ui";
+import { Badge } from "@/components/ui";
 
 // An admin's settings save changes what this page says, so it is read per
 // request. Every sentence comes from leagueRules (src/lib/league-rules.ts):
@@ -86,27 +80,19 @@ export default async function RulesPage() {
           label="Search rules"
           placeholder="Search rules"
           indexLabel="Rules sections"
-          className="space-y-4"
+          className="space-y-2 lg:space-y-4"
           entries={rules.sections.map((section) => ({
             id: section.id,
             label: section.title,
             keywords: section.rules.join(" "),
             content: (
-              <Card id={section.id} className="scroll-mt-56 target:border-accent/60 lg:scroll-mt-24">
-                <CardHeader
-                  className="items-center gap-x-2 py-1.5 [&>div]:basis-32"
-                  title={section.title}
-                  headingLevel={2}
-                  action={<a className={textLink("inline-flex min-h-10 items-center text-xs")} href="#find-rules">Search ↑</a>}
-                />
-                <CardBody>
+              <FinderSection id={section.id} title={section.title} className="scroll-mt-56 target:border-accent/60 lg:scroll-mt-24">
                   <ul className="list-disc space-y-2.5 pl-5 text-sm leading-relaxed [overflow-wrap:anywhere] marker:text-muted">
                     {section.rules.map((rule) => (
                       <li key={rule}><FinderText text={rule} /></li>
                     ))}
                   </ul>
-                </CardBody>
-              </Card>
+              </FinderSection>
             ),
           }))}
         />

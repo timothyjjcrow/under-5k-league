@@ -86,7 +86,6 @@ import {
   playoffPlacesPhrase,
   regularSeasonStatus,
 } from "@/lib/schedule-status";
-import { formatLeagueMatchTime } from "@/lib/match-time";
 import type { TeamScenario } from "@/lib/scenarios";
 import { fantasyListed } from "@/lib/site-nav";
 import {
@@ -207,7 +206,6 @@ export function seasonHero(
     const myTeam = user
       ? snapshot.teams.find((t) => t.members.some((m) => m.userId === user.id))
       : undefined;
-    const plan = regularSeasonPlan(snapshot, matches, field.bracketSize);
     meta = (
       <>
         <RegularSeasonProgress
@@ -223,9 +221,6 @@ export function seasonHero(
             field.bracketSize,
             field.groups?.map((group) => group.qualifiers) ?? null,
           )}
-          playoffsFrom={
-            plan?.plan.find((step) => step.kind === "PLAYOFF")?.from ?? null
-          }
         />
       </>
     );
@@ -369,24 +364,21 @@ function regularSeasonPlan(
 
 /**
  * The state of the league in one line under the season's progress: who is
- * in, how many are still chasing the places left, who is out, and when the
- * playoffs start. Until a team is in or out it says how many places there
- * are. The hero used to say "6 Scheduled" here, which is the fixture list's
- * state, not the league's.
+ * in, how many are still chasing the places left, and who is out. Until a
+ * team is in or out it says how many places there are. When the playoffs
+ * start is the season plan's line, further down.
  */
 function PlayoffRaceLine({
   rootingHref,
   race,
   places,
-  playoffsFrom,
 }: {
   rootingHref: string | null;
   race: ReturnType<typeof playoffRace>;
   /** `playoffPlacesPhrase`, for a race nothing has decided yet. */
   places: string | null;
-  playoffsFrom: Date | null;
 }) {
-  if (!race && !places && !playoffsFrom && !rootingHref) return null;
+  if (!race && !places && !rootingHref) return null;
   const parts = race ? playoffRaceParts(race) : [];
   return (
     <div className="mt-1 w-full text-sm leading-relaxed">
@@ -414,6 +406,9 @@ function PlayoffRaceLine({
               {part.text}
             </span>
           ))}
+          {parts.length === 0 && places ? (
+            <span className="text-muted">{places}</span>
+          ) : null}
         </span>
         {rootingHref && (
           <Link href={rootingHref} className={textLink()}>
@@ -421,21 +416,6 @@ function PlayoffRaceLine({
           </Link>
         )}
       </p>
-      {places || playoffsFrom ? (
-        <p className="flex flex-wrap gap-x-2 text-xs leading-relaxed text-muted">
-          {places}
-          {playoffsFrom ? (
-            <span className="whitespace-nowrap">
-              Playoffs from{" "}
-              <LocalTime
-                ts={playoffsFrom.getTime()}
-                variant="date"
-                initial={formatLeagueMatchTime(playoffsFrom, "date")}
-              />
-            </span>
-          ) : null}
-        </p>
-      ) : null}
     </div>
   );
 }

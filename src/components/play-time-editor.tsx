@@ -6,6 +6,7 @@ import { Badge, Button, Card } from "@/components/ui";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { MAX_DAILY_RANGES, MAX_TIME_EXCEPTIONS, type PlayTimes, type TimeRange } from "@/lib/play-time-types";
 import { addTimeException, applyHours, clock, days, evening, nextPlayRange, weekend, workdays } from "@/lib/play-time-edits";
+import { cn } from "@/lib/utils";
 import { zoneLabel } from "@/lib/zone-label";
 
 type Props = { value: PlayTimes; onChange: (next: PlayTimes) => void; today: string };
@@ -105,7 +106,7 @@ function CopyDay({ day, week, apply }: { day: number; week: TimeRange[][]; apply
         <legend className="px-1 text-sm text-muted">Use {days[day]}’s hours on</legend>
         <div className="flex flex-wrap gap-1">
           {days.map((name, n) => n === day ? null : (
-            <Button key={n} data-time-target={n} type="button" variant={selected.includes(n) ? "primary" : "secondary"}
+            <Button key={n} data-time-target={n} type="button" variant={selected.includes(n) ? "selected" : "secondary"}
               className="min-h-11 min-w-11 px-2" aria-pressed={selected.includes(n)} aria-label={name}
               onClick={() => select(selected.includes(n) ? selected.filter(i => i !== n) : [...selected, n])}>
               {name.slice(0, 3)}
@@ -221,10 +222,12 @@ export function PlayTimeEditor({ value, onChange, today }: Props) {
         </div>
         <div className="divide-y divide-line-soft">
           {[...workdays, ...weekend].map(i => (
-            <fieldset key={i} data-time-day={i} className="min-w-0 py-3">
+            <fieldset key={i} data-time-day={i} className="min-w-0 py-1.5">
               <legend className="sr-only">{days[i]}</legend>
-              <div className="grid min-w-0 items-start gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]">
-                <span aria-hidden className="font-medium sm:pt-2">{days[i]}</span>
+              {/* An empty day keeps to one line on a phone; hours need the width. */}
+              <div className={cn("grid min-w-0 items-start gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]",
+                !week[i].length && "grid-cols-[6rem_minmax(0,1fr)]")}>
+                <span aria-hidden className={cn("font-medium sm:pt-2", !week[i].length && "pt-2")}>{days[i]}</span>
                 <div className="min-w-0 space-y-2">
                   <Hours label={days[i]} ranges={week[i]} change={ranges => replaceWeek(week.map((r, n) => n === i ? ranges : r))} />
                   {!!week[i].length && <CopyDay day={i} week={week} apply={replaceWeek} />}

@@ -181,7 +181,7 @@ function Editor({ viewerId, teamId, scope, people, plans, initial, snapshot, rev
         <nav aria-label="Team tools" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {roomSections.map(s => (
             <button key={s} type="button" data-room-tab={s} aria-pressed={tab === s}
-              className={buttonClasses(tab === s ? "primary" : "secondary", "sm", "h-auto min-h-11 whitespace-normal sm:h-auto")}
+              className={buttonClasses(tab === s ? "selected" : "secondary", "sm", "h-auto min-h-11 whitespace-normal sm:h-auto")}
               onClick={() => { setTab(s); setReview(null); }}>
               <span>
                 {sectionName[s]}

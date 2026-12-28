@@ -15,13 +15,13 @@ const series = (id: string, extra: Partial<MatchView> = {}): MatchView => ({
   isFinalPhase: false, reschedulePending: null,
   ...extra,
 });
-function show(matches: MatchView[], viewerTeamId?: string, skipMatchId?: string) {
+function show(matches: MatchView[], viewerTeamId?: string, skipMatchId?: string, overdueIds?: string[]) {
   const week: WeekView = {
     week: 3, matches, isCurrent: true, isOverdue: false, byes: [],
     completed: matches.filter((m) => m.done).length, total: matches.length,
   };
   return renderToStaticMarkup(createElement(FixtureStrip, {
-    weeks: [week], viewerTeamId, nowMs: kickoff - 1, skipMatchId,
+    weeks: [week], viewerTeamId, nowMs: kickoff - 1, skipMatchId, overdueIds,
   }));
 }
 
@@ -49,6 +49,14 @@ describe("regular season featured matches", () => {
     const html = show([series("one"), series("mine")], "mine-away", "mine");
     expect(html).toContain("/matches/one");
     expect(html).not.toContain("/matches/mine");
+  });
+
+  it("leaves late results to the notice that lists them all", () => {
+    const late = [series("a", { awaitingResult: true }), series("b", { awaitingResult: true })];
+    expect(show(late, undefined, undefined, ["a", "b"])).toBe("");
+    // One the notice doesn't list, or a coming kickoff, keeps the strip.
+    expect(show(late, undefined, undefined, ["a"])).toContain("Pending");
+    expect(show([...late, series("next")], undefined, undefined, ["a", "b"])).toContain("Next up");
   });
 
   it("distinguishes an unfinished series, a ruled result and an empty week", () => {

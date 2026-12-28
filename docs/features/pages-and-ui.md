@@ -158,7 +158,11 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
 - **Links:** the League group of `site-nav.ts` (never the footer, which is
   capped), `/how-it-works`, and both How to host lines (`report-result.tsx`,
   `league-lobby-checklist.tsx`) to `/rules#hosting`, each source-guarded.
-  Sections are `<Card id>` with `scroll-mt-24` under the `h-16` header.
+- **A phone lists the sections folded to their titles** (`FinderSection`,
+  `list-finder.tsx`); a tap, a link to the anchor or any search opens them,
+  and from `lg` every section is open. All the text is always in the page:
+  only CSS hides it. The fold list is the phone's index, beside the sticky
+  search and its Topics menu.
   `e2e/rules.spec.ts` checks the sections, the jump links and no overflow at
   320, 390 and 768px.
 - **In-game conduct** comes first at `/rules#in-game-conduct` in both leagues. Admins
@@ -534,6 +538,8 @@ image has changed. The rules are in `next.config.ts`, and
   schedule `RsvpBadge` are `role="img"` + `aria-label` with glyphs
   `aria-hidden`; `RankMedal` has `aria-label`; `TeamCrest` is `aria-hidden`
   with the name beside it as text; `EmojiLead` hides a leading emoji.
+- **A chosen option is `variant="selected"`, amber, never the red
+  `primary`:** red is the page's main action. `ui-contrast.test.ts` pins it.
 - **Toggle chips use `aria-pressed`; unlabeled selects need `aria-label`;
   countdowns are `role="timer"` with a spoken label.**
 - **`SeasonTimeline` is `<ol aria-label="Season progress">`** with
@@ -597,9 +603,9 @@ image has changed. The rules are in `next.config.ts`, and
 - **The regular-season hero says the state of the league** under the week
   bars (`PlayoffRaceLine`): "Playoff race 4 teams in · 8 chasing 4 places ·
   2 out" (`playoffRace`, `playoffRaceParts`; a team is in or out only when
-  nothing left can change it, `playoffVerdict`), then the places rule and
-  the playoffs' first date. Until a team is in or out it prints only the
-  rule ("Top 4 of each group make the playoffs", `playoffPlacesPhrase`).
+  nothing left can change it, `playoffVerdict`). Until a team is in or out
+  it prints the rule instead ("Top 4 of each group make the playoffs",
+  `playoffPlacesPhrase`). The playoffs' first date is in the season plan.
   The progress block lists only Live, Time TBC and Overdue counts: "6
   Scheduled" was the fixture list's ordinary state. A series stopped
   partway (`seriesStalled`) counts as Overdue, never Live. COMPLETE: "Relive
@@ -847,6 +853,8 @@ the league is already draftable and many visitors have joined. Write for both.
   arrows beside it: three controls for one choice. `?week=` holds either.
 - **The featured strip skips the reader's own next match**
   (`FixtureStrip skipMatchId`): the check-in card under it is that match.
+  With only late results left it steps aside too (`overdueIds`): the Overdue
+  results notice lists the same matches.
 - **The section title and the team filter share a row** (`ScheduleWeeks
   heading`); there is no dot legend.
 - **The page opens on the whole league, never filtered to the reader's
@@ -959,7 +967,13 @@ the league is already draftable and many visitors have joined. Write for both.
   `<Countdown>` while the state is "Next series").
 - **"Edit team name and logo" is one quiet line under the header,** its form
   in a panel only when open: a once-a-season job was a full-width bar above
-  everything the captain came for.
+  everything the captain came for. /captains folds the same form.
+- **On a phone the header's other links sit behind More** (`MoreMenu`:
+  Compare teams, the team room, the pool, the draft room, archived
+  standings); Captain tools, pin, follow and Share stay out.
+- **The Scrims card and its tab show once the team has a scrim**
+  (`loadTeamScrims`). The team's captain sees them empty, since they can
+  post one.
 
 ### Private team room (`/teams/[id]/room`)
 
@@ -1113,7 +1127,9 @@ the filter rules are pure in `src/lib/player-pool.ts`
   card, Rivals and Wrapped sit under the name (`ProfileCareerLinks`); the
   Career section doesn't repeat them. Three series, six league heroes and
   four achievements show, the rest behind "Show all" (`ShowMore`, so it is
-  still in the page). The career page shows every achievement.
+  still in the page). The career page shows every achievement. The
+  "Recent pubs" card steps aside for the Pub scouting report, which covers
+  the same games, and signup favorites are listed once, in Hero pool.
 - **The League records card also shows the record within reach**
   (`recordWatchFor`, rules in `stats-and-side-games.md`): one "Within reach"
   row under any held-record chips, stored marks only ("Most kills · Career
@@ -1474,8 +1490,10 @@ of averages.
   own. `GameIdentityEditor` gets the viewer from the `cache()`d
   `getSessionUser`.
 - **`MatchPreview` renders while a match has no games and is not COMPLETED:**
-  rosters, recent form, prior meetings, stakes banner, tale of the tape,
-  record watch, scouting report. A COMPLETED match with
+  the stakes banner, then the Matchup card (rosters, recent form, prior
+  meetings: who is playing is what people open it for), the tale of the
+  tape, record watch and the scouting report. When both teams' playoff fate
+  is already settled the stakes are one line. A COMPLETED match with
   no games says it was a forfeit ruling or a manual score.
 - **The tale of the tape** (`tale-of-the-tape.tsx` over the pure
   `src/lib/tale-of-the-tape.ts`) compares the two teams' season: the regular
@@ -1489,7 +1507,7 @@ of averages.
   solid. A knockout series adds each side's road (`playoffRoad`): the series
   it won in the rounds before this one, each linking to its match. It never
   shows the community pick'em split (`pickemControlFor`'s rule).
-- **Record watch follows the tape, before the Matchup card**
+- **Record watch follows the tape**
   (`record-watch.tsx`, rules in `stats-and-side-games.md`): up to three of
   tonight's players (`matchNightRoster`: standins in, covered players out)
   whose career best is within reach of a league record, each a profile link
@@ -1835,7 +1853,8 @@ to play up to five different approved moments from the current results.
 The reel loads one clip at a time on demand. New approved clips matched
 by Twitch broadcaster ID can also appear on that caster’s profile.
 
-On a live or played series, sign in and go to **Match highlights**. Paste a
+On a live or played series, sign in, go to **Match highlights** and open
+**Submit a clip** (folded, so the clips lead). Paste a
 Twitch clip URL, choose the game and optionally give the in-game clock and
 featured player. Preview the clip before submitting. **Add angle** on an
 existing play reuses its game and clock. The gallery links back to the
@@ -2073,6 +2092,8 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
 - **The season archive has a jump bar** (`SectionNav`: Standings, Playoffs,
   Tiebreakers, Awards, Results, Rosters, whichever exist, from three): it is
   the longest public page and had no way to reach a part of it on a phone.
+  Its rosters start folded there (`AutoOpenDetails` with `sectionJump`, open
+  from 40rem), and the Rosters tab opens them.
 
 - **The stats tab bar is one row at every width** (`stats-nav.tsx`): the tabs
   share it as equal tracks (`grid-flow-col auto-cols-fr`) and a long label
@@ -2244,9 +2265,10 @@ check (`src/lib/captains.test.ts` pins every one of them):
   size, the season's clocks, the players bought so far and, while the
   auction runs, the bid allowance line. Bidding and nominating stay in the
   draft room, which is a live room.
-- **Team** (`team-desk.tsx`): the team page's `<TeamIdentityForm>` under
-  `canEditTeamIdentity`, where the team stands (Home's `standingSummary` and
-  `playoffStatusLine`; the bracket line in the playoffs), the roster with
+- **Team** (`team-desk.tsx`): where the team stands (Home's
+  `standingSummary` and `playoffStatusLine`; the bracket line in the
+  playoffs), the team page's `<TeamIdentityForm>` under `canEditTeamIdentity`
+  (folded: a once-a-season job), the roster with
   Discord handles through `canViewLeagueContact`, and `<TeamCoachesCard>`
   (add or remove coaches). Signing and releasing players stay with admins.
 - **Layout:** a jump bar (`SectionNav`), then each section at full width in

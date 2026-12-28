@@ -22,7 +22,14 @@ test("search rules without losing section links or triggering league search", as
   await expect(input).toHaveValue("");
   await page.getByRole("link", { name: "Hosting the lobby" }).click();
   await expect(page.locator("#hosting")).toBeInViewport();
-  await page.locator("#hosting").getByRole("link").click();
+  // The jump opens the section a phone starts folded; its title folds it
+  // again, and the search stays on screen throughout.
+  const hosting = page.locator("#hosting").getByRole("button", { name: "Hosting the lobby" });
+  await expect(hosting).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#hosting li").first()).toBeVisible();
+  await expect(page.locator("#conduct li").first()).toBeHidden();
+  await hosting.click();
+  await expect(page.locator("#hosting li").first()).toBeHidden();
   await expect(input).toBeInViewport();
   await expectNoHorizontalOverflow(page, "rules search");
 });

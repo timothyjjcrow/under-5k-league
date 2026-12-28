@@ -435,6 +435,7 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     // The team: rename it with the team page's own form.
     const renamed = `${f.homeName} Renamed`;
     const team = page.locator("#team");
+    await team.getByText("Edit team name and logo", { exact: true }).click();
     await team
       .getByRole("textbox", { name: `Name for ${f.homeName}`, exact: true })
       .fill(renamed);

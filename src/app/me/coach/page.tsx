@@ -37,12 +37,12 @@ function FiltersForm({ value, seasons, heroes }: {
     <Card className="p-4">
       <form method="get" action="/me/coach" data-coach-filters
         className="grid grid-cols-2 items-end gap-3 text-sm text-muted md:grid-cols-4 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-        <label className="col-span-2 min-w-0 sm:col-span-1">Season
+        <label className="min-w-0">Season
           <select name="season" defaultValue={value.season} className={select}>
             {seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>
-        <label className="col-span-2 min-w-0 sm:col-span-1">Position
+        <label className="min-w-0">Position
           <select name="role" defaultValue={value.role} className={select}>
             <option value="all">All positions</option>
             {DOTA_ROLES.map(r => <option key={r.key} value={r.key}>{r.key} · {r.label}</option>)}
@@ -122,12 +122,12 @@ function Metric({ metric: m, games }: { metric: CoachMetric; games: CoachGame[] 
           <dt className="text-xs text-muted">You · {m.count} {m.count === 1 ? "game" : "games"}</dt>
           <dd className="text-2xl font-semibold">{format(m, m.value)}</dd>
         </div>
-        <div>
-          <dt className="text-xs text-muted">Peer average</dt>
-          <dd className="text-2xl font-semibold text-muted">
-            {m.baseline !== null ? format(m, m.baseline) : <span className="text-sm font-normal">Unavailable</span>}
-          </dd>
-        </div>
+        {m.baseline !== null && (
+          <div>
+            <dt className="text-xs text-muted">Peer average</dt>
+            <dd className="text-2xl font-semibold text-muted">{format(m, m.baseline)}</dd>
+          </div>
+        )}
       </dl>
       {m.baseline !== null && (
         <p className="text-xs text-muted" data-coach-baseline>
@@ -141,9 +141,9 @@ function Metric({ metric: m, games }: { metric: CoachMetric; games: CoachGame[] 
           <span className="text-fg">Latest {m.recentCount} · {format(m, m.recent!)}</span>
         </div>
       )}
-      <p className="text-xs leading-relaxed text-muted">{m.definition}</p>
       <details className="border-t border-line-soft text-sm">
         <summary className="min-h-11 cursor-pointer py-3 font-medium text-info">What to review</summary>
+        <p className="text-xs leading-relaxed text-muted">{m.definition}</p>
         <p className="py-2 leading-relaxed">{m.drill}</p>
         <Examples metric={m} games={games} />
       </details>

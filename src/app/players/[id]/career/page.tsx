@@ -69,7 +69,7 @@ export default async function CareerPage(props: Props) {
         <nav aria-label="Career scope" className="flex max-h-36 min-w-0 flex-1 basis-80 flex-wrap items-center gap-2 overflow-y-auto py-1">
           {[{ id: null, name: "All seasons" }, ...seasons].map(s => (
             <Link key={s.id ?? ""} href={careerPath(id, s.id)} aria-current={s.id === seasonId ? "page" : undefined}
-              className={buttonClasses(s.id === seasonId ? "primary" : "secondary", "sm",
+              className={buttonClasses(s.id === seasonId ? "selected" : "secondary", "sm",
                 "min-h-11 max-w-full whitespace-normal")}>
               {s.name}
             </Link>

@@ -22,7 +22,7 @@ import { HeroIcon } from "./hero-icon";
 // ---------- Button ----------
 
 export type ButtonVariant =
-  "primary" | "secondary" | "ghost" | "danger" | "accent";
+  "primary" | "secondary" | "ghost" | "danger" | "accent" | "selected";
 export type ButtonSize = "sm" | "md" | "lg";
 
 const baseBtn =
@@ -35,6 +35,9 @@ const variantClasses: Record<ButtonVariant, string> = {
   ghost: "text-muted hover:text-fg hover:bg-surface-2/60",
   danger: "bg-danger-strong text-white hover:bg-danger-strong/90",
   accent: "bg-accent text-black hover:bg-accent/90",
+  /** The chosen one of a set (a filter, a season, a team). Red is for an
+   * action; the tabs and the week buttons already mark a choice in amber. */
+  selected: "border border-accent/50 bg-accent/15 text-accent hover:bg-accent/20",
 };
 
 /**

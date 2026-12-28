@@ -216,13 +216,12 @@ export function FantasyPicker({
                 const selected = picked.has(c.userId);
                 const disabled = !selected && (full || c.released);
                 return (
-                  <label key={c.userId} className={cn("flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors", selected ? "border-accent/70 bg-accent/[0.085]" : "border-line bg-surface hover:border-muted/60 hover:bg-surface-2/35", disabled && "cursor-not-allowed opacity-55", c.released && "border-danger/40")}>
+                  <label key={c.userId} className={cn("flex min-w-0 cursor-pointer items-start gap-3 rounded-xl border px-3 py-2 transition-colors", selected ? "border-accent/70 bg-accent/[0.085]" : "border-line bg-surface hover:border-muted/60 hover:bg-surface-2/35", disabled && "cursor-not-allowed opacity-55", c.released && "border-danger/40")}>
                     <input type="checkbox" checked={selected} disabled={disabled} onChange={() => toggle(c.userId)} ref={(el) => { if (el) el.checked = selected; }} className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent)]" />
                     <Avatar name={c.name} src={c.avatar} size={34} />
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-semibold"><span className="min-w-0 truncate">{c.name}</span>{c.isCaptain ? <span title="Captain" className="rounded bg-accent/15 px-1 text-xs font-bold text-accent">C</span> : null}</span>
-                      <span className="mt-0.5 block truncate text-xs text-muted">{c.released ? "Released · remove from lineup" : c.teamName}</span>
-                      <span className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted"><RankBadge rankTier={c.rankTier} />{c.roles.length ? c.roles.map((key) => <span key={key} className="rounded border border-line bg-surface-2/60 px-1.5 py-0.5">Pos {key}</span>) : <span>Position not listed</span>}</span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted"><span className="max-w-full truncate text-xs">{c.released ? "Released · remove from lineup" : c.teamName}</span><RankBadge rankTier={c.rankTier} />{c.roles.length ? c.roles.map((key) => <span key={key} className="rounded border border-line bg-surface-2/60 px-1.5 py-0.5">Pos {key}</span>) : <span>Position not listed</span>}</span>
                     </span>
                     <span className="shrink-0 text-right font-mono text-xs font-semibold tabular-nums" title={c.mmrEstimated ? "Estimated from drafted pool average" : undefined}>{c.mmr > 0 ? formatFantasyMmr(c.mmr) : "—"}{c.mmrEstimated ? <span className="block text-[10px] font-normal text-muted">est.</span> : null}</span>
                   </label>

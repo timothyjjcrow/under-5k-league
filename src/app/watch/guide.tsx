@@ -123,7 +123,7 @@ export function Fixtures({ fixtures, plans, liveIds, viewerId, enabled, teamOrde
       {tabs.length > 1 && (
         <div role="group" aria-label="Filter broadcasts" className="flex flex-wrap gap-2">
           {tabs.map((tab) => (
-            <Button key={tab.label} size="sm" className="min-h-11" variant={current === tab ? "primary" : "secondary"}
+            <Button key={tab.label} size="sm" className="min-h-11" variant={current === tab ? "selected" : "secondary"}
               aria-pressed={current === tab} onClick={() => selectFilter(tab.value)}>
               {tab.label} ({tab.rows.length})
             </Button>

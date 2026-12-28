@@ -29,8 +29,11 @@ export default async function AvailabilityPage() {
       <Card className="space-y-2 p-4 text-sm leading-relaxed text-muted">
         <p>Save your usual hours to help captains find times for both teams. Only you see your calendar.
           Captains see combined counts for a few suggested times once four or more players across both sides opt in.</p>
-        <p>Your hours apply to league matches you play, including as a stand-in. They carry across seasons until you change or delete them.
+        <details>
+          <summary className="min-h-11 cursor-pointer py-3 font-medium text-info">How your hours are used</summary>
+          <p>Your hours apply to league matches you play, including as a stand-in. They carry across seasons until you change or delete them.
           You still answer each ready check and match check-in yourself.</p>
+        </details>
         <p>For an existing match you need to miss, use <Link className={textLink()} href="/me#profile-away">Away dates</Link>.</p>
       </Card>
       <ScheduleEditor key={user.id} viewerId={user.id} saved={saved} now={requestClock()} />

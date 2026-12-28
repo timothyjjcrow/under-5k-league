@@ -1124,9 +1124,6 @@ export default async function SchedulePage() {
                 </ViewTabPanel>
               ) : null}
               <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft px-4 text-sm">
-                <a href="#standings" className={textLink("inline-flex min-h-11 items-center")}>
-                  ↑ Standings views
-                </a>
                 {season.status !== "COMPLETE" && playoffField.bracketSize > 0 && (
                   <Link href="/simulator" className={textLink("inline-flex min-h-11 items-center")}>
                     Playoff simulator <LinkArrow />
@@ -1142,9 +1139,6 @@ export default async function SchedulePage() {
                     Compare teams
                   </Link>
                 )}
-                <a href="#fixtures" className={textLink("inline-flex min-h-11 items-center")}>
-                  {postseasonPhase ? "Regular season results" : "Browse fixtures"} <LinkArrow />
-                </a>
               </div>
             </CardBody>
           </Card>
@@ -1239,7 +1233,8 @@ export default async function SchedulePage() {
       {coverage ? <StreamDirectory coverage={coverage} schedule signedIn={!!viewer} /> : null}
       {standingsBand ? (
         <FixtureStrip weeks={weekViews} viewerTeamId={[...myTeamIds][0]} nowMs={scheduleNow}
-          skipMatchId={myNextMatch?.id} />
+          skipMatchId={myNextMatch?.id}
+          overdueIds={pendingMsg && season.status === "REGULAR_SEASON" ? progress.awaiting.map((m) => m.id) : undefined} />
       ) : null}
       {showJumps ? (
         <div className={cn(

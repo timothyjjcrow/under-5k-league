@@ -50,9 +50,9 @@ export function Setup({ data, initial, start, cancel }: {
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {data.pool.length > 0 && data.teams.length >= 2 && <Button type="button" variant={custom ? "secondary" : "primary"}
+        {data.pool.length > 0 && data.teams.length >= 2 && <Button type="button" variant={custom ? "secondary" : "selected"}
           aria-pressed={!custom} onClick={() => setPlan(defaultPlan(data))}>League captains</Button>}
-        <Button type="button" data-practice-custom variant={custom ? "primary" : "secondary"}
+        <Button type="button" data-practice-custom variant={custom ? "selected" : "secondary"}
           aria-pressed={custom} onClick={() => resize(Math.min(plan.captains.length, cap))}>Choose captains</Button>
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm text-muted sm:grid-cols-3">

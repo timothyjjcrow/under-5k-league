@@ -131,7 +131,7 @@ export function TeamCoachesCard({
     <Card id={id} tone="quiet">
       <CardHeader
         title={`${team.name} coaches`}
-        subtitle="Coaches can read and edit everything in your private team room, including drafts, tactics and notes. They can manage guest IDs and fetch results. The coach role does not allow posting, claiming or cancelling scrims. Coaches must have signed in once."
+        subtitle="Coaches can read and edit your private team room. They must have signed in once."
         headingLevel={headingLevel}
       />
       <CardBody className="space-y-4">
@@ -179,6 +179,13 @@ export function TeamCoachesCard({
         ) : (
           <p className="text-sm text-muted">No coaches assigned.</p>
         )}
+        <details className="text-xs leading-relaxed text-muted">
+          <summary className="min-h-11 cursor-pointer py-3 font-medium hover:text-fg">What coaches can do</summary>
+          <p>
+            Coaches can read and edit everything in your private team room, including drafts, tactics and notes. They can
+            manage guest IDs and fetch results. The coach role does not allow posting, claiming or cancelling scrims.
+          </p>
+        </details>
       </CardBody>
     </Card>
   );

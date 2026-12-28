@@ -11,7 +11,8 @@ import {
 import Link from "@/components/app-link";
 import { LiveWatchLink } from "@/components/live-watch-link";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
-import { TeamScrims } from "./team-scrims";
+import { MoreMenu } from "@/components/more-menu";
+import { loadTeamScrims, TeamScrims } from "./team-scrims";
 import { TeamRoomLinks } from "@/components/team-room-links";
 import { ShareButton } from "@/components/share-button";
 import { TeamFixtures } from "./team-fixtures";
@@ -436,12 +437,20 @@ export default async function TeamPage({
   const progress = row?.played
     ? teamProgress(id, standingsSections(playoffField), allMatches)
     : null;
+  const scrims = await loadTeamScrims({
+    teamId: team.id,
+    seasonId: team.seasonId,
+    seasonActive: team.season.isActive,
+    nowMs,
+  });
+  const showScrims =
+    scrims.upcoming.length + scrims.completed.length > 0 ||
+    (team.season.isActive && managesTeam);
   const sectionItems = [
     ...(showOverview ? [{ id: "team-overview", label: "Overview" }] : []),
     { id: "team-roster", label: "Roster" },
     ...(myMatches.length > 0 ? [{ id: "team-matches", label: "Matches" }] : []),
-    // TeamScrims always renders for an active season's team.
-    ...(team.season.isActive ? [{ id: "team-scrims", label: "Scrims" }] : []),
+    ...(showScrims ? [{ id: "team-scrims", label: "Scrims" }] : []),
     ...(progress ? [{ id: "team-progress", label: "Points" }] : []),
     ...(teamHeroes.length > 0 ? [{ id: "team-heroes", label: "Heroes" }] : []),
     ...(h2h.length > 0 ? [{ id: "team-rivals", label: "Head-to-head" }] : []),
@@ -463,6 +472,47 @@ export default async function TeamPage({
         team.id,
       )
     : null;
+
+  const comparable = team.season.isActive && hasStandings && allTeams.length > 1;
+  const preDraft =
+    team.season.status === SEASON_STATUS.SIGNUPS || team.season.status === SEASON_STATUS.DRAFT;
+  // The header's other destinations: in its toolbar from sm, behind More on a
+  // phone, where they wrapped to three lines above the team's name.
+  const extras = (
+    <>
+      {comparable && (
+        <Link href={comparisonPath(team.id)} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+          Compare teams
+        </Link>
+      )}
+      {team.season.isActive && !team.withdrawn && (
+        <TeamRoomLinks userId={viewer?.id} seasonId={team.seasonId} teamIds={[team.id]} />
+      )}
+      {team.season.isActive ? (
+        preDraft && (
+          // The week's job before the draft: scouting the pool.
+          <Link
+            href={team.season.status === SEASON_STATUS.SIGNUPS ? "/players" : "/draft"}
+            className={textLink("inline-flex min-h-11 items-center text-sm")}
+          >
+            {team.season.status === SEASON_STATUS.SIGNUPS ? "Player pool →" : "Draft room →"}
+          </Link>
+        )
+      ) : (
+        <Link
+          href={hasStandings ? `${archive}#standings` : archive}
+          className={textLink("inline-flex min-h-11 items-center text-sm")}
+        >
+          {team.season.status === SEASON_STATUS.COMPLETE
+            ? "Final standings →"
+            : team.season.status === SEASON_STATUS.REGULAR_SEASON ||
+                team.season.status === SEASON_STATUS.PLAYOFFS
+              ? "Standings at archive →"
+              : "Season overview →"}
+        </Link>
+      )}
+    </>
+  );
 
   return (
     <div className="space-y-5">
@@ -490,16 +540,10 @@ export default async function TeamPage({
               {/* The standings sit behind the rank badge beside the team's
                   name, and the calendar in the Matches card. */}
               <span>
-                {team.season.isActive && hasStandings && allTeams.length > 1 && (
-                  <Link href={comparisonPath(team.id)} aria-label="Compare teams" className={textLink("inline-flex min-h-11 items-center text-sm")}>
-                    <span>Compare<span className="hidden sm:inline"> teams</span></span>
-                  </Link>
-                )}
+                {/* A phone keeps these behind More, beside Share. */}
+                <span className="contents max-sm:hidden">{extras}</span>
                 {team.season.isActive && !team.withdrawn && (
                   <LiveWatchLink matchIds={myMatches.filter(m => m.status !== "COMPLETED").map(m => m.id)} />
-                )}
-                {team.season.isActive && !team.withdrawn && (
-                  <TeamRoomLinks userId={viewer?.id} seasonId={team.seasonId} teamIds={[team.id]} />
                 )}
                 {managesTeam ? (
                   <Link href={captainHref} className={textLink("text-sm")}>
@@ -512,30 +556,11 @@ export default async function TeamPage({
                 {team.season.isActive && !team.withdrawn &&
                   <FollowLink userId={viewer?.id} kind="team" subjectId={team.id} label={team.name} />}
                 <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
-                {team.season.isActive ? (
-                  team.season.status === SEASON_STATUS.SIGNUPS ? (
-                    // The week's job before the draft: scouting the pool.
-                    <Link href="/players" className={textLink("text-sm")}>
-                      Player pool →
-                    </Link>
-                  ) : team.season.status === SEASON_STATUS.DRAFT ? (
-                    <Link href="/draft" className={textLink("text-sm")}>
-                      Draft room →
-                    </Link>
-                  ) : null
-                ) : (
-                  <Link
-                    href={hasStandings ? `${archive}#standings` : archive}
-                    className={textLink("text-sm")}
-                  >
-                    {team.season.status === SEASON_STATUS.COMPLETE
-                      ? "Final standings →"
-                      : team.season.status === SEASON_STATUS.REGULAR_SEASON ||
-                          team.season.status === SEASON_STATUS.PLAYOFFS
-                        ? "Standings at archive →"
-                        : "Season overview →"}
-                  </Link>
-                )}
+                {comparable || preDraft || !team.season.isActive ? (
+                  <span className="sm:hidden">
+                    <MoreMenu label="More for this team">{extras}</MoreMenu>
+                  </span>
+                ) : null}
               </span>
             </div>
             <div className={styles.identity}>
@@ -1146,14 +1171,9 @@ export default async function TeamPage({
 
           {/* Practice, apart from the league card above: what's coming up
               (with the lobby setup), recent results and the scrim record. */}
-          <Suspense fallback={null}>
-            <TeamScrims
-              teamId={team.id}
-              seasonId={team.seasonId}
-              seasonActive={team.season.isActive}
-              nowMs={nowMs}
-            />
-          </Suspense>
+          {showScrims ? (
+            <TeamScrims teamId={team.id} seasonId={team.seasonId} scrims={scrims} />
+          ) : null}
         </div>
         {hasRail ? (
           <div className="@container min-w-0 space-y-5">

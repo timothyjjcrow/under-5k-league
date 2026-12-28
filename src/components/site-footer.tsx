@@ -1,19 +1,16 @@
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
-import { Badge, DiscordButton } from "@/components/ui";
-import { seasonPhaseLabel, seasonPhaseTone } from "@/lib/season-copy";
+import { DiscordButton } from "@/components/ui";
 import { footerNav, type NavContent } from "@/lib/site-nav";
 
 const FOOTER_LINK_CLASS =
   "rounded py-1 text-sm leading-6 text-muted transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 export function SiteFooter({
-  seasonName,
   phase,
   draftStatus = null,
   content,
 }: {
-  seasonName: string | null;
   phase: string | null;
   /** The active season's auction status; only read during DRAFT. */
   draftStatus?: string | null;
@@ -33,11 +30,12 @@ export function SiteFooter({
 
   return (
     // Two compact bands: the brand, the Discord invite and the few links; then
-    // the small print. It used to stack a 64px emblem, the links and a ruled
+    // the small print. The season and its phase are the header's, on every
+    // page, so they are not said again here. It used to stack a 64px emblem, the links and a ruled
     // second band into about 290px on a phone, under every page.
     <footer className="mt-4 border-t border-line-soft bg-bg">
-      <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+      <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex items-center gap-3">
             <Link
               href="/"
@@ -96,23 +94,13 @@ export function SiteFooter({
           </nav>
         </div>
 
-        <div className="mt-5 flex flex-col gap-3 border-t border-line-soft pt-4 text-xs text-muted lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+        <div className="mt-3 flex flex-col gap-2 border-t border-line-soft pt-3 sm:mt-5 sm:gap-3 sm:pt-4 text-xs text-muted lg:flex-row lg:items-center lg:justify-between lg:gap-6">
           {/* Who runs the league and who to ask about a profile, per region.
               One line on purpose: there is no policy page. */}
           <p className="leading-relaxed lg:max-w-2xl">
             {LEAGUE_CONFIG.footerNote}
           </p>
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 lg:justify-end">
-            {seasonName ? (
-              <span className="inline-flex max-w-full flex-wrap items-center gap-2">
-                <span className="[overflow-wrap:anywhere]">{seasonName}</span>
-                {phase ? (
-                  <Badge tone={seasonPhaseTone(phase)}>
-                    {seasonPhaseLabel(phase, draftStatus)}
-                  </Badge>
-                ) : null}
-              </span>
-            ) : null}
             <span>© {year} {LEAGUE_CONFIG.name}</span>
             {LEAGUE_CONFIG.merch.shops.map((shop) => (
               <a
