@@ -245,7 +245,7 @@ describe("rule P: the publish sites, in order", () => {
   it.each([
     // Both pings go out after the response (the describe below), but still
     // after the publish: a deferred send must not jump rule P either.
-    ["formOneLobby", [PUBLISH, "sendInhouseDiscordMessage(", "runAfterResponse(ping)"]],
+    ["formOneLobby", [PUBLISH, "sendInhouseDiscordMessage(", "sendMatchFound(", "runAfterResponse(tell)"]],
     ["joinQueue", [PUBLISH, "maybeFormLobby()", "runAfterResponse(", "sendInhouseDiscordMessage("]],
     ["applyResult", ["eloDeltas: JSON.stringify(deltas)", PUBLISH, "deliverInhouseAnnouncements("]],
     // After the result cursor: a board check that sees the new version must
@@ -314,7 +314,12 @@ describe("the inhouse pings go out after the response", () => {
     expect(sends).toHaveLength(2);
     // formOneLobby: deferred unless its caller asked for it now.
     expect(fn(service, "formOneLobby")).toMatch(
-      /if \(pingAfterResponse\) await runAfterResponse\(ping\);\s*else await ping\(\)/,
+      /if \(pingAfterResponse\) await runAfterResponse\(tell\);\s*else await tell\(\)/,
+    );
+    // The ping and the phones go together: a slow Discord never delays a
+    // phone while the accept clock runs.
+    expect(fn(service, "formOneLobby")).toMatch(
+      /Promise\.allSettled\(\[\s*ping\(\),\s*sendMatchFound\(/,
     );
     // joinQueue's milestone ping: always after the response.
     expect(fn(service, "joinQueue")).toMatch(

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { destroySession } from "@/lib/auth";
 import { requireSameOrigin } from "@/lib/json-mutation";
+import { forgetThisPhone } from "@/lib/phone-cookie";
 import { publicOrigin } from "@/lib/public-origin";
 
 // Logging out is a state change, so it must NOT be triggerable by a cross-site
@@ -11,6 +12,7 @@ import { publicOrigin } from "@/lib/public-origin";
 export async function POST(req: NextRequest) {
   const invalidOrigin = requireSameOrigin(req);
   if (invalidOrigin) return invalidOrigin;
+  await forgetThisPhone();
   await destroySession();
   return NextResponse.redirect(
     new URL("/login?signedOut=1", publicOrigin(req)),

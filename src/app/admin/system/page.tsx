@@ -20,6 +20,7 @@ import { AdminFrame, AdminGateScreen } from "@/components/admin/admin-frame";
 import { AdminAnchor, AdminSection } from "@/components/admin/admin-section";
 import { AutomationRunnerHealth } from "@/components/admin/automation-runner";
 import { AdminActivity } from "@/components/admin/admin-activity";
+import { PageViews } from "@/components/admin/page-views";
 import { SecurityControls } from "@/components/admin/security-controls";
 
 export const metadata = { title: "System · Admin" };
@@ -29,7 +30,7 @@ export const maxDuration = 60;
 
 /**
  * System: how the site itself is doing. The automation runner, database
- * performance, historical records, recent admin activity, the league health
+ * performance, historical records, recent admin activity, page views, the league health
  * and imported-game reports, and break-glass security.
  */
 export default async function AdminSystemPage() {
@@ -73,6 +74,9 @@ export default async function AdminSystemPage() {
           <AdminActivity />
         </Suspense>
       </div>
+      <Suspense fallback={<CardSkeleton rows={5} />}>
+        <PageViews />
+      </Suspense>
       <Card id="adm-reports" className="scroll-mt-40">
         <CardHeader
           headingLevel={2}

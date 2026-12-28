@@ -39,6 +39,7 @@ note before changing that area: it is required reading, not background.
 | [stats-and-side-games](docs/features/stats-and-side-games.md) | impact points, honors, Leaders, Hall of Fame, Record book, Hero meta and the hero pages, power rankings, scouting, fantasy, pick'em, scrims, news |
 | [match-night-poll](docs/features/match-night-poll.md) | the match-night poll: its availability grid, the count, the viewer's-clock conversion, the Home card or its admin section |
 | [roll-call](docs/features/roll-call.md) | the roll call: Home's "I'm in" for the season's match night, who is on its list, the draft line it makes (first come, first served, frozen at Start draft), reading the night's text, its admin section |
+| [phone-alerts](docs/features/phone-alerts.md) | phone alerts (Web Push): the "Phone alerts" box on Alerts, who is sent what and when, `public/sw.js`, the league's key |
 | [admin-and-operations](docs/features/admin-and-operations.md) | admin actions and the admin panel, destructive controls, caching and streaming, room connection handling, migrations and backups |
 
 ## Mental model

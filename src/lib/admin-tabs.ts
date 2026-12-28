@@ -69,7 +69,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
     label: "System",
     path: "/admin/system",
     subtitle:
-      "Automation, the database, historical records, activity, reports and security.",
+      "Automation, the database, historical records, activity, page views, reports and security.",
   },
 ];
 
@@ -112,6 +112,7 @@ export const ADMIN_SECTION_TAB: Readonly<Record<string, AdminTabId>> = {
   "adm-database": "system",
   "adm-history": "system",
   "adm-activity": "system",
+  "adm-page-views": "system",
   "adm-reports": "system",
   "adm-security": "system",
 };

@@ -2501,6 +2501,9 @@ access without sending the earlier live notification.
 
 ### Alerts (`/me/notifications`)
 
+The "Phone alerts" box at the top of Alert settings has its own note:
+[phone-alerts](phone-alerts.md).
+
 Every signed-in page has a bell beside the avatar, even before you follow
 anyone. A gold dot means there are unread items. The bell previews up to
 four items, prioritizing unread ones and leaving room for both pending tasks

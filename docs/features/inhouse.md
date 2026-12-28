@@ -1639,9 +1639,8 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   - It costs the box nothing: the room shows it from the poll it already
     runs. A tab the browser has put to sleep (a phone's, or one Chrome
     unloaded to save memory) gets neither alert nor bell; the Discord
-    match-found ping covers that. Web Push would reach it, but needs keys on
-    the box, a subscription table and a service worker (DECISIONS
-    2026-10-20).
+    match-found ping covers that, and so do
+    [phone alerts](phone-alerts.md) on a phone that has them on.
   - `e2e/zz4f-inhouse-desktop-alerts.spec.ts` fakes the browser's
     notifications and an away tab: the locked toggle, turning alerts on, the
     match-found alert while away, its close on return, and none on the tab.

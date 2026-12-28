@@ -118,6 +118,7 @@ import { publishInhouseRoomChange } from "./inhouse-room-version";
 import { buildDuelState } from "./inhouse-duel";
 import { loadDuelRoomRows } from "./inhouse-duel-room";
 import { runAfterResponse } from "./after-response";
+import { sendMatchFound } from "./phone-alert-service";
 import {
   resultCardGrades,
   resultCardMvp,
@@ -279,7 +280,7 @@ export async function maybeFormLobby({
 async function formOneLobby(pingAfterResponse: boolean): Promise<boolean> {
   // Captured in-tx, sent post-commit (draft-sale pattern) — one formation,
   // one announcement.
-  let lobbyPlayers: { name: string; discordId: string | null }[] = [];
+  let lobbyPlayers: { id: string; name: string; discordId: string | null }[] = [];
   // The ready check's deadline, so the ping can say how long players have.
   let acceptEndsAt: Date | null = null;
   // "Game 2" when another game is already live, so the ping isn't a repeat.
@@ -370,6 +371,7 @@ async function formOneLobby(pingAfterResponse: boolean): Promise<boolean> {
         });
         const byId = new Map(users.map((u) => [u.id, u]));
         lobbyPlayers = queue.map((q) => ({
+          id: q.userId,
           name: byId.get(q.userId)?.name ?? "?",
           discordId: byId.get(q.userId)?.discordId ?? null,
         }));
@@ -411,10 +413,18 @@ async function formOneLobby(pingAfterResponse: boolean): Promise<boolean> {
         },
       );
     };
+    // Their phones too (phone-alert-service.ts), at the same time: neither
+    // waits on the other, since the accept clock is already running.
+    const tell = async () => {
+      await Promise.allSettled([
+        ping(),
+        sendMatchFound(players.map((p) => p.id), deadline),
+      ]);
+    };
     // Best-effort either way (maybeFormLobby says when each runs): the lobby
     // is committed and published, and a lost ping loses no state.
-    if (pingAfterResponse) await runAfterResponse(ping);
-    else await ping().catch(() => {});
+    if (pingAfterResponse) await runAfterResponse(tell);
+    else await tell();
   }
   return formed;
 }

@@ -54,6 +54,11 @@ export const SETTING_KEYS = {
   // that ran; absent means the last pass waited on nothing. /admin names the
   // games, and the automation gate sleeps to their earliest retry.
   LEAGUE_FEED_WAIT: "leagueFeedWait",
+  // This league's Web Push key pair (phone-alert-service.ts), made by itself
+  // the first time a player opens Alerts. A credential like the webhook URLs.
+  PHONE_ALERT_KEYS: "phoneAlertKeys",
+  // Phone alerts due up to this ISO timestamp have been sent.
+  PHONE_ALERT_SCAN_AT: "phoneAlertScanAt",
   // ISO timestamp of the last roster scan on ANY match (global speed bump so
   // concurrent pollers can't each claim a different match in one burst).
   ROSTER_AUTO_SYNC_AT: "rosterAutoSyncAt",

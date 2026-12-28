@@ -26,6 +26,7 @@ import {
   duelBothAccepted,
   duelRequeueAfterAccept,
   DUEL_NO_BOT_NOTE,
+  duelAcceptEndsAtMs,
   duelIsLive,
   duelTakesResult,
   duelBotEndedWithoutGame,
@@ -77,6 +78,7 @@ import { inhouseJoinRefusalBeforeTyping } from "./inhouse-mmr-cap";
 import { claimProviderCooldown } from "./settings";
 import { logAdminAction } from "./admin-log";
 import { publishInhouseRoomChange } from "./inhouse-room-version";
+import { sendMatchFound } from "./phone-alert-service";
 import { invalidateAutomationGateBestEffort } from "./automation-gate-invalidation";
 import { raceHook } from "./race-hook";
 import { waitBeforeSerializableRetry } from "./serializable-retry";
@@ -188,6 +190,26 @@ async function claimPair(
     select: { id: true },
   });
   return duel.id;
+}
+
+/**
+ * "Match found" on both players' phones, for those who turned it on: the
+ * waiter may have left the page up to half an hour ago. After the commit and
+ * the response, best-effort, like the 5v5's.
+ */
+function tellPairedPhones(duelId: string): Promise<void> {
+  return runAfterResponse(async () => {
+    const duel = await prisma.inhouseDuel.findUnique({
+      where: { id: duelId },
+      select: { radiantUserId: true, direUserId: true, createdAt: true },
+    });
+    if (duel) {
+      await sendMatchFound(
+        [duel.radiantUserId, duel.direUserId],
+        new Date(duelAcceptEndsAtMs(duel)),
+      );
+    }
+  });
 }
 
 /** A P2034 or P2002 that a fresh try may not hit, or a lost pair claim. */
@@ -328,6 +350,7 @@ export async function joinDuelQueue(viewer: SessionUser): Promise<DuelActionResu
   // both accepts (acceptDuel asks the bot for its lobby); the worker's
   // accept clock needs a wake, which the route's gate expiry gives it.
   await publishInhouseRoomChange();
+  if (outcome.kind === "paired") await tellPairedPhones(outcome.duelId);
   return { ok: true };
 }
 
@@ -1401,6 +1424,7 @@ export async function pairDuelQueue(maxPairs = 10): Promise<number> {
     if (!duelId) break;
     formed += 1;
     await publishInhouseRoomChange();
+    await tellPairedPhones(duelId);
   }
   if (formed > 0) invalidateAutomationGateBestEffort();
   return formed;

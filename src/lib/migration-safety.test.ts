@@ -200,6 +200,7 @@ describe("migration SQL safety gate", () => {
       "20261217120000_player_streams",
       "20261217190000_broadcast_history",
       "20261218000000_notification_preferences",
+      "20261228120000_phone_alerts_page_counts",
     ]);
   });
 
