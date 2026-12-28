@@ -40,7 +40,7 @@ export function PageTabs({
     <div className={cn("mb-6 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4", className)}>
       <nav aria-label={label} className="min-w-0 lg:shrink-0">
         <div className={cn("gap-1 rounded-xl border border-line bg-surface p-1 sm:flex sm:w-fit sm:max-w-full sm:flex-wrap",
-          fit ? "flex" : "grid auto-cols-fr grid-flow-col")}>
+          fit ? "flex max-[355px]:gap-0.5" : "grid auto-cols-fr grid-flow-col")}>
           {tabs.map((tab) => (
             <Link
               key={tab.key}
@@ -49,8 +49,9 @@ export function PageTabs({
               aria-current={tab.key === active ? "page" : undefined}
               className={cn(
                 "inline-flex min-h-11 items-center [overflow-wrap:normal] justify-center gap-2 rounded-lg px-1 py-1 text-center text-[13px] font-medium leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 max-[355px]:text-xs sm:min-h-10 sm:flex-none sm:px-3 sm:py-2 sm:text-sm",
-                // Shrinks to its longest word, never through it.
-                fit ? "flex-auto" : "min-w-0 flex-1",
+                // Shrinks to its longest word, never through it. The narrowest
+                // phones give up spacing: fonts differ by a few pixels.
+                fit ? "flex-auto max-[355px]:px-0.5" : "min-w-0 flex-1",
                 tab.key === active
                   ? "bg-accent/10 text-accent ring-1 ring-inset ring-accent/50"
                   : "text-muted hover:bg-surface-2/70 hover:text-fg",
