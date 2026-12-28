@@ -332,7 +332,7 @@ test("season history lists every season with the current one badged", async ({
   test.slow();
   await page.goto("/seasons");
   await expect(
-    page.getByRole("heading", { name: "Season history" }),
+    page.getByRole("heading", { name: "Seasons & champions" }),
   ).toBeVisible();
   await expect(page.locator("#main").getByText("Season 1")).toBeVisible();
   await expect(page.getByText("Current", { exact: true })).toBeVisible();
@@ -470,7 +470,7 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
   await expect(sheet.getByRole("link", { name: "League news" })).toBeVisible();
   // This league has no games or champion yet, so its empty statistics pages
   // and the Hall of Fame are not offered (they stay reachable by address).
-  for (const label of ["Hall of Fame", "Record book", "Compare players"]) {
+  for (const label of ["Stats", "Hall of Fame"]) {
     await expect(sheet.getByRole("link", { name: label })).toHaveCount(0);
   }
   // How it works lives in Explore's League group, listed once; Merch is one
@@ -499,12 +499,8 @@ test("desktop Explore menu keeps evergreen league pages discoverable", async ({
   await expect(
     explore.getByRole("link", { name: "League news" }),
   ).toBeVisible();
-  // No league game is on record yet, so the statistics pages (all empty)
-  // and the Hall of Fame (no champion) wait; the Statistics group with them.
-  for (const label of ["Record book", "Compare players", "Hall of Fame"]) {
-    await expect(explore.getByRole("link", { name: label })).toHaveCount(0);
-  }
-  await expect(explore.getByText("Statistics", { exact: true })).toHaveCount(0);
+  // No league game is on record yet, so the menu's one Stats entry waits.
+  await expect(explore.getByRole("link", { name: "Stats", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(explore).toHaveCount(0);
   await expect(button).toBeFocused();

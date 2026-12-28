@@ -1,5 +1,10 @@
+import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
+import { MID_DB_URL } from "../playwright.midseason.config";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+
+const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
+test.afterAll(async () => { await db.$disconnect(); });
 
 test("find a roster by player and narrow the team's fixture list", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
@@ -69,9 +74,11 @@ test("season shortcuts lead to searchable rosters and individual weeks", async (
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/seasons");
-  await page.getByRole("navigation", { name: /shortcuts$/ }).first()
-    .getByRole("link", { name: "Rosters" }).click();
-  await expect(page).toHaveURL(/\/seasons\/[^/]+#rosters$/);
+  // The season being played has its own pages; its archive page still works.
+  const shortcuts = page.getByRole("navigation", { name: /shortcuts$/ }).first();
+  await expect(shortcuts.getByRole("link", { name: "Rosters" })).toHaveAttribute("href", "/teams");
+  const { id } = await db.season.findFirstOrThrow({ where: { isActive: true } });
+  await page.goto("/seasons/" + id + "#rosters");
   const search = page.locator("#rosters").getByRole("searchbox");
   await untilHydrated(page, search);
   await search.fill("no matching roster");
@@ -92,7 +99,7 @@ test("season shortcuts lead to searchable rosters and individual weeks", async (
   assertNoErrors();
 });
 
-test("pinning a team works across list, profile, reload and filtered return", async ({ page }) => {
+test("following a team works across list, profile, reload and filtered return", async ({ page }) => {
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 320, height: 812 });
   await page.goto("/teams");
@@ -104,7 +111,7 @@ test("pinning a team works across list, profile, reload and filtered return", as
   expect(count).toBeGreaterThan(1);
   const first = await all.first().getAttribute("href");
   const name = await all.first().getByRole("heading").innerText();
-  const star = directory.getByRole("button", { name: `Pin ${name} in this browser`, exact: true });
+  const star = directory.getByRole("button", { name: `Follow ${name}`, exact: true });
   const search = directory.getByRole("searchbox");
   const sort = directory.getByRole("combobox", { name: "Sort teams by" });
   // A phone opens on the compact list; the button swaps to cards and back.
@@ -118,16 +125,16 @@ test("pinning a team works across list, profile, reload and filtered return", as
   await expect(directory.locator('a[href^="/matches/"]').first()).toBeVisible();
   await star.press("Space");
   await expect(star).toHaveAttribute("aria-pressed", "true");
-  await directory.getByRole("button", { name: "Pinned (1)" }).click();
+  await directory.getByRole("button", { name: "Following (1)" }).click();
   await expect(all).toHaveCount(1);
   await sort.selectOption("name");
   // Follow the link before the debounced search update fires.
   await search.fill(name);
   await all.first().click();
   await expect(page).toHaveURL(new RegExp(`${first}$`));
-  const detailStar = page.getByRole("button", { name: `Pin ${name} in this browser`, exact: true });
+  const detailStar = page.getByRole("button", { name: `Follow ${name}`, exact: true });
   await expect(detailStar).toHaveAttribute("aria-pressed", "true");
-  await expect(detailStar).toHaveText("Pinned");
+  await expect(detailStar).toHaveText("Following");
   await page.reload();
   await expect(detailStar).toHaveAttribute("aria-pressed", "true");
   await page.locator("#main [data-context-back]").click();
@@ -136,13 +143,13 @@ test("pinning a team works across list, profile, reload and filtered return", as
   await expect(compact).toHaveAttribute("aria-pressed", "true");
   await expect(all).toHaveCount(1);
   await expect(all.first()).toBeFocused();
-  await expectNoHorizontalOverflow(page, "pinned team at 320px");
+  await expectNoHorizontalOverflow(page, "followed team at 320px");
   await directory.getByRole("button", { name: "Clear filters" }).click();
   await expect(all).toHaveCount(count);
   await star.click();
   await expect(star).toHaveAttribute("aria-pressed", "false");
   await page.reload();
   await expect(star).toHaveAttribute("aria-pressed", "false");
-  await expect(directory.getByRole("button", { name: "Pinned (1)" })).toHaveCount(0);
+  await expect(directory.getByRole("button", { name: "Following (1)" })).toHaveCount(0);
   noErrors();
 });

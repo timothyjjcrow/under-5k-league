@@ -938,7 +938,7 @@ export function start(views) {
         if (!setting || !setting.matchId) {
           clearSource();
           say(setting
-            ? "Choose Share this match in Studio. This source follows your selection."
+            ? "Choose Share this match on Stream a match. This source follows your selection."
             : "This link is inactive. Copy the current OBS link from your account.");
           return;
         }

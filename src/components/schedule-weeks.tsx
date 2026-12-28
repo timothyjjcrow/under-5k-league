@@ -21,7 +21,7 @@ import type { CastListing } from "@/lib/cast-planning";
 import { useHideResults, useSpoilers } from "./tv-spoilers";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, LinkArrow, TeamCrest, textLink } from "@/components/ui";
-import { useTeamPins } from "@/components/team-pins";
+import { useFollows } from "@/components/follows";
 import { useInteractive } from "@/components/use-interactive";
 import { LocalTime, useLocalTimeText } from "@/components/local-time";
 import { cn } from "@/lib/utils";
@@ -152,7 +152,7 @@ const statusFilters = [
     value: "cast",
     label: "Needs a streamer",
     empty: "No upcoming matches need a streamer",
-    test: (m: MatchView) => !m.liveStream && m.castPlan?.count === 0,
+    test: (m: MatchView) => needsStreamer(m),
   },
   {
     value: "open",
@@ -257,8 +257,8 @@ function ScheduleFilters({
   const hideResults = useHideResults();
   const viewerTeam = teams.find((t) => t.id === viewerTeamId);
   const interactive = useInteractive();
-  const { pinned } = useTeamPins(seasonId ?? "");
-  const followed = seasonId ? teams.filter(t => pinned.includes(t.id)) : [];
+  const { followed: followedIds } = useFollows("teams");
+  const followed = seasonId ? teams.filter(t => followedIds.includes(t.id)) : [];
   const selectedTeam = teams.find((t) => t.id === team);
   // The list leads with this week. The week buttons are always
   // chronological, including byes.
@@ -345,9 +345,9 @@ function ScheduleFilters({
         ) : null}
       </div>
       {followed.length > 0 && (
-        <div role="group" aria-label="Pinned teams" className="flex w-full min-w-0 items-center gap-2 overflow-x-auto py-1">
+        <div role="group" aria-label="Teams you follow" className="flex w-full min-w-0 items-center gap-2 overflow-x-auto py-1">
           <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
-            <span aria-hidden className="text-accent">★</span> Pinned
+            <span aria-hidden className="text-accent">★</span> Following
           </span>
           {followed.map(t => (
             <button key={t.id} type="button" aria-pressed={team === t.id}
@@ -611,6 +611,8 @@ export function ScheduleWeeks({
           const shownByes = filterTeam
             ? w.byes.filter((b) => b.id === filterTeam)
             : w.byes;
+          // Said once for the week, not on every card of it.
+          const needStreams = period === "cast" ? 0 : w.matches.filter(needsStreamer).length;
           const byeRow =
             shownByes.length > 0 ? (
               <div className="flex items-center gap-2 border-t border-line-soft px-4 py-3 text-xs text-muted first:border-t-0 sm:px-5">
@@ -767,7 +769,7 @@ export function ScheduleWeeks({
                                 showWhen={sharedTs == null}
                               />
                               {m.liveStream && <WatchCastLink match={m} />}
-                              {m.castPlan && <CastPlanLink match={m} compact />}
+                              {showsCastPlan(m, period === "cast") && <CastPlanLink match={m} compact />}
                             </li>
                           ))}
                           <GridFillers count={w.matches.length} as="li" />
@@ -792,11 +794,27 @@ export function ScheduleWeeks({
                           match={m}
                           mine={isViewerSeries(m, viewerTeamId)}
                           showWhen={sharedTs == null}
+                          asking={period === "cast"}
                         />
                       ))}
                       <GridFillers count={w.matches.length} />
                     </div>
                     {byeRow}
+                    {needStreams > 0 ? (
+                      <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line-soft px-4 py-1 text-xs text-muted sm:px-5">
+                        <span>
+                          {needStreams} {needStreams === 1 ? "match needs" : "matches need"} a streamer
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!interactive}
+                          onClick={() => setPeriod("cast")}
+                          className={textLink("min-h-11 font-semibold")}
+                        >
+                          Ask or volunteer <LinkArrow />
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -1113,6 +1131,13 @@ function RsvpBadge({ side }: { side: RsvpSide }) {
 
 /** Keep the cast action separate from the whole-card link and from any
  * verified stream. Upcoming weeks still offer it when collapsed. */
+const needsStreamer = (m: MatchView) => !m.liveStream && m.castPlan?.count === 0;
+
+/** A fixture shows its plan. One with no plan leaves the asking to the
+ * week's own line, unless the page is filtered to exactly those. */
+const showsCastPlan = (m: MatchView, asking: boolean) =>
+  !!m.castPlan && (asking || !needsStreamer(m) || !!m.castPlan.backup);
+
 function CastPlanLink({ match: m, compact = false }: { match: MatchView; compact?: boolean }) {
   const plan = m.castPlan;
   const [open, setOpen] = useState(false);
@@ -1125,7 +1150,7 @@ function CastPlanLink({ match: m, compact = false }: { match: MatchView; compact
           <span className={cn("truncate", compact ? "max-w-20" : "max-w-32")}>{plan.caster}</span>
           {plan.count > 1 && <span className="shrink-0">+{plan.count - 1}</span>}
         </span>
-      ) : <span>{m.liveStream ? "Broadcast plans" : "Request coverage"}</span>}
+      ) : <span>{m.liveStream ? "Broadcast plans" : "Ask for a stream"}</span>}
       {plan.backup && (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1">
           <span className="shrink-0">{plan.count ? "Backup" : "Backup only"} · </span>
@@ -1180,6 +1205,7 @@ function MatchRow({
   hideScore,
   mine,
   showWhen,
+  asking,
 }: {
   match: MatchView;
   hideScore: boolean;
@@ -1187,6 +1213,8 @@ function MatchRow({
   mine: boolean;
   /** False when the week's header already states this kickoff. */
   showWhen: boolean;
+  /** The page is filtered to matches without a streamer. */
+  asking: boolean;
 }) {
   const fullTime = useLocalTimeText(m.whenTs ?? 0, "full", m.whenFull ?? "");
   const status = m.done
@@ -1254,7 +1282,7 @@ function MatchRow({
     kickoffUnset ||
     !!m.reschedulePending ||
     !!m.reportResult ||
-    !!m.castPlan ||
+    showsCastPlan(m, asking) ||
     !!m.liveStream;
   // The whole card opens the match page: its one link stretches an overlay
   // (::after) across the card, so every tap on the card lands there, and
@@ -1460,7 +1488,7 @@ function MatchRow({
               <span aria-hidden>&nbsp;→</span>
             </Link>
           ) : null}
-          {m.castPlan && <CastPlanLink match={m} />}
+          {showsCastPlan(m, asking) && <CastPlanLink match={m} />}
           {m.liveStream && <WatchCastLink match={m} />}
         </div>
       ) : null}

@@ -2,6 +2,7 @@ import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
 import { SteamSignInButton, SteamSignInNote } from "@/components/steam-sign-in";
 import styles from "./directory.module.css";
+import { practiceTime } from "@/lib/league-lifecycle";
 import Link from "@/components/app-link";
 import { Suspense } from "react";
 import { hasText } from "@/lib/utils";
@@ -63,7 +64,7 @@ export default async function PlayersPage() {
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Link href="/seasons" className={buttonClasses("secondary", "sm")}>
-                Season history
+                Seasons & champions
               </Link>
               {hasGames ? (
                 <Link
@@ -253,7 +254,9 @@ export default async function PlayersPage() {
         })}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
+            {practiceTime(season.status) ? (
+              <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
+            ) : null}
             {signupRemoved ? (
               <Link href="/me" className={buttonClasses("secondary", "sm", "h-auto min-h-10 text-center")}>
                 Signup removed — see details

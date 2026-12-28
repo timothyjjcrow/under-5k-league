@@ -32,9 +32,9 @@ import { tvPath } from "@/lib/tv-discovery";
 import { hasPrimary } from "@/lib/tv-plans";
 import { Planning, StudioFixtureRow, StudioFixtures, type StudioFixture } from "./fixtures";
 import { TWITCH_DOTA_GAME_ID } from "@/lib/twitch";
-import { TvNav, tvField } from "../tv-nav";
+import { StreamNav, tvField } from "../tv-nav";
 
-export const metadata = { title: "My streaming studio", robots: { index: false } };
+export const metadata = { title: "Stream a match", robots: { index: false } };
 const heading = "font-display text-xl font-semibold";
 
 export default async function Studio({ searchParams }: {
@@ -56,12 +56,12 @@ export default async function Studio({ searchParams }: {
       },
     }),
   ]);
-  const header = <>
-    <LandscapeHeader scene="match" compact detail title="My streaming studio"
+  const header = (match?: string) => <>
+    <LandscapeHeader scene="match" compact detail title="Stream a match"
       subtitle="Start your video on Twitch. Choose what to share on league TV here." />
-    <TvNav current="/watch/studio" />
+    <StreamNav current="live" match={match} />
   </>;
-  if (!channel || !coverage?.mine) return <div className="space-y-4">{header}
+  if (!channel || !coverage?.mine) return <div className="space-y-4">{header(requested ?? undefined)}
     <Card><CardBody className="space-y-3">
       <h2 className={heading}>{coverage ? "First, connect your Twitch channel" : "Twitch is unavailable"}</h2>
       {coverage && <>
@@ -145,7 +145,7 @@ export default async function Studio({ searchParams }: {
     (b.listing?.interested ?? 0) - (a.listing?.interested ?? 0));
   const pinned = requestedRow ?? next ?? (!current && rows[0]?.open ? rows[0] : null);
   const matchGraphics = (matchId: string) => (
-    <Link href={`/matches/${matchId}#match-overlay`} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+    <Link href={"/overlay?match=" + encodeURIComponent(matchId)} className={textLink("inline-flex min-h-11 items-center text-sm")}>
       OBS graphics for this match
     </Link>
   );
@@ -156,7 +156,7 @@ export default async function Studio({ searchParams }: {
   </>;
   const hidden = { viewerId: userId, channelId: channel.id };
   const available = channel.availableUntil && channel.availableUntil > now;
-  return <div className="space-y-4" data-tv-cursor={streamListingCursor(coverage)}>{header}
+  return <div className="space-y-4" data-tv-cursor={streamListingCursor(coverage)}>{header(current?.id ?? pinned?.id)}
     <SectionHashReveal ids={["studio-obs", "studio-availability", "studio-replays", "studio-series", "studio-matches"]} openNested="marked" />
     {match !== undefined && !requestedRow && requested !== current?.id &&
       <p role="status" className="text-sm text-muted">That match is no longer available for casting. Choose another match below.</p>}
@@ -235,7 +235,7 @@ export default async function Studio({ searchParams }: {
       </Card>
     </div>
     <Card><CardBody className="space-y-4">
-      <h2 className={heading}>Broadcast preflight</h2>
+      <h2 className={heading}>Before you go live</h2>
       <dl className="grid grid-cols-2 gap-4 md:grid-cols-5">{statuses.map(([title, value]) =>
         <div key={title}><dt className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</dt>
           <dd className="break-words font-semibold">{value}</dd></div>)}</dl>

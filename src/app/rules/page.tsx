@@ -13,6 +13,7 @@ import { matchNightPollOpen } from "@/lib/match-night-poll-service";
 import { leagueRules, regularScheduleMade, rulesSeasonFormat } from "@/lib/league-rules";
 import { shareMetadata } from "@/lib/share-metadata";
 import { Badge } from "@/components/ui";
+import { GuideTabs } from "@/app/how-it-works/guide-tabs";
 
 // An admin's settings save changes what this page says, so it is read per
 // request. Every sentence comes from leagueRules (src/lib/league-rules.ts):
@@ -74,6 +75,7 @@ export default async function RulesPage() {
           ) : undefined
         }
       />
+      <GuideTabs active="rules" />
 
       <div id="find-rules" className="scroll-mt-24">
         <ListFinder

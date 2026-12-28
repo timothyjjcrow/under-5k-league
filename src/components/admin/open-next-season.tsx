@@ -97,7 +97,7 @@ export async function OpenNextSeason({
               <dd className="text-muted">
                 Players can sign up immediately.{" "}
                 {season &&
-                  `${season.name} moves to Season history with its champion, results and rosters. News pinned before the final is unpinned.`}
+                  `${season.name} moves to Seasons & champions with its champion, results and rosters. News pinned before the final is unpinned.`}
               </dd>
             </div>
           </dl>
@@ -205,13 +205,13 @@ export async function OpenNextSeason({
             </summary>
             <div className="space-y-3 pb-2">
               <p className="text-muted">
-                Use this only to reactivate an older season from Season history,
+                Use this only to reactivate an older season from Seasons & champions,
                 which needs the league to have no active season. Archiving takes
                 the league out of Complete: the home page swaps the champion
                 card and bracket for an offseason notice that still names the
                 champion as the defending champion, and nobody can sign up until
                 you open the next season here. Results, the champion, rosters
-                and records stay public under Season history. For a long break,
+                and records stay public under Seasons & champions. For a long break,
                 stay in Complete and pin a League news post instead.
               </p>
               <ActionForm

@@ -28,6 +28,7 @@ import { SEASON_STATUS } from "@/lib/constants";
 import { LocalTime } from "@/components/local-time";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { cn } from "@/lib/utils";
+import { GuideTabs } from "./guide-tabs";
 import { RankGuide } from "./rank-guide";
 import {
   Card,
@@ -48,7 +49,15 @@ export const metadata = shareMetadata("How it works", PITCH, "/how-it-works");
 // ticket, so the last step and the recording answer are built per request
 // (resultsCopy). The first step names the Discord a signup needs here
 // (signupStepDetail).
-function steps(results: string, signup: string, phase?: string) {
+type Step = {
+  title: string;
+  guide: { href: string; label: string };
+  also?: { href: string; label: string };
+  active: boolean;
+  detail: string;
+};
+
+function steps(results: string, signup: string, phase?: string): Step[] {
   return [
     {
       title: "Sign up",
@@ -59,6 +68,7 @@ function steps(results: string, signup: string, phase?: string) {
     {
       title: "Draft night",
       guide: { href: "/rules#draft", label: "Auction rules" },
+      also: { href: "/draft/practice", label: "Practice auction" },
       active: phase === SEASON_STATUS.DRAFT,
       detail:
         "Captains take turns nominating players and bid for them in a live auction. When it ends, you have a team.",
@@ -93,13 +103,13 @@ function faq(recording: string) {
       answer:
         <>Yes. Open <Link href="/watch" className={textLink()}>{LEAGUE_CONFIG.name} TV</Link> to see who’s live,
           watch a match or put two streams side by side. Choose <Link href="/watch?tab=upcoming" className={textLink()}>Upcoming</Link> to
-          request coverage or set a reminder. Find full games and clips in <Link href="/watch/archive" className={textLink()}>Replays</Link>.
+          ask for a stream or set a reminder. Find full games and clips in <Link href="/watch/archive" className={textLink()}>Replays</Link>.
           Sign in with Steam to play fantasy and pick’em while they’re open.</>,
     },
     {
       question: "Can I cast or stream league matches?",
       answer:
-        <>Yes. Open <Link href="/watch/studio" className={textLink()}>Stream or cast</Link> to connect Twitch and
+        <>Yes. Open <Link href="/watch/studio" className={textLink()}>Stream a match</Link> to connect Twitch and
           volunteer for a game. Start your Dota 2 broadcast on Twitch, then share the match from your studio.
           You can also list your own Dota 2 games on TV.{" "}
           <Link href="/overlay" className={textLink()}>Get OBS stream graphics</Link> without linking Twitch.
@@ -192,8 +202,9 @@ export default async function HowItWorksPage() {
         subtitle={`${PITCH} ${LEAGUE_NAME_MEANING}`}
         action={button}
       />
+      <GuideTabs active="how" />
 
-      <Card className="mt-4">
+      <Card>
         <CardHeader
           title="Before you sign up"
           headingLevel={2}
@@ -284,6 +295,11 @@ export default async function HowItWorksPage() {
                 <Link href={step.guide.href} className={textLink("inline-flex min-h-11 items-center gap-1 self-start text-sm")}>
                   {step.guide.label} <LinkArrow />
                 </Link>
+                {step.also ? (
+                  <Link href={step.also.href} data-practice-entry className={textLink("inline-flex min-h-11 items-center gap-1 self-start text-sm")}>
+                    {step.also.label} <LinkArrow />
+                  </Link>
+                ) : null}
               </li>
             );
           })}
@@ -294,12 +310,6 @@ export default async function HowItWorksPage() {
         <CardHeader
           title="Questions"
           headingLevel={2}
-          className="items-center py-0 [&>div]:basis-24"
-          action={
-            <Link href="/rules" className={textLink("inline-flex min-h-11 items-center text-sm")}>
-              League rules <LinkArrow />
-            </Link>
-          }
         />
         <ul className="divide-y divide-line-soft">
           {faq(results.faq).map((item) => (

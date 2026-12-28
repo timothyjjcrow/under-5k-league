@@ -104,7 +104,7 @@ test("How it works and the Explore menu lead to the rules", async ({
   await page.goto("/how-it-works");
   await page
     .locator("#main")
-    .getByRole("link", { name: "League rules", exact: true })
+    .getByRole("link", { name: "Rules", exact: true })
     .click();
   await expect(page).toHaveURL(/\/rules$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rules");
@@ -113,7 +113,7 @@ test("How it works and the Explore menu lead to the rules", async ({
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   const explore = page.getByRole("navigation", { name: "Explore", exact: true });
   await expect(
-    explore.getByRole("link", { name: "Rules", exact: true }),
+    explore.getByRole("link", { name: "How it works & rules" }),
   ).toHaveAttribute("aria-current", "page");
   assertNoErrors();
 });

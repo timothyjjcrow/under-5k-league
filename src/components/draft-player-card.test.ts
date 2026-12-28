@@ -251,7 +251,6 @@ describe("the shared pieces stay shared", () => {
       src.indexOf("export function ScoutTileGrid("),
     );
     expect(profile).toContain("<ScoutTileGrid tiles={tiles} />");
-    expect(profile).toContain("<PubRecentHeroes scout={scout} />");
     expect(profile).toContain("<PubRoleAverageLines scout={scout} />");
     expect(profile).toContain("pubScoutCaption(");
   });

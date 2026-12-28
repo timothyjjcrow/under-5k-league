@@ -7,7 +7,7 @@ const all = [
   { userId: "c", name: "Sky Blue", roles: "2", mmr: 2300, rankTier: 22 },
 ];
 const pins = ["unavailable", "a", "b"];
-describe("season shortlist during a live auction", () => {
+describe("followed players during a live auction", () => {
   it("never adds an unavailable player, including after a sale or undo", () => {
     const saved = { savedOnly: true };
     expect(draftPoolView(all, pins, saved).shown.map((p) => p.userId)).toEqual(["b", "a"]);

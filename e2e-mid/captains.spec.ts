@@ -515,7 +515,7 @@ test("private availability powers a captain's existing ready check without auto 
     await page.goto("/me/availability");
     await expect(page).toHaveURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/me/availability");
     await login(page, f.teammate, "/me");
-    await main.locator("[data-hours-entry]").click();
+    await main.getByRole("navigation", { name: "Account pages" }).getByRole("link", { name: "Availability" }).click();
     await untilHydrated(page, editor);
     await main.locator("[data-time-zone]").selectOption("America/New_York");
     await day.locator("[data-time-add]").click();

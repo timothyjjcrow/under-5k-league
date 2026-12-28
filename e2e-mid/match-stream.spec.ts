@@ -30,7 +30,7 @@ test("a player shares a live series, switches in one tap and stops the listing",
   const tvPath = (id: string) => `/watch?match=${id}&channel=${login}`;
   const redirect = `/matches/${first.id}#streams`;
   await page.goto("/api/auth/dev?" + new URLSearchParams({ name: player.name, steamId, redirect }));
-  await expect(panel.getByRole("link", { name: "Stream or cast" }))
+  await expect(panel.getByRole("link", { name: "Stream this match" }))
     .toHaveAttribute("href", `/watch/studio?match=${first.id}`);
 
   // Stand in for OAuth and Twitch's live confirmation. The isolated fixture

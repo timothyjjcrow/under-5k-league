@@ -32,14 +32,14 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
     exact: true,
   });
   await expect(
-    explore.getByRole("link", { name: "Leaders", exact: true }),
+    explore.getByRole("link", { name: "Stats", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(explore).toHaveCount(0);
   await expect(exploreButton).toBeFocused();
   await exploreButton.click();
-  await explore.getByRole("link", { name: "Hero meta", exact: true }).click();
-  await expect(page).toHaveURL(/\/meta$/);
+  await explore.getByRole("link", { name: "Stats", exact: true }).click();
+  await expect(page).toHaveURL(/\/leaders$/);
   await expect(explore).toHaveCount(0);
   await page.evaluate(() =>
     window.dispatchEvent(

@@ -33,9 +33,9 @@ describe("player profile identity panel", () => {
     expect(careerScope).toEqual({ selected: season, played: true });
     const html = render({ comparable: true, careerScope });
     expect(html).toContain("Winter 2022");
-    for (const feature of ["career", "rivals", "wrapped"]) {
-      expect(html).toContain('href="/players/player/' + feature + '?season=archived+%26+old"');
-    }
+    // Career and Rivals are tabs (playerTabs); the story is the one button.
+    expect(html).toContain('href="/players/player/wrapped?season=archived+%26+old"');
+    expect(html).not.toMatch(/\/players\/player\/(career|rivals)/);
     expect(html).not.toContain("private-handle");
     expect(html).not.toContain("Private match data");
   });
@@ -58,7 +58,7 @@ describe("player profile identity panel", () => {
       playerId: "a", history: seasonHistoryView([], undefined), form: { recent: [], wins: 0, losses: 0 }, emptySeason: "Winter",
     }));
     expect(html).toContain("Winter · No imported games");
-    expect(html).toContain('href="/players/a#player-matches"');
+    expect(html).toContain('href="/players/a/games#player-matches"');
     expect(html).not.toContain("0W 0L");
   });
 
@@ -98,14 +98,6 @@ describe("player profile identity panel", () => {
     expect(unjoined).not.toContain('href="/meta/');
   });
 
-  it("only offers a shortlist for players in the current pool and hydrates unsaved", () => {
-    expect(render({ poolListed: true })).not.toContain("shortlist");
-    const active = render({ poolListed: true, poolSeasonId: "season-9" });
-    expect(active).toContain("Save Aster to this season’s shortlist");
-    expect(active).toContain('aria-pressed="false"');
-    expect(active).not.toContain("player-pins");
-  });
-
   it("names signup positions and links played games to the individual box score", () => {
     const html = render({
       signup: { roles: "1,4" },
@@ -117,8 +109,8 @@ describe("player profile identity panel", () => {
     expect(html).toContain("Soft Support");
     expect(html).toContain('href="/matches/m#game-g"');
     expect(html).toContain("vs Dire · 4/1/3");
-    expect(html).toContain('href="#player-matches"');
-    expect(render({})).not.toContain('href="#player-matches"');
+    expect(html).toContain('href="/players/player/games"');
+    expect(render({})).not.toContain('href="/players/player/games"');
   });
 
   it("shows a short bio inline and puts every line of a long bio in a native disclosure", () => {

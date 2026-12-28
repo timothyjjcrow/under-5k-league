@@ -6,14 +6,14 @@ import { teamTint } from "@/lib/team-tint";
 import { roleLabels } from "@/lib/roles";
 import { rosterHero, rosterMatch } from "./team-directory";
 import { TeamSeries } from "./team-series";
-import { FollowTeam } from "./follow-team";
+import { FollowStar } from "@/components/follow-star";
 import { CompareToggle, TeamComparison } from "./team-comparison";
 import { weeklyRecords } from "./compare-data";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
+import { practiceTime } from "@/lib/league-lifecycle";
 import Link from "@/components/app-link";
 import { getActiveSeason } from "@/lib/season";
 import { getSessionUser } from "@/lib/auth";
-import { getPublicLeagueContent } from "@/lib/public-navigation";
 import { prisma } from "@/lib/prisma";
 import {
   projectPlayoffField,
@@ -83,30 +83,20 @@ export default async function TeamsPage({
 }) {
   const season = await getActiveSeason();
   if (!season) {
-    // The Hall of Fame is linked once a season has a champion.
-    const { hasChampion } = await getPublicLeagueContent(null);
     return (
       <div className="space-y-6">
         <LandscapeHeader scene="harbor" title="Teams" />
         <EmptyState
           title="League offseason"
-          description="There are no active rosters right now. Past teams, standings, and champions remain available in Season history."
+          description="There are no active rosters right now. Past teams, standings, and champions remain available in Seasons & champions."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Link
                 href="/seasons"
                 className={buttonClasses("secondary", "sm")}
               >
-                Season history
+                Seasons & champions
               </Link>
-              {hasChampion ? (
-                <Link
-                  href="/hall-of-fame"
-                  className={buttonClasses("secondary", "sm")}
-                >
-                  Hall of Fame
-                </Link>
-              ) : null}
               <Link href="/inhouse" className={buttonClasses("accent", "sm")}>
                 Play an inhouse →
               </Link>
@@ -316,14 +306,8 @@ export default async function TeamsPage({
         action={
           <div className="flex flex-wrap items-center gap-3">
             {canCompare && !compare && <CompareToggle active={false} />}
-            <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
-            {viewerTeamId ? (
-              <Link
-                href={`/teams/${viewerTeamId}#team-roster`}
-                className={buttonClasses("secondary", "sm")}
-              >
-                My roster
-              </Link>
+            {practiceTime(season.status) ? (
+              <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
             ) : null}
             {season.status === SEASON_STATUS.SIGNUPS ? (
               <Link href="/players" className={textLink("text-sm")}>
@@ -344,7 +328,6 @@ export default async function TeamsPage({
 
       {records && (
         <TeamComparison
-          seasonId={season.id}
           viewerTeamId={viewerTeamId}
           teams={ordered.map(t => {
             const place = placeInTable(field, t.id);
@@ -505,7 +488,7 @@ export default async function TeamsPage({
                       </div>
                     ) : null}
                   </Link>
-                  <FollowTeam iconOnly seasonId={season.id} teamId={t.id} name={t.name} />
+                  {!t.withdrawn && <FollowStar kind="teams" id={t.id} name={t.name} />}
                 </div>
                 {row || form.length || avgMmr || captainRoles.length ? (
                   <div className={cn(

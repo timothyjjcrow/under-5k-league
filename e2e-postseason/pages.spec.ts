@@ -755,12 +755,12 @@ test("between signups, Home says the bell will announce the next ones, and turns
   await expect(set).toBeVisible();
   await expectNoHorizontalOverflow(page, "/ complete, signup alert on");
 
-  await page.goto("/me/notifications/settings");
+  await page.goto("/me/notifications#settings");
   const mute = page.getByRole("button", { name: "Mute all" });
   await untilHydrated(page, mute);
   await mute.click();
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Notification settings saved.")).toBeVisible();
+  await expect(page.getByText("Alert settings saved.")).toBeVisible();
 
   // Their season is over and they have no signup, so /me offers it too.
   await page.goto("/me");
@@ -974,9 +974,9 @@ test("admin can enter a real offseason, browse it, and open the next season", as
     await expect(
       page.getByText("League offseason", { exact: true }),
     ).toBeVisible();
-    // The footer lists Season history too; this is the page's own pointer.
+    // The footer lists Seasons & champions too; this is the page's own pointer.
     await expect(
-      page.locator("#main").getByRole("link", { name: "Season history" }),
+      page.locator("#main").getByRole("link", { name: "Seasons & champions" }),
     ).toBeVisible();
     await expectNoHorizontalOverflow(page, `${path} offseason`);
   }
@@ -1199,7 +1199,7 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
       statsNav.getByRole("link", { name: "Leaders" }),
     ).toHaveAttribute("href", `/leaders?season=${archivedSeasonId}`);
     await expect(
-      statsNav.getByRole("link", { name: "Hero meta" }),
+      statsNav.getByRole("link", { name: "Heroes" }),
     ).toHaveAttribute("href", `/meta?season=${archivedSeasonId}`);
     await expectNoHorizontalOverflow(page, `${path} archived stats`);
   }

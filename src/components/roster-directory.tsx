@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { SAVE_LIST_CONTEXT_EVENT } from "@/lib/navigation-context";
-import { useTeamPins } from "@/components/team-pins";
+import { useFollows } from "@/components/follows";
 import { DOTA_ROLES } from "@/lib/roles";
 import { cn, normalizeRosterName } from "@/lib/utils";
 
@@ -87,8 +87,8 @@ export function RosterDirectory({
   const auto = !!seasonId && !roles && view !== "list" && view !== "cards";
   const list = view === "list" || (auto && phone);
   const [following, setFollowing] = useState(() => seed("following") === "1");
-  const { pinned } = useTeamPins(seasonId ?? "");
-  const followed = rosters.filter((r) => r.teamId && pinned.includes(r.teamId));
+  const { followed: followedIds } = useFollows("teams");
+  const followed = rosters.filter((r) => r.teamId && followedIds.includes(r.teamId));
   const input = useRef<HTMLInputElement>(null);
   const groups = [...new Set(rosters.flatMap((r) => r.group ? [r.group] : []))].sort();
   const groupFilter = groups.length > 1 && groups.includes(group) ? group : "";
@@ -264,14 +264,14 @@ export function RosterDirectory({
               following ? "border-accent/50 bg-accent/10 text-accent" : "border-line bg-surface hover:border-accent/50",
             )}
           >
-            <span aria-hidden className="text-accent">★</span> Pinned ({followed.length})
+            <span aria-hidden className="text-accent">★</span> Following ({followed.length})
           </button>
         ) : null}
         <p role="status" className="text-sm text-muted">
           {filtered && (visible.length
             ? `Showing ${visible.length} of ${rosters.length} teams`
             : following && !followed.length
-              ? "No teams pinned in this browser. Use the star beside a team."
+              ? "You don’t follow any teams yet. Use the star beside a team."
               : groupFilter
                 ? `No teams found in Group ${groupFilter}. Try all groups or another name.`
                 : "No teams found. Try another team or player name.")}

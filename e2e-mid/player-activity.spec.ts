@@ -63,25 +63,27 @@ test("player highlights keep pub and inhouse records separate and retire signup 
     const solo = band.locator('[data-activity="1v1"]');
     const favorite = band.locator('[data-activity="favorite"]');
     const preview = page.locator("[data-career-preview]");
-    for (const url of [profile, career]) {
-      await page.goto(url);
-      await expect(page.locator("[data-league-highlights]")).toContainText("In game");
-      await expect(pubs).toContainText("Last 25 games · Checked Oct 21, 2026");
-      await expect(pubs).toContainText("68%");
-      await expect(pubs).toContainText("Lion · 70W 53L");
-      await expect(band).not.toContainText("98765");
-      // The profile lists signup favorites once, in Hero pool.
-      if (url === profile) {
-        await expect(favorite).toHaveCount(0);
-        await expect(page.locator("#player-heroes").getByRole("img", { name: "Axe", exact: true })).toBeVisible();
-      } else await expect(favorite).toContainText("Axe");
-      await expect(five).toHaveAttribute("href", "/inhouse/history?player=" + id);
-      await expect(five).toContainText("1h 06m played");
-      await expect(five).toContainText("Pudge · 1W 0L");
-      await expect(solo).toHaveAttribute("href", "/inhouse/history/duels?player=" + id);
-      await expect(solo).toContainText("Mirana · 0W 1L");
-      await expectNoHorizontalOverflow(page, url);
-    }
+    // Each record has one home: inhouse on Overview, pubs on Heroes & pubs,
+    // league totals on Career.
+    await page.goto(profile);
+    await expect(pubs).toHaveCount(0);
+    await expect(favorite).toHaveCount(0);
+    await expect(five).toHaveAttribute("href", "/inhouse/history?player=" + id);
+    await expect(five).toContainText("1h 06m played");
+    await expect(five).toContainText("Pudge · 1W 0L");
+    await expect(solo).toHaveAttribute("href", "/inhouse/history/duels?player=" + id);
+    await expect(solo).toContainText("Mirana · 0W 1L");
+    await expectNoHorizontalOverflow(page, profile);
+    await page.goto(profile + "/heroes");
+    await expect(pubs).toContainText("Last 25 games · Checked Oct 21, 2026");
+    await expect(pubs).toContainText("68%");
+    await expect(pubs).toContainText("Lion · 70W 53L");
+    await expect(band).not.toContainText("98765");
+    await expect(page.locator("#player-heroes").getByRole("img", { name: "Axe", exact: true })).toBeVisible();
+    await expectNoHorizontalOverflow(page, "heroes and pubs");
+    await page.goto(career);
+    await expect(page.locator("[data-league-highlights]")).toContainText("In game");
+    await expectNoHorizontalOverflow(page, career);
     await expect(preview).toHaveAttribute("alt", /Oct 21, 2026.*68%.*5v5/);
     const entry = page.locator("[data-wrapped-entry]");
     await untilHydrated(page, entry);
@@ -109,13 +111,13 @@ test("player highlights keep pub and inhouse records separate and retire signup 
     await expectNoHorizontalOverflow(page, "inhouse Wrapped");
 
     await db.registration.update({ where: { id: signup.id }, data: { status: "WITHDRAWN" } });
-    for (const url of [profile, career]) {
-      await page.goto(url);
-      await expect(five).toBeVisible();
-      await expect(solo).toBeVisible();
-      await expect(pubs).toHaveCount(0);
-      await expect(favorite).toHaveCount(0);
-    }
+    await page.goto(profile + "/heroes");
+    await expect(page.locator("#player-heroes")).toBeVisible();
+    await expect(pubs).toHaveCount(0);
+    await page.goto(profile);
+    await expect(five).toBeVisible();
+    await expect(solo).toBeVisible();
+    await page.goto(career);
     await expect(preview).not.toHaveAttribute("alt", /Oct 21, 2026/);
     await page.goto(story + "&slide=pubs");
     await expect(ladderSlide).toBeVisible();

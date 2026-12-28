@@ -35,11 +35,13 @@ import { rivalPath } from "@/lib/rivalries";
 import { rootingGuideHref } from "@/lib/rooting-link";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import type { TeamScenario } from "@/lib/scenarios";
+import type { TeamStanding } from "@/lib/standings";
 import {
   headToHead,
   recentForm,
   rematches,
   teamFixtureOrder,
+  type FormResult,
 } from "@/lib/team-matches";
 import {
   matchRoundLabel,
@@ -59,7 +61,6 @@ import { HeroIcon } from "@/components/hero-icon";
 import { Landscape } from "@/components/landscape/landscape";
 import styles from "./team-banner.module.css";
 import { rosterHero } from "../team-directory";
-import { FollowTeam } from "../follow-team";
 import { comparisonPath, teamProgress } from "../compare-data";
 import { SeasonTrend } from "./season-trend";
 import { CAPTAINS_ANCHOR, CAPTAINS_HREF, captainsMatchHref, captainsPageOpen } from "@/lib/captains";
@@ -325,7 +326,7 @@ export default async function TeamPage({
   const rootingHref = rootingGuideHref(team.season, playoffField, allMatches, id);
   const rootingLink = rootingHref && (
     <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center text-sm")}>
-      Rooting guide
+      Who should I root for?
     </Link>
   );
   // Shared with the Teams overview's cards, so the two always agree.
@@ -550,9 +551,6 @@ export default async function TeamPage({
                     Captain tools <LinkArrow />
                   </Link>
                 ) : null}
-                {team.season.isActive ? (
-                  <FollowTeam seasonId={team.season.id} teamId={team.id} name={team.name} />
-                ) : null}
                 {team.season.isActive && !team.withdrawn &&
                   <FollowLink userId={viewer?.id} kind="team" subjectId={team.id} label={team.name} />}
                 {/* A captain's row also holds Captain tools, which pushed More
@@ -605,7 +603,17 @@ export default async function TeamPage({
               </div>
               <div className={styles.detail}>
                 <div className="flex flex-wrap items-center gap-2 empty:hidden">
-                  <SiteResult>
+                  {/* The team's tabs sit under this row, so blanks of the
+                      same size hold its lines while results are hidden or
+                      not yet known. */}
+                  <SiteResult fallback={
+                    <span aria-hidden className="invisible contents">
+                      {seed || (played && place) ? <Badge className="w-20">&nbsp;</Badge> : null}
+                      {!showOutlookCard && rootingLink}
+                      {settledStatus ? <Badge className="w-36">&nbsp;</Badge> : null}
+                      {championPresentation.championTeamId === team.id ? <Badge className="w-26">&nbsp;</Badge> : null}
+                    </span>
+                  }>
                     {seed ? (
                       <StandingBadge
                         href={
@@ -678,44 +686,13 @@ export default async function TeamPage({
               </div>
             </div>
           </div>
-          {played && row ? <SiteResult>
-            <dl aria-label="Regular season record and roster average" className={cn(styles.stats, "rounded-2xl border border-line bg-surface shadow-sm")}>
-              <div className={styles.record}>
-                <dt>{postseason ? "Regular series" : "Series"}</dt>
-                <dd>
-                  <SeriesRecord record={row} />
-                  <span className="whitespace-nowrap text-accent">
-                    <span aria-hidden className="mx-1.5 text-muted">·</span>
-                    {row.points} {row.points === 1 ? "pt" : "pts"}
-                  </span>
-                </dd>
-              </div>
-              {form.length > 0 && (
-                <div className={styles.form}>
-                  <dt>Recent form</dt>
-                  <dd title="Most recent result first"><FormStrip form={form} /></dd>
-                </div>
-              )}
-              {row.played > 0 && (
-                <>
-                  <div>
-                    <dt>{postseason ? "Regular games" : "Games"}</dt>
-                    <dd>{row.gameWins}W {row.gameLosses}L</dd>
-                  </div>
-                  <div>
-                    <dt>Game diff<span className="sr-only">erence</span></dt>
-                    <dd>{row.gameDiff > 0 ? `+${row.gameDiff}` : row.gameDiff}</dd>
-                  </div>
-                  {avgMmr && (
-                    <div>
-                      <dt>Avg MMR</dt>
-                      <dd>{MMR_NUMBER.format(avgMmr)}</dd>
-                    </div>
-                  )}
-                </>
-              )}
-            </dl>
-          </SiteResult> : null}
+          {played && row ? (
+            <SiteResult fallback={
+              <TeamRecord row={row} form={form} avgMmr={avgMmr} postseason={postseason} hidden />
+            }>
+              <TeamRecord row={row} form={form} avgMmr={avgMmr} postseason={postseason} />
+            </SiteResult>
+          ) : null}
         </div>
         {canEditTeam ? (
           // A quiet line, not a full-width bar: it is a once-a-season job,
@@ -1266,7 +1243,7 @@ export default async function TeamPage({
               aria-label="Playoff outlook"
               className="scroll-mt-40"
             >
-              <WhatWeNeed scenario={myScenario} teamNames={teamName} rootingLink={rootingLink} />
+              <WhatWeNeed scenario={myScenario} teamNames={teamName} rooting={!!rootingHref} />
             </section>
           ) : null}
           </div>
@@ -1300,6 +1277,63 @@ export default async function TeamPage({
  * "#2 of 6 in Group A", "Seed A1"). In the active season it opens that table
  * on Schedule. Archived teams link to the same section in their own season.
  */
+/** The numbers under the team's name. `hidden` keeps the same block, with a
+ * dash for each result: it stands in until the browser's spoiler choice is
+ * known, so the tabs below never move out from under a tap. */
+function TeamRecord({ row, form, avgMmr, postseason, hidden = false }: {
+  row: TeamStanding;
+  form: FormResult[];
+  avgMmr: number | null;
+  postseason: boolean;
+  hidden?: boolean;
+}) {
+  return (
+    <dl
+      aria-label={hidden ? "Team record, hidden with match results" : "Regular season record and roster average"}
+      className={cn(styles.stats, "rounded-2xl border border-line bg-surface shadow-sm")}
+    >
+      <div className={styles.record}>
+        <dt>{postseason ? "Regular series" : "Series"}</dt>
+        <dd>
+          {hidden ? "–" : (
+            <>
+              <SeriesRecord record={row} />
+              <span className="whitespace-nowrap text-accent">
+                <span aria-hidden className="mx-1.5 text-muted">·</span>
+                {row.points} {row.points === 1 ? "pt" : "pts"}
+              </span>
+            </>
+          )}
+        </dd>
+      </div>
+      {form.length > 0 && (
+        <div className={styles.form}>
+          <dt>Recent form</dt>
+          {hidden ? <dd>–</dd> : <dd title="Most recent result first"><FormStrip form={form} /></dd>}
+        </div>
+      )}
+      {row.played > 0 && (
+        <>
+          <div>
+            <dt>{postseason ? "Regular games" : "Games"}</dt>
+            <dd>{hidden ? "–" : <>{row.gameWins}W {row.gameLosses}L</>}</dd>
+          </div>
+          <div>
+            <dt>Game diff<span className="sr-only">erence</span></dt>
+            <dd>{hidden ? "–" : row.gameDiff > 0 ? `+${row.gameDiff}` : row.gameDiff}</dd>
+          </div>
+          {avgMmr && (
+            <div>
+              <dt>Avg MMR</dt>
+              <dd>{MMR_NUMBER.format(avgMmr)}</dd>
+            </div>
+          )}
+        </>
+      )}
+    </dl>
+  );
+}
+
 function StandingBadge({
   href,
   where,
@@ -1332,11 +1366,12 @@ function StandingBadge({
 function WhatWeNeed({
   scenario,
   teamNames,
-  rootingLink,
+  rooting,
 }: {
   scenario: TeamScenario;
   teamNames: Map<string, string>;
-  rootingLink: React.ReactNode;
+  /** Other series still matter to this team. */
+  rooting: boolean;
 }) {
   return (
     <Card className={scenario.status === "CLINCHED" ? "border-success/30" : "border-accent/30"}>
@@ -1344,11 +1379,10 @@ function WhatWeNeed({
         title="Playoff outlook"
         headingLevel={2}
         action={
-          <div className="flex flex-wrap items-center gap-x-4">
-            {rootingLink}
-            <Link href={"/simulator?" + new URLSearchParams({ team: scenario.teamId })}
-              className={textLink("inline-flex min-h-11 items-center text-sm")}>Try scores →</Link>
-          </div>
+          <Link href={"/simulator?" + new URLSearchParams({ team: scenario.teamId })}
+            className={textLink("inline-flex min-h-11 items-center text-sm")}>
+            {rooting ? "Try scores and see who to root for →" : "Try scores →"}
+          </Link>
         }
       />
       <CardBody>

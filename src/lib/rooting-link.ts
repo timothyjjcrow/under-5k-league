@@ -29,5 +29,5 @@ export function rootingGuideHref(
     );
   });
   if (!available) return null;
-  return teamId ? "/rooting?" + new URLSearchParams({ team: teamId }) : "/rooting";
+  return "/simulator" + (teamId ? "?" + new URLSearchParams({ team: teamId }) : "") + "#sim-rooting";
 }

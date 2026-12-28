@@ -46,9 +46,7 @@ export function ScenarioTeams({ label, count, children }: {
 /** Each link contains a complete snapshot. A second pick must see the
  * updated snapshot before it can be applied, including new bracket feeders.
  * Leave real anchor behavior intact for new tabs, copy link and no JS. */
-export function ScenarioNavigation({ children, announcement, page = "/simulator" }: {
-  children: ReactNode; announcement?: string; page?: "/simulator" | "/rooting";
-}) {
+export function ScenarioNavigation({ children }: { children: ReactNode }) {
   const [pending, transition] = useTransition();
   const router = useRouter();
   const restore = useRef<Element | null>(null);
@@ -56,12 +54,12 @@ export function ScenarioNavigation({ children, announcement, page = "/simulator"
     if (pending || !restore.current) return;
     const trigger = restore.current;
     restore.current = null;
-    // A scored series leaves the guide. Keep keyboard users in the updated
-    // results unless they already moved focus elsewhere during navigation.
+    // A scored series leaves the rooting cards. Keep keyboard users in that
+    // section unless they already moved focus elsewhere during navigation.
     if (document.activeElement === document.body || document.activeElement === trigger) {
-      document.getElementById("rooting-team")?.focus();
+      document.getElementById("rooting-heading")?.focus();
     }
-  }, [pending, announcement]);
+  }, [pending]);
   return (
     <div className="relative">
       <div data-sim-navigation aria-busy={pending} className={pending ? "space-y-5 cursor-progress [&_a]:pointer-events-none [&_button]:pointer-events-none" : "space-y-5"}
@@ -74,15 +72,14 @@ export function ScenarioNavigation({ children, announcement, page = "/simulator"
             return;
           }
           const href = node?.getAttribute("href");
-          if (!href?.startsWith(page + "?") || node?.getAttribute("target")) return;
+          if (!href?.startsWith("/simulator?") || node?.getAttribute("target")) return;
           event.preventDefault();
-          if (page === "/rooting" && event.detail === 0) restore.current = node;
+          if (event.detail === 0 && node?.closest("[data-rooting-match]")) restore.current = node;
           transition(() => router.push(href, { scroll: false }));
         }}>
         {children}
       </div>
       <div role="status" className="pointer-events-none fixed inset-x-0 bottom-20 z-40 mx-auto flex justify-center">
-        {!pending && announcement && <span className="sr-only">{announcement}</span>}
         {pending && <span className="rounded-full border border-line bg-surface-2 px-4 py-2 text-sm font-semibold shadow-lg">Updating picks…</span>}
       </div>
     </div>

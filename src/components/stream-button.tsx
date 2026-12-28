@@ -26,7 +26,7 @@ export function StreamButton({
         aria-describedby={describedBy}
         className={buttonClasses("primary", "sm")}
       >
-        Stream or cast
+        Stream this match
       </Link>
     );
   }

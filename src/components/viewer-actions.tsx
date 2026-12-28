@@ -12,12 +12,14 @@ const link = textLink("inline-flex min-h-11 items-center text-sm");
 /** One server-projected listing drives the controls everywhere. Interest
  * doesn't opt anyone into a DM. Either DM counts as interest, and removing
  * interest also cancels any pending alerts. */
-export function ViewerActions({ listing, viewerId, live = false, expanded = false, returnTo }: {
+export function ViewerActions({ listing, viewerId, live = false, expanded = false, returnTo, signInHere = true }: {
   listing: CastListing;
   viewerId?: string;
   live?: boolean;
   expanded?: boolean;
   returnTo?: string;
+  /** False in a list that asks a guest to sign in once, above its rows. */
+  signInHere?: boolean;
 }) {
   const { matchId, scheduledAt, watching, reminder, liveReminder } = listing;
   const back = returnTo ?? "/matches/" + encodeURIComponent(matchId) + "#cast-plans";
@@ -28,12 +30,12 @@ export function ViewerActions({ listing, viewerId, live = false, expanded = fals
   const linkDiscord = listing.canLinkDiscord && !live;
   const studio = "/watch/studio?match=" + encodeURIComponent(matchId);
   const creator = <Link href={studio} className={link}>
-    {listing.ownKind ? "Manage my cast" : open ? "Volunteer to cast" : "Stream or cast"} →
+    {listing.ownKind ? "Manage my cast" : open ? "Volunteer to cast" : "Stream this match"} →
   </Link>;
   if (!viewerId) return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      {!live && <Link href={signInHref(back)} className={button}>
-        {open ? "Sign in to request coverage" : listing.remindersEnabled ? "Sign in for reminders" : "Sign in to follow"}
+      {!live && signInHere && <Link href={signInHref(back)} className={button}>
+        {open ? "Sign in to ask for a stream" : listing.remindersEnabled ? "Sign in for reminders" : "Sign in to follow"}
       </Link>}
       {creator}
     </div>
@@ -44,7 +46,7 @@ export function ViewerActions({ listing, viewerId, live = false, expanded = fals
       <SubmitButton size="sm" className="min-h-11 sm:min-h-9" variant={watching ? "secondary" : "primary"}
         aria-pressed={watching} confirm={reminder || liveReminder
           ? "Remove your interest and cancel your viewing alerts for this series?" : undefined}>
-        {watching ? "Remove interest" : open ? "Request coverage" : "I’m interested"}
+        {watching ? "Remove interest" : open ? "Ask for a stream" : "I’m interested"}
       </SubmitButton>
     </ActionForm>
   );
@@ -77,7 +79,7 @@ export function ViewerActions({ listing, viewerId, live = false, expanded = fals
   </>;
   const description = (
     <p className="text-xs leading-relaxed text-muted">
-      {open ? "A request shows casters you’d like coverage. " : ""}
+      {open ? "Streamers see how many people asked. " : ""}
       Only the interest count is public.
       {(canAlert || canKickoff) && (listing.remindersEnabled
         ? " Discord alerts count as interest. A live alert waits for a verified stream. A kickoff reminder arrives at the scheduled start, even without a stream."

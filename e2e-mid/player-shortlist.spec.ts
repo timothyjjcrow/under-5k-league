@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
-test("seasonal shortlist survives reload, profile and filter changes", async ({ page }) => {
+test("players you follow survive reload, profile and filter changes", async ({ page }) => {
   const clean = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   // Use public careers missing signups in the disposable midseason fixture.
@@ -35,30 +35,28 @@ test("seasonal shortlist survives reload, profile and filter changes", async ({ 
     })) });
     await page.goto("/players");
     const main = page.locator("#main");
-    const pool = main.getByRole("list", { name: /^(Player pool|Saved players)$/ });
+    const pool = main.getByRole("list", { name: /^(Player pool|Players you follow)$/ });
     const search = main.getByRole("searchbox", { name: "Search players or heroes" });
     await untilHydrated(page, search);
-    const save = main.getByRole("button", { name: /^Save .*shortlist$/ });
-    const saved = main.getByRole("button", { name: /^Saved players/ });
+    const save = main.getByRole("button", { name: /^Follow / });
+    const saved = main.getByRole("button", { name: /^Players you follow/ });
     const scouts = pool.getByRole("button", { name: /^Scouting for / });
     await expect(saved).toHaveCount(0);
     for (const { id } of players.slice(0, 2)) {
       const row = pool.locator("li").filter({ has: page.locator(`a[href="/players/${id}"]`) }).first();
-      const open = row.getByRole("button", { name: /^Scouting for / });
-      await open.click();
-      await save.click();
-      await expect(save).toHaveAttribute("aria-pressed", "true");
-      await open.click();
+      const star = row.getByRole("button", { name: /^Follow / });
+      await star.click();
+      await expect(star).toHaveAttribute("aria-pressed", "true");
     }
     await saved.click();
-    await expect(pool).toHaveAccessibleName("Saved players");
+    await expect(pool).toHaveAccessibleName("Players you follow");
     await expect(scouts).toHaveCount(2);
     await expect(page).toHaveURL(/\/players\?saved=1$/);
     await page.reload();
     await expect(scouts).toHaveCount(2);
-    await expect(main.getByRole("link", { name: /Compare saved/ }))
+    await expect(main.getByRole("link", { name: /Compare careers/ }))
       .toHaveAttribute("href", `/players/compare?a=${players[0].id}&b=${players[1].id}`);
-    await expectNoHorizontalOverflow(page, "Saved players");
+    await expectNoHorizontalOverflow(page, "Players you follow");
     await scouts.first().click();
     const full = pool.getByRole("link", { name: /Full profile/ });
     await full.click();
@@ -84,17 +82,17 @@ test("seasonal shortlist survives reload, profile and filter changes", async ({ 
     }
     await page.keyboard.press("Escape");
     await page.goto("/players/compare");
-    // Saved players lead each box's list, starred.
+    // Players you follow lead each box's list, starred.
     await untilHydrated(page, first);
     await first.click();
-    const starred = page.getByRole("option").filter({ has: page.getByRole("img", { name: "Saved" }) });
+    const starred = page.getByRole("option").filter({ has: page.getByRole("img", { name: "Following" }) });
     await expect(starred).toHaveCount(2);
-    await expect(page.getByRole("option").nth(1).getByRole("img", { name: "Saved" })).toBeVisible();
+    await expect(page.getByRole("option").nth(1).getByRole("img", { name: "Following" })).toBeVisible();
     await starred.first().click();
     await expect(starred).toHaveCount(1);
     await starred.click();
     await expect(page.locator("#compare-careers")).toBeVisible();
-    await expectNoHorizontalOverflow(page, "Shortlist comparison");
+    await expectNoHorizontalOverflow(page, "Comparing two followed players");
     clean();
   } finally {
     await db.registration.deleteMany({ where: { id: { in: ids } } });

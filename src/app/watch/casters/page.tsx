@@ -1,6 +1,6 @@
 import Form from "next/form";
 import Link from "@/components/app-link";
-import { FavoriteChannel } from "@/components/favorite-channel";
+import { FollowStar } from "@/components/follow-star";
 import { WatchLink } from "@/components/watch-link";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { Avatar, buttonClasses, Card, CardBody, textLink } from "@/components/ui";
@@ -12,7 +12,7 @@ import { tvPath } from "@/lib/tv-discovery";
 import { tvField, TvNav } from "../tv-nav";
 import { ChannelGrid } from "./channel-grid";
 
-export const metadata = { title: "League casters" };
+export const metadata = { title: "Casters" };
 const size = 18;
 
 export default async function Casters({ searchParams }: { searchParams: Promise<{ available?: string; page?: string; q?: string }> }) {
@@ -51,8 +51,8 @@ export default async function Casters({ searchParams }: { searchParams: Promise<
     return "/watch/casters" + (params.size ? "?" + params : "");
   }
   return <div className="space-y-4">
-    <LandscapeHeader scene="match" title="League casters" compact detail
-      subtitle="Find channels, upcoming casts and replays. Star a channel to see it first on this device." />
+    <LandscapeHeader scene="match" title="Casters" compact detail
+      subtitle="Find channels, upcoming casts and replays. Follow a channel to see it first." />
     <TvNav current="/watch/casters" />
     <div className="flex flex-wrap items-center justify-between gap-3">
       <nav aria-label="Caster availability" className="flex flex-wrap gap-2">
@@ -70,7 +70,7 @@ export default async function Casters({ searchParams }: { searchParams: Promise<
       </Form>
     </div>
     {!channels.length && <p className="text-sm text-muted">{query || onlyAvailable
-      ? <>No matching casters. <Link className={textLink()} href="/watch/casters">Browse all channels →</Link></>
+      ? <>No matching casters. <Link className={textLink()} href="/watch/casters">Browse all casters →</Link></>
       : <>No casters listed here yet. <Link className={textLink()} href="/watch/studio#studio-availability">Volunteer to cast →</Link></>}</p>}
     <ChannelGrid channels={channels.slice(0, size).map(c => {
       const live = streams.get(c.userId);
@@ -84,7 +84,7 @@ export default async function Casters({ searchParams }: { searchParams: Promise<
               {login && <span className="block text-xs font-normal text-muted">@{login}</span>}
             </span>
           </Link>
-          {login && <FavoriteChannel login={login} userId={c.userId} />}
+          {login && <FollowStar kind="channels" id={c.userId} name={c.user.name} />}
         </div>
         {c.availableUntil && c.availableUntil > now && <p className="font-medium text-success">Available to cast</p>}
         {c.casterNote && <p className="break-words text-muted">{c.casterNote}</p>}

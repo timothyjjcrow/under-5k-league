@@ -4,6 +4,7 @@ import {
   aboveAllSections,
   chipBarEdges,
   chipBarMask,
+  enteredSection,
   revealChipScrollLeft,
 } from "./chip-bar";
 
@@ -148,5 +149,31 @@ describe("aboveAllSections", () => {
       aboveAllSections({ anyInBand: false, sectionTops: [-3000, -1200], viewportHeight: 844 }),
     ).toBe(false);
     expect(aboveAllSections({ anyInBand: false, sectionTops: [], viewportHeight: 844 })).toBe(false);
+  });
+});
+
+describe("enteredSection", () => {
+  it("skips a section that entered and left within one batch", () => {
+    const batch = [
+      { id: "fixtures", entered: true },
+      { id: "standings", entered: false },
+      { id: "fixtures", entered: false },
+      { id: "standings", entered: true },
+    ];
+    expect(enteredSection(batch, new Set(["standings"]))).toBe("standings");
+  });
+
+  it("lights the first of two sections that enter together", () => {
+    const batch = [
+      { id: "table", entered: true },
+      { id: "awards", entered: true },
+    ];
+    expect(enteredSection(batch, new Set(["table", "awards"]))).toBe("table");
+  });
+
+  it("names none when the batch only reports sections leaving", () => {
+    expect(
+      enteredSection([{ id: "table", entered: false }], new Set(["awards"])),
+    ).toBeUndefined();
   });
 });

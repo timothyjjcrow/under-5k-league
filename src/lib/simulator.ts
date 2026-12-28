@@ -62,7 +62,7 @@ const scoreCode = (s: SimScore) => s.homeScore.toString(16) + s.awayScore.toStri
 
 export function simulationCodec(input: SimInput) {
   const { version, keys, ids } = fixtureKeys(input);
-  function href({ focus, results, bracket }: SimState, page: "/simulator" | "/rooting" = "/simulator") {
+  function href({ focus, results, bracket }: SimState) {
     const query = new URLSearchParams({ season: input.season.id });
     if (focus) query.set("team", focus);
     if (results.size) {
@@ -72,7 +72,7 @@ export function simulationCodec(input: SimInput) {
     if (bracket.size) {
       query.set("b", Array.from(bracket, ([id, score]) => id + scoreCode(score)).sort().join("."));
     }
-    return page + "?" + query;
+    return "/simulator?" + query;
   }
 
   function read(p?: string, b?: string) {

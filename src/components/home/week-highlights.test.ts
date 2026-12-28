@@ -142,9 +142,11 @@ describe("Home's upset wiring", () => {
     expect(home).toContain("upsetContext(");
     expect(home).toContain("seriesUpset(m, upsets)");
     expect(home).toContain("biggestUpset(matches, upsets)");
-    expect(home).toContain("<UpsetChip upset={recentUpsets.get(m.id)} />");
+    // The Week card's rows get the verdicts handed down.
+    expect(home).toContain("upsets={upsetById}");
+    expect(home).toContain("upset: upsets.get(m.id)");
+    expect(home).toContain("<UpsetChip upset={m.upset} />");
     expect(home).toContain("recentResultSpoken(");
-    expect(home).toContain("recentUpsets.has(m.id)");
     const own = sourceFile("src/components/home/week-highlights.tsx").text;
     expect(own).not.toMatch(/prisma|await\s|async\s/);
   });

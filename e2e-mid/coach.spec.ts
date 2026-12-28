@@ -56,7 +56,7 @@ test("the private coach filters my games and links a parsed replay to its box sc
   try {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/api/auth/dev?" + new URLSearchParams({ steamId: user.steamId, name: user.name, redirect: "/me" }));
-    const entry = main.locator("[data-coach-entry]");
+    const entry = main.getByRole("navigation", { name: "Account pages" }).getByRole("link", { name: "My coach" });
     await untilHydrated(page, entry);
     await entry.click();
     await expect(page).toHaveURL(url => url.pathname === "/me/coach");

@@ -51,6 +51,14 @@
   border-color: var(--color-info);
 }
 
+.tabs {
+  min-width: 0;
+}
+
+.tabs > * {
+  margin-bottom: 1rem;
+}
+
 .games {
   display: flex;
   align-items: center;
@@ -75,6 +83,12 @@
     grid-template-columns: minmax(0, 1fr) 54%;
     gap: 1.5rem;
     padding-top: calc(var(--bridge-height) - 9rem);
+  }
+  .withCard .tabs {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .withCard .tabs > * {
+    margin-bottom: 0;
   }
   .withCard .banner {
     position: relative;

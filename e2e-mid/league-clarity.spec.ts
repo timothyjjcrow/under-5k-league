@@ -38,7 +38,8 @@ test("home and schedule agree on progress and show one standings table with game
       page.getByRole("button", { name: /Detailed statistics|Simple standings/ }),
     ).toHaveCount(0);
     await expect(table.getByRole("button")).toHaveCount(0);
-    for (const header of ["Series won, drawn and lost", "Game difference", "Points"]) {
+    // Home keeps place, team and points; the full table is on Schedule.
+    for (const header of path === "/" ? ["Place", "Pts"] : ["Series won, drawn and lost", "Game difference", "Points"]) {
       await expect(
         table.getByRole("columnheader", { name: header, exact: true }),
       ).toBeVisible();
@@ -89,32 +90,30 @@ test("schedule keeps analysis discoverable and labels filtered counts for the se
   noErrors();
 });
 
-test("home lists recent results as a short list that opens the underlying match", async ({
+test("home's week card shows any week's results and opens the underlying match", async ({
   page,
 }) => {
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto("/");
-  // Home has no week-by-week results grid: the standings' form column and
-  // Recent results already say it, and Schedule keeps the head-to-head grid.
+  // Home has no week-by-week results grid: the Week card shows one week at a
+  // time, and Schedule keeps the head-to-head grid.
   await expect(
     page.getByRole("table", { name: /^Weekly series results/ }),
   ).toHaveCount(0);
-  const heading = page.getByRole("heading", {
-    name: "Recent results",
-    level: 2,
-  });
-  await expect(heading).toBeVisible();
-  const card = heading.locator(
-    "xpath=ancestor::div[.//a[contains(., 'All results')]][1]",
-  );
-  await expect(
-    card.getByRole("link", { name: "All results" }),
-  ).toHaveAttribute("href", "/schedule?week=results&team=all#fixtures");
-  const results = card.locator('li a[href^="/matches/"]');
+  const card = page.locator("#this-week");
+  const weeks = card.getByRole("group", { name: "Choose a week" });
+  await untilHydrated(page, weeks);
+  await weeks.getByRole("button", { name: /^Week 1:/ }).click();
+  await expect(page).toHaveURL(/[?&]week=1$/);
+  await expect(card.getByRole("heading", { level: 2 })).toHaveText("Week 1");
+  await expect(card.getByRole("link", { name: "Full schedule" }))
+    .toHaveAttribute("href", "/schedule?week=1&team=all#fixtures");
+  await expect(card.getByRole("link", { name: "Week 1 wrap" })).toBeVisible();
+  const results = card.locator('li:visible a[href^="/matches/"]');
   const count = await results.count();
   expect(count).toBeGreaterThan(0);
-  expect(count).toBeLessThanOrEqual(4);
+  expect(count).toBeLessThanOrEqual(6);
   // Each row says who won, or that it was drawn, to a screen reader too.
   await expect(results.first()).toHaveAccessibleName(
     /(won the series|Series drawn) · Match details$/,

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { FollowKind, FollowView } from "@/lib/follow-types";
-import { FollowControl } from "./follow-control";
+import { DeviceFollow, FollowControl } from "./follow-control";
 import { setFollow } from "@/app/actions/follows";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -27,10 +27,11 @@ function input(markup: string, attribute: string) {
 }
 
 describe("following preferences", () => {
-  it("starts closed with hidden scores, site updates and no Discord consent", () => {
+  it("follows in one tap, with hidden scores, site alerts and no Discord consent", () => {
     const html = render("player");
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toMatch(/<form [^>]*hidden/);
+    // Nothing to open until it is followed: the button is the follow itself.
+    expect(html).not.toContain("aria-expanded");
+    expect(html).toMatch(/<dialog (?![^>]*open)/);
     expect(html).toContain("Rivals &lt;script&gt;");
     expect(html).not.toMatch(/<script>|private-subject|data-follow-remove/);
     expect(html.match(/data-follow-category=/g)).toHaveLength(5);
@@ -45,13 +46,15 @@ describe("following preferences", () => {
     expect(html.match(/data-follow-category=/g)).toHaveLength(1);
     const live = input(html, 'data-follow-category="live"');
     expect(live).toContain("checked");
-    expect(live).toContain("disabled");
+    // Unticked, the channel is followed without alerts.
+    expect(live).not.toContain("disabled");
     expect(html).toContain("streams a league series");
   });
 
   it("renders only the saved choices and allows an existing rule to be removed", () => {
     const html = render("team", initial);
     expect(html).toContain("Following");
+    expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("data-follow-remove");
     expect(input(html, 'data-follow-category="record"')).toContain("checked");
     expect(input(html, 'data-follow-category="result"')).toContain("checked");
@@ -61,12 +64,26 @@ describe("following preferences", () => {
     expect(html).not.toMatch(/private-rule|my-revision|private-subject/);
   });
 
+  it("shows a follow without alerts as just that", () => {
+    const html = render("team", { ...initial, categories: [], discord: false });
+    expect(html).toContain("Following");
+    expect(html).toContain("Alerts are off.");
+    expect(html).toMatch(/hidden="">(?:(?!<\/div>).)*data-follow-hide/);
+  });
+
+  it("follows on the device when signed out", () => {
+    const html = renderToStaticMarkup(createElement(DeviceFollow, { kind: "teams", id: "t1", label: "Rivals" }));
+    expect(html).toContain('aria-pressed="false"');
+    expect(html).toContain("Follow Rivals");
+    expect(html).not.toContain("Sign in");
+  });
+
   it("keeps account linking separate from accepting DMs", () => {
     for (const saved of [null, initial]) {
       const html = render("team", saved, false);
       expect(html).not.toContain("data-follow-discord");
       expect(html).toContain('href="/me#profile-discord"');
-      expect(html).toContain("private feed only");
+      expect(html).toContain("on this site only");
     }
     expect(setFollow).not.toHaveBeenCalled();
   });

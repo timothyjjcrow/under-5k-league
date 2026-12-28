@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "./prisma";
 import { isUniqueViolation } from "./prisma-errors";
 import { getActiveSeason } from "./season";
-import { followItems } from "./follow-service";
+import { followedIds, followItems } from "./follow-service";
 import { followHref, type FollowKind } from "./follow-types";
 import { leagueNotices } from "./notification-league";
 import { matchNotices } from "./notification-matches";
@@ -63,12 +63,14 @@ function webNotice(item: Notice): Notice {
 }
 
 export async function notificationFeed(userId: string, now = Date.now()) {
-  const [{ enabled }, season, follows] = await Promise.all([
+  const [{ enabled }, season, everyFollow] = await Promise.all([
     readPreferences(userId), getActiveSeason(),
     prisma.followRule.findMany({
       where: { userId }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     }),
   ]);
+  // A follow without alerts is a star in the lists, never news.
+  const follows = everyFollow.filter(f => f.categories);
   const ctx: NotificationContext = { userId, season, now, follows, enabled: kind => enabled.includes(kind) };
   const [matches, league, awards, { items: feed }] = await Promise.all([
     matchNotices(ctx), leagueNotices(ctx), awardNotices(ctx),
@@ -101,10 +103,10 @@ export async function notificationFeed(userId: string, now = Date.now()) {
   }) : [];
   const seen = new Set(reads.map(r => r.eventKey));
   const items = sorted.map(n => ({ ...n, read: seen.has(n.key) }));
-  const shortcuts = follows.slice(0, 4).map(({ label, kind, subjectId }) => ({
+  const shortcuts = everyFollow.slice(0, 4).map(({ label, kind, subjectId }) => ({
     label, kind: kind as FollowKind, href: followHref({ kind: kind as FollowKind, subjectId }),
   }));
-  return { items, follows: shortcuts, followingCount: follows.length };
+  return { items, follows: shortcuts, followingCount: everyFollow.length, followed: await followedIds(everyFollow) };
 }
 
 export function previewItems(items: NotificationItem[]) {

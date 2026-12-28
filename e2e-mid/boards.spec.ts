@@ -248,8 +248,8 @@ test("the record book lists records compactly and scopes by season", async ({ pa
   await expect(picker.getByRole("link", { name: season.name })).toHaveAttribute("aria-current", "page");
   const statsNav = page.getByRole("navigation", { name: "Statistics" });
   await expect(statsNav.getByRole("link", { name: "Leaders" })).toHaveAttribute("href", `/leaders?season=${season.id}`);
-  await expect(statsNav.getByRole("link", { name: "Hero meta" })).toHaveAttribute("href", `/meta?season=${season.id}`);
-  await expect(statsNav.getByRole("link", { name: "Record book" })).toHaveAttribute("href", `/records?season=${season.id}`);
+  await expect(statsNav.getByRole("link", { name: "Heroes" })).toHaveAttribute("href", `/meta?season=${season.id}`);
+  await expect(statsNav.getByRole("link", { name: "Records" })).toHaveAttribute("href", `/records?season=${season.id}`);
   await page.setViewportSize({ width: 360, height: 812 });
   await expectNoHorizontalOverflow(page, "/records");
   assertNoErrors();
@@ -261,7 +261,8 @@ test("Hall of Fame waits for a champion instead of showing empty boards", async 
   await page.goto("/hall-of-fame");
   await expect(page.getByRole("heading", { name: "Hall of Fame", level: 1 })).toBeVisible();
   await expect(page.getByText("No champion yet", { exact: true })).toBeVisible();
-  const next = page.locator("main");
+  // The Stats tabs above link these pages too; the note has its own buttons.
+  const next = page.locator("main .grid").filter({ has: page.getByRole("link", { name: "Record book", exact: true }) }).last();
   await expect(next.getByRole("link", { name: "Leaders", exact: true })).toHaveAttribute("href", "/leaders");
   await expect(next.getByRole("link", { name: "Record book", exact: true })).toHaveAttribute("href", "/records");
   await expect(page.getByRole("heading", { name: "Career honors" })).toHaveCount(0);
@@ -571,7 +572,7 @@ test("league pages unfurl with their page name, the season and the fixture", asy
     ["/schedule", "Schedule", /fixtures, kickoff times, results and standings/],
     ["/teams", "Teams", /teams, rosters and results/],
     ["/players", "Players", /signup, standin and roster/],
-    ["/seasons", "Season history", /champions, final standings and results/],
+    ["/seasons", "Seasons & champions", /champions, final standings and results/],
     ["/inhouse", "Inhouse", /Pick-up Dota 2 games/],
     ["/scrims", "Scrims", /book casual league scrims/],
   ] as const) {
@@ -898,72 +899,32 @@ test("a player profile renders career stats and the report card", async ({
     .first()
     .click();
   await expect(page).toHaveURL(/\/players\/.+/);
-  await expect(page.getByText("Seasons").first()).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Player pages" });
+  await tabs.getByRole("link", { name: "Games", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Report card" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Career", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Season by season" })).toBeVisible();
   assertNoErrors();
 });
 
-test("a record holder's lower profile uses both sides of a desktop", async ({ page }) => {
-  // The record book and the profile stream separately, then the hash reload
-  // waits for the profile to hydrate a second time.
-  test.setTimeout(60_000);
+test("a record holder's overview shows the record, and nothing sits off the page's edges", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  // A real record holder has both league heroes and records, so the check
-  // exercises two populated cards even when the fixture's results vary.
   await page.goto("/records");
   await page.getByRole("region", { name: "Player records" }).locator('a[href^="/players/"]').first().click();
   await expect(page).toHaveURL(/\/players\/[^/]+$/);
-
   const bounds = async (id: string) => {
     const section = page.locator(`#${id}`);
     await expect(section).toBeVisible();
     return section.evaluate((element) => {
-      const { left, right, top } = element.getBoundingClientRect();
-      return { left, right, top };
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right };
     });
   };
   const overview = await bounds("player-overview");
-  for (const id of ["player-about", "player-career"]) {
-    const section = await bounds(id);
-    expect(Math.abs(section.left - overview.left), `${id} left edge`).toBeLessThan(2);
-    expect(Math.abs(section.right - overview.right), `${id} right edge`).toBeLessThan(2);
-  }
-
-  const heroes = await bounds("player-heroes");
   const records = await bounds("player-records");
-  expect(Math.abs(heroes.top - records.top), "cards share a row").toBeLessThan(2);
-  expect(heroes.right).toBeLessThan(records.left);
-  expect(Math.abs(heroes.left - overview.left)).toBeLessThan(2);
+  expect(Math.abs(records.left - overview.left)).toBeLessThan(2);
   expect(Math.abs(records.right - overview.right)).toBeLessThan(2);
-
-  // Both cards enter the scroll observer together. The active tab should
-  // follow the chosen card, including when the reader reloads its link.
-  const nav = page.getByRole("navigation", { name: "Player sections" });
-  const expectJump = async (hash: string) => {
-    await expect(page).toHaveURL((url) => url.hash === hash);
-    // Let the observer run after the jump rather than reading the click's
-    // initial highlight before the browser has painted the two cards.
-    await page.evaluate(() => new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-    ));
-    await expect(nav.locator('[aria-current="location"]')).toHaveAttribute("href", hash);
-  };
-  await untilHydrated(page, nav);
-  await nav.getByRole("link", { name: "Overview" }).click();
-  await nav.getByRole("link", { name: "Records" }).click();
-  await expectJump("#player-records");
-  await page.reload();
-  await untilHydrated(page, nav);
-  await expectJump("#player-records");
-  await nav.getByRole("link", { name: "Heroes" }).click();
-  await expectJump("#player-heroes");
-
-  // Read down into match history so the overview has fully left the
-  // observer's band. A section jump normally leaves both headings in view.
-  await page.locator("#player-matches").evaluate((el) =>
-    window.scrollBy({ top: el.getBoundingClientRect().top, behavior: "instant" }),
-  );
-  await expect(nav.getByRole("link", { name: "Matches" })).toHaveAttribute("aria-current", "location");
   assertNoErrors();
 });
 
@@ -1043,29 +1004,15 @@ test("a player profile hero survives a phone", async ({ page }) => {
   await expectNoHorizontalOverflow(page, "/players/[id]");
   await expectTapTargets(page, "/players/[id]");
 
-  // Named assertion on the Seasons row, because the general check above only
-  // catches this defect at widths where it happens to be severe enough: the
-  // team name renders 18% of itself at 360px but 43% at 375px, and a
-  // generic ratio loose enough to catch 43% would fire on ordinary truncation
-  // elsewhere. This one is scoped to the element that broke, so it can be
-  // strict without any false-positive surface.
-  const seasonName = await page.evaluate(() => {
-    const sl = document.querySelector('#player-seasons a[href^="/seasons/"]');
-    const span = sl?.parentElement?.querySelector<HTMLElement>(
-      'a[href^="/teams/"] span.truncate',
-    );
-    if (!span) return null;
-    const r = span.getBoundingClientRect();
-    return { shown: Math.round(r.width), needs: span.scrollWidth };
-  });
-  expect(
-    seasonName,
-    "Seasons card team name not found — this assertion would otherwise measure nothing",
-  ).not.toBeNull();
-  expect(
-    seasonName!.shown / seasonName!.needs,
-    `Seasons row team name collapsed: ${seasonName!.shown}px of ${seasonName!.needs}px`,
-  ).toBeGreaterThan(0.6);
+  // The team history on the Career tab once squeezed its team name to 18% of
+  // itself beside the season (as the old Seasons card). It must read in full.
+  await page.goto(rostered.split("?")[0] + "/career");
+  const team = page.locator('#career-timeline a[href^="/teams/"]').first();
+  await expect(team).toBeVisible();
+  expect(await team.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await expectNoSqueezedText(page, "/players/[id]/career");
+  await expectNoCollapsedTruncation(page, "/players/[id]/career");
+  await expectNoHorizontalOverflow(page, "/players/[id]/career");
   assertNoErrors();
 });
 

@@ -53,7 +53,7 @@ test("Explore opens a league popover and Escape returns focus", async ({ page })
   await trigger.click();
   await expect(menu).toHaveClass(/\bleague-popover\b/);
   await expect(menu).toBeInViewport({ ratio: 0.99 });
-  await menu.getByRole("link", { name: "Leaders", exact: true }).focus();
+  await menu.getByRole("link", { name: "Stats", exact: true }).focus();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(trigger).toBeFocused();

@@ -12,6 +12,7 @@ import {
   matchResultsOpen,
   isPlayoffPhase,
   postAuctionWorkOpen,
+  practiceTime,
   standinAssignmentOpen,
 } from "./league-lifecycle";
 
@@ -275,5 +276,11 @@ describe("matchCorrectionContext", () => {
       correctionBlockedByLaterRound: false,
       isSoleLatestPlayoffSeries: true,
     });
+  });
+});
+
+describe("practiceTime", () => {
+  it("offers the practice auction until the real one is over", () => {
+    expect(Object.values(SEASON_STATUS).filter(practiceTime)).toEqual([SEASON_STATUS.SIGNUPS, SEASON_STATUS.DRAFT]);
   });
 });

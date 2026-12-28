@@ -296,7 +296,6 @@ export default async function ComparePage({
           <CardBody>
             <ComparePicker
               key={JSON.stringify([defaultA, defaultB])}
-              seasonId={season?.id ?? null}
               players={users.map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }))}
               defaultA={defaultA}
               defaultB={defaultB}

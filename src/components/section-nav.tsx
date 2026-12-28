@@ -6,6 +6,7 @@ import {
   aboveAllSections,
   chipBarEdges,
   chipBarMask,
+  enteredSection,
   revealChipScrollLeft,
   type ChipBarEdges,
 } from "@/lib/chip-bar";
@@ -19,9 +20,19 @@ import { cn } from "@/lib/utils";
  */
 type NestedReveal = "first" | "marked";
 
+/**
+ * Whether React still holds this element in the hidden container it streams
+ * content into (`<div hidden id="S:0">`) before moving it into the page.
+ * Scrolling to it there does nothing, and the same element is moved later, so
+ * a jump that counted as done never landed: the reader stayed at the top.
+ */
+export function stillStreaming(element: Element) {
+  return element.closest('[hidden][id^="S:"]') !== null;
+}
+
 export function revealSection(id: string, focus: boolean, nestedReveal: NestedReveal) {
   const target = document.getElementById(id);
-  if (!target) return false;
+  if (!target || stillStreaming(target)) return false;
   const details =
     target instanceof HTMLDetailsElement
       ? target
@@ -315,9 +326,15 @@ export function SectionNav({
             return;
           }
         }
-        const entered = entries.find((entry) => entry.isIntersecting);
+        const entered = enteredSection(
+          entries.map((entry) => ({
+            id: sectionId(entry.target),
+            entered: entry.isIntersecting,
+          })),
+          inBand,
+        );
         if (entered) {
-          setActive(sectionId(entered.target));
+          setActive(entered);
           return;
         }
         const remaining = inBand.values().next().value;

@@ -55,13 +55,13 @@ export default async function DuelHistoryPage({
   return (
     <div className="space-y-5">
       <LandscapeHeader
-        scene="match"
+        scene="inhouse"
         detail
-        title="1v1 results"
+        title="Inhouse history"
         subtitle={`${total} ${filtered ? "matching " : ""}duel${total === 1 ? "" : "s"} · Newest first`}
         action={
-          <Link href="/inhouse" className={buttonClasses("secondary", "md")}>
-            Back to the room
+          <Link href="/inhouse" className={buttonClasses("accent", "md")}>
+            ← Back to the room
           </Link>
         }
       />

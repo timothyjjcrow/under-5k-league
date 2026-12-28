@@ -30,23 +30,23 @@ test("directory jumps, row bookmarks and signup comparisons work together", asyn
 
   await page.setViewportSize({ width: 320, height: 740 });
   for (const index of [0, 1, 2]) {
-    await rows.nth(index).getByRole("button", { name: /^Bookmark / }).click();
+    await rows.nth(index).getByRole("button", { name: /^Follow / }).click();
   }
   await expect(page.locator("[data-pool-card]")).toHaveCount(0);
-  await page.getByRole("button", { name: "Saved players (3)" }).click();
+  await page.getByRole("button", { name: "Players you follow (3)" }).click();
   await expect(rows).toHaveCount(3);
-  const panel = page.getByRole("region", { name: "Saved player comparison" });
-  const left = panel.getByRole("combobox", { name: "Saved player 1" });
-  const right = panel.getByRole("combobox", { name: "Saved player 2" });
+  const panel = page.getByRole("region", { name: "Compare players you follow" });
+  const left = panel.getByRole("combobox", { name: "Followed player 1" });
+  const right = panel.getByRole("combobox", { name: "Followed player 2" });
   const [third] = await left.selectOption({ index: 2 });
   await expect(right.locator("option").nth(2)).toBeDisabled();
   await expect(panel.getByRole("rowheader", { name: "Signup MMR" })).toBeVisible();
-  await expectNoHorizontalOverflow(page, "shortlist comparison");
+  await expectNoHorizontalOverflow(page, "comparing players you follow");
   await expect(page).toHaveURL(/\/players\?saved=1$/);
   await page.reload();
   await expect(left).toHaveValue(third);
   await search.fill("no-such-player-991169");
-  await page.getByRole("button", { name: "Show all 3 saved" }).click();
+  await page.getByRole("button", { name: "Show all 3 you follow" }).click();
   await expect(rows).toHaveCount(3);
   await expect(left).toHaveValue(third);
   clean();

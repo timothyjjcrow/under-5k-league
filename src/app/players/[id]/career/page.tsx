@@ -2,19 +2,16 @@ import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
 import { CareerCard, careerCardPath } from "@/components/career-card";
 import { CareerTimeline } from "@/components/career-timeline";
-import { HighlightPreview } from "@/components/highlight-preview";
-import { LandscapeHeader } from "@/components/landscape/landscape-header";
+import { InhouseCareerCard } from "@/components/inhouse-career-card";
+import { PlayerPageHeader } from "@/components/player-page-header";
 import { CareerAchievements } from "@/components/profile-career";
-import { Avatar, Card, CardBody, CardHeader, HeroIcon, LinkArrow, buttonClasses, textLink } from "@/components/ui";
+import { Card, CardBody, CardHeader, HeroIcon, LinkArrow, buttonClasses, textLink } from "@/components/ui";
 import { careerPath, careerSeasons, careerView, loadCareer, playedSeasons, type CareerView } from "@/lib/career-data";
-import { careerProfilePath } from "@/lib/career-links";
+import { careerProfilePath, playerGamesPath } from "@/lib/career-links";
 import { getRecordWatchBook } from "@/lib/cached-queries";
 import { heroById, heroPagePath, heroPortrait } from "@/lib/heroes";
 import { pickStandout } from "@/lib/profile-history";
-import { getHighlights } from "@/lib/highlights";
-import { prisma } from "@/lib/prisma";
-import { LeagueHighlights, PlayerActivityBand } from "@/components/player-highlights";
-import { rivalPath } from "@/lib/rivalries";
+import { LeagueImpact } from "@/components/player-highlights";
 import { formatRecordMark } from "@/lib/records";
 import { matchRoundLabel } from "@/lib/schedule";
 import { singleSearchParam } from "@/lib/search-params";
@@ -53,20 +50,18 @@ export default async function CareerPage(props: Props) {
   const seasons = careerSeasons(data);
   const story = playedSeasons(view.games)[0];
   const profile = careerProfilePath(id, seasonId);
-  const [clips, book] = await Promise.all([
-    getHighlights({ playerId: id, seasonId: season, limit: 3 }),
-    view.bests.length ? getRecordWatchBook() : null,
-  ]);
-  const filters = new URLSearchParams({ player: id });
-  if (season) filters.set("season", season);
+  const book = view.bests.length ? await getRecordWatchBook() : null;
   const holds = new Set(book?.records.filter(r => r.userId === id).map(r => r.key + "." + r.gameId));
   const byGame = new Map(view.games.map(row => [row.game.id, row]));
   return (
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]" data-career-view={season ?? "all"}>
-      <LandscapeHeader scene="grove" detail title={player.name} subtitle={season ? view.label : "League career"}
-        action={<Link href={profile} className={buttonClasses("secondary", "sm")}>← Player profile</Link>} />
-      <div className="flex flex-wrap items-center gap-x-4">
-        <nav aria-label="Career scope" className="flex max-h-36 min-w-0 flex-1 basis-80 flex-wrap items-center gap-2 overflow-y-auto py-1">
+      {/* No league games in any season: there are no tabs to sit in, so the
+          way back is a button. */}
+      <PlayerPageHeader player={{ id, name: player.name }} active="career" seasonId={seasonId}
+        subtitle={"Career · " + (season ? view.label : "All seasons")} story={story} tabs={data.games.length > 0}>
+        {!data.games.length && <Link href={profile} className={buttonClasses("secondary", "sm")}>← Player profile</Link>}
+      </PlayerPageHeader>
+        <nav aria-label="Career scope" className="flex max-h-36 min-w-0 flex-wrap items-center gap-2 overflow-y-auto py-1">
           {[{ id: null, name: "All seasons" }, ...seasons].map(s => (
             <Link key={s.id ?? ""} href={careerPath(id, s.id)} aria-current={s.id === seasonId ? "page" : undefined}
               className={buttonClasses(s.id === seasonId ? "selected" : "secondary", "sm",
@@ -75,19 +70,12 @@ export default async function CareerPage(props: Props) {
             </Link>
           ))}
         </nav>
-        {!!stats.games && <Link href={rivalPath(id, season)} data-rival-entry
-          className={textLink("inline-flex min-h-11 items-center gap-1 text-sm sm:ml-auto")}>
-          Teammates and rivals <LinkArrow />
-        </Link>}
-      </div>
-      {story && (
-        <LeagueHighlights playerId={id} story={story} games={view.games} impact={stats} career={!seasonId} />
-      )}
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]">
+        {/* The numbers come first on a phone; the card to share follows. */}
+        <Overview view={view} />
         <CareerCard view={view} />
-        <Overview view={view} profile={profile} />
       </div>
-      {view.activity && <PlayerActivityBand activity={view.activity} playerId={id} />}
+      {!!stats.games && <LeagueImpact games={stats.games} impact={stats} career={!seasonId} />}
       <CareerAchievements badges={view.badges} season={!!season} />
       <CareerTimeline data={data} selected={seasonId} />
       {!!view.bests.length && (
@@ -122,14 +110,13 @@ export default async function CareerPage(props: Props) {
           </CardBody>
         </Card>
       )}
-      {!!stats.games && <Peers view={view} />}
-      <HighlightPreview clips={clips} href={"/highlights?" + filters} id="career-highlights"
-        title="Top clips" action="All player clips" />
+      {/* The ladder counts every season, so it stays out of a season's view. */}
+      {!season && view.activity?.inhouse && <InhouseCareerCard userId={id} />}
     </div>
   );
 }
 
-function Overview({ view, profile }: { view: CareerView; profile: string }) {
+function Overview({ view }: { view: CareerView }) {
   const { stats, titles, seasonId } = view;
   const { signature } = stats;
   const hero = signature && heroById(signature.heroId);
@@ -141,7 +128,7 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
     ["Gold / min", stats.gpm, stats.gpmGames], ["XP / min", stats.xpm, stats.xpmGames], ["Heroes", stats.heroes],
     ["Match MVPs", stats.mvps], ["Longest win streak", stats.longestWinStreak], ["Titles", titles],
   ];
-  const history = profile + "#player-matches";
+  const history = playerGamesPath(view.player.id, seasonId);
   return (
     <Card className="min-w-0">
       <CardHeader title={seasonId ? "Season totals" : "Career totals"}
@@ -205,40 +192,5 @@ function Overview({ view, profile }: { view: CareerView; profile: string }) {
         </>}
       </CardBody>
     </Card>
-  );
-}
-
-async function Peers({ view }: { view: CareerView }) {
-  const groups = [
-    { label: "Most frequent teammates", rows: view.stats.teammates.slice(0, 3), side: "with", other: view.stats.opponents },
-    { label: "Most frequent opponents", rows: view.stats.opponents.slice(0, 3), side: "against", other: view.stats.teammates },
-  ] as const;
-  const ids = [...new Set(groups.flatMap(group => group.rows.map(row => row.userId)))];
-  if (!ids.length) return null;
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, avatar: true } });
-  const people = new Map(users.map(u => [u.id, u]));
-  return (
-    <section className="grid gap-4 md:grid-cols-2" data-career-peers="">
-      {groups.map(({ label, rows, side, other }) => rows.some(r => people.has(r.userId)) && (
-        <Card key={label} className="min-w-0">
-          <CardHeader title={label} subtitle={"Game record from " + view.player.name + "’s side"} />
-          <CardBody className="divide-y divide-line-soft">
-            {rows.map(row => {
-              const user = people.get(row.userId);
-              return user && (
-                <Link key={row.userId}
-                  href={rivalPath(view.player.id, view.seasonId, user.id, other.some(p => p.userId === user.id) ? side : undefined) + "#meetings"}
-                  className="flex min-h-12 items-center gap-2 py-1.5 text-sm hover:text-info">
-                  <Avatar name={user.name} src={user.avatar} size={30} />
-                  <span className="min-w-0 flex-1 font-medium">{user.name}</span>
-                  <span className="shrink-0 tabular-nums text-muted">{row.wins}W {row.games - row.wins}L</span>
-                  <LinkArrow />
-                </Link>
-              );
-            })}
-          </CardBody>
-        </Card>
-      ))}
-    </section>
   );
 }

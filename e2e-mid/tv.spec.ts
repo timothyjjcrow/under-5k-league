@@ -139,9 +139,9 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     const favorite = [second.homeTeamId, second.awayTeamId].find(id => id !== first.homeTeamId && id !== first.awayTeamId);
     expect(favorite).toBeTruthy();
     await page.evaluate(({ key, id }) => {
-      localStorage.setItem(key, JSON.stringify([id]));
+      localStorage.setItem(key, JSON.stringify({ teams: [id] }));
       window.dispatchEvent(new StorageEvent("storage", { key }));
-    }, { key: "ggd2l:team-pins:" + first.seasonId, id: favorite });
+    }, { key: "ggd2l:follows:device", id: favorite });
     await button("My teams first").click();
     await expect(button("My teams first")).toHaveAttribute("aria-pressed", "true");
     await expect(tv.locator("[data-tv-series]").first()).toHaveAttribute("data-tv-series", second.id);
@@ -195,10 +195,10 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await button("Remove @tv_mid").click();
     await expect(frames).toHaveCount(0);
     requests.length = 0;
-    const star = button("Favorite @tv_carry");
+    const star = row("tv_carry").getByRole("button", { name: /^Follow / });
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
-    await button("Favorites").click();
+    await button("Following").click();
     await expect(tv.locator("[data-tv-channel]")).toHaveCount(4);
     await button("All live").click();
     await star.click();
@@ -422,8 +422,8 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     const checkBroadcaster = trackPageErrors(broadcaster);
     try {
       const redirect = "/watch?tab=upcoming";
-      await expect(row("tv_carry").getByText("Sign in to follow")).toHaveAttribute("href",
-        "/login?next=" + encodeURIComponent("/watch?channel=tv_carry"));
+      // A guest follows on this device, with no sign-in in the way.
+      await expect(row("tv_carry").getByRole("button", { name: /^Follow / })).toHaveAttribute("aria-pressed", "false");
       await broadcaster.goto("/api/auth/dev?" + new URLSearchParams({
         name: caster.name, steamId: caster.steamId, redirect,
       }));
@@ -441,12 +441,14 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
       await expect(broadcaster.locator('[data-follow-control="streamer"]')).toHaveCount(5);
       const toggle = follow.locator("[data-follow-toggle]");
       await untilHydrated(broadcaster, toggle);
+      // One tap follows with the live alert on; the button then opens it.
+      await toggle.click();
+      await expect(toggle).toContainText("Following");
+      await expect(toggle).toHaveAttribute("aria-disabled", "false");
       await toggle.click();
       await expect(follow.locator("[data-follow-category]")).toHaveCount(1);
       await expect(follow.locator('[data-follow-category="live"]')).toBeChecked();
-      await follow.locator("[data-follow-submit]").click();
-      await expect(toggle).toContainText("Following");
-      await expect(toggle).toHaveAttribute("aria-disabled", "false");
+      await expect(follow.locator("[data-follow-submit]")).toBeDisabled();
       expect(await db.followRule.findFirst({ where: ruleKey })).toMatchObject({
         label: "tv_carry", discordId: null, categories: "live",
       });
@@ -543,7 +545,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
 
 test("TV feedback reaches the local system counters without sending account or channel data", async ({ page }) => {
   await page.goto("/watch?channel=private_example");
-  const survey = page.getByText("How was your viewing experience?", { exact: true });
+  const survey = page.locator("#main").getByText("How was your viewing experience?", { exact: true });
   await untilHydrated(page, survey);
   await survey.click();
   const answer = page.getByRole("button", { name: "Hard to find a stream" });

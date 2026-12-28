@@ -19,6 +19,8 @@ import { MerchIcon, MerchShopLinks } from "@/components/merch-link";
 import { seasonPhaseTone } from "@/lib/season-copy";
 import {
   exploreNav,
+  menuEntryPaths,
+  searchNav,
   headerStatus,
   phoneDock,
   seasonNav,
@@ -60,7 +62,9 @@ function isActive(
 ): boolean {
   if (href === "/") return pathname === "/";
   if (href === "/schedule" && pathname.startsWith("/matches/")) return true;
-  const onPath = pathname === href || pathname.startsWith(href + "/");
+  const onPath = menuEntryPaths(href).some(
+    (path) => pathname === path || pathname.startsWith(path + "/"),
+  );
   if (!onPath) return false;
   if (
     href === "/teams" &&
@@ -538,7 +542,7 @@ export function SiteHeader({
                   }}
                   className={cn(
                     "league-menu-trigger flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border p-1 text-sm transition-colors hover:border-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:min-h-10 lg:pr-2",
-                    accountOpen || adminActive || pathname === "/me" || pathname === "/me/following" || pathname.startsWith("/me/notifications")
+                    accountOpen || adminActive || pathname === "/me" || pathname.startsWith("/me/")
                       ? "border-accent/40 bg-accent/5"
                       : "border-line",
                   )}
@@ -601,7 +605,7 @@ export function SiteHeader({
                       <Link href="/watch/studio" onClick={() => setAccountOpen(false)}
                         aria-current={pathname === "/watch/studio" ? "page" : undefined}
                         className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60">
-                        Streaming studio
+                        Stream a match
                       </Link>
                     )}
                     {user.role === "ADMIN" ? (
@@ -661,10 +665,9 @@ export function SiteHeader({
       {onAir && <LivePlayerRings listings={listings} />}
       {searchLogin ? (
         <LeagueSearch
-          seasonId={seasonId ?? null}
           key={`${seasonId}:${phase}`}
           pages={searchPages(
-            items, exploreSections, user?.id ?? null, join,
+            items, searchNav(navState), user?.id ?? null, join,
             {
               phase, streaming, activeTeam: rostered ? myTeamId : null,
               admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null,

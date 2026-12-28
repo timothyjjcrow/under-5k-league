@@ -13,6 +13,7 @@ import { LocalTime } from "@/components/local-time";
 import { Button, Card, LinkArrow, SectionTitle, TeamCrest, buttonClasses, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
 import { streamKindLabel } from "@/lib/match-stream";
+import { upcomingPath } from "./tv-nav";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
 import { TeamOrder, type GuideOrder } from "./guide-order";
 
@@ -24,7 +25,7 @@ export function Standings({ groups, rootingHref }: Pick<TvGuide, "groups" | "roo
         <SectionTitle>Standings</SectionTitle>
         {rootingHref && (
           <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center text-sm")}>
-            Rooting guide
+            Who should I root for?
           </Link>
         )}
       </div>
@@ -130,6 +131,11 @@ export function Fixtures({ fixtures, plans, liveIds, viewerId, enabled, teamOrde
           ))}
         </div>
       )}
+      {!viewerId && current.rows.some(({ id }) => plans[id] && !liveIds.has(id)) && (
+        <Link href={signInHref(upcomingPath + "#tv-schedule")} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+          Sign in to ask for a stream or get reminders →
+        </Link>
+      )}
       {!current.rows.length && (
         <Card className="space-y-1 p-4 text-sm text-muted" data-tv-no-plans>
           {!personal ? <p>No upcoming games yet. Check the full schedule for new fixtures.</p> : !viewerId ? (
@@ -177,10 +183,10 @@ export function Fixtures({ fixtures, plans, liveIds, viewerId, enabled, teamOrde
                     <p>
                       {live ? "Live coverage started" : !needs
                         ? "Planned · " + plan.casters.map(c => c.name + " (" + streamKindLabel(c.kind) + (c.backup ? ", backup" : "") + ")").join(", ")
-                        : "Primary caster needed"}
+                        : "No streamer yet"}
                       {plan.interested > 0 && " · " + plan.interested + " interested"}
                     </p>
-                    {needs && !!plan.casters.length && <p>Backup coverage from {plan.casters.map(c => c.name).join(", ")}</p>}
+                    {needs && !!plan.casters.length && <p>Backup from {plan.casters.map(c => c.name).join(", ")}</p>}
                     {(plan.watching || plan.ownKind) && <p className="font-semibold text-accent">
                       {[plan.ownKind && (plan.ownBackup ? "My backup cast" : "My cast"), plan.watching && "Following",
                         plan.liveReminder && "Live alert on", plan.reminder && "Kickoff reminder on", plan.openingReminder && "Caster reminder on"
@@ -189,13 +195,14 @@ export function Fixtures({ fixtures, plans, liveIds, viewerId, enabled, teamOrde
                   </div>
                   {live && <WatchLink className={buttonClasses("danger", "sm")} href={tvPath(id)}>Watch live</WatchLink>}
                   <ViewerActions listing={plan} viewerId={viewerId} live={live}
+                    signInHere={false}
                     returnTo={"/watch?tab=upcoming&match=" + encodeURIComponent(id) + "#tv-plan-" + encodeURIComponent(id)} />
                 </div>
               ) : enabled && (
                 <div className="flex flex-wrap items-center justify-between gap-x-4 text-xs text-muted">
                   <span>No verified broadcast</span>
                   <Link href={"/watch/studio?match=" + encodeURIComponent(id)} className={textLink("inline-flex min-h-11 items-center")}>
-                    Stream or cast →
+                    Stream this match →
                   </Link>
                 </div>
               )}

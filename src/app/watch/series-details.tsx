@@ -60,8 +60,7 @@ export function SeriesDetails({ fixture, guide, context, hidden }: {
       <p className="text-xs text-muted">Season rosters shown. Stand-ins may play.</p>
       {!hidden && guide.rootingHref && (
         <div className="flex flex-wrap gap-x-4">
-          <Link className={action} href={"/rooting?team=" + fixture.home.id}>Rooting guide</Link>
-          <Link className={action} href={"/simulator?team=" + fixture.home.id}>Simulate this result</Link>
+          <Link className={action} href={"/simulator?team=" + fixture.home.id}>Try this result in the playoff race</Link>
         </div>
       )}
       <SeriesLinks id={fixture.id} submit hidden={hidden} />

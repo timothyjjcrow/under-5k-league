@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import Link from "@/components/app-link";
-import { useTeamPins } from "@/components/team-pins";
+import { useFollows } from "@/components/follows";
 import { Button, textLink } from "@/components/ui";
 import type { TvGuide } from "@/lib/tv-guide";
 
@@ -16,11 +16,11 @@ function subscribe(change: () => void) {
 }
 
 export function useGuideOrder(guide: TvGuide) {
-  const { pinned } = useTeamPins(guide.seasonId ?? "");
+  const { followed: teams } = useFollows("teams");
   const saved = useSyncExternalStore(subscribe, savedOrder, () => false);
   const [temporary, setTemporary] = useState<boolean | null>(null);
   const enabled = temporary ?? saved;
-  const matches = new Set(guide.fixtures.filter(f => pinned.includes(f.home.id) || pinned.includes(f.away.id)).map(f => f.id));
+  const matches = new Set(guide.fixtures.filter(f => teams.includes(f.home.id) || teams.includes(f.away.id)).map(f => f.id));
   function toggle() {
     try {
       localStorage.setItem(preference, enabled ? "0" : "1");
@@ -28,7 +28,7 @@ export function useGuideOrder(guide: TvGuide) {
       setTemporary(null);
     } catch { setTemporary(!enabled); }
   }
-  return { enabled, toggle, matches, hasPins: pinned.length > 0 };
+  return { enabled, toggle, matches, hasTeams: teams.length > 0 };
 }
 
 export type GuideOrder = ReturnType<typeof useGuideOrder>;
@@ -40,8 +40,8 @@ export function TeamOrder({ order }: { order: GuideOrder }) {
         aria-pressed={order.enabled} onClick={order.toggle}>
         <span aria-hidden>★</span> My teams first
       </Button>
-      {order.enabled && !order.hasPins && (
-        <Link href="/teams" className={textLink("inline-flex min-h-11 items-center text-sm")}>Pin teams →</Link>
+      {order.enabled && !order.hasTeams && (
+        <Link href="/teams" className={textLink("inline-flex min-h-11 items-center text-sm")}>Follow teams →</Link>
       )}
     </div>
   );

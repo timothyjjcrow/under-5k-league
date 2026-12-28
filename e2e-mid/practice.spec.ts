@@ -63,7 +63,8 @@ test("practice auction can resume, rewind, compare and share without touching th
     const candidate = main.locator('[data-practice-nominate="' + target.id + '"]');
     const star = main.locator('[data-practice-star="' + target.id + '"]');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/teams");
+    // Teams and Players link it only until the auction is over.
+    await page.goto("/how-it-works");
     const entry = main.locator("a[data-practice-entry]");
     await expect(entry).toHaveAttribute("href", "/draft/practice");
     await entry.click();

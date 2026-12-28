@@ -258,17 +258,21 @@ test("former players retain actual appearances and auction receipts while identi
   await withFixture(request, true, async (f) => {
     const noErrors = trackPageErrors(page);
     await page.goto(`/players/${f.users[1].id}`);
-    // One Seasons row carries the released player's appearance, their
-    // original auction price and the title they played for.
-    await expect(page.getByRole("heading", { name: "Seasons", exact: true })).toBeVisible();
-    const seasonRow = page.locator("#player-seasons li").filter({ hasText: f.homeName });
+    // One season on the Career tab carries the released player's appearance,
+    // their original auction price and the title they played for.
+    await page.getByRole("navigation", { name: "Player pages" }).getByRole("link", { name: "Career" }).click();
+    await expect(page.getByRole("heading", { name: "Season by season", exact: true })).toBeVisible();
+    const seasonRow = page.locator("#career-timeline ul li").filter({ hasText: f.homeName });
     await expect(seasonRow.getByText("Drafted for $47", { exact: true })).toBeVisible();
     await expect(seasonRow.getByText("1W 0D 0L series · 1 game", { exact: true })).toBeVisible();
-    await expect(seasonRow.getByTitle("Won the title", { exact: true })).toBeVisible();
+    await expect(seasonRow.getByText("Champion", { exact: true })).toBeVisible();
     expect(await db.teamMember.count({ where: { userId: f.users[1].id } })).toBe(0);
 
     await page.goto(`/seasons/${f.seasonId}`);
     await expect(page.getByRole("heading", { name: "Auction history", exact: true })).toBeVisible();
+    // The rosters above unfold on a wide screen once the page hydrates, which
+    // moves this card; clicking before that can miss the summary.
+    await expect(page.locator("#roster-list")).toHaveAttribute("open", "");
     await page.getByText("View 1 recorded nominations", { exact: true }).click();
     await expect(page.getByRole("link", { name: f.oldName, exact: true })).toBeVisible();
     await expect(page.getByText("$47 ·", { exact: false })).toBeVisible();
@@ -276,11 +280,12 @@ test("former players retain actual appearances and auction receipts while identi
     await expect(page.getByText(`${f.homeName}: $47`, { exact: true })).toBeVisible();
     expect(await page.content()).not.toContain("privateMarker");
 
+    // Champions sit with their season; the Hall of Fame keeps the boards.
+    await page.goto("/seasons");
+    await expect(page.locator("#main")).toContainText("🏆 " + f.homeName);
     await page.goto("/hall-of-fame");
-    // The history season crowned a champion, so the Hall of Fame opens on it.
-    await expect(page.getByRole("heading", { name: "Champion history" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: f.homeName, exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Championship contributions", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Championship contributions" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Every champion/ })).toHaveAttribute("href", "/seasons");
     await page.goto(`/matches/${f.matchId}`);
     await expect(page.getByText("Correct player attribution · Admin", { exact: true })).toHaveCount(0);
     await login(page, f.users[1], `/matches/${f.matchId}`);

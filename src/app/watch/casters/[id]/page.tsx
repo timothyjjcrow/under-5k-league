@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "@/components/app-link";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { HighlightList } from "@/components/highlight-list";
-import { FavoriteChannel } from "@/components/favorite-channel";
+import { FollowLink } from "@/components/follow-links";
 import { WatchLink } from "@/components/watch-link";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { Avatar, Badge, buttonClasses, Card, CardBody, PlayerLink, textLink } from "@/components/ui";
@@ -52,9 +52,10 @@ export default async function CasterProfile({ params }: { params: Promise<{ id: 
       action={live ? <WatchLink href={tvPath(live.match.id, live.login)} className={buttonClasses("primary")}>Watch live</WatchLink> :
         <Avatar name={c.user.name} src={c.user.avatar} userId={id} size={64} />} />
     <TvNav current="/watch/casters" />
-    <Link className={textLink("inline-flex min-h-11 items-center text-sm")} href="/watch/casters">← Browse channels</Link>
+    <Link className={textLink("inline-flex min-h-11 items-center text-sm")} href="/watch/casters">← All casters</Link>
     <Card><CardBody className="space-y-3 text-sm">
-      {login && <div className="flex items-center gap-1"><FavoriteChannel login={login} userId={id} /> @{login}</div>}
+      {login && <div className="flex flex-wrap items-start gap-x-3 gap-y-1"><span className="inline-flex min-h-11 items-center">@{login}</span>
+        <FollowLink userId={viewer?.id} kind="streamer" subjectId={c.twitchUserId} ownerId={id} label={login} /></div>}
       {c.availableUntil && c.availableUntil > now && <p className="font-semibold text-success">Available to cast until {date.format(c.availableUntil)} ({LEAGUE_CONFIG.timeZone})</p>}
       {c.casterNote && <p className="break-words">{c.casterNote}</p>}
       {favorite && <p>Preferred team · {favorite.name}</p>}

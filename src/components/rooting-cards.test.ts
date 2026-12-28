@@ -110,24 +110,29 @@ describe("rooting guide cards", () => {
     expect(html).not.toContain(" of 3 in");
   });
 
-  it("makes room for live coverage in a busy simulator preview", () => {
-    const preview = render(["2", "3", "4", "m1"].map((id) =>
-      ({ ...series, match: { ...match, id } })), { compact: true, streams: [stream] });
-    expect(preview).toContain('href="/watch?match=m1&amp;channel=caster"');
-    expect(preview).not.toContain('href="/matches/4"');
+  it("puts live coverage first when there are more games than fit", () => {
+    const html = render(["2", "3", "4", "m1"].map((id) =>
+      ({ ...series, match: { ...match, id } })), { streams: [stream] });
+    const [open, folded] = html.split("<details data-rooting-more");
+    expect(open).toContain('href="/watch?match=m1&amp;channel=caster"');
+    expect(open).not.toContain('href="/matches/4"');
+    expect(folded).toContain("1 more game that could matter");
+    expect(folded).toContain('href="/matches/4"');
   });
 
-  it("keeps neutral match links accessible and limits the preview to three relevant games", () => {
+  it("keeps every game reachable and opens on the three that matter most", () => {
     const neutral: RootingSeries = { ...series, impact: "none", options: [win] };
     const html = render([neutral]);
     expect(html).toContain("None of the other series");
     expect(html).toContain("<details data-rooting-neutral");
     expect(html).toContain('href="/matches/m1"');
-    const preview = render([neutral, ...["2", "3", "4", "5"].map((id) =>
-      ({ ...series, match: { ...match, id } }))], { compact: true });
-    expect(preview.match(/data-rooting-match=/g)).toHaveLength(3);
-    expect(preview).not.toContain('href="/matches/m1"');
-    expect(preview).not.toContain('href="/matches/5"');
+    const busy = render([neutral, ...["2", "3", "4", "5"].map((id) =>
+      ({ ...series, match: { ...match, id } }))]);
+    expect(busy.match(/data-rooting-match=/g)).toHaveLength(5);
+    const open = busy.split("<details")[0];
+    expect(open.match(/data-rooting-match=/g)).toHaveLength(3);
+    expect(open).not.toContain('href="/matches/m1"');
+    expect(open).not.toContain('href="/matches/5"');
     expect(render([series], { focus: "storm" })).toBe("");
   });
 });

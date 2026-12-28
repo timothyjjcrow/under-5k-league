@@ -960,7 +960,9 @@ describe("the /rules page", () => {
 
   it("is linked from How it works and from every How to host line", () => {
     const howItWorks = sourceFiles("src/app/how-it-works/**/*.tsx", 1);
-    expect(howItWorks.some((f) => f.text.includes('href="/rules"'))).toBe(true);
+    // The tab bar both pages share.
+    expect(howItWorks.some((f) => f.text.includes('href: "/rules"'))).toBe(true);
+    expect(page!.text).toContain('<GuideTabs active="rules" />');
     // Both places the match page prints the host line: on its own for a
     // ticketless season, and atop the official lobby checklist.
     const hostLines = sourceFiles(["src/app/**/*.tsx", "src/components/**/*.tsx"], 80)
@@ -987,6 +989,7 @@ describe("the /rules page", () => {
       "@/components/ui",
       "@/components/list-finder",
       "@/components/landscape/landscape-header",
+      "@/app/how-it-works/guide-tabs",
     ]);
     for (const file of files) {
       const { texts, numbers, imports } = shownText(file);

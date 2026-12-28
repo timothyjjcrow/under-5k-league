@@ -6,7 +6,7 @@ import { Fragment } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "@/components/app-link";
 import { CopyPostLink } from "@/components/copy-post-link";
-import { useTeamPins } from "@/components/team-pins";
+import { useFollows } from "@/components/follows";
 import { useInteractive } from "@/components/use-interactive";
 import { TeamCrest, buttonClasses, textLink } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -51,11 +51,11 @@ export function CompareToggle({ active }: { active: boolean }) {
 
 const colors = ["text-info", "text-accent"];
 
-export function TeamComparison({ teams, seasonId, viewerTeamId }: {
-  teams: Side[]; seasonId: string; viewerTeamId?: string;
+export function TeamComparison({ teams, viewerTeamId }: {
+  teams: Side[]; viewerTeamId?: string;
 }) {
   const params = useSearchParams();
-  const { pinned } = useTeamPins(seasonId);
+  const { followed: pinned } = useFollows("teams");
   const interactive = useInteractive();
   const pair = selectPair(teams, params.get("compare"), params.get("against"),
     viewerTeamId ? [viewerTeamId, ...pinned] : pinned);

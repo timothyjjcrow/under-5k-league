@@ -313,7 +313,7 @@ test("an earlier pending 1v1 keeps its own result form, and an admin can void an
   await expect(page.getByText("Enter a valid Dota match ID or link")).toBeVisible();
 
   await page.goto("/inhouse/history");
-  const archiveLink = page.getByRole("link", { name: "1v1 results" });
+  const archiveLink = page.getByRole("link", { name: "1v1 duels" });
   await untilHydrated(page, archiveLink);
   await archiveLink.click();
   await expect(page).toHaveURL(/\/inhouse\/history\/duels$/, { timeout: 30_000 });

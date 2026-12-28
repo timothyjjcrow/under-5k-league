@@ -6,18 +6,13 @@ import Link from "@/components/app-link";
 import { Suspense, type ReactNode } from "react";
 import { Bracket } from "@/components/bracket";
 import { RegularSeasonProgress } from "@/components/league-progress";
-import { LocalTime } from "@/components/local-time";
 import {
   playoffPathLines,
   playoffStatusLine,
   settledPlayoffStatus,
 } from "@/components/playoff-outlook";
 import { PlayoffStatusLine } from "@/components/playoff-status-line";
-import { SeasonStandings } from "@/components/season-standings";
-import { SeasonPlanFold } from "@/components/season-plan";
 import {
-  describeSeasonFormat,
-  formatName,
   resolveSeasonFormat,
   seasonPlan,
   withBracket,
@@ -27,7 +22,6 @@ import { BreakNotice } from "./break-notice";
 import {
   bracketSeedLabels,
   standingsSections,
-  tableMovement,
 } from "@/lib/season-groups";
 import { SteamSignInNote } from "@/components/steam-sign-in";
 import { TiebreakerNotice } from "@/components/tiebreaker-notice";
@@ -42,7 +36,6 @@ import {
   PlayerLink,
   Skeleton,
   TAP_SAFE,
-  TeamCrest,
   buttonClasses,
   textLink,
 } from "@/components/ui";
@@ -74,9 +67,7 @@ import { prisma } from "@/lib/prisma";
 import { getViewerFantasyEntered, type SeasonSnapshot } from "@/lib/queries";
 import {
   bracketRounds,
-  byKickoff,
   focusSlate,
-  isRelevantOpenMatch,
   matchRoundLabel,
   playoffTotalRounds,
   roundName,
@@ -89,11 +80,9 @@ import {
 import type { TeamScenario } from "@/lib/scenarios";
 import { fantasyListed } from "@/lib/site-nav";
 import {
-  clinchFromReport,
   playoffOutlookShown,
   seasonScenarioReport,
 } from "@/lib/stakes";
-import { standingsForm, standingsStreaksShown } from "@/lib/team-matches";
 import { biggestUpset, seriesUpset, upsetContext } from "@/lib/upsets";
 import { cn } from "@/lib/utils";
 import {
@@ -103,14 +92,11 @@ import {
 } from "./hero-controls";
 import { HeroStat, type HeroParts, type HomeViewer } from "./hero";
 import { InhouseStrip } from "./inhouse-strip";
+import { MiniStandings } from "./mini-standings";
 import { MyNextMatch } from "./my-next-match";
 import { StandinGamesCallout } from "./standin-games";
 import { ThisWeek } from "./this-week";
-import {
-  UpsetChip,
-  WeekHighlights,
-  recentResultSpoken,
-} from "./week-highlights";
+import { WeekHighlights } from "./week-highlights";
 import { fmtWhen } from "./when";
 
 /**
@@ -508,21 +494,14 @@ export function SeasonViewSkeleton({
 }) {
   return (
     <div className="space-y-5">
-      <CardSkeleton rows={playoffs ? 3 : 4} />
-      <CardSkeleton rows={6} />
+      <div className={cn("grid grid-cols-1 items-start gap-5", !playoffs && "min-[1160px]:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]")}>
+        <CardSkeleton rows={playoffs ? 3 : 6} />
+        <CardSkeleton rows={6} />
+      </div>
       <CardSkeleton rows={2} />
     </div>
   );
 }
-
-// Reduce to two cells when upcoming series and results share the row.
-const LIST_GRID =
-  "grid grid-cols-1 gap-px bg-line-soft @xl:grid-cols-2 @5xl:grid-cols-4";
-const LIST_CELL = "min-w-0 bg-surface";
-
-/** A list row that is one link: full-width hover and an inset focus ring. */
-const ROW_LINK =
-  "block text-sm transition-colors hover:bg-surface-2/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60";
 
 /** The earliest open playoff round; only a live series makes it "underway". */
 function currentRoundLabel(playoff: Match[]): string | null {
@@ -577,15 +556,8 @@ export async function SeasonView({
   const teamName = new Map(teams.map((t) => [t.id, t.name]));
   const teamLogoUrl = new Map(teams.map((t) => [t.id, t.logoUrl]));
   const playoffRounds = playoffTotalRounds(matches);
-  // The Last 5 strip and the streak chips read ONE list in play order, so a
-  // "W3 streak" always matches the strip beside it.
-  const { form: teamForm, streaks: teamStreaks } = standingsForm(
-    teams.map((t) => t.id),
-    matches,
-    { streaks: standingsStreaksShown(season) },
-  );
   // Every series is judged against the table going into its week (or the
-  // frozen seeds): one context for Recent results and the week's upset.
+  // frozen seeds): one context for the Week card's chips and the week's upset.
   const upsets = upsetContext(
     teams.map((t) => t.id),
     matches,
@@ -644,37 +616,17 @@ export async function SeasonView({
       ? Math.min(...playoffWeeks) + playoffRounds - 1 - Number(!!compact)
       : 0;
 
-  const recentResults = matches
-    .filter((m) => m.status === "COMPLETED")
-    .sort(
-      (a, b) =>
-        b.week - a.week || b.createdAt.getTime() - a.createdAt.getTime(),
-    )
-    .slice(0, 4);
-  const recentUpsets = new Map(
-    recentResults.flatMap((m) => {
-      const upset = seriesUpset(m, upsets);
+  // Chips on the Week card's finished rows. Judged from matches already here.
+  const upsetById = new Map(
+    matches.flatMap((m) => {
+      const upset = m.status === "COMPLETED" ? seriesUpset(m, upsets) : null;
       return upset ? [[m.id, upset] as const] : [];
     }),
   );
 
-  // Visible to everyone — spectators and unrostered players had no way to
-  // see what's coming up without leaving the dashboard. Chronological, not
-  // week order — a reschedule can move a match past its week-mates.
-  //
-  // It EXCLUDES the This-week slate. Taking "the next four unplayed matches"
-  // outright meant that mid-week this card listed the exact fixtures the band
-  // above it was already showing in full, with check-in counts and stakes —
-  // the same three games read twice on one screen. What a reader actually
-  // wants here is what comes AFTER tonight, which is only definable against
-  // the same focusSlate the band above used.
   const slateIds = new Set(
     focusSlate(season.status, matches, seasonViewNow).slate.map((m) => m.id),
   );
-  const upcoming = matches
-    .filter((m) => isRelevantOpenMatch(m, seasonViewNow) && !slateIds.has(m.id))
-    .sort(byKickoff)
-    .slice(0, 4);
   const openPickemIds = matches
     .filter((m) => predictionOpen(m))
     .map((m) => m.id);
@@ -786,7 +738,7 @@ export async function SeasonView({
     </Link>
   );
 
-  const slate = (
+  const notices = (
     <>
       {/* The viewer's own last series, for a few days after it (renders
           nothing otherwise, hence the null fallback). */}
@@ -823,8 +775,12 @@ export async function SeasonView({
         />
       ) : null}
 
-      {/* This week's games lead in every phase; in the playoffs that is the
-          round in progress, with its check-ins, and the bracket follows. */}
+    </>
+  );
+
+  // This week's games lead in every phase; in the playoffs that is the round
+  // in progress, with its check-ins, and the bracket follows.
+  const slate = (
       <Suspense fallback={slateIds.size > 0 ? <CardSkeleton rows={3} /> : null}>
         <ThisWeek
           season={season}
@@ -842,9 +798,9 @@ export async function SeasonView({
             postAuctionWorkOpen(season.status, snapshot.draftStatus)
           }
           viewerTeamId={myTeam?.id}
+          upsets={upsetById}
         />
       </Suspense>
-    </>
   );
 
   const tableOrBracket = showBracket ? (
@@ -897,224 +853,24 @@ export async function SeasonView({
       </CardBody>
     </Card>
   ) : (
-    /* THE DASHBOARD BAND: the table, full width. The viewer's stakes
-           card used to sit beside it, but it is a third of the table's height,
-           which left a hole under it; it lives in the band below now. */
-    <div className="min-w-0 space-y-3">
-      <Card id="standings" className="scroll-mt-20">
-        <CardHeader
-          headingLevel={2}
-          focusableHeading
-          prominent
-          title="Standings"
-          action={
-            <Link href="/schedule#standings" className={textLink("text-sm")}>
-              Full standings <LinkArrow />
-            </Link>
-          }
-        />
-        <CardBody className="p-0">
-          <SeasonStandings
-            sideBySide
-            groups={
-              playoffField.groups ? standingsSections(playoffField) : null
-            }
-            standings={standings}
-            totalTeams={standings.length}
-            eligibleTeams={playoffField.eligibleTeamIds.length}
-            teamName={teamName}
-            teamLogoUrl={teamLogoUrl}
-            withdrawnIds={
-              new Set(teams.filter((t) => t.withdrawn).map((t) => t.id))
-            }
-            formByTeam={teamForm}
-            streakByTeam={teamStreaks}
-            playoffCut={playoffField.bracketSize}
-            playoffSeedByTeam={playoffField.seedByTeam}
-            unresolvedPlayoffTeamIds={publicDeadHeatTeamIds(
-              playoffField,
-              matches,
-            )}
-            clinch={clinchFromReport(report)}
-            playoffScenarios={
-              report?.forecast?.basis === "final" ? report.teams : undefined
-            }
-            viewerTeamId={myTeam?.id}
-            movement={tableMovement(standingsSections(playoffField), matches)}
-          />
-        </CardBody>
-      </Card>
-      {seasonPlanView ? (
-        <SeasonPlanFold
-          plan={seasonPlanView.plan}
-          formatLine={formatName(seasonPlanView.format)}
-          description={describeSeasonFormat(seasonPlanView.format)}
-        />
-      ) : null}
-    </div>
+    <MiniStandings
+      sections={standingsSections(playoffField)}
+      teamName={teamName}
+      teamLogoUrl={teamLogoUrl}
+      withdrawnIds={new Set(teams.filter((t) => t.withdrawn).map((t) => t.id))}
+      unresolvedIds={publicDeadHeatTeamIds(playoffField, matches)}
+      viewerTeamId={myTeam?.id}
+    />
   );
 
-  // From xl the whole bracket is on screen just above, with every playoff
-  // score and pairing these two lists repeat. A phone sees one round of it at
-  // a time, so it keeps them.
-  const drawnBelow = showBracket && "xl:hidden";
-  const nextMatches =
-    upcoming.length > 0 ? (
-      <Card className={cn("@container min-w-0 overflow-hidden", drawnBelow)}>
-        <CardHeader
-          headingLevel={2}
-          prominent
-          title="Coming up"
-          subtitle="After this week's slate"
-        />
-        <ul className={LIST_GRID}>
-          {upcoming.map((m) => (
-            <li key={m.id} className={LIST_CELL}>
-              <Link
-                href={`/matches/${m.id}`}
-                className={cn(ROW_LINK, "px-4 py-2.5")}
-              >
-                <p className="text-xs text-muted">
-                  {matchRoundLabel(m, playoffRounds)}
-                  {m.scheduledAt ? (
-                    <>
-                      {" · "}
-                      <LocalTime
-                        ts={m.scheduledAt.getTime()}
-                        variant="full"
-                        initial={fmtWhen(m.scheduledAt) ?? ""}
-                      />
-                    </>
-                  ) : null}
-                </p>
-                <p className="mt-0.5 font-medium leading-snug [overflow-wrap:anywhere]">
-                  {teamName.get(m.homeTeamId) ?? "?"}{" "}
-                  <span className="font-normal text-muted">vs</span>{" "}
-                  {teamName.get(m.awayTeamId) ?? "?"}
-                </p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <Link
-          href="/schedule#fixtures"
-          className={textLink(
-            "my-0 block rounded-none border-t border-line-soft px-4 py-2.5 text-xs font-medium focus-visible:ring-inset",
-          )}
-        >
-          Full schedule <LinkArrow />
-        </Link>
-      </Card>
-    ) : null;
-
-  const recent =
-    recentResults.length > 0 ? (
-      <Card
-        id="results"
-        className={cn("@container min-w-0 scroll-mt-20 overflow-hidden", drawnBelow)}
-      >
-        <CardHeader headingLevel={2} focusableHeading prominent title="Recent results" />
-        <ul className={LIST_GRID}>
-          {recentResults.map((m) => (
-            <li key={m.id} className={LIST_CELL}>
-              {/* A scoreboard row: the round, then each side on one
-                        line with its score. It used to be three roomy rows
-                        per series. */}
-              <Link
-                href={`/matches/${m.id}`}
-                className={cn(ROW_LINK, "px-4 py-2")}
-              >
-                <SiteResult fallback={
-                  <span className="block py-2 text-sm">
-                    <span className="mb-1 block text-xs text-muted">{matchRoundLabel(m, playoffRounds)}</span>
-                    {teamName.get(m.homeTeamId)} vs {teamName.get(m.awayTeamId)}
-                  </span>
-                }>
-                  <p className="mb-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                    <span>
-                      {matchRoundLabel(m, playoffRounds)} ·{" "}
-                      {m.forfeit ? "Forfeit" : "Final score"}
-                    </span>
-                    <UpsetChip upset={recentUpsets.get(m.id)} />
-                  </p>
-                  {[
-                    { id: m.homeTeamId, score: m.homeScore },
-                    { id: m.awayTeamId, score: m.awayScore },
-                  ].map((side) => (
-                    <div
-                      key={side.id}
-                      className="flex min-w-0 items-center gap-2 py-0.5"
-                    >
-                      <TeamCrest
-                        name={teamName.get(side.id) ?? "?"}
-                        seed={side.id}
-                        logoUrl={teamLogoUrl.get(side.id)}
-                        size={22}
-                        className="shrink-0 rounded"
-                      />
-                      <span
-                        className={cn(
-                          "min-w-0 flex-1 [overflow-wrap:anywhere]",
-                          m.winnerTeamId === side.id
-                            ? "font-semibold"
-                            : "text-muted",
-                        )}
-                      >
-                        {teamName.get(side.id) ?? "?"}
-                      </span>
-                      <span
-                        className={cn(
-                          "w-7 shrink-0 rounded text-center font-display text-base leading-6 tabular-nums",
-                          m.winnerTeamId === side.id
-                            ? "bg-success/15 text-success"
-                            : "bg-surface-2 text-muted",
-                        )}
-                      >
-                        {side.score}
-                      </span>
-                    </div>
-                  ))}
-                  <p className="sr-only">
-                    {recentResultSpoken(
-                      m.winnerTeamId
-                        ? (teamName.get(m.winnerTeamId) ?? "Winning team")
-                        : null,
-                      recentUpsets.has(m.id),
-                    )}
-                  </p>
-                </SiteResult>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <Link
-          href={
-            season.status === "REGULAR_SEASON" &&
-            matches.every((m) => m.phase === "REGULAR")
-              ? "/schedule?week=results&team=all#fixtures"
-              : "/schedule#fixtures"
-          }
-          className={textLink(
-            "my-0 block rounded-none border-t border-line-soft px-4 py-2.5 text-xs font-medium focus-visible:ring-inset",
-          )}
-        >
-          All results <LinkArrow />
-        </Link>
-      </Card>
-    ) : null;
-
-  // Pair a regular week's games with the latest scores. Only spend a column
-  // on results when it will fill it. On phones the standings come second.
-  const pairScores = season.status === "REGULAR_SEASON" &&
-    slateIds.size >= 4 && slateIds.size <= 6 && recentResults.length === 4;
-  const recap = pairScores ? null : recent;
   return (
-    <div className="min-w-0 space-y-5 max-lg:[&_:is(#this-week,#standings,#results)]:scroll-mt-32" data-dashboard>
-      {pairScores ? (
-        <div className="grid min-w-0 grid-cols-1 gap-5 min-[1160px]:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] min-[1160px]:has-[[data-slate-size='1']]:grid-cols-1 min-[1160px]:has-[[data-slate-size='2']]:grid-cols-1">
-          <div className="min-w-0 space-y-5">{slate}</div>
-          <div className="min-w-0 max-[1160px]:order-last [&>#results]:flex [&>#results]:h-full [&>#results]:flex-col [&_ul]:flex-1 [&_li>a]:flex [&_li>a]:h-full [&_li>a]:flex-col [&_li>a]:justify-center">{recent}</div>
-          <div className="col-span-full min-w-0">{tableOrBracket}</div>
+    <div className="min-w-0 space-y-5 max-lg:[&_:is(#this-week,#standings)]:scroll-mt-32" data-dashboard>
+      {notices}
+      {season.status === "REGULAR_SEASON" ? (
+        // The week and the table answer the same visit, side by side.
+        <div className="grid min-w-0 grid-cols-1 items-start gap-5 min-[1160px]:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+          <div className="min-w-0">{slate}</div>
+          {tableOrBracket}
         </div>
       ) : (
         <>
@@ -1122,13 +878,7 @@ export async function SeasonView({
           {tableOrBracket}
         </>
       )}
-      {myPlayoffCard || recap || nextMatches ? (
-        <div className={cn(!myPlayoffCard && drawnBelow, "grid items-start gap-5 [grid-template-columns:repeat(auto-fit,minmax(min(22rem,100%),1fr))]")}>
-          {myPlayoffCard}
-          {recap}
-          {nextMatches}
-        </div>
-      ) : null}
+      {myPlayoffCard}
       {sideGames}
       <div className="grid items-start gap-5 empty:hidden [grid-template-columns:repeat(auto-fit,minmax(min(23rem,100%),1fr))]">
         <SiteResult>

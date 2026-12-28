@@ -14,16 +14,22 @@ test("return to Home from a live fixture or a finished match with the same filte
   await tabs.getByRole("link", { name: "Matches" }).click();
   await choose.selectOption("live");
   await expect(page).toHaveURL(/slate=live/);
-  for (const selector of ["#this-week", "#results"]) {
-    const section = page.locator(selector);
-    if (selector === "#results") await tabs.getByRole("link", { name: "Results" }).click();
+  for (const week of [null, "Week 1:"]) {
+    const section = page.locator("#this-week");
+    // A finished week opens in the same card, and Back returns to it.
+    if (week) {
+      const button = section.getByRole("button", { name: week });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+    }
     const row = section.locator('li:visible a[href^="/matches/"]').first();
     const href = await row.getAttribute("href");
     await row.click();
     await expect(page).toHaveURL(new RegExp(href + "$"));
     const home = page.locator('main [data-context-back][href^="/?slate=live"]');
     await home.click();
-    await expect(choose).toHaveValue("live");
+    if (week) await expect(section.getByRole("button", { name: week })).toHaveAttribute("aria-pressed", "true");
+    else await expect(choose).toHaveValue("live");
     await expect(row).toBeFocused();
     await expect(row).toBeInViewport();
     await expect(tabs).toBeInViewport();

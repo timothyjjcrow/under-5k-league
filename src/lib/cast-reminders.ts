@@ -93,7 +93,7 @@ async function openingJobs(start: number): Promise<Job[]> {
     return [{
       recipient: openingDiscordId,
       content: title("Sharing is open") + pairing(match) + " · Scheduled for " + when(scheduledAt) +
-        "\nStart your Dota 2 broadcast on Twitch and share this match in Studio.\n<" +
+        "\nStart your Dota 2 broadcast on Twitch and share this match on the site.\n<" +
         resolveSiteUrl() + "/watch/studio?match=" + encodeURIComponent(matchId) + ">",
       claim: () => prisma.castPlan.updateMany({
         where: { ...bound, openingAttemptedAt: null, match: { AND: [eligible(start, true, true), { scheduledAt }] } },

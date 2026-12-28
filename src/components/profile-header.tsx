@@ -3,10 +3,9 @@ import Link from "@/components/app-link";
 import { LiveWatchLink } from "./live-watch-link";
 import { Landscape } from "@/components/landscape/landscape";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
-import { SavePlayer } from "@/components/player-shortlist";
 import { PlayerSeasonCard } from "@/components/player-season-card";
 import { ProfileCareerLinks } from "@/components/profile-career-links";
-import type { ProfileCareerScope } from "@/lib/career-links";
+import { playerGamesPath, type ProfileCareerScope } from "@/lib/career-links";
 import { ShareButton } from "@/components/share-button";
 import { DiscordTag } from "@/components/discord-tag";
 import {
@@ -53,7 +52,6 @@ export function ProfileHeader({
   user,
   isSelf,
   poolListed,
-  poolSeasonId,
   canSeeLeagueContact,
   comparable,
   hasBroadcast,
@@ -73,8 +71,12 @@ export function ProfileHeader({
   card,
   signupAbout,
   follow,
+  tabs,
 }: {
   follow?: React.ReactNode;
+  /** The player's pages, straight under the name: on a phone the season
+   *  card stacks below them, or they would start a screen down. */
+  tabs?: React.ReactNode;
   user: {
     id: string;
     name: string;
@@ -89,7 +91,6 @@ export function ProfileHeader({
   /** An active season exists, so the menus list /players (site-nav). With
    *  none, the pool is empty and the menus hide it; so does the back link. */
   poolListed: boolean;
-  poolSeasonId?: string;
   /** The shared league-contact policy (canViewLeagueContact): the Discord
    *  tokens and the private-match-data flag are members-only. */
   canSeeLeagueContact: boolean;
@@ -123,7 +124,7 @@ export function ProfileHeader({
   const positions = parseRoles(signup?.roles);
   const roles = DOTA_ROLES.filter(({ key }) => positions.includes(key));
   const titles = championTitles(card.titles);
-  const hasLinks = Boolean(follow || hasBroadcast || user.profileUrl || accountId || canSeeLeagueContact);
+  const hasLinks = Boolean(comparable || hasBroadcast || user.profileUrl || accountId || canSeeLeagueContact);
   const showPubRecord = pubScout && pubHasWindow(pubScout);
   const longBio =
     signupAbout &&
@@ -140,18 +141,7 @@ export function ProfileHeader({
             </ContextBackLink>
           ) : null}
           <span>
-            {poolSeasonId && <SavePlayer seasonId={poolSeasonId} id={user.id} name={user.name} compact />}
-            {/* Compare lists players with an imported league game (the same
-                trusted lines as gameRows); anyone else, such as a standin who
-                never played, would open onto "Player unavailable". */}
-            {comparable ? (
-              <Link
-                href={`/players/compare?a=${user.id}`}
-                className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
-              >
-                Compare <LinkArrow />
-              </Link>
-            ) : null}
+            {follow}
             <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
           </span>
         </div>
@@ -242,11 +232,12 @@ export function ProfileHeader({
                 ) : null}
               </div>
               {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} />}
-              <SiteResult>
-                {recentGames.length > 0 ? <LatestGames games={recentGames} /> : null}
-              </SiteResult>
+              {recentGames.length > 0 ? (
+                <LatestGames games={recentGames} href={playerGamesPath(user.id, careerScope?.selected?.seasonId)} />
+              ) : null}
             </div>
           </div>
+          {tabs ? <div className={styles.tabs}>{tabs}</div> : null}
           {playerCardHasContent(card) ? (
             <PlayerSeasonCard
               facts={card}
@@ -263,6 +254,17 @@ export function ProfileHeader({
         {hasLinks || showPubRecord || pubLast?.quiet ? (
           <div className="space-y-3 bg-bg/35 px-4 py-2 sm:px-5">
             <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
+              {/* Compare lists players with an imported league game (the same
+                  trusted lines as gameRows); anyone else, such as a standin who
+                  never played, would open onto "Player unavailable". */}
+              {comparable ? (
+                <Link
+                  href={`/players/compare?a=${user.id}`}
+                  className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
+                >
+                  Compare <LinkArrow />
+                </Link>
+              ) : null}
               {showPubRecord ? (
                 <span
                   className="tabular-nums"
@@ -340,7 +342,6 @@ export function ProfileHeader({
                   </span>
                 )
               ) : null}
-              {follow && <div className="ml-auto min-w-0 max-w-full">{follow}</div>}
             </div>
             {canSeeLeagueContact && user.fhUnavailable === true ? (
               /* Members-only operational flag, like the Discord tokens
@@ -420,47 +421,60 @@ function SignatureHero({ hero, label }: { hero: Hero; label: string }) {
   );
 }
 
-function LatestGames({ games }: { games: RecentGame[] }) {
+const GAME_ROW = "flex flex-wrap gap-1 min-[371px]:gap-1.5";
+const GAME_TILE = "size-9 sm:size-11";
+
+/** Every page starts with results hidden until the browser's spoiler choice is
+ * known. The row holds its place meanwhile: the page tabs sit under it, and a
+ * row that arrives late moves them out from under a tap. */
+function LatestGames({ games, href }: { games: RecentGame[]; href: string }) {
   return (
     <div className={styles.games}>
-      <a
-        href="#player-matches"
+      <Link
+        href={href}
         className={textLink("inline-flex min-h-9 items-center gap-1 text-xs font-medium text-fg")}
       >
         <span>Latest<span className="max-[370px]:sr-only"> games</span></span>
-        <span aria-hidden>↓</span>
-      </a>
-      <div role="group" aria-label="Recent league games, newest first" className="flex flex-wrap gap-1 min-[371px]:gap-1.5">
-        {games.map((game, i) => {
-          const hero = heroById(game.heroId);
-          const result = game.won ? "Win" : "Loss";
-          const label = `${result} as ${hero?.name ?? "unknown hero"} vs ${game.opponent} · ${game.kda}`;
-          return (
-            <Link
-              key={game.gameId}
-              href={`/matches/${game.matchId}#game-${game.gameId}`}
-              title={label}
-              aria-label={`${i === 0 ? "Latest game" : `Recent game ${i + 1}`}, ${label}, open box score`}
-              className={cn(
-                "relative grid size-9 place-items-center rounded-lg border bg-bg/85 transition-colors hover:border-white sm:size-11",
-                game.won ? "border-success/60" : "border-danger/70",
-              )}
-            >
-              {hero ? (
-                <HeroIcon hero={hero} size={26} title={label} className="rounded" />
-              ) : (
-                <span aria-hidden className="text-sm font-medium text-muted">?</span>
-              )}
-              <span aria-hidden className={cn(
-                "absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded border bg-bg text-[11px] font-bold",
-                game.won ? "border-success/60 text-success" : "border-danger/60 text-danger-soft",
-              )}>
-                {game.won ? "W" : "L"}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
+        <LinkArrow />
+      </Link>
+      <SiteResult fallback={
+        <div aria-hidden className={GAME_ROW}>
+          {games.map((game) => <span key={game.gameId} className={GAME_TILE} />)}
+        </div>
+      }>
+        <div role="group" aria-label="Recent league games, newest first" className={GAME_ROW}>
+          {games.map((game, i) => {
+            const hero = heroById(game.heroId);
+            const result = game.won ? "Win" : "Loss";
+            const label = `${result} as ${hero?.name ?? "unknown hero"} vs ${game.opponent} · ${game.kda}`;
+            return (
+              <Link
+                key={game.gameId}
+                href={`/matches/${game.matchId}#game-${game.gameId}`}
+                title={label}
+                aria-label={`${i === 0 ? "Latest game" : `Recent game ${i + 1}`}, ${label}, open box score`}
+                className={cn(
+                  GAME_TILE,
+                  "relative grid place-items-center rounded-lg border bg-bg/85 transition-colors hover:border-white",
+                  game.won ? "border-success/60" : "border-danger/70",
+                )}
+              >
+                {hero ? (
+                  <HeroIcon hero={hero} size={26} title={label} className="rounded" />
+                ) : (
+                  <span aria-hidden className="text-sm font-medium text-muted">?</span>
+                )}
+                <span aria-hidden className={cn(
+                  "absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded border bg-bg text-[11px] font-bold",
+                  game.won ? "border-success/60 text-success" : "border-danger/60 text-danger-soft",
+                )}>
+                  {game.won ? "W" : "L"}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </SiteResult>
     </div>
   );
 }

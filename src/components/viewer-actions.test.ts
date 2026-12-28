@@ -30,7 +30,7 @@ describe("shared broadcast actions", () => {
   it("requests coverage for an empty or backup-only cast, leaving reminders opt-in", () => {
     for (const casters of [[], [{ ...primary, backup: true }]]) {
       const html = render({ casters });
-      expect(mainAction(html)).toContain("Request coverage");
+      expect(mainAction(html)).toContain("Ask for a stream");
       expect(mainAction(html)).toContain('name="intent" value="interested"');
       expect(mainAction(html)).not.toContain("Notify me when live");
       expect(html).toContain("Volunteer to cast");
@@ -49,7 +49,7 @@ describe("shared broadcast actions", () => {
     expect(main).toContain('name="scheduledAt" value="' + listing.scheduledAt + '"');
     expect(main).not.toContain('name="intent" value="remind"');
     expect(html).toContain('name="intent" value="remind"');
-    expect(html).not.toContain("Request coverage");
+    expect(html).not.toContain("Ask for a stream");
   });
 
   it("keeps saved alerts cancellable when delivery is unavailable or the stream went live early", () => {

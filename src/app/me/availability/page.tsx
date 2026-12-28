@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import Link from "@/components/app-link";
-import { Badge, Card, textLink } from "@/components/ui";
+import { AccountHeader } from "@/components/account-tabs";
+import { Card, textLink } from "@/components/ui";
 import { getSessionUser } from "@/lib/auth";
 import { listAwayFixtures } from "@/lib/availability-service";
 import { personalHours } from "@/lib/play-time-service";
@@ -21,15 +22,9 @@ export default async function AvailabilityPage() {
   const [saved, away] = await Promise.all([personalHours(user.id), listAwayFixtures(user.id, requestClock())]);
   return (
     <div className="space-y-5 [overflow-wrap:anywhere]">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <Badge tone="accent">Private schedule</Badge>
-          <h1 className="mt-2 font-display text-3xl font-semibold">When can you play?</h1>
-        </div>
-        <Link href="/me" className={textLink("inline-flex min-h-11 items-center text-sm")}>My account →</Link>
-      </header>
+      <AccountHeader active="hours" title="When can you play?" subtitle="Only you see your calendar." />
       <Card className="space-y-2 p-4 text-sm leading-relaxed text-muted">
-        <p>Save your usual hours to help captains find times for both teams. Only you see your calendar.
+        <p>Save your usual hours to help captains find times for both teams.
           Captains see combined counts for a few suggested times once four or more players across both sides opt in.</p>
         <details>
           <summary className="min-h-11 cursor-pointer py-3 font-medium text-info">How your hours are used</summary>

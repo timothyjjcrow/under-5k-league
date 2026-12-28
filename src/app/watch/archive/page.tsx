@@ -20,7 +20,9 @@ import { ReplayHeader, ReplayFilters, replayPath } from "./replay-nav";
 import { ReplayAngles } from "./replay-angles";
 import { ReplayPlayer } from "./replay-player";
 
-export const metadata = { title: "Replays", robots: { index: false } };
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ type?: string | string[] }> }) {
+  return { title: singleSearchParam((await searchParams).type) === "clips" ? "Clips" : "Replays", robots: { index: false } };
+}
 const size = 12;
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: LEAGUE_CONFIG.timeZone });
 

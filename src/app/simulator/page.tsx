@@ -25,9 +25,9 @@ import { SimOutlook } from "./outlook";
 import { ScenarioNavigation, ScenarioTeams } from "./scenario-navigation";
 import { ShareScenario } from "./share";
 
-const title = "Playoff simulator";
+const title = "Playoff race";
 export const metadata = shareMetadata(title,
-  "Try the remaining scores, check playoff paths and share a hypothetical bracket.", "/simulator");
+  "Try the remaining scores, see which other games matter to your team and share a hypothetical bracket.", "/simulator");
 
 type Query = Record<string, string | string[] | undefined>;
 const sectionLink = textLink("inline-flex min-h-11 items-center text-sm");
@@ -79,8 +79,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
   const guide = season.isActive && season.status === "REGULAR_SEASON" && focus &&
     options.some(({ match }) => match.phase === "REGULAR" && ![match.homeTeamId, match.awayTeamId].includes(focus))
     ? rootingGuide({ ...input, matches: view.matches }, focus) : null;
-  const preview = guide?.series.some(s => s.impact !== "none") ? guide : null;
-  const coverage = preview ? await getMatchStreams() : null;
+  const coverage = guide?.series.length ? await getMatchStreams() : null;
   // With every regular result in, the bracket is what is left to pick.
   const decided = options.length === 0 && bracket.rows.length > 0;
   const alive = decided ? teamsStillIn(bracket.rows) : null;
@@ -110,6 +109,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
             champion: champion ? championLabel + " · " + champion.name : "",
           }} />
         )}
+        {count > 0 && <PickReview state={state} options={options} byId={byId} href={href} />}
         {stale && <p role="status" className="text-sm text-accent">
           Some picks no longer fit the fixtures or results. Only valid scores are shown.
         </p>}
@@ -121,12 +121,11 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
             <span className="min-w-0 [overflow-wrap:anywhere]">{team.name}</span>
           </Link>)}
         </ScenarioTeams>
-        <nav className="flex flex-wrap items-center gap-x-5" aria-label="Simulator sections">
+        <nav className="flex flex-wrap items-center gap-x-5" aria-label="Playoff race sections">
           {decided && <a href="#sim-bracket" className={sectionLink}>Bracket</a>}
           {!!options.length && <a href="#sim-games" className={sectionLink}>Remaining series</a>}
           <a href="#sim-outlook" className={sectionLink}>Standings and paths</a>
-          {preview ? <a href="#sim-rooting" className={sectionLink}>Other games that matter</a>
-            : guide && <Link rel="nofollow" href={href(state, "/rooting")} className={sectionLink}>Rooting guide →</Link>}
+          {guide && <a href="#sim-rooting" className={sectionLink}>Who to root for</a>}
           {!decided && <a href="#sim-bracket" className={sectionLink}>Bracket</a>}
         </nav>
       </Card>
@@ -157,30 +156,76 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
                 </section>
               ))}
             </SeriesFilter>
-            <a href="#sim-outlook" className={sectionLink}>See updated standings →</a>
+            <a href="#sim-outlook" className={cn(sectionLink, "lg:hidden")}>See updated standings →</a>
           </section>
         )}
         <SimOutlook field={view.field} baseline={view.baseline} report={view.report} teams={teams}
           focus={focus} teamHref={teamHref} matches={view.matches} />
       </div>
-      {focus && preview && (
-        <section id="sim-rooting" className="min-w-0 scroll-mt-24 space-y-3"
+      {focused && guide && (
+        <section id="sim-rooting" data-rooting-focus={focused.id} className="min-w-0 scroll-mt-24 space-y-3"
           data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
-          <div className="flex flex-wrap items-center justify-between gap-x-4">
-            <h2 className="font-display text-xl font-semibold">Other games that matter</h2>
-            <Link rel="nofollow" href={href(state, "/rooting")} className={sectionLink}>Full rooting guide →</Link>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 id="rooting-heading" tabIndex={-1} className="scroll-mt-28 font-display text-xl font-semibold [overflow-wrap:anywhere]">
+              Who should {focused.name} fans root for?
+            </h2>
+            {guide.series.length > 0 && <p className="text-sm font-medium text-muted">
+              {guide.groupKey && "Group " + guide.groupKey + " · "}Top {guide.cut} advance
+            </p>}
           </div>
-          <p className="text-sm text-muted">
-            {preview.mode === "exact" ? "These comparisons assume the remaining series finish normally. Counts show how many combinations lead to each outcome."
-              : "See how each score changes the current table. Pick more results to narrow the playoff paths."}
-          </p>
-          <RootingCards guide={preview} teams={teams} focus={focus} matches={view.matches}
-            streams={coverage?.streams ?? []} compact
-            scoreHref={(id, score) => href({ ...state, results: withScore(state.results, id, score) })} />
+          {guide.series.length > 0 ? <>
+            {guide.mode === "exact" ? (
+              <details className="max-w-prose text-sm leading-relaxed text-muted">
+                <summary className="flex min-h-11 w-fit cursor-pointer items-center font-medium text-info hover:underline">How we work this out</summary>
+                <p>We checked all {guide.total?.toLocaleString("en-US")} ways the remaining series could finish in normal play.
+                  A recommended result helps in at least one case and never hurts if all other scores stay the same.
+                  Each finish counts once, regardless of how likely it is.</p>
+              </details>
+            ) : <p className="max-w-prose text-sm leading-relaxed text-muted">{guide.reason} Each score shows what would change if only that series finished now.</p>}
+            <RootingCards guide={guide} teams={teams} focus={focused.id} matches={view.matches}
+              streams={coverage?.streams ?? []}
+              scoreHref={(id, score) => href({ ...state, results: withScore(state.results, id, score) })} />
+          </> : <p className="text-sm text-muted">{guide.reason ?? "No other series to compare."}</p>}
         </section>
       )}
       {!decided && draw}
     </ScenarioNavigation>
+  );
+}
+
+/** Every pick in one place, so a long scenario can be trimmed without
+ * hunting for its cards. */
+function PickReview({ state, options, byId, href }: {
+  state: SimState; options: ScoreOption[]; byId: Map<string, SimTeam>; href: (state: SimState) => string;
+}) {
+  return (
+    <details className="rounded-lg border border-line-soft px-3 text-sm">
+      <summary className="cursor-pointer py-3 font-medium">Review picks · {state.results.size + state.bracket.size}</summary>
+      {state.bracket.size > 0 && (
+        <p className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line-soft text-muted">
+          {state.bracket.size} playoff {state.bracket.size === 1 ? "pick" : "picks"} in the bracket
+          <Link rel="nofollow" className={sectionLink} scroll={false}
+            href={href({ ...state, bracket: new Map() })}>Clear bracket picks</Link>
+        </p>
+      )}
+      <ul className="divide-y divide-line-soft" data-sim-picks>
+        {options.map(({ match }) => {
+          const score = state.results.get(match.id);
+          if (!score) return null;
+          const home = byId.get(match.homeTeamId)!.name;
+          const away = byId.get(match.awayTeamId)!.name;
+          return (
+            <li key={match.id} className="flex flex-wrap items-center justify-between gap-x-3">
+              <span className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
+                Week {match.week} · {home} <strong>{score.homeScore}–{score.awayScore}</strong> {away}
+              </span>
+              <Link rel="nofollow" href={href({ ...state, results: withScore(state.results, match.id, null) })} scroll={false}
+                className={sectionLink} aria-label={"Remove pick for " + home + " vs " + away}>Remove</Link>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }
 

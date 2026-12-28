@@ -117,7 +117,7 @@ export function OverlaySourceControls({
           <p role="status" className="text-xs text-success empty:hidden">{current ? "OBS link copied." : ""}</p>
         )}
         <p className="text-xs leading-relaxed text-muted">
-          Choose <b>Share this match</b> in Studio. OBS checks for a new match
+          Choose <b>Share this match</b> under Go live. OBS checks for a new match
           every 10 seconds and clears the overlay when you stop sharing.
           To swap sides, right-click the OBS source → <b>Interact</b> → press <kbd>S</kbd>.
           A new match starts with the home team on the left.

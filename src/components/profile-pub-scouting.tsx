@@ -55,7 +55,8 @@ export const SCOUT_TONE: Record<
  * profile's rail (two tiles across) and across a new player's main column
  * (one row): a tile per finding from a signup's last 100 public games (role,
  * the level of their games, modes, server, form, early leaves), each tinted
- * when it is worth a second look, then their recent heroes as one strip.
+ * when it is worth a second look. Their recent heroes sit in the Hero pool
+ * card beside it, next to the league and all-time ones.
  * Averages by role and how it is all read sit behind "More". Every line comes
  * from the stored snapshot's counts (pub-scout.ts); the page renders the
  * card only when one has enough games.
@@ -79,7 +80,6 @@ export function ProfilePubScouting({
       />
       <CardBody className="space-y-3">
         <ScoutTileGrid tiles={tiles} />
-        <PubRecentHeroes scout={scout} />
         <details className="group text-xs text-muted">
           <summary className="cursor-pointer select-none py-1 hover:text-fg">
             More: averages by role, and how this is read

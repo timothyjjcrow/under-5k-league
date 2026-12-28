@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PlayerRecord, RecordWatchLine } from "@/lib/records";
 import { sourceFile } from "../../test/support/source-files";
-import { ProfileHeroesAndRecords } from "./profile-heroes-records";
+import { ProfileRecords } from "./profile-heroes-records";
 
 const watch: RecordWatchLine = {
   userId: "u1",
@@ -27,16 +27,10 @@ const held: PlayerRecord = {
 };
 
 const render = (
-  extra: Partial<Parameters<typeof ProfileHeroesAndRecords>[0]>,
+  extra: Partial<Parameters<typeof ProfileRecords>[0]>,
 ) =>
   renderToStaticMarkup(
-    createElement(ProfileHeroesAndRecords, {
-      showHeroes: false,
-      showRecords: true,
-      leagueHeroes: [],
-      selfPickedHeroes: undefined,
-      pubHeroes: [],
-      pubCheckedLabel: null,
+    createElement(ProfileRecords, {
       heldRecords: [],
       ...extra,
     }),
@@ -76,6 +70,7 @@ describe("the League records card's record watch", () => {
     expect(render({ heldRecords: [held], recordWatch: null })).not.toContain(
       "Within reach",
     );
+    expect(render({})).toBe("");
   });
 });
 
@@ -89,7 +84,8 @@ describe("the profile's record hand-off", () => {
       "recordBook.records.filter((r) => r.userId === id)",
     );
     expect(page).toContain("recordWatchFor(recordBook, id)");
-    expect(page).toContain("recordWatch: recordWatch != null");
-    expect(page).toContain("recordWatch={recordWatch}");
+    expect(page).toContain(
+      "<ProfileRecords heldRecords={heldRecords} recordWatch={recordWatch} />",
+    );
   });
 });

@@ -121,7 +121,7 @@ export function Inbox({ viewerId, events }: { viewerId: string; events: (InboxIt
           No updates match these filters.{" "}
           <button type="button" className={link} onClick={() => { setCategory(""); setUnreadOnly(false); }}>Show all</button>
         </p>
-      ) : <p className="px-4 pb-5 text-sm text-muted">No updates yet. Alerts start when you save a follow or change its settings.</p>}
+      ) : <p className="px-4 pb-5 text-sm text-muted">No updates yet. News from the people and teams whose alerts are on lands here.</p>}
     </Card>
   );
 }

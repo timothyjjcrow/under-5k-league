@@ -83,8 +83,8 @@ import { averageMmr } from "@/lib/pool-stats";
 import { cn, hasText } from "@/lib/utils";
 import { DiscordTag } from "@/components/discord-tag";
 import { usePersistedFlag } from "@/components/room-clock";
-import { Bookmark, SavePlayer } from "./player-shortlist";
-import { usePlayerPins } from "./team-pins";
+import { FollowStar, Star } from "./follow-star";
+import { useFollows } from "./follows";
 import { PoolJump, SavedComparison } from "./player-pool-tools";
 
 // Two screens of detailed scouting rows on a laptop. Keep every name, link,
@@ -225,13 +225,13 @@ export function PlayerPool({
   const [seed] = useState(() => readPoolParams(params, gates));
   const [filter, setFilter] = useState<PoolPageFilter>(seed.filter);
   const [sort, setSort] = useState<PoolPageSort>(seed.sort);
-  const { pinned, ready, togglePin } = usePlayerPins(seasonId);
+  const { followed, ready, known } = useFollows("players");
   // A shared link never carries a person's saved list. Ignore players who
   // left the active pool and fall back to the full pool on a fresh device.
-  const saved = useMemo(() => pinned.filter(id => facts.has(id)), [facts, pinned]);
+  const saved = useMemo(() => followed.filter(id => facts.has(id)), [facts, followed]);
   const savedIds = useMemo(() => new Set(saved), [saved]);
   const [savedOnly, setSavedOnly] = useState(() => params.get("saved") === "1");
-  if (ready && savedOnly && !saved.length) setSavedOnly(false);
+  if (known && savedOnly && !saved.length) setSavedOnly(false);
   const source = useMemo(() => savedOnly && saved.length
     ? players.filter(p => savedIds.has(p.userId))
     : players, [players, saved, savedIds, savedOnly]);
@@ -399,7 +399,7 @@ export function PlayerPool({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 xl:col-start-1">
         <div className="min-w-0 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-3">
           <h2 id={titleId} className="text-sm font-semibold text-fg">
-            {savedOnly ? "Saved players" : listTitle}
+            {savedOnly ? "Players you follow" : listTitle}
           </h2>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1.5">
             {/* aria-live: filtering is a keyboard action whose only feedback
@@ -417,7 +417,7 @@ export function PlayerPool({
             </p>
             {savedOnly && shown.length < saved.length ? (
               <button type="button" onClick={() => setFilter(EMPTY_POOL_FILTER)} className={textLink("text-xs")}>
-                Show all {saved.length} saved
+                Show all {saved.length} you follow
               </button>
             ) : null}
             {filtersActive && shown.length > 0 ? (
@@ -545,9 +545,7 @@ export function PlayerPool({
                 </li>
               ) : (
                 <PoolRow
-                  seasonId={seasonId}
                   saved={savedIds.has(p.userId)}
-                  togglePin={togglePin}
                   key={p.userId}
                   player={p}
                   comparable={careers.has(p.userId)}
@@ -676,14 +674,14 @@ function Toolbar({
         {savedCount > 0 && (
           <button
             type="button"
-            aria-label={`Saved players (${savedCount})`}
+            aria-label={`Players you follow (${savedCount})`}
             aria-pressed={savedOnly}
-            title="Show only players saved on this browser"
+            title="Show only players you follow"
             onClick={onSaved}
             className={cn(CHIP_BASE, "inline-flex h-11 shrink-0 items-center gap-1 px-2 tabular-nums", savedOnly ? CHIP_ON : CHIP_OFF)}
           >
-            <Bookmark filled={savedOnly} />
-            <span className="hidden min-[430px]:inline">Saved</span>
+            <Star filled={savedOnly} />
+            <span className="hidden min-[430px]:inline">Following</span>
             {savedCount}
           </button>
         )}
@@ -1245,9 +1243,7 @@ const ROW_GRID =
   "grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] gap-x-2 gap-y-1.5 px-2.5 max-[360px]:gap-x-1 lg:[grid-template-columns:var(--pool-columns)] lg:gap-x-3 lg:gap-y-1 lg:px-3";
 
 function PoolRow({
-  seasonId,
   saved,
-  togglePin,
   player: p,
   comparable,
   scout: sc,
@@ -1266,9 +1262,7 @@ function PoolRow({
   scoutFull,
   onScoutFullChange,
 }: {
-  seasonId: string;
   saved: boolean;
-  togglePin: (id: string) => void;
   player: PoolPlayer;
   comparable: boolean;
   scout: PoolScout | undefined;
@@ -1456,19 +1450,7 @@ function PoolRow({
           whole width and a long team name can't push the toggle under it;
           the last column from lg. */}
       <div className="col-start-4 row-start-1 -my-1 flex items-center justify-end lg:col-start-auto lg:row-start-auto lg:my-0 lg:gap-1">
-        <button
-          type="button"
-          onClick={() => togglePin(p.userId)}
-          aria-label={`Bookmark ${p.name}`}
-          aria-pressed={saved}
-          title={saved ? "Remove from saved players" : "Save for this season on this browser"}
-          className={cn(
-            "grid size-11 place-items-center rounded-lg transition-colors hover:bg-surface-3 hover:text-accent max-[360px]:w-9 lg:size-8",
-            saved ? "bg-accent/10 text-accent" : "text-muted",
-          )}
-        >
-          <Bookmark filled={saved} />
-        </button>
+        <FollowStar kind="players" id={p.userId} name={p.name} className="max-[360px]:w-9 lg:size-8 lg:min-h-8" />
         <button
           type="button"
           onClick={() => onToggle(p.userId)}
@@ -1499,7 +1481,7 @@ function PoolRow({
             onFullChange={onScoutFullChange}
             actions={
               <>
-                <SavePlayer seasonId={seasonId} id={p.userId} name={p.name} />
+                <FollowStar kind="players" id={p.userId} name={p.name} label className="sm:min-h-9" />
                 <CardLinks player={p} showContact={showContact} comparable={comparable} />
               </>
             }

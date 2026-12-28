@@ -188,7 +188,8 @@ test("warm public statistics refresh on the first read after real admin correcti
     try {
       const paths = {
         career: "/hall-of-fame",
-        player: `/players/${fixture.playerId}`,
+        player: `/players/${fixture.playerId}/games`,
+        overview: `/players/${fixture.playerId}`,
         records: "/records",
         seasonRecords: `/records?season=${fixture.seasonId}`,
         leaders: `/leaders?season=${fixture.seasonId}`,
@@ -241,12 +242,12 @@ test("warm public statistics refresh on the first read after real admin correcti
       const afterRename = await db.setting.findUnique({ where: { key: "publicGameRevision" } });
       expect(afterRename?.value, "team identity commits a new public data revision").toBeTruthy();
       expect(afterRename?.value).not.toBe(beforeRename?.value);
-      const renamed = await readTogether(context, { records: paths.records, seasonRecords: paths.seasonRecords, player: paths.player });
+      const renamed = await readTogether(context, { records: paths.records, seasonRecords: paths.seasonRecords, overview: paths.overview });
       for (const key of ["records", "seasonRecords"]) {
         await expectOriginalMatchup(renamed[key], `${fixture.renamedHome} vs Cache Away`);
         expect(renamed[key].html).not.toContain(fixture.homeName);
       }
-      expect(renamed.player.text).toContain(fixture.renamedHome);
+      expect(renamed.overview.text).toContain(fixture.renamedHome);
       expect(Date.now() - warmedAt, "rename is visible before the warm 60-second cache TTL").toBeLessThan(60_000);
       await closeReads(renamed);
 
@@ -266,12 +267,15 @@ test("warm public statistics refresh on the first read after real admin correcti
       const afterRemove = await db.setting.findUnique({ where: { key: "publicGameRevision" } });
       expect(afterRemove?.value, "game correction commits a new public data revision").toBeTruthy();
       expect(afterRemove?.value).not.toBe(afterRename?.value);
-      const corrected = await readTogether(context, paths);
+      // With no game left there is no Games tab: its address opens the overview.
+      const left: Record<string, string> = { ...paths };
+      delete left.player;
+      const corrected = await readTogether(context, left);
       for (const key of ["records", "seasonRecords", "leaders"]) {
         expect(corrected[key].html, `${key} first response excludes the removed game's participant statistics`).not.toContain(playerLink(fixture.playerId));
       }
-      expect(corrected.player.html).toContain("No league games yet");
-      expect(corrected.player.text).not.toContain("9999");
+      expect(corrected.overview.html).toContain("No league games yet");
+      expect(corrected.overview.text).not.toContain("9999");
       expect(await originalMetaSample(corrected.meta)).toBe(`${Number(sample) - 1}`);
       await expect(corrected.scouting.page.getByRole("heading", { name: "Scouting report", exact: true })).toBeVisible();
       expect(corrected.scouting.html).toContain("No league history yet");

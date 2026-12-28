@@ -5,7 +5,7 @@
 // and the footer. Before this, the header
 // and footer each kept their own lists, so the same page had up to three names
 // ("Meta"/"Hero meta", "News"/"League news", "Features"/"Feature tour",
-// "History"/"Past seasons"/"Season history") and two different groupings, and
+// "History"/"Past seasons"/"Seasons & champions") and two different groupings, and
 // the schedule was renamed by phase ("Playoffs", "Season results", "Matches").
 // A page now has one label, one group and one visibility rule, here.
 //
@@ -21,17 +21,16 @@ import { draftPhasePresentation, seasonPhaseLabel } from "./season-copy";
 /**
  * `season` pages are the league's own chapter and sit in the primary row (the
  * desktop header, the phone tab bar and the top of its sheet). The other
- * three are the Explore groups, in this order everywhere.
+ * two are the Explore groups, in this order everywhere.
  */
-export type NavGroup = "season" | "play" | "stats" | "league";
+export type NavGroup = "season" | "play" | "league";
 
 type ExploreGroup = Exclude<NavGroup, "season">;
 
-const EXPLORE_GROUPS: readonly ExploreGroup[] = ["play", "stats", "league"];
+const EXPLORE_GROUPS: readonly ExploreGroup[] = ["play", "league"];
 
 const EXPLORE_GROUP_LABEL: Record<ExploreGroup, string> = {
   play: "Play",
-  stats: "Statistics",
   league: "League",
 };
 
@@ -83,6 +82,12 @@ type NavPage = NavLink & {
   resolveHref?: (state: NavState) => string;
   /** Also linked from the footer, which is no second site map. */
   footer?: true;
+  /**
+   * `search`: a page the menus reach through another entry (a tab of Stats,
+   * the Rules tab, TV in the top bar). League search still finds it by name.
+   * `menu`: the entry that stands for those tabs, which search lists instead.
+   */
+  only?: "search" | "menu";
 };
 
 function linkFor(page: NavPage, state: NavState): NavLink {
@@ -133,9 +138,9 @@ const gamesOnRecord = ({ hasGames }: NavState) => hasGames;
 
 /**
  * Leaders and Hero meta show the active season, so they also wait for it to
- * reach the regular season (they have a switcher for past seasons). The
- * statistics tab bar and Home's links to them use this rule too, so no
- * surface promotes a board the menus hide.
+ * reach the regular season (they have a switcher for past seasons). The menus'
+ * Stats entry, the statistics tab bar and Home's links use this one rule, so
+ * no surface promotes a board another hides.
  */
 export function seasonStatsListed(
   state: Pick<NavState, "phase" | "hasGames">,
@@ -229,33 +234,38 @@ const NAV_PAGES: readonly NavPage[] = [
   { href: "/standins", label: "Standins", group: "play", visible: standinsOpen },
   { href: "/fantasy", label: "Fantasy", group: "play", visible: fantasyListed },
   { href: "/pickem", label: "Pick'em", group: "play", visible: afterAuction },
-  { href: "/simulator", label: "Playoff simulator", group: "play",
+  { href: "/simulator", label: "Playoff race", group: "play",
     visible: ({ phase }) => phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS },
-  { href: "/leaders", label: "Leaders", group: "stats", visible: seasonStatsListed },
-  { href: "/meta", label: "Hero meta", group: "stats", visible: seasonStatsListed },
-  // Same order as the statistics pages' own tab bar (stats-nav.tsx).
-  { href: "/records", label: "Record book", group: "stats", visible: gamesOnRecord },
+  // One entry for the statistics pages' tab bar (stats-nav.tsx). Leaders is
+  // its first tab; between a new season's signups and its first week only the
+  // all-time boards have anything to show.
   {
-    href: "/players/compare",
-    label: "Compare players",
-    group: "stats",
+    href: "/leaders",
+    label: "Stats",
+    group: "league",
+    only: "menu",
     visible: gamesOnRecord,
+    resolveHref: (state) => (seasonStatsListed(state) ? "/leaders" : "/records"),
   },
+  { href: "/leaders", label: "Leaders", group: "league", only: "search", visible: seasonStatsListed },
+  { href: "/meta", label: "Hero meta", group: "league", only: "search", visible: seasonStatsListed },
+  { href: "/records", label: "Record book", group: "league", only: "search", visible: gamesOnRecord },
+  // Champion history is what makes it a hall of fame; until a season has
+  // one, its boards are empty or repeat Leaders.
+  { href: "/hall-of-fame", label: "Hall of Fame", group: "league", only: "search",
+    visible: ({ hasChampion }) => hasChampion },
+  { href: "/players/compare", label: "Compare players", group: "league", only: "search", visible: gamesOnRecord },
+  // The top bar always links TV, at every width, so the menus don't repeat it.
   {
     href: "/watch",
     label: `${LEAGUE_CONFIG.name} TV`,
     group: "league",
+    only: "search",
     visible: ({ phase, playerStreams }) =>
       !!playerStreams || phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
   },
-  {
-    href: "/highlights",
-    label: "Highlights",
-    group: "league",
-    // Clips are sent in from a match's own page, so an empty gallery is only
-    // a dead end in the menu.
-    visible: (state) => state.hasClips,
-  },
+  // Clips sit in TV's Replays. An empty gallery is only a dead end.
+  { href: "/highlights", label: "Highlights", group: "league", only: "search", visible: (state) => state.hasClips },
   {
     href: "/news",
     label: "League news",
@@ -264,31 +274,22 @@ const NAV_PAGES: readonly NavPage[] = [
     footer: true,
   },
   {
-    href: "/how-it-works",
-    label: "How it works",
-    group: "league",
-    visible: always,
-    footer: true,
-  },
-  // Series lengths, standings, forfeits and standins in one place, built from
-  // the settings the site enforces (league-rules.ts). Not in the footer,
-  // which keeps at most five links.
-  { href: "/rules", label: "Rules", group: "league", visible: always },
-  // Champion history is what makes it a hall of fame; until a season has
-  // one, its boards are empty or repeat Leaders.
-  {
-    href: "/hall-of-fame",
-    label: "Hall of Fame",
-    group: "league",
-    visible: ({ hasChampion }) => hasChampion,
-  },
-  {
     href: "/seasons",
-    label: "Season history",
+    label: "Seasons & champions",
     group: "league",
     visible: ({ hasHistory }) => hasHistory,
     footer: true,
   },
+  {
+    href: "/how-it-works",
+    label: "How it works & rules",
+    group: "league",
+    visible: always,
+    footer: true,
+  },
+  // The second tab of How it works: series lengths, standings, forfeits and
+  // standins, built from the settings the site enforces (league-rules.ts).
+  { href: "/rules", label: "Rules", group: "league", only: "search", visible: always },
 ];
 
 /**
@@ -465,15 +466,35 @@ export function phoneDock(
 
 export type NavSection = { group: NavGroup; label: string; links: NavLink[] };
 
-/** The Explore groups (Play, Statistics, League), skipping empty ones. */
+/** The Explore groups (Play, League), skipping empty ones. */
 export function exploreNav(state: NavState): NavSection[] {
+  return navSections(state, "search");
+}
+
+/** The same groups for league search, which lists each tab by its own name. */
+export function searchNav(state: NavState): NavSection[] {
+  return navSections(state, "menu");
+}
+
+function navSections(state: NavState, leaveOut: "search" | "menu"): NavSection[] {
   return EXPLORE_GROUPS.map((group) => ({
     group,
     label: EXPLORE_GROUP_LABEL[group],
     links: NAV_PAGES.filter(
-      (page) => page.group === group && page.visible(state),
+      (page) =>
+        page.group === group && page.only !== leaveOut && page.visible(state),
     ).map((page) => linkFor(page, state)),
   })).filter((section) => section.links.length > 0);
+}
+
+const STATS_PATHS = ["/leaders", "/meta", "/records", "/hall-of-fame", "/players/compare"];
+
+/** The pages a menu entry stands for, so it reads as current on each tab. */
+export function menuEntryPaths(href: string): readonly string[] {
+  if (href === "/leaders" || href === "/records") return STATS_PATHS;
+  if (href === "/watch") return ["/watch", "/highlights", "/overlay"];
+  if (href === "/how-it-works") return ["/how-it-works", "/rules"];
+  return [href];
 }
 
 /** Search mirrors the current menus, including personal shortcuts and the
@@ -491,16 +512,17 @@ export function searchPages(
   const pages = [...items];
   if (streaming && sections.some(section => section.links.some(link => link.href === "/watch"))) {
     pages.push(
-      { href: "/watch/casters", label: "Browse channels and casters" },
+      { href: "/watch/casters", label: "Casters and channels" },
       { href: "/watch?tab=upcoming", label: "Upcoming broadcasts" },
       { href: "/watch/archive", label: "Replays" },
     );
-    if (userId) pages.push({ href: "/watch/studio", label: "Stream or cast" });
+    if (userId) pages.push({ href: "/watch/studio", label: "Stream a match" });
+    pages.push({ href: "/overlay", label: "OBS graphics" });
   }
   if (items.some((item) => item.href === "/schedule")) {
     pages.push({ href: "/schedule#standings", label: "Standings" });
     if (phase === SEASON_STATUS.REGULAR_SEASON) {
-      pages.push({ href: "/rooting", label: "Who should I root for?" });
+      pages.push({ href: "/simulator#sim-rooting", label: "Who should I root for?" });
     }
     if (items.some(item => item.href === "/teams")) {
       pages.push({ href: "/teams?compare=auto#compare-teams", label: "Compare teams" });
@@ -528,8 +550,8 @@ export function searchPages(
     pages.push(
       { href: `/players/${userId}`, label: "My profile" },
       { href: "/me/following", label: "Following" },
-      { href: "/me/notifications", label: "Notifications" },
-      { href: "/me/notifications/settings", label: "Notification settings" },
+      { href: "/me/notifications", label: "Alerts" },
+      { href: "/me/notifications#settings", label: "Alert settings" },
       { href: "/me/availability", label: "My availability" },
       { href: "/me/coach", label: "My coach" },
     );

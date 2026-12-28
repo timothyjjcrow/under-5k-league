@@ -248,7 +248,8 @@ export function slateStakeLine(
  * the words Home and the team page use ("Qualified for playoffs",
  * "Eliminated") in their colours; the card used to say "Any result · Qualify"
  * and "Any result · Out" in the amber of something still at stake. Everyone
- * else keeps the Win/Draw/Loss paths. Both only on the team's next series.
+ * else gets the Win/Draw/Loss paths that tell something (`tellingPaths`).
+ * Both only on the team's next series.
  */
 export function fixtureStake(
   scenario: TeamScenario | undefined,
@@ -262,7 +263,26 @@ export function fixtureStake(
   const settledStatus = settledPlayoffStatus(scenario);
   return settledStatus
     ? { settled: settledStatus, paths: [] }
-    : { settled: null, paths: playoffPathLines(scenario, matchId) };
+    : { settled: null, paths: tellingPaths(scenario, matchId) };
+}
+
+/** The one-word results that settle something by themselves. */
+const DECISIVE = ["Qualify", "Out", "Tiebreaker for a spot"];
+
+/**
+ * The Win/Draw/Loss lines worth a place on a fixture card. "Loss · Finish
+ * B1–B4" in a group of four says nothing a reader didn't know, and neither do
+ * three lines that all read "Qualify or out". The team page, the match page
+ * and the Playoff race keep every line with its counts.
+ */
+function tellingPaths(scenario: TeamScenario, matchId: string): PlayoffPathLine[] {
+  const lines = playoffPathLines(scenario, matchId);
+  if (scenario.seedsOnly) {
+    const anywhere = `Finish ${seedRange({ bestRank: 1, worstRank: scenario.seedsOnly }, scenario.groupKey)}`;
+    return lines.filter((line) => line.description !== anywhere);
+  }
+  const same = lines.every((line) => line.description === lines[0].description);
+  return same && lines[0] && !DECISIVE.includes(lines[0].description) ? [] : lines;
 }
 
 /**

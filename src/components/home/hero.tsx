@@ -5,7 +5,7 @@ import { Landscape } from "@/components/landscape/landscape";
 import styles from "./hero.module.css";
 import { Badge, LinkArrow, TeamCrest, textLink } from "@/components/ui";
 import type { SessionUser } from "@/lib/auth";
-import { focusSlate, type SlateMatch } from "@/lib/schedule";
+import type { SlateMatch } from "@/lib/schedule";
 import { GAME_SERVER_REGION } from "@/lib/constants";
 import type { DefendingChampion } from "@/lib/official-champion";
 import {
@@ -232,13 +232,8 @@ function HeroActions({
 export function DashboardNav({ matches }: { matches: SlateMatch[] }) {
   const items = [
     { id: "season-overview", label: "Season" },
-    ...(focusSlate("REGULAR_SEASON", matches).slate.length
-      ? [{ id: "this-week", label: "Matches" }]
-      : []),
+    ...(matches.length ? [{ id: "this-week", label: "Matches" }] : []),
     { id: "standings", label: "Standings" },
-    ...(matches.some((m) => m.status === "COMPLETED")
-      ? [{ id: "results", label: "Results" }]
-      : []),
   ];
   return (
     <div

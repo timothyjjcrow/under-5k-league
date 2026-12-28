@@ -4,8 +4,8 @@ import { EloLine, LadderDetail } from "./ladder-detail";
 import { ladderProgress } from "./ladder-progress";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Bookmark } from "@/components/player-shortlist";
-import { usePlayerPins } from "@/components/team-pins";
+import { Star } from "@/components/follow-star";
+import { useFollows } from "@/components/follows";
 import { pushToast } from "@/components/toaster";
 import { useInteractive } from "@/components/use-interactive";
 import { Avatar, FormStrip, PlayerLink, buttonClasses } from "@/components/ui";
@@ -132,11 +132,9 @@ export function LadderTable({
   const [detail, setDetail] = useState<string | null>(null);
   const interactive = useInteractive();
   const [value, setValue] = useState("");
-  // Inhouses span seasons. Keep this browser's watchlist separate from
-  // the draft shortlist, but let a saved player follow you across ladders.
-  const { pinned, togglePin, ready } = usePlayerPins("inhouse");
+  const { followed, toggle, ready, signedIn } = useFollows("players");
   const [onlySaved, setOnlySaved] = useState(false);
-  const saved = new Set(pinned);
+  const saved = new Set(followed);
   const savedCount = rows.filter(row => saved.has(row.userId)).length;
   // Game history links back by account, so a newly played game or a
   // changed rank can't land someone on the wrong leaderboard page.
@@ -260,12 +258,12 @@ export function LadderTable({
   }
 
   function save(row: RecordRow) {
-    if (saved.has(row.userId)) {
-      if (filtering && savedCount === 1) show(0, order, all, value, false);
-    } else if (!pinned.length) {
-      pushToast("info", "Saved on this browser.");
+    const on = saved.has(row.userId);
+    if (toggle(row.userId, row.name) === on) return;
+    if (on && filtering && savedCount === 1) show(0, order, all, value, false);
+    if (!on && !followed.length) {
+      pushToast("info", signedIn ? `Following ${row.name}.` : `Following ${row.name} on this device.`);
     }
-    togglePin(row.userId);
   }
 
   function locate(userId: string) {
@@ -339,16 +337,16 @@ export function LadderTable({
               <button
                 type="button"
                 aria-pressed={filtering}
-                aria-label={`Show saved players on ${label}`}
-                title="Saved players on this ladder"
+                aria-label={`Show players you follow on ${label}`}
+                title="Players you follow on this ladder"
                 className={buttonClasses(filtering ? "accent" : "secondary", "sm", "min-h-11")}
                 onClick={() => {
                   setValue("");
                   show(0, order, all, "", !filtering);
                 }}
               >
-                <Bookmark filled={filtering} />
-                Saved ({savedCount})
+                <Star filled={filtering} />
+                Following ({savedCount})
               </button>
             )}
             {mine >= 0 ? (
@@ -369,7 +367,7 @@ export function LadderTable({
             >
               {matches.length
                 ? matches.length === 1 ? "1 player" : `${start + 1}–${start + visible.length} of ${matches.length} players`
-                : filtering ? "No matching saved players" : "No matching players"}
+                : filtering ? "Nobody you follow matches" : "No matching players"}
             </span>
           </div>
         ) : null}
@@ -441,7 +439,7 @@ export function LadderTable({
                     Peak Elo
                   </th>
                 ) : null}
-                <th scope="col">Save</th>
+                <th scope="col">Follow</th>
               </tr>
             </thead>
             <tbody>
@@ -588,8 +586,8 @@ export function LadderTable({
                     <td>
                       <button
                         type="button"
-                        aria-label={`Save ${r.name} on the inhouse ladders`}
-                        title={saved.has(r.userId) ? "Remove from saved players" : "Save on the inhouse ladders in this browser"}
+                        aria-label={`Follow ${r.name}`}
+                        title={`${saved.has(r.userId) ? "Unfollow" : "Follow"} ${r.name}`}
                         aria-pressed={saved.has(r.userId)}
                         disabled={!ready}
                         onClick={() => save(r)}
@@ -598,7 +596,7 @@ export function LadderTable({
                           saved.has(r.userId) ? "text-accent" : "text-muted",
                         )}
                       >
-                        <Bookmark filled={saved.has(r.userId)} />
+                        <Star filled={saved.has(r.userId)} />
                       </button>
                     </td>
                   </tr>

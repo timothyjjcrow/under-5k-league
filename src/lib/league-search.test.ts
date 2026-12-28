@@ -79,10 +79,10 @@ describe("search destinations", () => {
     const { searchPages } = await import("./site-nav");
     const menu = (phase: string | null) => searchPages(pages, [], null, null, { phase });
     for (const query of ["rooting guide", "who should I root for", "cheer", "other games that matter"]) {
-      expect(leagueSearch(menu("REGULAR_SEASON"), null, query)[0]?.href).toBe("/rooting");
+      expect(leagueSearch(menu("REGULAR_SEASON"), null, query)[0]?.href).toBe("/simulator#sim-rooting");
     }
     for (const phase of [null, "SIGNUPS", "DRAFT", "PLAYOFFS", "COMPLETE"]) {
-      expect(menu(phase).some(({ href }) => href === "/rooting")).toBe(false);
+      expect(menu(phase).some(({ href }) => href === "/simulator#sim-rooting")).toBe(false);
     }
     expect(searchPages([], [], null, null, { phase: "REGULAR_SEASON" })).toEqual([]);
   });
@@ -123,7 +123,7 @@ describe("search destinations", () => {
     const signedIn = searchPages(pages, [], "player", null);
     expect(leagueSearch(signedIn, null, "followed players")[0]?.href).toBe("/me/following");
     expect(leagueSearch(signedIn, null, "bell")[0]?.href).toBe("/me/notifications");
-    expect(leagueSearch(signedIn, null, "notification settings")[0]?.href).toBe("/me/notifications/settings");
+    expect(leagueSearch(signedIn, null, "notification settings")[0]?.href).toBe("/me/notifications#settings");
     expect(searchPages(pages, [], null, null).some(p =>
       p.href === "/me/following" || p.href.startsWith("/me/notifications"))).toBe(false);
   });
