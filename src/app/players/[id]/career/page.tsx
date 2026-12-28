@@ -70,9 +70,10 @@ export default async function CareerPage(props: Props) {
             </Link>
           ))}
         </nav>
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
-        <CareerCard view={view} />
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]">
+        {/* The numbers come first on a phone; the card to share follows. */}
         <Overview view={view} />
+        <CareerCard view={view} />
       </div>
       {!!stats.games && <LeagueImpact games={stats.games} impact={stats} career={!seasonId} />}
       <CareerAchievements badges={view.badges} season={!!season} />

@@ -55,12 +55,11 @@ export default async function PlayerHeroesPage({ params, searchParams }: Props) 
   const active = signup?.status === REGISTRATION_STATUS.ACTIVE ? signup : null;
   // eslint-disable-next-line react-hooks/purity -- async server component
   const pubs = profilePubs(player, !!active, Date.now());
-  const seasons = playedSeasons(gameRows);
-  const selected = seasons.find(s => s.id === seasonParam);
+  const selected = playedSeasons(gameRows).find(s => s.id === seasonParam);
   return (
     <div className="space-y-5">
       <PlayerPageHeader player={player} active="heroes" seasonId={selected?.id}
-        subtitle="Heroes and pubs · All seasons" story={selected ?? seasons[0]} />
+        subtitle="Heroes and pubs · All seasons" />
       <ProfileHeroPool
         leagueHeroes={profileGameFolds(id, gameRows).leagueHeroes}
         selfPickedHeroes={active?.favoriteHeroes}

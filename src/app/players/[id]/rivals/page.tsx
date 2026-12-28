@@ -6,7 +6,7 @@ import { RivalDirectory } from "@/components/rival-directory";
 import { RivalMeetings, RivalShare } from "@/components/rival-meetings";
 import { SeasonCaptains } from "@/components/season-captains";
 import { Card, CardBody, CardHeader, EmptyState, HeroIcon, buttonClasses, textLink } from "@/components/ui";
-import { careerPath, careerSeasons, careerView, loadCareer, playedSeasons } from "@/lib/career-data";
+import { careerPath, careerSeasons, careerView, loadCareer } from "@/lib/career-data";
 import { escapeDiscordText } from "@/lib/discord-escape";
 import { heroById, heroPagePath } from "@/lib/heroes";
 import { prisma } from "@/lib/prisma";
@@ -80,10 +80,9 @@ export default async function RivalsPage(props: Props) {
   const caption = "**" + escapeDiscordText(name, 80) + "** · " + escapeDiscordText(view.label, 80) +
     (selected ? "\nGames with **" + escapeDiscordText(selected.name, 80) + "** · " + record : " · Teammates and rivals");
   const profile = careerPath(id, seasonId);
-  const story = playedSeasons(view.games)[0];
   return (
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]" data-rival-scope={seasonId ?? "all"}>
-      <PlayerPageHeader player={player} active="rivals" seasonId={seasonId} story={story} tabs={data.games.length > 0}
+      <PlayerPageHeader player={player} active="rivals" seasonId={seasonId} tabs={data.games.length > 0}
         subtitle={"Teammates and rivals · " + (seasonId ? view.label : "All seasons")}>
         {!data.games.length && <Link href={profile} className={buttonClasses("secondary", "sm")}>← Career</Link>}
         {mixed && chosen

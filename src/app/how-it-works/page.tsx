@@ -49,7 +49,15 @@ export const metadata = shareMetadata("How it works", PITCH, "/how-it-works");
 // ticket, so the last step and the recording answer are built per request
 // (resultsCopy). The first step names the Discord a signup needs here
 // (signupStepDetail).
-function steps(results: string, signup: string, phase?: string) {
+type Step = {
+  title: string;
+  guide: { href: string; label: string };
+  also?: { href: string; label: string };
+  active: boolean;
+  detail: string;
+};
+
+function steps(results: string, signup: string, phase?: string): Step[] {
   return [
     {
       title: "Sign up",
@@ -60,6 +68,7 @@ function steps(results: string, signup: string, phase?: string) {
     {
       title: "Draft night",
       guide: { href: "/rules#draft", label: "Auction rules" },
+      also: { href: "/draft/practice", label: "Practice auction" },
       active: phase === SEASON_STATUS.DRAFT,
       detail:
         "Captains take turns nominating players and bid for them in a live auction. When it ends, you have a team.",
@@ -94,7 +103,7 @@ function faq(recording: string) {
       answer:
         <>Yes. Open <Link href="/watch" className={textLink()}>{LEAGUE_CONFIG.name} TV</Link> to see who’s live,
           watch a match or put two streams side by side. Choose <Link href="/watch?tab=upcoming" className={textLink()}>Upcoming</Link> to
-          request coverage or set a reminder. Find full games and clips in <Link href="/watch/archive" className={textLink()}>Replays</Link>.
+          ask for a stream or set a reminder. Find full games and clips in <Link href="/watch/archive" className={textLink()}>Replays</Link>.
           Sign in with Steam to play fantasy and pick’em while they’re open.</>,
     },
     {
@@ -286,6 +295,11 @@ export default async function HowItWorksPage() {
                 <Link href={step.guide.href} className={textLink("inline-flex min-h-11 items-center gap-1 self-start text-sm")}>
                   {step.guide.label} <LinkArrow />
                 </Link>
+                {step.also ? (
+                  <Link href={step.also.href} data-practice-entry className={textLink("inline-flex min-h-11 items-center gap-1 self-start text-sm")}>
+                    {step.also.label} <LinkArrow />
+                  </Link>
+                ) : null}
               </li>
             );
           })}

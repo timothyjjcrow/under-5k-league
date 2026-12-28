@@ -14,8 +14,8 @@ export function PlayerTabs({ playerId, active, seasonId }: {
   return <PageTabs label="Player pages" active={active} tabs={playerTabs(playerId, seasonId)} />;
 }
 
-/** The short header Games, Heroes & pubs, Career and Rivals share: the name,
- * what the tab shows, and the season's Wrapped story. Overview keeps the
+/** The short header Games, Heroes & pubs, Career and Rivals share: the name
+ * and what the tab shows, plus the Wrapped story on Career. Overview keeps the
  * full one. `tabs` is off for a player with no league games, who has only
  * the overview and a team history. */
 export function PlayerPageHeader({ player, active, subtitle, seasonId, story, tabs = true, children }: {

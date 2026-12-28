@@ -4,7 +4,6 @@ import { ProfileMatchHistory } from "@/components/profile-match-history";
 import { ProfilePerformance } from "@/components/profile-performance";
 import { reportVerdicts } from "@/lib/benchmarks";
 import { getSessionUser } from "@/lib/auth";
-import { playedSeasons } from "@/lib/career-data";
 import { careerProfilePath, playerGamesPath } from "@/lib/career-links";
 import { MATCH_PHASE } from "@/lib/constants";
 import { heroById } from "@/lib/heroes";
@@ -102,8 +101,7 @@ export default async function PlayerGamesPage({ params, searchParams }: Props) {
   return (
     <div className="space-y-5">
       <PlayerPageHeader player={player} active="games" seasonId={selected}
-        subtitle={"Games · " + (scope ?? "All seasons")}
-        story={playedSeasons(shown)[0]} />
+        subtitle={"Games · " + (scope ?? "All seasons")} />
       <ProfileMatchHistory playerId={id} history={history} form={historyGameForm(shown)}
         emptySeason={empty?.seasonName} />
       {showPerformance || reportCard.graded > 0 ? (

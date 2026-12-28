@@ -210,3 +210,9 @@ export function matchCorrectionContext(
     isSoleLatestPlayoffSeries: false,
   };
 }
+
+/** Until the auction is over, Players and Teams link the practice auction.
+ * After it, How it works and search still do. */
+export function practiceTime(phase: string): boolean {
+  return phase === SEASON_STATUS.SIGNUPS || phase === SEASON_STATUS.DRAFT;
+}

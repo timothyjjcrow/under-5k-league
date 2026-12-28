@@ -428,16 +428,14 @@ export default async function PlayerProfilePage({
         accountId={accountId}
         card={card}
         signupAbout={signupAbout}
+        tabs={hasLeagueGames ? <PlayerTabs playerId={id} active="overview" seasonId={selectedSeason?.seasonId} /> : null}
         follow={<FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />}
       />
 
       {/* A player with league games has a page for each kind of detail. One
           without keeps a single page: what captains scout, straight below
           the name. */}
-      {hasLeagueGames ? <>
-        <PlayerTabs playerId={id} active="overview" seasonId={selectedSeason?.seasonId} />
-        <MovedSections targets={movedPlayerSections(id, selectedSeason?.seasonId)} />
-      </> : null}
+      {hasLeagueGames ? <MovedSections targets={movedPlayerSections(id, selectedSeason?.seasonId)} /> : null}
 
       <div className="@container">
         <ProfileOverview

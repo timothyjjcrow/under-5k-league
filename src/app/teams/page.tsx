@@ -10,6 +10,7 @@ import { FollowStar } from "@/components/follow-star";
 import { CompareToggle, TeamComparison } from "./team-comparison";
 import { weeklyRecords } from "./compare-data";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
+import { practiceTime } from "@/lib/league-lifecycle";
 import Link from "@/components/app-link";
 import { getActiveSeason } from "@/lib/season";
 import { getSessionUser } from "@/lib/auth";
@@ -305,14 +306,8 @@ export default async function TeamsPage({
         action={
           <div className="flex flex-wrap items-center gap-3">
             {canCompare && !compare && <CompareToggle active={false} />}
-            <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
-            {viewerTeamId ? (
-              <Link
-                href={`/teams/${viewerTeamId}#team-roster`}
-                className={buttonClasses("secondary", "sm")}
-              >
-                My roster
-              </Link>
+            {practiceTime(season.status) ? (
+              <Link href="/draft/practice" data-practice-entry className={textLink("inline-flex min-h-11 items-center text-sm")}>Practice auction →</Link>
             ) : null}
             {season.status === SEASON_STATUS.SIGNUPS ? (
               <Link href="/players" className={textLink("text-sm")}>

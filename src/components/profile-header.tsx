@@ -71,8 +71,12 @@ export function ProfileHeader({
   card,
   signupAbout,
   follow,
+  tabs,
 }: {
   follow?: React.ReactNode;
+  /** The player's pages, straight under the name: on a phone the season
+   *  card stacks below them, or they would start a screen down. */
+  tabs?: React.ReactNode;
   user: {
     id: string;
     name: string;
@@ -120,7 +124,7 @@ export function ProfileHeader({
   const positions = parseRoles(signup?.roles);
   const roles = DOTA_ROLES.filter(({ key }) => positions.includes(key));
   const titles = championTitles(card.titles);
-  const hasLinks = Boolean(follow || hasBroadcast || user.profileUrl || accountId || canSeeLeagueContact);
+  const hasLinks = Boolean(comparable || hasBroadcast || user.profileUrl || accountId || canSeeLeagueContact);
   const showPubRecord = pubScout && pubHasWindow(pubScout);
   const longBio =
     signupAbout &&
@@ -137,17 +141,7 @@ export function ProfileHeader({
             </ContextBackLink>
           ) : null}
           <span>
-            {/* Compare lists players with an imported league game (the same
-                trusted lines as gameRows); anyone else, such as a standin who
-                never played, would open onto "Player unavailable". */}
-            {comparable ? (
-              <Link
-                href={`/players/compare?a=${user.id}`}
-                className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
-              >
-                Compare <LinkArrow />
-              </Link>
-            ) : null}
+            {follow}
             <ShareButton path={`/players/${user.id}`} title={user.name} className="min-h-11" />
           </span>
         </div>
@@ -243,6 +237,7 @@ export function ProfileHeader({
               </SiteResult>
             </div>
           </div>
+          {tabs ? <div className={styles.tabs}>{tabs}</div> : null}
           {playerCardHasContent(card) ? (
             <PlayerSeasonCard
               facts={card}
@@ -259,6 +254,17 @@ export function ProfileHeader({
         {hasLinks || showPubRecord || pubLast?.quiet ? (
           <div className="space-y-3 bg-bg/35 px-4 py-2 sm:px-5">
             <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted">
+              {/* Compare lists players with an imported league game (the same
+                  trusted lines as gameRows); anyone else, such as a standin who
+                  never played, would open onto "Player unavailable". */}
+              {comparable ? (
+                <Link
+                  href={`/players/compare?a=${user.id}`}
+                  className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
+                >
+                  Compare <LinkArrow />
+                </Link>
+              ) : null}
               {showPubRecord ? (
                 <span
                   className="tabular-nums"
@@ -336,7 +342,6 @@ export function ProfileHeader({
                   </span>
                 )
               ) : null}
-              {follow && <div className="ml-auto min-w-0 max-w-full">{follow}</div>}
             </div>
             {canSeeLeagueContact && user.fhUnavailable === true ? (
               /* Members-only operational flag, like the Discord tokens

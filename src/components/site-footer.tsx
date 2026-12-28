@@ -56,7 +56,8 @@ export function SiteFooter({
             <DiscordButton size="sm" />
           </div>
 
-          <nav aria-label="Footer" className="min-w-0">
+          {/* A phone has these pages in the bar and Explore, on every page. */}
+          <nav aria-label="Footer" className="hidden min-w-0 lg:block">
             {/* Flex items, so each padded 32px hit box keeps its own row
                 height when the list wraps. */}
             <ul className="flex flex-wrap items-center gap-x-5 gap-y-1">
