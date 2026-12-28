@@ -1489,6 +1489,9 @@ of averages.
   `openNested="marked"`: it opens and scrolls to the card the hash names,
   and inside it only a folded `AdminSection`, never a danger fold or an edit
   form. Every jump target carries `scroll-mt-40 lg:scroll-mt-56`.
+  Like every jump on arrival it waits while React still holds the target in
+  its hidden streaming container (`stillStreaming`): scrolling there does
+  nothing, and counting it as done left the reader at the top.
 - **One file per card.** Each card and its helpers live in
   `src/components/admin/` (`season-controls.tsx`, `draft-controls.tsx`,
   `schedule-controls.tsx` and so on), over the shared loader

@@ -49,6 +49,9 @@ test("My account previews a match day without saving an absence", async ({ page 
   // and /me/availability links to it.
   await expect(page.getByRole("navigation", { name: "Account pages" }).getByRole("link", { name: "Availability" }))
     .toHaveAttribute("href", "/me/availability");
+  // Arrive fresh, as a shared link does. Adding the hash to the open page
+  // before its router starts lets the router put the bare /me back.
+  await page.goto("about:blank");
   await page.goto("/me#profile-away");
   // While streaming, React briefly holds a hidden copy outside main.
   const card = page.locator("#main").locator("#profile-away");
@@ -64,4 +67,30 @@ test("My account previews a match day without saving an absence", async ({ page 
   await expect(card.getByLabel("Back on")).toHaveValue("");
   await expect(card.getByRole("button", { name: "Mark me out" })).toBeDisabled();
   assertNoErrors();
+});
+
+test("a link to a section waits while that section is still arriving", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 840 });
+  await page.goto("/api/auth/dev?name=Flow+Captain&steamId=76561190000991001&redirect=/me");
+  const card = page.locator("#main #profile-away");
+  await untilHydrated(page, card);
+  // React streams content into a hidden container, then moves the same
+  // elements into the page. Put the card back in that state for the jump.
+  await page.evaluate(async () => {
+    const away = document.getElementById("profile-away")!;
+    const place = document.createComment("away");
+    away.replaceWith(place);
+    const holder = document.createElement("div");
+    holder.hidden = true;
+    holder.id = "S:9";
+    holder.append(away);
+    document.body.append(holder);
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 200));
+    location.hash = "profile-away";
+    await settled();
+    place.replaceWith(away);
+    holder.remove();
+    await settled();
+  });
+  await expect(card).toBeInViewport();
 });
