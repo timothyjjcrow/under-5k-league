@@ -182,7 +182,7 @@ export function RoomPoolEditor({ viewerId, value, onChange, people }: PoolProps)
   return (
     <section className="min-w-0 space-y-3 [overflow-wrap:anywhere]" data-room-pool>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-semibold">Shared hero pools</h3>
+        <h2 className="text-lg font-semibold">Shared hero pools</h2>
         <div className="flex gap-2">{controls}</div>
       </div>
       <p className="text-sm text-muted">Choose a player to update their positions, lanes and comfort picks across all plans.</p>
@@ -398,7 +398,7 @@ export function RoomDraftEditor({ value, onChange, people, pool }: DraftProps) {
   return (
     <section data-room-draft className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-semibold">Draft planner</h3>
+        <h2 className="text-lg font-semibold">Draft planner</h2>
         <div className="flex flex-wrap items-center gap-2">
           {controls}
           <button type="button" className={tool} data-draft-clear onClick={() => setClearing(value)}

@@ -690,7 +690,7 @@ async function ScrimHistory({
         headingLevel={2}
       />
       <CardBody className="min-w-0 space-y-2">
-        {teams.length > 1 ? (
+        {teams.length > 1 && (completed.length > 0 || teamId || opponentId || page > 1) ? (
           <form action="/scrims#history" className="grid items-end gap-2 pb-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <input type="hidden" name="season" value={seasonId} />
             {[

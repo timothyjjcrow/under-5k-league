@@ -385,7 +385,7 @@ function PlayoffRaceLine({
       <p className="flex flex-wrap items-baseline gap-x-2">
         <Link
           href="/schedule#playoff-analysis"
-          className={cn(TAP_SAFE, "font-semibold text-fg hover:text-info")}
+          className="inline-flex min-h-6 items-center font-semibold text-fg hover:text-info"
         >
           Playoff race
         </Link>

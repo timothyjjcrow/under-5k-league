@@ -209,7 +209,7 @@ function AwardCard({
               {team ? (
                 <Link
                   href={`/teams/${team.id}`}
-                  className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted hover:text-info"
+                  className="flex min-h-6 min-w-0 items-center gap-1 text-xs text-muted hover:text-info"
                 >
                   <TeamCrest
                     name={team.name}

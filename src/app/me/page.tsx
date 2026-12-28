@@ -499,7 +499,7 @@ export default async function MePage({
       <PageTitle
         title="My account"
         action={
-          <nav aria-label="Account pages" className="flex flex-wrap gap-2">
+          <nav aria-label="Account pages" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <Link data-follow-entry href="/me/following" className={buttonClasses("secondary", "sm", "min-h-11")}>Following</Link>
             <Link data-hours-entry href="/me/availability" className={buttonClasses("secondary", "sm", "min-h-11")}>Availability</Link>
             <Link data-coach-entry href="/me/coach" className={buttonClasses("secondary", "sm", "min-h-11")}>My coach</Link>

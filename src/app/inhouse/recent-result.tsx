@@ -1,33 +1,37 @@
 "use client";
 
-import { useCallback, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "@/components/app-link";
 import { InhouseBoxScore } from "@/components/inhouse-box-score";
 import { textLink } from "@/components/ui";
 
-/** Keep the native disclosure and its anchor in the first response. Only the
- * newest game needs its ten player rows and grade breakdowns immediately. */
+/** Keep the native disclosure and its anchor in the first response. The newest
+ * game opens itself on a wide screen; on a phone its ten player rows ran about
+ * two screens, between the ladder and everything under it. */
 export function RecentResult({
-  initiallyOpen,
+  newest,
   summary,
   ...score
 }: ComponentProps<typeof InhouseBoxScore> & {
-  initiallyOpen: boolean;
+  newest: boolean;
   summary: ReactNode;
 }) {
-  const [revealed, setRevealed] = useState(initiallyOpen);
-  // Also catch a disclosure opened before hydration. Keep the table mounted
-  // after the first reveal so nested grade disclosures retain their state.
-  const reveal = useCallback((element: HTMLDetailsElement | null) => {
-    if (element?.open) setRevealed(true);
-  }, []);
+  const [revealed, setRevealed] = useState(false);
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const element = details.current;
+    if (!element) return;
+    if (newest && window.matchMedia("(min-width: 64rem)").matches) element.open = true;
+    // Also catch a disclosure opened before hydration. Keep the table mounted
+    // after the first reveal so nested grade disclosures retain their state.
+    if (element.open) setRevealed(true);
+  }, [newest]);
   const id = score.lobby.id;
   return (
     <details
       id={`result-${id}`}
-      ref={reveal}
-      open={initiallyOpen}
-      onToggle={event => reveal(event.currentTarget)}
+      ref={details}
+      onToggle={event => event.currentTarget.open && setRevealed(true)}
       className="group scroll-mt-24 overflow-hidden rounded-[var(--radius)] border border-line bg-surface/80 shadow-sm"
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-surface-2/40 [&::-webkit-details-marker]:hidden">
@@ -37,7 +41,7 @@ export function RecentResult({
         </span>
       </summary>
       <div className="border-t border-line">
-        {initiallyOpen || revealed ? (
+        {revealed ? (
           <InhouseBoxScore {...score} />
         ) : (
           <Link

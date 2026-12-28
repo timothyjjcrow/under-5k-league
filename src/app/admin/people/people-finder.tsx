@@ -119,7 +119,8 @@ export function PeopleFinder() {
     }
     setResults(null);
     // Never focus or open an editor, a confirmation or a submit button.
-    if (target.hidden) {
+    // A long list on a phone folds its later rows with CSS, not `hidden`.
+    if (target.hidden || getComputedStyle(target).display === "none") {
       revealSignups(target);
       requestAnimationFrame(() => jumpTo(target));
     } else jumpTo(target);

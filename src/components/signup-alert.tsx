@@ -38,7 +38,7 @@ export async function SignupAlert({
     <p className={cn("text-sm text-muted", className)}>
       <span aria-hidden>🔔 </span>We&apos;ll tell you in the bell at the top of
       this site when signups open.{" "}
-      <Link href="/me/notifications/settings" className={textLink()}>
+      <Link href="/me/notifications/settings" className={textLink("underline underline-offset-2")}>
         Change alerts
       </Link>
     </p>

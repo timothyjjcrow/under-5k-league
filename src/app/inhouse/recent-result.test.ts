@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -17,21 +18,25 @@ const grades = gradeGame(box, {
   radiantWin: true, durationSecs: lobby.durationSecs, mmrByUser: new Map(), baseline: [],
 });
 
-function render(initiallyOpen: boolean) {
+function render(newest: boolean) {
   return renderToStaticMarkup(createElement(RecentResult, {
-    initiallyOpen, summary: "Radiant victory", lobby, avatarMap: new Map(),
+    newest, summary: "Radiant victory", lobby, avatarMap: new Map(),
     players: box.map((line, i) => ({ ...line, grade: grades[i] })),
   }));
 }
 
 describe("recent 5v5 results", () => {
-  it("renders the newest box, grades and result anchor before hydration", () => {
+  it("starts the newest folded too, so a phone never gets ten rows it didn't open", () => {
     const html = render(true);
-    expect(html).toMatch(/<details[^>]*id="result-recent"[^>]*open/);
+    expect(html).toContain('id="result-recent"');
+    expect(html).not.toMatch(/<details[^>]*open/);
     expect(html).toContain("Radiant victory");
-    expect(html.match(/How this grade was made/g)).toHaveLength(10);
-    expect(html).toContain("Player 9");
-    expect(html).toContain("Full match on OpenDota");
+    expect(html).not.toContain("Player 9");
+  });
+
+  it("opens the newest itself on a wide screen", () => {
+    const source = readFileSync("src/app/inhouse/recent-result.tsx", "utf8");
+    expect(source).toContain('newest && window.matchMedia("(min-width: 64rem)").matches');
   });
 
   it("keeps older summaries and links to the matching archive game without rendering hidden rows", () => {

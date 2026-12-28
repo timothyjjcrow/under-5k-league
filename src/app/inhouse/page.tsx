@@ -607,7 +607,7 @@ async function RecentResults() {
       {results.map((r, i) => (
         <RecentResult
           key={r.lobby.id}
-          initiallyOpen={i === 0}
+          newest={i === 0}
           summary={<ResultSummaryLine lobby={r.lobby} players={r.players} />}
           lobby={r.lobby}
           players={r.players}

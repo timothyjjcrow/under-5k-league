@@ -227,8 +227,8 @@ export function Bracket({
       <p id={cueId} className="mt-1 px-4 pb-3 text-center text-xs text-muted">
         {/* Only a bracket wider than its card scrolls. */}
         <span className={scrollable ? undefined : "sr-only"}>
-          Swipe or scroll sideways to explore every round. Keyboard: focus the
-          bracket, then use ← and →.
+          Swipe or scroll sideways to explore every round.
+          <span className="max-lg:sr-only">{" "}Keyboard: focus the bracket, then use ← and →.</span>
         </span>
         {preview ? null : " Focus or select a team to trace its run."}
       </p>

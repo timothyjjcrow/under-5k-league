@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "@/components/app-link";
 import { Badge, Card, textLink } from "@/components/ui";
 import { getSessionUser } from "@/lib/auth";
+import { listAwayFixtures } from "@/lib/availability-service";
 import { personalHours } from "@/lib/play-time-service";
 import { signInHref } from "@/lib/sign-in";
 import { ScheduleEditor } from "./schedule-editor";
@@ -16,7 +17,8 @@ export const metadata = { title: "My availability", robots: { index: false, foll
 export default async function AvailabilityPage() {
   const user = await getSessionUser();
   if (!user) redirect(signInHref("/me/availability"));
-  const saved = await personalHours(user.id);
+  // The Away dates card is on /me only while there is a match to miss.
+  const [saved, away] = await Promise.all([personalHours(user.id), listAwayFixtures(user.id, requestClock())]);
   return (
     <div className="space-y-5 [overflow-wrap:anywhere]">
       <header className="flex flex-wrap items-center justify-between gap-2">
@@ -34,7 +36,7 @@ export default async function AvailabilityPage() {
           <p>Your hours apply to league matches you play, including as a stand-in. They carry across seasons until you change or delete them.
           You still answer each ready check and match check-in yourself.</p>
         </details>
-        <p>For an existing match you need to miss, use <Link className={textLink()} href="/me#profile-away">Away dates</Link>.</p>
+        {away ? <p>For an existing match you need to miss, use <Link className={textLink("underline underline-offset-2")} href="/me#profile-away">Away dates</Link>.</p> : null}
       </Card>
       <ScheduleEditor key={user.id} viewerId={user.id} saved={saved} now={requestClock()} />
     </div>

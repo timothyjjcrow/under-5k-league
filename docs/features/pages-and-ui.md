@@ -1357,13 +1357,25 @@ of averages.
   board,** so channel and site agree on counts, last result and MVP. Use
   `inhouseEndedAt`/`inhousePlayedAt` (`src/lib/inhouse-history.ts`) for game
   times, never the lobby's `updatedAt`.
-- **Recent results are `<details>` summarised by the scoreline** (newest
-  open), with the anchor id on the `<details>` so `#result-<id>` jumps land.
+- **Recent results are `<details>` summarised by the scoreline,** with the
+  anchor id on the `<details>` so `#result-<id>` jumps land. The newest opens
+  itself from 64rem up (`recent-result.tsx`); on a phone its ten player rows
+  ran about two screens, so it starts folded like the rest.
+- **An inhouse history row on a phone puts the MVP and Box score on one line,**
+  and its OpenDota link is the one in the open box score.
 - **The OpenDota guide opens only for viewers with public match data off**
   (`User.fhUnavailable`); closed for everyone would hide it from its audience.
 
 ## The admin page layout (`/admin`)
 
+- **A long signup list shows a phone its first 12 rows, then "Show all"**
+  (`PHONE_ROWS`, `admin-signup-review.tsx`; it was 37 open rows, 8,100px). The
+  rest stay in the page, folded with CSS, so an unsaved edit survives. Any
+  search, filter or sort shows everything it finds, and the people finder and
+  the shortcuts unfold the list before they jump. From `md` the list scrolls
+  in its own box.
+- **Once a kickoff has passed, a match row's kickoff editor folds to
+  "Kickoff <time> · change"**, so the score and Auto-fetch lead.
 - **Seven fixed tabs, one route each:** Overview (`/admin`), Season,
   Matches, People, Inhouse, Discord & news and System
   (`src/lib/admin-tabs.ts`, `ADMIN_TABS`). The tabs and their order never

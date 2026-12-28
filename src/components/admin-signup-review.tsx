@@ -9,6 +9,9 @@ import {
   type ReviewSort,
 } from "./admin/signup-review-filter";
 
+/** Rows a phone shows before "Show all". From md the list scrolls in its own box. */
+const PHONE_ROWS = 12;
+
 export type SignupReviewRow = ReviewFacts & {
   key: string;
   node: ReactNode;
@@ -49,8 +52,11 @@ export function AdminSignupReview({
   const [group, setGroup] = useState<ReviewGroup>("all");
   const [order, setOrder] = useState<ReviewSort>("default");
   const [query, setQuery] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const { counts, active, ordered, visible } = signupReview(rows, group, query, order);
   const filtered = active !== "all" || query.trim().length > 0;
+  // Any search, filter or sort is a deliberate look: show everything it finds.
+  const folded = !showAll && !filtered && order === "default" && rows.length > PHONE_ROWS + 3;
   const searchable = rows.length > 8;
   const options = counts.filter(c => c.count > 0);
   useEffect(() => {
@@ -58,6 +64,7 @@ export function AdminSignupReview({
     const reveal = (event: Event) => {
       setQuery("");
       setGroup((event as CustomEvent<ReviewGroup>).detail);
+      setShowAll(true);
     };
     root?.addEventListener("reveal-signups", reveal);
     return () => root?.removeEventListener("reveal-signups", reveal);
@@ -89,7 +96,9 @@ export function AdminSignupReview({
               </select>
             ) : null}
             <span role="status" className="text-xs tabular-nums text-muted">
-              {visible.size} of {rows.length} shown
+              {folded ? <span className="md:hidden">{PHONE_ROWS}</span> : null}
+              <span className={folded ? "max-md:hidden" : undefined}>{visible.size}</span>
+              {" "}of {rows.length} shown
             </span>
             {filtered || order !== "default" ? (
               <button type="button" className="min-h-10 px-2 text-sm text-info" onClick={() => {
@@ -127,18 +136,24 @@ export function AdminSignupReview({
         </div>
       ) : null}
       <ul aria-label={label} className={listClassName}>
-        {ordered.map(r => (
+        {ordered.map((r, i) => (
           <li key={r.key}
             data-person-name={r.name}
             data-person-team={r.team}
             data-person-kind={standins ? "Standin" : "Player"}
             tabIndex={-1}
             hidden={!visible.has(r)}
-            className={rowClassName}>
+            className={cn(rowClassName, folded && i >= PHONE_ROWS && "max-md:hidden")}>
             {r.node}
           </li>
         ))}
       </ul>
+      {folded ? (
+        <button type="button" onClick={() => setShowAll(true)}
+          className="mt-2 min-h-11 w-full rounded-lg border border-line text-sm font-medium text-info focus-visible:outline-2 focus-visible:outline-info md:hidden">
+          Show all {rows.length} ↓
+        </button>
+      ) : null}
     </div>
   );
 }
