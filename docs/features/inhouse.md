@@ -1846,6 +1846,26 @@ site: `src/components/inhouse-night.tsx`. Tests: `inhouse-night.test.ts`,
   half of the headcount streams, so a slow Discord never holds a page; the
   bar itself renders inline, so it never drops in above a painted hero.
 
+## When games happen
+
+A card on /inhouse under the plans (`src/app/inhouse/busy-card.tsx` over the
+pure `src/lib/inhouse-busy.ts`; DECISIONS.md, 2026-12-28), for someone looking
+at an empty queue. Tests: `inhouse-busy.test.ts`,
+`e2e-mid/zz-inhouse-busy.spec.ts`.
+
+- **It counts COMPLETED 5v5 games of the last `INHOUSE_BUSY_WEEKS` (12) by
+  `inhousePlayedAt`** and renders nothing under `INHOUSE_BUSY_MIN_GAMES` (50):
+  a few games say more about luck than about a habit. 1v1s don't count.
+- **A game before 6 AM on the league's clock belongs to the night before,**
+  the rule the match history uses (`INHOUSE_NIGHT_ENDS_HOUR`).
+- **It names one busiest night, or two that beat every other;** a tie it
+  would have to break is left unsaid. The hours are the shortest stretch 75%
+  of games start in, and unsaid when that takes more than ten.
+- **The hours are real moments of the latest such night,** so each viewer
+  reads them on their own clock (`LocalTime`); the bars are the league's days.
+- **Nothing is stored and nothing polls.** One read per page view on the
+  `[status, completedAt]` index, streamed behind the room.
+
 ## Play later
 
 Players' own short-notice times on /inhouse ("I can play at 8, who's

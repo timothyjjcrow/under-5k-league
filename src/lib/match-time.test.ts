@@ -4,6 +4,7 @@ import {
   formatLeagueMatchTime,
   formatMatchTime,
   formatMatchTimeInZone,
+  type TimeVariant,
 } from "./match-time";
 import { LEAGUE_CONFIG } from "./league-config";
 import { zoneName } from "./zone-label";
@@ -55,21 +56,23 @@ describe("formatMatchTime", () => {
 
 describe("formatMatchTimeInZone", () => {
   it("writes a US kickoff on the Pacific clock and names the zone", () => {
-    const at = (variant: "full" | "short" | "date") =>
+    const at = (variant: TimeVariant) =>
       plain(formatMatchTimeInZone(final, variant, "America/Los_Angeles", "en-US"));
     expect(at("full")).toBe("Sat, Oct 3, 3:00 PM Pacific");
     expect(at("short")).toBe("Oct 3, 3:00 PM Pacific");
     expect(at("date")).toBe("Sat, Oct 3");
+    expect(at("time")).toBe("3:00 PM Pacific");
   });
 
   it("writes a Europe kickoff on the Berlin clock, 24-hour, day first", () => {
     // Europe's match night: 20:00 Berlin (CEST) is 18:00 UTC.
     const night = new Date("2026-10-07T18:00:00.000Z");
-    const at = (variant: "full" | "short" | "date") =>
+    const at = (variant: TimeVariant) =>
       plain(formatMatchTimeInZone(night, variant, "Europe/Berlin", "en-GB"));
     expect(at("full")).toBe("Wed 7 Oct, 20:00 Berlin");
     expect(at("short")).toBe("7 Oct, 20:00 Berlin");
     expect(at("date")).toBe("Wed 7 Oct");
+    expect(at("time")).toBe("20:00 Berlin");
   });
 
   it("dates a late kickoff by the league's day, not UTC's", () => {

@@ -1,5 +1,10 @@
+import { PrismaClient } from "@prisma/client";
 import { expect, test, type Route } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+import { MID_DB_URL } from "../playwright.midseason.config";
+import { expectNoHorizontalOverflow, onQuietNight, trackPageErrors, untilHydrated } from "./helpers";
+
+const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
+test.afterAll(() => db.$disconnect());
 
 test("search opens only on demand, works with a keyboard and navigates to public teams", async ({
   page,
@@ -213,7 +218,7 @@ test("a late queue keeps the ladder in view unless the reader moved on", async (
   }
 });
 
-test("a followed team stays available in this week's matches after a reload", async ({ page }) => {
+test("a followed team stays available in this week's matches after a reload", async ({ page, request }) => onQuietNight(db, request, async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const slate = page.locator("#this-week");
@@ -257,4 +262,4 @@ test("a followed team stays available in this week's matches after a reload", as
   await shortcut.click();
   await expect(team).toHaveValue("all");
   await expectNoHorizontalOverflow(page, "followed team shortcuts");
-});
+}));

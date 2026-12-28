@@ -83,6 +83,8 @@ import {
   playoffOutlookShown,
   seasonScenarioReport,
 } from "@/lib/stakes";
+import { nextNightOpensAt } from "@/lib/match-night-board";
+import type { MatchStream } from "@/lib/match-stream";
 import { biggestUpset, seriesUpset, upsetContext } from "@/lib/upsets";
 import { cn } from "@/lib/utils";
 import {
@@ -92,6 +94,7 @@ import {
 } from "./hero-controls";
 import { HeroStat, type HeroParts, type HomeViewer } from "./hero";
 import { InhouseStrip } from "./inhouse-strip";
+import { NightRefresh } from "./match-night-board";
 import { MiniStandings } from "./mini-standings";
 import { MyNextMatch } from "./my-next-match";
 import { StandinGamesCallout } from "./standin-games";
@@ -521,6 +524,7 @@ export async function SeasonView({
   userId,
   matches,
   streamAction,
+  streams,
   gamesOnRecord,
   championTeamId,
   showCheckins,
@@ -532,6 +536,7 @@ export async function SeasonView({
   userId?: string;
   matches: Match[];
   streamAction?: string;
+  streams: readonly MatchStream[];
   gamesOnRecord: number;
   championTeamId: string | null;
   showCheckins: boolean;
@@ -785,12 +790,17 @@ export async function SeasonView({
 
   // This week's games lead in every phase; in the playoffs that is the round
   // in progress, with its check-ins, and the bracket follows.
+  const boardAt = nextNightOpensAt(matches, seasonViewNow);
   const slate = (
+    <>
+      {/* A page left open turns into the match-night board on time. */}
+      {boardAt ? <NightRefresh atMs={boardAt} nowMs={seasonViewNow} /> : null}
       <Suspense fallback={slateIds.size > 0 ? <CardSkeleton rows={3} /> : null}>
         <ThisWeek
           season={season}
           matches={matches}
           streamAction={streamAction}
+          streams={streams}
           teams={teams}
           teamName={teamName}
           teamLogoUrl={teamLogoUrl}
@@ -806,6 +816,7 @@ export async function SeasonView({
           upsets={upsetById}
         />
       </Suspense>
+    </>
   );
 
   const tableOrBracket = showBracket ? (

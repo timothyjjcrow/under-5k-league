@@ -1,9 +1,12 @@
 import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+import { expectNoHorizontalOverflow, onQuietNight, trackPageErrors, untilHydrated } from "./helpers";
 
-test("return to Home from a live fixture or a finished match with the same filter", async ({ page }) => {
+const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
+test.afterAll(() => db.$disconnect());
+
+test("return to Home from a live fixture or a finished match with the same filter", async ({ page, request }) => onQuietNight(db, request, async () => {
   const clean = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -38,7 +41,7 @@ test("return to Home from a live fixture or a finished match with the same filte
   await expect(page.locator("main h1").first()).toBeInViewport();
   await expectNoHorizontalOverflow(page, "Home after a match");
   clean();
-});
+}));
 
 test("inspect positions and a team's points by week without losing the roster view", async ({ page }) => {
   const clean = trackPageErrors(page);

@@ -229,6 +229,7 @@ export default async function Home() {
                 ? coverage.mine?.matchId ? "Manage my stream" : "Stream a match"
                 : undefined
             }
+            streams={coverage?.streams ?? []}
             gamesOnRecord={gamesOnRecord}
             championTeamId={championPresentation.championTeamId}
             inhouseTile={!inhouseLeads}

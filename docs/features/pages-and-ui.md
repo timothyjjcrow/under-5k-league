@@ -737,6 +737,27 @@ image has changed. The rules are in `next.config.ts`, and
   1160px and under it below that; everything else follows. That table
   (`mini-standings.tsx`) is place, team and points, plus "Tiebreaker pending"
   under a team that waits on one.
+- **On a match night the board leads the Week card**
+  (`match-night-board.tsx`, rules in `src/lib/match-night-board.ts`; Tim
+  picked it, 2026-12-28), in the regular season and the playoffs: from an
+  hour before the first kickoff until the last result, giving up on a missing
+  one after eight hours. Series within six hours of each other are one night.
+  Each row has its score, its verified streams, who hosts, and the seats that
+  still need a standin; the viewer's own leads, then live ones, later ones
+  and finals. Nothing being played ever folds under "Show N more". The week
+  buttons go under it, and another week's scores open in its place (specs
+  about an ordinary day use `onQuietNight`, `e2e-mid/helpers.ts`).
+  - **A night with one series keeps the Week card** (or the final's
+    face-off), which also shows the rest of the week.
+  - **Scores move by themselves and nothing new polls.** `ResultSyncPing`
+    already reads the result cursor every 30 seconds on a match night and
+    re-renders the page. Two moments change no cursor, so an open page
+    re-renders on a timer (`NightRefresh`, spread over 20 seconds): the
+    board going up, and each kickoff. Check-ins and standins show as of the
+    last re-render.
+  - **"Kicked off 8:00 PM" is not "Live".** A series is LIVE only once its
+    first game is in or a verified stream shows it; the board never claims
+    more than that. "Game 2" hides with the scores, since it gives one away.
 - **Its open games are a list of compact rows** once the slate has two or more
   series (`this-week.tsx`): both sides, each with its standin-aware check-in
   count ("3/5 in", shared `matchNightRoster`, as on `/schedule`) and one
