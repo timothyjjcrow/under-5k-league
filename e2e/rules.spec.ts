@@ -113,7 +113,7 @@ test("How it works and the Explore menu lead to the rules", async ({
   await page.getByRole("button", { name: "Explore", exact: true }).click();
   const explore = page.getByRole("navigation", { name: "Explore", exact: true });
   await expect(
-    explore.getByRole("link", { name: "Rules", exact: true }),
+    explore.getByRole("link", { name: "How it works & rules" }),
   ).toHaveAttribute("aria-current", "page");
   assertNoErrors();
 });

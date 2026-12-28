@@ -216,3 +216,13 @@ describe("/favicon.ico and the Apple touch icons", () => {
     expect(await redirectFor(config, "/brand/ggd2l-europe-icon-32.png")).toBeNull();
   });
 });
+
+describe("pages that moved into another page", () => {
+  it.each([
+    ["/rooting", "/simulator#sim-rooting"],
+    ["/me/notifications/settings", "/me/notifications#settings"],
+    ["/features", "/how-it-works"],
+  ])("%s keeps working and opens %s", async (from, to) => {
+    expect(await redirectFor(await configFor(undefined), from)).toEqual({ destination: to, status: 308 });
+  });
+});

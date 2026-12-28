@@ -17,7 +17,11 @@ test("return to Home from a live fixture or a finished match with the same filte
   for (const week of [null, "Week 1:"]) {
     const section = page.locator("#this-week");
     // A finished week opens in the same card, and Back returns to it.
-    if (week) await section.getByRole("button", { name: week }).click();
+    if (week) {
+      const button = section.getByRole("button", { name: week });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+    }
     const row = section.locator('li:visible a[href^="/matches/"]').first();
     const href = await row.getAttribute("href");
     await row.click();

@@ -38,7 +38,8 @@ test("home and schedule agree on progress and show one standings table with game
       page.getByRole("button", { name: /Detailed statistics|Simple standings/ }),
     ).toHaveCount(0);
     await expect(table.getByRole("button")).toHaveCount(0);
-    for (const header of ["Series won, drawn and lost", "Game difference", "Points"]) {
+    // Home keeps place, team and points; the full table is on Schedule.
+    for (const header of path === "/" ? ["Place", "Pts"] : ["Series won, drawn and lost", "Game difference", "Points"]) {
       await expect(
         table.getByRole("columnheader", { name: header, exact: true }),
       ).toBeVisible();

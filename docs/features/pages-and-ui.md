@@ -27,8 +27,8 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   `prefetch={null}` (Next's default) only for a link where an instant
   skeleton is worth a server render per view.
 - **Simulator picks are shareable scenarios.** Every score leads to a new
-  set of score links. Keep `/simulator` and `/rooting` discoverable while
-  excluding their query variants in `robots.txt` and marking those links
+  set of score links. Keep `/simulator` discoverable while excluding its
+  query variants, and the old `/rooting` ones that redirect there, in `robots.txt` and marking those links
   `nofollow` in the shared link component. For previously discovered URLs,
   `next.config.ts` sends GPTBot and meta-externalagent requests with
   `season`, `team`, `p` or `b` to an uncached 204 response before rendering
@@ -75,15 +75,27 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   `captaining` from the roster row it already loads (its team's `captainId`
   and `withdrawn`), through `captainsPageOpen`: no extra query. See
   [Captains](#captains-captains).
-- **My account's two rows do different things:** the buttons beside the title
-  ("Account pages": Following, Availability, My coach, the team room) leave
-  the page; the links under it ("Account sections") jump within it. Away
-  dates has no link of its own: Availability links to the card. Someone who
-  can still join the season sees the signup form first, with those buttons
-  under it (`joining` in `me/page.tsx`): they came for the form, and on a
-  phone the buttons filled the screen above it.
+- **The signed-in player's own pages share one bar** (`AccountTabs` and
+  `AccountHeader`, `src/components/account-tabs.tsx`): Signup & account
+  (`/me`), Availability, Following, Alerts and My coach. The tabs come first,
+  then the page's title. Someone who can still join the season sees the
+  signup form at once: the bar is one row on a phone.
+- **`PageTabs` (`page-tabs.tsx`) is the one bar for pages that belong
+  together** (Stats, a player's pages, the account pages, TV, How it works
+  and Rules, inhouse history). Each tab is a page with its own address. For
+  views inside one card use `ViewTabs`. A bar whose longest word needs more
+  than an equal share passes `fit`.
+- **The menus have one Stats entry** ("Stats", `/leaders`), one "How it works
+  & rules" and one "Seasons & champions"; the pages behind them are tabs.
+  Entries with `only: "search"` keep every page in league search by its own
+  name, and `menuEntryPaths` lights the menu entry for each page behind it.
+- **Teams and Players link the practice auction only until the auction is
+  over** (`practiceTime`); How it works and league search always do.
+- **The footer's page links show from `lg`:** a phone has the same pages in
+  its bar and Explore.
 - **The account menu has My account (`/me`), My profile
-  (`/players/<id>`) and Following (`/me/following`).** My profile opens the
+  (`/players/<id>`), Following (`/me/following`) and, where the league has a
+  Twitch app, Stream a match.** My profile opens the
   public page captains scout. The layout passes the header
   display fields only (`id`, `name`, `avatar`, `role`), never the whole
   session user.
@@ -608,13 +620,13 @@ image has changed. The rules are in `next.config.ts`, and
   This week's rows carry one stake line a side, and the regular season has
   no "Your team" card (it showed on a bye week only, and repeated the slate
   on every other). `dashboard-guards.test.ts` pins it.
-- **The regular-season hero says the state of the league** under the week
-  bars (`PlayoffRaceLine`): "Playoff race 4 teams in · 8 chasing 4 places ·
+- **The regular-season hero says the state of the league**
+  (`PlayoffRaceLine`): "Playoff race 4 teams in · 8 chasing 4 places ·
   2 out" (`playoffRace`, `playoffRaceParts`; a team is in or out only when
   nothing left can change it, `playoffVerdict`). Until a team is in or out
   it prints the rule instead ("Top 4 of each group make the playoffs",
   `playoffPlacesPhrase`). The playoffs' first date is in the season plan.
-  The progress block lists only Live, Time TBC and Overdue counts: "6
+  The progress line lists only Live, Time TBC and Overdue counts: "6
   Scheduled" was the fixture list's ordinary state. A series stopped
   partway (`seriesStalled`) counts as Overdue, never Live. COMPLETE: "Relive
   the season" and, under it, where the next season is announced (the league
@@ -643,16 +655,11 @@ image has changed. The rules are in `next.config.ts`, and
   unless one ended inside the window (`matchNightWindowOpen`, which can never
   be false when `myMatchNight` would show; tested): on most days of the week
   nothing can show and the read never runs.
-- **The regular season is two columns from `xl`:** This week and the
-  standings, then the honors line and the news under them; the rail holds the
-  Coming up / Recent results band and the side games. The
-  playoffs stay one column, because the two-sided bracket needs the full
-  width. Below `xl` everything is one column in that order, rail before the
-  honors and news.
-- **The playoffs hide Coming up and Recent results from `xl` once the bracket
-  is drawn** (`drawnBelow` in `season-view.tsx`): the bracket above them has
-  every score and pairing they repeat. A phone sees one round of the bracket
-  at a time, so it keeps both lists.
+- **The regular season pairs the Week card with the table from 1160px**
+  (`season-view.tsx`), then the side games, the upset and honors lines and
+  the news in one auto-fit band. The playoffs stay one column, because the
+  two-sided bracket needs the full width: the round in progress, then the
+  bracket, which is Home's only list of playoff results.
 - **While a season is playing, Home's League news leaves out posts older than
   the end of its draft** (`LeagueNews playingSeasonId`, from
   `DraftRun.endedAt`): "Signups closing soon" was still there in the
@@ -696,12 +703,18 @@ image has changed. The rules are in `next.config.ts`, and
   usually absent. Its ballot and live count stack, never side by side: a
   voter's folded ballot is one short strip. Rules:
   [match-night-poll](match-night-poll.md).
-- **Show a fixture once per job.** `focusSlate` (`schedule.ts`) is This week's
-  slate; "Coming up" is the open matches minus that slate, so no match is in
-  both. A playoff slate is titled "Next round" until one of that round's
+- **Show a fixture once per job.** `focusSlate` (`schedule.ts`) is the Week
+  card's open games, and the week buttons list the rest, so no match shows
+  twice. A playoff slate is titled "Next round" until one of that round's
   series has kicked off or finished, then "The round in progress": it said
   "in progress" six days before the semifinals (2026-12-27).
-- **This week is a list of compact rows** once the slate has two or more
+- **One Week card holds the week's games and the season's other weeks**
+  (`week-card.tsx`; 2026-12-28). Its week buttons (`?week=`) swap in any
+  week's scores, spoiler rules included, so Home has no Recent results or
+  Coming up lists and no progress bars in the hero. A finished week links its
+  wrap. In the regular season the short standings table sits beside it from
+  1160px and under it below that; everything else follows.
+- **Its open games are a list of compact rows** once the slate has two or more
   series (`this-week.tsx`): both sides, each with its standin-aware check-in
   count ("3/5 in", shared `matchNightRoster`, as on `/schedule`) and one
   stake line (`slateStakeLine`: "Win to qualify", "Eliminated"; nothing for
@@ -720,7 +733,7 @@ image has changed. The rules are in `next.config.ts`, and
 - **A lone series on This week gets the big kickoff clock**
   (`<KickoffCountdown>`) in place of the header chip; when it is the grand
   final the card is titled "The grand final" and the clock wears gold.
-- **Upcoming streams** appear above This week during the regular season
+- **Upcoming streams** appear above the Week card during the regular season
   and playoffs. Home shows the next three series with planned coverage in
   kickoff order. Expand the list for the rest. Each series links to its
   broadcast plans. When matches are open and nobody has signed up yet,
@@ -734,7 +747,7 @@ image has changed. The rules are in `next.config.ts`, and
 - **`WeeklyHonorsLine`** renders only official honors (the readiness rows
   Discord and `/leaders` use; `honorBestGame` picks the game), else nothing;
   the in-progress caveats live on `/leaders`.
-- **Upsets on Home** (rules: `stats-and-side-games.md`). A Recent results row
+- **Upsets on Home** (rules: `stats-and-side-games.md`). A finished row of the Week card
   whose series was an upset carries an amber "Upset" chip (`UpsetChip`,
   `aria-hidden`, the reason on hover), and its spoken sentence opens
   "Upset:" yet still ends "won the series · Match details"
@@ -978,7 +991,7 @@ the league is already draftable and many visitors have joined. Write for both.
   everything the captain came for. /captains folds the same form.
 - **On a phone the header's other links sit behind More** (`MoreMenu`:
   Compare teams, the team room, the pool, the draft room, archived
-  standings); Captain tools, pin, follow and Share stay out. The team's
+  standings); Captain tools, Follow and Share stay out. The team's
   captain finds Share in More, since Captain tools takes its place in the
   row. The panel hangs from the button's right edge, or its left edge where
   the row wrapped and left the button at the screen's left. A match's More
@@ -1126,6 +1139,18 @@ the filter rules are pure in `src/lib/player-pool.ts`
 - **The season card sits beside the player's name and hero artwork from
   `lg`.** On narrower screens it stacks below the name. External links and
   the player's bio follow the header, with a disclosure for long bios.
+- **A player with league games has five pages behind one bar** (`PlayerTabs`
+  over `playerTabs`, `src/lib/career-links.ts`): Overview, Games, Heroes &
+  pubs, Career and Rivals. The chosen season rides on every tab. The bar
+  sits straight under the name, above the season card, so a phone has it on
+  the first screen (2026-12-28; it started a screen down). The other four
+  share a short header (`PlayerPageHeader`). A player with no league games
+  keeps one page and no bar. Old section links (`#player-matches`) are
+  forwarded to their tab (`MovedSections`).
+- **Follow and Share are the header's two buttons.** Compare sits with the
+  outside links: with it in the row, "Following" wrapped the row on a phone
+  and the page jumped on a tap. Wrapped is on Overview and Career only, and
+  Career opens on its numbers, with the card to share after them.
 - **"Edit your signup" shows on a player's own profile** while they are in
   the current season, or have no season yet; never under a past season's
   card.
@@ -1136,9 +1161,7 @@ the filter rules are pure in `src/lib/player-pool.ts`
   width. Related cards share a row when there is room for both. When all
   three cards in a section are present, scouting or achievements lead on
   their own row. Hero and achievement grids size to the card they occupy.
-- **A profile links each thing once and folds the older detail.** Player
-  card, Rivals and Wrapped sit under the name (`ProfileCareerLinks`); the
-  Career section doesn't repeat them. Three series, six league heroes and
+- **A profile links each thing once and folds the older detail.** Three series, six league heroes and
   four achievements show, the rest behind "Show all" (`ShowMore`, so it is
   still in the page). The career page shows every achievement. The
   "Recent pubs" card steps aside for the Pub scouting report, which covers
@@ -1165,15 +1188,15 @@ the filter rules are pure in `src/lib/player-pool.ts`
 - **Choosing the second player opens the matchup** (`compare-picker.tsx`:
   a change with both set does `router.push`, `scroll: false`). Each side is
   one box to type a name in (a combobox: arrows, Enter, Escape) that lists
-  everyone when empty, saved players first with a star, and leaves out the
+  everyone when empty, players you follow first with a star, and leaves out the
   other side's player (`comparePlayerMatches`). Choosing the first moves to
   the second. The native selects and their Compare button are the `<noscript>`
   GET form. A hero both have played is tagged "Both" in each pool.
 
 ### My performance coach (`/me/coach`)
 
-The account page and your own profile open a private review of your league
-games. Choose a season, position, hero and the most recent 5, 10, 20 or 50
+The My coach tab of your account pages, and your own profile, open a private
+review of your league games. Choose a season, position, hero and the most recent 5, 10, 20 or 50
 appearances. The report pairs practice prompts and trends with expandable
 game details. A drill links straight to its game evidence and, when available,
 a contrasting example. Each game links to the box score and OpenDota. There are no
@@ -1666,9 +1689,13 @@ matches and player streams. A Watch click carries the selection across
 in-app navigation once. TV verifies the match and channel before starting
 the player. Copied links, new tabs and ordinary guide visits wait for a click.
 
+TV has four tabs for people watching (`TvNav`, `src/app/watch/tv-nav.tsx`):
 **Live** and **Upcoming** switch between the channels and schedule already
-loaded in the guide. Browser back and forward preserve the selected tab.
-**Replays** opens full games and clips. **Stream or cast** opens the studio.
+loaded in the guide, **Replays** opens full games and clips and **Casters**
+lists the league's streamers. Browser back and forward preserve the selected
+tab. **Stream a match** is one button beside them: it opens the pages for
+streamers, with two tabs of their own (`StreamNav`), **Go live** (the studio)
+and **OBS graphics** (`/overlay`).
 Browsing TV, including the channel directory, keeps the live players mounted.
 Starting a replay or gallery clip replaces live playback.
 
@@ -1676,9 +1703,9 @@ Starting a replay or gallery clip replaces live playback.
   games in the filtered list. **Watch two streams** also works for player
   streams. When several people cover one game, Home, Schedule and the
   match page offer a link to watch their angles together.
-- A star saves a channel on this device without sending alerts. **Favorites**
-  includes starred channels and season pins for players and teams.
-  **My teams first** uses this browser's season pins to bring games forward.
+- The star follows a broadcaster ([Following](#following-mefollowing)).
+  The **Following** filter includes followed channels, players and teams, and
+  **My teams first** brings followed teams' games forward.
   Direct match invitations keep priority. Signed-in viewers can jump to
   followed broadcasters and still see the whole list. **Cast + POV** and
   **Two POVs** share ready-made pairs. **Rival POVs** requires two verified
@@ -1712,7 +1739,7 @@ Starting a replay or gallery clip replaces live playback.
   Use **Reveal results** in the header to turn that off. This preference
   leaves account-level score settings and Discord messages alone.
 - **Player streams** lists verified Dota 2 broadcasts shared independently
-  of a fixture. Open **Stream or cast** to manage
+  of a fixture. Open **Stream a match** to manage
   [personal streams](discord.md#streaming-pubs-and-ranked-games).
 - `getTvGuide` supplies the current league tables, crests, and schedule.
   `loadTvCoverage` supplies live channels. Casters choose Player POV,
@@ -1775,7 +1802,7 @@ and skips all automatic TV events.
 
 ### My streaming studio
 
-Open **Stream or cast** on TV or in My account → Streaming.
+Open **Stream a match** on TV, in the account menu or in My account → Streaming.
 Sign in and connect Twitch once. A link from a match keeps that match
 selected through sign-in and Twitch authorization. The broadcaster supplies
 the video, audio, in-game camera and stream delay. Twitch delivers the video.
@@ -1786,7 +1813,7 @@ the video, audio, in-game camera and stream delay. Twitch delivers the video.
    coverage. Searching and filtering run locally on one batch of fixtures.
 2. When sharing opens, choose **Share this match** and start your Dota 2
    broadcast on Twitch. **Check Twitch** refreshes an already-running stream.
-   **Broadcast preflight** shows the channel, category, perspective, TV
+   **Before you go live** shows the channel, category, perspective, TV
    listing and Discord status. Confirm the overlay and delay against the
    actual broadcast.
 3. While sharing a match, copy a suggested title into Twitch. When verified,
@@ -1843,7 +1870,7 @@ Switching filters updates the address without interrupting playback.
 **My casts and reminders** on Following opens `/watch?plans=mine#tv-schedule`.
 An early broadcast leaves saved plans accessible until the planning window closes.
 
-Select **Volunteer to cast** on an upcoming game or open **Stream or cast**
+Select **Volunteer to cast** on an upcoming game or open **Stream a match**
 and find an available game in Studio. Choose a perspective and confirm
 **Volunteer to cast**. Each caster can reserve one perspective per series
 and edit or cancel it. The public listing shows the league name, perspective
@@ -1857,7 +1884,10 @@ planned perspective. A public listing requires an explicit selection and a
 verified live Dota 2 stream. Changing or canceling a plan has no effect
 on the current live selection or the OBS source.
 
-**Request coverage** or **I’m interested** adds to the public count.
+**Ask for a stream** or **I’m interested** adds to the public count. A
+signed-out viewer gets one sign-in line above TV's list, not one a game. On
+Schedule each week says once how many of its matches need a streamer ("Ask or
+volunteer"), which filters the list to them; the cards then offer the ask.
 **Notify me when live** requests one private Discord alert on verified
 coverage. Only the viewer can see their own selection and reminder status.
 **Remind me at kickoff** also marks
@@ -1910,7 +1940,7 @@ update until the season ends. Withdrawals and moderation can still remove clips.
 
 ### Permanent source for casters
 
-With Twitch connected, open **TV → Stream or cast → Permanent OBS overlay**.
+With Twitch connected, open **TV → Stream a match → Permanent OBS overlay**.
 Choose Matchup bar, Player cards or Both together. For other layouts, use the fixed match links below. Copy the private link and
 add a Browser source with the listed dimensions. Copy the link again after
 changing its appearance. The layout is remembered locally on the device.
@@ -1949,7 +1979,7 @@ delaying the entire feed should leave this at zero.
 
 ### Caster setup
 
-Open **TV → OBS graphics** (`/overlay`) from Live, Upcoming or Studio.
+Open **TV → Stream a match → OBS graphics** (`/overlay`).
 No Twitch connection is needed for these links.
 
 - Under **Match overlays**, use **Change match** to search the active
@@ -2120,8 +2150,9 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   Its rosters start folded there (`AutoOpenDetails` with `sectionJump`, open
   from 40rem), and the Rosters tab opens them.
 
-- **The stats tab bar is one row at every width** (`stats-nav.tsx`): the tabs
-  share it as equal tracks (`grid-flow-col auto-cols-fr`) and a long label
+- **The stats tab bar is one row at every width** (`stats-nav.tsx` over
+  `PageTabs`): Leaders, Heroes, Records, Careers (the Hall of Fame, once
+  there is a champion) and Compare. The tabs share it as equal tracks (`grid-flow-col auto-cols-fr`) and a long label
   takes two short lines on a phone. A 2x2 grid spent a second 44px row on the
   same four links.
 - **/leaders is honors, then one ranking any stat can sort**
@@ -2205,8 +2236,9 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   explicit rows pushed the holder onto a second line on a desktop. The
   viewer's own marks carry "You".
 - **Hall of Fame boards use the Leaders shape:** the card header, then one
-  ruled line per place. Its section links are the site's `SectionNav`, and a
-  lone last champion card takes the whole row.
+  ruled line per place. Its section links are the site's `SectionNav`. Each
+  season's champions, their final and who played for them are on
+  `/seasons` ("Seasons & champions"), which it links as "Every champion".
 
 ## Captains (`/captains`)
 
@@ -2377,11 +2409,24 @@ hours do not move matches, send votes or change match-night check-ins.
 
 ### Following (`/me/following`)
 
-Sign in to follow a player from their profile, an active team from its page,
-or a verified live match broadcaster from `/watch`. Personal Dota 2 streams
-do not trigger match alerts. Choose the updates you want
-for each follow. Stars pin teams on the current browser only. Existing pins
-stay local and never opt a user into alerts.
+There is one way to keep up with someone: **Follow** (2026-12-28). It took
+the place of team pins, saved players, bookmarks and channel favorites.
+
+- **A star in a list follows** (`FollowStar`): Players, Teams, Casters and
+  TV. It never turns alerts on.
+- **The Follow button on a player's, team's or caster's own page follows with
+  the usual alerts, in the bell only** (`FollowControl`). It then reads
+  "Following" and opens that follow's settings in a dialog: which updates,
+  Discord DMs, hiding scores, Unfollow.
+- **Signed in, follows live in the database** and reach every device; a star
+  writes a rule with no alert categories. **Signed out, they stay in the
+  browser** (`ggd2l:follows:device`) and move to the account at sign-in. Pins
+  and saves made before the change were carried over once, without alerts.
+- `FollowsProvider` (`follows.tsx`) is the one client copy that Players,
+  Teams, Compare, Schedule, Home, search and TV read
+  (`src/lib/followed-ids.ts`). What you follow leads each of those lists.
+
+Personal Dota 2 streams do not trigger match alerts.
 
 The notifications bell includes shortcuts to your four most recently saved
 follows. Series starts, live broadcasts and results name the followed players
@@ -2403,7 +2448,7 @@ When a followed Twitch account has verified live coverage, the settings
 link directly to that channel on TV. Following midstream gives immediate
 access without sending the earlier live notification.
 
-### Notifications (`/me/notifications`)
+### Alerts (`/me/notifications`)
 
 Every signed-in page has a bell beside the avatar, even before you follow
 anyone. A gold dot means there are unread items. The bell previews up to
@@ -2413,8 +2458,9 @@ to the relevant page. **View all** opens the private inbox with up to 60
 items. Mark one or all as read, or refresh to check for changes. A task
 stays visible until it is resolved or expires. Most news expires after a week.
 
-Use the sliders in the bell or find **Notification settings** in league
-search to open `/me/notifications/settings`. Save individual choices, mute
+**Alert settings** are on the same page, beside the list from `lg` and under
+it on a phone (`#settings`; the old `/me/notifications/settings` redirects
+there). The sliders in the bell and league search open them. Save individual choices, mute
 everything or restore the defaults. Preferences apply to this account on
 this league across devices. They control the website only.
 

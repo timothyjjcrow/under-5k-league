@@ -149,7 +149,7 @@ test("standings columns line up on a phone, with points at the right edge", asyn
 }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/schedule");
 
   const table = page.getByRole("table", { name: "League standings", exact: true });
   await expect(table).toBeVisible();

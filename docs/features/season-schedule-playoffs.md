@@ -942,14 +942,15 @@ that another viewer can open without signing in. It never posts to Discord.
 
 ## Who should I root for?
 
-During regular play open **Who should I root for?** from standings or pick
-**Rooting guide** on a team page. The guide first uses the team in the link,
-then your roster, then the first eligible team. Change teams at the top.
+The guide is a section of the **Playoff race** page (`/simulator#sim-rooting`)
+since 2026-12-28; `/rooting` redirects there with its team and picks. Open it
+from standings, a team page or league search. It uses the page's focus team:
+the one in the link, then your roster, then the first eligible team.
 When teams don't fit on screen, expand the list in either the guide or the
 simulator to see all the options without changing your picks.
 Choose a score to update the guide in place. **Review picks** lets you
-remove a single result or clear the bracket picks. **Playoff simulator**
-opens the same scenario and lets you try other results or compare outcomes.
+remove a single result or clear the bracket picks. The guide, the remaining
+series, the standings and the bracket share one set of picks.
 **Reset picks** returns to official results.
 **Copy for Discord** shares the selected team and scenario without posting.
 

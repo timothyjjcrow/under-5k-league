@@ -185,7 +185,7 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     await search.getByRole("button", { name: "Search" }).click();
     await expect(history.locator(":scope > li")).toHaveCount(1);
     await expect(history.locator(`#result-${lobbyId(0)}`)).toBeVisible();
-    await expect(page.getByRole("link", { name: "1v1 results" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "1v1 duels" })).toHaveAttribute(
       "href", "/inhouse/history/duels?q=8990000000",
     );
     await page.getByRole("link", { name: "Clear filters" }).click();

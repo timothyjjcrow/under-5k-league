@@ -155,7 +155,7 @@ test("the comparison boxes search by name, keep the first player and swap the ma
   await expect(second).toHaveValue(b.name);
   await page.getByRole("link", { name: "Career stats", exact: true }).click();
   await expect(page.locator("#compare-careers")).toBeInViewport();
-  await page.getByRole("link", { name: "Heroes", exact: true }).click();
+  await page.locator('a[href="#compare-heroes"]').click();
   await expect(page.locator("#compare-heroes")).toBeInViewport();
   await expectNoHorizontalOverflow(page, "compare after swapping");
   clean();
@@ -231,12 +231,14 @@ test("record holders and the following marks link to their hero and box score", 
     await expect(list.getByRole("link", { name: "Match →" }).first()).toHaveAttribute("href", /^\/matches\/[^#]+#game-.+/);
   }
   await records.locator('a[href^="/players/"]').first().click();
-  await expect(page.locator("#player-matches")).toContainText(/\d+ series · \d+W \d+L in games/);
   const games = page.getByRole("group", { name: "Recent league games, newest first" });
   const latest = games.getByRole("link", { name: /^Latest game/ });
   await expect(latest).toHaveAttribute("href", /^\/matches\/[^#]+#game-.+/);
   const gameLink = await latest.getAttribute("href");
+  await page.getByRole("navigation", { name: "Player pages" }).getByRole("link", { name: "Games" }).click();
+  await expect(page.locator("#player-matches")).toContainText(/\d+ series · \d+W \d+L in games/);
   await expect(page.locator(`#player-matches a[href="${gameLink}"]`)).toBeVisible();
+  await page.getByRole("navigation", { name: "Player pages" }).getByRole("link", { name: "Overview" }).click();
   await latest.click();
   await expect(page).toHaveURL((url) => url.pathname + url.hash === gameLink);
   clean();

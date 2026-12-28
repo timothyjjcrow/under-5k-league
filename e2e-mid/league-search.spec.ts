@@ -1,5 +1,5 @@
 import { expect, test, type Route } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 test("search opens only on demand, works with a keyboard and navigates to public teams", async ({
   page,
@@ -100,7 +100,12 @@ test("the dashboard opens the chosen week for the whole league", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await page.getByRole("link", { name: /^Week 1: .* series final/ }).click();
+  const slate = page.locator("#this-week");
+  const week = slate.getByRole("button", { name: /^Week 1: .* series final/ });
+  await untilHydrated(page, week);
+  await week.click();
+  await expect(slate.getByRole("heading", { name: "Week 1", exact: true })).toBeVisible();
+  await slate.getByRole("link", { name: "Full schedule" }).click();
   await expect(page).toHaveURL(/\/schedule\?week=1&team=all#fixtures$/);
   await expect(
     page.getByRole("button", { name: /^Show W1 / }),
@@ -116,7 +121,6 @@ test("on phones the dashboard skips long fixture lists and returns to this week"
   const sections = page.getByRole("navigation", { name: "Dashboard sections" });
   for (const [label, id] of [
     ["Standings", "standings"],
-    ["Results", "results"],
     ["Matches", "this-week"],
   ]) {
     await sections.getByRole("link", { name: label }).click();
@@ -154,7 +158,7 @@ test("Enter cannot choose a similarly named page while the directory is loading"
 test("long pages have a quick return, and search jumps into inhouse", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 650 });
   await page.goto("/");
-  await page.locator("#results").scrollIntoViewIfNeeded();
+  await page.locator("footer").scrollIntoViewIfNeeded();
   const open = page.getByRole("button", { name: "Jump to section or back to top" });
   await open.click();
   const menu = page.getByRole("dialog", { name: "On this page" });
@@ -209,7 +213,7 @@ test("a late queue keeps the ladder in view unless the reader moved on", async (
   }
 });
 
-test("a pinned team stays available in this week's matches after a reload", async ({ page }) => {
+test("a followed team stays available in this week's matches after a reload", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const slate = page.locator("#this-week");
@@ -217,8 +221,8 @@ test("a pinned team stays available in this week's matches after a reload", asyn
   await expect(games.first()).toBeVisible();
   const total = await games.count();
   const name = await games.first().locator("a").first().textContent();
-  await slate.getByRole("button", { name: "Pin teams" }).click();
-  const dialog = page.getByRole("dialog", { name: "Pin teams" });
+  await slate.getByRole("button", { name: "Follow teams" }).click();
+  const dialog = page.getByRole("dialog", { name: "Follow teams" });
   const names = dialog.locator("button[aria-pressed]");
   const options = await names.locator("span:not([aria-hidden])").allTextContents();
   const selected = options.findIndex(label => name?.includes(label.trim()));
@@ -227,30 +231,30 @@ test("a pinned team stays available in this week's matches after a reload", asyn
   await expect(names.nth(selected)).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: "Done" }).click();
   await page.reload();
-  await expect(slate.getByRole("button", { name: "Edit pins" })).toBeVisible();
+  await expect(slate.getByRole("button", { name: "Teams you follow" })).toBeVisible();
   const select = slate.getByRole("combobox", { name: "Show matches" });
-  await expect(select.locator('option[value="following"]')).toContainText("Pinned");
+  await expect(select.locator('option[value="following"]')).toContainText("Following");
   await select.selectOption("following");
   await expect(games).toHaveCount(1);
   await expect(games.first()).toContainText(options[selected].trim());
   await select.selectOption("all");
   await expect(games).toHaveCount(total);
-  await expectNoHorizontalOverflow(page, "pinned matches");
-  const pinnedName = options[selected].trim();
+  await expectNoHorizontalOverflow(page, "matches of teams you follow");
+  const followedName = options[selected].trim();
   await page.getByRole("button", { name: "Search league" }).click();
   const search = page.getByRole("dialog", { name: "Search league" });
-  await expect(search.getByRole("link").first()).toContainText(pinnedName);
+  await expect(search.getByRole("link").first()).toContainText(followedName);
   await search.getByRole("searchbox").fill("phantom lancer");
   await search.getByRole("button", { name: "Heroes", exact: true }).click();
   await search.getByRole("link", { name: /Phantom Lancer/ }).click();
   await expect(page).toHaveURL(/\/meta\/phantom-lancer$/);
   await page.goto("/schedule#fixtures");
-  const shortcut = page.getByRole("group", { name: "Pinned teams" }).getByRole("button", { name: pinnedName });
+  const shortcut = page.getByRole("group", { name: "Teams you follow" }).getByRole("button", { name: followedName });
   const team = page.getByRole("combobox", { name: "Show matches for" });
   await shortcut.click();
   await expect(shortcut).toHaveAttribute("aria-pressed", "true");
-  await expect(team.locator("option:checked")).toContainText(pinnedName);
+  await expect(team.locator("option:checked")).toContainText(followedName);
   await shortcut.click();
   await expect(team).toHaveValue("all");
-  await expectNoHorizontalOverflow(page, "pinned team shortcuts");
+  await expectNoHorizontalOverflow(page, "followed team shortcuts");
 });

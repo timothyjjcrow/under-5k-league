@@ -9,7 +9,7 @@ export function sectionHash(hash: string) {
 // Only restore reading preferences. A general sign-in button should never
 // accept a queue invite, submit a signup or repeat an authentication error.
 const readingKeys: Record<string, string[]> = {
-  "/": ["slate"],
+  "/": ["slate", "week"],
   "/players": ["q", "pos", "sort", "cap", "status", "team", "mmr", "history", "inhouse", "discord", "active", "scout", "saved", "all"],
   "/players/compare": ["a", "b"],
   "/leaders": ["season", "team", "stat"],

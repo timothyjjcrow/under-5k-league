@@ -43,9 +43,9 @@ describe("remembered list context", () => {
     expect(source("//example.org/teams/dire")).toBeUndefined();
     expect(source("/schedule")).toBeUndefined();
   });
-  it("restores only the home match filter and does not override the schedule link", () => {
-    const trip = { ...context, href: "/?slate=group-B&join=1#standings" };
-    expect(parseNavigationContext(JSON.stringify(trip), "/")?.href).toBe("/?slate=group-B");
+  it("restores only the home match filter and week, and does not override the schedule link", () => {
+    const trip = { ...context, href: "/?slate=group-B&week=2&join=1#standings" };
+    expect(parseNavigationContext(JSON.stringify(trip), "/")?.href).toBe("/?slate=group-B&week=2");
     expect(parseNavigationContext(JSON.stringify(trip), "/schedule")).toBeNull();
     expect(parseNavigationContext(JSON.stringify({ ...trip, anchorHref: "/players/abc" }), "/")).toBeNull();
   });

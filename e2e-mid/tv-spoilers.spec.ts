@@ -79,9 +79,9 @@ test("the bell can reveal an existing alert without refetching or changing the T
   await untilHydrated(page, hide);
   await hide.click();
   await guide.getByRole("button", { name: "Hide results sitewide", exact: true }).click();
-  const bell = page.getByRole("button", { name: /Notifications · 1 unread/ });
+  const bell = page.getByRole("button", { name: /Alerts · 1 unread/ });
   await bell.click();
-  const alerts = page.getByRole("navigation", { name: "Notifications", exact: true });
+  const alerts = page.getByRole("navigation", { name: "Alerts", exact: true });
   await expect(alerts).toContainText("Team A vs Team B");
   await expect(alerts).not.toContainText("2–0");
   const initial = requests;

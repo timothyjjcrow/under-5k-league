@@ -17,7 +17,7 @@ test("rivals browse teammates, opponents and hero picks from either perspective"
   const main = page.locator("#main");
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/players/" + me);
-  const entry = main.getByRole("navigation", { name: "Player stats and stories" }).getByText("Rivals");
+  const entry = main.getByRole("navigation", { name: "Player pages" }).getByRole("link", { name: "Rivals" });
   await untilHydrated(page, entry);
   await expect(entry).toHaveAttribute("href", "/players/" + me + "/rivals");
   await entry.click();
@@ -54,7 +54,8 @@ test("rivals browse teammates, opponents and hero picks from either perspective"
   await expectNoHorizontalOverflow(page, "shared games on a phone");
   await main.getByRole("navigation", { name: "Rivalry seasons" }).locator('a[href*="season=' + season + '"]').click();
   await expect(main.locator('[data-rival-scope="' + season + '"]')).toBeVisible();
-  await expect(main.locator("[data-wrapped-entry]")).toHaveAttribute("href", "/players/" + me + "/wrapped?season=" + season);
+  await expect(main.getByRole("navigation", { name: "Player pages" }).getByRole("link", { name: "Career" }))
+    .toHaveAttribute("href", "/players/" + me + "/career?season=" + season);
   await expect(detail.locator('a[href="/players/' + peer + '?season=' + season + '"]')).toBeVisible();
   await expect(detail).toHaveAttribute("data-rival-detail", peer);
   await detail.locator("[data-rival-swap]").click();

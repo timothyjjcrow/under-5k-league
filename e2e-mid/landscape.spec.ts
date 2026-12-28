@@ -363,7 +363,7 @@ test("detail headings and filtered sign-in links keep their scene at phone width
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [path, place] of [
     ["/inhouse/history", "inhouse"],
-    ["/inhouse/history/duels", "match"],
+    ["/inhouse/history/duels", "inhouse"],
     ["/players/compare", "ridge"],
     ["/login?next=%2Fschedule%3Fweek%3D2", "crossing"],
     ["/login?next=%2Fplayers%2Fcompare", "ridge"],

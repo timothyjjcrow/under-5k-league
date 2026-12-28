@@ -883,7 +883,7 @@ additions.
 ### Find coverage and receive a private reminder
 
 Go to **League TV → Upcoming** or open the match’s **Broadcast plans**.
-**Request coverage** adds one interested viewer to the public count. It sends
+**Ask for a stream** adds one interested viewer to the public count. It sends
 no messages and cannot guarantee coverage. A volunteer can connect Twitch,
 choose a perspective and select **Volunteer to cast** in Studio. **Backup only** leaves
 the game open for a primary caster. Overlapping bookings show a warning.
@@ -942,7 +942,7 @@ MID_CAST_REMINDERS=1 npm run test:e2e:mid -- e2e-mid/cast-planning.spec.ts
 
 ### Streaming pubs and ranked games
 
-1. Open **TV → Stream or cast → Connect Twitch**. Sign in to the channel
+1. Open **TV → Stream a match → Connect Twitch**. Sign in to the channel
    you use to play. You can share without a scheduled match, even between
    seasons. Set your Twitch category to **Dota 2**.
 2. **Post my streams in Discord’s #live** controls automatic announcements.
@@ -963,7 +963,7 @@ streams stay out of the match schedule, OBS overlays and match follow alerts.
 
 ### Streaming a league match
 
-1. Sign in and open **TV → Stream or cast**. The schedule and individual
+1. Sign in and open **TV → Stream a match**. The schedule and individual
    matches also link to Studio. Pick **Connect Twitch** once. Twitch returns
    you to Studio with any requested match selected.
 2. Pick a **Stream type** (Spectator, Player POV or Commentary),

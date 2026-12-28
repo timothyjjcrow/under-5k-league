@@ -16,8 +16,8 @@ test("following a player and team delivers one private spoiler-safe result", asy
   const check = trackPageErrors(page);
   const main = page.locator("#main");
   const header = page.getByRole("banner");
-  const bell = header.getByRole("button", { name: /^Notifications/ });
-  const menu = page.getByRole("navigation", { name: "Notifications", exact: true });
+  const bell = header.getByRole("button", { name: /^Alerts/ });
+  const menu = page.getByRole("navigation", { name: "Alerts", exact: true });
   const inbox = main.locator("[data-following]");
   const result = inbox.locator('[data-follow-event="result"]');
   const settings = inbox.locator("#settings");
@@ -60,6 +60,9 @@ test("following a player and team delivers one private spoiler-safe result", asy
       const control = main.locator('[data-follow-control="' + kind + '"]');
       const toggle = control.locator("[data-follow-toggle]");
       await untilHydrated(page, toggle);
+      // One tap follows with the usual alerts; the button then opens them.
+      await toggle.click();
+      await expect(toggle).toContainText("Following");
       await toggle.click();
       await expect(control.locator("[data-follow-hide]")).toBeChecked();
       await expect(control.locator("[data-follow-discord]")).toHaveCount(0);
@@ -112,13 +115,13 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await expect(bell).toBeFocused();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
-    const allUpdates = menu.getByRole("link", { name: "View all notifications" });
+    const allUpdates = menu.getByRole("link", { name: "View all alerts" });
     await expect(allUpdates).toBeFocused();
     await allUpdates.press("Enter");
     await expect(page).toHaveURL("/me/notifications");
     await expect(main.locator('[data-notification="following"]')).toHaveAttribute("data-read", "false");
     await expect(main.locator('[data-notification="following"]')).not.toContainText(score);
-    await main.getByRole("link", { name: "My follows (2)" }).click();
+    await main.getByRole("navigation", { name: "Account pages" }).getByRole("link", { name: "Following" }).click();
     await expect(page).toHaveURL("/me/following");
     await expect(menu).toBeHidden();
     await expect(result).toHaveCount(1);
@@ -166,7 +169,7 @@ test("following a player and team delivers one private spoiler-safe result", asy
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     await untilHydrated(page, bell);
-    await expect(bell).toHaveAccessibleName("Notifications");
+    await expect(bell).toHaveAccessibleName("Alerts");
     await bell.click();
     await expect(menu.locator('a[href="' + profile + '"]')).toBeVisible();
     await main.locator("h1").click();
@@ -224,8 +227,8 @@ test("following a player and team delivers one private spoiler-safe result", asy
 test("the sitewide bell works without follows and saves each account’s preferences", async ({ page }) => {
   test.setTimeout(90_000);
   const check = trackPageErrors(page);
-  const bell = page.getByRole("banner").getByRole("button", { name: /^Notifications/ });
-  const menu = page.getByRole("navigation", { name: "Notifications", exact: true });
+  const bell = page.getByRole("banner").getByRole("button", { name: /^Alerts/ });
+  const menu = page.getByRole("navigation", { name: "Alerts", exact: true });
   const main = page.locator("#main");
   await page.goto("/me/notifications");
   await expect(page).toHaveURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/me/notifications");
@@ -245,8 +248,8 @@ test("the sitewide bell works without follows and saves each account’s prefere
     await bell.click();
     await expect(menu).toBeInViewport();
     await expectNoHorizontalOverflow(page, "inner page notifications");
-    await menu.getByRole("link", { name: "Notification settings" }).click();
-    await expect(page).toHaveURL("/me/notifications/settings");
+    await menu.getByRole("link", { name: "Alert settings" }).click();
+    await expect(page).toHaveURL("/me/notifications#settings");
     const mute = main.getByRole("button", { name: "Mute all" });
     const save = main.getByRole("button", { name: "Save changes" });
     await untilHydrated(page, mute);
@@ -257,7 +260,7 @@ test("the sitewide bell works without follows and saves each account’s prefere
     await expect(news).not.toBeChecked();
     await save.click();
     await expect.poll(async () => (await db.notificationPreference.findUnique({ where }))?.enabled).toBe("");
-    await expect(bell).toHaveAccessibleName("Notifications");
+    await expect(bell).toHaveAccessibleName("Alerts");
     await page.reload();
     await untilHydrated(page, mute);
     await expect(main.locator('input[type="checkbox"]:checked')).toHaveCount(0);
@@ -265,22 +268,22 @@ test("the sitewide bell works without follows and saves each account’s prefere
     await news.check();
     await expectNoHorizontalOverflow(page, "notification settings");
     await save.click();
-    await expect(bell).toHaveAccessibleName("Notifications · 1 unread");
+    await expect(bell).toHaveAccessibleName("Alerts · 1 unread");
     await bell.click();
     await expect(menu.getByRole("link", { name: /Match night update/ })).toBeVisible();
-    await menu.getByRole("link", { name: "View all notifications" }).click();
+    await menu.getByRole("link", { name: "View all alerts" }).click();
     const row = main.locator('[data-notification="announcement"]');
     await expect(row).toHaveAttribute("data-read", "false");
     await expectNoHorizontalOverflow(page, "notification inbox");
     await row.getByRole("button", { name: "Mark read" }).click();
     await expect(row).toHaveAttribute("data-read", "true");
-    await expect(bell).toHaveAccessibleName("Notifications");
+    await expect(bell).toHaveAccessibleName("Alerts");
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/players");
     await untilHydrated(page, bell);
     await bell.press("Enter");
     await expect(menu.getByRole("link", { name: /Match night update/ })).toBeVisible();
-    await expect(bell).toHaveAccessibleName("Notifications");
+    await expect(bell).toHaveAccessibleName("Alerts");
     await page.keyboard.press("Escape");
     await expect(bell).toBeFocused();
     check();

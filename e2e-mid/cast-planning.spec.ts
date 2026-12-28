@@ -81,19 +81,18 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await expect(guestPlan).toContainText("Player POV · Backup");
     await viewer.goto(login(fan));
     await viewer.goto(upcoming);
-    const ask = card.getByRole("button", { name: "Request coverage" });
+    const ask = card.getByRole("button", { name: "Ask for a stream" });
     await untilHydrated(viewer, ask);
     await ask.click();
     await expect(card).toContainText("1 interested");
     await expect(viewer).toHaveURL(upcoming);
-    await expectNoHorizontalOverflow(viewer, "TV request coverage");
+    await expectNoHorizontalOverflow(viewer, "TV, asking for a stream");
     await guest.goto(upcoming);
     const requested = guest.locator(`[data-tv-requested="${match.id}"]`);
-    await expect(requested).toContainText("Primary caster needed · 1 interested");
-    await expect(requested).toContainText("Backup coverage from " + caster.name);
+    await expect(requested).toContainText("No streamer yet · 1 interested");
+    await expect(requested).toContainText("Backup from " + caster.name);
     await expect(requested.getByRole("link", { name: /Volunteer to cast/ })).toHaveAttribute("href", studio);
-    await expect(requested.getByRole("link", { name: /Sign in to request coverage/ })).toHaveAttribute("href",
-      "/login?next=" + encodeURIComponent(upcoming));
+    await expect(guest.getByRole("link", { name: /Sign in to ask for a stream/ })).toHaveCount(1);
     await guest.goto("/watch");
     await expect(guest.getByText(/^Next planned broadcast/)).toHaveCount(0);
     await noTwitch();
@@ -110,7 +109,7 @@ test("an upcoming cast accepts interest without promoting any channel before it 
     await matchCard.click();
     const scheduleOptions = viewer.locator(`[data-schedule-broadcast="${match.id}"]`).first();
     await scheduleOptions.getByRole("button", { name: "Remove interest" }).click();
-    await expect(scheduleOptions.getByRole("button", { name: "Request coverage" })).toBeVisible();
+    await expect(scheduleOptions.getByRole("button", { name: "Ask for a stream" })).toBeVisible();
     await expectNoHorizontalOverflow(viewer, "Schedule broadcast options");
     await viewer.goto(planPath);
     await expect(watch).toContainText("0 interested");

@@ -1,6 +1,5 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
-import { LEAGUE_CONFIG } from "../src/lib/league-config";
 import { MID_DB_URL } from "../playwright.midseason.config";
 
 // Never inherit DATABASE_URL: writes belong to this suite's own database.
@@ -12,7 +11,7 @@ test.afterAll(async () => {
 // Fantasy is not here: the fixture's rosters are locked (games are in), and
 // after the lock only managers who entered see it (tested below). Highlights
 // waits for an approved clip, which the fixture has none of.
-const EXPLORE_LINKS = ["Leaders", "Hero meta", "Pick'em", "Scrims", "Playoff simulator", `${LEAGUE_CONFIG.name} TV`] as const;
+const EXPLORE_LINKS = ["Stats", "Pick'em", "Scrims", "Playoff race"] as const;
 
 test("league tools live under Explore on desktop and mobile", async ({
   page,
@@ -54,7 +53,7 @@ test("league tools live under Explore on desktop and mobile", async ({
     ).toBeVisible();
   }
 
-  for (const group of ["Play", "Statistics", "League"]) {
+  for (const group of ["Play", "League"]) {
     await expect(
       desktopExplore.getByText(group, { exact: true }),
     ).toBeVisible();
@@ -79,7 +78,10 @@ test("league tools live under Explore on desktop and mobile", async ({
       sheet.getByRole("link", { name: label, exact: true }),
     ).toBeVisible();
   }
-  await sheet.getByRole("link", { name: "Hero meta", exact: true }).click();
+  // Stats is one entry: its pages are tabs from there.
+  await sheet.getByRole("link", { name: "Stats", exact: true }).click();
+  await expect(page).toHaveURL(/\/leaders$/);
+  await page.getByRole("navigation", { name: "Statistics" }).getByRole("link", { name: "Heroes" }).click();
   await expect(page).toHaveURL(/\/meta$/);
   await expect(
     page.getByRole("heading", { name: "Hero meta", exact: true }),

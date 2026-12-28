@@ -101,7 +101,9 @@ test("a player can share a specific Wrapped moment, download it and replay the s
     const more = friend.getByRole("navigation", { name: "More from this season" });
     await expect(more.getByText("Player profile")).toHaveAttribute("href", profilePath + scope);
     await more.getByText("Teammates and rivals").click();
-    await expect(friend.locator("[data-wrapped-entry]")).toHaveAttribute("href", profilePath + "/wrapped" + scope);
+    // The season being read stays on every tab of the player's pages.
+    await expect(friend.getByRole("navigation", { name: "Player pages" }).getByRole("link", { name: "Career" }))
+      .toHaveAttribute("href", profilePath + "/career" + scope);
     await expectNoHorizontalOverflow(friend, "rivalries entered from Wrapped");
     friendCheck();
   } finally { await friend.close(); }

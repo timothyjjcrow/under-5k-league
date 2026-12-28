@@ -120,6 +120,8 @@ describe("private follows", () => {
     expect((await followedIds(await rules())).alerts).toEqual([home.team.id]);
     // The star never strips alerts chosen elsewhere.
     expect(await quickFollow(star)).toEqual({ ok: true });
+    // Nor does a page that loaded before those alerts were chosen.
+    expect((await setFollow({ ...input, discord: false, categories: ["result"] })).ok).toBe(false);
     expect((await rules())[0].categories).toBe("start,result");
     at(scheduledAt);
     expect(await followInbox(user.id)).toHaveLength(1);

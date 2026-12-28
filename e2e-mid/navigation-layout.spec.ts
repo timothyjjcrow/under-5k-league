@@ -254,7 +254,7 @@ test("desktop disclosures work by keyboard, dismiss each other, and follow links
   ).not.toHaveAttribute("aria-current", "page");
   await exploreButton.click();
   await expect(
-    explore.getByRole("link", { name: "Compare players" }),
+    explore.getByRole("link", { name: "Stats", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 });
 

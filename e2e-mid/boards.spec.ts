@@ -248,8 +248,8 @@ test("the record book lists records compactly and scopes by season", async ({ pa
   await expect(picker.getByRole("link", { name: season.name })).toHaveAttribute("aria-current", "page");
   const statsNav = page.getByRole("navigation", { name: "Statistics" });
   await expect(statsNav.getByRole("link", { name: "Leaders" })).toHaveAttribute("href", `/leaders?season=${season.id}`);
-  await expect(statsNav.getByRole("link", { name: "Hero meta" })).toHaveAttribute("href", `/meta?season=${season.id}`);
-  await expect(statsNav.getByRole("link", { name: "Record book" })).toHaveAttribute("href", `/records?season=${season.id}`);
+  await expect(statsNav.getByRole("link", { name: "Heroes" })).toHaveAttribute("href", `/meta?season=${season.id}`);
+  await expect(statsNav.getByRole("link", { name: "Records" })).toHaveAttribute("href", `/records?season=${season.id}`);
   await page.setViewportSize({ width: 360, height: 812 });
   await expectNoHorizontalOverflow(page, "/records");
   assertNoErrors();
@@ -261,7 +261,8 @@ test("Hall of Fame waits for a champion instead of showing empty boards", async 
   await page.goto("/hall-of-fame");
   await expect(page.getByRole("heading", { name: "Hall of Fame", level: 1 })).toBeVisible();
   await expect(page.getByText("No champion yet", { exact: true })).toBeVisible();
-  const next = page.locator("main");
+  // The Stats tabs above link these pages too; the note has its own buttons.
+  const next = page.locator("main .grid").filter({ has: page.getByRole("link", { name: "Record book", exact: true }) }).last();
   await expect(next.getByRole("link", { name: "Leaders", exact: true })).toHaveAttribute("href", "/leaders");
   await expect(next.getByRole("link", { name: "Record book", exact: true })).toHaveAttribute("href", "/records");
   await expect(page.getByRole("heading", { name: "Career honors" })).toHaveCount(0);
@@ -1003,29 +1004,15 @@ test("a player profile hero survives a phone", async ({ page }) => {
   await expectNoHorizontalOverflow(page, "/players/[id]");
   await expectTapTargets(page, "/players/[id]");
 
-  // Named assertion on the Seasons row, because the general check above only
-  // catches this defect at widths where it happens to be severe enough: the
-  // team name renders 18% of itself at 360px but 43% at 375px, and a
-  // generic ratio loose enough to catch 43% would fire on ordinary truncation
-  // elsewhere. This one is scoped to the element that broke, so it can be
-  // strict without any false-positive surface.
-  const seasonName = await page.evaluate(() => {
-    const sl = document.querySelector('#player-seasons a[href^="/seasons/"]');
-    const span = sl?.parentElement?.querySelector<HTMLElement>(
-      'a[href^="/teams/"] span.truncate',
-    );
-    if (!span) return null;
-    const r = span.getBoundingClientRect();
-    return { shown: Math.round(r.width), needs: span.scrollWidth };
-  });
-  expect(
-    seasonName,
-    "Seasons card team name not found — this assertion would otherwise measure nothing",
-  ).not.toBeNull();
-  expect(
-    seasonName!.shown / seasonName!.needs,
-    `Seasons row team name collapsed: ${seasonName!.shown}px of ${seasonName!.needs}px`,
-  ).toBeGreaterThan(0.6);
+  // The team history on the Career tab once squeezed its team name to 18% of
+  // itself beside the season (as the old Seasons card). It must read in full.
+  await page.goto(rostered.split("?")[0] + "/career");
+  const team = page.locator('#career-timeline a[href^="/teams/"]').first();
+  await expect(team).toBeVisible();
+  expect(await team.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await expectNoSqueezedText(page, "/players/[id]/career");
+  await expectNoCollapsedTruncation(page, "/players/[id]/career");
+  await expectNoHorizontalOverflow(page, "/players/[id]/career");
   assertNoErrors();
 });
 

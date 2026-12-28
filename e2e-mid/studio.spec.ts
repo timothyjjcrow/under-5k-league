@@ -63,7 +63,7 @@ test("a caster manages their series, public availability and replay permissions 
     await page.reload();
     const start = main.locator(`button[name="matchId"][value="${live.id}"]`);
     await untilHydrated(page, start);
-    await expect(main.getByRole("heading", { name: "Broadcast preflight" })).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Before you go live" })).toBeVisible();
     await main.getByLabel("Overlay visible in OBS").check();
     await main.getByLabel("0s delay matches the game feed").check();
     await expect(main.getByRole("link", { name: "Preview overlay and adjust delay" })).toHaveAttribute("href", "#studio-obs");
@@ -95,13 +95,13 @@ test("a caster manages their series, public availability and replay permissions 
       archiveVods: false, matchId: null,
     });
     await guest.goto("/watch/casters");
-    await expect(publicView.getByRole("heading", { name: "League casters" })).toBeVisible();
+    await expect(publicView.getByRole("heading", { name: "Casters" })).toBeVisible();
     await publicView.getByRole("link", { name: "Available now" }).click();
     await expect(guest).toHaveURL("/watch/casters?available=1");
     const card = publicView.locator(`a[href="${profile}"]`).first();
     await expect(card).toBeVisible();
     await expectNoHorizontalOverflow(guest, "Caster directory");
-    const star = publicView.getByRole("button", { name: "Favorite @" + login });
+    const star = publicView.getByRole("button", { name: "Follow " + caster.name });
     await untilHydrated(guest, star);
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
@@ -110,7 +110,8 @@ test("a caster manages their series, public availability and replay permissions 
     await expect(guest).toHaveURL(url => url.searchParams.get("available") === "1" && url.searchParams.get("q") === "@" + login);
     await card.click();
     await expect(guest).toHaveURL(profile);
-    await expect(star).toHaveAttribute("aria-pressed", "true");
+    // The same follow, on the channel's own page.
+    await expect(publicView.locator("[data-follow-device]")).toHaveAttribute("aria-pressed", "true");
     await expect(publicView).toContainText(caster.name);
     await expect(publicView).toContainText(note);
     await expect(publicView).toContainText("Available to cast");
