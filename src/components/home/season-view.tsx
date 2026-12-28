@@ -101,8 +101,8 @@ import { fmtWhen } from "./when";
 
 /**
  * The hero in the regular season and the playoffs. A signed-in viewer gets
- * their own panel (MyNextMatch: their next match's check-in, or what is true
- * for them), unless they have no team and no signup: then the late standin
+ * their own panel (MyNextMatch: what waits on them, then their next match, or
+ * what is true for them), unless they have no team and no signup: then the late standin
  * signup and the inhouse queue take the slot. The counts are the season's
  * progress, or in the playoffs the teams still alive.
  */
@@ -286,13 +286,10 @@ export function seasonHero(
         fallback={<Skeleton className="h-32 w-full rounded-[var(--radius)]" />}
       >
         <MyNextMatch
-          seasonId={season.id}
-          seasonStatus={season.status}
+          snapshot={snapshot}
           viewer={user}
           viewerHasActiveRegistration={isActiveReg}
-          teamSize={season.teamSize}
           matches={matches}
-          teams={snapshot.teams}
           championTeamId={championTeamId}
           standin={
             isActiveReg && snapshot.myReg?.type === REGISTRATION_TYPE.STANDIN
@@ -529,6 +526,7 @@ export async function SeasonView({
   showCheckins,
   rail,
   inhouseTile = true,
+  picksOnCard = false,
 }: {
   snapshot: SeasonSnapshot;
   userId?: string;
@@ -544,6 +542,11 @@ export async function SeasonView({
    * (`inhouseQueueLeadsHome`), so it shows once.
    */
   inhouseTile?: boolean;
+  /**
+   * The hero's "Waiting on you" card counts this viewer's picks, so the
+   * Pick'em tile doesn't count them again.
+   */
+  picksOnCard?: boolean;
 }) {
   const { season, teams } = snapshot;
   const playoffField = projectPlayoffField(teams, matches, season);
@@ -678,7 +681,9 @@ export async function SeasonView({
             hint={
               userId
                 ? picksMissing > 0
-                  ? `${picksMissing} pick${picksMissing === 1 ? "" : "s"} to make — call it`
+                  ? picksOnCard
+                    ? "Picks are open"
+                    : `${picksMissing} pick${picksMissing === 1 ? "" : "s"} to make — call it`
                   : "All picks in — oracle board"
                 : `${pickemOpen} ${pickemOpen === 1 ? "match" : "matches"} open — call it`
             }

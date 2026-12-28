@@ -1,4 +1,4 @@
-// The reads behind the Captains page (/captains) and Home's captain line.
+// The reads behind the Captains page (/captains) and Home's "Waiting on you" card.
 //
 // Only reads live here. The page's controls are the existing cards and
 // forms (the match page's Standins, Reschedule and lobby cards, the team
@@ -274,7 +274,7 @@ export type CaptainCheckins = {
 /**
  * Who on the captain's side still owes a check-in for their next match, once
  * it is close enough to chase (`nextCheckinFixture`); null when nobody does.
- * Home's captain line and the Captains page both read it, so they agree.
+ * Home's "Waiting on you" card and the Captains page both read it, so they agree.
  */
 export async function loadCaptainCheckins({
   season,

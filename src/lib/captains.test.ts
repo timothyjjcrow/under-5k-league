@@ -61,7 +61,7 @@ const PAGE = stripLineComments(
 /**
  * One rule decides what waits on a captain (`captainTodos`) and one decides
  * who gets the Captains page (`captainsPageOpen`). The match page's "Waiting
- * on you" list, Home's captain line and the page must read them, never a
+ * on you" list, Home's "Waiting on you" card and the page must read them, never a
  * copy that drifts.
  */
 describe("captain surfaces share their rules", () => {
@@ -70,8 +70,9 @@ describe("captain surfaces share their rules", () => {
       "captainTodos({",
     );
     expect(read("src/lib/captains-service.ts")).toContain("captainTodos({");
-    // Home's count and the page's must agree, missing check-ins included.
-    for (const src of [read("src/components/home/captain-strip.tsx"), PAGE]) {
+    // Home's "Waiting on you" rows and the page's list must agree, missing
+    // check-ins included.
+    for (const src of [read("src/lib/waiting-list-service.ts"), PAGE]) {
       expect(src).toContain("loadCaptainTodoRows(");
       expect(src).toContain("loadCaptainCheckins(");
     }
@@ -91,7 +92,7 @@ describe("captain surfaces share their rules", () => {
 
   it("offers the page by captainsPageOpen on the header, Home and the page", () => {
     expect(read("src/app/layout.tsx")).toContain("captainsPageOpen(season,");
-    expect(read("src/app/page.tsx")).toContain("captainsPageOpen(season,");
+    expect(read("src/components/home/my-next-match.tsx")).toContain("captainsPageOpen(season,");
     expect(PAGE).toContain("captainsPageOpen(snapshot.season, team)");
   });
 
@@ -102,7 +103,7 @@ describe("captain surfaces share their rules", () => {
     expect(read("src/app/layout.tsx")).toContain(
       "myTeam?.team.captainId === user.id",
     );
-    expect(read("src/app/page.tsx")).toContain("team.captainId === user.id");
+    expect(read("src/components/home/my-next-match.tsx")).toContain("t.captainId === userId");
   });
 });
 
