@@ -11,7 +11,7 @@ import { AccountHeader } from "@/components/account-tabs";
 import { feedPreview, notificationFeed, readPreferences } from "@/lib/notification-service";
 import { groupLabels, type NotificationItem } from "@/lib/notification-types";
 import { InboxAction, RefreshInbox } from "../following/controls";
-import { PreferenceEditor } from "./preference-editor";
+import { PreferenceEditor } from "./settings/preference-editor";
 
 export const metadata = { title: "Alerts", robots: { index: false, follow: false, nocache: true } };
 
