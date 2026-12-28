@@ -1639,9 +1639,8 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   - It costs the box nothing: the room shows it from the poll it already
     runs. A tab the browser has put to sleep (a phone's, or one Chrome
     unloaded to save memory) gets neither alert nor bell; the Discord
-    match-found ping covers that. Web Push would reach it, but needs keys on
-    the box, a subscription table and a service worker (DECISIONS
-    2026-10-20).
+    match-found ping covers that, and so do
+    [phone alerts](phone-alerts.md) on a phone that has them on.
   - `e2e/zz4f-inhouse-desktop-alerts.spec.ts` fakes the browser's
     notifications and an away tab: the locked toggle, turning alerts on, the
     match-found alert while away, its close on return, and none on the tab.
@@ -1845,6 +1844,26 @@ site: `src/components/inhouse-night.tsx`. Tests: `inhouse-night.test.ts`,
   (`loadInhouseNightView`). The Discord
   half of the headcount streams, so a slow Discord never holds a page; the
   bar itself renders inline, so it never drops in above a painted hero.
+
+## When games happen
+
+A card on /inhouse under the plans (`src/app/inhouse/busy-card.tsx` over the
+pure `src/lib/inhouse-busy.ts`; DECISIONS.md, 2026-12-28), for someone looking
+at an empty queue. Tests: `inhouse-busy.test.ts`,
+`e2e-mid/zz-inhouse-busy.spec.ts`.
+
+- **It counts COMPLETED 5v5 games of the last `INHOUSE_BUSY_WEEKS` (12) by
+  `inhousePlayedAt`** and renders nothing under `INHOUSE_BUSY_MIN_GAMES` (50):
+  a few games say more about luck than about a habit. 1v1s don't count.
+- **A game before 6 AM on the league's clock belongs to the night before,**
+  the rule the match history uses (`INHOUSE_NIGHT_ENDS_HOUR`).
+- **It names one busiest night, or two that beat every other;** a tie it
+  would have to break is left unsaid. The hours are the shortest stretch 75%
+  of games start in, and unsaid when that takes more than ten.
+- **The hours are real moments of the latest such night,** so each viewer
+  reads them on their own clock (`LocalTime`); the bars are the league's days.
+- **Nothing is stored and nothing polls.** One read per page view on the
+  `[status, completedAt]` index, streamed behind the room.
 
 ## Play later
 

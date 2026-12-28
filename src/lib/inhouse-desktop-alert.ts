@@ -16,7 +16,7 @@ import type { InhouseAlert } from "./inhouse";
  * The room shows them from the poll it already runs, so they cost the box
  * nothing. A tab the browser has put to sleep (a phone's, or one Chrome
  * unloaded to save memory) gets neither; the Discord match-found ping
- * covers that.
+ * and phone alerts (phone-alert-service.ts) cover that.
  */
 
 /** "unsupported": this browser shows no page notification (see below). */

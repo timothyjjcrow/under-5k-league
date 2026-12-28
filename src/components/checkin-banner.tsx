@@ -179,36 +179,14 @@ export function CheckinBanner({
               )
         }
       >
-        <ActionForm action={setAvailability} hidden={{ matchId, status: "IN", expectedScheduleRevision: String(scheduleRevision) }}>
-          <SubmitButton
-            variant={myRsvp ? "secondary" : "accent"}
-            className={cn("min-h-11", myRsvp === "IN" && "border-success bg-success/15 text-success hover:border-success hover:bg-success/20")}
-            aria-pressed={myRsvp === "IN"}
-            size={panel ? "md" : "sm"}
-          >
-            {remainingGames ? "✓ Ready for the next game" : "✓ I'm in"}
-          </SubmitButton>
-        </ActionForm>
-        <ActionForm
-          action={setAvailability}
-          hidden={{ matchId, status: "OUT", expectedScheduleRevision: String(scheduleRevision) }}
-        >
-          <SubmitButton
-            aria-pressed={myRsvp === "OUT"}
-            variant="secondary"
-            className={cn("min-h-11", myRsvp === "OUT" && "border-danger-soft bg-danger-soft/15 text-danger-soft hover:border-danger-soft hover:bg-danger-soft/20")}
-            size={panel ? "md" : "sm"}
-            // A booked standin's "Can't make it" before the night gives the
-            // seat back (releaseOwnStandinBooking), so it asks first.
-            confirm={
-              side?.role === "standin" && !remainingGames && myRsvp !== "OUT"
-                ? standinGiveUpConfirm(side.teamName)
-                : undefined
-            }
-          >
-            ✗ Can&apos;t make it
-          </SubmitButton>
-        </ActionForm>
+        <CheckinAnswers
+          matchId={matchId}
+          scheduleRevision={scheduleRevision}
+          myRsvp={myRsvp}
+          remainingGames={remainingGames}
+          standinTeamName={side?.role === "standin" ? side.teamName : null}
+          size={panel ? "md" : "sm"}
+        />
       </div>
       {side ? (
         <SideSummary
@@ -220,6 +198,64 @@ export function CheckinBanner({
         />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The two answers to a check-in, as two forms for the caller's own grid: the
+ * banner's, and the check-in row of Home's "Waiting on you" card.
+ */
+export function CheckinAnswers({
+  matchId,
+  scheduleRevision,
+  myRsvp,
+  remainingGames = false,
+  standinTeamName = null,
+  size = "md",
+  inVariant = "accent",
+}: {
+  matchId: string;
+  scheduleRevision: number;
+  myRsvp: string | null;
+  remainingGames?: boolean;
+  /**
+   * The team a booked standin plays for. Their "Can't make it" before the
+   * night gives the seat back (releaseOwnStandinBooking), so it asks first.
+   */
+  standinTeamName?: string | null;
+  size?: "sm" | "md";
+  /** The unanswered "I'm in". */
+  inVariant?: "accent" | "primary";
+}) {
+  const hidden = { matchId, expectedScheduleRevision: String(scheduleRevision) };
+  return (
+    <>
+      <ActionForm action={setAvailability} hidden={{ ...hidden, status: "IN" }}>
+        <SubmitButton
+          variant={myRsvp ? "secondary" : inVariant}
+          className={cn("min-h-11", myRsvp === "IN" && "border-success bg-success/15 text-success hover:border-success hover:bg-success/20")}
+          aria-pressed={myRsvp === "IN"}
+          size={size}
+        >
+          {remainingGames ? "✓ Ready for the next game" : "✓ I'm in"}
+        </SubmitButton>
+      </ActionForm>
+      <ActionForm action={setAvailability} hidden={{ ...hidden, status: "OUT" }}>
+        <SubmitButton
+          aria-pressed={myRsvp === "OUT"}
+          variant="secondary"
+          className={cn("min-h-11", myRsvp === "OUT" && "border-danger-soft bg-danger-soft/15 text-danger-soft hover:border-danger-soft hover:bg-danger-soft/20")}
+          size={size}
+          confirm={
+            standinTeamName && !remainingGames && myRsvp !== "OUT"
+              ? standinGiveUpConfirm(standinTeamName)
+              : undefined
+          }
+        >
+          ✗ Can&apos;t make it
+        </SubmitButton>
+      </ActionForm>
+    </>
   );
 }
 

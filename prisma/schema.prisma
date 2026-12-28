@@ -121,6 +121,7 @@ model User {
   followRules            FollowRule[]
   followReceipts         FollowReceipt[]
   notificationPreference NotificationPreference?
+  phoneAlerts            PhoneAlert[]
   createdScrims          Scrim[]              @relation("ScrimCreator")
   scrimParticipations    ScrimParticipant[]   @relation("ScrimParticipantUser")
   addedScrimParticipants ScrimParticipant[]   @relation("ScrimParticipantAdder")
@@ -1810,6 +1811,36 @@ model NotificationPreference {
   enabled  String
   revision String
   user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// One phone's browser, signed up for alerts by its owner on that phone.
+// The endpoint and keys reach that phone, so they are credentials: never
+// rendered or logged. A phone belongs to the last account that turned it on.
+model PhoneAlert {
+  id         String   @id @default(cuid())
+  userId     String
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  label      String
+  matchFound Boolean  @default(true)
+  matches    Boolean  @default(true)
+  following  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// How often each page was opened on a league day, and how much of that was on
+// a phone. Totals only: no account, address, browser or time of day.
+model PageCount {
+  day        String
+  page       String
+  views      Int    @default(0)
+  phoneViews Int    @default(0)
+
+  @@id([day, page])
 }
 
 // Subject is a team id, player id or stable Twitch user id. Only the

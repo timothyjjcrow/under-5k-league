@@ -222,8 +222,11 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
 
   // The player hears about it on Home and answers with one tap.
   await login(page, "Schedule Player", LOGISTICS.player, "/");
-  await expect(page.getByText(/2 times to answer/)).toBeVisible();
-  await page.getByRole("link", { name: /^Answer/ }).click();
+  const waiting = page.getByRole("region", { name: "Waiting on you" });
+  // Both times are named, not only the first.
+  await expect(waiting.getByRole("listitem").filter({ hasText: "New time proposed" }))
+    .toContainText(/ or /);
+  await waiting.getByRole("link", { name: /^Answer: New time proposed/ }).click();
   await expect(page).toHaveURL(/#match-reschedule$/);
   await expect(page.getByText("Two of us have exams that night")).toBeVisible();
   // The match-day check-in above it has an "I'm in" of its own.

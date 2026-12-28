@@ -313,6 +313,35 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   pictures (`og-assets.ts`) keep the masters, which browsers keep a day
   ([pages-and-ui](pages-and-ui.md#static-files-and-icons)).
 
+## Page counts
+
+How often each page was opened, and how much of that was on a phone, in
+Admin → System (Tim, 2026-12-28). Rules: `src/lib/page-counts.ts` (pure).
+Counting and storage: `page-count-service.ts`, started once per process by
+`src/instrumentation.ts`. Card: `src/components/admin/page-views.tsx`. Model:
+`PageCount`. Tests: `page-counts.test.ts`,
+`test/integration/page-counts.itest.ts`.
+
+- **Totals only.** A row is a league day, a page and two numbers. Never add an
+  account, an address, a browser, a referrer or a time of day.
+- **It costs next to nothing, and must stay that way.** It listens to Node's
+  own HTTP server (`diagnostics_channel`), so there is no middleware, page
+  script or extra request. A view is a few string checks and a number in
+  memory. The totals are written every ten minutes, one small upsert per page
+  opened since; rows older than 180 days go.
+- **Opened means a person opened it:** a page load, or a link followed inside
+  the site. Links fetched ahead, an open page refreshing its scores, filters
+  and tabs on the same page, redirects, missing pages and robots don't count
+  (`openedPage`).
+- **A new page needs a line in `COUNTED_PAGES`** with the name the admin
+  reads; the test compares the list with the folders. Every admin tab counts
+  as "Admin".
+- **Each process counts its own views and the writes add up,** through a
+  release's overlap too. A process that stops loses what it hadn't written,
+  ten minutes at most.
+- **The timer writes these totals and nothing else.** Scheduled work still
+  belongs to the one worker.
+
 ## Live rooms: connection health and fetch deadlines
 
 Shared by the draft room and the inhouse room (room-specific rules are in

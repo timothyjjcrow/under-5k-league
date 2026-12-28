@@ -1,7 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { DiscordSetupPrompt } from "@/components/discord-setup";
 import { AdminStrip } from "@/components/home/admin-strip";
-import { CaptainStrip } from "@/components/home/captain-strip";
 import { CompleteView, completeHero } from "@/components/home/complete-view";
 import { DraftPhaseView, draftHero } from "@/components/home/draft-view";
 import {
@@ -32,7 +31,6 @@ import {
 import { SignupsView, signupsHero } from "@/components/home/signups-view";
 import { CardSkeleton } from "@/components/ui";
 import { getSessionUser } from "@/lib/auth";
-import { captainsPageOpen } from "@/lib/captains";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { REGISTRATION_STATUS } from "@/lib/constants";
 import { inhouseQueueLeadsHome } from "@/lib/home-inhouse";
@@ -163,8 +161,10 @@ export default async function Home() {
   // check-in panel out of the hero.
   const isRostered =
     !!user &&
-    snapshot.teams.some((team) =>
-      team.members.some((member) => member.userId === user.id),
+    snapshot.teams.some(
+      (team) =>
+        team.captainId === user.id ||
+        team.members.some((member) => member.userId === user.id),
     );
   const viewer: HomeViewer = {
     user,
@@ -229,9 +229,11 @@ export default async function Home() {
                 ? coverage.mine?.matchId ? "Manage my stream" : "Stream a match"
                 : undefined
             }
+            streams={coverage?.streams ?? []}
             gamesOnRecord={gamesOnRecord}
             championTeamId={championPresentation.championTeamId}
             inhouseTile={!inhouseLeads}
+            picksOnCard={!!user && !viewer.standinRegistrationOpen}
             showCheckins={canViewAvailabilitySummary(
               user,
               hasActiveLeagueParticipation(
@@ -294,14 +296,6 @@ export default async function Home() {
 
   // The admin's own line under the hero (AdminStrip); players never see it.
   const isAdmin = user?.role === "ADMIN";
-  // A sitting captain's line under the hero (CaptainStrip), linking
-  // the Captains page; the same rule as the header link.
-  const captainTeam = user
-    ? (snapshot.teams.find((team) => team.captainId === user.id) ?? null)
-    : null;
-  const showCaptainStrip =
-    !!user && captainsPageOpen(season, captainTeam);
-
   const hero = (
     <Hero
       phase={season.status}
@@ -354,23 +348,10 @@ export default async function Home() {
       {season.status === "REGULAR_SEASON" && matches.length > 0 && (
         <DashboardNav matches={matches} />
       )}
-      {defending || isAdmin || showCaptainStrip ? (
+      {defending || isAdmin ? (
         <div className="space-y-3">
           {hero}
           {defending ? <DefendingChampionLine champion={defending} /> : null}
-          {showCaptainStrip && user && captainTeam ? (
-            <Suspense
-              fallback={
-                <div className="skeleton h-12 rounded-[var(--radius)]" />
-              }
-            >
-              <CaptainStrip
-                snapshot={snapshot}
-                team={captainTeam}
-                viewerId={user.id}
-              />
-            </Suspense>
-          ) : null}
           {isAdmin ? (
             <Suspense
               fallback={

@@ -7,12 +7,13 @@ import { LEAGUE_CONFIG } from "./league-config";
 import { zoneName } from "./zone-label";
 import { LEAGUE_LOCALE } from "./zoned-time";
 
-export type TimeVariant = "full" | "short" | "date";
+export type TimeVariant = "full" | "short" | "date" | "time";
 
 function variantFields(variant: TimeVariant): Intl.DateTimeFormatOptions {
   if (variant === "date") {
     return { weekday: "short", month: "short", day: "numeric" };
   }
+  if (variant === "time") return { hour: "numeric", minute: "2-digit" };
   return {
     ...(variant === "full" ? { weekday: "short" as const } : {}),
     month: "short",
@@ -24,7 +25,8 @@ function variantFields(variant: TimeVariant): Intl.DateTimeFormatOptions {
 
 /**
  * "Sat, Jul 12, 6:00 PM" (full), "Jul 12, 6:00 PM" (short, phone width), or
- * "Sat, Jul 12" (date — week headers, no time of day), on the clock of
+ * "Sat, Jul 12" (date — week headers, no time of day), or "6:00 PM" (time —
+ * only where the day is said beside it), on the clock of
  * whoever runs it. Only the browser should: it is the viewer's own time
  * (`<LocalTime>`'s client text). On the server it printed the host's clock,
  * UTC in production, with nothing saying so.

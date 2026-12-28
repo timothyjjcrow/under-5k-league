@@ -172,12 +172,14 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     await expect(
       primary.getByRole("link", { name: "Captains", exact: true }),
     ).toHaveAttribute("href", "/captains");
-    const strip = page.getByTestId("captain-strip");
-    await expect(strip).toContainText("2 things need you");
-    await expect(strip).toContainText(`vs ${f.awayName}`);
-    await untilHydrated(page, strip);
-    await strip.click();
-    await expect(page).toHaveURL(/\/captains$/);
+    const waiting = page.getByRole("region", { name: "Waiting on you" });
+    await expect(waiting).toContainText("2 things");
+    const cover = waiting.getByRole("listitem").filter({ hasText: `${f.out.name} needs a standin` });
+    await expect(cover).toContainText(`vs ${f.awayName}`);
+    await expect(cover.getByRole("link")).toHaveAttribute("href", `/standins?match=${f.matchId}`);
+    await untilHydrated(page, waiting);
+    await waiting.getByRole("link", { name: /^Remind:/ }).click();
+    await expect(page).toHaveURL(/\/captains#needs-you$/);
     const main = page.locator("#main");
     await expect(
       main.getByRole("heading", { level: 1, name: "Captains", exact: true }),
@@ -486,7 +488,9 @@ test("a teammate who isn't captain gets no Captains link and a plain note", asyn
     await expect(
       page.getByRole("link", { name: "Captains", exact: true }),
     ).toHaveCount(0);
-    await expect(page.getByTestId("captain-strip")).toHaveCount(0);
+    // Two days out, with nothing else to answer: the next match, no card.
+    await expect(page.getByText(/Your next match · /)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Waiting on you" })).toHaveCount(0);
     await page.goto("/captains");
     await expect(
       page.getByRole("heading", { level: 1, name: "Captains", exact: true }),

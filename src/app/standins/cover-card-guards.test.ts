@@ -36,7 +36,7 @@ describe("the captain's cover card on the Standins page", () => {
     expect(card).toMatch(
       /const requests =\s*match\.status === MATCH_STATUS\.COMPLETED \? \[\] : match\.standinRequests;/,
     );
-    // Captain to-dos (the match page's list, Home's captain line and
+    // Captain to-dos (the match page's list, Home's "Waiting on you" card and
     // the Captains page all read captainTodos) point the other captain at
     // the card.
     expect(sourceFile("src/lib/captain-todos.ts").text).toMatch(
@@ -211,7 +211,7 @@ describe("the Standins page's sections", () => {
     expect(
       stripLineComments(sourceFile("src/components/checkin-banner.tsx").text),
     ).toMatch(
-      /side\?\.role === "standin" && !remainingGames && myRsvp !== "OUT"\s*\? standinGiveUpConfirm\(side\.teamName\)/,
+      /standinTeamName && !remainingGames && myRsvp !== "OUT"\s*\? standinGiveUpConfirm\(standinTeamName\)/,
     );
   });
 

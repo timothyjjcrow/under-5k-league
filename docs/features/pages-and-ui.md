@@ -600,8 +600,29 @@ image has changed. The rules are in `next.config.ts`, and
   why `MyNextMatch` has a no-match branch and `SignupsAside` always renders. In
   the regular season the aside takes the right half and the progress (meta)
   rides under the title; with no aside, meta takes the right half.
-- **The slot addresses the viewer.** Mid-season: `MyNextMatch` (their next
-  check-in, `<CheckinBanner variant="panel">`) with "Where you stand" under
+- **"Waiting on you" is the slot's first card mid-season** (`WaitingCard`,
+  `waiting-card.tsx`; Tim picked it, 2026-12-28): everything that needs an
+  answer from the viewer, one row and one button each, and no card when
+  nothing does. It replaced the captain strip, the picks count on the Pick'em
+  tile and the check-in panel's unanswered state. `loadWaitingRows`
+  (`waiting-list-service.ts`) gathers it from the rules other surfaces use,
+  so none can disagree: check-ins, votes on a new time and missing results
+  are the bell's (`matchNotices`, run whatever the viewer's alert settings
+  say), a captain's duties are the Captains page's (`loadCaptainTodoRows`,
+  `loadCaptainCheckins`). The words and the order are pure
+  (`waiting-list.ts`).
+  - **The next match's check-in is answered in the card** from 24 hours
+    before kickoff (`checkinWaiting`, the bell's window), and the next-match
+    panel steps aside until then: one check-in on the page. Once answered it
+    comes back with the answer to change. Any earlier, the panel asks alone.
+  - **Picks count only for someone who has made one this season,** and only
+    those locking within a day. For anyone else the card would never go away.
+  - Someone with no team and no signup has the standin signup in this slot,
+    so their picks stay counted on the tile (`picksOnCard`).
+  - The roll call and the match-night poll keep their own cards on Home:
+    they are answered there.
+- **The slot addresses the viewer.** Mid-season: `MyNextMatch` (what waits on
+  them, then their next match, `<CheckinBanner variant="panel">`) with "Where you stand" under
   it in the regular season, or for someone with no team and no signup, the
   late standin signup plus the inhouse queue. With nothing to check in for,
   the card says why: a fixture past the result window with no result
@@ -716,6 +737,27 @@ image has changed. The rules are in `next.config.ts`, and
   1160px and under it below that; everything else follows. That table
   (`mini-standings.tsx`) is place, team and points, plus "Tiebreaker pending"
   under a team that waits on one.
+- **On a match night the board leads the Week card**
+  (`match-night-board.tsx`, rules in `src/lib/match-night-board.ts`; Tim
+  picked it, 2026-12-28), in the regular season and the playoffs: from an
+  hour before the first kickoff until the last result, giving up on a missing
+  one after eight hours. Series within six hours of each other are one night.
+  Each row has its score, its verified streams, who hosts, and the seats that
+  still need a standin; the viewer's own leads, then live ones, later ones
+  and finals. Nothing being played ever folds under "Show N more". The week
+  buttons go under it, and another week's scores open in its place (specs
+  about an ordinary day use `onQuietNight`, `e2e-mid/helpers.ts`).
+  - **A night with one series keeps the Week card** (or the final's
+    face-off), which also shows the rest of the week.
+  - **Scores move by themselves and nothing new polls.** `ResultSyncPing`
+    already reads the result cursor every 30 seconds on a match night and
+    re-renders the page. Two moments change no cursor, so an open page
+    re-renders on a timer (`NightRefresh`, spread over 20 seconds): the
+    board going up, and each kickoff. Check-ins and standins show as of the
+    last re-render.
+  - **"Kicked off 8:00 PM" is not "Live".** A series is LIVE only once its
+    first game is in or a verified stream shows it; the board never claims
+    more than that. "Game 2" hides with the scores, since it gives one away.
 - **Its open games are a list of compact rows** once the slate has two or more
   series (`this-week.tsx`): both sides, each with its standin-aware check-in
   count ("3/5 in", shared `matchNightRoster`, as on `/schedule`) and one
@@ -758,13 +800,6 @@ image has changed. The rules are in `next.config.ts`, and
   upset ("Week 5 upset · X beat Y 2–0, from 6 points behind going into the
   week"), else nothing. Both judge the matches Home already loaded and add
   no query; `week-highlights.test.ts` pins the wiring.
-- **`CaptainStrip` (sitting captains only) sits under the hero, above
-  `AdminStrip`:** "N things need you · Week 3 vs X first", "Nothing needs
-  you right now", or before the auction "Your team: X", and "Manage your
-  team" opens `/captains`. It counts what `loadCaptainTodoRows` finds, the
-  same rule the page and the match page read, plus one for missing check-ins
-  (`loadCaptainCheckins`; "3 of 5 haven't checked in" when that is all). Database reads only, run for
-  captains only.
 - **`AdminStrip` (admins only) repeats `/admin`'s next step word for word**
   plus the Needs attention count (`adminHomeLine`). Feed `adminNextStep` and
   `matchAttention` the same inputs as `/admin` or they drift. Database reads
@@ -2266,7 +2301,7 @@ check (`src/lib/captains.test.ts` pins every one of them):
 - **Who gets it is one rule, `captainsPageOpen`** (`src/lib/captains.ts`): a
   team whose `Team.captainId` is the viewer, not withdrawn, in the active
   season, from SIGNUPS through PLAYOFFS. The header link, the phone tab,
-  Home's `CaptainStrip` and the page all read it. `Team.captainId` is the
+  Home's "Waiting on you" card and the page all read it. `Team.captainId` is the
   authority, never a roster row's `isCaptain`. Anyone else at `/captains`
   gets "This page is for team captains"; a signed-out visitor goes to
   `/login?next=/captains`.
@@ -2287,7 +2322,7 @@ check (`src/lib/captains.test.ts` pins every one of them):
   kickoff (`nextCheckinFixture`, `captain-checkins.ts`). Any earlier it would
   sit there all week. "Can't make it" is an answer; that seat is the standin
   line's. It counts as one thing in the jump bar, the match's tile and Home's
-  `CaptainStrip`, but not in the match page's "Waiting on you", whose Matchup
+  "Waiting on you" card (which leaves the captain's own answer out), but not in the match page's "Waiting on you", whose Matchup
   card already lists the answers. While Needs you draws Remind for a match,
   the match controls below don't (`nudgedMatchId`): one per match on the page.
 - **Your matches** (`match-desk.tsx`): tiles pick one of the team's open
@@ -2465,6 +2500,9 @@ link directly to that channel on TV. Following midstream gives immediate
 access without sending the earlier live notification.
 
 ### Alerts (`/me/notifications`)
+
+The "Phone alerts" box at the top of Alert settings has its own note:
+[phone-alerts](phone-alerts.md).
 
 Every signed-in page has a bell beside the avatar, even before you follow
 anyone. A gold dot means there are unread items. The bell previews up to

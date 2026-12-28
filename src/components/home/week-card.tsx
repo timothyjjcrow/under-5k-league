@@ -57,6 +57,7 @@ export function WeekCard({
   teams,
   seasonId,
   streamLink,
+  night,
   children,
 }: {
   weeks: WeekData[];
@@ -66,6 +67,12 @@ export function WeekCard({
   seasonId: string;
   /** The studio link for someone who streams. */
   streamLink?: ReactNode;
+  /**
+   * Set while tonight's board is the focus week's panel: how its series stand
+   * ("2 live · 3 to come"). The board leads, edge to edge, and the week
+   * buttons go under it.
+   */
+  night?: string;
   /** The focus week's open series. Its own rows in `weeks` leave them out. */
   children: ReactNode;
 }) {
@@ -80,15 +87,45 @@ export function WeekCard({
     window.history.replaceState(null, "", url);
   }
   const played = shown.completed === shown.total;
+  const onNight = current && !!night;
+  const weekButtons = weeks.length > 1 ? (
+    <div role="group" aria-label="Choose a week"
+      className={cn("grid gap-1.5 border-line-soft px-3 pb-3 pt-3 [grid-template-columns:repeat(auto-fit,minmax(2.75rem,1fr))] sm:px-4", night ? "border-t" : "border-b")}>
+      {weeks.map(({ week, total, completed }) => {
+        const active = week === shown.week;
+        return (
+          <button
+            key={week}
+            type="button"
+            aria-pressed={active}
+            aria-label={`Week ${week}: ${completed} of ${total} series final${week === focus ? ", current week" : ""}`}
+            onClick={() => pick(week)}
+            className={cn(
+              "flex min-h-11 min-w-0 flex-col items-center justify-center gap-1.5 rounded-md border px-1.5 transition-colors hover:border-accent/80 hover:text-accent",
+              active ? "border-accent/55 bg-accent/15 text-accent" : "border-line bg-surface text-fg",
+            )}
+          >
+            <span aria-hidden className="text-xs font-semibold tabular-nums">
+              {weeks.length <= 4 ? "Week " : "W"}{week}
+            </span>
+            <span aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-line">
+              <span className={cn("block h-full rounded-full", active ? "bg-accent" : "bg-teal-300")}
+                style={{ width: `${(100 * completed) / total}%` }} />
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  ) : null;
   return (
-    <Card id="this-week" className="min-w-0 scroll-mt-20 overflow-hidden">
+    <Card id="this-week" className={cn("min-w-0 scroll-mt-20 overflow-hidden", onNight && "border-accent/50")}>
       <CardHeader
         headingLevel={2}
         focusableHeading
         prominent
         title={current ? focusTitle : `${shown.tiebreaker ? "Tiebreaker week · " : ""}Week ${shown.week}`}
         subtitle={
-          played ? "All results in" : shown.kickoff ? (
+          onNight ? night : played ? "All results in" : shown.kickoff ? (
             <>
               <LocalTime ts={shown.kickoff.ts} variant="full" initial={shown.kickoff.text} />
               <Countdown targetMs={shown.kickoff.ts} />
@@ -105,39 +142,11 @@ export function WeekCard({
           </div>
         }
       />
-      {weeks.length > 1 ? (
-        <div role="group" aria-label="Choose a week"
-          className="grid gap-1.5 border-b border-line-soft px-3 pb-3 pt-3 [grid-template-columns:repeat(auto-fit,minmax(2.75rem,1fr))] sm:px-4">
-          {weeks.map(({ week, total, completed }) => {
-            const active = week === shown.week;
-            return (
-              <button
-                key={week}
-                type="button"
-                aria-pressed={active}
-                aria-label={`Week ${week}: ${completed} of ${total} series final${week === focus ? ", current week" : ""}`}
-                onClick={() => pick(week)}
-                className={cn(
-                  "flex min-h-11 min-w-0 flex-col items-center justify-center gap-1.5 rounded-md border px-1.5 transition-colors hover:border-accent/80 hover:text-accent",
-                  active ? "border-accent/55 bg-accent/15 text-accent" : "border-line bg-surface text-fg",
-                )}
-              >
-                <span aria-hidden className="text-xs font-semibold tabular-nums">
-                  {weeks.length <= 4 ? "Week " : "W"}{week}
-                </span>
-                <span aria-hidden className="h-1 w-full overflow-hidden rounded-full bg-line">
-                  <span className={cn("block h-full rounded-full", active ? "bg-accent" : "bg-teal-300")}
-                    style={{ width: `${(100 * completed) / total}%` }} />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-      <CardBody className="@container space-y-3 p-3 sm:p-4">
+      {night ? null : weekButtons}
+      <CardBody className={cn("@container", onNight ? "p-0" : "space-y-3 p-3 sm:p-4")}>
         <div hidden={!current} className="empty:hidden">{children}</div>
         {shown.series.length > 0 ? (
-          <ul aria-label={`Week ${shown.week} series`} className={cn("grid gap-3", shown.series.length > 1 && "@2xl:grid-cols-2")}>
+          <ul aria-label={`Week ${shown.week} series`} className={cn("grid gap-3", onNight && "border-t border-line-soft p-3 sm:p-4", shown.series.length > 1 && "@2xl:grid-cols-2")}>
             {shown.series.map((series) => (
               <li key={series.id} className="min-w-0">
                 <SeriesRow series={series} teams={teams} ownTime={!shown.kickoff} />
@@ -151,6 +160,7 @@ export function WeekCard({
           </Link>
         ) : null}
       </CardBody>
+      {night ? weekButtons : null}
     </Card>
   );
 }

@@ -2,17 +2,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("@/lib/auth", () => ({ destroySession: vi.fn() }));
+vi.mock("@/lib/phone-cookie", () => ({ forgetThisPhone: vi.fn() }));
 
 import { destroySession } from "@/lib/auth";
+import { forgetThisPhone } from "@/lib/phone-cookie";
 import { POST } from "./route";
 
 const destroy = vi.mocked(destroySession);
+const forget = vi.mocked(forgetThisPhone);
 const missingOriginHeaders: Record<string, string>[] = [
   {},
   { host: "league.example" },
 ];
 
-beforeEach(() => destroy.mockReset());
+beforeEach(() => {
+  destroy.mockReset();
+  forget.mockReset();
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe("logout", () => {
@@ -25,6 +31,8 @@ describe("logout", () => {
     );
 
     expect(destroy).toHaveBeenCalledOnce();
+    // This phone's alerts stop with the session.
+    expect(forget).toHaveBeenCalledOnce();
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(
       "https://league.example/login?signedOut=1",
@@ -41,6 +49,7 @@ describe("logout", () => {
 
     expect(res.status).toBe(403);
     expect(destroy).not.toHaveBeenCalled();
+    expect(forget).not.toHaveBeenCalled();
   });
 
   it("treats an opaque or malformed Origin as untrusted instead of throwing", async () => {
@@ -106,6 +115,8 @@ describe("logout on a self-hosted league", () => {
     const res = await atBindAddress("https://us.ggd2l.com");
 
     expect(destroy).toHaveBeenCalledOnce();
+    // This phone's alerts stop with the session.
+    expect(forget).toHaveBeenCalledOnce();
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe(
       "https://us.ggd2l.com/login?signedOut=1",

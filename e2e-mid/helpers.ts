@@ -1,4 +1,5 @@
-import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import type { PrismaClient } from "@prisma/client";
+import { expect, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 /**
  * Wait until React has hydrated `target` and the main thread is idle
@@ -520,4 +521,32 @@ export async function openUpcomingMatches(page: Page) {
   await untilHydrated(page, page.locator("#main #adm-schedule summary").first());
   for (let left = await folded.count(); left > 0; left--) await folded.first().click();
   await expect(folded).toHaveCount(0);
+}
+
+/**
+ * Run with nothing kicking off tonight. The fixture's live series puts
+ * Home's match-night board up, and some specs are about the Week card of an
+ * ordinary day. Moves the active season's open kickoffs three days out, live
+ * ones included, and puts each back.
+ */
+export async function onQuietNight(
+  db: PrismaClient,
+  request: APIRequestContext,
+  run: () => Promise<void>,
+) {
+  const open = await db.match.findMany({
+    where: { season: { isActive: true }, status: { not: "COMPLETED" }, scheduledAt: { not: null } },
+    select: { id: true, scheduledAt: true },
+  });
+  const move = async (at: (kickoff: Date) => Date) => {
+    await db.$transaction(open.map((m) =>
+      db.match.update({ where: { id: m.id }, data: { scheduledAt: at(m.scheduledAt!) } })));
+    expect((await request.post("/api/test/cache")).ok()).toBe(true);
+  };
+  try {
+    await move((kickoff) => new Date(kickoff.getTime() + 3 * 86_400_000));
+    await run();
+  } finally {
+    await move((kickoff) => kickoff);
+  }
 }

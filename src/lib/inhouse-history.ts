@@ -45,7 +45,8 @@ export function inhouseEndedAt(row: InhouseCompletionTimeline): Date {
  * screens; search, the dates and the page box reach the rest. */
 export const INHOUSE_HISTORY_PAGE_SIZE = 25;
 
-const NIGHT_ENDS_HOUR = 6;
+/** Shared with the busy-times card: a game before this hour is last night's. */
+export const INHOUSE_NIGHT_ENDS_HOUR = 6;
 
 /**
  * The night a game belongs to, on the given clock: "Sat, Dec 26". A game
@@ -62,7 +63,7 @@ export function inhouseNight(
     weekday: "short",
     month: "short",
     day: "numeric",
-  }).format(new Date(playedAt.getTime() - NIGHT_ENDS_HOUR * 3_600_000));
+  }).format(new Date(playedAt.getTime() - INHOUSE_NIGHT_ENDS_HOUR * 3_600_000));
 }
 
 /** Clamp a URL page number to the permanent archive's actual bounds. */

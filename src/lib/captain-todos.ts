@@ -1,6 +1,6 @@
 // What is waiting on a team's captain in one match, as data.
 //
-// The match page's "Waiting on you" list, Home's captain line and Captain's
+// The match page's "Waiting on you" list, Home's "Waiting on you" card and Captain's
 // Quarters all read this one function, so the three can never disagree about
 // what a captain owes. Each item uses the same capability gate as the card
 // that answers it, so no surface points at a card that isn't there.

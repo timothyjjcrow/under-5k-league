@@ -23,6 +23,8 @@ const prismaMocks = vi.hoisted(() => ({
   inhouseDuel: { findMany: vi.fn() },
   // No unsettled bans unless a test says so.
   inhouseBan: { findMany: vi.fn().mockResolvedValue([]) },
+  // Nor a phone signed up for alerts.
+  phoneAlert: { findMany: vi.fn().mockResolvedValue([]) },
   leagueAnnouncement: { findMany: vi.fn() },
   inhouseAnnouncement: { findMany: vi.fn() },
   importCandidate: { findMany: vi.fn() },
@@ -193,6 +195,14 @@ describe("computeAutomationGateSnapshot", () => {
     expect(wake(null)).toMatchObject({ nextWakeAtMs: Number.MAX_SAFE_INTEGER, reason: null });
   });
 
+  it("wakes for the next phone alert, and now for one that's due", () => {
+    const wake = (at: number | null) => computeAutomationGateSnapshot(inputs({
+      phoneAlertAt: at, matchStreams: false, leagueWebhookConfigured: false,
+    }), NOW);
+    expect(wake(NOW + 90_000)).toMatchObject({ nextWakeAtMs: NOW + 90_000, reason: "REMINDER" });
+    expect(wake(NOW)).toMatchObject({ nextWakeAtMs: NOW, reason: "REMINDER" });
+  });
+
   it("wakes for a selected match even before result detection", () => {
     expect(computeAutomationGateSnapshot(inputs({ matchStreams: true }), NOW))
       .toMatchObject({ nextWakeAtMs: NOW, reason: "MATCH_STREAMS" });
@@ -203,7 +213,7 @@ describe("computeAutomationGateSnapshot", () => {
 
     expect(AUTOMATION_GATE_HARD_HORIZON_MS).toBe(60 * 60_000);
     expect(snapshot).toEqual({
-      version: 22,
+      version: 23,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -297,7 +307,7 @@ describe("computeAutomationGateSnapshot", () => {
     );
 
     expect(snapshot).toEqual({
-      version: 22,
+      version: 23,
       computedAtMs: NOW,
       nextWakeAtMs: Number.MAX_SAFE_INTEGER,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS,
@@ -2397,7 +2407,7 @@ describe("cached decision boundary", () => {
     await expect(getAutomationGateDecision(NOW)).resolves.toEqual({ run: true });
 
     cacheMocks.cached.mockResolvedValueOnce({
-      version: 22,
+      version: 23,
       computedAtMs: NOW,
       nextWakeAtMs: NOW + 1,
       hardWakeAtMs: NOW + AUTOMATION_GATE_HARD_HORIZON_MS + 1,

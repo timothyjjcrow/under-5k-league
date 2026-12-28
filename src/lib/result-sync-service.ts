@@ -47,6 +47,7 @@ import { syncInhouseBoard } from "./inhouse-board-service";
 import { syncLeagueStatusFromWorker } from "./league-status-service";
 import { syncLeagueRolesFromWorker } from "./discord-league-roles";
 import { sendDueFollowAlerts } from "./follow-delivery";
+import { sendDuePhoneAlerts } from "./phone-alert-service";
 import { sendDueCastReminders } from "./cast-reminders";
 import { syncMatchStreams } from "./match-stream-service";
 import { syncLiveStreamsFromWorker } from "./live-stream-service";
@@ -1511,6 +1512,20 @@ export async function runResultSync(
     } catch (error) {
       issues.push(RESULT_SYNC_ISSUE.REMINDER);
       logStepFailure("follow-alerts", error);
+    }
+  }
+
+  // Check-in, kickoff and follows, to the phones that asked. A push service
+  // is as quick as Discord, so it takes the same smallest step.
+  if (canStartWork(options, MIN_DISCORD_STEP_MS)) {
+    try {
+      await sendDuePhoneAlerts({
+        deadlineMs: options.deadlineMs === undefined ? undefined : options.deadlineMs - MIN_DB_STEP_MS,
+        signal: options.signal,
+      });
+    } catch (error) {
+      issues.push(RESULT_SYNC_ISSUE.REMINDER);
+      logStepFailure("phone-alerts", error);
     }
   }
 

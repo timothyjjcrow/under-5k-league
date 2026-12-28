@@ -160,20 +160,14 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
     recorded += 1;
 
     await page.goto("/");
-    // The Week card: the upset is chipped, and said, without losing the
-    // row's "won the series · Match details" ending.
-    const recent = page.locator("#this-week");
-    const upsetRow = recent.locator(`li a[href="${couriersHref}"]`);
-    await expect(upsetRow).toHaveAccessibleName(
-      new RegExp(`Upset: ${COURIERS} won the series · Match details$`),
-    );
-    await expect(upsetRow.getByText("Upset", { exact: true })).toBeVisible();
-    const formRow = recent.locator(`li a[href="${techiesHref}"]`);
-    await expect(formRow).toHaveAccessibleName(
-      new RegExp(`${TECHIES} won the series · Match details$`),
-    );
-    await expect(formRow).not.toHaveAccessibleName(/Upset/);
-    await expect(formRow.getByText("Upset", { exact: true })).toHaveCount(0);
+    // The Week card (or tonight's board on it): the upset is chipped, and
+    // said to a screen reader.
+    const row = (href: string | null) =>
+      page.locator("#this-week li").filter({ has: page.locator(`a[href="${href}"]`) });
+    await expect(row(couriersHref)).toContainText(`Upset: ${COURIERS} won the series`);
+    await expect(row(couriersHref).getByText("Upset", { exact: true })).toBeVisible();
+    await expect(row(techiesHref)).toContainText(`${TECHIES} won the series`);
+    await expect(row(techiesHref)).not.toContainText("Upset");
 
     // The week's biggest upset, on its own line.
     const highlight = page.getByRole("region", { name: "Week 5 upset" });

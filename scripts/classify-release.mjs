@@ -43,6 +43,11 @@ const STRICT_FILES = new Set([
   "postcss.config.js",
   "postcss.config.mjs",
   "postcss.config.ts",
+  // The service worker behind phone alerts: code that stays on players'
+  // phones between visits, unlike the artwork beside it in public/.
+  "public/sw.js",
+  // Runs once as each server process starts (it begins the page counts).
+  "src/instrumentation.ts",
   // The Next proxy that re-issued the session cookie on page loads, removed
   // 2026-10-14 (a separate, often-cold Vercel function on every signed-in
   // page load; POST /api/auth/refresh does it weekly now). Named so its

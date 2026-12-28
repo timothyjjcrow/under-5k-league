@@ -126,7 +126,7 @@ describe("dashboard: where the viewer stands", () => {
 
   it("gives a full slate one stake line a side, the viewer's series first", () => {
     expect(page).toContain("viewerTeamId={myTeam?.id}");
-    expect(page).toContain("const focus = orderSlate(slate, viewerTeamId);");
+    expect(page).toContain("const focus = night ?? orderSlate(slate, viewerTeamId);");
     expect(page).toContain("const kickoff = sharedKickoff(focus);");
     const rows = page.slice(
       page.indexOf("if (focus.length > 1) {"),

@@ -11,6 +11,10 @@ import { AccountHeader } from "@/components/account-tabs";
 import { feedPreview, notificationFeed, readPreferences } from "@/lib/notification-service";
 import { groupLabels, type NotificationItem } from "@/lib/notification-types";
 import { InboxAction, RefreshInbox } from "../following/controls";
+import { LEAGUE_CONFIG } from "@/lib/league-config";
+import { listPhones, phoneAlertPublicKey } from "@/lib/phone-alert-service";
+import { thisPhoneId } from "@/lib/phone-cookie";
+import { PhoneAlerts } from "./phone-alerts";
 import { PreferenceEditor } from "./settings/preference-editor";
 
 export const metadata = { title: "Alerts", robots: { index: false, follow: false, nocache: true } };
@@ -55,7 +59,11 @@ function Section({ label, items, userId }: { label: string; items: NotificationI
 export default async function Notifications() {
   const user = await getSessionUser();
   if (!user) redirect(signInHref("/me/notifications"));
-  const [feed, preferences] = await Promise.all([notificationFeed(user.id), readPreferences(user.id)]);
+  const [feed, preferences, phones, phoneId, publicKey] = await Promise.all([
+    notificationFeed(user.id), readPreferences(user.id),
+    listPhones(user.id), thisPhoneId(), phoneAlertPublicKey(),
+  ]);
+  const phone = phones.find(p => p.id === phoneId) ?? null;
   const { items } = feed;
   const unread = items.filter(i => !i.read).map(i => i.key);
   return (
@@ -83,6 +91,12 @@ export default async function Notifications() {
       <section id="settings" aria-labelledby="alert-settings" tabIndex={-1} className="min-w-0 scroll-mt-24 focus-visible:outline-accent">
         <h2 id="alert-settings" className="font-display text-xl font-semibold">Alert settings</h2>
         <p className="mt-1 text-sm text-muted">Choose what appears in your bell and this list, on every device. Discord is separate.</p>
+        <PhoneAlerts key={`${user.id}:${phone?.id}`} appName={LEAGUE_CONFIG.name} publicKey={publicKey}
+          thisPhone={phone && { matchFound: phone.matchFound, matches: phone.matches, following: phone.following }}
+          others={phones.filter(p => p !== phone).map(p => ({
+            id: p.id, label: p.label,
+            added: p.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: LEAGUE_CONFIG.timeZone }),
+          }))} />
         <PreferenceEditor key={user.id} userId={user.id} initial={preferences} />
       </section>
       </div>

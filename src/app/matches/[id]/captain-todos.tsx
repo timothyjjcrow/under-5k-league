@@ -22,7 +22,7 @@ import {
  * below the scoreboard and any box scores; without this a captain arriving
  * from a Discord ping had to scroll a phone-height or more to learn anything
  * was waiting. The rules are `captainTodos` (src/lib/captain-todos.ts), which
- * Home's captain line and the Captains page read too.
+ * Home's "Waiting on you" card and the Captains page read too.
  */
 export async function CaptainTodos({
   match,

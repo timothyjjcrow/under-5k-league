@@ -1,4 +1,5 @@
 import { nextFollowAlertAt } from "./follow-delivery";
+import { nextPhoneAlertAt } from "./phone-alert-service";
 import { twitchConfigured } from "./twitch";
 import { streamMonitorWhere } from "./match-stream";
 import { nextCastReminderAt } from "./cast-reminders";
@@ -276,6 +277,7 @@ export type AutomationGateInputs = {
   matchStreams?: boolean;
   castReminderAt?: number | null;
   followAlertAt?: number | null;
+  phoneAlertAt?: number | null;
   /**
    * Candidate rows of the games the last league-feed pass waited on
    * (`LEAGUE_FEED_WAIT`), read only while that pass's claim still stands.
@@ -1297,6 +1299,7 @@ export function computeAutomationGateSnapshot(
   // Private kickoff reminders are independent of live streams and the
   // public league webhook. An overdue, unclaimed reminder wakes now.
   if (inputs.followAlertAt != null) addCandidate(candidates, nowMs, inputs.followAlertAt, "REMINDER");
+  if (inputs.phoneAlertAt != null) addCandidate(candidates, nowMs, inputs.phoneAlertAt, "REMINDER");
   if (inputs.castReminderAt != null) {
     addCandidate(candidates, nowMs, inputs.castReminderAt, "REMINDER");
   }
@@ -1447,6 +1450,7 @@ export async function loadAutomationGateSnapshot(
     inhouseRegrades,
     castReminderAt,
     followAlertAt,
+    phoneAlertAt,
   ] = await Promise.all([
     prisma.setting.findMany({
       where: {
@@ -1596,6 +1600,7 @@ export async function loadAutomationGateSnapshot(
     }),
     season ? nextCastReminderAt(nowMs) : null,
     season ? nextFollowAlertAt(nowMs) : null,
+    season ? nextPhoneAlertAt(nowMs) : null,
   ]);
 
   const settings = Object.fromEntries(
@@ -1672,6 +1677,7 @@ export async function loadAutomationGateSnapshot(
       boardNeedsSync,
       castReminderAt,
       followAlertAt,
+      phoneAlertAt,
       matchStreams: closeBoard || (twitchConfigured() && !!await prisma.streamChannel.findFirst({
         where: streamMonitorWhere(nowMs, !!normalizeDiscordWebhookUrl(settings[SETTING_KEYS.LIVE_WEBHOOK_URL])),
         select: { id: true },

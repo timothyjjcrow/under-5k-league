@@ -225,7 +225,7 @@ test("a rostered player sees where they stand, their series first and a one-tap 
 
   // This week: one row a series, the viewer's first and marked.
   await expect(
-    main.getByRole("heading", { name: /^This week · Week \d+$/ }),
+    main.getByRole("heading", { name: /^(This week|Tonight|Today) · Week \d+$/ }),
   ).toBeVisible();
   const week = main
     .getByRole("list")

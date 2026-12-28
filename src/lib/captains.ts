@@ -1,5 +1,5 @@
 // When the Captains page (/captains) is offered: one rule for the header
-// link, the phone tab, Home's captain line and the page itself, so no surface
+// link, the phone tab, Home's "Waiting on you" card and the page itself, so no surface
 // links a page that would only say "this is for captains".
 
 import { SEASON_STATUS } from "./constants";

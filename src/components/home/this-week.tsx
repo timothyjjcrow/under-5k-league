@@ -22,6 +22,8 @@ import {
 } from "@/lib/availability";
 import { MATCH_PHASE } from "@/lib/constants";
 import { homeWeeks, orderSlate, sharedKickoff } from "@/lib/home-slate";
+import { boardCounts, boardState, matchNight, nightWord } from "@/lib/match-night-board";
+import type { MatchStream } from "@/lib/match-stream";
 import { pickemControlFor } from "@/lib/pickem";
 import { prisma } from "@/lib/prisma";
 import type { SeasonSnapshot } from "@/lib/queries";
@@ -37,12 +39,16 @@ import { cn } from "@/lib/utils";
 import { LiveChip } from "./live-chip";
 import { SlateBrowser } from "./slate-browser";
 import { WeekCard } from "./week-card";
+import { LEAGUE_CONFIG } from "@/lib/league-config";
+import { loadStandinBoardSummary } from "@/lib/standin-offer-service";
 import { teamHueVar } from "@/lib/team-hues";
+import { MatchNightBoard } from "./match-night-board";
 import { fmtWhen } from "./when";
 
 /**
  * The matches everyone cares about right now: this week's slate during the
- * regular season, the open round during playoffs.
+ * regular season, the open round during playoffs. While two or more of them
+ * are being played, tonight's board (`MatchNightBoard`) leads the card.
  *
  * Two shapes. A slate of ONE (a round down to its last series, the grand
  * final) is a face-off card with the big kickoff clock. A slate of two
@@ -56,6 +62,7 @@ export async function ThisWeek({
   season,
   matches,
   streamAction,
+  streams = [],
   teams,
   teamName,
   teamLogoUrl,
@@ -70,6 +77,8 @@ export async function ThisWeek({
   season: SeasonSnapshot["season"];
   matches: Match[];
   streamAction?: string;
+  /** Verified league broadcasts, for the match-night board's Watch links. */
+  streams?: readonly MatchStream[];
   teams: SeasonSnapshot["teams"];
   teamName: Map<string, string>;
   teamLogoUrl: Map<string, string | null>;
@@ -96,7 +105,8 @@ export async function ThisWeek({
     matches.some((m) => m.phase === MATCH_PHASE.PLAYOFF || m.phase === MATCH_PHASE.FINAL);
   const weeks = bracketDrawn ? [] : homeWeeks(matches, nowMs);
   if (slate.length === 0 && weeks.length === 0) return null;
-  const focus = orderSlate(slate, viewerTeamId);
+  const night = matchNight(matches, nowMs);
+  const focus = night ?? orderSlate(slate, viewerTeamId);
   // One kickoff for the whole slate goes in the header, once.
   const kickoff = sharedKickoff(focus);
   const playoffRounds = playoffTotalRounds(matches);
@@ -104,7 +114,7 @@ export async function ThisWeek({
   // gold clock, instead of dressing it like any other round.
   const finalOnly = focus.length === 1 && focus[0].phase === MATCH_PHASE.FINAL;
 
-  const [avail, standinRows] = await Promise.all([
+  const [avail, standinRows, standins] = await Promise.all([
     showCheckins
       ? prisma.matchAvailability.findMany({
           where: { matchId: { in: focus.map((m) => m.id) } },
@@ -127,6 +137,8 @@ export async function ThisWeek({
           },
         })
       : Promise.resolve([]),
+    // The shared half-minute summary, so a busy night reads it once.
+    night ? loadStandinBoardSummary(season, nowMs) : null,
   ]);
   const rosterOf = new Map(
     teams.map((t) => [t.id, t.members.map((m) => m.userId)]),
@@ -187,15 +199,17 @@ export async function ThisWeek({
     </div>
   );
   /** The regular season's card carries every week; the slate is its open one. */
-  const inWeeks = (panel: ReactNode) => {
-    const open = new Set(slate.map((m) => m.id));
+  const inWeeks = (panel: ReactNode, tonight?: { title: string; counts: string }) => {
+    const open = new Set((night ?? slate).map((m) => m.id));
     const when = (d: Date | null) => d ? { ts: d.getTime(), text: fmtWhen(d) ?? "" } : null;
-    const focusWeek = slate[0]?.week ??
+    // An older week's postponed series never takes tonight's place.
+    const focusWeek = night?.find((m) => m.status !== "COMPLETED")?.week ?? slate[0]?.week ??
       weeks.findLast((w) => w.completed > 0)?.week ?? weeks[weeks.length - 1].week;
     return (
       <WeekCard
         focus={focusWeek}
-        focusTitle={slate.length > 0 ? title : `Latest results · Week ${focusWeek}`}
+        night={tonight?.counts}
+        focusTitle={tonight ? tonight.title : slate.length > 0 ? title : `Latest results · Week ${focusWeek}`}
         teams={Object.fromEntries(teams.map((t) => [t.id, { name: t.name, logoUrl: t.logoUrl }]))}
         seasonId={season.id}
         streamLink={streamLink}
@@ -213,6 +227,64 @@ export async function ThisWeek({
       </WeekCard>
     );
   };
+  if (night) {
+    const round = (m: Match) => matchRoundLabel(m, playoffRounds);
+    const shared = night.every((m) => round(m) === round(night[0]));
+    const word = nightWord(night[0].scheduledAt!, LEAGUE_CONFIG.timeZone);
+    const tonight = {
+      title: shared ? `${word} · ${round(night[0])}` : word,
+      counts: boardCounts(night.map((m) => ({
+        state: boardState(m, streams.some((s) => s.match.id === m.id), nowMs),
+      }))),
+    };
+    const board = (
+      <MatchNightBoard
+        matches={night}
+        nowMs={nowMs}
+        roundOf={(m) => (shared ? null : round(m))}
+        side={pickSide}
+        viewerTeamId={viewerTeamId}
+        streams={streams}
+        needs={standins?.needs ?? []}
+        upsets={upsets}
+        checkin={(matchId, teamId) => {
+          const c = checkins(matchId, teamId);
+          return c ? <CheckinCount checkins={c} /> : null;
+        }}
+        stake={(matchId, teamId) => (
+          <StakeLine stake={slateStakeLine(report?.teams.get(teamId), matchId)} />
+        )}
+        pick={(m) => {
+          const control = pickFor(m);
+          return control ? (
+            <PickemTray
+              control={control}
+              matchId={m.id}
+              roundLabel={round(m)}
+              home={pickSide(m.homeTeamId)}
+              away={pickSide(m.awayTeamId)}
+              locksAt={m.scheduledAt?.getTime() ?? null}
+              layout="inline"
+            />
+          ) : null;
+        }}
+      />
+    );
+    if (weeks.length > 0) return inWeeks(board, tonight);
+    return (
+      <Card id="this-week" className="@container scroll-mt-20 overflow-hidden border-accent/50">
+        <CardHeader
+          headingLevel={2}
+          focusableHeading
+          prominent
+          title={tonight.title}
+          subtitle={tonight.counts}
+          action={fullSchedule}
+        />
+        {board}
+      </Card>
+    );
+  }
   if (slate.length === 0) return inWeeks(null);
 
   if (focus.length > 1) {
@@ -341,20 +413,7 @@ export async function ThisWeek({
                             <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">
                               {teamName.get(teamId) ?? "?"}
                             </span>
-                            {stake ? (
-                              <span
-                                className={cn(
-                                  "block text-xs leading-snug",
-                                  stake.tone === "success"
-                                    ? "text-success"
-                                    : stake.tone === "accent"
-                                      ? "text-accent"
-                                      : "text-muted",
-                                )}
-                              >
-                                {stake.text}
-                              </span>
-                            ) : null}
+                            <StakeLine stake={stake} />
                           </span>
                           {!live && !c && record?.played ? (
                             <span className="shrink-0 text-xs tabular-nums text-muted">
@@ -632,6 +691,25 @@ export async function ThisWeek({
       />
       <CardBody className="p-3 sm:p-4">{faceOff}</CardBody>
     </Card>
+  );
+}
+
+/** What the series means for a side's playoff place, under its name. */
+function StakeLine({ stake }: { stake: ReturnType<typeof slateStakeLine> }) {
+  if (!stake) return null;
+  return (
+    <span
+      className={cn(
+        "block text-xs leading-snug",
+        stake.tone === "success"
+          ? "text-success"
+          : stake.tone === "accent"
+            ? "text-accent"
+            : "text-muted",
+      )}
+    >
+      {stake.text}
+    </span>
   );
 }
 

@@ -43,7 +43,7 @@ export const metadata = { title: "Captains" };
  * instead. Each control posts to the same server action, which
  * re-checks the captain and the season, so nothing here can do more than
  * those cards can. "Needs you" is `captainTodos` over every open match, the
- * rule the match page's "Waiting on you" list and Home's captain line read,
+ * rule the match page's "Waiting on you" list and Home's "Waiting on you" card read,
  * plus who still owes a check-in for the next match (`loadCaptainCheckins`).
  */
 export default async function CaptainsPage({

@@ -36,6 +36,7 @@ import { RecentResult } from "./recent-result";
 import { InhouseRoom } from "@/components/inhouse-room";
 import { DuelLadderCard } from "./duel-ladder-card";
 import { InhouseBansCard } from "./bans-card";
+import { InhouseBusyCard } from "./busy-card";
 import {
   InhouseNightCard,
   loadCurrentInhouseNight,
@@ -327,6 +328,11 @@ export default async function InhousePage({
             one read, streamed so it never holds up the room. */}
         <Suspense fallback={null}>
           <InhouseNightCard invite={invite} />
+        </Suspense>
+        {/* The busiest nights and hours, for someone looking at an empty
+            queue; nothing until there are enough games to say. */}
+        <Suspense fallback={null}>
+          <InhouseBusyCard />
         </Suspense>
         {/* The inhouse bans running now, with their reasons, as on the
             Discord board (Tim, 2026-11-02). Under the room and the plans,
