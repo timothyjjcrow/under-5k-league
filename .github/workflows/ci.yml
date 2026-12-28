@@ -526,9 +526,10 @@ jobs:
       matrix:
         region: [us, eu]
     runs-on: ubuntu-latest
-    # All three browser suites run serially here. With the expanded season
-    # coverage they can use 40 minutes before the playoff suite even starts.
-    timeout-minutes: 60
+    # All three browser suites run serially here. A passing run takes 40 to 60
+    # minutes, and a run cut off at the limit is cancelled, so it uploads no
+    # Playwright report. Keep the limit well clear of a slow passing run.
+    timeout-minutes: 90
     env:
       DATABASE_URL: "file:./dev.db"
       ALLOW_DEV_LOGIN: "true"
