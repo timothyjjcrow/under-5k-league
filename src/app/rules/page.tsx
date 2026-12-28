@@ -86,7 +86,7 @@ export default async function RulesPage() {
             label: section.title,
             keywords: section.rules.join(" "),
             content: (
-              <FinderSection id={section.id} title={section.title} className="scroll-mt-56 target:border-accent/60 lg:scroll-mt-24">
+              <FinderSection id={section.id} title={section.title} className="scroll-mt-44 target:border-accent/60 lg:scroll-mt-24">
                   <ul className="list-disc space-y-2.5 pl-5 text-sm leading-relaxed [overflow-wrap:anywhere] marker:text-muted">
                     {section.rules.map((rule) => (
                       <li key={rule}><FinderText text={rule} /></li>

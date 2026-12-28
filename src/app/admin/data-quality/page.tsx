@@ -98,7 +98,7 @@ export default async function DataQualityPage({
                 <li
                   key={id}
                   id={anchor}
-                  className="scroll-mt-56 lg:scroll-mt-24"
+                  className="scroll-mt-44 lg:scroll-mt-24"
                 >
                   <Card>
                     <CardBody className="space-y-2 text-sm [overflow-wrap:anywhere]">

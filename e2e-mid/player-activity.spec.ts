@@ -73,7 +73,7 @@ test("player highlights keep pub and inhouse records separate and retire signup 
       // The profile lists signup favorites once, in Hero pool.
       if (url === profile) {
         await expect(favorite).toHaveCount(0);
-        await expect(page.locator("#player-heroes")).toContainText("Axe");
+        await expect(page.locator("#player-heroes").getByRole("img", { name: "Axe", exact: true })).toBeVisible();
       } else await expect(favorite).toContainText("Axe");
       await expect(five).toHaveAttribute("href", "/inhouse/history?player=" + id);
       await expect(five).toContainText("1h 06m played");

@@ -226,11 +226,12 @@ export function ListFinder({
       <div className="sticky top-16 z-10 min-w-0 bg-bg py-2 lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-2 lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:p-3">
         {search}
         {results.length > 1 && (
-          <nav aria-label={indexLabel} className="overflow-auto overscroll-contain max-lg:mt-1">
-            <ul className="flex lg:flex-col lg:divide-y lg:divide-line-soft">
+          // A phone has the Topics menu beside the search instead.
+          <nav aria-label={indexLabel} className="hidden overflow-auto overscroll-contain lg:block">
+            <ul className="flex flex-col divide-y divide-line-soft">
               {results.map(({ id, label }) => (
                 <li key={id}>
-                  <a href={`#${id}`} className={textLink("my-0 flex min-h-11 items-center rounded-md px-2 py-1 text-sm leading-snug hover:bg-surface-2 max-lg:whitespace-nowrap lg:min-h-10")}>{label}</a>
+                  <a href={`#${id}`} className={textLink("my-0 flex min-h-11 items-center rounded-md px-2 py-1 text-sm leading-snug hover:bg-surface-2 lg:min-h-10")}>{label}</a>
                 </li>
               ))}
             </ul>

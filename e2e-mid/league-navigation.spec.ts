@@ -20,7 +20,7 @@ test("search rules without losing section links or triggering league search", as
   await expect(page.getByText(/No matches. Try another/)).toBeVisible();
   await input.press("Escape");
   await expect(input).toHaveValue("");
-  await page.getByRole("link", { name: "Hosting the lobby" }).click();
+  await page.getByRole("combobox", { name: "Jump to topic" }).selectOption({ label: "Hosting the lobby" });
   await expect(page.locator("#hosting")).toBeInViewport();
   // The jump opens the section a phone starts folded; its title folds it
   // again, and the search stays on screen throughout.
