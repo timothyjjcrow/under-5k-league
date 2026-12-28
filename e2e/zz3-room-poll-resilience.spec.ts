@@ -155,11 +155,15 @@ async function holdOldAndFreshPoll(
       // Capture the response before the synthetic outage, but do not deliver
       // it to the room until after reconnect. This is the transport race the
       // connectivity generation must reject.
+      // Only this one request is old. The room may ask again before the old
+      // reply is let go (its own deadline, or the lot's clock reaching zero
+      // restarts the poll), and that request is a fresh one.
+      phase = "fresh";
       const response = await route.fetch();
       oldStarted.resolve();
       await releaseOld.promise;
-      phase = "fresh";
-      await pass(route, response);
+      // The room may have given this request up by now.
+      await pass(route, response).catch(() => undefined);
       return;
     }
     if (phase === "fresh") {
