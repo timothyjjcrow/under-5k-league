@@ -4,7 +4,7 @@ import {
 } from "./double-elimination";
 import { projectPlayoffField } from "./playoff-field";
 import { serializeFormatConfig } from "./season-format";
-import { bracketPickKey, simulateBracket, teamsStillIn, type SimBracketRow } from "./sim-bracket";
+import { awaitingEarlierGames, bracketPickKey, simulateBracket, teamsStillIn, type SimBracketRow } from "./sim-bracket";
 import type { SimInput, SimMatch, SimScore } from "./simulator";
 
 const win: SimScore = { homeScore: 2, awayScore: 0 };
@@ -220,5 +220,27 @@ describe("teamsStillIn", () => {
   it("lists everyone again once the title is decided", () => {
     expect(teamsStillIn([game("a", "b", true)])).toBeNull();
     expect(teamsStillIn([])).toBeNull();
+  });
+});
+
+describe("rounds a phone folds", () => {
+  const waits = (input: SimInput) => {
+    const { rows } = simulate(input);
+    const rounds = [...new Set(rows.map((row) => row.round))];
+    return rounds.map((round) => awaitingEarlierGames(rows.filter((row) => row.round === round)));
+  };
+
+  it("folds only the rounds fed by earlier games", () => {
+    expect(waits(fixture(16))).toEqual([false, true, true, true]);
+  });
+
+  it("keeps the opening round when every seed is still tied", () => {
+    const input = fixture(16);
+    for (const match of input.matches) {
+      Object.assign(match, { homeScore: 1, awayScore: 1, winnerTeamId: null });
+    }
+    const opening = simulate(input).rows.filter((row) => row.round === 0);
+    expect(opening.every((row) => !row.home.teamId && !row.away.teamId)).toBe(true);
+    expect(waits(input)).toEqual([false, true, true, true]);
   });
 });
