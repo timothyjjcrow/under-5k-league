@@ -70,7 +70,11 @@ test("player highlights keep pub and inhouse records separate and retire signup 
       await expect(pubs).toContainText("68%");
       await expect(pubs).toContainText("Lion · 70W 53L");
       await expect(band).not.toContainText("98765");
-      await expect(favorite).toContainText("Axe");
+      // The profile lists signup favorites once, in Hero pool.
+      if (url === profile) {
+        await expect(favorite).toHaveCount(0);
+        await expect(page.locator("#player-heroes").getByRole("img", { name: "Axe", exact: true })).toBeVisible();
+      } else await expect(favorite).toContainText("Axe");
       await expect(five).toHaveAttribute("href", "/inhouse/history?player=" + id);
       await expect(five).toContainText("1h 06m played");
       await expect(five).toContainText("Pudge · 1W 0L");

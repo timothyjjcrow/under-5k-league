@@ -224,6 +224,7 @@ export async function AutomationRunnerHealth() {
     <Card>
       <CardHeader
         title="Automation runner"
+        subtitleBelow
         subtitle="The scheduled worker behind result imports, reminders and Discord posts, in every league phase."
         action={<Badge tone={badgeTone}>{health.label}</Badge>}
       />

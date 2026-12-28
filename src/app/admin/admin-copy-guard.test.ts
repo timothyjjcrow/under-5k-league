@@ -554,9 +554,8 @@ describe("admin copy names only controls that exist", () => {
     expect(page).toContain("const resultsDue = regularResultsDue(data.matches, nowMs);");
     expect(page).toContain("const due = regularSeasonStatus(resultsDue);");
     expect(page).toContain("adminMatchRowId(resultsDue[0].id)");
-    expect(page).toContain(
-      "outstandingRegularResults: regularResultsDue(data.matches, nowMs).length,",
-    );
+    expect(page).toContain("outstandingRegularResults: resultsDue.length");
+    expect(page).toContain("firstDueMatchId: resultsDue[0]?.id");
   });
 
   // Needs attention links "N rostered players and standins haven't linked

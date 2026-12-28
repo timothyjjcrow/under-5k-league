@@ -941,7 +941,8 @@ describe("the /rules page", () => {
     expect(text).toContain("export const dynamic = \"force-dynamic\"");
     // One page heading and an h2 per section.
     expect(text.match(/<(?:LandscapeHeader|PageTitle|h1)\b/g)).toHaveLength(1);
-    expect(text).toContain("headingLevel={2}");
+    expect(text).toContain("<FinderSection id={section.id} title={section.title}");
+    expect(sourceFile("src/components/list-finder.tsx").text).toContain("headingLevel={2}");
   });
 
   it("reads the season's format from its whole field and its fixtures", () => {

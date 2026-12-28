@@ -26,13 +26,8 @@ const scrimSelect = {
   opponentTeam: { select: { name: true } },
 } as const;
 
-/**
- * The team's practice on its own page: what's coming up (with the lobby
- * setup a booked scrim needs), the last results and its scrim record. Kept
- * apart from the league card above it on purpose: scrims never touch
- * standings. An archived team shows the card only if it scrimmed.
- */
-export async function TeamScrims({
+/** The page reads these first, so its Scrims tab exists only with the card. */
+export async function loadTeamScrims({
   teamId,
   seasonId,
   seasonActive,
@@ -77,8 +72,24 @@ export async function TeamScrims({
       select: scrimSelect,
     }),
   ]);
-  if (!seasonActive && completed.length === 0) return null;
+  return { upcoming, completed };
+}
 
+/**
+ * The team's practice on its own page: what's coming up (with the lobby
+ * setup a booked scrim needs), the last results and its scrim record. Kept
+ * apart from the league card above it on purpose: scrims never touch
+ * standings. A team with none shows the card only to whoever can post one.
+ */
+export function TeamScrims({
+  teamId,
+  seasonId,
+  scrims: { upcoming, completed },
+}: {
+  teamId: string;
+  seasonId: string;
+  scrims: Awaited<ReturnType<typeof loadTeamScrims>>;
+}) {
   const score = (scrim: (typeof completed)[number]) => {
     const hosts = scrim.hostTeamId === teamId;
     return {

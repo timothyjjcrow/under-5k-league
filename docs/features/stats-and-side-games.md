@@ -119,6 +119,8 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   opens on who the award would crown today. `leader-table.test.ts` pins it
   to `computeSeasonAwards`. It is impact points, so a win adds to it: that
   is the award's rule, not a team-record ranking.
+- The impact points formula sits in "How honors work" on the Weekly honors
+  card, folded.
 - Layout and nav: `pages-and-ui.md`.
 
 ## Season awards (the recap)
@@ -556,7 +558,9 @@ See the [newsletter workflow](weekly-news.md) for the local runner.
 - **Home shows each post once**: pinned posts in `PinnedNotices` (max 3),
   newest 3 unpinned in `LeagueNews` (`src/components/home/news.tsx`). `/news`
   lists pinned first, 20 per page; each post is an `<article>` anchored by id,
-  `?post=<id>` is a permalink, dates render via `<LocalTime>`. Media respects
+  `?post=<id>` is a permalink. The newest newsletter is open and older ones
+  show their lead over "Read the full issue"; a search or a permalink opens
+  everything. Dates render via `<LocalTime>`. Media respects
   reduced motion (animated GIFs become opt-in links). Known gap: no alt text
   or transcript field for media.
 - **Create season unpins the old season's news** (`unpinNewsBeforeFinal`,

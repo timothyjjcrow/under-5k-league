@@ -144,12 +144,12 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
       )}
       {rounds.length > 0 && (
         <nav aria-label="Filter highlights by week" className="flex gap-2 overflow-x-auto pb-2">
-          <Link className={buttonClasses(!phase ? "primary" : "secondary", "sm", "shrink-0")}
+          <Link className={buttonClasses(!phase ? "selected" : "secondary", "sm", "shrink-0")}
             aria-current={!phase ? "page" : undefined} href={link(sort, 1, {})}>All weeks</Link>
           {rounds.map((r) => {
             const current = r.phase === phase && r.week === week;
             return <Link key={r.phase + r.week} aria-current={current ? "page" : undefined}
-              href={link(sort, 1, r)} className={buttonClasses(current ? "primary" : "secondary", "sm", "shrink-0")}>
+              href={link(sort, 1, r)} className={buttonClasses(current ? "selected" : "secondary", "sm", "shrink-0")}>
               {label(r.phase, r.week)}
             </Link>;
           })}
@@ -165,7 +165,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: P
         {!highlightId && (
           <nav aria-label="Sort highlights" className="flex gap-2">
             {(["top", "recent"] as const).map((key) => (
-              <Link key={key} href={link(key)} className={buttonClasses(sort === key ? "primary" : "secondary", "sm")}
+              <Link key={key} href={link(key)} className={buttonClasses(sort === key ? "selected" : "secondary", "sm")}
                 aria-current={sort === key ? "page" : undefined}>
                 {key === "top" ? "Most votes" : "Newest"}
               </Link>

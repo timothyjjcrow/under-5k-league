@@ -90,7 +90,9 @@ test("room links open the right private plan from league pages", async ({ page }
     where: { isCaptain: false, season: { isActive: true } }, include: { user: true, team: true },
   });
   const match = await db.match.findFirstOrThrow({ where: { homeTeamId: teamId, seasonId } });
-  const link = page.locator('#main [data-room-link="' + teamId + '"]');
+  // The team page holds it twice, in its toolbar and behind a phone's More;
+  // only one shows at a time.
+  const link = page.locator('#main [data-room-link="' + teamId + '"]').filter({ visible: true });
   const room = "/teams/" + teamId + "/room";
   const scrim = await db.scrim.create({
     data: { seasonId, hostTeamId: teamId, createdById: team.captainId,

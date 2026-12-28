@@ -23,6 +23,13 @@ async function openEditor(page: Page, name: string) {
   const editor = page
     .getByLabel(`MMR for ${name}`, { exact: true })
     .locator("xpath=ancestor::details[1]");
+  // A phone shows the first rows of a long list; the rest wait behind this.
+  const showAll = page.getByRole("button", { name: /^Show all \d+/ });
+  await editor.waitFor({ state: "attached" });
+  await expect(async () => {
+    if (await showAll.isVisible()) await showAll.click();
+    await expect(editor).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   await editor.locator("summary").click();
   await expect(page.getByLabel(`MMR for ${name}`, { exact: true })).toBeVisible();
   return editor;

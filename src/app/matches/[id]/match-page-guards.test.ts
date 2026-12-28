@@ -78,7 +78,10 @@ describe("match page captain tools order and anchors", () => {
     expect(PAGE).toMatch(
       /<SectionNav\s+items=\{sectionItems\}\s+label="Match sections"\s+openNested="marked"\s*\/>/,
     );
-    expect(PAGE).not.toContain("data-section-jump");
+    // The clip form further down is marked on purpose: its links ask for it.
+    for (const file of ["captain-tools.tsx", "reschedule.tsx", "standins.tsx", "report-result.tsx"]) {
+      expect(CARD(file)).not.toContain("data-section-jump");
+    }
   });
 
   it("gives every card a deep link lands on its own id", () => {
@@ -464,13 +467,16 @@ describe("match page stakes card", () => {
 describe("match page tale of the tape", () => {
   const TAPE = CARD("tale-of-the-tape.tsx");
 
-  it("sits in the preview after the stakes and before the Matchup card", () => {
+  it("sits in the preview after the stakes and the Matchup card, before scouting", () => {
     const preview = CARD("match-preview.tsx");
     const stakes = preview.indexOf("<StakesBanner");
     const tape = preview.indexOf("<TaleOfTheTape");
     expect(stakes).toBeGreaterThan(-1);
     expect(tape).toBeGreaterThan(stakes);
-    expect(preview.indexOf("<MatchupCard")).toBeGreaterThan(tape);
+    const matchup = preview.indexOf("<MatchupCard");
+    expect(matchup).toBeGreaterThan(stakes);
+    expect(tape).toBeGreaterThan(matchup);
+    expect(preview.indexOf("<ScoutingReport")).toBeGreaterThan(tape);
     // The season's matches come from the preview's one read.
     expect(preview).toMatch(/<TaleOfTheTape[\s\S]*?seasonMatches=\{seasonMatches\}/);
   });

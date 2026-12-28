@@ -972,7 +972,7 @@ function ExploreLinks({
               {section.label}
             </p>
             <div
-              className={cn(wide && "grid grid-cols-3 gap-1 sm:grid-cols-1")}
+              className={cn(wide && "grid grid-cols-2 gap-x-4 sm:grid-cols-1")}
             >
               {section.links.map((item: NavLink) => {
                 const active = isActive(pathname, item.href, myTeamHref);
@@ -989,7 +989,7 @@ function ExploreLinks({
                         : "text-fg hover:bg-surface-2",
                     )}
                   >
-                    <span className={cn("text-muted group-hover:text-accent", wide && "hidden sm:block")}>
+                    <span className="text-muted group-hover:text-accent">
                       <PageSymbol href={item.href} />
                     </span>
                     {item.label}

@@ -102,4 +102,30 @@ describe("the match page's stakes card", () => {
     expect(text).toContain("Draw Out");
     expect(text).not.toContain("Tiebreaker for a spot");
   });
+
+  it("is one line once neither side's place can change", () => {
+    // Everyone else is done: a1 and a2 qualified and the last series is theirs.
+    const last = fixture("a1", "a2", 3, { status: "SCHEDULED" });
+    const matches = [
+      won("a1", "a3", 1), won("a2", "a3", 2), won("a1", "a3", 2), won("a2", "a3", 1), last,
+    ];
+    const line = StakesBanner({
+      teams: ["a1", "a2", "a3"].map((id) => ({
+        id, name: `Team ${id}`, withdrawn: false, groupKey: null,
+      })),
+      match: {
+        id: last.id, seasonId: "season", phase: "REGULAR", scheduledAt: null,
+        homeTeamId: "a1", awayTeamId: "a2",
+        homeTeam: { name: "Team a1", logoUrl: null },
+        awayTeam: { name: "Team a2", logoUrl: null },
+        season: { status: "REGULAR_SEASON", formatConfig: null },
+      },
+      seasonMatches: matches,
+      nowMs: Date.parse("2026-10-19T12:00:00Z"),
+    });
+    const html = renderToStaticMarkup(line);
+    expect(html).toContain("Playoffs already settled:");
+    expect(html.match(/Qualified for playoffs/g)).toHaveLength(2);
+    expect(html).not.toContain("What each possible result means");
+  });
 });

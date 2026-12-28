@@ -6,7 +6,8 @@ import { ShareButton } from "@/components/share-button";
 import { preseasonAction } from "../preseason";
 import { WeekLinks, seasonWeeks } from "../week-links";
 import { standingsForm } from "@/lib/team-matches";
-import { SectionNav } from "@/components/section-nav";
+import { AutoOpenDetails } from "@/components/auto-open-details";
+import { SectionNav, SectionReady } from "@/components/section-nav";
 import { rosterOrder } from "@/lib/team-roster";
 import Link from "@/components/app-link";
 import { Suspense } from "react";
@@ -633,10 +634,18 @@ export default async function SeasonArchivePage({
           {/* Four to a row on a wide screen, one player per 36px line: the
               rosters were a column of 370px cards, about 3,000px on a
               phone. The captain is marked in the list, so the header only
-              names them when they aren't on it. */}
+              names them when they aren't on it. A phone starts with the
+              section folded: the rosters were half of its page. */}
+          <AutoOpenDetails id="roster-list" sectionJump openFromWidth="40rem" className="group/rosters space-y-4">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+            <SectionTitle>Teams &amp; rosters</SectionTitle>
+            <span className="text-sm tabular-nums text-muted">{season.teams.length}</span>
+            <span aria-hidden className="text-muted transition-transform group-open/rosters:rotate-180 motion-reduce:transition-none">▾</span>
+          </summary>
+          <SectionReady />
           <RosterDirectory
             key={season.id}
-            heading={<SectionTitle>Teams &amp; rosters</SectionTitle>}
+            heading={null}
             className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
             rosters={season.teams.map((t) => {
               const showCaptain = !t.members.some((m) => m.isCaptain);
@@ -715,6 +724,7 @@ export default async function SeasonArchivePage({
               };
             })}
           />
+          </AutoOpenDetails>
         </section>
       ) : null}
       <AuctionHistory seasonId={season.id} />

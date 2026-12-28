@@ -493,19 +493,25 @@ export default async function MePage({
   // Start this as we hand off to Suspense, after the page's blocking reads.
   const away = listAwayFixtures(user.id, nowMs);
 
+  // Someone here to join came for the form: the account's other pages follow
+  // it for them, instead of taking the first screen of a phone.
+  const joining =
+    signupsOpen && !isRegistered && !isRostered && !registrationRemoved;
+  const accountPages = (
+    <nav aria-label="Account pages" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      <Link data-follow-entry href="/me/following" className={buttonClasses("secondary", "sm", "min-h-11")}>Following</Link>
+      <Link data-hours-entry href="/me/availability" className={buttonClasses("secondary", "sm", "min-h-11")}>Availability</Link>
+      <Link data-coach-entry href="/me/coach" className={buttonClasses("secondary", "sm", "min-h-11")}>My coach</Link>
+      {season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
+    </nav>
+  );
+
   return (
     <div className="space-y-5">
       <SectionHashReveal ids={["profile-away", "profile-signup", "profile-discord", "profile-streaming", "profile-obs", "profile-dota"]} openNested="marked" />
       <PageTitle
         title="My account"
-        action={
-          <nav aria-label="Account pages" className="flex flex-wrap gap-2">
-            <Link data-follow-entry href="/me/following" className={buttonClasses("secondary", "sm", "min-h-11")}>Following</Link>
-            <Link data-hours-entry href="/me/availability" className={buttonClasses("secondary", "sm", "min-h-11")}>Availability</Link>
-            <Link data-coach-entry href="/me/coach" className={buttonClasses("secondary", "sm", "min-h-11")}>My coach</Link>
-            {season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
-          </nav>
-        }
+        action={joining ? null : accountPages}
       />
       {/* Jumps within this page; the links beside the title leave it. */}
       <nav aria-label="Account sections" className="flex flex-wrap gap-x-4 text-sm">
@@ -1303,6 +1309,8 @@ export default async function MePage({
         </Card>
       )}
       </section>
+
+      {joining ? accountPages : null}
 
       <Suspense fallback={null}>
         <AwayDatesSection away={away} />

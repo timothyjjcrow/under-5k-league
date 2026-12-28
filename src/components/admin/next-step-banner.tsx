@@ -47,6 +47,7 @@ export function adminNextStepFor(
         captainsNotIn: line?.captainsNotIn,
       })
     : null;
+  const resultsDue = regularResultsDue(data.matches, nowMs);
   return adminNextStep({
     draftCheck: check
       ? {
@@ -79,7 +80,8 @@ export function adminNextStepFor(
     ).length,
     pendingRegularResults: regular.filter((m) => m.status !== "COMPLETED")
       .length,
-    outstandingRegularResults: regularResultsDue(data.matches, nowMs).length,
+    outstandingRegularResults: resultsDue.length,
+    firstDueMatchId: resultsDue[0]?.id,
     nextKickoff: nextKickoff && {
       week: nextKickoff.week,
       label: formatLeagueTime(nextKickoff.at),

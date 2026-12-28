@@ -932,7 +932,9 @@ that another viewer can open without signing in. It never posts to Discord.
   (`teamsStillIn`, `sim-bracket.ts`). It also opens on one of them.
 - On a phone, where rounds stack, a round no team has reached waits behind
   "Show 2 rounds waiting for teams" (`EmptyRounds`). CSS shows every round
-  as soon as they sit side by side.
+  as soon as they sit side by side. The opening round always shows
+  (`awaitingEarlierGames`): its seeds can all be tied, and folding it left a
+  phone with a bracket that was only a button.
 - `src/lib/simulator.ts` uses stable fixture ordering and a fingerprint of
   the draw. A moved kickoff keeps existing picks. Replacing fixtures, new
   live scores and official results can invalidate a pick. The page warns

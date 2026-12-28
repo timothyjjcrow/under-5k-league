@@ -343,11 +343,11 @@ export default async function LeadersPage({
       <CardHeader
         headingLevel={2}
         title="Weekly honors"
-        subtitle={`Regular season only. Player of the Week earns the most impact points: ${impactPointsRule()}.`}
+        subtitle="Regular season only. Player of the Week earns the most impact points."
         action={
           <details className="group max-w-sm text-sm">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60 [&::-webkit-details-marker]:hidden">
-              How honors unlock
+              How honors work
               <svg
                 aria-hidden
                 viewBox="0 0 16 16"
@@ -364,6 +364,7 @@ export default async function LeadersPage({
               </svg>
             </summary>
             <p className="pb-2 text-xs leading-relaxed text-muted">
+              {`Impact points: ${impactPointsRule()}. `}
               Official after every regular match is final and every played
               series has a complete attributed 5v5 box score.
             </p>

@@ -125,7 +125,7 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
       /^\/players\//,
     );
   }
-  // After the tale of the tape, before the Matchup card.
+  // The Matchup card, then the tale of the tape, then record watch.
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
   const tapeY = await top(
     page.getByRole("heading", {
@@ -138,8 +138,8 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
   const matchupY = await top(
     page.getByRole("heading", { name: "Matchup", level: 2, exact: true }),
   );
+  expect(tapeY).toBeGreaterThan(matchupY);
   expect(watchY).toBeGreaterThan(tapeY);
-  expect(matchupY).toBeGreaterThan(watchY);
   await expectNoHorizontalOverflow(page, "match preview with record watch");
 
   // The same line is on that player's profile, in the League records card.

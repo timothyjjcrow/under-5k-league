@@ -5,8 +5,11 @@ import {
   type StakesMatchRow,
 } from "@/lib/stakes";
 import { projectPlayoffField, type FieldTeam } from "@/lib/playoff-field";
-import { PlayoffOutlook } from "@/components/playoff-outlook";
-import { Card, CardBody, CardHeader, TeamCrest } from "@/components/ui";
+import {
+  PlayoffOutlook,
+  settledPlayoffStatus,
+} from "@/components/playoff-outlook";
+import { Badge, Card, CardBody, CardHeader, TeamCrest } from "@/components/ui";
 
 /**
  * "Tonight's stakes" ("What's at stake" before match day, stakesCardTitle):
@@ -69,6 +72,25 @@ export function StakesBanner({
     [match.homeTeamId, match.homeTeam.logoUrl],
     [match.awayTeamId, match.awayTeam.logoUrl],
   ]);
+  // Nothing left can change either side's fate: one line says it, not a card
+  // about what each possible result means.
+  const settled = sides.map((side) => settledPlayoffStatus(side.scenario));
+  if (settled.every((status) => status !== null)) {
+    return (
+      <p
+        data-testid="settled-stakes"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
+      >
+        <span className="text-muted">Playoffs already settled:</span>
+        {sides.map(({ teamId }, i) => (
+          <span key={teamId} className="inline-flex min-w-0 flex-wrap items-center gap-2">
+            <span className="font-medium [overflow-wrap:anywhere]">{nameOf.get(teamId)}</span>
+            <Badge tone={settled[i]!.tone}>{settled[i]!.text}</Badge>
+          </span>
+        ))}
+      </p>
+    );
+  }
   return (
     <Card className="border-accent/30">
       <CardHeader

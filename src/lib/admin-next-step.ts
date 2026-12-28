@@ -1,5 +1,6 @@
 import { captainNameRun } from "./captain-mmr";
 import { DRAFT_STATUS, SEASON_STATUS, type SeasonStatus } from "./constants";
+import { adminMatchRowId } from "./match-anchors";
 import { MISSING_LEAGUE_TICKET_WARNING } from "./match-hosting";
 
 /**
@@ -51,6 +52,8 @@ export type AdminPhaseInput = {
    * actually due. Optional; without it every unplayed fixture counts.
    */
   outstandingRegularResults?: number;
+  /** The first of those, so the step opens its row rather than the card. */
+  firstDueMatchId?: string;
   /** The next regular kickoff, already written on the league's clock. */
   nextKickoff?: { week: number; label: string } | null;
   pendingTiebreakerResults?: number;
@@ -278,6 +281,7 @@ function phaseStep(i: AdminPhaseInput): AdminNextStep {
     untimedRegularCount,
     pendingRegularResults,
     outstandingRegularResults = pendingRegularResults,
+    firstDueMatchId,
     nextKickoff = null,
     hasLeagueTicket,
     pendingTiebreakerResults = 0,
@@ -402,7 +406,12 @@ function phaseStep(i: AdminPhaseInput): AdminNextStep {
           ? "These fixtures are live or past kickoff. Enter any result that doesn't import by hand in Schedule & results."
           : "These fixtures are live or past kickoff. Results import themselves from OpenDota; enter any that can't be found by hand in Schedule & results.",
         tone: "waiting",
-        jump: JUMP.schedule,
+        jump: firstDueMatchId
+          ? {
+              href: `#${adminMatchRowId(firstDueMatchId)}`,
+              label: outstandingRegularResults === 1 ? "Enter the result" : "Enter the first result",
+            }
+          : JUMP.schedule,
       };
     }
     if (pendingRegularResults > 0) {

@@ -333,6 +333,7 @@ export function MatchResultRow({
   const canCorrectImported =
     resultCorrectionOpen || championshipFinalCorrection;
   const logisticsOpen = matchLogisticsOpen(seasonStatus, draftStatus, m.status);
+  const kickoffPassed = !!m.scheduledAt && m.scheduledAt.getTime() <= nowMs;
   // Phase-wide reasons ("until the Regular season starts") would repeat on
   // every row of a freshly generated schedule; only per-match ones show here.
   const autoCheck = autoCheckStatus(
@@ -490,11 +491,28 @@ export function MatchResultRow({
           className="flex flex-wrap items-center gap-2 text-xs text-muted"
           hidden={{ matchId: m.id, expectedActiveSeasonId, expectedKickoff: String(m.scheduleRevision) }}
         >
-          <KickoffEditor
-            id={`${idPrefix}scheduledAt-${m.id}`}
-            name={`${home?.name ?? "Home"} vs ${away?.name ?? "Away"}`}
-            original={m.scheduledAt?.getTime() ?? null}
-          />
+          {/* Once the kickoff has passed the row is about its result: the time
+              stays readable and its editor folds. */}
+          <details open={!kickoffPassed} className="w-full">
+            <summary hidden={!kickoffPassed} className="min-h-11 cursor-pointer py-3 text-info">
+              Kickoff{" "}
+              {m.scheduledAt ? (
+                <LocalTime
+                  ts={m.scheduledAt.getTime()}
+                  variant="full"
+                  initial={formatLeagueMatchTime(m.scheduledAt, "full")}
+                />
+              ) : null}
+              {" · change"}
+            </summary>
+            <div className="flex flex-wrap items-center gap-2">
+              <KickoffEditor
+                id={`${idPrefix}scheduledAt-${m.id}`}
+                name={`${home?.name ?? "Home"} vs ${away?.name ?? "Away"}`}
+                original={m.scheduledAt?.getTime() ?? null}
+              />
+            </div>
+          </details>
         </ActionForm>
       ) : (
         <p className="text-xs text-muted">

@@ -98,7 +98,7 @@ export default async function RivalsPage(props: Props) {
           return (
             <Link key={s.id ?? ""} href={rivalPath(id, s.id, selected?.id)}
               aria-current={s.id === seasonId ? "page" : undefined}
-              className={buttonClasses(s.id === seasonId ? "primary" : "secondary", "sm", "min-h-11 max-w-full whitespace-normal")}>
+              className={buttonClasses(s.id === seasonId ? "selected" : "secondary", "sm", "min-h-11 max-w-full whitespace-normal")}>
               {s.name}{shared !== null && " · " + shared + (shared === 1 ? " game" : " games")}
             </Link>
           );

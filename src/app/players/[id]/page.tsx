@@ -593,7 +593,12 @@ export default async function PlayerProfilePage({
               impact={leagueImpact(overviewGames)} career={!hasSeasonGames} />
           )}
           <PlayerActivityBand playerId={id} activity={{
-            ...signupActivity(pubScout, activeReg?.favoriteHeroes), inhouse, duels,
+            // Pub scouting below covers the same games in more detail, and
+            // Hero pool lists every signup favorite.
+            pubs: pubScouting ? null : signupActivity(pubScout, null).pubs,
+            favoriteHeroId: null,
+            inhouse,
+            duels,
           }} />
         </ProfileOverview>
       </div>

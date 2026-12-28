@@ -423,12 +423,15 @@ export default async function HallOfFamePage() {
       ) : null}
 
       {showCareer || showPerformance ? (
-        <p className="border-t border-line-soft pt-4 text-xs leading-relaxed text-muted">
+        <details className="border-t border-line-soft pt-2 text-xs leading-relaxed text-muted">
+        <summary className="min-h-11 cursor-pointer py-3 font-medium hover:text-fg">Where these numbers come from</summary>
+        <p className="pb-2">
           Player contributions use {careers.coverage.trustedGames} trusted game{careers.coverage.trustedGames === 1 ? "" : "s"} of {careers.coverage.importedGames} imported.
           {careers.coverage.unattributedLines > 0 ? ` ${careers.coverage.unattributedLines} player lines lack a verified player/team pairing and cannot receive a team contribution.` : ""}
           {" "}Manual results without box scores still count for teams; they do not invent individual appearances. Historical totals change when a result is corrected.
           {showPerformance ? " Impact points use the current scoring rules for every imported game." : ""}
         </p>
+        </details>
       ) : null}
     </div>
   );

@@ -249,20 +249,8 @@ export async function MatchPreview({
         nowMs={previewNow}
       />
 
-      <TaleOfTheTape
-        match={match}
-        roundLabel={roundLabel}
-        seasonMatches={seasonMatches}
-        teams={seasonTeams}
-        mmrs={{
-          home: rosterMmrs(match.homeTeamId),
-          away: rosterMmrs(match.awayTeamId),
-        }}
-      />
-
-      <RecordWatch lines={recordWatch} names={recordWatchNames} />
-
-      {/* Full width, one above the other: each card is split home | away
+      {/* Who is playing comes before the numbers about them. Every card here
+          is full width, one above the other: each is split home | away
           inside, and their heights follow the data (check-ins, how many
           comfort picks), so side by side left a hole under one of them. */}
       <MatchupCard
@@ -276,6 +264,19 @@ export async function MatchPreview({
         nudge={nudge}
         pick={pick}
       />
+
+      <TaleOfTheTape
+        match={match}
+        roundLabel={roundLabel}
+        seasonMatches={seasonMatches}
+        teams={seasonTeams}
+        mmrs={{
+          home: rosterMmrs(match.homeTeamId),
+          away: rosterMmrs(match.awayTeamId),
+        }}
+      />
+
+      <RecordWatch lines={recordWatch} names={recordWatchNames} />
 
       <ScoutingReport
         sides={sides.map((s) => ({

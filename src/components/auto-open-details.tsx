@@ -18,6 +18,7 @@ export function AutoOpenDetails({
   id,
   openFor,
   openFromWidth,
+  sectionJump,
   className,
   children,
 }: {
@@ -27,6 +28,8 @@ export function AutoOpenDetails({
   openFor?: string;
   /** A CSS length, e.g. "64rem": open on mount at this viewport width and up. */
   openFromWidth?: string;
+  /** Let SectionNav open it for the section around it. Put a `<SectionReady />` inside. */
+  sectionJump?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -60,7 +63,7 @@ export function AutoOpenDetails({
   return (
     // Navigating to a fragment inside a fold can set its native open
     // attribute before hydration. Leave that browser state intact.
-    <details ref={ref} id={id} className={className} suppressHydrationWarning>
+    <details ref={ref} id={id} className={className} data-section-jump={sectionJump ? "" : undefined} suppressHydrationWarning>
       {children}
     </details>
   );

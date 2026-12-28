@@ -66,7 +66,8 @@ export async function InhousePlayersSection({ search }: { search: string | null 
           <CardHeader
             headingLevel={2}
             title="Inhouse players"
-            subtitle="Set any player's inhouse MMR and medal, signed up for the league or not, or ban them from inhouse games. Every inhouse join uses the MMR set here, over their league signup's and anything they type."
+            subtitleBelow
+            subtitle="Set anyone's inhouse MMR and medal, or ban them from inhouse games. The MMR set here is used over their signup's and anything they type."
             action={
               <Link href="/inhouse" className={buttonClasses("secondary", "sm")}>
                 Inhouse room

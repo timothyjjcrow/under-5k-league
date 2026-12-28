@@ -56,7 +56,7 @@ export function LeagueHighlights({ playerId, story, games, impact, career }: {
       </Link>
       {available.length > 0 && (
         <div className={styles.impact}>
-          <h3 className={styles.kicker}>{career ? "League career" : "League season"} · {gameCount(games.length)}</h3>
+          <h2 className={styles.kicker}>{career ? "League career" : "League season"} · {gameCount(games.length)}</h2>
           <dl className={styles.figures}>
             {available.map(([label, value]) => (
               <div key={label}>

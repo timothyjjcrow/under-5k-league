@@ -62,18 +62,23 @@ export function FixtureStrip({
   viewerTeamId,
   nowMs,
   skipMatchId,
+  overdueIds = [],
 }: {
   weeks: WeekView[];
   viewerTeamId?: string;
   nowMs: number;
   /** The reader's next match, which has the check-in card right below. */
   skipMatchId?: string;
+  /** Matches the Overdue results notice below already lists. */
+  overdueIds?: readonly string[];
 }) {
   const selection = useSearchParams()?.get("slate");
   const ordered = weeks.filter((week) => week.matches.length).sort((a, b) => a.week - b.week);
   const focus = spotlight(ordered, nowMs, skipMatchId);
   if (!focus) return null;
   const chosen = ordered.find((week) => String(week.week) === selection);
+  // With nothing left but late results, the notice below lists them all.
+  if (!chosen && focus.period === "open" && focus.matches.every((m) => overdueIds.includes(m.id))) return null;
   const { title, matches, period, kickoff } = chosen ? preview(chosen) : focus;
   const index = ordered.findIndex((week) => week.matches.includes(matches[0]));
   const current = ordered[index];

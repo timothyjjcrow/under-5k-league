@@ -84,7 +84,7 @@ export async function MyNextMatch({
   // Async server component: Date.now is request-time state, not render replay.
   // eslint-disable-next-line react-hooks/purity
   const nowMs = Date.now();
-  const { next, live, covered, idle, teamId } = myMatchPanel({
+  const { next, live, covered, idle, due, teamId } = myMatchPanel({
     userId,
     seasonStatus,
     rosterTeamIds: rosterTeams.map((t) => t.id),
@@ -326,7 +326,7 @@ export async function MyNextMatch({
     );
     const offered = [...offeredByMatch.values()];
     const standinGames = board ? board.count : null;
-    const copy = idleCopy(volunteered ? "standin-list" : idle, onlyFinalLeft, standinGames, offered);
+    const copy = idleCopy(volunteered ? "standin-list" : idle, onlyFinalLeft, standinGames, offered, due?.id);
     const idleCard = (
       <Card className="p-4 text-sm">
         <div className="font-medium">{copy.title}</div>
@@ -482,6 +482,8 @@ function idleCopy(
   standinGames: number | null,
   /** Of those, the ones the viewer said they can play. */
   offered: readonly StandinOfferedGame[] = [],
+  /** The match `result-due` is about. */
+  dueMatchId?: string,
 ): { title: string; text: string; href: string; cta: string } {
   const schedule = { href: "/schedule#fixtures", cta: "See the schedule" };
   const bracket = { href: "/schedule#playoff-bracket", cta: "See the bracket" };
@@ -502,8 +504,14 @@ function idleCopy(
     case "no-upcoming":
       return {
         title: "Nothing to check in for yet",
-        text: "Your team's next match has no kickoff time yet, or its result is still coming in.",
+        text: "Your team's next match has no kickoff time yet.",
         ...schedule,
+      };
+    case "result-due":
+      return {
+        title: "A match is missing its result",
+        text: "Either captain can report it from the match page.",
+        ...(dueMatchId ? { href: `/matches/${dueMatchId}`, cta: "Open the match" } : schedule),
       };
     case "bracket-pending":
       return {

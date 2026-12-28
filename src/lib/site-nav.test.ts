@@ -728,7 +728,7 @@ describe("navigation surfaces", () => {
   // The header and footer used to keep their own page lists and phase-label
   // maps, and drifted into different names for the same page. They must read
   // both from the shared modules, never re-declare them.
-  it("builds the header and footer from the shared list and phase label", () => {
+  it("builds the header and footer from the shared list, the phase said once", () => {
     for (const [name, file] of [
       ["header", header],
       ["footer", footer],
@@ -740,9 +740,10 @@ describe("navigation surfaces", () => {
     expect(header).toContain("seasonNav(");
     expect(header).toContain("exploreNav(");
     // The header's chip takes its phase name from headerStatus, which uses
-    // seasonPhaseLabel (pinned above); the footer uses it directly.
+    // seasonPhaseLabel (pinned above). It names the season on every page, so
+    // the footer does not.
     expect(header).toContain("headerStatus(");
-    expect(footer).toContain("seasonPhaseLabel(");
+    expect(footer).not.toMatch(/seasonName|seasonPhaseLabel/);
     expect(footer).toContain("footerNav(");
     // The footer is no second site map.
     expect(footer).not.toContain("seasonNav(");

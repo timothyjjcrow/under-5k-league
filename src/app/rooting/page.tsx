@@ -108,7 +108,7 @@ export default async function RootingPage({ searchParams }: { searchParams: Prom
             {teams.map(t => (
               <Link rel="nofollow" key={t.id} href={href({ ...state, focus: t.id }, "/rooting")} scroll={false}
                 aria-current={focus === t.id ? "true" : undefined}
-                className={buttonClasses(focus === t.id ? "primary" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
+                className={buttonClasses(focus === t.id ? "selected" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
                 <TeamCrest name={t.name} seed={t.id} logoUrl={t.logoUrl} size={22} />
                 <span className="min-w-0 [overflow-wrap:anywhere]">{t.name}</span>
               </Link>

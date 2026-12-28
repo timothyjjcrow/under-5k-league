@@ -20,7 +20,7 @@ export function ReplayAngles({ angles }: { angles: Angle[] }) {
     <div role="group" aria-label="Choose a perspective" className="flex flex-wrap gap-2">
       {angles.map(angle => <a key={angle.id} href={"#" + angle.id} id={angle.id}
         aria-current={angle === selected ? "true" : undefined}
-        className={buttonClasses(angle === selected ? "primary" : "secondary", "sm",
+        className={buttonClasses(angle === selected ? "selected" : "secondary", "sm",
           "h-auto min-h-11 max-w-full scroll-mt-48 whitespace-normal py-2 text-center [overflow-wrap:anywhere] sm:h-auto")}>
         {angle.label}{!angle.available && " · No replay"}
       </a>)}

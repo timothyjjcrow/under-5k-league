@@ -2,7 +2,7 @@
 
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { textLink } from "@/components/ui";
+import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
 
 type Entry = { id: string; label: string; keywords?: string; content: ReactNode };
 
@@ -56,6 +56,67 @@ export function FinderText({ text }: { text: string }) {
       ))}
       {text.slice(ranges[ranges.length - 1][1])}
     </>
+  );
+}
+
+/**
+ * One titled section of a finder. From lg it is an ordinary open card. A phone
+ * starts with it folded to its title, so sixteen sections read as a list; a
+ * tap, a jump to its anchor or any search opens it. The text is always in the
+ * page: only CSS hides it.
+ */
+export function FinderSection({ id, title, className, children }: {
+  id: string;
+  title: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const searching = useContext(Terms).length > 0;
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const target = "#" + id;
+    const onHash = () => {
+      if (window.location.hash === target) setOpen(true);
+    };
+    // The same link twice doesn't change the hash.
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (link?.getAttribute("href") === target) setOpen(true);
+    };
+    onHash();
+    window.addEventListener("hashchange", onHash);
+    document.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      document.removeEventListener("click", onClick);
+    };
+  }, [id]);
+  const shown = open || searching;
+  return (
+    <Card id={id} className={className}>
+      <CardHeader
+        className="items-center gap-x-2 py-1.5 max-lg:border-b-0 [&>div]:basis-32"
+        headingLevel={2}
+        title={
+          <>
+            <span className="max-lg:hidden">{title}</span>
+            <button
+              type="button"
+              aria-expanded={shown}
+              aria-controls={id + "-body"}
+              onClick={() => setOpen(!shown)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:hidden"
+            >
+              {title}
+              <span aria-hidden className={cn("text-muted transition-transform motion-reduce:transition-none", shown && "rotate-180")}>▾</span>
+            </button>
+          </>
+        }
+      />
+      <CardBody id={id + "-body"} className={cn(!shown && "max-lg:hidden", "max-lg:border-t max-lg:border-line-soft")}>
+        {children}
+      </CardBody>
+    </Card>
   );
 }
 
@@ -165,11 +226,12 @@ export function ListFinder({
       <div className="sticky top-16 z-10 min-w-0 bg-bg py-2 lg:top-20 lg:flex lg:max-h-[calc(100dvh-6rem)] lg:flex-col lg:gap-2 lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:p-3">
         {search}
         {results.length > 1 && (
-          <nav aria-label={indexLabel} className="overflow-auto overscroll-contain max-lg:mt-1">
-            <ul className="flex lg:flex-col lg:divide-y lg:divide-line-soft">
+          // A phone has the Topics menu beside the search instead.
+          <nav aria-label={indexLabel} className="hidden overflow-auto overscroll-contain lg:block">
+            <ul className="flex flex-col divide-y divide-line-soft">
               {results.map(({ id, label }) => (
                 <li key={id}>
-                  <a href={`#${id}`} className={textLink("my-0 flex min-h-11 items-center rounded-md px-2 py-1 text-sm leading-snug hover:bg-surface-2 max-lg:whitespace-nowrap lg:min-h-10")}>{label}</a>
+                  <a href={`#${id}`} className={textLink("my-0 flex min-h-11 items-center rounded-md px-2 py-1 text-sm leading-snug hover:bg-surface-2 lg:min-h-10")}>{label}</a>
                 </li>
               ))}
             </ul>

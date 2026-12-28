@@ -69,7 +69,13 @@ test("practice auction can resume, rewind, compare and share without touching th
     await entry.click();
     await untilHydrated(page, start);
     await expect(main.locator("[data-practice-seat]")).toHaveValue("0");
-    await main.locator("[data-practice-setup] summary").click();
+    // The captain list stays folded, so Start practice is close by, until
+    // someone picks their own captains or opens it.
+    const captainList = main.locator("[data-practice-setup] details");
+    await expect(captainList).not.toHaveAttribute("open");
+    await main.locator("[data-practice-custom]").click();
+    await expect(captainList).toHaveAttribute("open", "");
+    await main.getByRole("button", { name: "League captains", exact: true }).click();
     await main.locator('[data-practice-style="1"]').selectOption("roles");
     await start.click();
     await expect(room).toBeVisible();

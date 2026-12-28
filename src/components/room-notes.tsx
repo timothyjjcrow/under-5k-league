@@ -175,7 +175,7 @@ function Checklist({ tasks, people, kind, change, viewerId, onTaskDraft }: Pick<
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter tasks">
             {filters.map(([key, label]) => (key === "mine" && !member) ? null : (
               <Button type="button" key={key} size="sm" className={control} data-task-filter={key}
-                variant={key === filter ? "primary" : "secondary"} aria-pressed={key === filter}
+                variant={key === filter ? "selected" : "secondary"} aria-pressed={key === filter}
                 onClick={() => setFilter(key)}>{label} · {groups[key].length}</Button>
             ))}
           </div>
@@ -285,7 +285,7 @@ function Notebook({ value, people, context, onChange, viewerId, onTaskDraft }: P
         <CardBody className="space-y-4">
           <div role="group" aria-label="Notebook pages" className="flex flex-wrap gap-1.5">
             {pages.map(([key, label]) => (
-              <Button type="button" size="sm" key={key} variant={page === key ? "primary" : "secondary"}
+              <Button type="button" size="sm" key={key} variant={page === key ? "selected" : "secondary"}
                 className={cn(control, "px-2")} data-notes-view={key} aria-pressed={page === key} onClick={() => setPage(key)}>
                 {label}
                 {hasText(key) && <span className="size-1.5 rounded-full bg-current"><span className="sr-only">Has notes</span></span>}

@@ -82,7 +82,7 @@ export default async function WrappedPage(props: Props) {
         <nav aria-label="Wrapped seasons" className="flex max-h-32 flex-wrap gap-2 overflow-y-auto py-1">
           {seasons.map(s => <Link key={s.id} href={wrappedPath(id, s.id)}
             aria-current={seasonId === s.id ? "page" : undefined}
-            className={buttonClasses(seasonId === s.id ? "primary" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
+            className={buttonClasses(seasonId === s.id ? "selected" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
             {s.name}
           </Link>)}
         </nav>

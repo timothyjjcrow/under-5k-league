@@ -128,6 +128,19 @@ describe("solid Button variants", () => {
     });
   }
 
+  it("marks a choice in amber, readable on its tint over every card surface", () => {
+    const classes = variants.get("selected")!;
+    const bg = colourOf(classes, "bg")!;
+    const text = colourOf(classes, "text")!;
+    // Red is for an action, never for the filter that is on.
+    expect([bg.name, text.name]).toEqual(["accent", "accent"]);
+    for (const surface of CARD_SURFACES)
+      expect(
+        ratio(hex(text.name), over(hex(bg.name), hex(surface), bg.alpha)),
+        surface,
+      ).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("keeps the danger button distinct from the primary one", () => {
     expect(colourOf(variants.get("danger")!, "bg")!.name).not.toBe(
       colourOf(variants.get("primary")!, "bg")!.name,

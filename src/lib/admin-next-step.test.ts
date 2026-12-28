@@ -351,6 +351,20 @@ describe("adminNextStep — regular season", () => {
     expect(s.detail).toMatch(/live or past kickoff/);
   });
 
+  it("opens the first due result's own row when the panel names it", () => {
+    const due = (outstandingRegularResults: number, firstDueMatchId?: string) =>
+      at({
+        seasonStatus: SEASON_STATUS.REGULAR_SEASON,
+        regularMatchCount: 15,
+        pendingRegularResults: 5,
+        outstandingRegularResults,
+        firstDueMatchId,
+      }).jump;
+    expect(due(1, "m1")).toEqual({ href: "#adm-match-m1", label: "Enter the result" });
+    expect(due(3, "m1")).toEqual({ href: "#adm-match-m1", label: "Enter the first result" });
+    expect(due(3)?.href).toBe("#adm-schedule");
+  });
+
   it("names the next kickoff while every unplayed fixture is still to come", () => {
     const s = at({
       seasonStatus: SEASON_STATUS.REGULAR_SEASON,

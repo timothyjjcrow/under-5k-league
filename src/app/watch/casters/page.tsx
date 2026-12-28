@@ -57,9 +57,9 @@ export default async function Casters({ searchParams }: { searchParams: Promise<
     <div className="flex flex-wrap items-center justify-between gap-3">
       <nav aria-label="Caster availability" className="flex flex-wrap gap-2">
         <Link href={href(1, false)} aria-current={!onlyAvailable ? "page" : undefined}
-          className={buttonClasses(onlyAvailable ? "secondary" : "primary", "sm")}>All casters</Link>
+          className={buttonClasses(onlyAvailable ? "secondary" : "selected", "sm")}>All casters</Link>
         <Link href={href(1, true)} aria-current={onlyAvailable ? "page" : undefined}
-          className={buttonClasses(onlyAvailable ? "primary" : "secondary", "sm")}>Available now</Link>
+          className={buttonClasses(onlyAvailable ? "selected" : "secondary", "sm")}>Available now</Link>
       </nav>
       <Form key={query} action="/watch/casters" prefetch={false} className="flex min-w-0 flex-wrap items-center gap-2">
         {onlyAvailable && <input type="hidden" name="available" value="1" />}

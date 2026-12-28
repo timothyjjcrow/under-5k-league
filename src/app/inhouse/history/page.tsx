@@ -283,9 +283,11 @@ export default async function InhouseHistoryPage({
                         ts={playedAt.getTime()}
                         newerTs={index > 0 ? rows[index - 1].playedAt.getTime() : null}
                       />
-                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 sm:px-5">
-                        <div className="min-w-0 flex-1 basis-72">
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      {/* On phones the left column dissolves, so the MVP and the
+                          box score button share the last line. */}
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 sm:px-5 sm:py-3">
+                        <div className="min-w-0 flex-1 basis-72 max-sm:contents">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:basis-full sm:gap-y-2">
                             {isExpanded && linkedOutsidePage ? (
                               <Badge tone="info">Linked game</Badge>
                             ) : null}
@@ -343,13 +345,13 @@ export default async function InhouseHistoryPage({
                             </span>
                           </div>
                           {sides.winnerCaptain && sides.loserCaptain ? (
-                            <p className="mt-2 break-words text-sm">
+                            <p className="break-words text-sm max-sm:basis-full sm:mt-2">
                               {sides.winnerCaptain}&apos;s team beat{" "}
                               {sides.loserCaptain}&apos;s team
                             </p>
                           ) : null}
                           {mvp?.userId ? (
-                            <div className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                            <div className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted sm:mt-2">
                               <span className="text-accent">MVP</span>
                               <PlayerLink
                                 userId={mvp.userId}
@@ -372,7 +374,7 @@ export default async function InhouseHistoryPage({
                             </div>
                           ) : null}
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="ml-auto flex flex-wrap items-center gap-2">
                           <Link
                             href={`${resultHref(isExpanded ? undefined : lobby.id)}#result-${lobby.id}`}
                             scroll={false}
@@ -393,7 +395,8 @@ export default async function InhouseHistoryPage({
                               target="_blank"
                               rel="noreferrer"
                               className={textLink(
-                                "inline-flex min-h-11 items-center text-xs",
+                                // The open box score has this link too.
+                                "hidden min-h-11 items-center text-xs sm:inline-flex",
                               )}
                             >
                               OpenDota <LinkArrow out />

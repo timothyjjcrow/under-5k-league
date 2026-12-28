@@ -2,6 +2,7 @@
 
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { useState } from "react";
+import { cn } from "@/lib/utils";
 import { parseMatchId } from "@/lib/match-reference";
 import type { ActionResult } from "@/lib/action-result";
 
@@ -113,11 +114,12 @@ export function MatchImportControls({
             Add game
           </SubmitButton>
         </div>
-        <p role="status" className="text-xs text-info empty:hidden [overflow-wrap:anywhere]">
+        <p role="status" className={cn("text-xs empty:hidden [overflow-wrap:anywhere]", parsed ? "text-info" : "text-danger-soft")}>
           {reference.trim() ? parsed ? `Add game will import match ${parsed}.` : "No match ID found. Check the number or link." : null}
         </p>
         {describedBy ? null : (
-          <p id={helpId} className="text-xs text-muted">
+          // The line above answers what was typed; the help is for an empty box.
+          <p id={helpId} className={cn("text-xs text-muted", reference.trim() && "sr-only")}>
             Paste a numeric Dota match ID or an OpenDota/Dotabuff match URL.
           </p>
         )}

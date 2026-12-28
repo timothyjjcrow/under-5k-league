@@ -673,3 +673,23 @@ test("signup role shortcuts open the matching pool and keep the count", async ({
     .toHaveCount(count);
   assertNoErrors();
 });
+
+test("a newcomer's account page starts with the signup form", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(
+    "/api/auth/dev?" +
+      new URLSearchParams({ steamId: "76561197960288811", name: "Form First", redirect: "/me" }),
+  );
+  const main = page.locator("#main");
+  // On the first screen without scrolling; the account's other pages follow.
+  await expect(main.getByRole("heading", { name: /^Signup — / })).toBeInViewport({ ratio: 1 });
+  const pages = main.getByRole("navigation", { name: "Account pages" });
+  await expect(pages).toHaveCount(1);
+  const form = await main.locator("#profile-signup").boundingBox();
+  const links = await pages.boundingBox();
+  expect(links!.y).toBeGreaterThanOrEqual(form!.y + form!.height);
+  await expect(pages.getByRole("link", { name: "Following" })).toHaveAttribute("href", "/me/following");
+  await expectNoHorizontalOverflow(page, "/me for a newcomer");
+  assertNoErrors();
+});

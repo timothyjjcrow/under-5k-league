@@ -116,7 +116,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         <ScenarioTeams label="Focus team" count={listed.length}>
           {listed.map((team) => <Link rel="nofollow" key={team.id} href={teamHref(team.id)} scroll={false}
             aria-current={focus === team.id ? "true" : undefined}
-            className={buttonClasses(focus === team.id ? "primary" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
+            className={buttonClasses(focus === team.id ? "selected" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
             <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={22} />
             <span className="min-w-0 [overflow-wrap:anywhere]">{team.name}</span>
           </Link>)}

@@ -2,6 +2,7 @@ import { withdrawHighlight } from "@/app/actions/highlights";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import Link from "@/components/app-link";
 import { HighlightList } from "@/components/highlight-list";
+import { SectionReady } from "@/components/section-nav";
 import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
 import { getSubmissionOptions, matchAcceptsHighlights } from "@/lib/highlight-eligibility";
 import { getHighlights } from "@/lib/highlights";
@@ -82,7 +83,17 @@ export function MatchHighlights({
                 <Link className={textLink()} href={`${matchPath}#highlights`}>Submit a new play</Link>
               </p>
             ) : signedIn ? (
-              <HighlightForm key={angle?.id ?? match.id} matchId={match.id} options={options} angle={angle} />
+              // Folded: most readers came for the match. The "Submit clip" jump
+              // and an "Add angle" link open it.
+              <details data-section-jump open={!!angle}>
+                <summary className={textLink("w-fit cursor-pointer py-2 font-medium")}>
+                  {angle ? "Add an angle" : "Submit a clip"}
+                </summary>
+                <SectionReady />
+                <div className="pt-2">
+                  <HighlightForm key={angle?.id ?? match.id} matchId={match.id} options={options} angle={angle} />
+                </div>
+              </details>
             ) : (
               <p className="text-muted">
                 <Link className={textLink()} href={signInHref(returnPath)}>Sign in</Link>{" "}

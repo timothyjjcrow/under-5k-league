@@ -1,5 +1,6 @@
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
-import { SectionNav } from "@/components/section-nav";
+import { AutoOpenDetails } from "@/components/auto-open-details";
+import { SectionNav, SectionReady } from "@/components/section-nav";
 import { ScorePreview } from "./score-preview";
 import { FantasyStandings } from "./fantasy-standings";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
@@ -69,7 +70,11 @@ function ScoringGuide() {
         subtitle="Fantasy scores impact points, the same per-game score behind match MVPs and Player of the Week. Each of your five earns them in every league game they play, and your fantasy score adds all five together."
         headingLevel={2}
       />
-      <CardBody className="space-y-3">
+      <CardBody className="py-1">
+        <AutoOpenDetails id="scoring-formula" openFor="scoring" sectionJump>
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-info">See the formula and try a stat line</summary>
+        <SectionReady />
+        <div className="space-y-3 pb-3">
         <ScorePreview />
         <div className="rounded-lg border border-line bg-surface-2/40 px-4 py-2.5 text-sm">
           <span className="font-semibold">Every game</span>
@@ -92,6 +97,8 @@ function ScoringGuide() {
           </div>
         </div>
         <p className="text-xs leading-relaxed text-muted">Only the highest of these three bonuses is added, up to +{FANTASY.BONUS_CAP} per game, so farm and damage cannot stack. A player scores only in games they play, so a night a standin covers for them earns nothing. Scores use complete imported 5v5 box scores. Preferred positions help browse the draft pool; they do not change scoring.</p>
+        </div>
+        </AutoOpenDetails>
       </CardBody>
     </Card>
   );

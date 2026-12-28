@@ -37,7 +37,7 @@ export function FollowTeam({ seasonId, teamId, name, iconOnly = false }: {
       >
         <path d="M12 2.5l3 6.1 6.7 1-4.85 4.7L18 21l-6-3.16L6 21l1.15-6.7-4.85-4.7 6.7-1z" />
       </svg>
-      {!iconOnly ? (isPinned ? "Pinned" : "Pin in this browser") : null}
+      {!iconOnly ? (isPinned ? "Pinned" : "Pin") : null}
     </button>
   );
 }

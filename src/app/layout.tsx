@@ -243,7 +243,6 @@ export default async function RootLayout({
           </main>
         </SiteResultsProvider>
         <SiteFooter
-          seasonName={season?.name ?? null}
           phase={season?.status ?? null}
           draftStatus={draftStatus}
           content={navContent}

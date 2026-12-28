@@ -61,6 +61,8 @@ describe("match highlights", () => {
     expect(html).toContain("Game 2 at 0:00");
     expect(html).toContain("First player");
     for (const name of ["url", "clock", "gameNumber", "playerId"]) expect(html).toContain(`name="${name}"`);
+    // Shut until a reader asks for it; the page's jump opens a marked fold.
+    expect(html).toMatch(/<details data-section-jump="true"><summary[^>]*>Submit a clip</);
   });
 
   it("locks a linked angle to its game and timestamp, even outside the preview", async () => {
@@ -69,6 +71,7 @@ describe("match highlights", () => {
     const html = await render(viewer, "play");
     expect(db.approved).toHaveBeenLastCalledWith(expect.objectContaining({ matchId: "m", highlightId: "play" }));
     expect(html).toContain('name="angleOf" value="play"');
+    expect(html).toContain('<details data-section-jump="true" open="">');
     expect(html).toContain("Standin");
     expect(html).not.toMatch(/name="(gameNumber|clock)"|First player/);
     expect(html).toContain("/highlights?season=s&amp;match=m");

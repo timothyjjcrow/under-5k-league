@@ -41,7 +41,7 @@ export function Pool({ state, config, team, targets, toggle, ceiling, act }: Pro
     <Card className="min-w-0 space-y-3 p-3 sm:p-4" id="practice-pool">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Available players · {pool.length}</h2>
-        <Button type="button" size="sm" className="min-h-11" variant={shortlist ? "primary" : "secondary"}
+        <Button type="button" size="sm" className="min-h-11" variant={shortlist ? "selected" : "secondary"}
           aria-pressed={shortlist} onClick={() => setShortlist(!shortlist)}>
           ★ Shortlist · {pool.filter(p => targetSet.has(p.id)).length}
         </Button>

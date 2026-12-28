@@ -46,7 +46,7 @@ export function ReplayHeader({ clips = false, scope }: { clips?: boolean; scope:
     <nav aria-label="Replay format" className="flex flex-wrap gap-2">
       {[false, true].map(type =>
         <Link key={String(type)} href={replayPath(type, scope)} aria-current={type === clips ? "page" : undefined}
-          className={buttonClasses(type === clips ? "primary" : "secondary", "sm", "min-h-11")}>
+          className={buttonClasses(type === clips ? "selected" : "secondary", "sm", "min-h-11")}>
           {type ? "Clips" : "Full games"}
         </Link>)}
     </nav>

@@ -36,14 +36,12 @@ test("leaders opens on weekly honors, then one ranking any stat can sort", async
     (await rankings.boundingBox())!.y,
   );
   await expect(page.getByText(/is still in progress/i)).toBeVisible();
-  // "Impact points" are defined right where Player of the Week shows them.
-  await expect(
-    page.getByText(/earns the most impact points: \+2 per kill/),
-  ).toBeVisible();
-  // The "How honors unlock" disclosure carries a visible marker.
+  // The "How honors work" disclosure carries a visible marker, and defines
+  // impact points right where Player of the Week shows them.
   const unlock = page.locator("#weekly-honors summary").first();
   await expect(unlock.locator("svg")).toBeVisible();
   await unlock.click();
+  await expect(page.getByText(/Impact points: \+2 per kill/)).toBeVisible();
   await expect(
     page.getByText(/Official after every regular match is final/),
   ).toBeVisible();

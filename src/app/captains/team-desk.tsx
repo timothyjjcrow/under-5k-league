@@ -111,15 +111,20 @@ export async function TeamDesk({
         />
         <CardBody
           className={cn(
-            "grid grid-cols-1 items-start gap-x-8 gap-y-5",
-            canEdit && "lg:grid-cols-2",
+            "grid grid-cols-1 items-start gap-x-8 gap-y-4 lg:grid-cols-2",
           )}
         >
+          <div className="min-w-0 space-y-3">
+            {season.status === SEASON_STATUS.REGULAR_SEASON ? (
+              <Standing snapshot={snapshot} matches={matches} teamId={team.id} />
+            ) : season.status === SEASON_STATUS.PLAYOFFS ? (
+              <Playoffs matches={matches} teamId={team.id} />
+            ) : null}
           {canEdit ? (
-            <div className="min-w-0 space-y-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Name and logo
-              </h3>
+            // Once a season: folded, so the standing and the roster lead.
+            <details>
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-info">Edit team name and logo</summary>
+              <div className="space-y-2">
               <p className="text-xs text-muted">
                 Choose Upload image to preview a logo, then Save team to publish.
                 If Discord is connected, renames are announced. Repeat captain logo edits stay quiet for 15 minutes.
@@ -138,14 +143,11 @@ export async function TeamDesk({
                     : undefined
                 }
               />
-            </div>
+              </div>
+            </details>
           ) : null}
-          <div className="min-w-0 space-y-5">
-            {season.status === SEASON_STATUS.REGULAR_SEASON ? (
-              <Standing snapshot={snapshot} matches={matches} teamId={team.id} />
-            ) : season.status === SEASON_STATUS.PLAYOFFS ? (
-              <Playoffs matches={matches} teamId={team.id} />
-            ) : null}
+          </div>
+          <div className="min-w-0">
             <div>
               <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
                 Roster

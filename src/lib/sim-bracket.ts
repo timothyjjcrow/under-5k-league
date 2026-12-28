@@ -58,6 +58,15 @@ export function teamsStillIn(rows: readonly SimBracketRow[]): Set<string> | null
   return new Set(open.flatMap((row) => [row.home.teamId, row.away.teamId]).filter((id) => id !== null));
 }
 
+/**
+ * A round nobody has reached: every side is still to come from an earlier
+ * game. A tied seed waits on the table, not on a game, so the opening round
+ * never counts, and a phone that folds these rounds still shows a bracket.
+ */
+export function awaitingEarlierGames(round: readonly Pick<SimBracketRow, "home" | "away">[]): boolean {
+  return round.every((row) => [row.home, row.away].every((side) => !side.teamId && side.from !== null));
+}
+
 export function bracketPickKey(slot: string, home: string, away: string): string {
   return createHash("sha256").update(JSON.stringify([slot, home, away])).digest("hex").slice(0, 16);
 }

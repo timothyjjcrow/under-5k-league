@@ -334,9 +334,19 @@ test("players post an inhouse time, say they're in on it through its link, and t
     await expect(join).toBeVisible();
     await expect(join).toHaveAttribute("href", "#live-room");
     await expect(taken).toHaveAttribute("aria-pressed", "true");
-    const when = (await onChip.locator(`#inhouse-time-next-${startedAt.getTime()}`).boundingBox())!;
-    const joinBox = (await join.boundingBox())!;
-    const takenBox = (await taken.boundingBox())!;
+    // Measured together: the time's text changes width when the viewer's
+    // clock takes over, and one read each side of that looked like an overlap.
+    const time = await onChip.locator(`#inhouse-time-next-${startedAt.getTime()}`).elementHandle();
+    const joinEl = await join.elementHandle();
+    const takenEl = await taken.elementHandle();
+    const [when, joinBox, takenBox] = await page.evaluate(
+      (els) =>
+        els.map((el) => {
+          const { x, y, width, height } = el!.getBoundingClientRect();
+          return { x, y, width, height };
+        }),
+      [time, joinEl, takenEl],
+    );
     for (const [a, b, what] of [
       [when, joinBox, "the time and Join"],
       [when, takenBox, "the time and I'm in"],

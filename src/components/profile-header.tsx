@@ -210,7 +210,7 @@ export function ProfileHeader({
                     {subtitle}
                     {subtitle && editSignupLink ? " · " : null}
                     {editSignupLink ? (
-                      <Link href="/me" className={textLink()}>
+                      <Link href="/me" className={textLink("underline underline-offset-2")}>
                         Edit your signup <LinkArrow />
                       </Link>
                     ) : null}
@@ -356,7 +356,7 @@ export function ProfileHeader({
                   <>
                     Expose Public Match Data is off in your Dota client, so
                     your games can&apos;t auto-import.{" "}
-                    <Link href="/me#profile-dota" className={textLink()}>
+                    <Link href="/me#profile-dota" className={textLink("underline underline-offset-2")}>
                       How to turn it on →
                     </Link>
                   </>

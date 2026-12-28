@@ -36,7 +36,7 @@ export type GuideOrder = ReturnType<typeof useGuideOrder>;
 export function TeamOrder({ order }: { order: GuideOrder }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3">
-      <Button variant={order.enabled ? "primary" : "secondary"} size="sm" className="min-h-11 sm:min-h-9"
+      <Button variant={order.enabled ? "selected" : "secondary"} size="sm" className="min-h-11 sm:min-h-9"
         aria-pressed={order.enabled} onClick={order.toggle}>
         <span aria-hidden>★</span> My teams first
       </Button>

@@ -18,7 +18,7 @@ export function SeriesFilter({ children, all, own, open }: {
       <div role="group" aria-label="Filter remaining series" className="flex flex-wrap gap-2">
         {(["All", "Focus team", "Unpicked"] as const).map(label => (
           <button key={label} type="button" aria-pressed={active === label}
-            className={buttonClasses(active === label ? "primary" : "secondary", "sm", "min-h-11")}
+            className={buttonClasses(active === label ? "selected" : "secondary", "sm", "min-h-11")}
             disabled={!counts[label]} onClick={() => select(label)}>
             {label} · {counts[label]}
           </button>

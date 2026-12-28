@@ -71,6 +71,7 @@ test("a completed match page renders the box score with an MVP chip", async ({
   await expect(secondBox.locator('[id^="dire-"]')).toBeInViewport();
   await secondBox.getByRole("link", { name: /All games/ }).click();
   await expect(page.getByRole("navigation", { name: "Game box scores" })).toBeInViewport();
+  await page.locator('summary[aria-label="More for this match"]').click();
   await expect(page.getByRole("link", { name: "Standings", exact: true }).first()).toHaveAttribute("href", "/schedule#standings");
   await expectNoHorizontalOverflow(page, "mobile match center box score");
 

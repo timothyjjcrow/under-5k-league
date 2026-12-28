@@ -18,6 +18,7 @@ export function Setup({ data, initial, start, cancel }: {
   data: PracticeData; initial: Plan; start: (plan: Plan) => void; cancel?: () => void;
 }) {
   const [plan, setPlan] = useState(initial);
+  const [showTeams, setShowTeams] = useState(false);
   const people = candidates(data);
   const teams = configure(data, plan)?.teams ?? [];
   const cap = Math.min(Math.max(32, data.teams.length), people.length - 1);
@@ -50,10 +51,13 @@ export function Setup({ data, initial, start, cancel }: {
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {data.pool.length > 0 && data.teams.length >= 2 && <Button type="button" variant={custom ? "secondary" : "primary"}
+        {data.pool.length > 0 && data.teams.length >= 2 && <Button type="button" variant={custom ? "secondary" : "selected"}
           aria-pressed={!custom} onClick={() => setPlan(defaultPlan(data))}>League captains</Button>}
-        <Button type="button" data-practice-custom variant={custom ? "primary" : "secondary"}
-          aria-pressed={custom} onClick={() => resize(Math.min(plan.captains.length, cap))}>Choose captains</Button>
+        <Button type="button" data-practice-custom variant={custom ? "selected" : "secondary"}
+          aria-pressed={custom} onClick={() => {
+            resize(Math.min(plan.captains.length, cap));
+            setShowTeams(true);
+          }}>Choose captains</Button>
       </div>
       <div className="grid grid-cols-2 gap-3 text-sm text-muted sm:grid-cols-3">
         <label className="col-span-2 min-w-0 sm:col-span-1">Your seat
@@ -77,7 +81,7 @@ export function Setup({ data, initial, start, cancel }: {
       </div>
       <p className="text-sm text-muted">Change the seed to vary bids. Repeat it to compare strategies against the same captains.
         Your strategy applies when you hand control to the simulator.</p>
-      <details open={custom} className="rounded-lg border border-line-soft px-3">
+      <details open={showTeams} onToggle={e => setShowTeams(e.currentTarget.open)} className="rounded-lg border border-line-soft px-3">
         <summary className="cursor-pointer py-3 text-sm font-medium text-info">Captain order, budgets and strategies</summary>
         <ol className="divide-y divide-line-soft">
           {plan.captains.map((id, i) => (

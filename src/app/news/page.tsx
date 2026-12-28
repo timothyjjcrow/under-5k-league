@@ -47,10 +47,42 @@ function newsletterSections(body: string) {
   return sections;
 }
 
-function WeeklyNewsletter({ body, mediaLabel }: { body: string; mediaLabel: string }) {
+function WeeklyNewsletter({ body, mediaLabel, folded }: {
+  body: string;
+  mediaLabel: string;
+  /** Show the lead and keep the rest one tap away: an older issue in the list. */
+  folded: boolean;
+}) {
+  const sections = newsletterSections(body);
+  const wrap = "space-y-7 text-base leading-7 text-fg/95 [overflow-wrap:anywhere]";
+  if (folded && sections.length > 1) return (
+    <div className={cn("mt-5", wrap)}>
+      <NewsletterSections sections={sections.slice(0, 1)} first={0} mediaLabel={mediaLabel} />
+      <details>
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-info">Read the full issue</summary>
+        <div className={cn("mt-4", wrap)}>
+          <NewsletterSections sections={sections.slice(1)} first={1} mediaLabel={mediaLabel} />
+        </div>
+      </details>
+    </div>
+  );
   return (
-    <div className="mt-5 space-y-7 text-base leading-7 text-fg/95 [overflow-wrap:anywhere]">
-      {newsletterSections(body).map(({ heading, paragraphs }, index) => {
+    <div className={cn("mt-5", wrap)}>
+      <NewsletterSections sections={sections} first={0} mediaLabel={mediaLabel} />
+    </div>
+  );
+}
+
+function NewsletterSections({ sections, first, mediaLabel }: {
+  sections: ReturnType<typeof newsletterSections>;
+  /** The first one's place in its issue; the issue's opening line is larger. */
+  first: number;
+  mediaLabel: string;
+}) {
+  return (
+    <>
+      {sections.map(({ heading, paragraphs }, offset) => {
+        const index = first + offset;
         const Group = heading ? "section" : "div";
         return (
           <Group key={index} className="space-y-4">
@@ -73,7 +105,7 @@ function WeeklyNewsletter({ body, mediaLabel }: { body: string; mediaLabel: stri
           </Group>
         );
       })}
-    </div>
+    </>
   );
 }
 
@@ -107,6 +139,8 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
   }));
   const clips = await getWeeklyHighlights(entries.flatMap((p) => p.edition ? [p.edition] : []));
   const posts = entries.map((p) => ({ ...p, clip: clips.get(p.id) }));
+  // The list opens its newest issue; a search or a post's own link opens all.
+  const latestIssue = posts.find((p) => p.edition)?.id;
   const browsing = !post && (!!term || page > 1 || posts.length > 1);
   const titles = (
     <ul className="divide-y divide-line-soft text-sm">
@@ -230,6 +264,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
                         <WeeklyNewsletter
                           body={p.body}
                           mediaLabel={`Media attached to “${p.title}”`}
+                          folded={!post && !term && p.id !== latestIssue}
                         />
                       ) : (
                         <LinkifiedText
