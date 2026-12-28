@@ -18,6 +18,7 @@ export function PageTabs({
   active,
   children,
   fit = false,
+  onSelect,
   className,
 }: {
   /** The bar's accessible name ("Statistics"). */
@@ -31,6 +32,8 @@ export function PageTabs({
    * longest single word needs more than an equal share.
    */
   fit?: boolean;
+  /** From a client page that already holds a tab: true means it switched itself. */
+  onSelect?: (href: string) => boolean;
   className?: string;
 }) {
   return (
@@ -42,6 +45,7 @@ export function PageTabs({
             <Link
               key={tab.key}
               href={tab.href}
+              onNavigate={onSelect && ((event) => { if (onSelect(tab.href)) event.preventDefault(); })}
               aria-current={tab.key === active ? "page" : undefined}
               className={cn(
                 "inline-flex min-h-11 items-center [overflow-wrap:normal] justify-center gap-2 rounded-lg px-1 py-1 text-center text-[13px] font-medium leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 max-[355px]:text-xs sm:min-h-10 sm:flex-none sm:px-3 sm:py-2 sm:text-sm",

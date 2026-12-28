@@ -99,12 +99,15 @@ describe("ScheduleWeeks match cards", () => {
     expect(html).toMatch(/aria-label="Time change proposed[^"]*"[^>]*relative z-10/);
   });
 
-  it("offers one planning link above the card overlay without suggesting a stream is live", () => {
-    const html = render({ castPlan: { count: 0, interested: 3 } });
-    expect(hrefs(html)).toEqual(["/matches/m1", "/matches/m1#cast-plans"]);
-    expect(html).toMatch(/<a [^>]*relative z-10[^>]*href="\/matches\/m1#cast-plans"/);
-    expect(html).toContain("Request coverage");
-    expect(html).toContain("3 interested");
+  it("asks for streamers once for the week, not on every card", () => {
+    const open = { castPlan: { count: 0, interested: 3 } };
+    const html = renderToStaticMarkup(createElement(ScheduleWeeks, {
+      weeks: [weekOf([open, { ...open, id: "m2" }])], teams: [],
+    }));
+    expect(hrefs(html)).toEqual(["/matches/m1", "/matches/m2"]);
+    expect(html.match(/matches need a streamer/g)).toHaveLength(1);
+    expect(html).toContain("Ask or volunteer");
+    expect(html).not.toContain("Ask for a stream");
     expect(html).not.toMatch(/Watch live|twitch|#streams/i);
   });
 
@@ -141,7 +144,8 @@ describe("ScheduleWeeks match cards", () => {
     const castPlan = castPlanSummary({ casters: [backup], interested: 2 });
     const html = render({ castPlan });
     expect(castPlan.count).toBe(0);
-    expect(html).toContain("Request coverage");
+    expect(html).toContain("Ask for a stream");
+    expect(html).toMatch(/<a [^>]*relative z-10[^>]*href="\/matches\/m1#cast-plans"/);
     expect(html).toContain("Backup only");
     expect(html).not.toContain("Planned cast");
     expect(castPlanSummary({ casters: [backup, { ...backup, name: "B", backup: false }], interested: 1 }))

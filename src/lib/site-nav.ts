@@ -492,6 +492,7 @@ const STATS_PATHS = ["/leaders", "/meta", "/records", "/hall-of-fame", "/players
 /** The pages a menu entry stands for, so it reads as current on each tab. */
 export function menuEntryPaths(href: string): readonly string[] {
   if (href === "/leaders" || href === "/records") return STATS_PATHS;
+  if (href === "/watch") return ["/watch", "/highlights", "/overlay"];
   if (href === "/how-it-works") return ["/how-it-works", "/rules"];
   return [href];
 }
@@ -511,11 +512,12 @@ export function searchPages(
   const pages = [...items];
   if (streaming && sections.some(section => section.links.some(link => link.href === "/watch"))) {
     pages.push(
-      { href: "/watch/casters", label: "Browse channels and casters" },
+      { href: "/watch/casters", label: "Casters and channels" },
       { href: "/watch?tab=upcoming", label: "Upcoming broadcasts" },
       { href: "/watch/archive", label: "Replays" },
     );
-    if (userId) pages.push({ href: "/watch/studio", label: "Stream or cast" });
+    if (userId) pages.push({ href: "/watch/studio", label: "Stream a match" });
+    pages.push({ href: "/overlay", label: "OBS graphics" });
   }
   if (items.some((item) => item.href === "/schedule")) {
     pages.push({ href: "/schedule#standings", label: "Standings" });

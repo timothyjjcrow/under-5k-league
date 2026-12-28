@@ -40,9 +40,8 @@ export function replayPath(clips: boolean, scope: Scope = {}) {
 export function ReplayHeader({ clips = false, scope }: { clips?: boolean; scope: Scope }) {
   return <>
     <LandscapeHeader scene="match" title="Replays" compact detail
-      subtitle={clips ? "Community highlights · Clips may reveal results." : "Watch league broadcasts or jump to a game or moment."}
-      action={<SpoilerToggle />} />
-    <TvNav current="/watch/archive" />
+      subtitle={clips ? "Community highlights · Clips may reveal results." : "Watch league broadcasts or jump to a game or moment."} />
+    <TvNav current="/watch/archive"><SpoilerToggle /></TvNav>
     <nav aria-label="Replay format" className="flex flex-wrap gap-2">
       {[false, true].map(type =>
         <Link key={String(type)} href={replayPath(type, scope)} aria-current={type === clips ? "page" : undefined}

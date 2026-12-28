@@ -190,7 +190,12 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
     <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
       {/* Match the full-width player, even on a phone just over 400px. */}
       <div ref={ref} aria-hidden className="h-0 [margin-inline:calc(50%-50cqi)] !mb-0" />
-      <TvNav current={upcoming ? upcomingPath : "/watch"} select={selectTab} />
+      <TvNav current={upcoming ? upcomingPath : "/watch"} select={selectTab}>
+        {/* One switch: this page's scores, or the way back while the whole
+            site hides them. Hiding them everywhere is offered once the
+            scores here are hidden. */}
+        {sitewide ? <SiteSpoilerToggle /> : <SpoilerToggle />}
+      </TvNav>
       {selected.length > 0 && !upcoming && (
         <div className="divide-y divide-line-soft rounded-xl border border-line-soft bg-surface px-4">
           {selected.map(m => (
@@ -212,15 +217,6 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
           ))}
         </Card>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <Link href="/watch/casters" className={link}>Browse channels <LinkArrow /></Link>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* One switch: this page's scores, or the way back while the whole
-              site hides them. Hiding them everywhere is offered once the
-              scores here are hidden. */}
-          {sitewide ? <SiteSpoilerToggle /> : <SpoilerToggle />}
-        </div>
-      </div>
       {hidden && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-muted">
           <p className="min-w-0 flex-1 basis-64">{sitewide ? "League results are hidden across the site. Broadcasts, chat and clips may show results."
@@ -308,7 +304,7 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
           ) : (
             <p className="max-w-2xl text-sm text-muted">
               {guide.fixtures.length > 0
-                ? "Pick a game below to ask for coverage, or catch up on past games."
+                ? "Pick a game below to ask for a stream, or catch up on past games."
                 : "Games appear here once they are on the schedule. Past games and clips stay open."}
             </p>
           )}

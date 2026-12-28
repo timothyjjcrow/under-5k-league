@@ -154,6 +154,7 @@ describe("site navigation", () => {
       expect(menuEntryPaths("/records"), path).toContain(path);
     }
     expect(menuEntryPaths("/how-it-works")).toContain("/rules");
+    expect(menuEntryPaths("/watch")).toContain("/overlay");
     expect(menuEntryPaths("/news")).toEqual(["/news"]);
   });
 

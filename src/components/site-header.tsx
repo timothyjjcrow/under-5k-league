@@ -605,7 +605,7 @@ export function SiteHeader({
                       <Link href="/watch/studio" onClick={() => setAccountOpen(false)}
                         aria-current={pathname === "/watch/studio" ? "page" : undefined}
                         className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60">
-                        Streaming studio
+                        Stream a match
                       </Link>
                     )}
                     {user.role === "ADMIN" ? (

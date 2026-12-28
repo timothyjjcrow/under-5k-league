@@ -109,14 +109,14 @@ export function AccountStreamingCard({
 
         <div id="profile-obs" className="flex scroll-mt-24 flex-wrap items-center gap-x-4 gap-y-2">
           {channel ? (
-            <Link className={buttonClasses("primary", "sm")} href="/watch/studio">Stream or cast</Link>
+            <Link className={buttonClasses("primary", "sm")} href="/watch/studio">Stream a match</Link>
           ) : (
             <a className={buttonClasses("primary", "sm")} href="/api/auth/twitch?studio=1">Connect Twitch</a>
           )}
           <Link href="/watch/studio#studio-obs" className={textLink("inline-flex min-h-11 items-center text-sm")}>Set up OBS</Link>
         </div>
         <p className="text-xs text-muted">
-          Choose a match, share your Dota 2 stream or manage automatic #live posts in Studio.
+          Choose a match, share your Dota 2 stream or manage automatic #live posts on Stream a match.
         </p>
         {channel && (
           <div className="flex flex-wrap items-center justify-between gap-2">

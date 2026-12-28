@@ -100,7 +100,7 @@ function faq(recording: string) {
     {
       question: "Can I cast or stream league matches?",
       answer:
-        <>Yes. Open <Link href="/watch/studio" className={textLink()}>Stream or cast</Link> to connect Twitch and
+        <>Yes. Open <Link href="/watch/studio" className={textLink()}>Stream a match</Link> to connect Twitch and
           volunteer for a game. Start your Dota 2 broadcast on Twitch, then share the match from your studio.
           You can also list your own Dota 2 games on TV.{" "}
           <Link href="/overlay" className={textLink()}>Get OBS stream graphics</Link> without linking Twitch.

@@ -61,7 +61,7 @@ function SharingNote({ coverage }: { coverage: MatchStreams }) {
     <p className="text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
       {mine
         ? `Broadcast Dota 2 on Twitch as @${mine.login} and choose “Stream this match”. `
-        : "Connect Twitch in Studio, then share this match. "}
+        : "Connect Twitch, then share this match. "}
       Once Twitch confirms you’re live, we’ll share your link for this series
       {discord ? " on the site and in Discord’s #live." : " on the site."}
     </p>
@@ -196,7 +196,7 @@ export function StreamDirectory({
       {schedule && canChoose && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
           <Link href="/watch/studio" className={buttonClasses("secondary", "sm", "min-h-11 sm:min-h-9")}>
-            Stream or cast <LinkArrow />
+            Stream a match <LinkArrow />
           </Link>
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 text-sm">
             <span className="text-xs text-muted">Open for sharing</span>
@@ -278,7 +278,7 @@ export function MatchStreamPanel({
                 ) : null}
                 {mine && (
                   <Link href={"/watch/studio?match=" + encodeURIComponent(matchId)} className={textLink("text-sm")}>
-                    {current ? "Manage in Studio" : "Stream or cast"}
+                    {current ? "Manage my stream" : "Stream this match"}
                   </Link>
                 )}
                 <StreamButton mine={mine} matchId={matchId} plannedKind={match.plannedKind} />

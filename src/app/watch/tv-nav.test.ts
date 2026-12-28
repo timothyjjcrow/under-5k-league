@@ -1,21 +1,22 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { TvNav, upcomingPath } from "./tv-nav";
+import { StreamNav, TvNav, upcomingPath } from "./tv-nav";
 
-const navigation = (current: string) => renderToStaticMarkup(createElement(TvNav, { current }));
+const links = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
 
-it("offers public graphics alongside casting without exposing Studio source links", () => {
-  for (const current of ["/watch", upcomingPath, "/watch/studio"]) {
-    const html = navigation(current);
-    expect(html).toContain('href="/overlay"');
-    expect(html).not.toContain("/overlay/channel");
-    expect(html).toContain(current === "/watch/studio" ? "Back to TV" : "Stream or cast");
+it("gives every way to watch a tab, and streaming one door", () => {
+  for (const current of ["/watch", upcomingPath, "/watch/archive", "/watch/casters"]) {
+    const html = renderToStaticMarkup(createElement(TvNav, { current }));
+    expect(links(html)).toEqual(["/watch", upcomingPath, "/watch/archive", "/watch/casters", "/watch/studio"]);
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(html).toContain("Stream a match");
   }
 });
 
-it("leaves the replay and caster directory navigation focused on viewing", () => {
-  for (const current of ["/watch/archive", "/watch/casters"]) {
-    expect(navigation(current)).not.toContain('href="/overlay"');
+it("puts going live and the OBS graphics side by side without exposing a private source", () => {
+  for (const current of ["live", "graphics"] as const) {
+    expect(links(renderToStaticMarkup(createElement(StreamNav, { current })))).toEqual(["/watch/studio", "/overlay", "/watch"]);
   }
+  expect(links(renderToStaticMarkup(createElement(StreamNav, { current: "live", match: "m1" })))).toContain("/overlay?match=m1");
 });

@@ -52,7 +52,7 @@ export default async function CasterProfile({ params }: { params: Promise<{ id: 
       action={live ? <WatchLink href={tvPath(live.match.id, live.login)} className={buttonClasses("primary")}>Watch live</WatchLink> :
         <Avatar name={c.user.name} src={c.user.avatar} userId={id} size={64} />} />
     <TvNav current="/watch/casters" />
-    <Link className={textLink("inline-flex min-h-11 items-center text-sm")} href="/watch/casters">← Browse channels</Link>
+    <Link className={textLink("inline-flex min-h-11 items-center text-sm")} href="/watch/casters">← All casters</Link>
     <Card><CardBody className="space-y-3 text-sm">
       {login && <div className="flex flex-wrap items-start gap-x-3 gap-y-1"><span className="inline-flex min-h-11 items-center">@{login}</span>
         <FollowLink userId={viewer?.id} kind="streamer" subjectId={c.twitchUserId} ownerId={id} label={login} /></div>}

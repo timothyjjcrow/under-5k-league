@@ -12,7 +12,7 @@ import { tvPath } from "@/lib/tv-discovery";
 import { tvField, TvNav } from "../tv-nav";
 import { ChannelGrid } from "./channel-grid";
 
-export const metadata = { title: "League casters" };
+export const metadata = { title: "Casters" };
 const size = 18;
 
 export default async function Casters({ searchParams }: { searchParams: Promise<{ available?: string; page?: string; q?: string }> }) {
@@ -51,7 +51,7 @@ export default async function Casters({ searchParams }: { searchParams: Promise<
     return "/watch/casters" + (params.size ? "?" + params : "");
   }
   return <div className="space-y-4">
-    <LandscapeHeader scene="match" title="League casters" compact detail
+    <LandscapeHeader scene="match" title="Casters" compact detail
       subtitle="Find channels, upcoming casts and replays. Follow a channel to see it first." />
     <TvNav current="/watch/casters" />
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -70,7 +70,7 @@ export default async function Casters({ searchParams }: { searchParams: Promise<
       </Form>
     </div>
     {!channels.length && <p className="text-sm text-muted">{query || onlyAvailable
-      ? <>No matching casters. <Link className={textLink()} href="/watch/casters">Browse all channels →</Link></>
+      ? <>No matching casters. <Link className={textLink()} href="/watch/casters">Browse all casters →</Link></>
       : <>No casters listed here yet. <Link className={textLink()} href="/watch/studio#studio-availability">Volunteer to cast →</Link></>}</p>}
     <ChannelGrid channels={channels.slice(0, size).map(c => {
       const live = streams.get(c.userId);

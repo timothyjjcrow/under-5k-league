@@ -30,14 +30,13 @@ export function GraphicsHub({ fixtures, general, initial }: {
   const results = fixtures.filter(f => [f.home.name, f.away.name, f.label].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
-    <div className={styles.hub}>
-      <div className={styles.title}>
-        <h1>Stream graphics</h1>
-        {fixture && <div role="group" aria-label="Stream type" className={styles.mode}>
+    <div className={"min-w-0 " + styles.hub}>
+      {fixture && <div className={styles.title}>
+        <div role="group" aria-label="Stream type" className={styles.mode}>
           <button type="button" aria-pressed={!league} onClick={() => choose(fixture.id, false)}>Match overlays</button>
           <button type="button" aria-pressed={league} onClick={() => choose(fixture.id, true)}>General stream</button>
-        </div>}
-      </div>
+        </div>
+      </div>}
       <div className={styles.panel}>
         {!league && fixture ? <>
           <div className={styles.date}>
