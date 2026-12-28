@@ -232,9 +232,9 @@ export function ProfileHeader({
                 ) : null}
               </div>
               {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} />}
-              <SiteResult>
-                {recentGames.length > 0 ? <LatestGames games={recentGames} href={playerGamesPath(user.id, careerScope?.selected?.seasonId)} /> : null}
-              </SiteResult>
+              {recentGames.length > 0 ? (
+                <LatestGames games={recentGames} href={playerGamesPath(user.id, careerScope?.selected?.seasonId)} />
+              ) : null}
             </div>
           </div>
           {tabs ? <div className={styles.tabs}>{tabs}</div> : null}
@@ -421,6 +421,12 @@ function SignatureHero({ hero, label }: { hero: Hero; label: string }) {
   );
 }
 
+const GAME_ROW = "flex flex-wrap gap-1 min-[371px]:gap-1.5";
+const GAME_TILE = "size-9 sm:size-11";
+
+/** Every page starts with results hidden until the browser's spoiler choice is
+ * known. The row holds its place meanwhile: the page tabs sit under it, and a
+ * row that arrives late moves them out from under a tap. */
 function LatestGames({ games, href }: { games: RecentGame[]; href: string }) {
   return (
     <div className={styles.games}>
@@ -431,37 +437,44 @@ function LatestGames({ games, href }: { games: RecentGame[]; href: string }) {
         <span>Latest<span className="max-[370px]:sr-only"> games</span></span>
         <LinkArrow />
       </Link>
-      <div role="group" aria-label="Recent league games, newest first" className="flex flex-wrap gap-1 min-[371px]:gap-1.5">
-        {games.map((game, i) => {
-          const hero = heroById(game.heroId);
-          const result = game.won ? "Win" : "Loss";
-          const label = `${result} as ${hero?.name ?? "unknown hero"} vs ${game.opponent} · ${game.kda}`;
-          return (
-            <Link
-              key={game.gameId}
-              href={`/matches/${game.matchId}#game-${game.gameId}`}
-              title={label}
-              aria-label={`${i === 0 ? "Latest game" : `Recent game ${i + 1}`}, ${label}, open box score`}
-              className={cn(
-                "relative grid size-9 place-items-center rounded-lg border bg-bg/85 transition-colors hover:border-white sm:size-11",
-                game.won ? "border-success/60" : "border-danger/70",
-              )}
-            >
-              {hero ? (
-                <HeroIcon hero={hero} size={26} title={label} className="rounded" />
-              ) : (
-                <span aria-hidden className="text-sm font-medium text-muted">?</span>
-              )}
-              <span aria-hidden className={cn(
-                "absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded border bg-bg text-[11px] font-bold",
-                game.won ? "border-success/60 text-success" : "border-danger/60 text-danger-soft",
-              )}>
-                {game.won ? "W" : "L"}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
+      <SiteResult fallback={
+        <div aria-hidden className={GAME_ROW}>
+          {games.map((game) => <span key={game.gameId} className={GAME_TILE} />)}
+        </div>
+      }>
+        <div role="group" aria-label="Recent league games, newest first" className={GAME_ROW}>
+          {games.map((game, i) => {
+            const hero = heroById(game.heroId);
+            const result = game.won ? "Win" : "Loss";
+            const label = `${result} as ${hero?.name ?? "unknown hero"} vs ${game.opponent} · ${game.kda}`;
+            return (
+              <Link
+                key={game.gameId}
+                href={`/matches/${game.matchId}#game-${game.gameId}`}
+                title={label}
+                aria-label={`${i === 0 ? "Latest game" : `Recent game ${i + 1}`}, ${label}, open box score`}
+                className={cn(
+                  GAME_TILE,
+                  "relative grid place-items-center rounded-lg border bg-bg/85 transition-colors hover:border-white",
+                  game.won ? "border-success/60" : "border-danger/70",
+                )}
+              >
+                {hero ? (
+                  <HeroIcon hero={hero} size={26} title={label} className="rounded" />
+                ) : (
+                  <span aria-hidden className="text-sm font-medium text-muted">?</span>
+                )}
+                <span aria-hidden className={cn(
+                  "absolute -right-0.5 -bottom-0.5 grid size-4 place-items-center rounded border bg-bg text-[11px] font-bold",
+                  game.won ? "border-success/60 text-success" : "border-danger/60 text-danger-soft",
+                )}>
+                  {game.won ? "W" : "L"}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </SiteResult>
     </div>
   );
 }

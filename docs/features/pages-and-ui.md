@@ -1153,6 +1153,13 @@ the filter rules are pure in `src/lib/player-pool.ts`
   share a short header (`PlayerPageHeader`). A player with no league games
   keeps one page and no bar. Old section links (`#player-matches`) are
   forwarded to their tab (`MovedSections`).
+- **What sits above page tabs keeps its height while results are hidden.**
+  Every page starts with results hidden until the browser's spoiler choice is
+  known, so a `<SiteResult>` with no fallback arrives late and pushes the tabs
+  out from under a tap (a click on Career landed above the bar, 2026-12-28).
+  The profile's Latest games row and the team page's badges and record hold
+  their space with blanks and dashes, never with the result itself
+  ("page tabs stay put", `e2e-mid/tv-spoilers.spec.ts`).
 - **Follow and Share are the header's two buttons.** Compare sits with the
   outside links: with it in the row, "Following" wrapped the row on a phone
   and the page jumped on a tap. Wrapped is on Overview and Career only, and
