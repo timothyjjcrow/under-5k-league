@@ -169,6 +169,14 @@ export default async function MatchDetailPage({
           Standings
         </Link>
       )}
+      {match.season.isActive && (
+        <TeamRoomLinks
+          userId={viewer?.id}
+          seasonId={match.seasonId}
+          teamIds={[match.homeTeamId, match.awayTeamId]}
+          scope={`match-${match.id}`}
+        />
+      )}
       {plans[id] && (
         <SectionLink id="cast-plans" className={textLink("inline-flex min-h-10 items-center text-sm")}>
           Broadcast plans
@@ -215,14 +223,6 @@ export default async function MatchDetailPage({
               : "← Playoff bracket"
             : `← ${match.season.name}`}
         </ContextBackLink>
-        {match.season.isActive && (
-          <TeamRoomLinks
-            userId={viewer?.id}
-            seasonId={match.seasonId}
-            teamIds={[match.homeTeamId, match.awayTeamId]}
-            scope={`match-${match.id}`}
-          />
-        )}
         {/* A phone keeps these behind More, beside Share. */}
         <span className="contents max-sm:hidden">{extras}</span>
       </div>

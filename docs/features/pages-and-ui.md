@@ -982,7 +982,8 @@ the league is already draftable and many visitors have joined. Write for both.
   captain finds Share in More, since Captain tools takes its place in the
   row. The panel hangs from the button's right edge, or its left edge where
   the row wrapped and left the button at the screen's left. A match's More
-  also holds Standings, so its two ways back and Share keep one row.
+  also holds Standings and the team room, so its two ways back and Share
+  keep one row.
 - **The Scrims card and its tab show once the team has a scrim**
   (`loadTeamScrims`). The team's captain sees them empty, since they can
   post one.
