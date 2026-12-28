@@ -314,8 +314,8 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
 
     // Saving is a browser preference. A saved-only list keeps the official
     // rank and can jump straight back to that player's place in the field.
-    const save = ember.getByRole("button", { name: /^Save Ember / });
-    const saved = ladder.getByRole("button", { name: /Show saved players/ });
+    const save = ember.getByRole("button", { name: "Follow Ember", exact: true });
+    const saved = ladder.getByRole("button", { name: /^Show players you follow on / });
     const detailsButton = ember.getByRole("button", { name: "Ladder details for Ember" });
     await save.click();
     await expect(save).toHaveAttribute("aria-pressed", "true");

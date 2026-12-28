@@ -713,7 +713,9 @@ image has changed. The rules are in `next.config.ts`, and
   week's scores, spoiler rules included, so Home has no Recent results or
   Coming up lists and no progress bars in the hero. A finished week links its
   wrap. In the regular season the short standings table sits beside it from
-  1160px and under it below that; everything else follows.
+  1160px and under it below that; everything else follows. That table
+  (`mini-standings.tsx`) is place, team and points, plus "Tiebreaker pending"
+  under a team that waits on one.
 - **Its open games are a list of compact rows** once the slate has two or more
   series (`this-week.tsx`): both sides, each with its standin-aware check-in
   count ("3/5 in", shared `matchNightRoster`, as on `/schedule`) and one

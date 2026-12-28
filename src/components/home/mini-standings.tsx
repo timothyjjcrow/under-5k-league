@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * Home's standings: place, team, points. The record, form, streaks, seeds and
  * playoff status are one tap away on Schedule, whose table Home used to repeat
  * in full. The gold line is the playoff cut; there is none where every team
- * qualifies or a tie sits on it.
+ * qualifies or a tie sits on it, and the tied teams say what they wait for.
  */
 export function MiniStandings({
   sections,
@@ -92,7 +92,11 @@ export function MiniStandings({
                           <TeamCrest name={name} seed={row.teamId} logoUrl={teamLogoUrl.get(row.teamId)} size={24} className="shrink-0 rounded-md" />
                           <span className={cn("min-w-0 [overflow-wrap:anywhere]", mine && "font-semibold text-accent", withdrawnIds.has(row.teamId) && "text-muted")}>
                             {name}
-                            {withdrawnIds.has(row.teamId) ? <span className="block text-xs font-normal">Withdrawn</span> : null}
+                            {withdrawnIds.has(row.teamId) ? (
+                              <span className="block text-xs font-normal">Withdrawn</span>
+                            ) : unresolvedIds.includes(row.teamId) ? (
+                              <span className="block text-xs font-normal text-accent">Tiebreaker pending</span>
+                            ) : null}
                           </span>
                         </Link>
                       </th>
