@@ -1,10 +1,8 @@
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
-import Link from "@/components/app-link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { getRecordBookView } from "@/lib/cached-queries";
-import { getPublicLeagueContent } from "@/lib/public-navigation";
 import {
   formatGameDuration,
   type GameRecord,
@@ -16,7 +14,6 @@ import { getSessionUser } from "@/lib/auth";
 import {
   Card,
   EmptyState,
-  LinkArrow,
   SectionTitle,
   textLink,
 } from "@/components/ui";
@@ -64,16 +61,13 @@ export default async function RecordsPage({
 }: {
   searchParams: Promise<{ season?: string | string[] }>;
 }) {
-  const [seasons, query, viewer, { hasChampion }] = await Promise.all([
+  const [seasons, query, viewer] = await Promise.all([
     prisma.season.findMany({
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { id: true, name: true, isActive: true },
     }),
     searchParams,
     getSessionUser(),
-    // The Hall of Fame is linked once a season has an official champion (the
-    // menus' rule, hasOfficialChampion); before that the page is one note.
-    getPublicLeagueContent(null),
   ]);
   const seasonParam = singleSearchParam(query.season);
   if (seasonParam === null) notFound();
@@ -178,7 +172,6 @@ export default async function RecordsPage({
         subtitle={selectedSeason
           ? `The best single-game performances of ${selectedSeason.name}.`
           : "The best single-game performances in league history."}
-        action={hasChampion ? <Link href="/hall-of-fame" className={textLink("text-sm font-semibold")}>Career legends <LinkArrow /></Link> : undefined}
       />
       <StatsNav
         active="records"

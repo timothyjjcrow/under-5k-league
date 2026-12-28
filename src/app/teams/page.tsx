@@ -13,7 +13,6 @@ import { seasonPageMetadata } from "@/lib/link-preview-metadata";
 import Link from "@/components/app-link";
 import { getActiveSeason } from "@/lib/season";
 import { getSessionUser } from "@/lib/auth";
-import { getPublicLeagueContent } from "@/lib/public-navigation";
 import { prisma } from "@/lib/prisma";
 import {
   projectPlayoffField,
@@ -83,30 +82,20 @@ export default async function TeamsPage({
 }) {
   const season = await getActiveSeason();
   if (!season) {
-    // The Hall of Fame is linked once a season has a champion.
-    const { hasChampion } = await getPublicLeagueContent(null);
     return (
       <div className="space-y-6">
         <LandscapeHeader scene="harbor" title="Teams" />
         <EmptyState
           title="League offseason"
-          description="There are no active rosters right now. Past teams, standings, and champions remain available in Season history."
+          description="There are no active rosters right now. Past teams, standings, and champions remain available in Seasons & champions."
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Link
                 href="/seasons"
                 className={buttonClasses("secondary", "sm")}
               >
-                Season history
+                Seasons & champions
               </Link>
-              {hasChampion ? (
-                <Link
-                  href="/hall-of-fame"
-                  className={buttonClasses("secondary", "sm")}
-                >
-                  Hall of Fame
-                </Link>
-              ) : null}
               <Link href="/inhouse" className={buttonClasses("accent", "sm")}>
                 Play an inhouse →
               </Link>

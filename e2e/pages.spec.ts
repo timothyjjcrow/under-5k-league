@@ -332,7 +332,7 @@ test("season history lists every season with the current one badged", async ({
   test.slow();
   await page.goto("/seasons");
   await expect(
-    page.getByRole("heading", { name: "Season history" }),
+    page.getByRole("heading", { name: "Seasons & champions" }),
   ).toBeVisible();
   await expect(page.locator("#main").getByText("Season 1")).toBeVisible();
   await expect(page.getByText("Current", { exact: true })).toBeVisible();

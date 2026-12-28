@@ -16,8 +16,8 @@ import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { shareMetadata } from "@/lib/share-metadata";
-import { GrandFinalLink } from "@/components/grand-final-link";
 import { SectionNav } from "@/components/section-nav";
+import { StatsNav } from "@/components/stats-nav";
 import { cn } from "@/lib/utils";
 import {
   Avatar,
@@ -30,13 +30,12 @@ import {
   LinkArrow,
   PlayerLink,
   SectionTitle,
-  TeamCrest,
   textLink,
 } from "@/components/ui";
 
 export const metadata = shareMetadata(
   "Hall of Fame",
-  `The championship teams and career leaders across every ${LEAGUE_CONFIG.name} season.`,
+  `The career leaders across every ${LEAGUE_CONFIG.name} season.`,
   "/hall-of-fame",
 );
 
@@ -143,9 +142,8 @@ export default async function HallOfFamePage() {
   }
   const champions = seasons.flatMap((season) => {
     const series = matchesBySeason.get(season.id) ?? [];
-    const presentation = resolveChampionPresentation(season, series);
-    const teamId = presentation.championTeamId;
-    return teamId ? [{ season, teamId, presentation, series }] : [];
+    const teamId = resolveChampionPresentation(season, series).championTeamId;
+    return teamId ? [{ season, teamId }] : [];
   });
 
   // A hall of fame starts with a champion. Before one exists every board
@@ -157,8 +155,9 @@ export default async function HallOfFamePage() {
         <LandscapeHeader
           scene="summit"
           title="Hall of Fame"
-          subtitle="The teams that lifted the trophy and the players who built lasting careers."
+          subtitle="Career leaders across every season."
         />
+        <StatsNav active="careers" />
         <div className="rounded-[var(--radius)] bg-[radial-gradient(ellipse_at_top,var(--color-surface-3),transparent_80%)]">
         <EmptyState
           icon={<Trophy />}
@@ -195,12 +194,10 @@ export default async function HallOfFamePage() {
     getCareerFacts(),
     prisma.prediction.findMany({ select: { matchId: true, userId: true, pickedTeamId: true } }),
   ]);
-  const championTeamIds = champions.map((row) => row.teamId);
   const careers = careersFromFacts(careerFacts.appearances, matches,
     champions.map(({ season, teamId }) => ({ seasonId: season.id, teamId })));
   const titles = careers.championshipContributions;
   const seriesWins = careers.seriesWins;
-  const memberships = careers.rows.filter((row) => row.championshipContribution);
   // With one season of games the career game boards are that season's
   // Leaders again, so they wait for a second season. Impact points: the
   // per-game score behind Player of the Week and match MVPs (fantasy scores
@@ -275,26 +272,8 @@ export default async function HallOfFamePage() {
   const showPickem = hasRows([oracleBoard]);
   const boards = [...careerBoards, ...performanceBoards, oracleBoard];
 
-  const finalistIds = new Set(championTeamIds);
-  for (const { presentation, series } of champions) {
-    const final = series.find((m) => m.id === presentation.authoritativeFinalId);
-    if (final) {
-      finalistIds.add(final.homeTeamId);
-      finalistIds.add(final.awayTeamId);
-    }
-  }
-  const teams = await prisma.team.findMany({
-    where: { id: { in: [...finalistIds] } },
-    select: { id: true, name: true, logoUrl: true },
-  });
-  const teamName = new Map(teams.map((team) => [team.id, team.name]));
-  const teamOf = new Map(teams.map((team) => [team.id, team]));
-  const championRosterIds = memberships
-    .filter((member) => championTeamIds.includes(member.teamId))
-    .map((member) => member.userId);
   const everyUserId = [...new Set([
     ...boards.flatMap((board) => board.top.rows.map((row) => row.userId)),
-    ...championRosterIds,
   ])];
   const users = everyUserId.length
     ? await prisma.user.findMany({
@@ -304,7 +283,6 @@ export default async function HallOfFamePage() {
     : [];
   const userOf = new Map(users.map((user) => [user.id, user]));
   const sections = [
-    ["champions", "Champions", true],
     ["career", "Career honors", showCareer],
     ["performance", "Game performance", showPerformance],
     ["prediction", "Pick'em", showPickem],
@@ -316,14 +294,13 @@ export default async function HallOfFamePage() {
       <LandscapeHeader
         scene="summit"
         title="Hall of Fame"
-        subtitle="The teams that lifted the trophy and the players who built lasting careers."
+        compact
+        subtitle="Career leaders across every season."
         action={
-          <div className="flex flex-wrap gap-3">
-            <Link href="/records" className={textLink("text-sm")}>Single-game records →</Link>
-            <Link href="/seasons" className={textLink("text-sm")}>Season history →</Link>
-          </div>
+          <Link href="/seasons" className={textLink("text-sm")}>Every champion <LinkArrow /></Link>
         }
       />
+      <StatsNav active="careers" />
 
       {shownSections.length > 1 ? (
         <SectionNav
@@ -332,56 +309,6 @@ export default async function HallOfFamePage() {
           items={shownSections.map(([id, label]) => ({ id, label }))}
         />
       ) : null}
-
-      <section id="champions" className="scroll-mt-24 space-y-3 lg:scroll-mt-32">
-        <SectionTitle aside="Only verified completed-season titles">Champion history</SectionTitle>
-        {/* A lone last champion takes the whole row (with one title so
-            far, the card sat in the left half of an empty row). */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:[&>:last-child:nth-child(odd)]:col-span-2">
-          {champions.map(({ season, teamId, presentation, series }) => {
-            const team = teamOf.get(teamId);
-            const roster = memberships.filter((member) => member.teamId === teamId);
-            return (
-              <Card key={season.id} className="min-w-0 border-accent/30">
-                <CardBody className="bg-gradient-to-br from-accent/[0.06] to-transparent [overflow-wrap:anywhere]">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-accent">
-                      <Trophy /> {season.name}
-                    </p>
-                    <Link href={`/seasons/${season.id}`} className={textLink("my-0 inline-flex min-h-9 items-center text-sm")}>
-                      View season →
-                    </Link>
-                  </div>
-                  <div className="mt-2 flex items-center gap-3">
-                    <TeamCrest name={team?.name ?? "Champion"} seed={teamId} logoUrl={team?.logoUrl} size={48} />
-                    <div className="min-w-0">
-                      <h3 className="font-display text-2xl font-bold">
-                        {team ? (
-                          <Link href={`/teams/${teamId}`} className="inline-block min-h-8 hover:text-info">
-                            {team.name}
-                          </Link>
-                        ) : "Archived champion"}
-                      </h3>
-                      <GrandFinalLink presentation={presentation} matches={series} teamName={teamName} />
-                    </div>
-                  </div>
-                  {roster.length > 0 ? (
-                    <div className="mt-4 flex flex-wrap gap-1.5 border-t border-line-soft pt-4">
-                      <p className="w-full text-xs text-muted">Recorded contributors during this championship season</p>
-                      {roster.map((member) => {
-                        const user = userOf.get(member.userId);
-                        return user ? (
-                          <PlayerLink key={member.userId} userId={member.userId} className="my-0 inline-flex min-h-9 max-w-full items-center rounded-full border border-line bg-surface-2 px-3 py-1 text-sm font-medium">{user.name}</PlayerLink>
-                        ) : null;
-                      })}
-                    </div>
-                  ) : <p className="mt-4 text-xs text-muted">The team title is recorded; individual appearances have not been recovered.</p>}
-                </CardBody>
-              </Card>
-            );
-          })}
-        </div>
-      </section>
 
       {showCareer ? (
         <section id="career" className="scroll-mt-24 space-y-3 lg:scroll-mt-32">

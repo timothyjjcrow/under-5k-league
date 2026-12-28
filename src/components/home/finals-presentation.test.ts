@@ -108,6 +108,7 @@ async function renderSlate(matches: Match[], status = "PLAYOFFS") {
       showCheckins: false,
       myPicks: null,
       pickemPlayable: false,
+      upsets: new Map(),
     }),
   );
 }

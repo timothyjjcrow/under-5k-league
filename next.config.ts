@@ -147,6 +147,9 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/features", destination: "/how-it-works", permanent: true },
+      // The rooting guide is a section of the Playoff race page. The team and
+      // picks in an old link carry over (2026-12-28).
+      { source: "/rooting", destination: "/simulator#sim-rooting", permanent: true },
       ...leagueIconRedirects(),
     ];
   },

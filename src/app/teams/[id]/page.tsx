@@ -325,7 +325,7 @@ export default async function TeamPage({
   const rootingHref = rootingGuideHref(team.season, playoffField, allMatches, id);
   const rootingLink = rootingHref && (
     <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center text-sm")}>
-      Rooting guide
+      Who should I root for?
     </Link>
   );
   // Shared with the Teams overview's cards, so the two always agree.
@@ -1266,7 +1266,7 @@ export default async function TeamPage({
               aria-label="Playoff outlook"
               className="scroll-mt-40"
             >
-              <WhatWeNeed scenario={myScenario} teamNames={teamName} rootingLink={rootingLink} />
+              <WhatWeNeed scenario={myScenario} teamNames={teamName} rooting={!!rootingHref} />
             </section>
           ) : null}
           </div>
@@ -1332,11 +1332,12 @@ function StandingBadge({
 function WhatWeNeed({
   scenario,
   teamNames,
-  rootingLink,
+  rooting,
 }: {
   scenario: TeamScenario;
   teamNames: Map<string, string>;
-  rootingLink: React.ReactNode;
+  /** Other series still matter to this team. */
+  rooting: boolean;
 }) {
   return (
     <Card className={scenario.status === "CLINCHED" ? "border-success/30" : "border-accent/30"}>
@@ -1344,11 +1345,10 @@ function WhatWeNeed({
         title="Playoff outlook"
         headingLevel={2}
         action={
-          <div className="flex flex-wrap items-center gap-x-4">
-            {rootingLink}
-            <Link href={"/simulator?" + new URLSearchParams({ team: scenario.teamId })}
-              className={textLink("inline-flex min-h-11 items-center text-sm")}>Try scores →</Link>
-          </div>
+          <Link href={"/simulator?" + new URLSearchParams({ team: scenario.teamId })}
+            className={textLink("inline-flex min-h-11 items-center text-sm")}>
+            {rooting ? "Try scores and see who to root for →" : "Try scores →"}
+          </Link>
         }
       />
       <CardBody>

@@ -1126,12 +1126,7 @@ export default async function SchedulePage() {
               <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft px-4 text-sm">
                 {season.status !== "COMPLETE" && playoffField.bracketSize > 0 && (
                   <Link href="/simulator" className={textLink("inline-flex min-h-11 items-center")}>
-                    Playoff simulator <LinkArrow />
-                  </Link>
-                )}
-                {rootingHref && (
-                  <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center")}>
-                    Who should I root for?
+                    {rootingHref ? "Try scores and see who to root for" : "Try scores"} <LinkArrow />
                   </Link>
                 )}
                 {standings.length > 1 && (

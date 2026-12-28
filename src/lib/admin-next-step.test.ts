@@ -479,10 +479,10 @@ describe("adminNextStep — playoffs and completion", () => {
     expect(s.tone).toBe("done");
     expect(s.title).toMatch(/open the next season/i);
     // Name the control EXACTLY as the page labels it, where it now is.
-    expect(s.detail).toContain("Season history");
+    expect(s.detail).toContain("Seasons & champions");
     expect(s.detail).not.toMatch(/offseason/i);
     // Handing off sounds destructive; say plainly that nothing is lost.
-    expect(s.detail).toMatch(/stay under Season history/i);
+    expect(s.detail).toMatch(/stay under Seasons & champions/i);
   });
 });
 

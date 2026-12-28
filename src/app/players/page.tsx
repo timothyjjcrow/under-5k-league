@@ -63,7 +63,7 @@ export default async function PlayersPage() {
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Link href="/seasons" className={buttonClasses("secondary", "sm")}>
-                Season history
+                Seasons & champions
               </Link>
               {hasGames ? (
                 <Link

@@ -8,8 +8,8 @@ import { parseFormatConfig } from "@/lib/season-format";
 import { resolveSeasonScope } from "@/lib/season-scope";
 import { projectScenario, simulationCodec } from "@/lib/simulator";
 
-/** Both the rooting guide and simulator follow the same season and validated
- * hypotheses. Keep each projection scoped to its request and read-only. */
+/** One season and one set of validated hypotheses for the whole Playoff race
+ * page. Keep the projection scoped to its request and read-only. */
 export async function loadSimulationView(params: Record<string, string | string[] | undefined>) {
   function read(key: string, max = 128) {
     const raw = singleSearchParam(params[key]);
@@ -24,12 +24,12 @@ export async function loadSimulationView(params: Record<string, string | string[
   // hours. Skip the projection even for URLs queued before robots.txt
   // changed. The canonical pages and social previews remain available.
   if ((p || b) && /\bmeta-externalagent\b/i.test((await headers()).get("user-agent") ?? "")) {
-    return { description: "Open the league simulator to try your own picks.", seasonName: undefined } as const;
+    return { description: "Open the playoff race to try your own picks.", seasonName: undefined } as const;
   }
   const [season, viewer] = await Promise.all([resolveSeasonScope(seasonId), requested ? null : getSessionUser()]);
   const empty = (description: string) => ({ description, seasonName: season?.name } as const);
   if (!season || !["REGULAR_SEASON", "PLAYOFFS", "COMPLETE"].includes(season.status)) {
-    return empty("The simulator opens when the regular season starts.");
+    return empty("The playoff race opens when the regular season starts.");
   }
   if (parseFormatConfig(season.formatConfig).kind === "UNREADABLE") {
     return empty("The saved format could not be read. Ask an admin to check the season settings.");

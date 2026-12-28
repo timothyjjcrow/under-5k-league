@@ -17,7 +17,9 @@ import {
   headerStatus,
   joinSeasonCta,
   notFoundLink,
+  menuEntryPaths,
   phoneDock,
+  searchNav,
   seasonNav,
   seasonStatsListed,
   type NavContent,
@@ -79,6 +81,9 @@ const RESULTS_PHASES: (string | null)[] = [
 const hrefs = (links: NavLink[]) => links.map((link) => link.href);
 const exploreHrefs = (s: NavState) =>
   exploreNav(s).flatMap((section) => hrefs(section.links));
+/** What league search can find: every page by its own name. */
+const searchHrefs = (s: NavState) =>
+  searchNav(s).flatMap((section) => hrefs(section.links));
 const everyHref = (s: NavState) => [...hrefs(seasonNav(s)), ...exploreHrefs(s)];
 
 describe("site navigation", () => {
@@ -87,7 +92,7 @@ describe("site navigation", () => {
     for (const s of allStates()) {
       for (const link of [
         ...seasonNav(s, "team-1"),
-        ...exploreNav(s).flatMap((section) => section.links),
+        ...searchNav(s).flatMap((section) => section.links),
         ...footerNav(s),
       ]) {
         const known = labelFor.get(link.href);
@@ -100,7 +105,8 @@ describe("site navigation", () => {
     expect(labelFor.get("/schedule")).toBe("Schedule");
     expect(labelFor.get("/meta")).toBe("Hero meta");
     expect(labelFor.get("/news")).toBe("League news");
-    expect(labelFor.get("/seasons")).toBe("Season history");
+    expect(labelFor.get("/seasons")).toBe("Seasons & champions");
+    expect(labelFor.get("/how-it-works")).toBe("How it works & rules");
   });
 
   it("never lists a page in both the primary row and Explore", () => {
@@ -120,36 +126,49 @@ describe("site navigation", () => {
     );
     expect(full.map((section) => section.label)).toEqual([
       "Play",
-      "Statistics",
       "League",
     ]);
     expect(full.map((section) => section.links.map((l) => l.label))).toEqual([
-      ["Scrims", "Standins", "Fantasy", "Pick'em", "Playoff simulator"],
-      ["Leaders", "Hero meta", "Record book", "Compare players"],
-      [
-        `${LEAGUE_CONFIG.name} TV`,
-        "Highlights",
-        "League news",
-        "How it works",
-        "Rules",
-        "Hall of Fame",
-        "Season history",
-      ],
+      ["Scrims", "Standins", "Fantasy", "Pick'em", "Playoff race"],
+      ["Stats", "League news", "Seasons & champions", "How it works & rules"],
     ]);
+  });
+
+  // Fewer menu entries must not mean fewer ways to find a page.
+  it("keeps every tab findable in search by its own name", () => {
+    const s = { ...state(SEASON_STATUS.REGULAR_SEASON, DRAFT_STATUS.COMPLETE, FULL), playerStreams: true };
+    const labels = searchNav(s).flatMap((section) => section.links.map((l) => l.label));
+    expect(labels).toEqual(expect.arrayContaining([
+      "Leaders", "Hero meta", "Record book", "Hall of Fame", "Compare players",
+      "Rules", "Highlights", `${LEAGUE_CONFIG.name} TV`, "Seasons & champions",
+    ]));
+    expect(labels).not.toContain("Stats");
+    expect(new Set(searchHrefs(s)).size).toBe(searchHrefs(s).length);
+    // Everything else a menu lists, search lists too.
+    for (const href of exploreHrefs(s)) expect(searchHrefs(s), href).toContain(href);
+  });
+
+  it("marks a menu entry as current on each page it stands for", () => {
+    for (const path of ["/leaders", "/meta", "/records", "/hall-of-fame", "/players/compare"]) {
+      expect(menuEntryPaths("/leaders"), path).toContain(path);
+      expect(menuEntryPaths("/records"), path).toContain(path);
+    }
+    expect(menuEntryPaths("/how-it-works")).toContain("/rules");
+    expect(menuEntryPaths("/news")).toEqual(["/news"]);
   });
 
   it("offers Highlights only once a clip is up", () => {
     for (const phase of PHASES) {
       const league = { hasGames: true, hasHistory: true, hasChampion: true };
-      expect(exploreHrefs(state(phase, null, league))).not.toContain("/highlights");
-      expect(exploreHrefs(state(phase, null, { hasClips: true }))).toContain("/highlights");
+      expect(searchHrefs(state(phase, null, league))).not.toContain("/highlights");
+      expect(searchHrefs(state(phase, null, { hasClips: true }))).toContain("/highlights");
     }
   });
 
   it("offers the broadcast guide when league matches can be streamed", () => {
     for (const phase of PHASES) {
-      expect(exploreHrefs(state(phase, null, { playerStreams: true }))).toContain("/watch");
-      expect(exploreHrefs(state(phase)).includes("/watch")).toBe(
+      expect(searchHrefs(state(phase, null, { playerStreams: true }))).toContain("/watch");
+      expect(searchHrefs(state(phase)).includes("/watch")).toBe(
         phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
       );
     }
@@ -210,10 +229,10 @@ describe("site navigation", () => {
         "/scrims",
         "/news",
         "/how-it-works",
-        "/rules",
       ]) {
         expect(listed, href).toContain(href);
       }
+      expect(searchHrefs(s)).toContain("/rules");
     }
   });
 
@@ -232,7 +251,7 @@ describe("site navigation", () => {
   // Compare players and a Hall of Fame that each opened onto an empty page.
   it("offers the statistics pages once a game is on record and the Hall of Fame once a champion is", () => {
     for (const s of allStates()) {
-      const listed = exploreHrefs(s);
+      const listed = searchHrefs(s);
       const results = RESULTS_PHASES.includes(s.phase);
       for (const href of ["/records", "/players/compare"]) {
         expect(listed.includes(href), href).toBe(s.hasGames);
@@ -242,10 +261,14 @@ describe("site navigation", () => {
       }
       expect(listed.includes("/hall-of-fame")).toBe(s.hasChampion);
     }
-    // Before any game, the Statistics group is left out entirely.
-    expect(
-      exploreNav(state(SEASON_STATUS.REGULAR_SEASON)).map((g) => g.label),
-    ).toEqual(["Play", "League"]);
+    // The menus' one Stats entry opens the first board with something on it.
+    const stats = (s: NavState) =>
+      exploreNav(s).flatMap((g) => g.links).find((l) => l.label === "Stats")?.href;
+    for (const s of allStates()) {
+      expect(stats(s)).toBe(
+        !s.hasGames ? undefined : seasonStatsListed(s) ? "/leaders" : "/records",
+      );
+    }
   });
 
   // The statistics tab bar links Leaders and Hero meta too; a surface with
@@ -406,12 +429,12 @@ describe("site navigation", () => {
 
   it("lists statistics from the regular season and history once it exists", () => {
     for (const phase of [null, SEASON_STATUS.SIGNUPS, SEASON_STATUS.DRAFT]) {
-      const listed = exploreHrefs(state(phase, DRAFT_STATUS.COMPLETE, FULL));
+      const listed = searchHrefs(state(phase, DRAFT_STATUS.COMPLETE, FULL));
       expect(listed).not.toContain("/leaders");
       expect(listed).not.toContain("/meta");
     }
     expect(
-      exploreHrefs(state(SEASON_STATUS.REGULAR_SEASON, null, FULL)),
+      searchHrefs(state(SEASON_STATUS.REGULAR_SEASON, null, FULL)),
     ).toEqual(expect.arrayContaining(["/leaders", "/meta"]));
     expect(exploreHrefs(state(SEASON_STATUS.SIGNUPS))).not.toContain(
       "/seasons",
@@ -443,8 +466,8 @@ describe("footer", () => {
       "Inhouse",
       "Scrims",
       "League news",
-      "How it works",
-      "Season history",
+      "Seasons & champions",
+      "How it works & rules",
     ]);
   });
 
@@ -471,12 +494,12 @@ describe("404 page's way out", () => {
         expect(notFoundLink({ phase, draftStatus })).toEqual(
           listed
             ? { href: "/schedule", label: "Schedule" }
-            : { href: "/how-it-works", label: "How it works" },
+            : { href: "/how-it-works", label: "How it works & rules" },
         );
       }
     }
     expect(notFoundLink({ phase: SEASON_STATUS.SIGNUPS, draftStatus: null }))
-      .toEqual({ href: "/how-it-works", label: "How it works" });
+      .toEqual({ href: "/how-it-works", label: "How it works & rules" });
     expect(
       notFoundLink({ phase: SEASON_STATUS.REGULAR_SEASON, draftStatus: null })
         .href,

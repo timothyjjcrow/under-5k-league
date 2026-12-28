@@ -1,7 +1,7 @@
 import { SiteResult } from "@/components/tv-spoilers";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Countdown } from "@/components/countdown";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { LocalTime } from "@/components/local-time";
@@ -21,7 +21,7 @@ import {
   teamAvailability,
 } from "@/lib/availability";
 import { MATCH_PHASE } from "@/lib/constants";
-import { orderSlate, sharedKickoff } from "@/lib/home-slate";
+import { homeWeeks, orderSlate, sharedKickoff } from "@/lib/home-slate";
 import { pickemControlFor } from "@/lib/pickem";
 import { prisma } from "@/lib/prisma";
 import type { SeasonSnapshot } from "@/lib/queries";
@@ -32,8 +32,11 @@ import {
   playoffTotalRounds,
 } from "@/lib/schedule";
 import type { TeamStanding } from "@/lib/standings";
+import type { SeriesUpset } from "@/lib/upsets";
 import { cn } from "@/lib/utils";
+import { LiveChip } from "./live-chip";
 import { SlateBrowser } from "./slate-browser";
+import { WeekCard } from "./week-card";
 import { teamHueVar } from "@/lib/team-hues";
 import { fmtWhen } from "./when";
 
@@ -62,6 +65,7 @@ export async function ThisWeek({
   myPicks,
   pickemPlayable,
   viewerTeamId,
+  upsets,
 }: {
   season: SeasonSnapshot["season"];
   matches: Match[];
@@ -79,10 +83,19 @@ export async function ThisWeek({
   pickemPlayable: boolean;
   /** The viewer's own team: its series leads the list and is marked. */
   viewerTeamId?: string;
+  /** Upset verdicts by match, for the finished weeks' rows. */
+  upsets: Map<string, SeriesUpset>;
 }) {
-  // Same helper the "Coming up" card partitions against — see focusSlate.
-  const { slate, title } = focusSlate(season.status, matches);
-  if (slate.length === 0) return null;
+  // One clock for the slate and every other week's rows.
+  // eslint-disable-next-line react-hooks/purity
+  const nowMs = Date.now();
+  const { slate, title } = focusSlate(season.status, matches, nowMs);
+  // The playoffs lead with the round in progress and the bracket under it.
+  // Until that bracket is drawn, the regular weeks are still the news.
+  const bracketDrawn = season.status === "PLAYOFFS" &&
+    matches.some((m) => m.phase === MATCH_PHASE.PLAYOFF || m.phase === MATCH_PHASE.FINAL);
+  const weeks = bracketDrawn ? [] : homeWeeks(matches, nowMs);
+  if (slate.length === 0 && weeks.length === 0) return null;
   const focus = orderSlate(slate, viewerTeamId);
   // One kickoff for the whole slate goes in the header, once.
   const kickoff = sharedKickoff(focus);
@@ -160,44 +173,50 @@ export async function ThisWeek({
     season.status === "PLAYOFFS"
       ? "/schedule#playoff-bracket"
       : "/schedule#fixtures";
+  const streamLink = streamAction ? (
+    <Link href="/watch/studio" className={textLink("text-sm")}>
+      {streamAction} <LinkArrow />
+    </Link>
+  ) : null;
   const fullSchedule = (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      {streamAction ? (
-        <Link href="/watch/studio" className={textLink("text-sm")}>
-          {streamAction} <LinkArrow />
-        </Link>
-      ) : null}
+      {streamLink}
       <Link href={scheduleHref} className={textLink("text-sm")}>
         Full schedule <LinkArrow />
       </Link>
     </div>
   );
+  /** The regular season's card carries every week; the slate is its open one. */
+  const inWeeks = (panel: ReactNode) => {
+    const open = new Set(slate.map((m) => m.id));
+    const when = (d: Date | null) => d ? { ts: d.getTime(), text: fmtWhen(d) ?? "" } : null;
+    const focusWeek = slate[0]?.week ??
+      weeks.findLast((w) => w.completed > 0)?.week ?? weeks[weeks.length - 1].week;
+    return (
+      <WeekCard
+        focus={focusWeek}
+        focusTitle={slate.length > 0 ? title : `Latest results · Week ${focusWeek}`}
+        teams={Object.fromEntries(teams.map((t) => [t.id, { name: t.name, logoUrl: t.logoUrl }]))}
+        seasonId={season.id}
+        streamLink={streamLink}
+        weeks={weeks.map(({ series, ...week }) => ({
+          ...week,
+          kickoff: when(week.week === focusWeek ? kickoff : sharedKickoff(series.map((s) => s.match))),
+          series: series.filter(({ match }) => !open.has(match.id)).map(({ match: m, state }) => ({
+            id: m.id, homeId: m.homeTeamId, awayId: m.awayTeamId,
+            homeScore: m.homeScore, awayScore: m.awayScore, winnerId: m.winnerTeamId,
+            state, forfeit: m.forfeit, kickoff: when(m.scheduledAt), upset: upsets.get(m.id),
+          })),
+        }))}
+      >
+        {panel}
+      </WeekCard>
+    );
+  };
+  if (slate.length === 0) return inWeeks(null);
 
   if (focus.length > 1) {
-    return (
-      <Card id="this-week" className="scroll-mt-20">
-        <CardHeader
-          headingLevel={2}
-          focusableHeading
-          prominent
-          title={title}
-          subtitle={
-            kickoff ? (
-              <>
-                <LocalTime
-                  ts={kickoff.getTime()}
-                  variant="full"
-                  initial={fmtWhen(kickoff) ?? ""}
-                />
-                <Countdown targetMs={kickoff.getTime()} />
-              </>
-            ) : undefined
-          }
-          action={fullSchedule}
-        />
-        {/* Use a full row for each group of three in a six-series week.
-            Two columns keep a four-series slate balanced on wide screens. */}
-        <CardBody className="@container p-3 sm:p-4">
+    const rows = (
           <SlateBrowser
             seasonId={season.id}
             teams={teams.map(team => pickSide(team.id)).sort((a, b) => a.name.localeCompare(b.name, "en"))}
@@ -384,7 +403,30 @@ export async function ThisWeek({
               );
             })}
           </SlateBrowser>
-        </CardBody>
+    );
+    if (weeks.length > 0) return inWeeks(rows);
+    return (
+      <Card id="this-week" className="scroll-mt-20">
+        <CardHeader
+          headingLevel={2}
+          focusableHeading
+          prominent
+          title={title}
+          subtitle={
+            kickoff ? (
+              <>
+                <LocalTime
+                  ts={kickoff.getTime()}
+                  variant="full"
+                  initial={fmtWhen(kickoff) ?? ""}
+                />
+                <Countdown targetMs={kickoff.getTime()} />
+              </>
+            ) : undefined
+          }
+          action={fullSchedule}
+        />
+        <CardBody className="@container p-3 sm:p-4">{rows}</CardBody>
       </Card>
     );
   }
@@ -395,16 +437,7 @@ export async function ThisWeek({
   // home left and away right, around the big kickoff clock.
   const m = focus[0];
   const pick = pickFor(m);
-  return (
-    <Card id="this-week" className="scroll-mt-20">
-      <CardHeader
-        headingLevel={2}
-        focusableHeading
-        prominent
-        title={finalOnly ? "The grand final" : title}
-        action={fullSchedule}
-      />
-      <CardBody className="p-3 sm:p-4">
+  const faceOff = (
         <div
           className={cn(
             "relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-gradient-to-br from-surface-2/70 to-surface text-sm transition-colors has-[>a:hover]:border-info/60",
@@ -587,27 +620,19 @@ export async function ThisWeek({
             />
           ) : null}
         </div>
-      </CardBody>
-    </Card>
   );
-}
-
-/** "LIVE" with the series score spoken: the e2e and screen readers read it. */
-function LiveChip({ home, away }: { home: number; away: number }) {
+  if (weeks.length > 0) return inWeeks(faceOff);
   return (
-    <SiteResult fallback={<span role="img" aria-label="Live" className="text-xs font-semibold text-danger-soft">LIVE</span>}>
-      <span
-        role="img"
-        aria-label={`Live — series at ${home}–${away}`}
-        className="inline-flex items-center gap-1.5 rounded-md bg-danger/10 px-1.5 py-0.5 font-mono text-xs tabular-nums text-danger-soft"
-      >
-        <span aria-hidden className="relative flex h-1.5 w-1.5">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-danger opacity-75 motion-reduce:animate-none" />
-          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-danger" />
-        </span>
-        <span aria-hidden>LIVE</span>
-      </span>
-    </SiteResult>
+    <Card id="this-week" className="scroll-mt-20">
+      <CardHeader
+        headingLevel={2}
+        focusableHeading
+        prominent
+        title={finalOnly ? "The grand final" : title}
+        action={fullSchedule}
+      />
+      <CardBody className="p-3 sm:p-4">{faceOff}</CardBody>
+    </Card>
   );
 }
 

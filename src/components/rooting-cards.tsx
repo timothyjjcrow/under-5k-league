@@ -18,8 +18,10 @@ type CardsProps = {
   streams: MatchStream[];
   focus: string;
   scoreHref: (matchId: string, score: SimScore) => string;
-  compact?: boolean;
 };
+
+/** The games that matter most stay open; the rest wait behind one line. */
+const SHOWN = 3;
 
 const impactLabels = {
   qualification: "Playoff spot",
@@ -64,11 +66,10 @@ function Team({ team, side }: { team: SimTeam; side?: string }) {
   );
 }
 
-function Outcome({ option, groupKey, compact, seedsOnly }: {
+function Outcome({ option, groupKey, seedsOnly }: {
   option: RootingOption;
   seedsOnly: boolean;
   groupKey: string | null;
-  compact: boolean;
 }) {
   const { outlook } = option;
   const { bestRank, worstRank } = outlook ?? option;
@@ -87,7 +88,7 @@ function Outcome({ option, groupKey, compact, seedsOnly }: {
   return (
     <span>
       <strong className="block font-semibold text-fg">{result && result + " · "}Finish {range}</strong>
-      {total > 1 && (!compact || qualificationTiebreaker > 0) && (
+      {total > 1 && (
         <span className="block">{qualificationTiebreaker} tied for a spot · {eliminated} out</span>
       )}
       {seedingTiebreaker > 0 && <span className="block">
@@ -150,7 +151,7 @@ function Fixture({ match, home, away, channels, impact, groupKey }: {
   );
 }
 
-export function RootingCards({ guide, teams, matches, streams, focus, scoreHref, compact = false }: CardsProps) {
+export function RootingCards({ guide, teams, matches, streams, focus, scoreHref }: CardsProps) {
   const byTeam = new Map(teams.map((team) => [team.id, team]));
   const byMatch = new Map(matches.map((match) => [match.id, match]));
   const followed = byTeam.get(focus);
@@ -184,10 +185,10 @@ export function RootingCards({ guide, teams, matches, streams, focus, scoreHref,
                     <h3 className={cn("font-display text-lg font-semibold", recommended && "text-accent")}>
                       {headline(series, home.name, away.name)}
                     </h3>
-                    {!compact && <p className="text-sm text-muted">{explanation(impact, recommended, teamName)}</p>}
+                    <p className="text-sm text-muted">{explanation(impact, recommended, teamName)}</p>
                   </div>
                   <div className="space-y-1.5">
-                    <p className="text-xs font-medium text-muted">{compact ? "Try a score in the simulator" : "Pick a score to update the guide"}</p>
+                    <p className="text-xs font-medium text-muted">Pick a score to try it</p>
                     {options.toReversed().map((option) => {
                       const { score, recommended } = option;
                       const code = score.homeScore + "-" + score.awayScore;
@@ -201,7 +202,7 @@ export function RootingCards({ guide, teams, matches, streams, focus, scoreHref,
                             {recommended && <span className="font-bold text-accent">Best</span>}
                           </span>
                           <span className="sr-only">Impact on {teamName}</span>
-                          <Outcome option={option} groupKey={guide.groupKey} compact={compact} seedsOnly={series.impact === "seeding"} />
+                          <Outcome option={option} groupKey={guide.groupKey} seedsOnly={series.impact === "seeding"} />
                           <LinkArrow />
                         </Link>
                       );
@@ -218,12 +219,20 @@ export function RootingCards({ guide, teams, matches, streams, focus, scoreHref,
 
   return (
     <div className="min-w-0 space-y-4">
-      {active.length > 0 ? cards(compact ? active.slice(0, 3) : active) : (
+      {active.length > 0 ? cards(active.slice(0, SHOWN)) : (
         <p className="text-sm text-muted [overflow-wrap:anywhere]">
           None of the other series can change qualification or playoff seeding for {followed.name}.
         </p>
       )}
-      {!compact && neutral.length > 0 && (
+      {active.length > SHOWN && (
+        <details data-rooting-more className="rounded-lg border border-line-soft px-3 open:pb-3">
+          <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-accent">
+            {active.length - SHOWN} more {active.length - SHOWN === 1 ? "game" : "games"} that could matter
+          </summary>
+          {cards(active.slice(SHOWN))}
+        </details>
+      )}
+      {neutral.length > 0 && (
         <details data-rooting-neutral className="rounded-lg border border-line-soft px-3 open:pb-3">
           <summary className="min-h-11 cursor-pointer rounded py-3 text-sm font-medium [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-accent">
             Series that won’t change qualification or seeding for {teamName} ({neutral.length})

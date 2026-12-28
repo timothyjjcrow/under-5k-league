@@ -19,6 +19,8 @@ import { MerchIcon, MerchShopLinks } from "@/components/merch-link";
 import { seasonPhaseTone } from "@/lib/season-copy";
 import {
   exploreNav,
+  menuEntryPaths,
+  searchNav,
   headerStatus,
   phoneDock,
   seasonNav,
@@ -60,7 +62,9 @@ function isActive(
 ): boolean {
   if (href === "/") return pathname === "/";
   if (href === "/schedule" && pathname.startsWith("/matches/")) return true;
-  const onPath = pathname === href || pathname.startsWith(href + "/");
+  const onPath = menuEntryPaths(href).some(
+    (path) => pathname === path || pathname.startsWith(path + "/"),
+  );
   if (!onPath) return false;
   if (
     href === "/teams" &&
@@ -664,7 +668,7 @@ export function SiteHeader({
           seasonId={seasonId ?? null}
           key={`${seasonId}:${phase}`}
           pages={searchPages(
-            items, exploreSections, user?.id ?? null, join,
+            items, searchNav(navState), user?.id ?? null, join,
             {
               phase, streaming, activeTeam: rostered ? myTeamId : null,
               admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null,

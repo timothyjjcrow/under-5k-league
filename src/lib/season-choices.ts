@@ -69,7 +69,7 @@ export function seasonHref(
 /**
  * The link from a finished season's boards to that season's own page, which
  * holds its champion, bracket and season awards: its recap, archived or not
- * ("Season history" is the list of every season, /seasons). None while the
+ * ("Seasons & champions" is the list of every season, /seasons). None while the
  * season is still running: that page would only repeat the boards.
  */
 export function finishedSeasonLink(season: {

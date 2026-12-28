@@ -18,8 +18,10 @@ test("sitewide spoiler protection keeps links, masks scores and follows the view
   await page.goto("/");
   await expect(reveal).toBeVisible();
   await expect(liveScore).toHaveCount(0);
-  await expect(page.locator("#results")).not.toContainText(/\d–\d/);
-  const recent = page.locator('#results a[href^="/matches/"]').first();
+  const weekCard = page.locator("#this-week");
+  await weekCard.getByRole("button", { name: /^Week 1:/ }).click();
+  await expect(weekCard.getByRole("list", { name: "Week 1 series" })).not.toContainText(/\d/);
+  const recent = weekCard.locator('li:visible a[href^="/matches/"]').first();
   await expect(recent).toBeVisible();
   const path = await recent.getAttribute("href");
   expect(path).toBeTruthy();

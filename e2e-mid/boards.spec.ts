@@ -571,7 +571,7 @@ test("league pages unfurl with their page name, the season and the fixture", asy
     ["/schedule", "Schedule", /fixtures, kickoff times, results and standings/],
     ["/teams", "Teams", /teams, rosters and results/],
     ["/players", "Players", /signup, standin and roster/],
-    ["/seasons", "Season history", /champions, final standings and results/],
+    ["/seasons", "Seasons & champions", /champions, final standings and results/],
     ["/inhouse", "Inhouse", /Pick-up Dota 2 games/],
     ["/scrims", "Scrims", /book casual league scrims/],
   ] as const) {

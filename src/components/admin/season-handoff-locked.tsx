@@ -57,7 +57,7 @@ export function SeasonHandoffLocked({
             >
               <SubmitButton
                 variant="danger"
-                confirm={`Cancel and archive unfinished ${season.name}? Active league workflows stop immediately. Nothing is deleted; a live auction is paused, and reactivation remains available from Season history after you enter the offseason.`}
+                confirm={`Cancel and archive unfinished ${season.name}? Active league workflows stop immediately. Nothing is deleted; a live auction is paused, and reactivation remains available from Seasons & champions after you enter the offseason.`}
               >
                 Cancel season and enter offseason
               </SubmitButton>

@@ -511,7 +511,7 @@ function phaseStep(i: AdminPhaseInput): AdminNextStep {
     return {
       title: "Season complete. Open the next season when you're ready.",
       detail:
-        "The champion and bracket stay on Home until signups open. Inhouse keeps running. Results, rosters and the champion stay under Season history.",
+        "The champion and bracket stay on Home until signups open. Inhouse keeps running. Results, rosters and the champion stay under Seasons & champions.",
       tone: "done",
       jump: { href: "#adm-new-season", label: "Review season handoff" },
     };

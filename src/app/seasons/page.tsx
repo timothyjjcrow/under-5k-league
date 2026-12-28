@@ -5,7 +5,7 @@ import { shareMetadata } from "@/lib/share-metadata";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
-import { REGISTRATION_STATUS, REGISTRATION_TYPE } from "@/lib/constants";
+import { REGISTRATION_STATUS, REGISTRATION_TYPE, SEASON_STATUS } from "@/lib/constants";
 import { getSessionUser } from "@/lib/auth";
 import {
   deleteSeason,
@@ -20,6 +20,7 @@ import {
   CardBody,
   EmptyState,
   LinkArrow,
+  PlayerLink,
   TeamCrest,
   textLink,
 } from "@/components/ui";
@@ -29,12 +30,13 @@ import {
   seasonPhaseLabel,
 } from "@/lib/season-copy";
 import { preseasonAction } from "./preseason";
+import { titleContributors } from "./title-contributors";
 import { GrandFinalLink } from "@/components/grand-final-link";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { productionDeleteBackupRequired } from "@/lib/backup-receipt.mjs";
 
 export const metadata = shareMetadata(
-  "Season history",
+  "Seasons & champions",
   `Every ${LEAGUE_CONFIG.name} season: champions, final standings and results.`,
   "/seasons",
 );
@@ -95,9 +97,11 @@ export default async function SeasonsPage() {
       resolveChampionPresentation(season, season.matches),
     ]),
   );
-  // The Hall of Fame is linked once a season has a champion (the menus' rule);
-  // before that it is empty boards or a copy of Leaders.
-  const hasChampion = [...championOf.values()].some((row) => row.championTeamId !== null);
+  const titles = seasons.flatMap((season) => {
+    const teamId = championOf.get(season.id)!.championTeamId;
+    return teamId ? [{ seasonId: season.id, teamId }] : [];
+  });
+  const winners = await titleContributors(titles);
   const leagueYear = new Intl.DateTimeFormat("en-US", {
     year: "numeric",
     timeZone: LEAGUE_CONFIG.timeZone,
@@ -109,12 +113,12 @@ export default async function SeasonsPage() {
       <LandscapeHeader
         scene="heartwood"
         compact
-        title="Season history"
-        subtitle="Every season the league has run — champions, standings, and rosters."
+        title="Seasons & champions"
+        subtitle="Every season the league has run, who won it, and who played."
         action={
-          hasChampion ? (
+          titles.length ? (
             <Link href="/hall-of-fame" className={textLink("text-sm")}>
-              Hall of Fame <LinkArrow />
+              Career leaders <LinkArrow />
             </Link>
           ) : undefined
         }
@@ -162,7 +166,13 @@ export default async function SeasonsPage() {
                 ? { href: "/schedule", label: "Schedule" }
                 : null);
             const { championTeamId } = presentation;
-            const href = `/seasons/${s.id}`;
+            // A running season's own page only repeats Schedule and Teams, so
+            // its card opens those; the page takes over once the final is in.
+            const running = s.isActive && s.status !== SEASON_STATUS.COMPLETE &&
+              s.teams.length > 0 && s._count.matches > 0;
+            const page = `/seasons/${s.id}`;
+            const href = running ? "/schedule" : page;
+            const roster = winners.get(s.id) ?? [];
             const weeks = seasonWeeks(weekCounts
               .filter(row => row.seasonId === s.id)
               .map(row => ({ week: row.week, status: row.status, count: row._count._all })));
@@ -239,7 +249,7 @@ export default async function SeasonsPage() {
                         <h2 className="font-semibold">Weekly results</h2>
                         {latest && (
                           <Link className={textLink("inline-flex min-h-11 items-center gap-1 text-xs font-medium")}
-                            href={`${href}/weeks/${latest.week}`}>
+                            href={`${page}/weeks/${latest.week}`}>
                             Week {latest.week} wrap <LinkArrow />
                           </Link>
                         )}
@@ -256,6 +266,14 @@ export default async function SeasonsPage() {
                       />
                     </div>
                   ) : null}
+                  {champion && roster.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-3 text-sm sm:px-5">
+                      <p className="w-full text-xs text-muted">Played for the champions that season</p>
+                      {roster.map((user) => (
+                        <PlayerLink key={user.id} userId={user.id} className="font-medium [overflow-wrap:anywhere]">{user.name}</PlayerLink>
+                      ))}
+                    </div>
+                  ) : null}
                   {s.teams.length || s.matches.length || shortcut ? (
                     <nav
                       aria-label={`${s.name} shortcuts`}
@@ -267,12 +285,12 @@ export default async function SeasonsPage() {
                         </Link>
                       ) : null}
                       {s.matches.length ? (
-                        <Link href={`${href}#playoffs`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
+                        <Link href={running ? "/schedule#playoff-bracket" : `${page}#playoffs`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
                           Playoffs
                         </Link>
                       ) : null}
                       {s.teams.length ? (
-                        <Link href={`${href}#rosters`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
+                        <Link href={running ? "/teams" : `${page}#rosters`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
                           Rosters
                         </Link>
                       ) : null}

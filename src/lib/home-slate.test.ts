@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  homeWeeks,
   orderSlate,
   playoffRace,
   playoffRaceGroups,
@@ -286,5 +287,36 @@ describe("playoffRaceGroups", () => {
       { key: "open", teamIds: ["a", "b"] },
     ]);
     expect(playoffRaceGroups(table, null)).toEqual([]);
+  });
+});
+
+describe("homeWeeks", () => {
+  const now = Date.parse("2026-11-20T00:00:00Z");
+  const row = (id: string, week: number, status: string, at: string | null, phase = "REGULAR") => ({
+    id, week, phase, status, homeTeamId: "a", awayTeamId: "b", scheduledAt: at ? new Date(at) : null,
+  });
+
+  it("lists each week once, in kickoff order, with what is final", () => {
+    const weeks = homeWeeks([
+      row("late", 2, "SCHEDULED", "2026-11-22T20:00:00Z"),
+      row("early", 2, "SCHEDULED", "2026-11-21T20:00:00Z"),
+      row("done", 1, "COMPLETED", "2026-11-14T20:00:00Z"),
+      row("final", 4, "SCHEDULED", null, "PLAYOFF"),
+      row("tie", 3, "SCHEDULED", null, "TIEBREAKER"),
+    ], now);
+    expect(weeks.map((w) => [w.week, w.completed, w.total, w.tiebreaker])).toEqual([
+      [1, 1, 1, false], [2, 0, 2, false], [3, 0, 1, true],
+    ]);
+    expect(weeks[1].series.map((s) => s.match.id)).toEqual(["early", "late"]);
+  });
+
+  it("never calls an old open series live or upcoming", () => {
+    const state = (status: string, at: string | null) => homeWeeks([row("m", 1, status, at)], now)[0].series[0].state;
+    expect(state("COMPLETED", "2026-11-01T20:00:00Z")).toBe("final");
+    expect(state("LIVE", "2026-11-19T22:00:00Z")).toBe("live");
+    expect(state("LIVE", "2026-11-01T20:00:00Z")).toBe("unfinished");
+    expect(state("SCHEDULED", "2026-11-01T20:00:00Z")).toBe("late");
+    expect(state("SCHEDULED", "2026-11-22T20:00:00Z")).toBe("open");
+    expect(state("SCHEDULED", null)).toBe("open");
   });
 });

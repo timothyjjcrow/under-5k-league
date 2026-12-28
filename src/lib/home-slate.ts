@@ -1,7 +1,9 @@
 // Rules for Home's This-week list and the hero's playoff-race line. Pure, so
 // the components only draw what these decide.
 
+import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import type { ScenarioReport, TeamScenario } from "./scenarios";
+import { byKickoff, isRelevantOpenMatch, seriesStalled } from "./schedule";
 import { ordinalPlace } from "./tale-of-the-tape";
 
 type SlateRow = {
@@ -218,4 +220,44 @@ export function playoffRaceGroups(
       ],
     }))
     .filter((group) => group.teamIds.length > 0);
+}
+
+/** How a series reads on Home's Week card. */
+export type WeekSeriesState = "final" | "live" | "unfinished" | "late" | "open";
+
+export type HomeWeek<T> = {
+  week: number;
+  tiebreaker: boolean;
+  total: number;
+  completed: number;
+  series: { match: T; state: WeekSeriesState }[];
+};
+
+/**
+ * Every regular-season and tiebreaker week with its series in kickoff order,
+ * for the Week card. A series past the result window reads "Awaiting result"
+ * (or "Unfinished" once a game is in), never as one still to come.
+ */
+export function homeWeeks<T extends SlateRow & { week: number; phase: string }>(
+  matches: readonly T[],
+  nowMs: number,
+): HomeWeek<T>[] {
+  const weeks = new Map<number, T[]>();
+  for (const m of matches) {
+    if (m.phase !== MATCH_PHASE.REGULAR && m.phase !== MATCH_PHASE.TIEBREAKER) continue;
+    weeks.set(m.week, [...(weeks.get(m.week) ?? []), m]);
+  }
+  return [...weeks].sort(([a], [b]) => a - b).map(([week, rows]) => ({
+    week,
+    tiebreaker: rows.some((m) => m.phase === MATCH_PHASE.TIEBREAKER),
+    total: rows.length,
+    completed: rows.filter((m) => m.status === MATCH_STATUS.COMPLETED).length,
+    series: [...rows].sort(byKickoff).map((match) => ({
+      match,
+      state: match.status === MATCH_STATUS.COMPLETED ? "final"
+        : seriesStalled(match, nowMs) ? "unfinished"
+        : match.status === MATCH_STATUS.LIVE ? "live"
+        : isRelevantOpenMatch(match, nowMs) ? "open" : "late",
+    })),
+  }));
 }

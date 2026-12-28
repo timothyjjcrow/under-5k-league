@@ -1,5 +1,6 @@
 import { DateJump } from "./date-jump";
 import Link from "@/components/app-link";
+import { PageTabs } from "@/components/page-tabs";
 import { buttonClasses, textLink } from "@/components/ui";
 import { historyHref, ladderReturnHref, type HistoryFilters } from "./history-filters";
 
@@ -21,12 +22,21 @@ export function HistorySearch({
   results: { id: string; ts: number; won?: boolean | null }[];
 }) {
   const path = duels ? "/inhouse/history/duels" : "/inhouse/history";
-  const other = duels ? "/inhouse/history" : "/inhouse/history/duels";
   const control = "h-11 min-w-0 rounded-lg border border-line bg-surface-2 px-3 text-base text-fg sm:text-sm";
   const decided = results.filter(game => game.won != null);
   const wins = decided.filter(game => game.won).length;
   return (
     <>
+    {/* One history, two kinds of game: the search carries across. */}
+    <PageTabs
+      label="Inhouse history"
+      active={duels ? "duels" : "games"}
+      className="mb-4"
+      tabs={[
+        { key: "games", href: historyHref("/inhouse/history", filters), label: "5v5 games" },
+        { key: "duels", href: historyHref("/inhouse/history/duels", filters), label: "1v1 duels" },
+      ]}
+    />
     <div id="history-search" data-page-jump="Search and filters" className="scroll-mt-24 space-y-2">
       {filters.player ? (
         <div className="flex flex-wrap items-center gap-x-4 rounded-lg border border-line bg-surface px-3 py-1 text-sm">
@@ -39,12 +49,8 @@ export function HistorySearch({
             href={ladderReturnHref(filters, duels)}>Back to ladder</Link>
         </div>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-        <Link href={historyHref(other, filters)} className={textLink("inline-flex min-h-9 items-center")}>
-          {duels ? "5v5 match history" : "1v1 results"}
-        </Link>
         {pages > 1 ? (
-          <form action={path} className="flex items-center gap-2">
+          <form action={path} className="flex items-center justify-end gap-2 text-sm">
             {filters.player && <input type="hidden" name="player" value={filters.player} />}
             {filters.monthly && <input type="hidden" name="ladder" value="month" />}
             {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
@@ -65,7 +71,6 @@ export function HistorySearch({
             <button className={buttonClasses("secondary", "sm", "min-h-11")}>Go</button>
           </form>
         ) : null}
-      </div>
       <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-4">
         <form
           key={historyHref(path, filters)}

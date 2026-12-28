@@ -160,16 +160,9 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
     recorded += 1;
 
     await page.goto("/");
-    // Recent results: the upset is chipped, and said, without losing the
+    // The Week card: the upset is chipped, and said, without losing the
     // row's "won the series · Match details" ending.
-    const recentHeading = page.getByRole("heading", {
-      name: "Recent results",
-      level: 2,
-      exact: true,
-    });
-    const recent = recentHeading.locator(
-      "xpath=ancestor::div[.//a[contains(., 'All results')]][1]",
-    );
+    const recent = page.locator("#this-week");
     const upsetRow = recent.locator(`li a[href="${couriersHref}"]`);
     await expect(upsetRow).toHaveAccessibleName(
       new RegExp(`Upset: ${COURIERS} won the series · Match details$`),
@@ -195,8 +188,9 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
       highlight.getByRole("link", { name: "Match details" }),
     ).toHaveAttribute("href", couriersHref!);
 
-    // Streaks on the live table: Techies' two wins in a row, nobody else's
+    // Streaks on the schedule's table: Techies' two wins in a row, nobody else's
     // single win or loss, and every chip agreeing with its Last 5 strip.
+    await page.goto("/schedule");
     await expect(
       standingsRow(page, TECHIES).getByRole("img", {
         name: "Won the last 2 series",
@@ -231,14 +225,6 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
         expect(Number(name!.match(/\d+/)![0]), team).toBeGreaterThanOrEqual(wins);
       }
     }
-
-    // /schedule's table carries the same chip.
-    await page.goto("/schedule");
-    await expect(
-      standingsRow(page, TECHIES).getByRole("img", {
-        name: "Won the last 2 series",
-      }),
-    ).toBeVisible();
 
     // Chips and the long team name wrap at phone width.
     await page.setViewportSize({ width: 390, height: 900 });

@@ -256,7 +256,7 @@ export async function CompleteView({
                   Record book
                 </Link>
                 <Link href="/seasons" className={buttonClasses("secondary")}>
-                  Season history
+                  Seasons & champions
                 </Link>
               </div>
             </CardBody>

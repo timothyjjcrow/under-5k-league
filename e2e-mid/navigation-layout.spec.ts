@@ -153,7 +153,7 @@ for (const phase of [
         });
         await expectPanelFits(explore);
         await expect(
-          explore.getByRole("link", { name: "Season history" }),
+          explore.getByRole("link", { name: "Seasons & champions" }),
         ).toBeVisible();
         await expect(
           explore.getByRole("link", { name: "How it works" }),

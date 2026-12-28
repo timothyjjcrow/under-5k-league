@@ -1,25 +1,26 @@
 import type { ReactNode } from "react";
 import Link from "@/components/app-link";
-import { cn } from "@/lib/utils";
 import { getSessionUser } from "@/lib/auth";
 import { getPublicLeagueContent } from "@/lib/public-navigation";
 import { getActiveSeason } from "@/lib/season";
 import { seasonStatsListed } from "@/lib/site-nav";
+import { PageTabs } from "@/components/page-tabs";
 import { LinkArrow, textLink } from "@/components/ui";
 
-export type StatsSection = "leaders" | "meta" | "records" | "compare";
+export type StatsSection = "leaders" | "meta" | "records" | "careers" | "compare";
 
 const icons: Record<StatsSection, string> = {
   leaders: "M3 20V10h6v10m0 0V4h6v16m0 0v-7h6v7M2 20h20",
   meta: "M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6ZM12 7v9m-4-6 4 3 4-3",
   records: "M6 3h12v5q0 7-6 7T6 8ZM6 6H2q0 6 5 6m11-6h4q0 6-5 6m-5 3v5m-5 1h10",
+  careers: "M2 6l5 5 5-8 5 8 5-5-2 12H4ZM5 21h14",
   compare: "M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4",
 };
 
 /**
- * Compact cross-navigation for the league's four public statistics views.
- * All four fill from imported games, so before the league's first game the
- * bar is left out: it only linked one empty page to three more. Leaders and
+ * The tabs of Stats, the menus' one statistics entry. Every board fills from
+ * imported games, so before the league's first game the bar is left out: it
+ * only linked one empty page to more of them. Leaders and
  * Hero meta open on the active season, so they wait for it to reach the
  * regular season, by the menus' own rule (seasonStatsListed in
  * src/lib/site-nav.ts). Two exceptions: a selected past season (`seasonId`)
@@ -38,7 +39,7 @@ export async function StatsNav({
   /** The page's <SeasonSwitcher inline>; it may render nothing. */
   season?: ReactNode;
 }) {
-  const [{ hasGames }, season] = await Promise.all([
+  const [{ hasGames, hasChampion }, season] = await Promise.all([
     getPublicLeagueContent(null),
     getActiveSeason(),
   ]);
@@ -49,44 +50,21 @@ export async function StatsNav({
   const query = seasonId
     ? `?${new URLSearchParams({ season: seasonId }).toString()}`
     : "";
-  const items = (
-    [
-      { key: "leaders", href: `/leaders${query}`, label: "Leaders", seasonBoard: true },
-      { key: "meta", href: `/meta${query}`, label: "Hero meta", seasonBoard: true },
-      { key: "records", href: `/records${query}`, label: "Record book", seasonBoard: false },
-      { key: "compare", href: "/players/compare", label: "Compare players", seasonBoard: false },
-    ] satisfies { key: StatsSection; href: string; label: string; seasonBoard: boolean }[]
-  ).filter((item) => !item.seasonBoard || seasonBoards || item.key === active);
+  const tabs = [
+    { key: "leaders", href: `/leaders${query}`, label: "Leaders", shown: seasonBoards },
+    { key: "meta", href: `/meta${query}`, label: "Heroes", shown: seasonBoards },
+    { key: "records", href: `/records${query}`, label: "Records", shown: true },
+    // The all-time boards repeat Leaders until a season has a champion.
+    { key: "careers", href: "/hall-of-fame", label: "Careers", shown: hasChampion },
+    { key: "compare", href: "/players/compare", label: "Compare", shown: true },
+  ]
+    .filter((tab) => tab.shown || tab.key === active)
+    .map((tab) => ({ ...tab, icon: icons[tab.key as StatsSection] }));
 
   return (
-    <div className="mb-6 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-    <nav aria-label="Statistics" className="min-w-0 lg:shrink-0">
-      {/* One row at every width: on a phone the four tabs share it and a
-          long label ("Compare players") takes two short lines, where a 2x2
-          grid spent a second 44px row on the same four links. */}
-      <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl border border-line bg-surface p-1 sm:flex sm:flex-wrap">
-        {items.map((item) => (
-          <Link
-            key={item.key}
-            href={item.href}
-            aria-current={item.key === active ? "page" : undefined}
-            className={cn(
-              "inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg px-1 py-1 text-center text-[13px] font-medium leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 max-[355px]:text-xs sm:min-h-10 sm:flex-none sm:px-3 sm:py-2 sm:text-sm",
-              item.key === active
-                ? "bg-accent/10 text-accent ring-1 ring-inset ring-accent/50"
-                : "text-muted hover:bg-surface-2/70 hover:text-fg",
-            )}
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="hidden size-4 sm:block" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8">
-              <path d={icons[item.key]} />
-            </svg>
-            {item.label}
-          </Link>
-        ))}
-      </div>
-    </nav>
-    {seasonPicker}
-    </div>
+    <PageTabs label="Statistics" tabs={tabs} active={active}>
+      {seasonPicker}
+    </PageTabs>
   );
 }
 

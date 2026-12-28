@@ -7,7 +7,7 @@ import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./he
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(async () => { await db.$disconnect(); });
 
-test("rooting guide follows the chosen team, verified broadcasts and hypothetical picks", async ({
+test("who to root for follows the chosen team, verified broadcasts and hypothetical picks", async ({
   page, request, browser, baseURL,
 }) => {
   test.setTimeout(90_000);
@@ -26,11 +26,11 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
     await expect(live).toBeVisible();
   };
   await page.goto("/schedule");
-  const entry = main.locator('a[href="/rooting"]').first();
+  const entry = main.locator('a[href="/simulator"]').first();
   await untilHydrated(page, entry);
   await entry.click();
-  await expect(main.getByRole("heading", { level: 1, name: "Who should I root for?" })).toBeVisible();
-  await main.getByRole("navigation", { name: "Choose your team" }).locator('a[href*="team=' + own.homeTeamId + '"]').click();
+  await expect(main.getByRole("heading", { level: 1, name: "Playoff race" })).toBeVisible();
+  await main.getByRole("navigation", { name: "Focus team" }).locator('a[href*="team=' + own.homeTeamId + '"]').click();
   await expect(selected.locator('[data-rooting-match="' + own.id + '"]')).toHaveCount(0);
   await openLive();
   await expect(selected.locator("[data-rooting-watch]")).toHaveCount(0);
@@ -50,7 +50,7 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
   try {
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
     await page.goto("/teams/" + own.homeTeamId);
-    const teamEntry = main.locator('a[href="/rooting?team=' + own.homeTeamId + '"]').first();
+    const teamEntry = main.locator('a[href^="/simulator?team=' + own.homeTeamId + '"]').first();
     await untilHydrated(page, teamEntry);
     await teamEntry.click();
     await openLive();
@@ -70,31 +70,29 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
     await expect(mini).toBeVisible();
     await openLive();
     await live.locator('[data-rooting-score="1-1"]').press("Enter");
-    await expect(main.locator("#rooting-team")).toBeFocused();
-    await expect(selected.getByText("Review picks · 1")).toBeVisible();
+    await expect(main.locator("#rooting-heading")).toBeFocused();
+    await expect(main.getByText("Review picks · 1")).toBeVisible();
     await expect(live).toHaveCount(0);
     const picked = page.url();
-    expect(new URL(picked).pathname).toBe("/rooting");
-    // The floating player occupies the same corner as the simulator link.
-    await mini.getByRole("button", { name: "Move left" }).click();
-    await expect(mini.getByRole("button", { name: "Move right" })).toBeVisible();
-    await selected.getByRole("link", { name: /Playoff simulator/ }).click();
+    expect(new URL(picked).pathname).toBe("/simulator");
     await expect(main.locator('[data-sim-count="1"]')).toBeVisible();
     await mini.getByRole("button", { name: "Remove @" + login }).click();
     await expect(player).toHaveCount(0);
     await expect(main.locator('[data-sim-match="' + active.id + '"] [data-sim-result="1-1"]'))
       .toHaveAttribute("aria-current", "true");
-    await main.getByRole("link", { name: /rooting guide/i }).first().click();
-    await expect(page).toHaveURL(picked);
-    await expect(selected.getByRole("link", { name: "Reset picks" })).toBeVisible();
-    await expect(live).toHaveCount(0);
+    // An old rooting guide link opens this page with its team and picks.
+    const old = await request.get(picked.replace("/simulator?", "/rooting?"), { maxRedirects: 0 });
+    expect(old.status()).toBe(308);
+    const target = new URL(old.headers()["location"], picked);
+    expect(target.pathname + target.search + target.hash)
+      .toBe(new URL(picked).pathname + new URL(picked).search + "#sim-rooting");
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     const copy = main.getByRole("button", { name: "Copy for Discord" });
     await untilHydrated(page, copy);
     await copy.click();
     await expect(main.getByRole("button", { name: "Copied for Discord" })).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
-    expect(text).toContain("1 hypothetical result");
+    expect(text).toContain("**Playoff scenario** · 1 pick");
     expect(text.split("\n").at(-1)).toBe(page.url());
     const friend = await browser.newPage({ baseURL, viewport: { width: 320, height: 720 } });
     try {
@@ -103,10 +101,10 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
       await expect(friend.locator('[data-rooting-focus="' + own.homeTeamId + '"]')).toBeVisible();
       await expect(friend.locator('[data-rooting-match="' + active.id + '"]')).toHaveCount(0);
       await friend.getByText("Review picks · 1").click();
-      const picker = friend.getByRole("navigation", { name: "Choose your team" });
+      const picker = friend.getByRole("navigation", { name: "Focus team" });
       await picker.getByRole("button", { name: /Show all .* teams/ }).click();
       await expect(picker.getByRole("button")).toHaveAttribute("aria-expanded", "true");
-      const picks = friend.locator("[data-rooting-picks]");
+      const picks = friend.locator("[data-sim-picks]");
       await expect(picks).toContainText("1–1");
       await picks.getByRole("link", { name: /Remove pick/ }).click();
       await expect(picks).toHaveCount(0);
@@ -114,7 +112,7 @@ test("rooting guide follows the chosen team, verified broadcasts and hypothetica
       const summary = friend.locator("details[data-rooting-neutral] summary");
       if (await summary.count()) await summary.click();
       await expect(friend.locator("[data-rooting-watch]")).toBeVisible();
-      await expectNoHorizontalOverflow(friend, "rooting guide");
+      await expectNoHorizontalOverflow(friend, "playoff race");
       friendCheck();
     } finally { await friend.close(); }
     check();

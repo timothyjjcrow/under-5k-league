@@ -24,7 +24,7 @@ export function Standings({ groups, rootingHref }: Pick<TvGuide, "groups" | "roo
         <SectionTitle>Standings</SectionTitle>
         {rootingHref && (
           <Link href={rootingHref} className={textLink("inline-flex min-h-11 items-center text-sm")}>
-            Rooting guide
+            Who should I root for?
           </Link>
         )}
       </div>

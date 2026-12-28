@@ -315,9 +315,10 @@ describe("one standings table", () => {
         sourceFiles("src/**/*.tsx", 150),
         /<(?:StandingsTable|SeasonStandings)\b/,
       ).filter((file) => !file.path.endsWith("src/components/season-standings.tsx"));
-      expect(tables.length).toBeGreaterThanOrEqual(4);
+      expect(tables.length).toBeGreaterThanOrEqual(3);
       const live = tables.filter((f) => f.text.includes("streakByTeam="));
-      expect(live.length).toBeGreaterThanOrEqual(2);
+      // Schedule's. Home's short table is place, team and points.
+      expect(live.length).toBeGreaterThanOrEqual(1);
       for (const file of live) {
         expect(file.text, file.path).toContain("standingsStreaksShown(season)");
         expect(file.text, file.path).toContain("standingsForm(");

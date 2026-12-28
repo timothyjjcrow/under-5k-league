@@ -88,6 +88,7 @@ export default async function WeekWrapPage({
       id: true,
       name: true,
       isActive: true,
+      status: true,
       ...SEASON_FORMAT_SELECT,
       teams: {
         select: {
@@ -181,6 +182,7 @@ export default async function WeekWrapPage({
   // eslint-disable-next-line react-hooks/purity -- request time for open fixtures
   const nowMs = Date.now();
   const seasonPath = `/seasons/${encodeURIComponent(season.id)}`;
+  const running = season.isActive && season.status !== "COMPLETE";
   const hasPlayoffs = season.matches.some((m) =>
     m.phase === MATCH_PHASE.PLAYOFF || m.phase === MATCH_PHASE.FINAL,
   );
@@ -220,7 +222,11 @@ export default async function WeekWrapPage({
       />
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
-          <Link href={seasonPath} className={textLink("inline-flex min-h-10 items-center")}>← Season</Link>
+          {/* While a season runs, Schedule is its page; its own page is the
+              archive's (src/app/seasons/page.tsx sends its card there too). */}
+          <Link href={running ? "/schedule" : seasonPath} className={textLink("inline-flex min-h-10 items-center")}>
+            ← {running ? "Schedule" : "Season"}
+          </Link>
           <Link href={`/leaders?season=${encodeURIComponent(season.id)}`} className={textLink("inline-flex min-h-10 items-center")}>
             Leaders <LinkArrow />
           </Link>
@@ -396,7 +402,7 @@ export default async function WeekWrapPage({
               <EmptyState
                 title={`Week ${week} is the last regular week`}
                 action={
-                  <Link href={`${seasonPath}#${hasPlayoffs ? "playoffs" : "results"}`} className={textLink("text-sm")}>
+                  <Link href={running ? `/schedule#${hasPlayoffs ? "playoff-bracket" : "fixtures"}` : `${seasonPath}#${hasPlayoffs ? "playoffs" : "results"}`} className={textLink("text-sm")}>
                     {hasPlayoffs ? "Playoff bracket" : "All results"} <LinkArrow />
                   </Link>
                 }

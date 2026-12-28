@@ -11,13 +11,17 @@ test("crawlers skip queued score permutations while shared scenarios still work"
   const bot = { "user-agent": "Mozilla/5.0 (compatible; GPTBot/1.2; +https://example.org)" };
   const meta = { "user-agent": "meta-externalagent/1.1" };
   const robots = await (await request.get("/robots.txt")).text();
-  for (const path of ["/simulator", "/rooting"]) {
-    expect(robots).toContain("Disallow: " + path + "?");
+  for (const path of ["/simulator", "/rooting"]) expect(robots).toContain("Disallow: " + path + "?");
+  // An old guide link costs a crawler one redirect, never a page.
+  const old = await request.get("/rooting?team=example", { headers: bot, maxRedirects: 0 });
+  expect(old.status()).toBe(308);
+  expect(old.headers()["location"]).toContain("/simulator?team=example");
+  for (const path of ["/simulator"]) {
     const base = await request.get(path, { headers: bot });
     expect(base.status()).toBe(200);
     const html = await base.text();
     expect(html).toMatch(/<link rel="canonical" /);
-    const scenarios = html.match(/<a\b[^>]*href="\/(?:simulator|rooting)\?[^>]*>/g) ?? [];
+    const scenarios = html.match(/<a\b[^>]*href="\/simulator\?[^>]*>/g) ?? [];
     expect(scenarios.length).toBeGreaterThan(0);
     for (const link of scenarios) expect(link).toContain('rel="nofollow"');
     for (const [query, headers] of [
@@ -61,7 +65,7 @@ test("hypothetical scores and bracket survive a Discord link and never change th
   await untilHydrated(page, entry);
   await entry.click();
   const main = page.locator("#main");
-  await expect(main.getByRole("heading", { level: 1, name: "Playoff simulator" })).toBeVisible();
+  await expect(main.getByRole("heading", { level: 1, name: "Playoff race" })).toBeVisible();
   await main.locator(`[data-sim-team="${live.homeTeamId}"] a`).click();
   await expect(main.locator(`[data-sim-focus="${live.homeTeamId}"]`)).toBeVisible();
   const row = (id: string) => main.locator(`[data-sim-match="${id}"]`);

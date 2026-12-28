@@ -28,6 +28,7 @@ import { SEASON_STATUS } from "@/lib/constants";
 import { LocalTime } from "@/components/local-time";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { cn } from "@/lib/utils";
+import { GuideTabs } from "./guide-tabs";
 import { RankGuide } from "./rank-guide";
 import {
   Card,
@@ -192,8 +193,9 @@ export default async function HowItWorksPage() {
         subtitle={`${PITCH} ${LEAGUE_NAME_MEANING}`}
         action={button}
       />
+      <GuideTabs active="how" />
 
-      <Card className="mt-4">
+      <Card>
         <CardHeader
           title="Before you sign up"
           headingLevel={2}
@@ -294,12 +296,6 @@ export default async function HowItWorksPage() {
         <CardHeader
           title="Questions"
           headingLevel={2}
-          className="items-center py-0 [&>div]:basis-24"
-          action={
-            <Link href="/rules" className={textLink("inline-flex min-h-11 items-center text-sm")}>
-              League rules <LinkArrow />
-            </Link>
-          }
         />
         <ul className="divide-y divide-line-soft">
           {faq(results.faq).map((item) => (

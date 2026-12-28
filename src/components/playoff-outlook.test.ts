@@ -369,6 +369,21 @@ describe("fixtureStake", () => {
     ).toEqual({ settled: { text: "Eliminated", tone: "neutral" }, paths: [] });
   });
 
+  it("leaves out results that tell a reader nothing", () => {
+    const mixed = (qualified: number) => result({ total: 9, qualified, eliminated: 9 - qualified });
+    // Different counts, same words three times over.
+    const same = team({ nextMatchId: "m1", paths: { win: mixed(8), draw: mixed(5), loss: mixed(1) } });
+    expect(fixtureStake(same, "m1")).toEqual({ settled: null, paths: [] });
+    expect(playoffPathLines(same, "m1")).toHaveLength(3);
+    const telling = team({ nextMatchId: "m1", paths: { win: mixed(9), draw: mixed(5), loss: mixed(1) } });
+    expect(fixtureStake(telling, "m1").paths.map((path) => path.label)).toEqual(["Win", "Draw", "Loss"]);
+    // Everyone qualifies: "Finish A1–A4" in a group of four is the whole group.
+    const finish = (bestRank: number, worstRank: number) => result({ total: 9, qualified: 9, bestRank, worstRank });
+    const seeds = team({ nextMatchId: "m1", seedsOnly: 4, groupKey: "A", outlook: finish(1, 4),
+      paths: { win: finish(1, 3), draw: finish(1, 4), loss: finish(1, 4) } });
+    expect(fixtureStake(seeds, "m1").paths.map((path) => `${path.label} ${path.description}`)).toEqual(["Win Finish A1–A3"]);
+  });
+
   it("is empty on any fixture but the team's next", () => {
     expect(fixtureStake(open, "m2")).toEqual({ settled: null, paths: [] });
     expect(
