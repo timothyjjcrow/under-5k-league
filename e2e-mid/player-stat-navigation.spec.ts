@@ -163,8 +163,7 @@ test("the comparison boxes search by name, keep the first player and swap the ma
 
 test("a rankings link keeps the team and stat, and clearing keeps the stat", async ({ page }) => {
   const clean = trackPageErrors(page);
-  await page.goto("/leaders?stat=killsPerGame");
-  await page.getByRole("link", { name: "Jump to rankings" }).click();
+  await page.goto("/leaders?stat=killsPerGame#rankings");
   const rankings = page.locator("#rankings");
   const team = rankings.getByRole("combobox", { name: "Team" });
   await untilHydrated(page, team);

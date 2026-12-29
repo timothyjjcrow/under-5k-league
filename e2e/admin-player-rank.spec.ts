@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import path from "node:path";
+import { openAdminPerson } from "../e2e-mid/helpers";
 
 // These fixtures use the same disposable database as playwright.config.ts.
 // Never inherit DATABASE_URL from a developer's shell or .env file.
@@ -20,16 +21,10 @@ function isSqliteLockTimeout(error: unknown): boolean {
 }
 
 async function openEditor(page: Page, name: string) {
-  const editor = page
+  const row = await openAdminPerson(page, name);
+  const editor = row
     .getByLabel(`MMR for ${name}`, { exact: true })
     .locator("xpath=ancestor::details[1]");
-  // A phone shows the first rows of a long list; the rest wait behind this.
-  const showAll = page.getByRole("button", { name: /^Show all \d+/ });
-  await editor.waitFor({ state: "attached" });
-  await expect(async () => {
-    if (await showAll.isVisible()) await showAll.click();
-    await expect(editor).toBeVisible({ timeout: 1_000 });
-  }).toPass();
   await editor.locator("summary").click();
   await expect(page.getByLabel(`MMR for ${name}`, { exact: true })).toBeVisible();
   return editor;

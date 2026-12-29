@@ -35,7 +35,7 @@ function stripedPng(width: number, height: number): Buffer {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
-test("a captain edits their own team from its page with a live crest preview", async ({
+test("a captain edits their own team in My Team with a live crest preview", async ({
   page,
 }) => {
   const noErrors = trackPageErrors(page);
@@ -56,9 +56,8 @@ test("a captain edits their own team from its page with a live crest preview", a
   )?.trim();
   expect(teamName).toBeTruthy();
 
-  const edit = page.locator("summary", { hasText: "Edit team name and logo" });
-  await expect(edit).toBeVisible();
-  await edit.click();
+  // An old link to the public page's form, and the tab itself, open Manage.
+  await page.goto("/my-team#team");
   await expect(
     page.getByRole("textbox", { name: `Name for ${teamName}`, exact: true }),
   ).toHaveValue(teamName!);

@@ -553,7 +553,7 @@ test("profile page renders the searchable hero picker", async ({ page }) => {
   const steamId = "76561199" + String(Date.now()).slice(-9);
   await page.goto(`/api/auth/dev?name=HeroFan&steamId=${steamId}&redirect=/me`);
   await expect(
-    page.getByRole("heading", { name: "Settings" }),
+    page.getByRole("heading", { name: /^Join /, level: 1 }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Steam & Dota", level: 2 }),

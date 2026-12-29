@@ -128,7 +128,7 @@ test("fantasy shows a signed-in latecomer the scores, not a dead end (league loc
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/fantasy");
   await expect(
-    page.getByRole("heading", { name: "Fantasy", exact: true }),
+    page.getByRole("heading", { name: "Side games", exact: true }),
   ).toBeVisible();
   // Imported games lock the league — the page must say so, in one line,
   // instead of offering a dead picker…
@@ -162,7 +162,8 @@ test("fantasy shows a signed-in latecomer the scores, not a dead end (league loc
 test("pick'em hides open splits and saves a call", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/pickem");
-  await expect(page.getByRole("heading", { name: "Pick'em" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Side games", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Pick'em/ }).and(page.locator('[aria-current="page"]'))).toBeVisible();
 
   const upcoming = page.locator("section").filter({
     has: page.getByRole("heading", { name: /Upcoming matches/ }),
@@ -192,13 +193,10 @@ test("Fantasy and Pick'em fit a narrow phone", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 360, height: 812 });
 
-  for (const [path, heading] of [
-    ["/fantasy", "Fantasy"],
-    ["/pickem", "Pick'em"],
-  ] as const) {
+  for (const path of ["/fantasy", "/pickem"]) {
     await page.goto(path);
     await expect(
-      page.getByRole("heading", { name: heading, exact: true }),
+      page.getByRole("heading", { name: "Side games", exact: true }),
     ).toBeVisible();
     await expectNoHorizontalOverflow(page, path);
   }

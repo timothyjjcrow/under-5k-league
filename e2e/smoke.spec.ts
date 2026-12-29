@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openAdminPerson } from "../e2e-mid/helpers";
 
 test("home shows the signups phase for the seeded season", async ({ page }) => {
   await page.goto("/");
@@ -24,7 +25,7 @@ test("a new player can sign in and join the season", async ({ page }) => {
   await page.goto(
     `/api/auth/dev?name=${encodeURIComponent(name)}&steamId=${steamId}&redirect=/me`,
   );
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Join /, level: 1 })).toBeVisible();
 
   await page.getByLabel("Dota 2 MMR").fill("3500");
   await page.getByRole("button", { name: /Join the season|Update signup/ }).click();
@@ -233,10 +234,7 @@ test("removing a captain before any fixtures exist takes one plain confirm", asy
     "/api/auth/dev?name=Admin&steamId=76561190000000001&admin=1&redirect=/admin/people",
   );
 
-  const dendiRow = page
-    .getByRole("list", { name: "Eligible players" })
-    .getByRole("listitem")
-    .filter({ hasText: "Dendi" });
+  const dendiRow = await openAdminPerson(page, "Dendi");
   await dendiRow.getByRole("button", { name: "make captain" }).click();
   await expect(
     page.getByRole("heading", { name: "Captains (1)" }),

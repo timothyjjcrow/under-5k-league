@@ -101,7 +101,7 @@ test("a player knocked out of playoffs can volunteer, be booked and check in for
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto("/api/auth/dev?admin=1&name=StandinAdmin&redirect=/admin/matches");
   const volunteerOption = `select[name="standinUserId"] option[value="${volunteer.userId}"]`;
-  await expect(page.locator(`#adm-standins ${volunteerOption}`).first()).toBeAttached();
+  await expect(page.locator(`#adm-match-${semifinal.id} ${volunteerOption}`).first()).toBeAttached();
   await page.goto(matchPath);
   await expect(page.locator(`#match-admin ${volunteerOption}`)).toBeAttached();
 

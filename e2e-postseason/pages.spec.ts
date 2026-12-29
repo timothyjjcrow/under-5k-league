@@ -619,7 +619,7 @@ test("complete-season public pages agree on the champion and recap", async ({
 
   await page.goto("/fantasy");
   await expect(
-    page.getByRole("heading", { name: "Fantasy", exact: true }),
+    page.getByRole("heading", { name: "Side games", exact: true }),
   ).toBeVisible();
   // A signed-out visitor gets the final standings, with no lineup section.
   await expect(
@@ -635,7 +635,7 @@ test("complete-season public pages agree on the champion and recap", async ({
 
   await page.goto("/pickem");
   await expect(
-    page.getByRole("heading", { name: "Pick'em", exact: true }),
+    page.getByRole("heading", { name: "Side games", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Pick'em closed", { exact: true })).toBeVisible();
   await expect(
@@ -724,6 +724,18 @@ test("complete champion and recap remain usable at 360px", async ({ page }) => {
     }
     await expectNoHorizontalOverflow(page, `${path} completed postseason`);
   }
+
+  // The season page's rosters are searchable, and clearing hands focus back.
+  await page.goto("/recap");
+  const rosters = page.locator("#rosters");
+  await page.goto(`${new URL(page.url()).pathname}#rosters`);
+  const search = rosters.getByRole("searchbox");
+  await untilHydrated(page, search);
+  await search.fill("no matching roster");
+  await expect(rosters.getByRole("status")).toContainText("No teams found");
+  await page.getByRole("button", { name: "Clear roster search" }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
 
   // Teams lead with the champion and the runner-up.
   await page.goto("/teams");
@@ -985,7 +997,7 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   // instead of an empty "No active season" screen.
   for (const [path, heading] of [
     ["/leaders", "Leaders"],
-    ["/pickem", "Pick'em"],
+    ["/pickem", "Side games"],
   ] as const) {
     await page.goto(path);
     await expect(
@@ -1222,14 +1234,14 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
   );
 
   for (const [path, heading] of [
-    [`/fantasy?season=${archivedSeasonId}`, "Fantasy"],
-    [`/pickem?season=${archivedSeasonId}`, "Pick'em"],
+    [`/fantasy?season=${archivedSeasonId}`, "Side games"],
+    [`/pickem?season=${archivedSeasonId}`, "Side games"],
   ] as const) {
     await page.goto(path);
     await expect(
       page.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+    await expect(page.getByText(/ · archived/).first()).toBeVisible();
     await expect(page.locator("form button[aria-pressed]")).toHaveCount(0);
     await expect(
       page.locator("#main").getByRole("link", {

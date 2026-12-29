@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
-test("People finder moves to the captain without opening controls or storing the query", async ({ page }) => {
+test("People finder moves to the team without opening controls or storing the query", async ({ page }) => {
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/api/auth/dev?admin=1&name=People+Admin&steamId=76561190000994001&redirect=/admin/people");
   const find = page.getByRole("searchbox", { name: "Find a person or team on this page" });
   await untilHydrated(page, find);
   const url = page.url();
-  const captain = page.locator('[data-person-kind="Captain"]').last();
+  const captain = page.locator('[data-person-kind="Team"]').last();
   const team = await captain.getAttribute("data-person-team");
   expect(team).toBeTruthy();
   const folds = page.locator("main details[open]");

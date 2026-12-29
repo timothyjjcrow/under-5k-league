@@ -71,7 +71,7 @@ test("find a roster by player and narrow the team's fixture list", async ({ page
   assertNoErrors();
 });
 
-test("season shortcuts lead to searchable rosters and individual weeks", async ({ page }) => {
+test("a running season's links lead to its own pages and individual weeks", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/seasons");
@@ -79,20 +79,17 @@ test("season shortcuts lead to searchable rosters and individual weeks", async (
   const shortcuts = page.getByRole("navigation", { name: /shortcuts$/ }).first();
   await expect(shortcuts.getByRole("link", { name: "Rosters" })).toHaveAttribute("href", "/teams");
   const { id } = await db.season.findFirstOrThrow({ where: { isActive: true } });
-  await page.goto("/seasons/" + id + "#rosters");
-  const search = page.locator("#rosters").getByRole("searchbox");
-  await untilHydrated(page, search);
-  await search.fill("no matching roster");
-  await expect(page.locator("#rosters").getByRole("status")).toContainText("No teams found");
-  await page.getByRole("button", { name: "Clear roster search" }).click();
-  await expect(search).toBeFocused();
-  await expect(search).toHaveValue("");
+  // Its own page would repeat Schedule, so it opens Schedule; the old link
+  // to a part of it opens that part's view. (The finished page's roster
+  // search is in e2e-postseason/pages.spec.ts.)
+  await page.goto("/seasons/" + id + "#playoffs");
+  await expect(page).toHaveURL(/\/schedule/);
+  await expect(page.getByRole("tablist", { name: "Schedule views" })
+    .getByRole("tab", { name: "Bracket" })).toHaveAttribute("aria-selected", "true");
 
-  const weekly = page.getByRole("navigation", { name: "Weekly results and honors" });
-  const first = weekly.getByRole("link").first();
-  const week = (await first.getAttribute("href"))!.split("/").pop();
-  await first.click();
-  await expect(page.getByRole("heading", { name: `Week ${week} wrap` })).toBeVisible();
+  const week = 1;
+  await page.goto(`/seasons/${id}/weeks/${week}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`Week ${week}`);
   await expect(page.getByRole("table", { name: `League standings after week ${week}` }))
     .toBeVisible();
   await expect(page.getByRole("button", { name: "Share", exact: true })).toBeVisible();

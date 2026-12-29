@@ -33,7 +33,7 @@ test("sitewide spoiler protection keeps links, masks scores and follows the view
   await expect(scoreboard).toContainText("VS");
   await expect(scoreboard).not.toContainText("Series winner");
   await expect(match.getByRole("tablist", { name: "Games" })).toHaveCount(0);
-  await expect(scoreboard.getByRole("button", { name: "Show results sitewide" })).toBeVisible();
+  await expect(match.locator("#main").getByRole("button", { name: "Show results sitewide" }).first()).toBeVisible();
 
   await page.goto("/teams");
   const teams = page.getByRole("region", { name: "Team rosters" });

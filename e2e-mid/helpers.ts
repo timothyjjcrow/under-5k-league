@@ -528,6 +528,20 @@ export async function openUpcomingMatches(page: Page) {
   }
 }
 
+/** One person's line on /admin/people, opened to everything an admin can do about them. */
+export async function openAdminPerson(page: Page, name: string) {
+  const list = page.getByRole("list", { name: "Everyone in the season" });
+  const row = list.locator(":scope > li").filter({ hasText: name }).first();
+  await row.waitFor({ state: "attached" });
+  const summary = row.locator("summary").first();
+  await untilHydrated(page, summary);
+  // A phone shows the first rows of a long list; the rest wait behind this.
+  const showAll = page.getByRole("button", { name: /^Show all \d+/ });
+  if (!(await row.isVisible())) await showAll.click();
+  if ((await row.locator("details").first().getAttribute("open")) === null) await summary.click();
+  return row;
+}
+
 /** One match's own controls on /admin/matches, its line opened. */
 export async function openAdminMatch(page: Page, matchId: string) {
   // A hash alone would not navigate from the page's own address.
