@@ -34,11 +34,13 @@ test("the weekly newsletter opens from Home with its byline, stories and results
     await expect(main.getByText("Written by AI", { exact: true })).toBeVisible();
     await expect(main.getByText(lead, { exact: true })).toBeVisible();
     await main.getByRole("link", { name: title, exact: true }).click();
-    await expect(page).toHaveURL(`/news?post=${id}#${id}`);
+    // The issue leads its week's own page; the shared post link opens it there.
+    const wrap = `Week ${week} wrap`;
+    await expect(page).toHaveURL(`${weekWrapPath(seasonId, week)}#${id}`);
+    await expect(main.getByRole("heading", { name: wrap, level: 1 })).toBeVisible();
     const issue = main.getByRole("article");
     await expect(issue.getByRole("heading", { level: 2, name: title })).toBeVisible();
     await expect(issue.getByText("Written by AI", { exact: true })).toBeVisible();
-    await expect(issue.getByText(`Week ${week}`, { exact: true })).toBeVisible();
     await expect(issue.getByRole("heading", { level: 3 })).toHaveText([
       "A long way back", "Who benefits?", "Results", "On Discord",
     ]);
@@ -55,10 +57,7 @@ test("the weekly newsletter opens from Home with its byline, stories and results
     await expectNoHorizontalOverflow(page, "weekly newsletter");
     await page.setViewportSize({ width: 360, height: 812 });
     await expectNoHorizontalOverflow(page, "weekly newsletter on a phone");
-    const wrap = `Week ${week} wrap`;
-    await issue.getByRole("link", { name: wrap }).click();
-    await expect(page).toHaveURL(weekWrapPath(seasonId, week));
-    await expect(main.getByRole("heading", { name: wrap, level: 1 })).toBeVisible();
+    await expect(main.locator("#scores")).toBeVisible();
 
     // The link retry never exposes the announcement webhook's ping control.
     await page.goto("/api/auth/dev?name=News+Admin&admin=1&steamId=76561190000994831&redirect=%2Fadmin%2Fdiscord");

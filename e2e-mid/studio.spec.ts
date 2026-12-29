@@ -2,7 +2,7 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+import { expectNoHorizontalOverflow, openPageTab, trackPageErrors, untilHydrated } from "./helpers";
 
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(async () => { await db.$disconnect(); });
@@ -207,6 +207,7 @@ test("a caster manages their series, public availability and replay permissions 
     await page.goto(studio + "#studio-replays");
     await untilHydrated(page, hide);
     await guest.goto("/teams/" + previous.homeTeamId);
+    await openPageTab(guest, "Team pages", "Matches");
     await expect(publicView.locator(`a[href="/watch/archive?team=${previous.homeTeamId}"]`)).toBeVisible();
     await guest.goto("/players/" + participant);
     await publicView.locator(`a[href="/watch/archive?player=${participant}"]`).click();

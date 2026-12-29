@@ -43,7 +43,7 @@ test("a finished week has a wrap: results, the table, what's next, no client err
     page.getByRole("heading", { name: `Week ${finished} wrap`, level: 1 }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Results", level: 2 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Honors", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Awards", level: 2 })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: `The table after week ${finished}`, level: 2 }),
   ).toBeVisible();

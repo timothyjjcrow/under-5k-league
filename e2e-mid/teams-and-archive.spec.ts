@@ -79,13 +79,12 @@ test("a running season's links lead to its own pages and individual weeks", asyn
   const shortcuts = page.getByRole("navigation", { name: /shortcuts$/ }).first();
   await expect(shortcuts.getByRole("link", { name: "Rosters" })).toHaveAttribute("href", "/teams");
   const { id } = await db.season.findFirstOrThrow({ where: { isActive: true } });
-  // Its own page would repeat Schedule, so it opens Schedule; the old link
-  // to a part of it opens that part's view. (The finished page's roster
-  // search is in e2e-postseason/pages.spec.ts.)
-  await page.goto("/seasons/" + id + "#playoffs");
+  // Its own page would repeat Schedule, so it opens Schedule (on the bracket
+  // once the playoffs run). The finished page's roster search is in
+  // e2e-postseason/pages.spec.ts.
+  await page.goto("/seasons/" + id);
   await expect(page).toHaveURL(/\/schedule/);
-  await expect(page.getByRole("tablist", { name: "Schedule views" })
-    .getByRole("tab", { name: "Bracket" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tablist", { name: "Schedule views" })).toBeVisible();
 
   const week = 1;
   await page.goto(`/seasons/${id}/weeks/${week}`);
