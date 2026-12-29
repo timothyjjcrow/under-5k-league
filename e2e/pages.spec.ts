@@ -294,7 +294,8 @@ test("the Players and Standins chips split the pool and survive a reload", async
   const playersChip = status.getByRole("button", { name: "Players" });
   const standinsChip = status.getByRole("button", { name: "Standins" });
   const rows = page.locator("#main ul > li");
-  const standinBadges = rows.getByText("Standin", { exact: true });
+  // Each row also carries the phone's own mark for it, hidden at this width.
+  const standinBadges = rows.getByText("Standin", { exact: true }).filter({ visible: true });
   await expect(standinBadges.first()).toBeVisible();
 
   await playersChip.click();
@@ -555,6 +556,10 @@ test("profile page renders the searchable hero picker", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /^Join /, level: 1 }),
   ).toBeVisible();
+  // While joining, everything but the signup waits in one fold.
+  const settings = page.locator("summary").filter({ hasText: "Discord, Steam and Dota, alerts" });
+  await untilHydrated(page, settings);
+  await settings.click();
   await expect(
     page.getByRole("heading", { name: "Steam & Dota", level: 2 }),
   ).toBeVisible();
@@ -562,7 +567,7 @@ test("profile page renders the searchable hero picker", async ({ page }) => {
     page.getByRole("heading", { name: "Discord", level: 2 }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: /Signup ·/, level: 2 }),
+    page.getByRole("heading", { name: "Your signup", level: 2 }),
   ).toBeVisible();
   await page.locator("summary").filter({ hasText: "Optional scouting profile" }).click();
   await expect(
@@ -679,7 +684,10 @@ test("a newcomer's account page starts with the signup form", async ({ page }) =
   );
   const main = page.locator("#main");
   // On the first screen without scrolling; the account's other pages follow.
-  await expect(main.getByRole("heading", { name: /^Signup · / })).toBeInViewport({ ratio: 1 });
+  await expect(main.getByRole("heading", { name: "Your signup" })).toBeInViewport({ ratio: 1 });
+  const settings = main.locator("summary").filter({ hasText: "Discord, Steam and Dota, alerts" });
+  await untilHydrated(page, settings);
+  await settings.click();
   const pages = main.getByRole("navigation", { name: "Account pages" });
   await expect(pages).toHaveCount(1);
   const form = await main.locator("#profile-signup").boundingBox();

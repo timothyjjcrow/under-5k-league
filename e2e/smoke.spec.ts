@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openAdminPerson } from "../e2e-mid/helpers";
+import { openAdminPerson, untilHydrated } from "../e2e-mid/helpers";
 
 test("home shows the signups phase for the seeded season", async ({ page }) => {
   await page.goto("/");
@@ -63,6 +63,10 @@ test("a player's profile uses their Steam-verified Dota account", async ({
   await page.goto(
     `/api/auth/dev?name=Linker&steamId=${steamId}&redirect=/me`,
   );
+  // Someone still joining has the rest of their settings in one fold.
+  const settings = page.locator("summary").filter({ hasText: "Discord, Steam and Dota, alerts" });
+  await untilHydrated(page, settings);
+  await settings.click();
   await expect(
     page.getByRole("heading", { name: "Steam & Dota" }),
   ).toBeVisible();

@@ -241,15 +241,15 @@ test("the record book lists records compactly and scopes by season", async ({ pa
   await expect(page.getByRole("link", { name: /Career legends/ })).toHaveCount(0);
   // One season of games: "All seasons" would be the same list, so no picker
   // and no separate submit button.
-  const picker = page.getByRole("navigation", { name: "Choose a season for records" });
+  const picker = page.getByRole("combobox", { name: "Choose a season for records" });
   await expect(picker).toHaveCount(0);
   await expect(page.getByRole("button", { name: "View records" })).toHaveCount(0);
   // A season link still works, and keeps a way back to the all-time book.
   const season = await db.season.findFirstOrThrow({ where: { isActive: true } });
   await page.goto(`/records?season=${season.id}`);
   await expect(page.getByRole("heading", { name: "Record book" })).toBeVisible();
-  await expect(picker.getByRole("link", { name: "All seasons" })).toHaveAttribute("href", "/records");
-  await expect(picker.getByRole("link", { name: season.name })).toHaveAttribute("aria-current", "page");
+  await expect(picker.locator("option:checked")).toContainText(season.name);
+  await expect(picker.locator("option").first()).toHaveText("All seasons");
   const statsNav = page.getByRole("navigation", { name: "Statistics" });
   await expect(statsNav.getByRole("link", { name: "Leaders" })).toHaveAttribute("href", `/leaders?season=${season.id}`);
   await expect(statsNav.getByRole("link", { name: "Heroes" })).toHaveAttribute("href", `/meta?season=${season.id}`);

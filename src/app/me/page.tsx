@@ -591,7 +591,7 @@ export default async function MePage({
                         ? "You withdrew from this season."
                         : "You withdrew from this season. You can rejoin below."
                       : signupsOpen
-                      ? "Stop any time: this page picks up where you left off."
+                      ? "One form. You can change your answers after you join."
                       : "Player signups are closed, but you can still register as a standin."
             }
             action={

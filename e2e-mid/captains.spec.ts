@@ -459,7 +459,7 @@ test("a captain runs their team from My Team", async ({ page, request }) => {
     await expect(
       dock.getByRole("link", { name: "My Team", exact: true }),
     ).toHaveAttribute("aria-current", "page");
-    for (const [label, hash] of [["Roster", "roster"], ["Scrims", "scrims"], ["Manage", "team"], ["Match", "matches"]]) {
+    for (const [label, hash] of [["Roster", "roster"], ["Scrims", "scrims"], ["Manage", "team"], [/^Match/, "matches"]] as const) {
       await openPageTab(page, "My Team", label);
       await expect(page).toHaveURL(new RegExp(`#${hash}$`));
       await expect(main.locator(`#${hash}`)).toBeInViewport();
