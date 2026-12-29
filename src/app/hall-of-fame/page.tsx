@@ -154,6 +154,7 @@ export default async function HallOfFamePage() {
       <div>
         <LandscapeHeader
           scene="summit"
+          tall
           title="Hall of Fame"
           subtitle="Career leaders across every season."
         />
@@ -293,6 +294,7 @@ export default async function HallOfFamePage() {
     <div className="space-y-6">
       <LandscapeHeader
         scene="summit"
+        tall
         title="Hall of Fame"
         compact
         subtitle="Career leaders across every season."

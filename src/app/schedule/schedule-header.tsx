@@ -26,15 +26,15 @@ export function ScheduleHeader({
         {season && <div className={styles.season}>{season}</div>}
         <h1 className="font-display font-bold tracking-tight">{title}</h1>
         {progress && <p className={styles.progress}>{progress}</p>}
+        {calendar && matchNight && (
+          <p className={styles.slot}>
+            Usual slot · {matchNight}
+            {matchNightTs != null ? <SlotYours ts={matchNightTs} /> : null}
+          </p>
+        )}
       </div>
       {calendar && (
         <div className={styles.footer}>
-          {matchNight && (
-            <p>
-              Usual slot · {matchNight}
-              {matchNightTs != null ? <SlotYours ts={matchNightTs} /> : null}
-            </p>
-          )}
           {calendar}
         </div>
       )}

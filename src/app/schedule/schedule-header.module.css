@@ -57,11 +57,6 @@
   margin-top: 0.4rem;
   font-size: 0.875rem;
 }
-.footer > p {
-  color: #cedeee;
-  max-width: 47%;
-  text-wrap: balance;
-}
 .footer > div {
   flex: none;
 }
@@ -81,9 +76,6 @@
     --veil:
       linear-gradient(90deg, #091724fa 10%, #091724cc 43%, transparent 72%),
       linear-gradient(0deg, #071023ab, transparent 50%);
-  }
-  .footer > p {
-    max-width: 55%;
   }
 }
 @media (width < 40rem) {
@@ -124,11 +116,55 @@
   .footer > div {
     margin-left: auto;
   }
-  .footer > p {
-    max-width: none;
-  }
   .footer button[aria-expanded] {
     padding-inline: 0.65rem;
     background: #182a40;
+  }
+}
+
+/* The thin strip inside pages open with (landscape-header.module.css). */
+.header.header {
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  min-height: clamp(6rem, 8.5vw, 8.5rem);
+  padding-block: 0.75rem;
+  --landscape-fade: 88%;
+  --veil:
+    linear-gradient(90deg, #081120f2, #081120c4 38%, #0811203d 72%, #08112026),
+    linear-gradient(0deg, var(--color-bg), transparent 45%);
+}
+.header.header [data-landscape] {
+  height: 100%;
+}
+.header.header .copy {
+  width: auto;
+  flex: 1 1 18rem;
+}
+.header.header .season {
+  margin-bottom: 0;
+}
+.header.header h1 {
+  font-size: clamp(1.625rem, 2.6vw, 2.25rem);
+}
+.header.header .progress {
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
+}
+.header.header .footer {
+  margin-top: 0;
+}
+.slot {
+  color: #cedeee;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  text-shadow: 0 1px 4px #061323;
+}
+@media (width < 40rem) {
+  .header.header {
+    min-height: 0;
+    padding-block: 0.625rem 0.25rem;
+    --veil: linear-gradient(#081120b3, #081120a6 60%, var(--color-bg));
   }
 }

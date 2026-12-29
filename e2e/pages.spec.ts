@@ -409,10 +409,10 @@ test("signups put Join Season 1 in the header and the phone tab bar", async ({
     dock.getByRole("link", { name: "Inhouse", exact: true }),
   ).toHaveAttribute("href", "/inhouse");
   await expect(dock.getByRole("link", { name: "Players" })).toHaveCount(0);
-  await dock.getByRole("button", { name: "Explore league" }).click();
+  await dock.getByRole("button", { name: "More pages" }).click();
   await expect(
     page
-      .getByRole("navigation", { name: "Explore league", exact: true })
+      .getByRole("navigation", { name: "More pages", exact: true })
       .getByRole("link", { name: "Players", exact: true }),
   ).toBeVisible();
 
@@ -462,9 +462,9 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
   await expect(account).toBeFocused();
 
   const dock = page.getByRole("navigation", { name: "Quick navigation" });
-  await dock.getByRole("button", { name: "Explore league" }).click();
+  await dock.getByRole("button", { name: "More pages" }).click();
   const sheet = page.getByRole("navigation", {
-    name: "Explore league",
+    name: "More pages",
     exact: true,
   });
   await expect(sheet.getByRole("link", { name: "League news" })).toBeVisible();
@@ -495,7 +495,7 @@ test("desktop Explore menu keeps evergreen league pages discoverable", async ({
   const button = page.getByRole("button", { name: /Explore/ });
   await expect(button).toBeVisible();
   await button.click();
-  const explore = page.getByRole("navigation", { name: "Explore" });
+  const explore = page.getByRole("navigation", { name: "More pages" });
   await expect(
     explore.getByRole("link", { name: "League news" }),
   ).toBeVisible();

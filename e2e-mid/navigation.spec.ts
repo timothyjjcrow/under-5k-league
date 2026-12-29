@@ -46,7 +46,7 @@ test("league tools live under Explore on desktop and mobile", async ({
     name: /Explore/,
   });
   await desktopExploreButton.click();
-  const desktopExplore = page.getByRole("navigation", { name: "Explore" });
+  const desktopExplore = page.getByRole("navigation", { name: "More pages" });
   for (const label of EXPLORE_LINKS) {
     await expect(
       desktopExplore.getByRole("link", { name: label, exact: true }),
@@ -67,10 +67,10 @@ test("league tools live under Explore on desktop and mobile", async ({
   await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(0);
   await page
     .getByRole("navigation", { name: "Quick navigation" })
-    .getByRole("button", { name: "Explore league" })
+    .getByRole("button", { name: "More pages" })
     .click();
   const sheet = page.getByRole("navigation", {
-    name: "Explore league",
+    name: "More pages",
     exact: true,
   });
   for (const label of EXPLORE_LINKS) {
@@ -98,7 +98,7 @@ test("after the lock, Fantasy stays in the menus only for managers who entered",
     `/api/auth/dev?name=Fantasy%20Menu%20Tester&steamId=${steamId}&redirect=/`,
   );
   const exploreButton = page.getByRole("button", { name: /Explore/ });
-  const explore = page.getByRole("navigation", { name: "Explore" });
+  const explore = page.getByRole("navigation", { name: "More pages" });
   await exploreButton.click();
   await expect(
     explore.getByRole("link", { name: "Pick'em", exact: true }),

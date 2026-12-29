@@ -67,6 +67,8 @@ function isActive(
     (pathname === myTeamHref || pathname.startsWith(myTeamHref + "/"));
   if (href === MY_TEAM_HREF) return pathname === href || onMyTeam;
   if (href === "/schedule" && pathname.startsWith("/matches/")) return true;
+  // Compare is a tab of Stats, though it lives under /players.
+  if (href === "/players" && pathname.startsWith("/players/compare")) return false;
   const onPath = menuEntryPaths(href).some(
     (path) => pathname === path || pathname.startsWith(path + "/"),
   );
@@ -440,12 +442,12 @@ export function SiteHeader({
                   exploreActive ? "bg-accent/15 text-fg" : "text-muted",
                 )}
               >
-                Explore <ChevronIcon open={desktopExploreOpen} />
+                More <ChevronIcon open={desktopExploreOpen} />
               </button>
               {desktopExploreOpen ? (
                 <nav
                   id="desktop-explore-nav"
-                  aria-label="Explore"
+                  aria-label="More pages"
                   className="league-popover absolute left-0 top-full z-40 mt-3 max-h-[min(70dvh,calc(100dvh-6rem))] w-[34rem] max-w-[calc(100vw-3rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-xl shadow-black/30"
                 >
                   <ExploreLinks
@@ -716,7 +718,7 @@ export function SiteHeader({
           <button
             ref={dockExploreRef}
             type="button"
-            aria-label="Explore league"
+            aria-label="More pages"
             aria-expanded={sheetOpen}
             aria-controls="mobile-discovery"
             onClick={() => {
@@ -731,27 +733,27 @@ export function SiteHeader({
             )}
           >
             <DockIcon name="explore" />
-            <span>Explore</span>
+            <span>More</span>
           </button>
         </div>
       </nav>
-      {/* The one phone menu: every page the tab bar doesn't hold, the Explore
+      {/* The one phone menu: every page the tab bar doesn't hold, the More
         groups, then Merch. A solid panel, so the page never shows through. */}
       {sheetOpen && <div aria-hidden className="fixed inset-0 z-[35] bg-black/60 lg:hidden" />}
       {sheetOpen ? (
         <nav
           ref={sheetRef}
           id="mobile-discovery"
-          aria-label="Explore league"
+          aria-label="More pages"
           className="mobile-discovery league-popover fixed inset-x-3 z-40 mx-auto max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-2xl shadow-black/50 lg:hidden"
         >
           <div className="sticky -top-3 z-10 -mt-2 mb-2 flex items-center justify-between border-b border-line-soft bg-surface py-1 pl-2">
             <span className="font-display text-lg font-semibold">
-              Explore the league
+              More pages
             </span>
             <button
               type="button"
-              aria-label="Close explore"
+              aria-label="Close more pages"
               ref={sheetClose}
               onClick={() => {
                 setSheetOpen(false);

@@ -1,7 +1,7 @@
 // The site's navigation, defined ONCE.
 //
 // Every surface that lists pages builds its list from this file: the desktop
-// header row, the Explore dropdown, the phone tab bar and its one menu sheet,
+// header row, the More dropdown, the phone tab bar and its one menu sheet,
 // and the footer. Before this, the header
 // and footer each kept their own lists, so the same page had up to three names
 // ("Meta"/"Hero meta", "News"/"League news", "Features"/"Feature tour",
@@ -21,7 +21,7 @@ import { draftPhasePresentation, seasonPhaseLabel } from "./season-copy";
 /**
  * `season` pages are the league's own chapter and sit in the primary row (the
  * desktop header, the phone tab bar and the top of its sheet). The other
- * two are the Explore groups, in this order everywhere.
+ * two are the More menu's groups, in this order everywhere.
  */
 export type NavGroup = "season" | "play" | "league";
 
@@ -184,18 +184,6 @@ export function fantasyListed(state: FantasyNavState): boolean {
  */
 const NAV_PAGES: readonly NavPage[] = [
   { href: "/", label: "Home", group: "season", visible: always },
-  // The active season's player pool. With no active season the page only
-  // says there is no pool, so the menus leave it out; its address still works.
-  { href: "/players", label: "Players", group: "season", visible: seasonActive },
-  // Inhouse is a standalone pick-up mode: available season or not.
-  {
-    href: "/inhouse",
-    label: "Inhouse",
-    group: "season",
-    visible: always,
-    footer: true,
-  },
-  { href: "/teams", label: "Teams", group: "season", visible: teamsExist },
   {
     href: "/draft",
     label: "Draft",
@@ -208,6 +196,29 @@ const NAV_PAGES: readonly NavPage[] = [
   // or names the champion; the link is how people find it, and a link that
   // changes its name with the phase reads as a different page.
   { href: "/schedule", label: "Schedule", group: "season", visible: afterAuction },
+  // Inhouse is a standalone pick-up mode: available season or not.
+  {
+    href: "/inhouse",
+    label: "Inhouse",
+    group: "season",
+    visible: always,
+    footer: true,
+  },
+  { href: "/teams", label: "Teams", group: "season", visible: teamsExist },
+  // The active season's player pool. With no active season the page only
+  // says there is no pool, so the menus leave it out; its address still works.
+  { href: "/players", label: "Players", group: "season", visible: seasonActive },
+  // One entry for the statistics pages' tab bar (stats-nav.tsx). It sits in the
+  // primary row: Leaders is its first tab; between a new season's signups and its first week only the
+  // all-time boards have anything to show.
+  {
+    href: "/leaders",
+    label: "Stats",
+    group: "season",
+    only: "menu",
+    visible: gamesOnRecord,
+    resolveHref: (state) => (seasonStatsListed(state) ? "/leaders" : "/records"),
+  },
   // A finished season's recap (champion, bracket, stat strip and awards) is
   // that season's own page; /recap only redirects there. Before the final
   // the page only repeats Leaders and the bracket.
@@ -234,17 +245,6 @@ const NAV_PAGES: readonly NavPage[] = [
   { href: "/standins", label: "Standins", group: "play", visible: standinsOpen },
   { href: "/fantasy", label: "Fantasy", group: "play", visible: fantasyListed },
   { href: "/pickem", label: "Pick'em", group: "play", visible: afterAuction },
-  // One entry for the statistics pages' tab bar (stats-nav.tsx). Leaders is
-  // its first tab; between a new season's signups and its first week only the
-  // all-time boards have anything to show.
-  {
-    href: "/leaders",
-    label: "Stats",
-    group: "league",
-    only: "menu",
-    visible: gamesOnRecord,
-    resolveHref: (state) => (seasonStatsListed(state) ? "/leaders" : "/records"),
-  },
   { href: "/leaders", label: "Leaders", group: "league", only: "search", visible: seasonStatsListed },
   { href: "/meta", label: "Hero meta", group: "league", only: "search", visible: seasonStatsListed },
   { href: "/records", label: "Record book", group: "league", only: "search", visible: gamesOnRecord },
@@ -292,7 +292,7 @@ const NAV_PAGES: readonly NavPage[] = [
 
 /**
  * The primary row: the season's own pages that are useful right now. The
- * viewer's own team ("My Team") sits where Teams does whenever they are on a
+ * viewer's own team ("My Team") comes right after Home whenever they are on a
  * roster, including a captain whose team exists before the draft: the page
  * they run it from while the season is on (`myTeamOpen`), the public team
  * page once it is over.
@@ -304,9 +304,10 @@ export function seasonNav(
 ): NavLink[] {
   const links: NavLink[] = [];
   for (const page of NAV_PAGES) {
-    if (page.group !== "season") continue;
+    if (page.group !== "season" || page.only === "search") continue;
     if (page.visible(state)) links.push(linkFor(page, state));
-    if (page.href === "/teams" && myTeamId) {
+    // A player's own team comes first, right after Home.
+    if (page.href === "/" && myTeamId) {
       links.push({
         href: teamOpen ? MY_TEAM_HREF : `/teams/${myTeamId}`,
         label: "My Team",
@@ -411,7 +412,7 @@ export type DockTab = NavLink & {
  * is never de-promoted: a phone reaches it in one tap in every phase. During
  * signups it is the focus itself, so there is no fourth page; between seasons
  * there is no player list either. The sheet lists every OTHER primary page,
- * so no page is ever both a tab and a sheet entry; the Explore groups follow
+ * so no page is ever both a tab and a sheet entry; the More groups follow
  * it. Phones used to have a ☰ menu as well, which listed the same pages a
  * third time.
  *
@@ -464,7 +465,7 @@ export function phoneDock(
 
 export type NavSection = { group: NavGroup; label: string; links: NavLink[] };
 
-/** The Explore groups (Play, League), skipping empty ones. */
+/** The More menu's groups (Play, League), skipping empty ones. */
 export function exploreNav(state: NavState): NavSection[] {
   return navSections(state, "search");
 }
@@ -507,7 +508,8 @@ export function searchPages(
     streaming?: boolean; activeTeam?: string | null;
   } = {},
 ): NavLink[] {
-  const pages = [...items];
+  // Search lists each statistics page by its own name, not the menus' Stats.
+  const pages = items.filter((item) => item.label !== "Stats");
   if (streaming && sections.some(section => section.links.some(link => link.href === "/watch"))) {
     pages.push(
       { href: "/watch/casters", label: "Casters and channels" },

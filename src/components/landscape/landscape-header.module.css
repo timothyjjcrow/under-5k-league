@@ -325,3 +325,55 @@
     background-position: 73% 43%;
   }
 }
+
+/* The thin strip most inside pages open with. */
+.header[data-slim][data-slim] {
+  --veil:
+    linear-gradient(90deg, #081120f2, #081120c4 38%, #0811203d 72%, #08112026),
+    linear-gradient(0deg, var(--color-bg), transparent 45%);
+  --landscape-fade: 88%;
+  align-items: center;
+  min-height: clamp(6rem, 8.5vw, 8.5rem);
+  margin-bottom: 0.75rem;
+  padding-block: 0.875rem;
+}
+.header[data-slim][data-slim] [data-landscape] {
+  height: 100%;
+}
+.header[data-slim][data-slim] .copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  width: 100%;
+}
+.header[data-slim][data-slim] h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+}
+.header[data-slim][data-slim] .copy > p {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+  line-height: 1.4;
+}
+.header[data-slim][data-slim] .actions {
+  margin: 0;
+}
+/* A plain link sits on the painting here, so it brings its own shade. */
+.header[data-slim][data-slim] .actions a:global(.text-info) {
+  padding-inline: 0.75rem;
+  border-radius: 0.625rem;
+  background: #081526d9;
+}
+@media (width < 40rem) {
+  .header[data-slim][data-slim] {
+    min-height: 4.75rem;
+    padding-block: 0.625rem;
+    --veil: linear-gradient(#081120b3, #081120a6 60%, var(--color-bg));
+  }
+  .header[data-slim][data-slim] h1 {
+    font-size: clamp(1.625rem, 7vw, 1.875rem);
+  }
+}

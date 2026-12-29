@@ -200,7 +200,7 @@ test("a captain runs their team from My Team", async ({ page, request }) => {
     // The match is four steps, and each says where it stands while closed.
     const hub = `/standins?match=${f.matchId}`;
     const steps = main.getByRole("list", { name: "This match, step by step" });
-    await expect(steps.locator("summary h3")).toHaveText(["Check in", "Lineup", "Kickoff", "Lobby and result"]);
+    await expect(steps.locator("summary h3")).toHaveText([/Check in$/, /Needs you: Lineup$/, /Kickoff$/, /Lobby and result$/]);
     const checkin = page.locator("#captain-check-in");
     const lineup = page.locator("#step-lineup");
     await expect(checkin).toHaveJSProperty("open", true);

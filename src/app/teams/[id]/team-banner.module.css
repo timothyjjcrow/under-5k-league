@@ -213,3 +213,42 @@
     min-height: 1.5625rem;
   }
 }
+
+/* The team's strip: the arena behind its crest and name, thin enough for the
+   roster to start on the first screen. */
+.arena.arena {
+  display: flex;
+  min-height: 0;
+  --sky-inset: 0px;
+  --landscape-fade: 84%;
+  --veil:
+    linear-gradient(90deg, #081120f2, #081120c9 42%, #08112059 75%, #08112033),
+    linear-gradient(0deg, var(--color-bg), transparent 40%);
+}
+.arena.arena [data-landscape] {
+  inset: 0;
+  height: 100%;
+  background-size: cover;
+  background-position: 70% 22%;
+}
+.arena.arena [data-landscape] canvas {
+  top: 0;
+  height: 100%;
+}
+.arena.arena .identity {
+  width: 100%;
+  max-width: 48rem;
+  padding-block: 0.5rem 1.25rem;
+}
+.arena.arena .identity h1 {
+  margin-top: 0;
+  font-size: clamp(1.625rem, 3vw, 2.5rem);
+}
+.arena.arena .detail {
+  gap: 0.5rem;
+}
+@media (width < 40rem) {
+  .arena.arena .identity {
+    padding-block: 0.25rem 0.75rem;
+  }
+}

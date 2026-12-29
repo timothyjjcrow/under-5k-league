@@ -25,10 +25,10 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
     expect(bounds.height).toBeGreaterThanOrEqual(44);
     expect(bounds.width).toBeGreaterThanOrEqual(44);
   }
-  const exploreButton = dock.getByRole("button", { name: "Explore league" });
+  const exploreButton = dock.getByRole("button", { name: "More pages" });
   await exploreButton.click();
   const explore = page.getByRole("navigation", {
-    name: "Explore league",
+    name: "More pages",
     exact: true,
   });
   await expect(
@@ -70,12 +70,9 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
   await expectNoHorizontalOverflow(page, "mobile dock and Explore");
   // Global team navigation should not pretend a content row was clicked.
   await page.goto("/teams?view=flow-check");
-  await exploreButton.click();
-  await explore.getByRole("link", { name: "My Team", exact: true }).click();
-  await expect(page.locator("#main a[data-context-back]")).toHaveAttribute(
-    "href",
-    "/teams",
-  );
+  await dock.getByRole("link", { name: "My Team", exact: true }).click();
+  await expect(page).toHaveURL(/\/my-team$/);
+  await expect(page.locator("#main a[data-context-back]")).toHaveCount(0);
   // A short landscape screen still leaves the whole menu reachable: the
   // sheet sits between the header and the tab bar and scrolls to Merch.
   await page.setViewportSize({ width: 844, height: 390 });

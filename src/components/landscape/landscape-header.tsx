@@ -3,8 +3,9 @@ import { Landscape } from "./landscape";
 import type { LandscapeName } from "./scene";
 import styles from "./landscape-header.module.css";
 
-/** Compact headers leave room for filters. Detail pages can fit a short
- * return link beside the title and use a tighter crop over the results. */
+/** The top of an inside page: a thin strip of the painting behind its title,
+ * so the page's own content starts on the first screen. `tall` keeps the big
+ * picture, for the pages about champions, and `guide` is How it works' own. */
 export function LandscapeHeader({
   title,
   subtitle,
@@ -14,6 +15,7 @@ export function LandscapeHeader({
   scene,
   detail = false,
   compact = false,
+  tall = false,
 }: {
   title: string;
   subtitle?: string;
@@ -23,6 +25,7 @@ export function LandscapeHeader({
   scene: LandscapeName;
   detail?: boolean;
   compact?: boolean;
+  tall?: boolean;
 }) {
   return (
     <header
@@ -30,6 +33,7 @@ export function LandscapeHeader({
       data-guide={guide || undefined}
       data-compact={compact || detail || undefined}
       data-detail={detail || undefined}
+      data-slim={!tall && !guide ? true : undefined}
     >
       <Landscape place={scene} />
       <div className={styles.copy}>
