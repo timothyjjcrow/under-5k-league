@@ -293,7 +293,7 @@ test("the Players and Standins chips split the pool and survive a reload", async
   const status = page.getByRole("group", { name: "Filter by status" });
   const playersChip = status.getByRole("button", { name: "Players" });
   const standinsChip = status.getByRole("button", { name: "Standins" });
-  const rows = page.locator("#main ul > li");
+  const rows = page.locator('#main li[id^="pool-row-"]');
   // Each row also carries the phone's own mark for it, hidden at this width.
   const standinBadges = rows.getByText("Standin", { exact: true }).filter({ visible: true });
   await expect(standinBadges.first()).toBeVisible();
