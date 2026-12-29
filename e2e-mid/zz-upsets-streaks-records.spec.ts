@@ -127,12 +127,12 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
       await expect(links.nth(j)).toHaveAttribute("href", /^\/players\//);
     }
   }
-  // The Matchup card, then the tale of the tape, then record watch.
+  // The Matchup card with the tale of the tape in it, then record watch.
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
   const tapeY = await top(
     page.getByRole("heading", {
       name: "Tale of the tape",
-      level: 2,
+      level: 3,
       exact: true,
     }),
   );

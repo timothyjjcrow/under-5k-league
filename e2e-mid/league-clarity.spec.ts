@@ -66,9 +66,13 @@ test("schedule keeps analysis discoverable and labels filtered counts for the se
   await expect(race).toHaveAttribute("aria-selected", "false");
   await race.click();
   await expect(race).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "Playoff race" })).toBeVisible();
+  // The projected first round is on the Bracket view.
+  await openPageTab(page, "Schedule views", "Bracket");
   await expect(
     page.getByRole("heading", { name: "Playoff picture", exact: true }),
   ).toBeVisible();
+  await openPageTab(page, "Schedule views", "Table");
   await page.getByRole("tab", { name: "Head-to-head", exact: true }).click();
   await expect(
     page.getByRole("table", { name: /^Head-to-head results\./ }),
