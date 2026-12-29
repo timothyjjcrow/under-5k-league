@@ -132,7 +132,7 @@ export function CardHeader({
   headingLevel?: 2 | 3;
   /** Allow a section jump to focus a streamed heading before hydration. */
   focusableHeading?: boolean;
-  /** Emphasize a main dashboard section with the SectionTitle accent. */
+  /** A larger title for a main dashboard section. */
   prominent?: boolean;
   /**
    * On a phone, give the subtitle its own full-width line under the title and
@@ -166,7 +166,7 @@ export function CardHeader({
           className={cn(
             "font-semibold leading-snug text-fg [overflow-wrap:anywhere]",
             prominent
-              ? "flex items-center gap-2 text-lg before:h-4 before:w-1 before:shrink-0 before:rounded-full before:bg-accent"
+              ? "text-lg"
               : "text-[0.9375rem]",
             below && "max-sm:min-w-0 max-sm:flex-1 max-sm:basis-32",
           )}
@@ -480,7 +480,7 @@ export function FoldChevron({ className }: { className?: string }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       className={cn(
-        "inline-block size-4 shrink-0 transition-transform motion-reduce:transition-none",
+        "inline-block size-4 shrink-0 align-[-0.2em] transition-transform motion-reduce:transition-none",
         className,
       )}
     >
@@ -1424,7 +1424,7 @@ export function ScheduleCallout({
       </span>
       <div className="min-w-0 text-sm">
         <div className="font-medium">
-          Match night —{" "}
+          Match night:{" "}
           {/* Neutral, not info blue: blue means "you can click this", and
               the time is plain text. */}
           <span className="font-semibold text-fg">

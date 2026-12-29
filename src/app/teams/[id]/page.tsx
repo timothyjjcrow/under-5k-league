@@ -863,14 +863,14 @@ export default async function TeamPage({
               />
               {/* Two across once the column is 42rem wide: five rows of a
                   wide band each were most of a desktop screen. */}
-              <CardBody className="grid grid-cols-1 gap-1.5 @2xl:grid-cols-2">
+              <CardBody className="grid grid-cols-1 gap-x-6 py-1 max-@2xl:divide-y max-@2xl:divide-line-soft @2xl:grid-cols-2 @2xl:py-2">
                 {team.members.length === 0 ? (
-                  <p className="text-sm text-muted">No players yet.</p>
+                  <p className="py-3 text-sm text-muted">No players yet.</p>
                 ) : (
                   rosterOrder(team.members).map((m) => (
                     <div
                       key={m.id}
-                      className="flex items-center gap-3 rounded-lg border border-line/60 bg-surface-2/20 px-3 py-1 text-sm"
+                      className="flex min-w-0 items-center gap-3 py-1 text-sm"
                     >
                       <Avatar
                         name={m.user.name}
@@ -959,7 +959,7 @@ export default async function TeamPage({
                         >
                           {r.count}
                         </div>
-                        <div className="text-[10px] uppercase tracking-wide text-muted">
+                        <div className="text-[11px] text-muted">
                           {r.count === 0
                             ? "gap"
                             : r.count === 1

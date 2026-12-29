@@ -376,6 +376,19 @@ export function MatchResultRow({
       : partialFinal
         ? "An admin entered the final score. All imported stats are intact."
         : `Score derived from ${m.games.length} imported game${m.games.length === 1 ? "" : "s"}. Remove the incorrect game below; the series recomputes automatically.`;
+  // The row's first line: its week, where it stands and the way back up.
+  const heading = id ? (
+    <div className="flex min-w-0 basis-full items-center gap-2 text-xs text-muted">
+      {label}
+      <span className={m.status === MATCH_STATUS.LIVE ? "font-semibold text-accent" : ""}>
+        {m.status === MATCH_STATUS.COMPLETED ? `Bo${m.bestOf} · Final`
+          : m.status === MATCH_STATUS.LIVE ? "Live"
+            : !m.scheduledAt ? "No time set"
+              : m.scheduledAt.getTime() <= nowMs ? "Kickoff passed" : "Scheduled"}
+      </span>
+      <a href={`#${MATCH_FINDER_ID}`} className={textLink("ml-auto py-2")}>Find match ↑</a>
+    </div>
+  ) : label;
   return (
     <div
       id={id}
@@ -385,20 +398,9 @@ export function MatchResultRow({
         id && "scroll-mt-40 target:border-accent lg:scroll-mt-56",
       )}
     >
-      {id ? (
-        <div className="flex items-center justify-between gap-2 text-xs text-muted">
-          <span className={m.status === MATCH_STATUS.LIVE ? "font-semibold text-accent" : ""}>
-            {m.status === MATCH_STATUS.COMPLETED ? `Bo${m.bestOf} · Final`
-              : m.status === MATCH_STATUS.LIVE ? "Live"
-                : !m.scheduledAt ? "No time set"
-                  : m.scheduledAt.getTime() <= nowMs ? "Kickoff passed" : "Scheduled"}
-          </span>
-          <a href={`#${MATCH_FINDER_ID}`} className={textLink("py-2")}>Find match ↑</a>
-        </div>
-      ) : null}
       {!resultCorrectionOpen || importedFinal ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          {label}
+          {heading}
           <span className="min-w-0 flex-1 text-right [overflow-wrap:anywhere]">{home?.name ?? "?"}</span>
           <strong className="tabular-nums">
             {m.homeScore}–{m.awayScore}
@@ -420,7 +422,7 @@ export function MatchResultRow({
           className="flex flex-wrap items-center gap-2 text-sm"
           hidden={{ matchId: m.id, expectedActiveSeasonId, expectedScore: resultKey }}
         >
-          {label}
+          {heading}
           <ScoreEditor
             id={m.id}
             prefix={idPrefix}

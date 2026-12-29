@@ -355,14 +355,16 @@ export function ScheduleControls({
         )}
         {regularCount > 0 || moveNight ? (
           <details className="group mt-3 rounded-lg border border-line px-3 py-1 text-sm">
-            <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 font-medium [&::-webkit-details-marker]:hidden">
-              Schedule tools
-              <span className="text-xs font-normal text-muted">
-                {regularCount > 0
-                  ? "move a match night, breaks, the season format and groups"
-                  : "move a match night"}
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-x-2 font-medium [&::-webkit-details-marker]:hidden">
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                Schedule tools
+                <span className="text-xs font-normal text-muted">
+                  {regularCount > 0
+                    ? "Move a match night, breaks, the season format and groups"
+                    : "Move a match night"}
+                </span>
               </span>
-              <FoldChevron className="ml-auto text-muted group-open:rotate-180" />
+              <FoldChevron className="text-muted group-open:rotate-180" />
             </summary>
             <div id={NIGHT_TOOLS_ID} className="scroll-mt-40 space-y-3 pb-3 lg:scroll-mt-56">
               {moveNight}

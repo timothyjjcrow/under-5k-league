@@ -136,8 +136,8 @@ export function DiscordJoinCard({
         <div>
           <h2 className="font-display text-lg font-semibold">
             {pending
-              ? "Almost there — accept the server rules"
-              : "One step left — get your Discord into the server"}
+              ? "Almost there: accept the server rules"
+              : "One step left: get your Discord into the server"}
           </h2>
           <p className="mt-1 text-sm text-muted">
             {pending

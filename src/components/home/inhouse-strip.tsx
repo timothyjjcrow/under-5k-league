@@ -52,7 +52,7 @@ export async function InhouseStrip({
   const label = liveLobby
     ? queued > 0
       ? `${live} · ${queued} / ${INHOUSE.LOBBY_SIZE} queued next`
-      : `${live} — the next-game queue is open`
+      : `${live}. The next-game queue is open`
     : queued > 0
       ? `${queued} / ${INHOUSE.LOBBY_SIZE} queued for the next inhouse`
       : "The inhouse queue is open";

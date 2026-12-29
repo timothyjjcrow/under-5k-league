@@ -688,9 +688,9 @@ export async function SeasonView({
                 ? picksMissing > 0
                   ? picksOnCard
                     ? "Picks are open"
-                    : `${picksMissing} pick${picksMissing === 1 ? "" : "s"} to make — call it`
-                  : "All picks in — oracle board"
-                : `${pickemOpen} ${pickemOpen === 1 ? "match" : "matches"} open — call it`
+                    : `${picksMissing} pick${picksMissing === 1 ? "" : "s"} to make`
+                  : "All picks in. See the oracle board"
+                : `${pickemOpen} ${pickemOpen === 1 ? "match" : "matches"} open to call`
             }
           />
         ) : null}
@@ -700,7 +700,7 @@ export async function SeasonView({
             icon="🧙"
             title="Fantasy"
             hint={
-              fantasyLocked ? "Rosters locked — standings" : "Build your five"
+              fantasyLocked ? "Rosters locked. See the standings" : "Build your five"
             }
           />
         ) : null}

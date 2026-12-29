@@ -1256,7 +1256,7 @@ export default async function SchedulePage() {
           matchId={myNextMatch.id}
           scheduleRevision={myNextMatch.scheduleRevision}
           remainingGames={myNextMatch.status === "LIVE"}
-          heading={`Your next match — ${matchRoundLabel(myNextMatch, playoffGrouping.totalRounds, { bestOf: true })}: ${teamName.get(myNextMatch.homeTeamId)} vs ${teamName.get(myNextMatch.awayTeamId)}`}
+          heading={`Your next match · ${matchRoundLabel(myNextMatch, playoffGrouping.totalRounds, { bestOf: true })}: ${teamName.get(myNextMatch.homeTeamId)} vs ${teamName.get(myNextMatch.awayTeamId)}`}
           when={fmtWhen(myNextMatch.scheduledAt)}
           whenTs={myNextMatch.scheduledAt?.getTime()}
           myRsvp={myRsvp}

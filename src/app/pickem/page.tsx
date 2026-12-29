@@ -174,7 +174,7 @@ export default async function PickemPage({
           description={
             readOnly || season.status === "COMPLETE"
               ? "This season has no scheduled match history to grade."
-              : "Pick'em opens once the schedule is generated — call every winner, top the oracle board."
+              : "Pick'em opens once the schedule is generated. Call every winner and top the oracle board."
           }
         />
       </div>
@@ -369,8 +369,8 @@ export default async function PickemPage({
                     </div>
                   );
                   const headerAside = viewer
-                    ? ` — you've picked ${picked} of ${weekMatches.length}`
-                    : ` — ${weekMatches.length} match${weekMatches.length === 1 ? "" : "es"}`;
+                    ? ` · you've picked ${picked} of ${weekMatches.length}`
+                    : ` · ${weekMatches.length} match${weekMatches.length === 1 ? "" : "es"}`;
                   const nextKickoff = weekMatches.find(
                     (match) => match.scheduledAt,
                   )?.scheduledAt;

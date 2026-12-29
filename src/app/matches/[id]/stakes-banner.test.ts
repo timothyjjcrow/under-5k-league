@@ -124,7 +124,7 @@ describe("the match page's stakes card", () => {
       nowMs: Date.parse("2026-10-19T12:00:00Z"),
     });
     const html = renderToStaticMarkup(line);
-    expect(html).toContain("Playoffs already settled:");
+    expect(html).toContain("Playoffs already settled");
     expect(html.match(/Qualified for playoffs/g)).toHaveLength(2);
     expect(html).not.toContain("What each possible result means");
   });

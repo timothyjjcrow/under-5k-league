@@ -293,14 +293,16 @@ export default async function HowItWorksPage() {
                 <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">
                   {step.detail}
                 </p>
-                <Link href={step.guide.href} className={textLink("inline-flex min-h-11 items-center gap-1 self-start text-sm")}>
-                  {step.guide.label} <LinkArrow />
-                </Link>
-                {step.also ? (
-                  <Link href={step.also.href} data-practice-entry className={textLink("inline-flex min-h-11 items-center gap-1 self-start text-sm")}>
-                    {step.also.label} <LinkArrow />
+                <div className="flex flex-wrap gap-x-5">
+                  <Link href={step.guide.href} className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}>
+                    {step.guide.label} <LinkArrow />
                   </Link>
-                ) : null}
+                  {step.also ? (
+                    <Link href={step.also.href} data-practice-entry className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}>
+                      {step.also.label} <LinkArrow />
+                    </Link>
+                  ) : null}
+                </div>
               </li>
             );
           })}

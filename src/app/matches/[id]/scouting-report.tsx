@@ -144,7 +144,7 @@ export async function ScoutingReport({
               {d.threats.rows.length === 0 && d.comfort.length === 0 ? (
                 <p className="py-4 text-center text-sm text-muted">
                   {d.empty
-                    ? "No league history yet — they're a mystery."
+                    ? "No league history yet: they're a mystery."
                     : "No hero played twice in league games yet."}
                 </p>
               ) : (

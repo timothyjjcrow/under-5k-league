@@ -93,7 +93,7 @@ export function SeasonControls({
     <Card>
       <CardHeader
         headingLevel={2}
-        title={`${season.name} — phase control`}
+        title="Phase control"
         subtitleBelow
         subtitle="Move the league on one stage at a time. Stages that change other league data start from their own controls."
         action={<Badge tone="accent">{PHASE_LABEL[season.status]}</Badge>}

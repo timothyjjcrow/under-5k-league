@@ -626,7 +626,7 @@ test("complete-season public pages agree on the champion and recap", async ({
     page.getByText(/Season complete: these are the final standings/),
   ).toBeVisible();
   await expect(
-    page.getByText(/season complete — these are the final fives/i),
+    page.getByText(/season complete: these are the final fives/i),
   ).toHaveCount(0);
   await expect(page.getByText("Fantasy opens after the draft")).toHaveCount(0);
   await expect(
@@ -660,7 +660,7 @@ test("complete-season public pages agree on the champion and recap", async ({
   ).toBeVisible();
   // The manager still gets their own five, below the standings.
   await expect(
-    page.getByText(/season complete — these are the final fives/i),
+    page.getByText(/season complete: these are the final fives/i),
   ).toBeVisible();
   const finalFive = page.getByText("View fantasy five", { exact: true });
   await expect(finalFive).toBeVisible();
@@ -1021,8 +1021,9 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   await expect(page.getByText(/Created Season 10 \(audit\)/)).toBeVisible();
   await page.goto("/admin");
   await expect(
-    page.getByRole("heading", { name: /Season 10 \(audit\) — phase control/ }),
+    page.getByRole("heading", { name: "Phase control", exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Season 10 (audit)").first()).toBeVisible();
 
   await page.goto("/seasons");
   await expect(

@@ -167,11 +167,11 @@ export function TeamControls({
                           <span className="min-w-12 [overflow-wrap:anywhere]">
                             <Link
                               href={`/teams/${t.id}`}
-                              className="hover:text-info hover:underline"
+                              className="inline-block py-1 font-medium hover:text-info hover:underline"
                             >
                               {t.name}
                             </Link>
-                            <span className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                               <span aria-hidden className="shrink-0">
                                 <Avatar
                                   name={t.captain.name}

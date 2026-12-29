@@ -560,7 +560,7 @@ export default async function MePage({
         <Card>
           <CardHeader
             headingLevel={2}
-            title={`Signup — ${season.name}`}
+            title={`Signup · ${season.name}`}
             subtitle={
               registrationRemoved
                 ? "An admin removed this signup. Only a league admin can reinstate it."
@@ -934,7 +934,7 @@ export default async function MePage({
                     <span aria-hidden>↩️</span>
                     <span>
                       Welcome back! We prefilled this from your{" "}
-                      <b>{previous.season.name}</b> signup — update anything
+                      <b>{previous.season.name}</b> signup. Update anything
                       that changed, then submit to join.
                     </span>
                   </div>
@@ -1270,7 +1270,7 @@ export default async function MePage({
                       <p className="text-xs text-muted">
                         {isCaptain ? (
                           <>
-                            You captain <b>{member?.team.name}</b> — ask an
+                            You captain <b>{member?.team.name}</b>. Ask an
                             admin to replace you before you can withdraw.
                           </>
                         ) : (
@@ -1797,7 +1797,7 @@ function SteamDotaCard({
             role="alert"
             className="rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger-soft"
           >
-            <b>Your Dota match data is private</b> — league results can&apos;t
+            <b>Your Dota match data is private.</b> League results can&apos;t
             auto-import your games, and your medal/stats stay invisible. In Dota
             2: <b>{PUBLIC_MATCH_DATA_PATH}</b>, play a game, then press Refresh
             my Steam &amp; Dota info below.

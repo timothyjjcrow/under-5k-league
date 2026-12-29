@@ -148,14 +148,14 @@ export function AccountDiscordCard({
           linked
             ? membership === "member"
               ? isCaptain
-                ? "Linked and in the league's Discord server — your handle is verified, and your team and league admins can reach you."
-                : "Linked and in the league's Discord server — your handle is verified, and captains can reach you."
-              : "Linked via Discord — your handle is verified, and shown to you, league admins, and active league participants."
+                ? "Linked and in the league's Discord server. Your handle is verified, and your team and league admins can reach you."
+                : "Linked and in the league's Discord server. Your handle is verified, and captains can reach you."
+              : "Linked via Discord. Your handle is verified, and shown to you, league admins, and active league participants."
             : discordName
               ? "Shown to you, league admins, and active league participants on rosters and the player pool."
               : isCaptain
-                ? "Add your Discord so your team and league admins can reach you — it's how the league coordinates."
-                : "Add your Discord so your captain can reach you — it's how the league talks."
+                ? "Add your Discord so your team and league admins can reach you. It's how the league coordinates."
+                : "Add your Discord so your captain can reach you. It's how the league talks."
         }
         action={
           /* The badge only claims what this render actually verified:
@@ -212,7 +212,7 @@ export function AccountDiscordCard({
                 {/* Quoted string: JSX line-trimming eats a plain leading
                     space after an expression across a source-line break. */}
                 {
-                  " isn't in the league's server — that's where scheduling, match-night check-ins and standin scrambles happen, and nothing can reach you until it is."
+                  " isn't in the league's server. That's where scheduling, match-night check-ins and standin scrambles happen, and nothing can reach you until it is."
                 }
                 {oneClick
                   ? ' In the server on a different account? "Join the server" re-links whichever account your browser is signed into, so one click fixes both.'

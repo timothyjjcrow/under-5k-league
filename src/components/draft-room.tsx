@@ -3110,7 +3110,7 @@ function AuctionPrimer({
           {clocks.bidSeconds} seconds of waiting.
         </li>
         <li>
-          <strong className="text-fg">Your max bid is capped</strong> — the room
+          <strong className="text-fg">Your max bid is capped.</strong> The room
           reserves ${minBid} for each seat you&apos;d still have to fill
           afterwards, so you can always finish your roster.
         </li>

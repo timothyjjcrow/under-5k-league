@@ -679,7 +679,7 @@ test("a newcomer's account page starts with the signup form", async ({ page }) =
   );
   const main = page.locator("#main");
   // On the first screen without scrolling; the account's other pages follow.
-  await expect(main.getByRole("heading", { name: /^Signup — / })).toBeInViewport({ ratio: 1 });
+  await expect(main.getByRole("heading", { name: /^Signup · / })).toBeInViewport({ ratio: 1 });
   const pages = main.getByRole("navigation", { name: "Account pages" });
   await expect(pages).toHaveCount(1);
   const form = await main.locator("#profile-signup").boundingBox();

@@ -1537,7 +1537,7 @@ function RescheduleChip({
       href={`/matches/${matchId}`}
       prefetch={false}
       aria-label={`Time change proposed — ${label}. Open the match page to answer the ready check.`}
-      title={`Time change proposed — ${label}`}
+      title={`Time change proposed: ${label}`}
       className="relative z-10 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-xs text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
     >
       <span aria-hidden>⏳</span>

@@ -196,7 +196,7 @@ export default async function FantasyPage({
           description={
             isFinal
               ? "This season has no drafted roster pool to build final fantasy standings from."
-              : "Once teams are drafted you'll pick a fantasy five from the rosters — points score from their real games."
+              : "Once teams are drafted you'll pick a fantasy five from the rosters. Points score from their real games."
           }
         />
       </div>
@@ -449,11 +449,11 @@ export default async function FantasyPage({
           <SectionTitle
             aside={
               readOnly
-                ? "Archived — these were the final fives"
+                ? "Archived: these were the final fives"
                 : season.status === "COMPLETE"
-                  ? "Season complete — these are the final fives"
+                  ? "Season complete: these are the final fives"
                   : locked
-                    ? "Locked for the season — scores update as games are imported"
+                    ? "Locked for the season. Scores update as games are imported"
                     : "Picks lock when the first game is imported"
             }
           >
@@ -467,7 +467,7 @@ export default async function FantasyPage({
           {!viewer && !locked ? (
             <EmptyState
               title="Sign in to play fantasy"
-              description="Anyone with a Steam login can manage a fantasy five — you don't need to be on a team."
+              description="Anyone with a Steam login can manage a fantasy five. You don't need to be on a team."
               action={
                 <Link href="/login?next=/fantasy" className={textLink()}>
                   Sign in →

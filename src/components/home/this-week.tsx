@@ -717,7 +717,7 @@ type SideCheckins = { confirmed: number; size: number; short: number };
 
 const checkinsLabel = (c: SideCheckins) =>
   c.short
-    ? `${c.confirmed} of ${c.size} checked in — ${c.short} seat(s) unfilled`
+    ? `${c.confirmed} of ${c.size} checked in · ${c.short} ${c.short === 1 ? "seat" : "seats"} unfilled`
     : `${c.confirmed} of ${c.size} checked in`;
 
 const checkinsTone = (c: SideCheckins) =>

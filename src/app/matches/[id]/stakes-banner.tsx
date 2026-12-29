@@ -79,9 +79,9 @@ export function StakesBanner({
     return (
       <p
         data-testid="settled-stakes"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
+        className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[var(--radius)] border border-line-soft bg-surface/50 px-4 py-3 text-sm"
       >
-        <span className="text-muted">Playoffs already settled:</span>
+        <span className="text-muted">Playoffs already settled</span>
         {sides.map(({ teamId }, i) => (
           <span key={teamId} className="inline-flex min-w-0 flex-wrap items-center gap-2">
             <span className="font-medium [overflow-wrap:anywhere]">{nameOf.get(teamId)}</span>

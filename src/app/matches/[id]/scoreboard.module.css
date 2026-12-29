@@ -8,6 +8,13 @@
   container-type: inline-size;
 }
 
+/* The toolbar's shade normally runs on under the first line below it. Here
+   that line is the labels, and it dimmed them. */
+.stage > :global(.landscape-tools)::before {
+  bottom: -0.35rem;
+  background: linear-gradient(#070e19ed, #070e19b8 60%, transparent);
+}
+
 .badges {
   position: relative;
   display: flex;

@@ -40,6 +40,7 @@ import {
   textLink,
   FoldChevron,
 } from "@/components/ui";
+import { cn } from "@/lib/utils";
 
 export const metadata = shareMetadata(
   "Scrims",
@@ -450,6 +451,7 @@ export default async function ScrimsPage({
             opponentId={selectedOpponent?.id}
             page={listPage(query.historyPage)}
             nowMs={now.getTime()}
+            wide={!hasResults}
           />
         </Suspense>
         {hasResults ? (
@@ -645,6 +647,7 @@ async function ScrimHistory({
   opponentId,
   page,
   nowMs,
+  wide,
 }: {
   seasonId: string;
   teams: { id: string; name: string }[];
@@ -652,6 +655,8 @@ async function ScrimHistory({
   opponentId?: string;
   page: number;
   nowMs: number;
+  /** No statistics beside it yet: take the whole row. */
+  wide: boolean;
 }) {
   const results = await prisma.scrim.findMany({
     where: {
@@ -685,7 +690,7 @@ async function ScrimHistory({
   const wins = played.filter(row => margin(row) > 0).length;
   const draws = played.filter(row => margin(row) === 0).length;
   return (
-    <Card id="history" className={`${SUBGRID_CARD} md:col-span-2`}>
+    <Card id="history" className={cn(SUBGRID_CARD, wide ? "col-span-full" : "md:col-span-2")}>
       <CardHeader
         title="Scrim history"
         subtitle="Bookings without games after 36 hours are marked not played."

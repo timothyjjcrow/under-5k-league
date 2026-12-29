@@ -240,8 +240,9 @@ export default async function InhouseHistoryPage({
         />
         <CardBody className="p-0">
           {rows.length === 0 ? (
-            <div className="p-5">
+            <div className="p-4">
               <EmptyState
+                inline
                 title={filtered ? "No matching games" : "No games recorded yet"}
                 description={filtered ? "Try another player or match ID, or clear the filters." : "Finish an inhouse and it shows up here."}
               />
