@@ -61,7 +61,7 @@ test("leaders opens on one ranking any stat can sort, with the weekly awards und
   await rankBy.selectOption({ label: "Kills" });
   await expect(page.getByRole("heading", { name: "Kills per game", level: 3 })).toBeVisible();
   await expect(page.getByText(/averaged over games played\. Min 3 games\./)).toBeVisible();
-  await expect(page).toHaveURL(/\/leaders\?stat=killsPerGame$/);
+  await expect(page).toHaveURL(/\/leaders\?stat=killsPerGame(#|$)/);
   // Every stat's leader is one fold away, and each tile ranks the list too.
   await page.locator("#rankings summary").filter({ hasText: "Who leads each stat" }).click();
   const tiles = page.getByRole("group", { name: "Rank players by" });

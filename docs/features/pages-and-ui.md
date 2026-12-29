@@ -114,7 +114,8 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   the team's record). Layout: [Stats pages](#stats-pages-leaders-meta-records-hall-of-fame-seasonsid).
 - **Every page top is one slim strip** (`<LandscapeHeader compact>`,
   2026-12-28): the page's name, one line under it and the page's own buttons,
-  over the art.
+  over the art. Four keep a scene of their own: Home for a visitor, a
+  champion's page, sign-in, and the live draft room.
 - **`/how-it-works` is the one-screen explainer** (`/features` redirects
   there); its rules are pure in `src/lib/how-it-works.ts` (tested). It prints
   the night through `seasonMatchNightLabel` (`match-night.ts`), never a

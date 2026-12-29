@@ -147,14 +147,16 @@ in `src/app/matches/[id]/`.
   every drafted player; the server gate stays authoritative.
 - **Record roster tenure in the winning transaction:** `captureRosterTenure` on a
   signing, `closeRosterTenure` on a release (`src/lib/roster-history.ts`).
-- **The admin Roster moves card shows only forms that would work**
-  (`rosterMovesVisible` in `src/components/admin/season-admin-rules.ts`,
-  `RosterMoves` in `src/components/admin/roster-moves.tsx`): sign needs a
+- **A roster move sits on the person it moves** (2026-12-28): each line of
+  People's "Everyone in the season" list opens to that person's own moves
+  (`PersonMoves`, `src/components/admin/roster-moves.tsx`), only the ones that
+  would work (`rosterMovesVisible` in `season-admin-rules.ts`): sign needs a
   short team and a free agent, release a rostered non-captain, promote an
-  unrostered STANDIN. DRAFT before the auction shows only Promote; a live auction
-  hides the card. `shortTeams` (`admin-attention.ts`) skips withdrawn teams,
-  whose "short" is permanent; their players stay releasable, and the
-  `withdrawTeam` toast points there.
+  unrostered STANDIN. DRAFT before the auction shows only Promote; a live
+  auction hides them. The Roster moves card above names the short teams
+  (`shortTeams`, `admin-attention.ts`, which skips withdrawn teams, whose
+  "short" is permanent; their players stay releasable, and the
+  `withdrawTeam` toast points there) and says where the moves are.
 - **Mention the player a move happens to.** `freeAgentSignedMessage` mentions
   them and ends with their next move (check in, `/schedule` link), and the toast
   appends `reachabilityNote` (through `withReachabilityNote`).
