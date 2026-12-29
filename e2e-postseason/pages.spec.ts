@@ -1023,7 +1023,7 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   await expect(
     page.getByRole("heading", { name: "Phase control", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Season 10 (audit)").first()).toBeVisible();
+  await expect(page.getByText("Season 10 (audit)").filter({ visible: true }).first()).toBeVisible();
 
   await page.goto("/seasons");
   await expect(

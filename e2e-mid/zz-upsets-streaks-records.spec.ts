@@ -120,10 +120,13 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
     await expect(watchRows.nth(i)).toContainText(
       /Career best [\d,]+ [A-Za-z ]+ · (record [\d,]+, [\d,]+ short|level with the record)/,
     );
-    await expect(watchRows.nth(i).getByRole("link")).toHaveAttribute(
-      "href",
-      /^\/players\//,
-    );
+    // Players level on the same mark share a row, each with their own link.
+    const links = watchRows.nth(i).getByRole("link");
+    const players = await links.count();
+    expect(players).toBeGreaterThan(0);
+    for (let j = 0; j < players; j++) {
+      await expect(links.nth(j)).toHaveAttribute("href", /^\/players\//);
+    }
   }
   // The Matchup card, then the tale of the tape, then record watch.
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
@@ -143,8 +146,8 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
   await expectNoHorizontalOverflow(page, "match preview with record watch");
 
   // The same line is on that player's profile, in the League records card.
-  const firstLine = (await watchRows.first().locator("p").textContent())!.trim();
-  await watchRows.first().getByRole("link").click();
+  const firstLine = (await watchRows.first().locator("p").last().textContent())!.trim();
+  await watchRows.first().getByRole("link").first().click();
   await expect(page).toHaveURL(/\/players\//);
   const records = page.locator("#player-records");
   await expect(records.getByText("Within reach", { exact: true })).toBeVisible();
