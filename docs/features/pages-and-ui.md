@@ -919,6 +919,10 @@ the league is already draftable and many visitors have joined. Write for both.
   section in the address, so a reload and a shared link return to it. A new
   section id a link can name goes in the page's `SectionHashReveal` list
   (`schedule-views.test.ts`).
+- **A page that opened on a section scrolls to it once more after load, but
+  never after the reader has pressed, scrolled or typed** (`watchReader`,
+  section-nav.tsx; 2026-12-29). On a slow phone that second scroll landed
+  between a press and its release, and the tap did nothing.
 - **The standings are one card with three tabs:** Table, Head-to-head and
   Playoff race, the last two only when the phase shows them. The Head-to-head
   and Playoff race tabs carry the old fold ids (`#head-to-head`,

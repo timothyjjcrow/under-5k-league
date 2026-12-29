@@ -1379,7 +1379,9 @@ test("playoff simulator keeps official quarterfinals and plays out the remaining
   await expect(final.getByRole("heading", { name: "Playoff bracket" })).toBeVisible();
   await expect(page.locator("[data-sim-score]")).toHaveCount(0);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("button", { name: "Copy for Discord" }).click();
+  const copy = page.getByRole("button", { name: "Copy for Discord" });
+  await untilHydrated(page, copy);
+  await copy.click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("League champion");
   check();
 });

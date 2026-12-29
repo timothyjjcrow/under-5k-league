@@ -49,4 +49,14 @@ describe("the section jump bar", () => {
     }
     expect(nav).toContain("[items, openNested, followHash, firstVisible]");
   });
+
+  // It landed between a press and its release and swallowed the click.
+  it("never moves the page again once the reader has pressed or scrolled", () => {
+    const file = read("src/components/section-nav.tsx");
+    expect(file).toContain('["pointerdown", "wheel", "keydown"]');
+    const reveals = file.split("const revealAfterPaint = () => {").slice(1);
+    expect(reveals).toHaveLength(2);
+    for (const body of reveals)
+      expect(body.slice(0, body.indexOf("revealSection("))).toContain("if (!mounted || reader.acted) return;");
+  });
 });

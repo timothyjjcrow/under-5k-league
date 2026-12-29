@@ -2,9 +2,13 @@ import Link from "@/components/app-link";
 import { TeamCrest, buttonClasses, LinkArrow } from "@/components/ui";
 import { MY_TEAM_HREF } from "@/lib/captains";
 import { roomPath } from "@/lib/team-room";
+import { cn } from "@/lib/utils";
 
 const tab =
   "-mb-px inline-flex min-h-12 min-w-0 flex-1 items-center justify-center border-b-2 px-2 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 sm:flex-none sm:px-6";
+/** The bar's phone fit: links sized by their labels, scrolling when they can't all fit. */
+export const myTeamBarPhone =
+  "max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:[scrollbar-width:none] max-sm:[&>a]:min-w-max max-sm:[&>a]:flex-auto max-sm:[&>a]:px-1 max-sm:[&>a]:text-sm";
 const idle = "border-transparent text-muted hover:border-line hover:text-fg";
 
 export function MyTeamHeader({ team, seasonName, as: Name = "h1" }: {
@@ -40,7 +44,7 @@ export function PrepBar({ captain }: { captain: boolean }) {
     ...(captain ? [["Manage", "team"]] : []),
   ];
   return (
-    <nav aria-label="My Team" className="flex w-full border-b border-line bg-bg max-sm:[&>a]:px-1 max-sm:[&>a]:text-sm">
+    <nav aria-label="My Team" className={cn("flex w-full border-b border-line bg-bg", myTeamBarPhone, "max-sm:[&>span]:min-w-max max-sm:[&>span]:flex-auto max-sm:[&>span]:px-1 max-sm:[&>span]:text-sm")}>
       {links.map(([label, hash]) => (
         <Link key={hash} href={`${MY_TEAM_HREF}#${hash}`} className={`${tab} ${idle}`}>{label}</Link>
       ))}

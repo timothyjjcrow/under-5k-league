@@ -22,10 +22,11 @@ import { getSeasonMatches, getSeasonSnapshot } from "@/lib/queries";
 import { playoffTotalRounds } from "@/lib/schedule";
 import { singleSearchParam } from "@/lib/search-params";
 import { signInHref } from "@/lib/sign-in";
+import { cn } from "@/lib/utils";
 import { DraftDesk } from "./draft-desk";
 import { openFixtures } from "./fixture-order";
 import { MatchDesk } from "./match-desk";
-import { MyTeamHeader, PrepLink } from "./my-team-bar";
+import { MyTeamHeader, PrepLink, myTeamBarPhone } from "./my-team-bar";
 import { NeedsYou } from "./needs-you";
 import { ScrimDesk } from "./scrim-desk";
 import { ManageDesk, RosterDesk } from "./team-desk";
@@ -124,11 +125,13 @@ export default async function MyTeamPage({
       />
       <MyTeamHeader team={team} seasonName={season.name} />
       <ViewTabs tabs={tabs} page>
-        <div className="sticky top-16 z-20 flex border-b border-line bg-bg/95 backdrop-blur max-sm:[&>a]:px-1 max-sm:[&>a]:text-sm max-sm:[&_button]:px-1 max-sm:[&_button]:text-sm">
+        {/* On a phone each tab is as wide as its own label, and a bar that
+            still doesn't fit (a wide system font at 320px) scrolls. */}
+        <div className={cn("sticky top-16 z-20 flex border-b border-line bg-bg/95 backdrop-blur", myTeamBarPhone, "max-sm:[&_button]:min-w-max max-sm:[&_button]:flex-auto max-sm:[&_button]:px-1 max-sm:[&_button]:text-sm")}>
           <ViewTabList
             label="My Team"
             wide
-            className={captain ? "w-auto flex-[4] border-0 bg-transparent sm:flex-none" : "w-auto flex-[3] border-0 bg-transparent sm:flex-none"}
+            className="w-auto border-0 bg-transparent max-sm:min-w-max max-sm:flex-auto max-sm:gap-0"
           />
           <PrepLink teamId={team.id} />
         </div>
