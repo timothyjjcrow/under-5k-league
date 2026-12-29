@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { trackPageErrors } from "./helpers";
+import { openAdminMatch, trackPageErrors } from "./helpers";
 
 // Never inherit DATABASE_URL: all fixture writes belong to this suite's exact,
 // disposable database. The normal shared seed remains intact after this test.
@@ -251,15 +251,11 @@ test("warm public statistics refresh on the first read after real admin correcti
       expect(Date.now() - warmedAt, "rename is visible before the warm 60-second cache TTL").toBeLessThan(60_000);
       await closeReads(renamed);
 
-      // The renamed team's card is on Season; its imported game is on Matches.
+      // The renamed team is on People; its imported game is on Matches.
       await page.goto("/admin/matches");
       const remove = page.locator("form").filter({ has: page.locator(`input[name="gameId"][value="${fixture.gameId}"]`) });
-      // Completed weeks intentionally start collapsed in Admin. Open the
-      // owned fixture's week through its real disclosure before correcting it.
-      const resultWeek = remove.locator("xpath=ancestor::details[summary[not(@hidden)]][1]");
-      if (await resultWeek.getAttribute("open") === null) {
-        await resultWeek.locator(":scope > summary").click();
-      }
+      // Each match is a folded line in its week: open the owned fixture's.
+      await openAdminMatch(page, fixture.matchId);
       page.once("dialog", (dialog) => dialog.accept());
       await remove.getByRole("button", { name: "remove", exact: true }).click({ timeout: 10_000 });
       await expect(remove).toHaveCount(0);

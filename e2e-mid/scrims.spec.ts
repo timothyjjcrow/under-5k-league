@@ -165,8 +165,9 @@ test("a booked scrim shows each viewer their next step and the lobby setup", asy
     await expect(page.locator("#results")).toContainText("No games recorded yet");
 
     // The shared picker checks confirmed scrims as well as league fixtures.
-    await page.goto("/scrims");
-    const team = page.locator("#your-team");
+    // A captain posts times on My Team's Scrims tab.
+    await page.goto("/my-team#scrims");
+    const team = page.locator("#scrims");
     await untilHydrated(page, team);
     await team.getByRole("button", { name: "Next hour" }).click();
     const warning = team.getByRole("alert").filter({ hasText: "Too close" });

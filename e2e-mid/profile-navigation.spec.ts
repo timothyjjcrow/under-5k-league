@@ -42,7 +42,7 @@ test("a player's tabs hold each kind of detail, and old section links still land
     .click();
   const tabs = page.getByRole("navigation", { name: "Player pages" });
   await expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: /^(Season|Career) form$/ })).toBeVisible();
+  await expect(page.getByTestId("player-season-card")).toBeVisible();
   const player = new URL(page.url()).pathname;
   const name = (await page.locator("#main h1").textContent())!;
   for (const [label, section] of [

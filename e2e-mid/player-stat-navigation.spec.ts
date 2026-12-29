@@ -84,7 +84,7 @@ test("a shared pool roster survives reload and works from the phone filter sheet
       await expect(profile(opponent)).toBeVisible();
       await expect(profile(carry)).toHaveCount(0);
       await expectNoHorizontalOverflow(page, "roster filter on a phone");
-      await page.getByRole("button", { name: `Remove team filter for ${second.name}` }).click();
+      await page.getByRole("button", { name: `Remove filter: ${second.name}` }).click();
       await expect(profile(carry)).toBeVisible();
       await expect(profile(support)).toHaveCount(0);
       const search = page.getByRole("searchbox", { name: "Search players or heroes" });

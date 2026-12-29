@@ -9,7 +9,7 @@ test("People finder moves to the team without opening controls or storing the qu
   await untilHydrated(page, find);
   const url = page.url();
   const captain = page.locator('[data-person-kind="Team"]').last();
-  const team = await captain.getAttribute("data-person-team");
+  const team = await captain.getAttribute("data-person-name");
   expect(team).toBeTruthy();
   const folds = page.locator("main details[open]");
   const before = await folds.count();
