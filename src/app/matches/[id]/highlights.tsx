@@ -3,7 +3,7 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import Link from "@/components/app-link";
 import { HighlightList } from "@/components/highlight-list";
 import { SectionReady } from "@/components/section-nav";
-import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
+import { Card, CardBody, CardHeader, textLink, FoldChevron } from "@/components/ui";
 import { getSubmissionOptions, matchAcceptsHighlights } from "@/lib/highlight-eligibility";
 import { getHighlights } from "@/lib/highlights";
 import { prisma } from "@/lib/prisma";
@@ -62,6 +62,37 @@ export function MatchHighlights({
   const { canSubmit, options, clips, pending, angle, invalidAngle } = data;
   const matchPath = `/matches/${match.id}`;
   const returnPath = `${matchPath}${angle ? `?angle=${angle.id}` : ""}#highlights`;
+  // No clip to show yet: one row to add the first, not a card around a line.
+  const bare = canSubmit && !clips.length && !pending.length && !invalidAngle && !angle;
+  if (bare) {
+    return (
+      <section id="highlights" aria-label="Match highlights" className="scroll-mt-24">
+        <Card>
+          {signedIn ? (
+            <details data-section-jump className="group">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-[var(--radius)] px-4 py-3 text-sm hover:bg-surface-2/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+                <h2 className="text-[0.9375rem] font-semibold leading-snug">Match highlights</h2>
+                <span className="ml-auto text-info">Submit a clip</span>
+                <FoldChevron className="text-muted group-open:rotate-180" />
+              </summary>
+              <SectionReady />
+              <CardBody className="border-t border-line-soft text-sm">
+                <HighlightForm key={match.id} matchId={match.id} options={options} angle={null} />
+              </CardBody>
+            </details>
+          ) : (
+            <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-4 py-2 text-sm">
+              <h2 className="text-[0.9375rem] font-semibold leading-snug">Match highlights</h2>
+              <p className="text-muted">
+                <Link className={textLink()} href={signInHref(returnPath)}>Sign in</Link>{" "}
+                to submit a Twitch clip from this match.
+              </p>
+            </div>
+          )}
+        </Card>
+      </section>
+    );
+  }
   return (
     <section id="highlights" aria-label="Match highlights" className="scroll-mt-24 space-y-3">
       <Card>

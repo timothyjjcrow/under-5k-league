@@ -261,6 +261,7 @@ export async function MatchPreview({
         regByUser={regByUser}
         rsvpByUser={rsvpByUser}
         canSeeNamedAvailability={canSeeNamedAvailability}
+        awaitingReplies={!match.scheduledAt || match.scheduledAt.getTime() > previewNow}
         nudge={nudge}
         pick={pick}
       />

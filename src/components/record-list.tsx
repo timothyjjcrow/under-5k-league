@@ -278,23 +278,24 @@ function MarkWho({ mark }: { mark: RecordListMark }) {
   }
   return (
     <span className={cn(WHO, "text-muted")}>
-      {/* The matchup is which game this was, so each team truncates on its
-          own and the opponent wraps to a second line when both don't fit: a
-          two-line clamp over the whole string cut a long home team off
-          mid-name and never reached the opponent. */}
+      {/* The matchup is which game this was, so a phone wraps long names
+          instead of cutting them; from sm each team truncates on its own.
+          The kill score follows the names, wherever they end. */}
       {game?.home != null ? (
-        <span className="flex min-w-0 flex-wrap gap-x-1 text-fg">
-          <span className="min-w-0 max-w-full truncate">{game.home}</span>
-          <span className="min-w-0 max-w-full truncate">
+        <span className="flex min-w-0 flex-wrap gap-x-1 text-fg [overflow-wrap:anywhere]">
+          <span className="min-w-0 max-w-full sm:truncate">{game.home}</span>
+          <span className="min-w-0 max-w-full sm:truncate">
             <span className="text-muted">vs</span> {game.away}
           </span>
+          <SiteResult>
+            {mark.score ? <span className="shrink-0 tabular-nums text-muted">({mark.score})</span> : null}
+          </SiteResult>
         </span>
       ) : (
-        <span className="min-w-0 truncate text-fg">League match</span>
+        <span className="min-w-0 truncate text-fg">
+          League match <SiteResult>{mark.score ? <span className="tabular-nums text-muted">({mark.score})</span> : null}</SiteResult>
+        </span>
       )}
-      <SiteResult>
-        {mark.score ? <span className="shrink-0 tabular-nums">· {mark.score}</span> : null}
-      </SiteResult>
     </span>
   );
 }

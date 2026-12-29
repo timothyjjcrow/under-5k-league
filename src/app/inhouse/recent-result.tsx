@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "@/components/app-link";
 import { InhouseBoxScore } from "@/components/inhouse-box-score";
-import { textLink } from "@/components/ui";
+import { textLink, FoldChevron } from "@/components/ui";
 
 /** Keep the native disclosure and its anchor in the first response. The newest
  * game opens itself on a wide screen; on a phone its ten player rows ran about
@@ -36,9 +36,7 @@ export function RecentResult({
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-surface-2/40 [&::-webkit-details-marker]:hidden">
         {summary}
-        <span aria-hidden className="shrink-0 text-muted transition-transform group-open:rotate-180">
-          ▾
-        </span>
+        <FoldChevron className="shrink-0 text-muted group-open:rotate-180" />
       </summary>
       <div className="border-t border-line">
         {revealed ? (

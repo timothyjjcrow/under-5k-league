@@ -17,6 +17,9 @@
 .badges > span {
   background-color: #0b1526ed;
   box-shadow: 0 1px 5px #0b152655;
+  /* The band shadows its text to lift it off the painting; on a solid
+     label that only smudges it. */
+  text-shadow: none;
 }
 .duel {
   display: grid;

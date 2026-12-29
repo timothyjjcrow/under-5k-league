@@ -140,7 +140,6 @@ import {
   CardBody,
   CardHeader,
   LinkArrow,
-  PageTitle,
   RankMedal,
   ScheduleCallout,
   TeamCrest,
@@ -503,10 +502,11 @@ export default async function MePage({
     <div className="space-y-5">
       <SectionHashReveal ids={["profile-away", "profile-signup", "profile-discord", "profile-streaming", "profile-obs", "profile-dota"]} openNested="marked" />
       {joining ? null : <AccountTabs active="account" />}
-      <PageTitle
-        title="My account"
-        action={season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
-      />
+      <header>
+      <div className="flex flex-wrap items-center justify-between gap-x-5">
+        <h1 className="font-display text-3xl font-semibold">My account</h1>
+        {season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
+      </div>
       {/* Jumps within this page; the tabs above the title leave it. */}
       <nav aria-label="Account sections" className="flex flex-wrap gap-x-4 text-sm">
         <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-signup">{isRostered ? "My team" : "Signup"}</SectionLink>
@@ -516,6 +516,7 @@ export default async function MePage({
         ) : null}
         <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-dota">Steam &amp; Dota</SectionLink>
       </nav>
+      </header>
       {signupLive ? null : (
         <AccountNextStepBanner
           step={accountNextSteps({ ...stepFacts, membership: null })[0]}

@@ -2,7 +2,7 @@
 
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
+import { Card, CardBody, CardHeader, textLink, FoldChevron } from "@/components/ui";
 
 type Entry = { id: string; label: string; keywords?: string; content: ReactNode };
 
@@ -108,7 +108,7 @@ export function FinderSection({ id, title, className, children }: {
               className="flex min-h-11 w-full items-center justify-between gap-3 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 lg:hidden"
             >
               {title}
-              <span aria-hidden className={cn("text-muted transition-transform motion-reduce:transition-none", shown && "rotate-180")}>▾</span>
+              <FoldChevron className={cn("text-muted", shown && "rotate-180")} />
             </button>
           </>
         }

@@ -9,5 +9,5 @@ const never = () => () => {};
 export function SlotYours({ ts }: { ts: number }) {
   // Only the browser knows the reader's zone, so the server prints nothing.
   const text = useSyncExternalStore(never, () => slotOnClock(ts), () => null);
-  return text ? <>{" "}<span className="inline-block">· {text} your time</span></> : null;
+  return text ? <>{" "}<span className="block sm:inline"><span className="max-sm:hidden">· </span>{text} your time</span></> : null;
 }

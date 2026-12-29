@@ -82,7 +82,7 @@ function Hours({ label, ranges, change }: { label: string; ranges: TimeRange[]; 
             onClick={() => change(ranges.filter((_, n) => i !== n))}>×</Button>
         </div>
       ))}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start">
         {!ranges.length && <span className="text-sm text-muted">Unavailable</span>}
         {add && <Button {...secondary} data-time-add="" aria-label={"Add hours for " + label}
           onClick={() => change([...ranges, add].sort((a, b) => a.start - b.start))}>

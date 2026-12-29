@@ -1,5 +1,6 @@
 "use client";
 
+import { FoldChevron } from "@/components/ui";
 import { useId, useState, type ReactNode } from "react";
 import type { Grade, gradeTone } from "@/lib/benchmarks";
 import { ItemStrip, type ItemStripData } from "@/components/item-icon";
@@ -97,15 +98,10 @@ export function BoxScoreLine({
               <span className="sr-only">
                 , {report.average} vs the world on this hero
               </span>
-              <span
-                aria-hidden
-                className={cn(
-                  "text-[10px] transition-transform motion-reduce:transition-none",
+              <FoldChevron className={cn(
+                  "text-[10px]",
                   open && "rotate-180",
-                )}
-              >
-                ▾
-              </span>
+                )} />
             </button>
           ) : null}
         </div>

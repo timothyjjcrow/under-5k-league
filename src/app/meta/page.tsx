@@ -298,11 +298,11 @@ export default async function MetaPage({
       </section>
       <HeroMetaTable rows={tableRows} seasonId={archivedId} />
       {neverPicked.length > 0 ? (
-        <details className="rounded-xl border border-line-soft bg-surface/60 px-4 py-3 text-sm">
-          <summary className="cursor-pointer font-medium text-fg">
+        <details className="rounded-xl border border-line-soft bg-surface/60 text-sm">
+          <summary className="cursor-pointer px-4 py-3 font-medium text-fg">
             {`${neverPicked.length} ${neverPicked.length === 1 ? "hero" : "heroes"} not picked yet`}
           </summary>
-          <p className="mt-2 leading-9 text-muted">
+          <p className="px-4 pb-3 leading-9 text-muted">
             {neverPicked.map((hero, index) => (
               <span key={hero.id}>
                 <Link className={textLink("whitespace-nowrap leading-5")} href={heroPagePath(hero, archivedId)}>

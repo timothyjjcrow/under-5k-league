@@ -1,5 +1,6 @@
 "use client";
 
+import { FoldChevron } from "@/components/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -55,7 +56,7 @@ export function MoreMenu({ label, children }: {
         aria-label={label}
         className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded px-1 text-[0.8125rem] text-info focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden"
       >
-        More <span aria-hidden>▾</span>
+        More <FoldChevron />
       </summary>
       <div
         onClick={(event) => {

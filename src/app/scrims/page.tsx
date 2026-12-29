@@ -38,6 +38,7 @@ import {
   TeamCrest,
   buttonClasses,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 
 export const metadata = shareMetadata(
@@ -259,7 +260,7 @@ export default async function ScrimsPage({
       <>
       {/* With only History on the page there is nothing to jump between. */}
       {sections.length > 1 ? (
-        <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
+        <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-xs max-sm:[&_ul:has(>:nth-child(4))]:justify-between">
           <SectionNav label="Scrim sections" openNested="marked" items={sections} />
         </div>
       ) : null}
@@ -508,7 +509,7 @@ function ScrimSteps({
     <details className="group rounded-[var(--radius)] border border-line-soft bg-surface/50 px-4">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
         How scrims work
-        <span aria-hidden className="text-muted group-open:rotate-180">▾</span>
+        <FoldChevron className="text-muted group-open:rotate-180" />
       </summary>
       <ol className="grid grid-cols-1 gap-x-6 gap-y-3 pb-4 sm:grid-cols-2 xl:grid-cols-4">
         {steps.map((step, index) => (

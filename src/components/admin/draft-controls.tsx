@@ -55,6 +55,7 @@ import {
   CardHeader,
   buttonClasses,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { AdminAnchor, AdminSection } from "@/components/admin/admin-section";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
@@ -397,12 +398,7 @@ export async function DraftControls({
       <details className="group rounded-lg border border-danger/30 px-3 py-1 text-sm">
         <summary className="flex min-h-11 cursor-pointer list-none items-center font-medium text-danger-soft [&::-webkit-details-marker]:hidden">
           Abort the draft
-          <span
-            aria-hidden
-            className="ml-auto text-muted transition-transform group-open:rotate-180"
-          >
-            ▾
-          </span>
+          <FoldChevron className="ml-auto text-muted group-open:rotate-180" />
         </summary>
         <div className="space-y-2 pb-3">
           <p className="text-xs text-muted">

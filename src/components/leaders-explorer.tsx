@@ -568,8 +568,9 @@ function PlayerRow({
                 {value?.label ?? "–"}
               </span>
               {active ? (
-                // Wrap longer units like “healing / game” before they squeeze the name.
-                <span className="mt-0.5 block text-[10px] leading-tight text-muted max-[28rem]:ml-auto max-[28rem]:max-w-12 xl:hidden">
+                // The ranking's title names the unit, so a phone doesn't
+                // repeat it on every row.
+                <span className="mt-0.5 block text-[11px] leading-tight text-muted max-[28rem]:sr-only xl:hidden">
                   {option.unit}
                 </span>
               ) : null}

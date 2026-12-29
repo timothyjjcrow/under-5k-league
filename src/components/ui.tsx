@@ -457,9 +457,35 @@ export function textLink(className?: string) {
  */
 export function LinkArrow({ out = false }: { out?: boolean }) {
   return (
-    <span aria-hidden="true" data-link-arrow="">
+    <span aria-hidden="true" data-link-arrow="" className="font-sans">
       {out ? "↗" : "→"}
     </span>
+  );
+}
+
+/**
+ * The site's one "this opens" arrow, for a `<summary className="list-none">`
+ * that lays out its own row. Pass the group's `rotate-180`. A plain summary
+ * needs nothing: `globals.css` draws the same arrow after its text, in place
+ * of the browser's triangle.
+ */
+export function FoldChevron({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn(
+        "inline-block size-4 shrink-0 transition-transform motion-reduce:transition-none",
+        className,
+      )}
+    >
+      <path d="m4 6 4 4 4-4" />
+    </svg>
   );
 }
 
@@ -859,13 +885,13 @@ export function EmptyState({
     <div
       className={cn(
         "flex flex-col items-center justify-center gap-3 rounded-[var(--radius)] border border-line-soft bg-surface/50 text-center",
-        compact ? "gap-2 px-4 py-5" : "px-6 py-10",
+        compact ? "gap-2 px-4 py-5" : "px-5 py-7 sm:px-6 sm:py-10",
       )}
     >
       <div
         className={cn(
           "grid place-items-center rounded-2xl border border-line bg-surface-2/60 text-muted",
-          compact ? "h-9 w-9" : "h-14 w-14",
+          compact ? "h-9 w-9" : "h-11 w-11 sm:h-14 sm:w-14",
         )}
       >
         {icon ?? <EmptyGlyph />}
@@ -1120,7 +1146,7 @@ export function PageTitle({
 
 // ---------- Section title ----------
 
-/** A readable section heading with a small brand marker. */
+/** The heading of an open section, in the same face and size on every page. */
 export function SectionTitle({
   children,
   aside,
@@ -1137,14 +1163,13 @@ export function SectionTitle({
   return (
     <h2
       className={cn(
-        "flex flex-wrap items-center gap-x-2.5 gap-y-1 text-lg font-semibold leading-snug",
+        "flex flex-wrap items-baseline gap-x-2.5 gap-y-1 font-display text-xl font-semibold leading-snug",
         // Clips the separator when the note wraps (below); horizontal only,
         // so nothing above or below the title is cut off.
         aside ? "overflow-x-clip" : null,
         className,
       )}
     >
-      <span aria-hidden className="h-4 w-1 shrink-0 rounded-full bg-accent" />
       <span>{children}</span>
       {aside ? (
         <span className="relative font-sans text-sm font-normal text-muted">

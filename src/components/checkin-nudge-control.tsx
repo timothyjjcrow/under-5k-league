@@ -1,3 +1,4 @@
+import { FoldChevron } from "@/components/ui";
 import { remindUnansweredCheckins } from "@/app/actions/availability";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { LocalTime } from "@/components/local-time";
@@ -46,7 +47,7 @@ export function CheckinNudgeControl({
       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 py-2 text-info [&::-webkit-details-marker]:hidden">
         <span className="font-medium">Review Discord reminder</span>
         <span className="text-xs text-muted">{ping.length} {ping.length === 1 ? "ping" : "pings"}</span>
-        <span aria-hidden className="ml-auto group-open/reminder:rotate-180">▾</span>
+        <FoldChevron className="ml-auto group-open/reminder:rotate-180" />
       </summary>
       <div className="space-y-2 rounded-lg border border-line bg-bg/60 p-3">
         <p className="text-xs leading-relaxed text-muted">

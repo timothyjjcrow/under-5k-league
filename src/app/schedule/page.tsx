@@ -140,6 +140,7 @@ import {
   TeamCrest,
   buttonClasses,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import {
   canViewAvailabilitySummary,
@@ -1310,16 +1311,20 @@ export default async function SchedulePage() {
       ) : null}
 
       {pendingMsg && season.status === "REGULAR_SEASON" ? (
-        <div className="flex items-start gap-3 rounded-[var(--radius)] border border-accent/40 bg-accent/10 px-4 py-3 text-sm">
-          <span className="text-lg leading-none">⏳</span>
-          <div>
-            <div className="font-medium">Overdue results</div>
-            <div className="text-muted">
+        <details className="group rounded-[var(--radius)] border border-accent/40 bg-accent/10 text-sm">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-[var(--radius)] px-4 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+            <span aria-hidden className="text-lg leading-none">⏳</span>
+            <span className="font-medium">Overdue results</span>
+            <span className="ml-auto text-muted">
+              {progress.awaiting.length} {progress.awaiting.length === 1 ? "match" : "matches"}
+            </span>
+            <FoldChevron className="text-muted group-open:rotate-180" />
+          </summary>
+          <div className="border-t border-accent/25 px-4 py-3">
+            <p className="text-muted">
               {`${pendingMsg} Standings & playoff seeding update once they're entered.`}
-            </div>
-            <details className="mt-1">
-              <summary className="min-h-11 cursor-pointer py-3 font-medium">View overdue matches</summary>
-              <ul className="divide-y divide-line-soft">
+            </p>
+              <ul className="mt-1 divide-y divide-line-soft">
                 {progress.awaiting.map((m) => (
                   <li key={m.id}>
                     <Link href={`/matches/${m.id}`} className={textLink("inline-flex min-h-11 items-center text-sm")}>
@@ -1328,9 +1333,8 @@ export default async function SchedulePage() {
                   </li>
                 ))}
               </ul>
-            </details>
           </div>
-        </div>
+        </details>
       ) : null}
 
       {champion && championPresentation.championTeamId ? (

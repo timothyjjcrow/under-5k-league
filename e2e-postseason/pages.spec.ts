@@ -1139,7 +1139,7 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
   expect(champion).toBeTruthy();
 
   await archivedLink.click();
-  await expect(page.getByText("Archived season", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Archived season · /)).toBeVisible();
   await expect(
     page.getByText("Season 9 (fixture) Champion", { exact: true }),
   ).toBeVisible();

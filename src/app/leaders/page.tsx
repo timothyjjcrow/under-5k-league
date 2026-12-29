@@ -43,6 +43,7 @@ import {
   SectionTitle,
   TeamCrest,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { singleSearchParam } from "@/lib/search-params";
@@ -348,20 +349,7 @@ export default async function LeadersPage({
           <details className="group max-w-sm text-sm">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60 [&::-webkit-details-marker]:hidden">
               How honors work
-              <svg
-                aria-hidden
-                viewBox="0 0 16 16"
-                fill="none"
-                className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
-              >
-                <path
-                  d="m4 6 4 4 4-4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <FoldChevron className="group-open:rotate-180" />
             </summary>
             <p className="pb-2 text-xs leading-relaxed text-muted">
               {`Impact points: ${impactPointsRule()}. `}
@@ -400,20 +388,7 @@ export default async function LeadersPage({
           <details className="group/earlier">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-4 text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info/60 [&::-webkit-details-marker]:hidden">
               {`Earlier weeks (${earlierHonors.length})`}
-              <svg
-                aria-hidden
-                viewBox="0 0 16 16"
-                fill="none"
-                className="h-4 w-4 shrink-0 transition-transform group-open/earlier:rotate-180 motion-reduce:transition-none"
-              >
-                <path
-                  d="m4 6 4 4 4-4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <FoldChevron className="group-open/earlier:rotate-180" />
             </summary>
             <div className="divide-y divide-line/60 border-t border-line/60">
               {earlierHonors.map(honorWeek)}

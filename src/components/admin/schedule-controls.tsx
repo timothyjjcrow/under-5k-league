@@ -36,7 +36,7 @@ import {
 } from "@/components/admin-match-tools";
 import { adminMatchRowId, matchAnchorPath, MATCH_ANCHOR } from "@/lib/match-anchors";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, CardBody, CardHeader, textLink } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, textLink, FoldChevron } from "@/components/ui";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 import { seasonFormatEditState } from "@/components/admin/season-admin-rules";
 import { SeasonBreaks } from "@/components/admin/season-breaks-section";
@@ -362,12 +362,7 @@ export function ScheduleControls({
                   ? "move a match night, breaks, the season format and groups"
                   : "move a match night"}
               </span>
-              <span
-                aria-hidden
-                className="ml-auto text-muted transition-transform group-open:rotate-180"
-              >
-                ▾
-              </span>
+              <FoldChevron className="ml-auto text-muted group-open:rotate-180" />
             </summary>
             <div id={NIGHT_TOOLS_ID} className="scroll-mt-40 space-y-3 pb-3 lg:scroll-mt-56">
               {moveNight}
@@ -413,7 +408,7 @@ function UpcomingFold({ m, names, nowMs, children }: {
             <LocalTime ts={upcoming.getTime()} variant="full" initial={formatLeagueMatchTime(upcoming, "full")} />
           </span>
         ) : null}
-        <span aria-hidden className="ml-auto text-muted transition-transform group-open/row:rotate-180">▾</span>
+        <FoldChevron className="ml-auto text-muted group-open/row:rotate-180" />
       </summary>
       <div className={upcoming ? "px-2 pb-2" : undefined}>{children}</div>
     </details>

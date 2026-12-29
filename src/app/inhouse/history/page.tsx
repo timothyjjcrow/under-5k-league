@@ -35,6 +35,7 @@ import {
   PlayerLink,
   buttonClasses,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -190,7 +191,7 @@ export default async function InhouseHistoryPage({
               : "Every finished game's score, roster, and result."
         }
         action={
-          <Link href="/inhouse" className={buttonClasses("accent", "md")}>
+          <Link href="/inhouse" className={textLink("text-sm")}>
             ← Back to the room
           </Link>
         }
@@ -216,12 +217,7 @@ export default async function InhouseHistoryPage({
       <details className="group rounded-[var(--radius)] border border-line bg-surface/80 px-4 py-3 text-sm">
         <summary className="flex min-h-6 cursor-pointer list-none items-center justify-between gap-3 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
           How post-game grades and the MVP work
-          <span
-            aria-hidden
-            className="text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
-          >
-            ▾
-          </span>
+          <FoldChevron className="text-muted group-open:rotate-180" />
         </summary>
         <p className="mt-2 text-muted">{gradeRule()}</p>
         <p className="mt-2 text-muted">

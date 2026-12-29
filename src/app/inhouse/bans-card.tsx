@@ -1,4 +1,4 @@
-import { Avatar, Card, CardBody, PlayerLink } from "@/components/ui";
+import { Avatar, Card, CardBody, PlayerLink, FoldChevron } from "@/components/ui";
 import { SectionHashReveal } from "@/components/section-nav";
 import { LocalTime } from "@/components/local-time";
 import { activeInhouseBans, INHOUSE_BANS_ANCHOR } from "@/lib/inhouse-ban";
@@ -36,12 +36,7 @@ export async function InhouseBansCard() {
                 {bans.length} {bans.length === 1 ? "player" : "players"} · who, why and until when
               </span>
             </span>
-            <span
-              aria-hidden
-              className="text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
-            >
-              ▾
-            </span>
+            <FoldChevron className="text-muted group-open:rotate-180" />
           </summary>
           <CardBody>
           <p className="mb-3 text-sm text-muted">

@@ -29,16 +29,17 @@ export function ScenarioTeams({ label, count, children }: {
   }, [expanded, count]);
   return (
     <nav aria-label={label} className="border-t border-line-soft pt-2">
+      <p aria-hidden="true" className="pb-1.5 text-xs text-muted">{label}</p>
+      <div ref={list} id={id} className={"relative grid grid-cols-2 gap-2 p-0.5 sm:flex sm:flex-wrap" +
+        (expanded ? "" : " max-h-48 overflow-y-auto sm:max-h-44")}>
+        {children}
+      </div>
       {(expanded || overflow) && (
         <button type="button" className={textLink("min-h-11 text-sm")} aria-controls={id}
           aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? "Collapse team list" : "Show all " + count + " teams"}
         </button>
       )}
-      <div ref={list} id={id} className={"relative flex flex-wrap gap-2 p-0.5" +
-        (expanded ? "" : " max-h-36 overflow-y-auto sm:max-h-44")}>
-        {children}
-      </div>
     </nav>
   );
 }

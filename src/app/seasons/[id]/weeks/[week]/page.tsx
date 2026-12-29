@@ -213,7 +213,6 @@ export default async function WeekWrapPage({
         scene="crossing"
         detail
         title={`Week ${week} wrap`}
-        action={<ShareButton path={weekWrapPath(season.id, week)} title={`Week ${week} wrap · ${season.name}`} />}
         subtitle={
           progress.done
             ? `${season.name} · every series is final`
@@ -227,9 +226,12 @@ export default async function WeekWrapPage({
           <Link href={running ? "/schedule" : seasonPath} className={textLink("inline-flex min-h-10 items-center")}>
             ← {running ? "Schedule" : "Season"}
           </Link>
-          <Link href={`/leaders?season=${encodeURIComponent(season.id)}`} className={textLink("inline-flex min-h-10 items-center")}>
-            Leaders <LinkArrow />
-          </Link>
+          <span className="flex items-center gap-4">
+            <Link href={`/leaders?season=${encodeURIComponent(season.id)}`} className={textLink("inline-flex min-h-10 items-center")}>
+              Leaders <LinkArrow />
+            </Link>
+            <ShareButton path={weekWrapPath(season.id, week)} title={`Week ${week} wrap · ${season.name}`} />
+          </span>
         </div>
         <WeekLinks seasonId={season.id} weeks={seasonWeeks(regular)} selected={week} label="Weeks" />
       </div>

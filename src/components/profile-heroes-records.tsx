@@ -164,7 +164,7 @@ export function ProfileRecords({ heldRecords, recordWatch = null }: {
  */
 function WithinReach({ line }: { line: RecordWatchLine }) {
   return (
-    <div className="w-full min-w-0 rounded-lg border border-dashed border-line px-3 py-2 text-sm">
+    <div className="w-full min-w-0 text-sm">
       <p className="text-xs font-medium uppercase tracking-wide text-muted">
         Within reach
       </p>

@@ -135,7 +135,16 @@ export function ProfileOverview({
                       : `${tiles.winRate}% win rate`
                   }
                 />
-                <FormStat label="Games" value={tiles.games} hint={streakLabel} />
+                {/* The record beside it already adds up to the games played. */}
+                {streakLabel ? (
+                  <FormStat
+                    label="Streak"
+                    value={streakLabel.split(" ")[0]}
+                    hint={streakLabel.includes("across") ? "Across seasons" : `${tiles.games} games played`}
+                  />
+                ) : (
+                  <FormStat label="Games" value={tiles.games} />
+                )}
                 <FormStat
                   compact
                   label="Avg KDA"

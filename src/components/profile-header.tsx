@@ -15,6 +15,7 @@ import {
   LinkArrow,
   RoleBadges,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { heroById, heroPagePath, heroPortrait, type Hero } from "@/lib/heroes";
 import {
@@ -230,8 +231,8 @@ export function ProfileHeader({
                     ))}
                   </span>
                 ) : null}
+                {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} />}
               </div>
-              {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} />}
               {recentGames.length > 0 ? (
                 <LatestGames games={recentGames} href={playerGamesPath(user.id, careerScope?.selected?.seasonId)} />
               ) : null}
@@ -377,7 +378,7 @@ export function ProfileHeader({
                   <span className="flex items-center gap-2 text-xs font-medium text-info">
                     <span className="group-open:hidden">Read full bio</span>
                     <span className="hidden group-open:inline">Close bio</span>
-                    <span aria-hidden className="group-open:rotate-180">⌄</span>
+                    <FoldChevron className="group-open:rotate-180" />
                   </span>
                 </summary>
                 <p className="max-w-prose pb-5 text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">

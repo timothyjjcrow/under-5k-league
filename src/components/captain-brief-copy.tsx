@@ -1,5 +1,6 @@
 "use client";
 
+import { FoldChevron } from "@/components/ui";
 import { useState } from "react";
 import { buttonClasses } from "./ui";
 
@@ -15,7 +16,7 @@ export function CaptainBriefCopy({ brief, matchId }: { brief: string; matchId: s
       }}
     >
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-info [&::-webkit-details-marker]:hidden">
-        Match brief for Discord <span aria-hidden className="group-open/brief:rotate-180">▾</span>
+        Match brief for Discord <FoldChevron className="group-open/brief:rotate-180" />
       </summary>
       <div className="grid gap-2">
         <p className="text-xs leading-relaxed text-muted">

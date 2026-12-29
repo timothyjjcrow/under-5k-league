@@ -108,6 +108,7 @@ import {
   Stat,
   TeamCrest,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 
 // A fixed locale: a number in server-rendered markup (CLAUDE.md).
@@ -609,8 +610,8 @@ export default async function TeamPage({
                   <SiteResult fallback={
                     <span aria-hidden className="invisible contents">
                       {seed || (played && place) ? <Badge className="w-20">&nbsp;</Badge> : null}
-                      {!showOutlookCard && rootingLink}
                       {settledStatus ? <Badge className="w-36">&nbsp;</Badge> : null}
+                      {!showOutlookCard && rootingLink}
                       {championPresentation.championTeamId === team.id ? <Badge className="w-26">&nbsp;</Badge> : null}
                     </span>
                   }>
@@ -635,10 +636,10 @@ export default async function TeamPage({
                         {rankOfLabel(place)}
                       </StandingBadge>
                     ) : null}
-                    {!showOutlookCard && rootingLink}
                     {settledStatus ? (
                       <Badge tone={settledStatus.tone}>{settledStatus.text}</Badge>
                     ) : null}
+                    {!showOutlookCard && rootingLink}
                     {championPresentation.championTeamId === team.id ? (
                       <Badge tone="accent">🏆 Champion</Badge>
                     ) : null}
@@ -700,12 +701,7 @@ export default async function TeamPage({
           <details className="group mt-2">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded text-xs font-medium text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
               <span aria-hidden>✎</span> Edit team name and logo
-              <span
-                aria-hidden
-                className="transition-transform group-open:rotate-180"
-              >
-                ▾
-              </span>
+              <FoldChevron className="group-open:rotate-180" />
             </summary>
             <div className="space-y-3 rounded-[var(--radius)] border border-line bg-surface px-4 py-4">
               <p className="text-xs text-muted">
@@ -1131,7 +1127,7 @@ export default async function TeamPage({
                             ) : (
                               <Badge
                                 tone={live ? "danger" : "neutral"}
-                                className="max-w-24 shrink-0 justify-center text-center whitespace-normal sm:max-w-none"
+                                className="shrink-0 whitespace-nowrap"
                               >
                                 {live
                                   ? "Live"

@@ -231,7 +231,7 @@ export async function MatchDesk({
         </CardBody>
         <nav
           aria-label="Captain shortcuts"
-          className="grid grid-cols-2 gap-2 border-t border-line-soft px-3 py-3 max-sm:[&>a]:min-h-11 max-sm:[&>a]:gap-1 max-sm:[&>a]:px-1 max-sm:[&>a]:text-center max-sm:[&>a]:text-xs sm:flex sm:flex-wrap sm:items-center sm:px-4"
+          className="grid grid-cols-2 gap-2 border-t border-line-soft px-3 py-3 max-sm:[&>a:first-of-type:nth-last-of-type(odd)]:col-span-full max-sm:[&>a]:min-h-11 max-sm:[&>a]:gap-1 max-sm:[&>a]:px-1 max-sm:[&>a]:text-center max-sm:[&>a]:text-xs sm:flex sm:flex-wrap sm:items-center sm:px-4"
         >
           <span className="col-span-full mr-1 text-xs font-semibold uppercase tracking-wider text-muted">
             Quick actions

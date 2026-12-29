@@ -88,6 +88,7 @@ import {
   StatCell,
   StatStrip,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -809,9 +810,7 @@ function OpenDotaGuide({
             )}
           </div>
         </div>
-        <span className="shrink-0 text-muted transition-transform group-open:rotate-180">
-          ▾
-        </span>
+        <FoldChevron className="text-muted group-open:rotate-180" />
       </summary>
       <div className="space-y-3 border-t border-line px-5 py-4 text-sm">
         {matchDataPrivate ? (

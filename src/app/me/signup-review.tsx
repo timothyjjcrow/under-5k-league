@@ -1,5 +1,6 @@
 "use client";
 
+import { FoldChevron } from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
 import { roleLabels } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -80,7 +81,7 @@ export function SignupReview() {
       <details className="group/review text-sm">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-info hover:underline [&::-webkit-details-marker]:hidden">
           Review answers
-          <span aria-hidden className="group-open/review:rotate-180">⌄</span>
+          <FoldChevron className="group-open/review:rotate-180" />
         </summary>
         <p className="mb-2 text-xs text-muted">Select an answer to edit it. Your medal can affect the MMR listed in the pool.</p>
         <ul aria-label="Signup answers" className="divide-y divide-line-soft overflow-hidden rounded-lg border border-line">

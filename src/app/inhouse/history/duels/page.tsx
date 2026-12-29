@@ -6,7 +6,6 @@ import {
   Card,
   EmptyState,
   PlayerLink,
-  buttonClasses,
   textLink,
 } from "@/components/ui";
 import { voidArchivedDuel } from "@/app/actions/inhouse-admin";
@@ -60,7 +59,7 @@ export default async function DuelHistoryPage({
         title="Inhouse history"
         subtitle={`${total} ${filtered ? "matching " : ""}duel${total === 1 ? "" : "s"} · Newest first`}
         action={
-          <Link href="/inhouse" className={buttonClasses("accent", "md")}>
+          <Link href="/inhouse" className={textLink("text-sm")}>
             ← Back to the room
           </Link>
         }

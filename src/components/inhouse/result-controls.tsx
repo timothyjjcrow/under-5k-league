@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { buttonClasses } from "@/components/ui";
+import { buttonClasses, FoldChevron } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 /** The automatic scan's status line (see inhouseScanStatus). */
@@ -103,10 +103,10 @@ export function ResultControls({
 
   if (folded) {
     return (
-      <details className={cn("text-left", className)}>
+      <details className={cn("group text-left", className)}>
         <summary className={summaryClass}>
-          <span aria-hidden className="mr-1.5">▸</span>
           Played already and no result yet? Record it
+          <FoldChevron className="ml-1.5 group-open:rotate-180" />
         </summary>
         <div className="mt-1 max-w-lg space-y-3">
           <p className="text-xs text-muted">{scanStatusText(scan)}</p>
@@ -120,10 +120,10 @@ export function ResultControls({
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2", className)}>
       {checkNow}
       {/* Takes a row of its own once open, so the form sits under both. */}
-      <details className="min-w-0 open:basis-full">
+      <details className="group min-w-0 open:basis-full">
         <summary className={summaryClass}>
-          <span aria-hidden className="mr-1.5">▸</span>
           Record by match ID
+          <FoldChevron className="ml-1.5 group-open:rotate-180" />
         </summary>
         <div className="max-w-lg">{form}</div>
       </details>

@@ -1,3 +1,4 @@
+import { FoldChevron } from "@/components/ui";
 import type { Match } from "@prisma/client";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
@@ -26,7 +27,7 @@ export function FixtureSwitcher({
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium text-info hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
         {title}
         <span className="text-xs font-normal text-muted">{fixtures.length} open</span>
-        <span aria-hidden className="ml-auto group-open/fixtures:rotate-180">▾</span>
+        <FoldChevron className="ml-auto group-open/fixtures:rotate-180" />
       </summary>
       <nav
         aria-label={title}

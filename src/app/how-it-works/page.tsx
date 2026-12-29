@@ -38,6 +38,7 @@ import {
   LinkArrow,
   buttonClasses,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 
 // The same sentence Home and the site-wide link preview open with.
@@ -317,12 +318,7 @@ export default async function HowItWorksPage() {
               <details className="group">
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-sm font-medium hover:bg-surface-2/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
                   {item.question}
-                  <span
-                    aria-hidden="true"
-                    className="shrink-0 text-muted transition-transform group-open:rotate-45 motion-reduce:transition-none"
-                  >
-                    +
-                  </span>
+                  <FoldChevron className="text-muted group-open:rotate-180" />
                 </summary>
                 <p className="px-5 pb-4 text-sm leading-relaxed text-muted">
                   {item.answer}

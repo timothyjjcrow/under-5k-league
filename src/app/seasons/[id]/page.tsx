@@ -51,6 +51,7 @@ import {
   TeamCrest,
   buttonClasses,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { Match } from "@prisma/client";
@@ -327,23 +328,13 @@ export default async function SeasonArchivePage({
         detail
         title={season.name}
         subtitle={
-          // The badge already says "Current season"; the subtitle says where
-          // the season is, in the header chip's words, so a finished one
-          // stops reading as running.
+          // Which season this is, then where it stands in the header chip's
+          // words, so a finished one stops reading as running.
           season.isActive
-            ? season.status === SEASON_STATUS.COMPLETE
+            ? "Current season · " + (season.status === SEASON_STATUS.COMPLETE
               ? "Season complete"
-              : seasonPhaseLabel(season.status, draftStatus)
-            : "Archived season"
-        }
-        action={
-          season.isActive ? (
-            <Badge tone="success">Current season</Badge>
-          ) : (
-            <Badge tone="neutral">
-              {PHASE_LABEL[season.status] ?? season.status}
-            </Badge>
-          )
+              : seasonPhaseLabel(season.status, draftStatus))
+            : "Archived season · " + (PHASE_LABEL[season.status] ?? season.status)
         }
       />
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -637,10 +628,10 @@ export default async function SeasonArchivePage({
               names them when they aren't on it. A phone starts with the
               section folded: the rosters were half of its page. */}
           <AutoOpenDetails id="roster-list" sectionJump openFromWidth="40rem" className="group/rosters space-y-4">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded max-sm:rounded-xl max-sm:border max-sm:border-line max-sm:bg-surface max-sm:px-4 max-sm:py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
             <SectionTitle>Teams &amp; rosters</SectionTitle>
             <span className="text-sm tabular-nums text-muted">{season.teams.length}</span>
-            <span aria-hidden className="text-muted transition-transform group-open/rosters:rotate-180 motion-reduce:transition-none">▾</span>
+            <FoldChevron className="text-muted group-open/rosters:rotate-180 max-sm:ml-auto" />
           </summary>
           <SectionReady />
           <RosterDirectory

@@ -50,6 +50,7 @@ export function MatchupCard({
   regByUser,
   rsvpByUser,
   canSeeNamedAvailability,
+  awaitingReplies,
   nudge,
   pick,
 }: {
@@ -62,6 +63,8 @@ export function MatchupCard({
   regByUser: Map<string, { roles: string }>;
   rsvpByUser: Map<string, string>;
   canSeeNamedAvailability: boolean;
+  /** Before kickoff a missing answer matters; after it, it is noise. */
+  awaitingReplies: boolean;
   /** The viewing captain's check-in reminder, when they may send one. */
   nudge: CaptainNudge | null;
   pick: PickemControl | null;
@@ -157,9 +160,9 @@ export function MatchupCard({
                           <span className="text-success">✓ in</span>
                         ) : rsvp === "OUT" ? (
                           <span className="text-danger">✗ out</span>
-                        ) : (
+                        ) : awaitingReplies ? (
                           <span className="text-muted">no reply</span>
-                        )}
+                        ) : null}
                       </span>
                     ) : null}
                   </li>
@@ -194,9 +197,9 @@ export function MatchupCard({
                           <span className="text-success">✓ in</span>
                         ) : subRsvp === "OUT" ? (
                           <span className="text-danger">✗ out</span>
-                        ) : (
+                        ) : awaitingReplies ? (
                           <span className="text-muted">no reply</span>
-                        )}
+                        ) : null}
                       </span>
                     ) : null}
                   </li>

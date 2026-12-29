@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Avatar, Badge, PlayerLink } from "@/components/ui";
+import { Avatar, Badge, PlayerLink, FoldChevron } from "@/components/ui";
 import { LeaderRank, SideGameList } from "@/components/side-game-list";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +74,7 @@ function ManagerRow({ manager, managers, own }: { manager: Manager; managers: Ma
       <details className="group col-span-3" onToggle={event => setOpen(event.currentTarget.open)}>
         <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 text-xs text-info group-open:text-info-soft hover:underline min-[420px]:pl-[4.375rem] [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-1 font-medium">
-            <span aria-hidden className="inline-block group-open:rotate-90">▸</span>
+            <FoldChevron className="group-open:rotate-180" />
             <span>View fantasy five</span>
           </span>
           <span className="tabular-nums text-muted">{gap ? `${gap} behind` : "In the lead"}</span>

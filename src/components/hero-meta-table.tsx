@@ -231,8 +231,8 @@ export function HeroMetaTable({ rows, seasonId }: {
                       <p className="text-xs tabular-nums text-muted @2xl:hidden">{row.averages.join(" / ")}</p>
                     ) : row.topPlayer ? (
                       <p className="text-xs text-muted [overflow-wrap:anywhere] @2xl:hidden">
-                        Top · {row.topPlayer.name}{" "}
-                        <span className="whitespace-nowrap">· {gamesLabel(row.topPlayer.games)}</span>
+                        Top: {row.topPlayer.name}{" "}
+                        <span className="whitespace-nowrap">({row.topPlayer.games}<span className="sr-only"> {row.topPlayer.games === 1 ? "game" : "games"}</span>)</span>
                       </p>
                     ) : null}
                   </div>

@@ -11,6 +11,7 @@ import {
   KDA,
   PlayerLink,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { boxScoreLabel, seriesPlayers, teamNetWorth } from "./match-summary";
 import { BoxScoreOrder, type SortStats } from "./box-score-order";
@@ -71,7 +72,7 @@ export async function MatchGames({
           <AutoOpenDetails id="series-totals" className="group/totals scroll-mt-24">
             <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
               <span>{partialStats ? "Imported game totals" : "Series totals"} <span className="font-normal text-muted">· {games.length} games</span></span>
-              <span aria-hidden className="text-muted group-open/totals:rotate-180">▾</span>
+              <FoldChevron className="text-muted group-open/totals:rotate-180" />
             </summary>
             <div className="grid gap-5 border-t border-line-soft p-4 md:grid-cols-2">
               {totals.map(({ id, name, rows }) => (
@@ -248,7 +249,8 @@ export async function MatchGames({
               id={`game-${g.id}`}
               className="group/game scroll-mt-24"
             >
-              <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-surface-2/40 [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/40 [&::-webkit-details-marker]:hidden">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <div className="min-w-0 flex-1 basis-48">
                   {/* Sized like a CardHeader title, as Game 1's is. */}
                   <h2 className="text-[0.9375rem] font-semibold leading-snug text-fg">
@@ -258,17 +260,11 @@ export async function MatchGames({
                     <p className="mt-0.5 text-[13px] text-muted">{gameLine}</p>
                   ) : null}
                 </div>
-                <span className="flex min-w-0 items-center gap-3">
-                  {winnerName ? (
-                    <Badge tone="success" className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{winnerName} won</Badge>
-                  ) : null}
-                  <span
-                    aria-hidden
-                    className="text-muted transition-transform group-open/game:rotate-180 motion-reduce:transition-none"
-                  >
-                    ▾
-                  </span>
-                </span>
+                {winnerName ? (
+                  <Badge tone="success" className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{winnerName} won</Badge>
+                ) : null}
+                </div>
+                <FoldChevron className="text-muted group-open/game:rotate-180" />
               </summary>
               <div className="border-t border-line-soft">
                 <p className="flex justify-end px-4 pt-3">{openDota}</p>

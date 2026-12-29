@@ -39,7 +39,7 @@ import {
   type CaptainRoleStatus,
 } from "@/lib/captain-role-service";
 import { AdminCaptainRole } from "@/components/admin-captain-role";
-import { Badge, CardBody } from "@/components/ui";
+import { Badge, CardBody, FoldChevron } from "@/components/ui";
 import { AdminSection } from "@/components/admin/admin-section";
 import { AutomationTimestamp } from "@/components/admin/automation-runner";
 
@@ -417,12 +417,7 @@ function DiscordControls({
         >
           <summary className="flex min-h-11 cursor-pointer list-none items-center font-medium [&::-webkit-details-marker]:hidden">
             {configured ? "Change or remove the webhook" : "Set the webhook"}
-            <span
-              aria-hidden
-              className="ml-auto text-muted transition-transform group-open:rotate-180"
-            >
-              ▾
-            </span>
+            <FoldChevron className="ml-auto text-muted group-open:rotate-180" />
           </summary>
           <div className="space-y-3 pb-3">
           <ActionForm

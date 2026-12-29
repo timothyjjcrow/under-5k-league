@@ -152,7 +152,7 @@ export async function TaleOfTheTape({
           </colgroup>
           <thead>
             <tr className="border-b border-line-soft">
-              <th scope="col" className="px-3 py-2.5 text-left max-[28rem]:pr-0 sm:px-4">
+              <th scope="col" className="px-3 py-2.5 text-left align-top max-[28rem]:pr-0 sm:px-4">
                 <span className="flex min-w-0 items-center gap-2 max-[28rem]:flex-col max-[28rem]:items-start max-[28rem]:gap-1">
                   <TeamCrest
                     name={home.name}
@@ -169,7 +169,7 @@ export async function TaleOfTheTape({
               <th scope="col" className="py-2.5">
                 <span className="sr-only">Stat</span>
               </th>
-              <th scope="col" className="px-3 py-2.5 text-right max-[28rem]:pl-0 sm:px-4">
+              <th scope="col" className="px-3 py-2.5 text-right align-top max-[28rem]:pl-0 sm:px-4">
                 <span className="flex min-w-0 flex-row-reverse items-center gap-2 max-[28rem]:flex-col max-[28rem]:items-end max-[28rem]:gap-1">
                   <TeamCrest
                     name={away.name}

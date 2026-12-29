@@ -1,5 +1,5 @@
 import Link from "@/components/app-link";
-import { Card, CardBody, CardHeader } from "@/components/ui";
+import { Card, CardBody, CardHeader, LinkArrow } from "@/components/ui";
 import { heroById, heroPortrait } from "@/lib/heroes";
 import type { Achievement } from "@/lib/achievements";
 
@@ -22,38 +22,39 @@ export function CareerAchievements({ badges, season = false }: {
 
 function AchievementTiles({ badges, season }: { badges: Achievement[]; season: boolean }) {
   return (
-        <ul className="grid gap-2.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
+        <ul className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
           {badges.map(b => {
             const { source } = b;
             const hero = source && heroById(source.heroId);
             const content = (
               <>
-                <span className="flex items-center gap-2">
-                  <span aria-hidden className="text-lg">{b.emoji}</span>
-                  <span className="font-display text-lg font-semibold">{b.label}</span>
-                  {b.count > 1 && <span className="font-semibold tabular-nums text-accent">×{b.count}</span>}
-                </span>
-                <span className="block text-xs text-muted">
-                  {season && b.key === "centurion" ? "100+ kills this season" : b.desc}
+                <span aria-hidden className="text-xl leading-none">{b.emoji}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="font-semibold">{b.label}</span>
+                  {b.count > 1 && <span className="ml-1.5 font-semibold tabular-nums text-accent">×{b.count}</span>}
+                  <span className="block text-xs text-muted">
+                    {season && b.key === "centurion" ? "100+ kills this season" : b.desc}
+                  </span>
                 </span>
                 {source && (
-                  <span className="mt-3 flex items-center gap-2 text-xs font-medium text-info">
+                  <span className="flex shrink-0 items-center gap-2 text-xs text-info">
                     {hero && (
                       <span aria-hidden className="h-6 w-10 rounded bg-cover bg-center"
                         style={{ backgroundImage: 'url("' + heroPortrait(hero) + '")' }} />
                     )}
-                    {hero?.name ?? "Game"} · Open box score →
+                    <span className="sr-only">{hero?.name ?? "Game"}, open box score</span>
+                    <LinkArrow />
                   </span>
                 )}
               </>
             );
-            const tile = "block h-full rounded-lg border border-line bg-linear-to-br from-surface-3 to-surface-2/30 px-3.5 py-3 text-sm";
+            const tile = "flex h-full items-center gap-3 rounded-lg border border-line-soft bg-surface-2/50 px-3 py-2 text-sm";
             return (
               <li key={b.key} className="min-w-0">
                 {source ? (
                   <Link data-achievement={b.key}
                     href={"/matches/" + encodeURIComponent(source.matchId) + "#game-" + encodeURIComponent(source.gameId)}
-                    className={tile + " hover:border-info"}>
+                    className={tile + " hover:border-accent"}>
                     {content}
                   </Link>
                 ) : <div className={tile}>{content}</div>}

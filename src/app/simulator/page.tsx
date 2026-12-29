@@ -2,7 +2,7 @@ import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { LocalTime } from "@/components/local-time";
-import { Badge, Card, EmptyState, TeamCrest, buttonClasses, textLink } from "@/components/ui";
+import { Card, EmptyState, TeamCrest, buttonClasses, textLink } from "@/components/ui";
 import { escapeDiscordText } from "@/lib/discord-escape";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { shareMetadata } from "@/lib/share-metadata";
@@ -92,15 +92,14 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         action={<ShareScenario key={path} path={path} caption={caption} />} />
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <Badge tone="accent">What if?</Badge>
           <span role="status" data-sim-count={count} className="text-sm font-semibold">{count} {count === 1 ? "pick" : "picks"}</span>
-          <Link rel="nofollow" href={reset} scroll={false} className={sectionLink}>Reset picks</Link>
+          {count > 0 && <Link rel="nofollow" href={reset} scroll={false} className={sectionLink}>Reset picks</Link>}
           <Link href={season.isActive ? "/schedule#standings" : "/seasons/" + encodeURIComponent(season.id) + "#standings"}
-            className={sectionLink}>Official standings →</Link>
+            className={cn(sectionLink, "ml-auto")}>Official standings →</Link>
         </div>
         <p className="text-sm leading-relaxed text-muted">
-          {decided ? "Pick scores to play out the bracket." : "Pick scores to update the standings and bracket."} Completed results and games already won stay locked.
-          Your picks live in this link and never change the league.
+          {decided ? "Pick scores to play out the bracket." : "Pick scores to update the standings and bracket."} Played games stay locked.
+          Your picks are saved in this page&apos;s link and never change the league.
         </p>
         {focused && !focused.withdrawn && !view.field.tiebreakers.error && scenario && points !== undefined && (
           <ScenarioComparison key={season.id} seasonId={season.id} current={{
@@ -116,7 +115,7 @@ export default async function SimulatorPage({ searchParams }: { searchParams: Pr
         <ScenarioTeams label="Focus team" count={listed.length}>
           {listed.map((team) => <Link rel="nofollow" key={team.id} href={teamHref(team.id)} scroll={false}
             aria-current={focus === team.id ? "true" : undefined}
-            className={buttonClasses(focus === team.id ? "selected" : "secondary", "sm", "min-h-10 max-w-full whitespace-normal")}>
+            className={buttonClasses(focus === team.id ? "selected" : "secondary", "sm", "h-auto min-h-11 w-full min-w-0 justify-start py-1.5 text-left leading-tight whitespace-normal sm:h-auto sm:w-auto sm:min-h-10")}>
             <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={22} />
             <span className="min-w-0 [overflow-wrap:anywhere]">{team.name}</span>
           </Link>)}
@@ -252,18 +251,20 @@ function ResultChoice({ item, state, href, home, away }: {
           <span className="font-normal text-muted">vs</span>
           <span className={cn("min-w-0 text-right", away.id === state.focus && "text-accent")}>{away.name}</span>
         </div>
-        <nav aria-label={home.name + " vs " + away.name + " score"} className="flex flex-wrap gap-2">
+        <nav aria-label={home.name + " vs " + away.name + " score"} className="flex items-center gap-3">
+          <div className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-2">
           {scores.toReversed().map((score) => {
             const value = score.homeScore + "-" + score.awayScore;
             const selected = sameScore(pick, score);
             return (
               <Link rel="nofollow" key={value} data-sim-result={value} aria-current={selected ? "true" : undefined}
                 href={next(score)} scroll={false}
-                className={buttonClasses(selected ? "accent" : "secondary", "sm", "min-h-11 min-w-14 tabular-nums")}>
+                className={buttonClasses(selected ? "accent" : "secondary", "sm", "min-h-11 min-w-0 px-0 tabular-nums sm:px-0")}>
                 {score.homeScore}–{score.awayScore}
               </Link>
             );
           })}
+          </div>
           {pick && <Link rel="nofollow" data-sim-clear-match href={next(null)} scroll={false} className={sectionLink}>Clear</Link>}
         </nav>
       </div>

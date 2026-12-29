@@ -394,7 +394,7 @@ export default async function FantasyPage({
         }
       />
 
-      <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
+      <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-[13px] max-sm:[&_ul:has(>:nth-child(4))]:justify-between max-sm:[&_ul]:gap-x-4">
         <SectionNav label="Fantasy sections" openNested="marked" items={[
           ...(!locked || myRoster ? [{ id: "lineup", label: locked ? "Your five" : "Build your five" }] : []),
           ...(locked && standings.length ? [{ id: "standings", label: "Standings" }] : []),
@@ -409,7 +409,7 @@ export default async function FantasyPage({
         <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
           {[
             { label: "Entries", value: rosters.length, hint: locked ? "Locked fives" : "Saved fives" },
-            { label: "Games scored", value: scoredGameCount, hint: <a href="#scoring" className={textLink()}>How scoring works ↓</a> },
+            { label: "Games scored", value: scoredGameCount, hint: <a href="#scoring" className={textLink("inline-flex min-h-6 items-center")}>How scoring works ↓</a> },
             ...windowTiles,
           ].map((tile, i) => (
             <div key={tile.label} className={cn("min-w-0 bg-surface px-3 py-2.5 sm:px-4", i >= 2 && "bg-linear-to-br from-accent/[0.08] to-transparent")}>

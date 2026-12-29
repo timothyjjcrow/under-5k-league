@@ -1,5 +1,6 @@
 "use client";
 
+import { FoldChevron } from "@/components/ui";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   createOpen,
@@ -683,12 +684,7 @@ export function DotaLobbyControls({
                     <span className="font-medium text-fg">How to join</span>
                     {" · no invite popup?"}
                   </span>
-                  <span
-                    aria-hidden
-                    className="transition-transform group-open:rotate-180"
-                  >
-                    ⌄
-                  </span>
+                  <FoldChevron className="group-open:rotate-180" />
                 </summary>
                 <div className="space-y-2 border-t border-line px-3 py-2.5">
                   <p className="text-xs text-muted">

@@ -134,7 +134,7 @@ test("a captain can find and finish a stalled series from the schedule", async (
     await expect(page.getByText(/Your .+ series against .+ is unfinished/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Report result →", exact: true }).first())
       .toHaveAttribute("href", `/matches/${match.id}#match-report`);
-    const overdue = page.locator("details").filter({ has: page.getByText("View overdue matches") });
+    const overdue = page.locator("details").filter({ has: page.getByText("Overdue results", { exact: true }) });
     await untilHydrated(page, overdue.locator("summary"));
     await overdue.locator("summary").click();
     await expect(overdue).toHaveJSProperty("open", true);

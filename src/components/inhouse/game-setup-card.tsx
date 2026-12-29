@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { textLink } from "@/components/ui";
+import { textLink, FoldChevron } from "@/components/ui";
 import { CopyChip } from "@/components/copy-chip";
 import { cn } from "@/lib/utils";
 import { DISCORD_INVITE_URL, INHOUSE } from "@/lib/constants";
@@ -321,12 +321,7 @@ export function GameSetupCard({
                     Set up the lobby by hand
                   </span>
                 </span>
-                <span
-                  aria-hidden
-                  className="transition-transform group-open:rotate-180"
-                >
-                  ⌄
-                </span>
+                <FoldChevron className="group-open:rotate-180" />
               </summary>
               <div className="grid gap-0 border-t border-line @xl:grid-cols-2">
                 {lobbyStep}
@@ -370,12 +365,7 @@ function SetupDetails({
           <span className="font-semibold">Lobby and voice channels</span>
           <span className="text-muted"> · name, password, ticket</span>
         </span>
-        <span
-          aria-hidden
-          className="text-muted transition-transform group-open:rotate-180"
-        >
-          ⌄
-        </span>
+        <FoldChevron className="text-muted group-open:rotate-180" />
       </summary>
       <div className="border-t border-line">{children}</div>
     </details>

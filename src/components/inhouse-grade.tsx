@@ -2,6 +2,7 @@
 // breakdown. No hooks, so the server box score and the room's client result
 // card both render them.
 
+import { FoldChevron } from "@/components/ui";
 import type { InhouseGradeStatus } from "@/lib/inhouse-box";
 import type { GradeAwardView, GradeView } from "@/lib/inhouse-grade-view";
 import type { GradeLetter } from "@/lib/player-grades";
@@ -163,12 +164,7 @@ export function GradeBreakdown({ view }: { view: GradeView }) {
     <details className="group/grade mt-1.5">
       <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 text-xs text-muted sm:min-h-8 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
         How this grade was made
-        <span
-          aria-hidden
-          className="text-[10px] transition-transform group-open/grade:rotate-180 motion-reduce:transition-none"
-        >
-          ▾
-        </span>
+        <FoldChevron className="group-open/grade:rotate-180" />
       </summary>
       <div className="mt-1.5 space-y-2.5 rounded-md border border-line-soft bg-surface-2/40 p-2.5 text-xs">
         <ul className="space-y-1">

@@ -10,6 +10,7 @@ import {
   RankBadge,
   RoleBadges,
   buttonClasses,
+  FoldChevron,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { avgKnownMmr, queueSlots } from "@/lib/inhouse";
@@ -994,12 +995,7 @@ export function QueueView({
               New to inhouse?{" "}
               <span className="font-medium text-fg">The game plan</span>
             </span>
-            <span
-              aria-hidden
-              className="transition-transform group-open:rotate-180"
-            >
-              ⌄
-            </span>
+            <FoldChevron className="group-open:rotate-180" />
           </summary>
           <ol className="grid gap-4 border-t border-line p-4 text-xs text-muted sm:grid-cols-2 lg:grid-cols-4">
             <li>
@@ -1054,7 +1050,7 @@ function QueuePositionsGuide({ players }: { players: InhouseState["queue"] }) {
         <span className={cn("ml-auto text-right text-xs", missing.length ? "text-accent" : "text-muted")}>
           {missing.length === 1 ? `No ${missing[0].label} listed` : `${groups.length - missing.length} of 5 listed`}
         </span>
-        <span aria-hidden className="text-info group-open:rotate-180">⌄</span>
+        <FoldChevron className="text-info group-open:rotate-180" />
       </summary>
       <div className="border-t border-line px-3 py-3 sm:px-4">
         <p className="mb-3 text-xs text-muted">

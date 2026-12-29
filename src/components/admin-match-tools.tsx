@@ -72,7 +72,7 @@ import { ScoreEditor, KickoffEditor } from "@/components/admin/fixture-editor";
 import { LocalTime } from "@/components/local-time";
 import { MatchImportControls } from "@/components/match-import-controls";
 import { CoverPicker, type CoverTarget } from "@/components/admin/cover-picker";
-import { Badge, Card, LinkArrow, textLink } from "@/components/ui";
+import { Badge, Card, LinkArrow, textLink, FoldChevron } from "@/components/ui";
 
 /**
  * One match's admin controls, shared by /admin and the match page.
@@ -1145,12 +1145,7 @@ export async function AdminMatchTools({
               see this.
             </p>
           </div>
-          <span
-            aria-hidden
-            className="text-muted transition-transform group-open/admin:rotate-180 motion-reduce:transition-none"
-          >
-            ▾
-          </span>
+          <FoldChevron className="text-muted group-open/admin:rotate-180" />
         </summary>
         <div className="space-y-3 border-t border-line-soft p-4">
           <MatchRowsHelp
