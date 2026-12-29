@@ -30,7 +30,11 @@ test("directory jumps, row bookmarks and signup comparisons work together", asyn
 
   await page.setViewportSize({ width: 320, height: 740 });
   for (const index of [0, 1, 2]) {
+    // A phone's one-line row keeps Follow in the card it opens.
+    const scout = rows.nth(index).getByRole("button", { name: /^Scouting for / });
+    await scout.click();
     await rows.nth(index).getByRole("button", { name: /^Follow / }).click();
+    await scout.click();
   }
   await expect(page.locator("[data-pool-card]")).toHaveCount(0);
   await page.getByRole("button", { name: "Players you follow (3)" }).click();
