@@ -16,9 +16,10 @@ import type { CastListing } from "@/lib/cast-planning";
 import { signInHref } from "@/lib/sign-in";
 import { tvPath } from "@/lib/tv-discovery";
 import type { TvGuide } from "@/lib/tv-guide";
+import type { TvReplay } from "@/lib/tv-replay";
 import { playingScreens, screenId, selectAngle, sharedView, type TvStream } from "@/lib/tv-selection";
 import { ChannelGuide, getAngle } from "./channel-guide";
-import { TvNav, upcomingPath } from "./tv-nav";
+import { clipsPath, TvNav, upcomingPath } from "./tv-nav";
 import { hasPrimary } from "@/lib/tv-plans";
 import { Fixtures, Standings } from "./guide";
 import { useGuideOrder } from "./guide-order";
@@ -69,7 +70,7 @@ type Props = {
   plans: Record<string, CastListing>;
   context: Record<string, SeriesContext>;
   guide: TvGuide;
-  replay: string | null;
+  replay: TvReplay | null;
   follows: Record<string, ReactNode>;
   following: string[];
   requested?: string;
@@ -287,11 +288,14 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
           playing={active.map(s => s.id)} />
       ) : (
         <>
-        <Card className="space-y-3 bg-gradient-to-br from-surface-2 to-bg p-5">
-          <h2 className="font-display text-2xl font-semibold">No live streams</h2>
+        {/* Off air, TV opens on what to watch: the next planned stream, else
+            the latest replay. */}
+        <Card data-tv-next className="space-y-3 bg-gradient-to-br from-surface-2 to-bg p-5">
+          <p role="status" className="text-sm text-muted">No live streams right now</p>
           {next ? (
             <div className="space-y-1 text-sm">
-              <p className="font-semibold">Next planned broadcast · {next.home.name} vs {next.away.name}</p>
+              <p className="font-medium text-accent">Next planned broadcast</p>
+              <h2 className="font-display text-2xl font-semibold">{next.home.name} vs {next.away.name}</h2>
               <p className="text-muted">
                 <LocalTime ts={Date.parse(next.scheduledAt)} variant="full"
                   initial={next.scheduledLabel} />
@@ -301,16 +305,27 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
               {target !== next.id && <ViewerActions listing={plans[next.id]} viewerId={viewerId}
                 returnTo={upcomingPath + "&match=" + next.id + "#tv-plan-" + next.id} />}
             </div>
+          ) : replay ? (
+            <div className="space-y-1 text-sm">
+              <p className="font-medium text-accent">Latest replay</p>
+              <h2 className="font-display text-2xl font-semibold">{replay.title}</h2>
+              <p className="text-muted">Cast by {replay.caster}</p>
+            </div>
           ) : (
-            <p className="max-w-2xl text-sm text-muted">
-              {guide.fixtures.length > 0
-                ? "Pick a game below to ask for a stream, or catch up on past games."
-                : "Games appear here once they are on the schedule. Past games and clips stay open."}
-            </p>
+            <>
+              <h2 className="font-display text-2xl font-semibold">Nothing planned yet</h2>
+              <p className="max-w-2xl text-sm text-muted">
+                {guide.fixtures.length > 0
+                  ? "Pick a game below to ask for a stream, or catch up on past games."
+                  : "Games appear here once they are on the schedule. Past games and clips stay open."}
+              </p>
+            </>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            {replay && <Link className={quick} href={replay}>Latest replay <LinkArrow /></Link>}
-            <Link className={link} href="/watch/archive?type=clips">Browse clips →</Link>
+            {replay && <Link className={next ? quick : buttonClasses("accent", "sm", "min-h-11")} href={replay.path}>
+              {next ? <>Latest replay · {replay.title} <LinkArrow /></> : <>Watch the replay <LinkArrow /></>}
+            </Link>}
+            <Link className={link} href={clipsPath}>Browse clips →</Link>
           </div>
         </Card>
         {/* Nobody is live, so the page is about what plays next. */}

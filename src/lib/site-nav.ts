@@ -260,7 +260,7 @@ const NAV_PAGES: readonly NavPage[] = [
     visible: ({ phase, playerStreams }) =>
       !!playerStreams || phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS,
   },
-  // Clips sit in TV's Replays. An empty gallery is only a dead end.
+  // Clips are a tab of TV. An empty gallery is only a dead end.
   { href: "/highlights", label: "Highlights", group: "league", only: "search", visible: (state) => state.hasClips },
   {
     href: "/news",

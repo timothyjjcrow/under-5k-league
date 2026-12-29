@@ -6,9 +6,9 @@ import { StreamNav, TvNav, upcomingPath } from "./tv-nav";
 const links = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
 
 it("gives every way to watch a tab, and streaming one door", () => {
-  for (const current of ["/watch", upcomingPath, "/watch/archive", "/watch/casters"]) {
+  for (const current of ["/watch", upcomingPath, "/watch/archive", "/watch/archive?type=clips", "/watch/casters"]) {
     const html = renderToStaticMarkup(createElement(TvNav, { current }));
-    expect(links(html)).toEqual(["/watch", upcomingPath, "/watch/archive", "/watch/casters", "/watch/studio"]);
+    expect(links(html)).toEqual(["/watch", upcomingPath, "/watch/archive", "/watch/archive?type=clips", "/watch/casters", "/watch/studio"]);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
     expect(html).toContain("Stream a match");
   }

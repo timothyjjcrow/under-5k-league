@@ -24,5 +24,5 @@ export function fantasyScoreLine({ locked, entered, mine }: {
   mine: { rank: number; points: number } | null;
 }): string {
   if (!locked) return entered ? "Your five is saved" : "Pick your five";
-  return mine ? `#${mine.rank} · ${mine.points} pts` : "Standings and scores";
+  return mine ? `#${mine.rank} · ${mine.points} pts` : "See the scores";
 }

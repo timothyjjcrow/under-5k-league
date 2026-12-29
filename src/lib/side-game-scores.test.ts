@@ -17,6 +17,6 @@ describe("side games bar", () => {
     expect(fantasyScoreLine({ locked: true, entered: true, mine: rank })).toBe("#2 · 143.5 pts");
     expect(fantasyScoreLine({ locked: false, entered: true, mine: rank })).toBe("Your five is saved");
     expect(fantasyScoreLine({ locked: false, entered: false, mine: null })).toBe("Pick your five");
-    expect(fantasyScoreLine({ locked: true, entered: false, mine: null })).toBe("Standings and scores");
+    expect(fantasyScoreLine({ locked: true, entered: false, mine: null })).toBe("See the scores");
   });
 });
