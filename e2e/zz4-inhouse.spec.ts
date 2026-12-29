@@ -263,7 +263,7 @@ test("full lobby lifecycle: accept → vote → draft → ready → in progress"
   await checkPinnedClock(spectatorPage);
 
   await page.getByRole("button", { name: "ACCEPT MATCH" }).click();
-  await expect(page.getByText(/Accepted — waiting/)).toBeVisible();
+  await expect(page.getByText(/Accepted\. Waiting/)).toBeVisible();
   await checkRoomHeader(page, "Accept");
   await captureRoom(page, "ready-check");
 

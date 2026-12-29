@@ -562,7 +562,7 @@ test("profile page renders the searchable hero picker", async ({ page }) => {
     page.getByRole("heading", { name: "Discord", level: 2 }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: /Signup —/, level: 2 }),
+    page.getByRole("heading", { name: /Signup ·/, level: 2 }),
   ).toBeVisible();
   await page.locator("summary").filter({ hasText: "Optional scouting profile" }).click();
   await expect(

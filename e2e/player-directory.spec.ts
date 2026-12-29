@@ -8,7 +8,7 @@ test("directory jumps, row bookmarks and signup comparisons work together", asyn
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/players");
   const search = page.getByRole("searchbox", { name: "Search players or heroes" });
-  const jump = page.getByRole("combobox", { name: /Rows — jump/ });
+  const jump = page.getByRole("combobox", { name: /Rows: jump/ });
   const rows = page.locator('li[id^="pool-row-"]');
   await untilHydrated(page, search);
   await jump.selectOption({ index: 3 });
@@ -55,7 +55,7 @@ test("directory jumps, row bookmarks and signup comparisons work together", asyn
 test("the compact row picker fits a narrow phone and opens beyond its trigger", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 650 });
   await page.goto("/players");
-  const jump = page.getByRole("combobox", { name: /Rows — jump/ });
+  const jump = page.getByRole("combobox", { name: /Rows: jump/ });
   await untilHydrated(page, jump);
   await expectNoHorizontalOverflow(page, "closed row picker");
   await jump.click();

@@ -610,7 +610,7 @@ export default async function TeamPage({
                   <SiteResult fallback={
                     <span aria-hidden className="invisible contents">
                       {seed || (played && place) ? <Badge className="w-20">&nbsp;</Badge> : null}
-                      {settledStatus ? <Badge className="w-36">&nbsp;</Badge> : null}
+                      {settledStatus ? <Badge className={settledStatus.text.length > 12 ? "w-36" : "w-21"}>&nbsp;</Badge> : null}
                       {!showOutlookCard && rootingLink}
                       {championPresentation.championTeamId === team.id ? <Badge className="w-26">&nbsp;</Badge> : null}
                     </span>
@@ -1343,7 +1343,7 @@ function StandingBadge({
   return (
     <Link
       href={href}
-      className="group rounded-full py-1 -my-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+      className="group inline-flex rounded-full py-1 -my-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
     >
       <Badge
         tone="accent"
