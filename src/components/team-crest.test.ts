@@ -449,7 +449,6 @@ describe("team hues across the site", () => {
       "src/app/teams/[id]/page.tsx",
       "src/app/matches/[id]/scoreboard.tsx",
       "src/app/matches/[id]/tale-of-the-tape.tsx",
-      "src/app/matches/[id]/matchup-card.tsx",
       "src/app/matches/[id]/scouting-report.tsx",
       "src/app/matches/[id]/box-score.tsx",
     ]) {

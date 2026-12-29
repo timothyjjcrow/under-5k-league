@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { openPageTab, expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 
 test("team sections jump to the roster and retain the team in its schedule link", async ({
   page,
@@ -10,15 +10,14 @@ test("team sections jump to the roster and retain the team in its schedule link"
   await page.locator('#main a[href^="/teams/"]').first().click();
   await expect(page).toHaveURL(/\/teams\/[^/]+$/);
   const teamId = new URL(page.url()).pathname.split("/").pop();
-  const sections = page.getByRole("navigation", { name: "Team sections" });
-  // Below desktop width the bar scrolls away with the page; only the header
-  // stays pinned, so the chips don't take another slice of a phone screen.
-  await expect(sections).toHaveCSS("position", "static");
-  await sections.getByRole("link", { name: "Roster", exact: true }).click();
-  await expect(page).toHaveURL(/#team-roster$/);
-  await expect(page.locator("#team-roster h2").first()).toBeFocused();
-  await sections.getByRole("link", { name: "Matches", exact: true }).click();
-  await expect(page.locator("#team-matches h2").first()).toBeFocused();
+  await openPageTab(page, "Team pages", "Matches");
+  await expect(page).toHaveURL(/#team-matches$/);
+  await expect(page.locator("#team-matches")).toBeVisible();
+  await expect(page.locator("#team-roster")).toBeHidden();
+  // A link to a section opens the tab that holds it.
+  await page.goto(`/teams/${teamId}#team-heroes`);
+  await expect(page.locator("#team-heroes")).toBeInViewport();
+  await openPageTab(page, "Team pages", "Matches");
   await expectNoHorizontalOverflow(page, "team sections");
   await page
     .getByRole("link", { name: "Team schedule", exact: true })

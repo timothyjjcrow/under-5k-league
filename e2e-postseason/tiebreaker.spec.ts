@@ -170,7 +170,7 @@ test("a tied playoff place requires a BO1 weekend before the bracket starts", as
       .getByRole("heading", { name: "Playoff bracket", exact: true }),
   ).toBeVisible();
   await expect(page.locator("#playoff-bracket")).toContainText(winnerName);
-  await expect(page.locator("#playoff-bracket")).not.toContainText(loserName);
+  await expect(page.getByRole("region", { name: "Playoff bracket", exact: true })).not.toContainText(loserName);
   await expect(page.getByTestId("tiebreaker-match-details")).toContainText(
     "1 of 1 series complete",
   );
@@ -424,7 +424,7 @@ for (const resetFinal of [false, true]) {
     }
     await expect(page.locator("#playoff-bracket")).toContainText(firstPlace);
     await expect(page.locator("#playoff-bracket")).toContainText(secondPlace);
-    await expect(page.locator("#playoff-bracket")).not.toContainText(thirdPlace);
+    await expect(page.getByRole("region", { name: "Playoff bracket", exact: true })).not.toContainText(thirdPlace);
     // Settled, the bracket folds to its one-line result; open it for the screenshot.
     const settledSummary = extraWeek.locator(":scope > summary");
     await expect(settledSummary).toContainText(

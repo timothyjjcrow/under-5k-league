@@ -557,3 +557,10 @@ export async function openScheduleView(page: Page, name: "Matches" | "Table" | "
   await untilHydrated(page, views);
   await views.getByRole("tab", { name, exact: true }).click();
 }
+
+/** Open one of a page's own tabs (My Team, a team's page, a match's games). */
+export async function openPageTab(page: Page, list: string, name: string | RegExp) {
+  const tabs = page.getByRole("tablist", { name: list, exact: true });
+  await untilHydrated(page, tabs);
+  await tabs.getByRole("tab", { name, exact: typeof name === "string" }).click();
+}

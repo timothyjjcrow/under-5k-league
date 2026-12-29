@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { openPageTab, expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 
 // Match pages in both mid-season states: a completed series' box score (MVP
 // chip, report-card grades) and an unplayed match's preview (scouting report).
@@ -33,44 +33,29 @@ test("a completed match page renders the box score with an MVP chip", async ({
   // Box scores are div grids (no <table>): the MVP chip on the crowned line
   // and at least one hero portrait prove the score rendered.
   await expect(page.getByText("MVP").first()).toBeVisible();
-  // A game in the scoreboard is a real jump to its box score, so a long
-  // series remains browsable without scrolling past every earlier lobby.
-  const firstGame = page.getByRole("link", { name: /^Game 1 / }).first();
-  const gameTarget = await firstGame.getAttribute("href");
-  expect(gameTarget).toMatch(/^#game-/);
-  await firstGame.click();
-  await expect(page.locator(gameTarget!)).toBeInViewport();
-  await expect(
-    page
-      .locator(gameTarget!)
-      .getByRole("heading", { name: "Game 1", exact: true }),
-  ).toBeInViewport();
-  // Every fixture series has two games. The second folds to its result line
-  // (a full box score is a phone-height and a half), and its chip opens it.
-  const secondGame = page.getByRole("link", { name: /^Game 2 / }).first();
-  const secondTarget = await secondGame.getAttribute("href");
-  expect(secondTarget).toMatch(/^#game-/);
-  const secondBox = page.locator(secondTarget!);
-  await expect(secondBox).toHaveJSProperty("open", false);
-  await secondGame.click();
-  await expect(secondBox).toHaveJSProperty("open", true);
-  await expect(
-    secondBox.getByRole("heading", { name: "Game 2", exact: true }),
-  ).toBeInViewport();
+  // One tab per game, so a long series is never a long page. The page opens
+  // on a game, and a tab swaps it for another.
+  const gameTabs = page.getByRole("tablist", { name: "Games" });
+  await expect(gameTabs.getByRole("tab", { name: /^Game 1/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: /^Game 1 / })).toBeVisible();
+  await openPageTab(page, "Games", /^Game 2/);
+  await expect(page).toHaveURL(/#game-/);
+  await expect(page.getByRole("heading", { name: /^Game 1 / })).toBeHidden();
+  const secondBox = page.locator(new URL(page.url()).hash);
+  await expect(secondBox.getByRole("heading", { name: /^Game 2 / })).toBeVisible();
   await expect(secondBox.getByText("Recorded net worth")).toBeVisible();
   const sort = secondBox.getByRole("combobox", { name: "Game 2 sort players" });
   await sort.selectOption("kills");
   await expect(sort).toHaveValue("kills");
-  await secondBox.getByRole("navigation", { name: "Game 2 team stats" })
-    .getByRole("link", { name: /^Dire/ }).click();
-  await expect(secondBox.locator('[id^="dire-"]')).toBeInViewport();
-  // On a shared link the side must be in view after the box streams in.
-  const sideUrl = page.url();
+  // A link to one side of one game opens its tab after the box streams in.
+  const side = await secondBox.locator('[id^="dire-"]').getAttribute("id");
+  const matchUrl = page.url().split("#")[0];
   await page.goto("about:blank");
-  await page.goto(sideUrl);
-  await expect(secondBox.locator('[id^="dire-"]')).toBeInViewport();
-  await secondBox.getByRole("link", { name: /All games/ }).click();
-  await expect(page.getByRole("navigation", { name: "Game box scores" })).toBeInViewport();
+  await page.goto(`${matchUrl}#${side}`);
+  await expect(page.locator(`#${side}`)).toBeInViewport();
+  await expect(gameTabs.getByRole("tab", { name: /^Game 2/ })).toHaveAttribute("aria-selected", "true");
+  await openPageTab(page, "Games", "Totals");
+  await expect(page.locator("#series-totals")).toBeVisible();
   await page.locator('summary[aria-label="More for this match"]').click();
   await expect(page.getByRole("link", { name: "Standings", exact: true }).first()).toHaveAttribute("href", "/schedule#standings");
   await expectNoHorizontalOverflow(page, "mobile match center box score");

@@ -10,7 +10,7 @@ describe("sign-in context", () => {
     expect(signInContext("/inhouse?imin=1&imin=1").purpose).not.toContain("accept");
     expect(signInContext("/standins?match=123").guest?.href).toBe("/standins");
   });
-  it.each(["/me", "/captains", "/admin", "/api/auth/steam", "//example.com", "/matches/../me", "/matches/%2e%2e", "/unlisted"])("keeps %s out of guest navigation", path => {
+  it.each(["/me", "/my-team", "/captains", "/admin", "/api/auth/steam", "//example.com", "/matches/../me", "/matches/%2e%2e", "/unlisted"])("keeps %s out of guest navigation", path => {
     expect(signInContext(path).guest).toBeUndefined();
   });
 });

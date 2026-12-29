@@ -407,25 +407,23 @@ describe("site navigation", () => {
     );
   });
 
-  it("puts Captains right after My Team, for a sitting captain only", () => {
+  it("opens the My Team page while the season is on, the team page after it", () => {
     expect(
-      seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1", true).slice(3, 6),
+      seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1", true).slice(3, 5),
     ).toEqual([
       { href: "/teams", label: "Teams" },
-      { href: "/teams/team-1", label: "My Team" },
-      { href: "/captains", label: "Captains" },
+      { href: "/my-team", label: "My Team" },
     ]);
     // Before the draft there is no Teams page, and still a captain's team.
     expect(hrefs(seasonNav(state(SEASON_STATUS.SIGNUPS), "team-1", true))).toEqual([
       "/",
       "/players",
       "/inhouse",
-      "/teams/team-1",
-      "/captains",
+      "/my-team",
     ]);
     expect(
       hrefs(seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1")),
-    ).not.toContain("/captains");
+    ).not.toContain("/my-team");
   });
 
   it("lists statistics from the regular season and history once it exists", () => {
@@ -720,7 +718,7 @@ describe("phone tab bar and its sheet", () => {
     ]);
   });
 
-  it("gives a captain's team tab to Captains and moves My Team to the sheet", () => {
+  it("gives the team tab to the My Team page, and lists it once", () => {
     const captain = seasonNav(
       state(SEASON_STATUS.REGULAR_SEASON),
       "team-1",
@@ -728,12 +726,12 @@ describe("phone tab bar and its sheet", () => {
     );
     const dock = phoneDock(captain, "/teams/team-1");
     expect(dock.tabs.at(-1)).toEqual({
-      href: "/captains",
-      label: "Captains",
+      href: "/my-team",
+      label: "My Team",
       icon: "team",
     });
-    expect(hrefs(dock.sheet)).toContain("/teams/team-1");
-    expect(hrefs(dock.sheet)).not.toContain("/captains");
+    expect(hrefs(dock.sheet)).not.toContain("/teams/team-1");
+    expect(hrefs(dock.sheet)).not.toContain("/my-team");
     // During signups a captain who hasn't joined still sees Join there.
     const join = { href: "/me", label: "Join Season 3" };
     const signups = seasonNav(state(SEASON_STATUS.SIGNUPS), "team-1", true);

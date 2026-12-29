@@ -1,5 +1,6 @@
 "use client";
 
+import { MY_TEAM_HREF } from "@/lib/captains";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 
 import Link, { useLinkStatus } from "@/components/app-link";
@@ -53,27 +54,24 @@ type HeaderUser = {
   role: string;
 } | null;
 
-// Highlight the current section. "/teams" (index) and "My Team" (/teams/<id>)
-// overlap, so the more specific "My Team" wins on that exact page.
+// Highlight the current section. "/teams" (index) and the viewer's own team
+// page overlap, so "My Team" wins there and on the team's private room.
 function isActive(
   pathname: string,
   href: string,
   myTeamHref: string | null,
 ): boolean {
   if (href === "/") return pathname === "/";
+  const onMyTeam =
+    !!myTeamHref &&
+    (pathname === myTeamHref || pathname.startsWith(myTeamHref + "/"));
+  if (href === MY_TEAM_HREF) return pathname === href || onMyTeam;
   if (href === "/schedule" && pathname.startsWith("/matches/")) return true;
   const onPath = menuEntryPaths(href).some(
     (path) => pathname === path || pathname.startsWith(path + "/"),
   );
   if (!onPath) return false;
-  if (
-    href === "/teams" &&
-    myTeamHref &&
-    (pathname === myTeamHref || pathname.startsWith(myTeamHref + "/"))
-  ) {
-    return false;
-  }
-  return true;
+  return !(href === "/teams" && onMyTeam);
 }
 
 export function SiteHeader({
@@ -83,7 +81,7 @@ export function SiteHeader({
   myTeamId,
   rostered = false,
   streaming = false,
-  captaining = false,
+  teamOpen = false,
   draftStatus = null,
   content,
   join = null,
@@ -97,8 +95,8 @@ export function SiteHeader({
   myTeamId: string | null;
   rostered?: boolean;
   streaming?: boolean;
-  /** The viewer captains a team in the active season (`captainsPageOpen`). */
-  captaining?: boolean;
+  /** The viewer's team is playing this season (`myTeamOpen`). */
+  teamOpen?: boolean;
   /** The active season's auction status; only read during DRAFT. */
   draftStatus?: string | null;
   /** What the league has on record; decides which data pages are offered. */
@@ -117,7 +115,7 @@ export function SiteHeader({
   // Every list below comes from src/lib/site-nav.ts, which the footer shares:
   // one name, one group and one visibility rule per page.
   const navState = { ...content, phase, draftStatus, draftRoomSoon, seasonId };
-  const items = seasonNav(navState, myTeamId, captaining);
+  const items = seasonNav(navState, myTeamId, teamOpen);
   // The logo is the home link on wide screens.
   const desktopItems = items.filter((item) => item.href !== "/");
   const exploreSections = exploreNav(navState);
@@ -138,7 +136,7 @@ export function SiteHeader({
     : status?.label;
   const statusPath = status?.href.split("#")[0];
   const myTeamHref = myTeamId ? `/teams/${myTeamId}` : null;
-  const myTeamLink = desktopItems.find(item => item.href === myTeamHref);
+  const myTeamLink = desktopItems.find(item => item.label === "My Team");
   // Explore and Merch have desktop menus and share the phone sheet.
   // The account and live channels menus work the same at every width.
   const [searchLogin, setSearchLogin] = useState<string | null>(null);

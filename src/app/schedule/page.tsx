@@ -127,6 +127,7 @@ import {
   standingsSections,
   tableMovement,
 } from "@/lib/season-groups";
+import { ShareScenario } from "@/components/share-scenario";
 import { SectionHashReveal } from "@/components/section-nav";
 import { weekWrapPath } from "@/lib/week-wrap";
 import {
@@ -788,6 +789,13 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionTitle>Playoff bracket</SectionTitle>
         <WhatIfButton view="bracket" />
+        {season.status === "COMPLETE" && champion ? (
+          <ShareScenario
+            label="Copy this bracket"
+            path={`/seasons/${season.id}#playoffs`}
+            caption={`${season.name} · League champion: ${champion}`}
+          />
+        ) : null}
       </div>
       {playoff.length > 0 ? (
         // Bracket owns horizontal scrolling; the card clips its intrinsic

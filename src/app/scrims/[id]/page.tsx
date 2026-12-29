@@ -314,7 +314,7 @@ export default async function ScrimDetailPage({
   const coaches = (team: typeof scrim.hostTeam | null) =>
     !!viewer && !!team && team.staff.some((staff) => staff.userId === viewer.id);
   const isAdmin = viewer?.role === "ADMIN";
-  // Which controls this viewer gets: the rule the Captains page reads too.
+  // Which controls this viewer gets: the rule My Team reads too.
   const manage = scrimManageView({
     status: scrim.status,
     hasOpponent: !!scrim.opponentTeam,

@@ -10,9 +10,9 @@ import {
   type TapeRow,
   type TapeValue,
 } from "@/lib/tale-of-the-tape";
+import { TeamCrest } from "@/components/ui";
 import { teamHueVar } from "@/lib/team-hues";
 import { cn } from "@/lib/utils";
-import { Card, CardHeader, TeamCrest } from "@/components/ui";
 import type { MatchPageMatch } from "./load";
 
 type SeasonTeam = {
@@ -33,7 +33,8 @@ type SeasonMatch = Parameters<typeof projectPlayoffField>[1][number] & {
 /**
  * Both teams' season side by side before kickoff, fight-night style: record
  * and place, games won, roster MMR and box-score averages, each with bars in
- * the team's own colour. A knockout series adds each side's road through the
+ * the team's own colour. The lower part of the Matchup card, whose heading
+ * names the two sides. A knockout series adds each side's road through the
  * bracket. Renders nothing until there are two numbers to compare, so week
  * one's preview goes straight to the rosters.
  */
@@ -130,16 +131,15 @@ export async function TaleOfTheTape({
   };
 
   return (
-    <Card id="match-tape" className="scroll-mt-24 overflow-hidden">
-      <CardHeader
-        title="Tale of the tape"
-        headingLevel={2}
-        subtitle={
-          postseason
+    <section id="match-tape" aria-labelledby="match-tape-title" className="scroll-mt-24 border-t border-line-soft">
+      <div className="px-4 pb-1 pt-4 text-center">
+        <h3 id="match-tape-title" className="text-[0.9375rem] font-semibold leading-snug">Tale of the tape</h3>
+        <p className="text-xs text-muted">
+          {postseason
             ? "The season so far, playoffs included"
-            : "The season so far, side by side"
-        }
-      />
+            : "The season so far, side by side"}
+        </p>
+      </div>
       {rows.length >= 2 ? (
         <table className="mx-auto w-full max-w-3xl table-fixed border-collapse text-sm">
           <caption className="sr-only">
@@ -150,39 +150,11 @@ export async function TaleOfTheTape({
             <col className="w-[6.5rem] sm:w-36" />
             <col />
           </colgroup>
-          <thead>
-            <tr className="border-b border-line-soft">
-              <th scope="col" className="px-3 py-2.5 text-left align-top max-[28rem]:pr-0 sm:px-4">
-                <span className="flex min-w-0 items-center gap-2 max-[28rem]:flex-col max-[28rem]:items-start max-[28rem]:gap-1">
-                  <TeamCrest
-                    name={home.name}
-                    seed={home.id}
-                    logoUrl={home.logoUrl}
-                    size={22}
-                    className="rounded-md"
-                  />
-                  <span className="line-clamp-2 min-w-0 font-semibold leading-tight [overflow-wrap:anywhere] max-[28rem]:line-clamp-3">
-                    {home.name}
-                  </span>
-                </span>
-              </th>
-              <th scope="col" className="py-2.5">
-                <span className="sr-only">Stat</span>
-              </th>
-              <th scope="col" className="px-3 py-2.5 text-right align-top max-[28rem]:pl-0 sm:px-4">
-                <span className="flex min-w-0 flex-row-reverse items-center gap-2 max-[28rem]:flex-col max-[28rem]:items-end max-[28rem]:gap-1">
-                  <TeamCrest
-                    name={away.name}
-                    seed={away.id}
-                    logoUrl={away.logoUrl}
-                    size={22}
-                    className="rounded-md"
-                  />
-                  <span className="line-clamp-2 min-w-0 font-semibold leading-tight [overflow-wrap:anywhere] max-[28rem]:line-clamp-3">
-                    {away.name}
-                  </span>
-                </span>
-              </th>
+          <thead className="sr-only">
+            <tr>
+              <th scope="col">{home.name}</th>
+              <th scope="col">Stat</th>
+              <th scope="col">{away.name}</th>
             </tr>
           </thead>
           <tbody>
@@ -221,7 +193,7 @@ export async function TaleOfTheTape({
           </div>
         </section>
       ) : null}
-    </Card>
+    </section>
   );
 }
 

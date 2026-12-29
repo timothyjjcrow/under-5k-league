@@ -135,7 +135,7 @@ async function readyChecks(matches: Fixture[], userId: string, now: number): Pro
     const toAnswer = options.filter(t => !answers.some(v => v.userId === userId && v.timeMs === t));
     const unanswered = toAnswer[0] as number | undefined;
     // An opposing captain who voted no everywhere still needs to close
-    // the proposal or suggest alternatives, as on the Captains page.
+    // the proposal or suggest alternatives, as on My Team.
     const decision = captain && !proposer && options.length > 0 && unanswered == null &&
       !answers.some(v => v.userId === userId && v.ready && options.includes(v.timeMs));
     if (!lock && unanswered == null && !decision) continue;

@@ -32,7 +32,7 @@ describe("stalled series surfaces", () => {
   it("the match page, the captains page and the share picture ask seriesStalled", () => {
     const match = code(haystackOf(folderSourceFiles("src/app/matches/[id]", 10)));
     expect(match).toMatch(/seriesStalled\(match, renderedAt\)/);
-    const captains = code(haystackOf(sourceFiles("src/app/captains/**/*.tsx", 2)));
+    const captains = code(haystackOf(sourceFiles("src/app/my-team/**/*.tsx", 2)));
     expect(captains.match(/seriesStalled\(/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
     expect(code(sourceFile("src/lib/og-image.ts").text)).toMatch(
       /seriesStalled\(match, nowMs\)/,

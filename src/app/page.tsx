@@ -211,6 +211,7 @@ export default async function Home() {
         viewer,
         matches,
         championPresentation.championTeamId,
+        !inhouseLeads,
       );
       // The viewer's next match is not in this view: it is the hero's panel
       // (see seasonHero).
@@ -232,7 +233,7 @@ export default async function Home() {
             streams={coverage?.streams ?? []}
             gamesOnRecord={gamesOnRecord}
             championTeamId={championPresentation.championTeamId}
-            inhouseTile={!inhouseLeads}
+            inhouseTile={!inhouseLeads && !(user && viewer.standinRegistrationOpen)}
             picksOnCard={!!user && !viewer.standinRegistrationOpen}
             showCheckins={canViewAvailabilitySummary(
               user,
@@ -330,6 +331,9 @@ export default async function Home() {
       action={heroParts.action}
       meta={heroParts.meta}
       aside={heroParts.aside}
+      second={heroParts.second}
+      // The painting is for a first visit; a player came for their match.
+      slim={!!user && season.status !== "COMPLETE"}
       rail={<SeasonTimeline phase={season.status} matches={matches} />}
     />
   );

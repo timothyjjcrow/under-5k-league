@@ -12,11 +12,11 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
     "/api/auth/dev?name=Flow+Captain&steamId=76561190000991001&redirect=/schedule",
   );
   const dock = page.getByRole("navigation", { name: "Quick navigation" });
-  // stage.ts makes this identity a captain: the team tab is Captains, and
-  // My Team is one tap away in the sheet.
+  // stage.ts makes this identity a captain: the dock's team tab is
+  // My Team, the page they run it from.
   await expect(
-    dock.getByRole("link", { name: "Captains", exact: true }),
-  ).toHaveAttribute("href", "/captains");
+    dock.getByRole("link", { name: "My Team", exact: true }),
+  ).toHaveAttribute("href", "/my-team");
   await expect(
     dock.getByRole("link", { name: "Schedule", exact: true }),
   ).toHaveAttribute("aria-current", "page");

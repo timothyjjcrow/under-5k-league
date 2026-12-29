@@ -241,3 +241,56 @@
     display: none;
   }
 }
+
+/* A signed-in player's Home: a strip of the painting under the season's
+   name, then their own cards on the page's columns. */
+.hero[data-slim] .banner {
+  --art-height: 100%;
+  --controls-top: 0.75rem;
+  --focal-point: 65% 22%;
+  --veil: linear-gradient(90deg, #060f1bd9, #09101f66 45%, transparent 75%), linear-gradient(transparent 55%, var(--color-bg));
+  display: block;
+  min-height: 0;
+  padding-block: 1rem 0.75rem;
+}
+.hero[data-slim] .banner [data-landscape] {
+  mask-image: none;
+}
+.hero[data-slim] .copy {
+  max-width: none;
+  padding-block: 0;
+}
+.hero[data-slim] .copy::before {
+  content: none;
+}
+.hero[data-slim] .eyebrow {
+  min-height: 0;
+  margin-bottom: 0.375rem;
+}
+.hero[data-slim] .title {
+  margin-top: 0;
+  width: auto;
+  padding-right: 3.25rem;
+  font-size: clamp(1.75rem, 5cqi, 2.75rem);
+}
+.mine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.25rem var(--inset) 0.75rem;
+}
+@media (min-width: 40rem) {
+  .hero[data-slim] .banner {
+    padding-block: 1.75rem 1.25rem;
+  }
+}
+@media (min-width: 60rem) {
+  .mine {
+    grid-template-columns: minmax(0, 1.6fr) minmax(18rem, 1fr);
+    gap: 1rem 1.25rem;
+  }
+  .mine > .panel:not(:has(+ div:not([class*="col-span"]))) {
+    grid-column: 1 / -1;
+  }
+}

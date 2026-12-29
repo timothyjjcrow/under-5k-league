@@ -81,7 +81,7 @@ describe("teamCheckinsRow", () => {
     );
     expect(teamCheckinsRow({ ...match, waiting: ["Al", "Sam"] })).toMatchObject({
       title: "2 teammates haven't checked in",
-      href: "/captains#needs-you",
+      href: "/my-team#needs-you",
     });
   });
 });

@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalOverflow, onQuietNight, trackPageErrors, untilHydrated } from "./helpers";
+import { openPageTab, expectNoHorizontalOverflow, onQuietNight, trackPageErrors, untilHydrated } from "./helpers";
 
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(() => db.$disconnect());
@@ -66,8 +66,7 @@ test("inspect positions and a team's points by week without losing the roster vi
     const first = page.locator('a[aria-labelledby^="team-title-"]').first();
     await first.click();
     const chart = page.locator("#team-progress");
-    await page.getByRole("navigation", { name: "Team sections" })
-      .getByRole("link", { name: "Points" }).click();
+    await openPageTab(page, "Team pages", "Matches");
     const week = chart.getByLabel("Inspect week");
     await expect(week).toBeEnabled();
     await chart.getByRole("button", { name: /^Week 1,/ }).click();

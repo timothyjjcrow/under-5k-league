@@ -469,7 +469,7 @@ export async function StandinCoverCard({
               <a href="#team-cover-title" className={textLink()}>Switch match ↑</a>
             ) : null}
             <Link href={captainsMatchHref(match.id, CAPTAINS_ANCHOR.matches)} className={textLink()}>
-              Captain tools <LinkArrow />
+              My Team <LinkArrow />
             </Link>
             <Link href={`/matches/${match.id}`} className={textLink()}>
               Match page <LinkArrow />

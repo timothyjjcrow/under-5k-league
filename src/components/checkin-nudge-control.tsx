@@ -10,7 +10,7 @@ import type { CaptainNudge } from "@/lib/checkin-nudge-service";
  * A captain's optional "Remind the N who haven't answered": one Discord post
  * that pings only their own side's unanswered players. Once sent, it says
  * when the next one is allowed instead (sendCheckinNudge's throttle). The
- * match page's Matchup card and the Captains page draw it; the caller decides
+ * match page's Matchup card and My Team draw it; the caller decides
  * whether it shows at all (the match preview's rule, `loadCaptainNudge`).
  */
 export function CheckinNudgeControl({

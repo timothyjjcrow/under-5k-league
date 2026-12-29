@@ -124,7 +124,6 @@ test("convert a published table without losing Week 1 and preview both playoff b
   await expect(steps).not.toContainText("Tiebreakers");
   await openScheduleView(page, "Bracket");
   const preview = page.locator("#playoff-bracket");
-  await preview.locator("summary").click();
   await expect(preview.getByRole("heading", { name: "Upper bracket" })).toBeVisible();
   await expect(preview.getByRole("heading", { name: "Lower bracket" })).toBeVisible();
   await expect(preview).toContainText("Group A · #1");

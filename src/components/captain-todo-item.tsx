@@ -34,7 +34,7 @@ function When({ ts }: { ts: number }) {
 /**
  * One line of a captain's to-do list (`captainTodos`), linking to the card
  * that answers it. The match page links within the page (`#anchor`, "↓");
- * Home and the Captains page link elsewhere and name the match in
+ * Home and My Team link elsewhere and name the match in
  * `context`.
  */
 export function CaptainTodoItem({

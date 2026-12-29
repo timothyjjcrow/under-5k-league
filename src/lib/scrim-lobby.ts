@@ -1,6 +1,6 @@
 // How a booked scrim's Dota lobby is set up so its games record, and what
 // each viewer of a scrim should do next. Pure: plain values in, copy out.
-// The scrim page, /scrims, the Captains page and the claim ping all read
+// The scrim page, /scrims, My Team and the claim ping all read
 // these, so the steps can't drift between them.
 //
 // Why the steps exist: Valve publishes a private lobby's game only when the

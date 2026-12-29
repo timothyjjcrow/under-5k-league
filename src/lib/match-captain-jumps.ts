@@ -96,7 +96,7 @@ export function captainCardsOpen(
  * Where a captain's jump (or a note naming a card) goes. Standin work lives
  * on the Standins page, so the Standins jump always leaves for the game
  * there; every other card is on the match page, which is this page when
- * `onPage` (the match page itself, or the Captains page that draws the same
+ * `onPage` (the match page itself, or My Team that draws the same
  * cards), and the match's own page otherwise. Renderers draw an in-page
  * `#anchor` as a jump down (↓) and anything else as a link away (→).
  */

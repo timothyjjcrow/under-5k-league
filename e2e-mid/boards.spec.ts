@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { LEAGUE_CONFIG } from "../src/lib/league-config";
-import {
+import { openPageTab,
   expectNoCollapsedTruncation,
   expectNoHorizontalOverflow,
   expectNoOverlappingTargets,
@@ -753,14 +753,14 @@ test("team page renders roster, form, and the what-we-need card", async ({
   await expect(
     page.getByRole("heading", { name: "Head-to-head", exact: true }),
   ).toHaveCount(0);
-  // On a phone the page leads with the next or live series, then the
-  // roster, then the full fixture list.
+  // On a phone the page opens on the next or live series, then the roster;
+  // the full fixture list is one tab away.
   const top = (selector: string) =>
     page
       .locator(selector)
       .evaluate((element) => element.getBoundingClientRect().top);
   const rosterTop = await top("#team-roster");
-  expect(rosterTop).toBeLessThan(await top("#team-matches"));
+  await expect(page.locator("#team-matches")).toBeHidden();
   if ((await page.locator("#team-overview").count()) > 0) {
     expect(await top("#team-overview")).toBeLessThan(rosterTop);
   }
@@ -772,6 +772,7 @@ test("team page renders roster, form, and the what-we-need card", async ({
   await expect(
     page.getByRole("link", { name: /^#\d+ of \d+ in the standings$/ }),
   ).toHaveAttribute("href", "/schedule#standings");
+  await openPageTab(page, "Team pages", "Matches");
   const matches = page.locator("#team-matches");
   await matches
     .getByRole("button", { name: "Add to calendar", exact: true })

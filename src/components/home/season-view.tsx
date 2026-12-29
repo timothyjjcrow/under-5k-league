@@ -114,6 +114,8 @@ export function seasonHero(
   viewer: HomeViewer,
   matches: Match[],
   championTeamId: string | null,
+  /** The inhouse queue isn't already leading the page. */
+  inhouseTile = false,
 ): HeroParts {
   const { season } = snapshot;
   const { user, isActiveReg, standinRegistrationOpen } = viewer;
@@ -300,17 +302,16 @@ export function seasonHero(
         />
       </Suspense>
     ) : null;
-  const aside =
-    nextMatch && standing ? (
-      <div className="space-y-2">
-        {nextMatch}
-        {standing}
-      </div>
-    ) : (
-      nextMatch
-    );
+  // Someone signed in with no team gets the queue beside the standin games.
+  const second =
+    standing ??
+    (user && action && inhouseTile ? (
+      <Suspense fallback={null}>
+        <InhouseStrip variant="tile" />
+      </Suspense>
+    ) : null);
 
-  return { action, meta, aside };
+  return { action, meta, aside: nextMatch, second };
 }
 
 /**

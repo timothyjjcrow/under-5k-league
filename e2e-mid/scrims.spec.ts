@@ -234,8 +234,8 @@ test("a team's players find their scrim on /scrims, their team page and Home", a
     await row.getByRole("link", { name: /Lobby setup/ }).click();
     await expect(page).toHaveURL(new RegExp(`/scrims/${f.scrimId}#lobby$`));
 
-    // The team page lists it under Scrims.
-    await page.goto(`/teams/${f.homeId}`);
+    // The team page lists it under Matches.
+    await page.goto(`/teams/${f.homeId}#team-scrims`);
     const scrims = page.locator("#team-scrims");
     await expect(scrims.getByRole("heading", { name: "Scrims", exact: true })).toBeVisible();
     await expect(

@@ -207,11 +207,11 @@ test("a standin offers, the captain picks on the same page, and a drop-out lists
 
     // …and the captain is asked for cover again, wherever they look.
     await page.setViewportSize({ width: 1280, height: 900 });
-    await login(page, f.captain, "/captains");
-    const needs = page.getByRole("list", { name: "Needs you" });
-    await expect(needs).toContainText(`${f.out.name} can't make it`);
+    await login(page, f.captain, `/my-team?match=${f.matchId}`);
+    const lineup = page.locator("#step-lineup");
+    await expect(lineup.locator("summary")).toContainText("Needs you");
     await expect(
-      needs.getByRole("link", { name: /Find a standin/ }),
+      lineup.getByRole("link", { name: /Find a standin/, includeHidden: true }),
     ).toHaveAttribute("href", hub);
     noErrors();
   });

@@ -448,6 +448,7 @@ test("the playoff bracket scrolls inside itself at 360px, not across the page", 
   await trace.click();
   await expect(trace).toHaveAttribute("aria-pressed", "true");
 
+  const section = page.getByRole("tabpanel", { name: "Bracket", exact: true });
   const jump = section.getByRole("group", { name: "Jump within bracket" });
   await jump.getByRole("button", { name: "Final" }).click();
   const middle = (dimensions.scrollWidth - dimensions.clientWidth) / 2;
@@ -1022,7 +1023,7 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   await expect(
     page.getByRole("heading", { name: "Phase control", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Season 10 (audit)").first()).toBeVisible();
+  await expect(page.getByText("Season 10 (audit)").filter({ visible: true }).first()).toBeVisible();
 
   await page.goto("/seasons");
   await expect(
@@ -1352,8 +1353,10 @@ test("playoff simulator keeps official quarterfinals and plays out the remaining
   await expect(page.getByRole("heading", { name: "Recent results" })).toBeHidden();
   await reseed(page, "complete");
   await page.goto("/simulator#sim-bracket");
-  await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
-  await expect(bracket.locator("[data-sim-score]")).toHaveCount(0);
+  // Nothing is left to pick: the link opens the real bracket.
+  const final = page.getByRole("tabpanel", { name: "Bracket", exact: true });
+  await expect(final.getByRole("heading", { name: "Playoff bracket" })).toBeVisible();
+  await expect(page.locator("[data-sim-score]")).toHaveCount(0);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "Copy for Discord" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("League champion");

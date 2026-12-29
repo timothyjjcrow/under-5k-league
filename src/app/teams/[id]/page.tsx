@@ -16,12 +16,12 @@ import { loadTeamScrims, TeamScrims } from "./team-scrims";
 import { TeamRoomLinks } from "@/components/team-room-links";
 import { ShareButton } from "@/components/share-button";
 import { TeamFixtures } from "./team-fixtures";
-import { SectionNav } from "@/components/section-nav";
+import { SectionHashReveal } from "@/components/section-nav";
+import { ViewTabList, ViewTabPanel, ViewTabs, type ViewTab } from "@/components/view-tabs";
 import { ProfileMatchSpotlight } from "@/components/profile-match-spotlight";
 import { profileMatch, profileMatchState } from "@/lib/profile-match";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { getSeasonGameScores } from "@/lib/cached-queries";
-import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
@@ -63,8 +63,7 @@ import styles from "./team-banner.module.css";
 import { rosterHero } from "../team-directory";
 import { comparisonPath, teamProgress } from "../compare-data";
 import { SeasonTrend } from "./season-trend";
-import { CAPTAINS_ANCHOR, CAPTAINS_HREF, captainsMatchHref, captainsPageOpen } from "@/lib/captains";
-import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
+import { MY_TEAM_HREF, myTeamOpen } from "@/lib/captains";
 import { cn } from "@/lib/utils";
 import { draftBudgetsForDisplay } from "@/lib/draft-budgets";
 import { draftSetupOpen } from "@/lib/draft-setup";
@@ -74,7 +73,6 @@ import { ChampionStrip } from "@/components/champion-moment";
 import { getTeamJersey } from "@/lib/team-jerseys";
 import { TeamJerseyLinks } from "@/components/team-jersey-links";
 import { TeamIdentityForm } from "@/components/team-identity-form";
-import { MatchPrep } from "./match-prep";
 import { editTeamIdentity, uploadTeamLogo } from "@/app/actions/teams";
 import { canEditTeamIdentity } from "@/lib/team-identity";
 import { canViewLeagueContact } from "@/lib/visibility";
@@ -387,17 +385,6 @@ export default async function TeamPage({
     nowMs,
     team.season.isActive && team.season.status !== SEASON_STATUS.COMPLETE,
   );
-  // The team's own people get a "Match prep" card for an unfinished series:
-  // check-ins, cover and anything waiting, with links to the match's cards.
-  const prepMatch =
-    viewer &&
-    team.season.isActive &&
-    !team.withdrawn &&
-    featuredMatch &&
-    featuredMatch.status !== "COMPLETED" &&
-    (viewer.id === team.captainId || memberIds.includes(viewer.id))
-      ? featuredMatch
-      : null;
   // Resting this week: say so before the spotlight shows a match a week away.
   const byeWeek =
     team.season.isActive &&
@@ -432,10 +419,12 @@ export default async function TeamPage({
     (team.season.status === SEASON_STATUS.REGULAR_SEASON ||
       team.season.status === SEASON_STATUS.PLAYOFFS) &&
     myMatches.some((m) => m.scheduledAt);
-  const managesTeam = viewer?.id === team.captainId && captainsPageOpen(team.season, team);
-  const captainHref = prepMatch && postAuctionWorkOpen(team.season.status, draftStatus)
-    ? captainsMatchHref(prepMatch.id, CAPTAINS_ANCHOR.matches)
-    : CAPTAINS_HREF;
+  // The viewer's own team this season: My Team holds its private side (check-ins,
+  // the lineup, the captain's controls), and this page stays the public one.
+  const onTeam =
+    !!viewer &&
+    (viewer.id === team.captainId || memberIds.includes(viewer.id)) &&
+    myTeamOpen(team.season, team);
   const progress = row?.played
     ? teamProgress(id, standingsSections(playoffField), allMatches)
     : null;
@@ -447,22 +436,19 @@ export default async function TeamPage({
   });
   const showScrims =
     scrims.upcoming.length + scrims.completed.length > 0 ||
-    (team.season.isActive && managesTeam);
-  const sectionItems = [
-    ...(showOverview ? [{ id: "team-overview", label: "Overview" }] : []),
-    { id: "team-roster", label: "Roster" },
-    ...(myMatches.length > 0 ? [{ id: "team-matches", label: "Matches" }] : []),
-    ...(showScrims ? [{ id: "team-scrims", label: "Scrims" }] : []),
-    ...(progress ? [{ id: "team-progress", label: "Points" }] : []),
-    ...(teamHeroes.length > 0 ? [{ id: "team-heroes", label: "Heroes" }] : []),
-    ...(h2h.length > 0 ? [{ id: "team-rivals", label: "Head-to-head" }] : []),
-    ...(showOutlookCard
-      ? [{ id: "team-outlook", label: "Playoff outlook" }]
-      : []),
-    ...(jersey ? [{ id: "team-jersey", label: "Jerseys" }] : []),
+    (onTeam && viewer?.id === team.captainId);
+  // Four views of the team. Every section keeps its id, so an old link to
+  // one opens the tab that holds it.
+  const tabs: ViewTab[] = [
+    { key: "overview", label: "Overview", hash: "team-roster" },
+    { key: "matches", label: "Matches", hash: "team-matches", owns: ["team-scrims", "team-rivals", "team-progress"] },
+    ...(teamHeroes.length > 0 ? [{ key: "heroes", label: "Heroes", hash: "team-heroes" }] : []),
+    ...(jersey ? [{ key: "jerseys", label: "Jerseys", hash: "team-jersey" }] : []),
   ];
-  const hasRail =
-    !!progress || teamHeroes.length > 0 || h2h.length > 0 || (showOutlookCard && !!myScenario);
+  const sectionIds = [
+    "team-overview", "team-roster", "team-outlook", "team-matches", "team-scrims",
+    "team-progress", "team-rivals", "team-heroes", "team-jersey",
+  ];
   // The crowned team's strip under its header: the resolved champion only
   // (a COMPLETE season, archived ones included), with its final's score.
   const crowned = championPresentation.championTeamId === team.id;
@@ -547,23 +533,23 @@ export default async function TeamPage({
                 {team.season.isActive && !team.withdrawn && (
                   <LiveWatchLink matchIds={myMatches.filter(m => m.status !== "COMPLETED").map(m => m.id)} />
                 )}
-                {managesTeam ? (
-                  <Link href={captainHref} className={textLink("text-sm")}>
-                    Captain tools <LinkArrow />
+                {onTeam ? (
+                  <Link href={MY_TEAM_HREF} className={textLink("inline-flex min-h-11 items-center gap-1 text-sm font-medium")}>
+                    My Team <LinkArrow />
                   </Link>
                 ) : null}
                 {team.season.isActive && !team.withdrawn &&
                   <FollowLink userId={viewer?.id} kind="team" subjectId={team.id} label={team.name} />}
-                {/* A captain's row also holds Captain tools, which pushed More
+                {/* The team's own row also holds My Team, which pushed More
                     onto a line of its own: their Share opens from More. */}
-                <span className={cn("contents", managesTeam && "max-sm:hidden")}>
+                <span className={cn("contents", onTeam && "max-sm:hidden")}>
                   <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
                 </span>
-                {comparable || preDraft || managesTeam || !team.season.isActive ? (
+                {comparable || preDraft || onTeam || !team.season.isActive ? (
                   <span className="sm:hidden">
                     <MoreMenu label="More for this team">
                       {extras}
-                      {managesTeam ? (
+                      {onTeam ? (
                         <ShareButton path={`/teams/${team.id}`} title={team.name} className="min-h-11" />
                       ) : null}
                     </MoreMenu>
@@ -695,8 +681,8 @@ export default async function TeamPage({
             </SiteResult>
           ) : null}
         </div>
-        {canEditTeam ? (
-          // A quiet line, not a full-width bar: it is a once-a-season job,
+        {canEditTeam && !onTeam ? (
+          // An admin's way in; the captain's is My Team's Manage tab. A quiet line, not a full-width bar: it is a once-a-season job,
           // and it sat above everything the captain came for.
           <details className="group mt-2">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded text-xs font-medium text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
@@ -754,97 +740,24 @@ export default async function TeamPage({
         <ByeWeekNote week={byeWeek} who={team.name} next={byeNext} />
       ) : null}
 
-      <SectionNav items={sectionItems} label="Team sections" sticky />
-
-      {/* From lg, two columns: what the team is and plays (the next
-          series, the roster, every fixture) and a rail of its numbers (hero
-          pool, rematches, playoff outlook). A phone reads them in that
-          order. The jerseys keep the full width below. */}
-      <div
-        className={cn(
-          "grid grid-cols-1 items-start gap-5",
-          hasRail &&
-            "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]",
-        )}
-      >
-        <div className="@container min-w-0 space-y-5">
-          {showOverview ? (
-            <section
-              id="team-overview"
-              aria-label="Team overview"
-              className={cn(
-                "scroll-mt-40 grid grid-cols-1 gap-4",
-                !played && featuredMatch && "@2xl:grid-cols-2",
-              )}
-            >
-              {/* Record, points and rank sit in the header once results exist;
-                  before that the draft numbers are what this team is about. */}
-              {!played ? (
-                <div
-                  className={cn(
-                    "grid min-w-0 grid-cols-2 gap-3",
-                    !auctionStarted && spent === 0 && "[&>:first-child]:col-span-2",
-                  )}
-                >
-                  <Stat
-                    label={
-                      displayBudgets.isProjected ? "Projected budget" : "Budget left"
-                    }
-                    value={`$${displayBudget}`}
-                    hint={
-                      displayBudgets.isProjected
-                        ? "Finalized when the auction starts"
-                        : undefined
-                    }
-                  />
-                  <Stat
-                    label="Roster"
-                    value={`${team.members.length}/${team.season.teamSize}`}
-                  />
-                  <Stat label="Avg MMR" value={avgMmr ?? "—"} />
-                  {/* Nothing is spent before the auction opens. */}
-                  {auctionStarted || spent > 0 ? (
-                    <Stat label="Spent" value={`$${spent}`} />
-                  ) : null}
-                </div>
-              ) : null}
-
-              {featuredMatch ? (
-                <ProfileMatchSpotlight
-                  match={featuredMatch}
-                  teams={allTeams}
-                  playoffRounds={playoffRounds}
-                  nowMs={nowMs}
-                />
-              ) : null}
-            </section>
-          ) : null}
-
-          {prepMatch && viewer ? (
-            <Suspense fallback={null}>
-              <MatchPrep
-                match={prepMatch}
-                season={team.season}
-                draftStatus={draftStatus}
-                teamId={team.id}
-                otherTeamName={
-                  teamName.get(
-                    prepMatch.homeTeamId === id
-                      ? prepMatch.awayTeamId
-                      : prepMatch.homeTeamId,
-                  ) ?? "the other team"
-                }
-                roundLabel={matchRoundLabel(prepMatch, playoffRounds)}
-                viewer={viewer}
-                nowMs={nowMs}
-              />
-            </Suspense>
-          ) : null}
-
+      <SectionHashReveal ids={sectionIds} openNested="marked" />
+      <ViewTabs key={team.id} tabs={tabs} page>
+        <div className="sticky top-16 z-20 border-b border-line bg-bg/95 backdrop-blur max-sm:[&_button]:px-1 max-sm:[&_button]:text-sm">
+          <ViewTabList label="Team pages" wide className="border-0 bg-transparent" />
+        </div>
+        <ViewTabPanel tab="overview">
+          <div
+            className={cn(
+              "grid grid-cols-1 items-start gap-5",
+              (showOverview || (showOutlookCard && !!myScenario)) &&
+                "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]",
+            )}
+          >
+            <div className="@container min-w-0 space-y-5">
           <section
             id="team-roster"
             aria-label="Team roster"
-            className="scroll-mt-40 space-y-4"
+            className="scroll-mt-32 space-y-4"
           >
             <Card>
               <CardHeader
@@ -974,9 +887,84 @@ export default async function TeamPage({
             ) : null}
           </section>
 
+            </div>
+            {/* On a phone the next series reads before the roster. */}
+            {showOverview || (showOutlookCard && myScenario) ? (
+              <div className="@container min-w-0 space-y-5 max-lg:-order-1">
+          {showOverview ? (
+            <section
+              id="team-overview"
+              aria-label="Team overview"
+              className="scroll-mt-32 grid grid-cols-1 gap-4"
+            >
+              {/* Record, points and rank sit in the header once results exist;
+                  before that the draft numbers are what this team is about. */}
+              {!played ? (
+                <div
+                  className={cn(
+                    "grid min-w-0 grid-cols-2 gap-3",
+                    !auctionStarted && spent === 0 && "[&>:first-child]:col-span-2",
+                  )}
+                >
+                  <Stat
+                    label={
+                      displayBudgets.isProjected ? "Projected budget" : "Budget left"
+                    }
+                    value={`$${displayBudget}`}
+                    hint={
+                      displayBudgets.isProjected
+                        ? "Finalized when the auction starts"
+                        : undefined
+                    }
+                  />
+                  <Stat
+                    label="Roster"
+                    value={`${team.members.length}/${team.season.teamSize}`}
+                  />
+                  <Stat label="Avg MMR" value={avgMmr ?? "—"} />
+                  {/* Nothing is spent before the auction opens. */}
+                  {auctionStarted || spent > 0 ? (
+                    <Stat label="Spent" value={`$${spent}`} />
+                  ) : null}
+                </div>
+              ) : null}
+
+              {featuredMatch ? (
+                <ProfileMatchSpotlight
+                  match={featuredMatch}
+                  teams={allTeams}
+                  playoffRounds={playoffRounds}
+                  nowMs={nowMs}
+                />
+              ) : null}
+            </section>
+          ) : null}
+
+          {showOutlookCard && myScenario ? (
+            <section
+              id="team-outlook"
+              aria-label="Playoff outlook"
+              className="scroll-mt-32"
+            >
+              <WhatWeNeed scenario={myScenario} teamNames={teamName} rooting={!!rootingHref} />
+            </section>
+          ) : null}
+              </div>
+            ) : null}
+          </div>
+        </ViewTabPanel>
+        <ViewTabPanel tab="matches">
+          <div
+            className={cn(
+              "grid grid-cols-1 items-start gap-5",
+              (!!progress || h2h.length > 0) &&
+                "lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24rem]",
+            )}
+          >
+            <div className="@container min-w-0 space-y-5">
           {myMatches.length === 0 ? (
             // No fixtures yet: one line saying when they come, not an empty card.
-            <p className="rounded-[var(--radius)] border border-line-soft bg-surface/50 px-4 py-3 text-sm text-muted">
+            <p id="team-matches" className="scroll-mt-32 rounded-[var(--radius)] border border-line-soft bg-surface/50 px-4 py-3 text-sm text-muted">
               {draftAhead ? (
                 <>
                   No matches until after the draft.
@@ -1008,7 +996,7 @@ export default async function TeamPage({
           ) : (
             // No overflow-hidden on the card: it would clip the calendar menu.
             // The body clips the rows' hover background to the corners instead.
-            <Card id="team-matches" className="scroll-mt-40">
+            <Card id="team-matches" className="scroll-mt-32">
               <CardHeader
                 title="Matches"
                 headingLevel={2}
@@ -1156,9 +1144,9 @@ export default async function TeamPage({
           {showScrims ? (
             <TeamScrims teamId={team.id} seasonId={team.seasonId} scrims={scrims} />
           ) : null}
-        </div>
-        {hasRail ? (
-          <div className="@container min-w-0 space-y-5">
+            </div>
+            {progress || h2h.length > 0 ? (
+              <div className="@container min-w-0 space-y-5">
           {progress && (
             <SeasonTrend
               key={team.id}
@@ -1168,21 +1156,8 @@ export default async function TeamPage({
               names={teamName}
             />
           )}
-          {teamHeroes.length > 0 ? (
-            <Card id="team-heroes" className="scroll-mt-40">
-              <CardHeader
-                title="Team hero pool"
-                headingLevel={2}
-                subtitle="Most-played heroes across the roster, with win rate"
-              />
-              <CardBody>
-                <HeroPool heroes={teamHeroes} columns="container" />
-              </CardBody>
-            </Card>
-          ) : null}
-
           {h2h.length > 0 ? (
-            <Card id="team-rivals" className="scroll-mt-40">
+            <Card id="team-rivals" className="scroll-mt-32">
               <CardHeader
                 title="Head-to-head"
                 headingLevel={2}
@@ -1233,24 +1208,32 @@ export default async function TeamPage({
             </Card>
           ) : null}
 
-          {showOutlookCard && myScenario ? (
-            <section
-              id="team-outlook"
-              aria-label="Playoff outlook"
-              className="scroll-mt-40"
-            >
-              <WhatWeNeed scenario={myScenario} teamNames={teamName} rooting={!!rootingHref} />
-            </section>
-          ) : null}
+              </div>
+            ) : null}
           </div>
+        </ViewTabPanel>
+        {teamHeroes.length > 0 ? (
+          <ViewTabPanel tab="heroes">
+          
+            <Card id="team-heroes" className="scroll-mt-32">
+              <CardHeader
+                title="Team hero pool"
+                headingLevel={2}
+                subtitle="Most-played heroes across the roster, with win rate"
+              />
+              <CardBody>
+                <HeroPool heroes={teamHeroes} columns="container" />
+              </CardBody>
+            </Card>
+          </ViewTabPanel>
         ) : null}
-      </div>
-
-      {jersey ? (
+        {jersey ? (
+          <ViewTabPanel tab="jerseys">
+      
         <section
           id="team-jersey"
           aria-labelledby="team-jersey-title"
-          className="scroll-mt-40 space-y-4"
+          className="scroll-mt-32 space-y-4"
         >
           <div>
             <h2 id="team-jersey-title" className="text-lg font-semibold">
@@ -1263,7 +1246,9 @@ export default async function TeamPage({
           </div>
           <TeamJerseyLinks jersey={jersey} teamName={team.name} />
         </section>
-      ) : null}
+          </ViewTabPanel>
+        ) : null}
+      </ViewTabs>
     </div>
   );
 }

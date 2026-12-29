@@ -36,7 +36,7 @@ import {
   getViewerFantasyEntered,
   getViewerRegistration,
 } from "@/lib/queries";
-import { captainsPageOpen } from "@/lib/captains";
+import { myTeamOpen } from "@/lib/captains";
 import { joinSeasonCta, type NavContent } from "@/lib/site-nav";
 import { twitchConfigured } from "@/lib/twitch";
 import { siteDescription } from "@/lib/link-preview";
@@ -85,14 +85,14 @@ async function loadNavigation() {
   const [myTeam, draftStatus, registration, seriesLive, seasonHasGames, fantasyEntered, sessionRefreshDue] =
     await Promise.all([
       user && season
-        ? prisma.teamMember.findFirst({
-            where: { seasonId: season.id, userId: user.id },
-            // The team's captain and withdrawal ride along for the
-            // Captains link: no second query.
-            select: {
-              teamId: true,
-              team: { select: { captainId: true, withdrawn: true } },
+        ? // Their roster seat, or the team they captain without holding one:
+          // My Team opens for both, so its link has to show for both.
+          prisma.team.findFirst({
+            where: {
+              seasonId: season.id,
+              OR: [{ captainId: user.id }, { members: { some: { userId: user.id } } }],
             },
+            select: { id: true, withdrawn: true },
           })
         : null,
       // The menus hide Schedule, Fantasy and Pick'em until the auction is
@@ -221,15 +221,10 @@ export default async function RootLayout({
             }
             phase={season?.status ?? null}
             seasonName={season?.name ?? null}
-            myTeamId={myTeam?.teamId ?? null}
-            rostered={!!myTeam && !myTeam.team.withdrawn}
+            myTeamId={myTeam?.id ?? null}
+            rostered={!!myTeam && !myTeam.withdrawn}
             streaming={twitchConfigured()}
-            captaining={
-              !!user &&
-              !!season &&
-              myTeam?.team.captainId === user.id &&
-              captainsPageOpen(season, myTeam.team)
-            }
+            teamOpen={!!season && !!myTeam && myTeamOpen(season, myTeam)}
             draftStatus={draftStatus}
             content={navContent}
             join={join}

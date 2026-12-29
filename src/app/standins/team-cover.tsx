@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { openFixtures } from "@/app/captains/fixture-order";
-import { FixtureSwitcher } from "@/app/captains/fixture-switcher";
+import { openFixtures } from "@/app/my-team/fixture-order";
+import { FixtureSwitcher } from "@/app/my-team/fixture-switcher";
 import { loadMatch } from "@/app/matches/[id]/load";
 import Link from "@/components/app-link";
 import { CardSkeleton, LinkArrow, textLink } from "@/components/ui";

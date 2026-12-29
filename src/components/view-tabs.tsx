@@ -37,6 +37,8 @@ export type ViewTab = {
   key: string;
   label: string;
   anchor?: string;
+  /** Shown after the label (a game tab's winner). */
+  mark?: ReactNode;
   /** The section this view's address names, for `page` tabs. */
   hash?: string;
   /** Sections of this view that mount later, so no panel holds them yet. */
@@ -230,7 +232,9 @@ export function ViewTabList({
                 : "text-muted hover:bg-surface-2 hover:text-fg",
             )}
           >
-            {tab.label}
+            {tab.mark ? (
+              <span className="inline-flex max-w-full items-center justify-center gap-2">{tab.label}{tab.mark}</span>
+            ) : tab.label}
           </button>
         );
       })}

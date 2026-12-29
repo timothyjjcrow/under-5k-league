@@ -9,7 +9,7 @@ import { CheckinAnswers, CheckinBanner } from "@/components/checkin-banner";
 import { Countdown } from "@/components/countdown";
 import { DiscordTag } from "@/components/discord-tag";
 import { Card, LinkArrow, TeamCrest, buttonClasses } from "@/components/ui";
-import { captainsPageOpen } from "@/lib/captains";
+import { myTeamOpen } from "@/lib/captains";
 import {
   checkinCountsText,
   standinSeatText,
@@ -281,7 +281,7 @@ export async function MyNextMatch({
       snapshot,
       viewerId: userId,
       teamId: teamId ?? captained?.id ?? null,
-      captain: captainsPageOpen(season, captained),
+      captain: myTeamOpen(season, captained),
       matches,
       nextMatchId: next?.id ?? null,
       nowMs,

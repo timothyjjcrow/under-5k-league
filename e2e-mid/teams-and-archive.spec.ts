@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+import { openPageTab, expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
 
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(async () => { await db.$disconnect(); });
@@ -51,6 +51,7 @@ test("find a roster by player and narrow the team's fixture list", async ({ page
   await teams.first().click();
   await expect(page.locator("#team-overview a[href^='/matches/']")).toHaveAttribute("href", matchup!);
 
+  await openPageTab(page, "Team pages", "Matches");
   const list = page.locator("#team-matches");
   const rows = list.locator('a[href^="/matches/"]');
   const filters = list.getByRole("group", { name: "Filter team matches" });

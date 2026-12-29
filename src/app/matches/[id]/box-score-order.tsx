@@ -22,6 +22,11 @@ const labels = {
 type Metric = keyof SortStats;
 const Order = createContext<Metric>("netWorth");
 
+/** What the players around this line are sorted by. */
+export function useSortMetric() {
+  return useContext(Order);
+}
+
 /** Missing stats sort last. Equal lines retain their original farm order. */
 export function playerIndices(stats: SortStats[], by: Metric) {
   return stats.map((_, index) => index).sort((a, b) => {
@@ -47,7 +52,7 @@ export function BoxScoreOrder({
   return (
     <Order.Provider value={sort}>
       {metrics.length ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 md:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <label className="flex flex-wrap items-center gap-2 text-sm">
             Sort players
             <select

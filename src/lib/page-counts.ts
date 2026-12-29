@@ -11,7 +11,6 @@
 export const COUNTED_PAGES: readonly (readonly [path: string, name: string])[] = [
   ["/", "Home"],
   ["/admin", "Admin"],
-  ["/captains", "Captains"],
   ["/draft", "Draft"],
   ["/draft/practice", "Practice draft"],
   ["/fantasy", "Fantasy"],
@@ -34,6 +33,7 @@ export const COUNTED_PAGES: readonly (readonly [path: string, name: string])[] =
   ["/news", "News"],
   ["/overlay", "Stream overlay setup"],
   ["/pickem", "Pick'em"],
+  ["/my-team", "My Team"],
   ["/players", "Players"],
   ["/players/compare", "Compare players"],
   ["/players/[id]", "Player pages"],

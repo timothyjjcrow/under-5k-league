@@ -48,7 +48,7 @@ const aliases: Record<string, string> = {
   "/teams": "rosters",
   "/teams?compare=auto#compare-teams": "matchup points team stats side by side",
   "/standins": "substitute player cover replacement stand in",
-  "/captains": "captain team check in reschedule",
+  "/my-team": "captain captains team check in lineup standin reschedule lobby roster",
   "/admin/season": "draft settings format poll roll call",
   "/admin/people": "signups medals approvals roster moves",
   "/admin/matches": "standins tiebreakers results playoffs imports",

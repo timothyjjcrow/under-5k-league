@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { SEASON_STATUS } from "@/lib/constants";
 import { makeCaptain, makeSeason, makeUser, resetDb } from "./factories";
 
-// The Captains page reads what waits on a captain across every open match
+// My Team reads what waits on a captain across every open match
 // of their team (loadCaptainTodoRows), deciding each with the match page's
 // own captainTodos. These pin what the service gathers around it: only the
 // team's open matches, only check-ins for the fixture's current time, the

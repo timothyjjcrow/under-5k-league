@@ -14,7 +14,7 @@
 
 import { LEAGUE_CONFIG } from "./league-config";
 import { ADMIN_TABS } from "./admin-tabs";
-import { CAPTAINS_HREF, CAPTAINS_LABEL } from "./captains";
+import { MY_TEAM_HREF } from "./captains";
 import { DRAFT_STATUS, REGISTRATION_STATUS, SEASON_STATUS } from "./constants";
 import { draftPhasePresentation, seasonPhaseLabel } from "./season-copy";
 
@@ -293,23 +293,24 @@ const NAV_PAGES: readonly NavPage[] = [
 /**
  * The primary row: the season's own pages that are useful right now. The
  * viewer's own team ("My Team") sits where Teams does whenever they are on a
- * roster, including a captain whose team exists before the draft. A sitting
- * captain (`captainsPageOpen`) gets Captains right after it.
+ * roster, including a captain whose team exists before the draft: the page
+ * they run it from while the season is on (`myTeamOpen`), the public team
+ * page once it is over.
  */
 export function seasonNav(
   state: NavState,
   myTeamId: string | null = null,
-  captaining = false,
+  teamOpen = false,
 ): NavLink[] {
   const links: NavLink[] = [];
   for (const page of NAV_PAGES) {
     if (page.group !== "season") continue;
     if (page.visible(state)) links.push(linkFor(page, state));
     if (page.href === "/teams" && myTeamId) {
-      links.push({ href: `/teams/${myTeamId}`, label: "My Team" });
-    }
-    if (page.href === "/teams" && captaining) {
-      links.push({ href: CAPTAINS_HREF, label: CAPTAINS_LABEL });
+      links.push({
+        href: teamOpen ? MY_TEAM_HREF : `/teams/${myTeamId}`,
+        label: "My Team",
+      });
     }
   }
   return links;
@@ -433,10 +434,9 @@ export function phoneDock(
     : has("/schedule")
       ? "/schedule"
       : "/inhouse";
-  // A captain's team tab opens Captains, where they run the team; My Team
-  // moves to the sheet.
-  const teamHref = has(CAPTAINS_HREF)
-    ? CAPTAINS_HREF
+  // My Team while the season runs; a finished season's team page after it.
+  const teamHref = has(MY_TEAM_HREF)
+    ? MY_TEAM_HREF
     : myTeamHref && has(myTeamHref)
       ? myTeamHref
       : has("/teams")

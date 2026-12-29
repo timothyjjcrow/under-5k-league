@@ -157,7 +157,7 @@ export function scrimEndedMessage(m: ScrimScore): string {
     : `Series ended level at ${score}, with no winner.`;
 }
 
-/** Who the viewer is to one scrim, as the page and the Captains page read it. */
+/** Who the viewer is to one scrim, as the page and My Team read it. */
 export type ScrimViewerFacts = {
   isAdmin: boolean;
   captainsHost: boolean;
@@ -189,7 +189,7 @@ export type ScrimManageView = {
 
 /**
  * Which of a scrim's controls this viewer gets: one rule for the scrim's own
- * page and the Captains page, so the two can't disagree. It mirrors the
+ * page and My Team, so the two can't disagree. It mirrors the
  * scrim services' refusals (captains cancel and end a series; captains and
  * coaches manage guests and results; a live scrim can't be cancelled; a
  * finished season takes no changes), and the services re-check all of it.
