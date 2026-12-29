@@ -399,7 +399,9 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     await page.goto(
       "/api/auth/dev?name=Ember&steamId=76561190000008800&admin=1&redirect=/inhouse",
     );
-    await expect(ladder.getByText("101 games played")).toBeAttached();
+    await tabs.getByRole("tab", { name: "Ladder" }).click();
+    await expect(ladder.getByText("101 games played")).toBeVisible();
+    await tabs.getByRole("tab", { name: /^(Queue|Game)/ }).click();
     await page
       .getByRole("button", { name: "Void the last result", exact: true })
       .click();
