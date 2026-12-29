@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { singleSearchParam } from "@/lib/search-params";
 import { getActiveSeason } from "@/lib/season";
 import { getCaptainTeam } from "@/lib/captains-service";
+import { registrationSeasonClosedError } from "@/lib/registration";
 import { STANDIN_MMR_ALLOWANCE } from "@/lib/standin";
 import { shareMetadata } from "@/lib/share-metadata";
 import {
@@ -157,6 +158,8 @@ export default async function StandinsPage({
       ? getCaptainTeam(season.id, viewer.id)
       : Promise.resolve(null),
   ]);
+  // Between seasons nobody can register, so the empty board offers no signup.
+  const signupsShut = !season || !!registrationSeasonClosedError(season.status);
   // An eliminated captain can volunteer on the same terms as a teammate.
   const seat = offerViewer?.seat;
   const canVolunteer = !!seat && !!offerViewer?.activeSignup && seat.eliminated.has(seat.teamId);
@@ -304,10 +307,14 @@ export default async function StandinsPage({
             </p>
           ) : (
             <EmptyState
-              title="No game needs a standin right now"
-              description="This board covers the coming week. A match appears when a player can’t make it or a team is short."
+              title={signupsShut ? "No season is running" : "No game needs a standin right now"}
+              description={
+                signupsShut
+                  ? "Games that need a standin show here once the next season starts."
+                  : "This board covers the coming week. A match appears when a player can’t make it or a team is short."
+              }
               action={
-                viewer && offerViewer?.activeSignup ? undefined : (
+                signupsShut || (viewer && offerViewer?.activeSignup) ? undefined : (
                   <SignupStep viewer={viewer} next="/standins" centered />
                 )
               }

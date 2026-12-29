@@ -399,7 +399,7 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
       .getByRole("button", { name: "Void the last result", exact: true })
       .click();
     await expect(
-      page.getByText("Result voided — Elo recalculated", { exact: true }),
+      page.getByText("Result voided. Elo recalculated", { exact: true }),
     ).toBeVisible();
     await expect(ladder.getByText("100 games played")).toBeVisible();
     expect(

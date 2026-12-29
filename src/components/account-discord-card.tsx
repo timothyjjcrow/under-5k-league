@@ -273,7 +273,7 @@ export function AccountDiscordCard({
                 </div>
                 {pingOptIn.on === null ? (
                   <p className="mt-2 text-xs text-muted">
-                    Couldn&apos;t check your current setting — either Discord
+                    Couldn&apos;t check your current setting. Either Discord
                     is slow right now, or you&apos;re not in the league&apos;s
                     server yet.
                   </p>

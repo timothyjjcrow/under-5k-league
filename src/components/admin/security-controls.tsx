@@ -14,7 +14,7 @@ export function SecurityControls() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-2/40 p-3">
           <p className="min-w-[14rem] flex-1 text-xs text-muted">
             <span className="font-medium text-fg">Sign out all users:</span>{" "}
-            invalidates every active session at once — use if a login token may
+            invalidates every active session at once. Use it if a login token may
             have leaked or an account is compromised. Everyone (including you)
             has to sign in with Steam again.
           </p>

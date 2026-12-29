@@ -816,7 +816,7 @@ export default async function MePage({
                     Your standin assignments
                   </div>
                   <p className="mt-1 text-sm text-muted">
-                    Season over — you covered {coveredMatches}{" "}
+                    Season over. You covered {coveredMatches}{" "}
                     {coveredMatches === 1 ? "match" : "matches"}. Thanks!
                   </p>
                 </div>
@@ -867,7 +867,7 @@ export default async function MePage({
                 <p className="mt-1 text-muted">
                   {isRegistered
                     ? "Your final signup details stay attached to this season's history. Your Discord, Steam and Dota settings on this page remain editable."
-                    : "This season has finished. Watch the dashboard for the next season; your Discord, Steam and Dota settings on this page are ready to carry forward."}
+                    : "This season has finished. Home shows when the next season opens. Your Discord, Steam and Dota settings on this page are ready to carry forward."}
                 </p>
               </div>
             ) : rejoinPaused ? (

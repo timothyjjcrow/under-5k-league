@@ -2125,11 +2125,11 @@ export function DraftRoom({
                       </p>
                     ) : rosterFull ? (
                       <p className="text-muted">
-                        Your roster is full — you&apos;re done bidding.
+                        Your roster is full. You&apos;re done bidding.
                       </p>
                     ) : pricedOut ? (
                       <p className="text-muted">
-                        Priced out — your max bid is ${me.myMaxBid} (reserving $
+                        Priced out: your max bid is ${me.myMaxBid} (reserving $
                         {state.minBid} per remaining slot).
                       </p>
                     ) : watcherText ? (
@@ -3084,7 +3084,7 @@ function AuctionPrimer({
       <ul className="space-y-2 border-t border-line/60 px-5 py-4 text-sm text-muted">
         <li>
           <strong className="text-fg">Captains take turns nominating</strong> a
-          player from the pool — the order rotates while eligible teams and
+          player from the pool. The order rotates while eligible teams and
           players remain. Players and visitors can follow every lot here.
         </li>
         <li>
@@ -3092,7 +3092,7 @@ function AuctionPrimer({
             Idle for {clocks.nominationSeconds}s on your nomination
           </strong>{" "}
           and the draft auto-nominates the top available player at ${minBid} for
-          you — take your time, but not all of it.
+          you, so take your time, but not all of it.
         </li>
         <li>
           <strong className="text-fg">
@@ -3117,7 +3117,7 @@ function AuctionPrimer({
         <li>
           <strong className="text-fg">Captains cost $0</strong> (they fill one
           of the {teamSize} roster seats), and leftover budget is worth nothing
-          once the draft ends — spend it.
+          once the draft ends, so spend it.
         </li>
       </ul>
     </details>

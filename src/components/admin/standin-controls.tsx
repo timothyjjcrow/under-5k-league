@@ -193,7 +193,7 @@ export function StandinControls({
             ABOVE the match blocks instead of replacing them. */}
         {assignOpen && upcoming.length > 0 && !upcoming.some((m) => poolFor(m).length > 0) ? (
           <p className="rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm text-muted">
-            No standins have registered yet — players can sign up as a standin
+            No standins have registered yet. Players can sign up as a standin
             on their profile. Anyone registered but undrafted can cover too.
           </p>
         ) : null}

@@ -796,7 +796,7 @@ export function StandinMatchBlock({
             {needing.length > 0 ? (
               <div className="rounded-md border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs">
                 ✗ Can&apos;t make it:{" "}
-                <b>{needing.map((r) => r.user.name).join(", ")}</b> — assign a
+                <b>{needing.map((r) => r.user.name).join(", ")}</b>. Assign a
                 standin below.
               </div>
             ) : null}
@@ -805,7 +805,7 @@ export function StandinMatchBlock({
                 key={rsvp.userId}
                 className="rounded-md border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs [overflow-wrap:anywhere]"
               >
-                ✗ Can&apos;t make it: <b>{rsvp.user.name}</b> — {note}.
+                ✗ Can&apos;t make it: <b>{rsvp.user.name}</b>: {note}.
               </div>
             ))}
             {standinOut.length > 0 ? (

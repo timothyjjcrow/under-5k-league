@@ -870,7 +870,7 @@ function OpenDotaGuide({
           </li>
         </ol>
         <p className="rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-muted">
-          Not everyone needs this on — a few players per side is enough — but
+          Not everyone needs this on. A few players per side is enough, but
           the more the better. It only exposes games played <b>after</b> you
           enable it, and OpenDota can take a few minutes to index a finished
           game.

@@ -216,7 +216,7 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
   await page.getByLabel(/^Note/).fill("Two of us have exams that night");
   await page.getByRole("button", { name: /^Send ready check/ }).click();
   await expect(
-    page.getByText("Ready check sent — waiting on everyone else"),
+    page.getByText("Ready check sent. Waiting on everyone else"),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page, "/matches/[id] proposer ready check");
 
@@ -236,7 +236,7 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
     .first();
   await imIn.click();
   await expect(imIn).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Thanks — answer the rest too")).toBeVisible();
+  await expect(page.getByText("Thanks. Answer the rest too")).toBeVisible();
   await expectNoHorizontalOverflow(page, "/matches/[id] player ready check");
 
   // The other captain is pointed at it, and locks the first time in without

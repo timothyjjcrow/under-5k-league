@@ -394,8 +394,8 @@ export function PlayoffControls({
               {weekList(dueRegular.pendingWeeks)})
               {status.pending > dueRegular.pending
                 ? `, ${status.pending - dueRegular.pending} still to play`
-                : ""}{" "}
-              — the playoffs are locked until every regular-season result is
+                : ""}
+              . The playoffs are locked until every regular-season result is
               in.
             </div>
           ) : (
@@ -757,7 +757,7 @@ export function PlayoffControls({
           <details className="rounded-lg border border-line px-3 py-2">
             <summary className="cursor-pointer text-xs text-muted hover:text-fg">
               {data.playoffArchive.length} playoff game(s) removed by a bracket
-              reset — OpenDota IDs kept for re-import
+              reset. OpenDota IDs kept for re-import
             </summary>
             <p className="mt-2 text-xs text-muted">
               Paste these into the &ldquo;Match ID or URL&rdquo; box on the

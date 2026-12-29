@@ -229,9 +229,9 @@ function DiscordReachLine({
                 ? "linked players we could check are in the Discord server and pingable"
                 : "linked players are in the Discord server and pingable"}
               {g.missing > 0 ? (
-                <span className="text-danger"> — {g.missing} missing</span>
+                <span className="text-danger">: {g.missing} missing</span>
               ) : g.unknown === 0 && g.pending === 0 ? (
-                <span className="text-success"> — all of them</span>
+                <span className="text-success">: all of them</span>
               ) : null}
             </p>
           ) : null}

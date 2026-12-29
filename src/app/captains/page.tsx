@@ -61,7 +61,10 @@ export default async function CaptainsPage({
     ? await getCaptainTeam(snapshot.season.id, user.id)
     : null;
   if (!snapshot || !team || !captainsPageOpen(snapshot.season, team)) {
-    return <NotACaptain />;
+    // A captain whose season has finished is still a captain: say so.
+    const seasonOver =
+      !!team && !team.withdrawn && snapshot?.season.status === SEASON_STATUS.COMPLETE;
+    return <NotACaptain teamId={seasonOver ? team.id : null} />;
   }
   const { season, draftStatus } = snapshot;
   // A server component renders once per request: one clock for every card.
@@ -168,7 +171,23 @@ export default async function CaptainsPage({
   );
 }
 
-function NotACaptain() {
+function NotACaptain({ teamId }: { teamId: string | null }) {
+  if (teamId) {
+    return (
+      <div className="space-y-5">
+        <PageTitle title="Captains" />
+        <EmptyState
+          title="Your season is finished"
+          description="There are no matches, check-ins or standins left to run. This page opens again if you captain a team next season."
+          action={
+            <Link href={`/teams/${teamId}`} className={buttonClasses("secondary", "sm")}>
+              See your team <LinkArrow />
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
   return (
     <div className="space-y-5">
       <PageTitle title="Captains" />

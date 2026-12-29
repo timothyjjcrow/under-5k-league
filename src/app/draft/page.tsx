@@ -203,7 +203,7 @@ export default async function DraftPage() {
   return (
     <div>
       <DraftHeader seasonName={season.name} status={renderedDraftStatus} />
-      <div className="my-2 flex justify-end">
+      <div className="my-2 flex sm:justify-end">
         <Link href="/draft/practice" data-practice-entry className={buttonClasses("secondary", "sm", "min-h-11")}>Practice auction</Link>
       </div>
       {/* The room handles every draft status itself (waiting → live →

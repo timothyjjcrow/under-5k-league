@@ -203,7 +203,7 @@ function InhouseDiscordControls({
           <p className="text-xs text-muted">
             {board.alertsSeparate ? (
               <>
-                The board&apos;s channel now holds <b>only the board</b> — queue
+                The board&apos;s channel now holds <b>only the board</b>: queue
                 pings, &ldquo;match found&rdquo; and results post in the alerts
                 channel instead.
               </>

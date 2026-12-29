@@ -153,7 +153,7 @@ export function ReadyCheckView({
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {me.hasAccepted ? (
                 <span className="inline-flex items-center gap-2 rounded-lg border border-success/40 bg-success/10 px-4 py-2.5 text-sm font-semibold text-success">
-                  <span aria-hidden>✓</span> Accepted — waiting for the others
+                  <span aria-hidden>✓</span> Accepted. Waiting for the others
                 </span>
               ) : (
                 <>

@@ -259,7 +259,7 @@ export default async function PlayersPage() {
             ) : null}
             {signupRemoved ? (
               <Link href="/me" className={buttonClasses("secondary", "sm", "h-auto min-h-10 text-center")}>
-                Signup removed — see details
+                Signup removed. See details
               </Link>
             ) : showSteamJoin ? (
               <SteamSignInButton next="/me" size="sm" className="max-sm:text-[13px]">

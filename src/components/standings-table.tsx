@@ -319,7 +319,7 @@ export function TiedChip({ className }: { className?: string }) {
   return (
     <span
       role="img"
-      aria-label="Fully tied with a neighbouring team — displayed order is provisional"
+      aria-label="Fully tied with a neighbouring team. Displayed order is provisional"
       title="Points, game difference, series wins and head-to-head are all level. A tie that affects the playoffs is settled by tiebreaker matches after the regular season."
       className={cn("rounded bg-accent/10 px-1.5 py-0.5 text-accent", className)}
     >

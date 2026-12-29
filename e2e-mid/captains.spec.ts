@@ -307,7 +307,7 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     await main.getByRole("button", { name: "+ Add time" }).click();
     await main.getByRole("button", { name: /^Send ready check/ }).click();
     await expect(
-      page.getByText("Ready check sent — waiting on everyone else"),
+      page.getByText("Ready check sent. Waiting on everyone else"),
     ).toBeVisible();
     expect(
       await db.rescheduleRequest.count({
@@ -606,7 +606,7 @@ test("private availability powers a captain's existing ready check without auto 
     await expectNoHorizontalOverflow(page, "ready-check overlap picks");
     expect(await db.rescheduleRequest.count({ where: { matchId: f.matchId } })).toBe(0);
     await main.getByRole("button", { name: /^Send ready check/ }).click();
-    await expect(page.getByText("Ready check sent — waiting on everyone else")).toBeVisible();
+    await expect(page.getByText("Ready check sent. Waiting on everyone else")).toBeVisible();
     const sent = await db.rescheduleRequest.findFirstOrThrow({ where: { matchId: f.matchId, status: "PENDING" },
       include: { votes: true } });
     expect(JSON.parse(sent.options!)).toEqual(offered);

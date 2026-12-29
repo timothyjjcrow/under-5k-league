@@ -24,7 +24,7 @@ export function PoolJump({ shown, sort, onTop, onJump }: {
     <div className="league-select-trigger relative flex h-11 shrink-0 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-1.5 text-xs font-medium text-muted hover:text-fg focus-within:ring-2 focus-within:ring-accent sm:px-3 sm:text-sm">
       <span aria-hidden>Rows<span className="hidden tabular-nums sm:inline"> ({shown.length})</span></span>
       <select
-        aria-label="Rows — jump to players or filters"
+        aria-label="Rows: jump to players or filters"
         title="Jump to a row or return to filters"
         value=""
         className="absolute inset-0 size-full cursor-pointer opacity-0"

@@ -94,22 +94,22 @@ export function draftSetupLockedMessage(
   draftStatus: DraftStatus | string | null | undefined,
 ): string {
   if (draftStatus === DRAFT_STATUS.IN_PROGRESS) {
-    return "The auction is live — draft setup is locked.";
+    return "The auction is live. Draft setup is locked.";
   }
   if (draftStatus === DRAFT_STATUS.PAUSED) {
-    return "The auction is paused, not reset — draft setup is still locked.";
+    return "The auction is paused, not reset. Draft setup is still locked.";
   }
   if (draftStatus === DRAFT_STATUS.COMPLETE) {
     return "The auction is complete — captain setup, order, schedule, and starting budgets are locked.";
   }
   if (seasonStatus === SEASON_STATUS.COMPLETE) {
-    return "The season is complete — draft setup is historical and read-only.";
+    return "The season is complete. Draft setup is historical and read-only.";
   }
   if (seasonStatus === SEASON_STATUS.REGULAR_SEASON) {
-    return "The regular season has begun — draft setup is locked. Use captain handover or Roster moves for operational changes.";
+    return "The regular season has begun. Draft setup is locked. Use captain handover or Roster moves for operational changes.";
   }
   if (seasonStatus === SEASON_STATUS.PLAYOFFS) {
-    return "The playoffs have begun — draft setup is locked. Use captain handover or Roster moves for operational changes.";
+    return "The playoffs have begun. Draft setup is locked. Use captain handover or Roster moves for operational changes.";
   }
   return "Draft setup is not available in the current league state.";
 }

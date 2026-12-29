@@ -1273,7 +1273,7 @@ export function InhouseRoom({
             // Only claim success once the server agrees — the cancel can
             // legitimately lose to a result landing mid-confirm.
             if (await act({ action: "cancel", lobbyId: l.id })) {
-              pushToast("success", "Lobby cancelled — players re-queued");
+              pushToast("success", "Lobby cancelled. Players re-queued");
             }
           }}
         />

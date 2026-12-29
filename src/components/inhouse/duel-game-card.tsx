@@ -391,7 +391,7 @@ export function DuelGameCard({
                   return;
                 }
                 if (await actOn({ action: "duelOver" })) {
-                  pushToast("success", "1v1 marked over — its result comes from OpenDota");
+                  pushToast("success", "1v1 marked over. Its result comes from OpenDota");
                 }
               }}
               className={buttonClasses("ghost", "sm")}

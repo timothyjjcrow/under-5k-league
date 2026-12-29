@@ -184,7 +184,7 @@ export function VoteView({
             disabled={!me.canVote || pending}
             onClick={() => act({ action: "vote", method: "RECORD" })}
             preview={hasWinners ? byRecord.slice(0, 2) : []}
-            previewEmpty="No inhouse wins yet — same as MMR"
+            previewEmpty="No inhouse wins yet, same as MMR"
           />
         </div>
 
@@ -267,7 +267,7 @@ export function VoteView({
 
       {!me.isLoggedIn ? (
         <p className="text-center text-xs text-muted">
-          Sign in to join future inhouses — this one&apos;s already drafting
+          Sign in to join future inhouses. This one&apos;s already drafting
           soon.
         </p>
       ) : null}

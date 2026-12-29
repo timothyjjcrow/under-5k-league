@@ -107,7 +107,7 @@ export function signupsHero(
   ) : isRemovedReg ? (
     <>
       <Link href="/me" className={buttonClasses("secondary", "lg")}>
-        Signup removed — see details
+        Signup removed. See details
       </Link>
       {sideLink}
     </>

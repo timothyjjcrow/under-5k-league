@@ -127,7 +127,7 @@ function ResultRow({
         <span
           role={live ? "img" : undefined}
           aria-label={
-            live ? `Live — series at ${m.homeScore}–${m.awayScore}` : undefined
+            live ? `Live: series at ${m.homeScore}–${m.awayScore}` : undefined
           }
           title={
             done && m.forfeit
