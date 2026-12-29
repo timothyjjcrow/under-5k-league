@@ -80,12 +80,17 @@ async function checkRoomHeader(page: Page, stage: string) {
       name: /^(Sound on|Muted|Turn on sound)$/,
     });
     await expect(sound).toBeVisible();
-    const stripBox = (await strip.boundingBox())!;
-    const soundBox = (await sound.boundingBox())!;
+    // Both in one read: a new stage glides into view, and two reads of a
+    // moving page put the button 13px off a line it sits on.
+    const apart = await strip.evaluate((line, button) => {
+      const middle = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return box.y + box.height / 2;
+      };
+      return Math.abs(middle(line) - middle(button!));
+    }, await sound.elementHandle());
     expect(
-      Math.abs(
-        stripBox.y + stripBox.height / 2 - (soundBox.y + soundBox.height / 2),
-      ),
+      apart,
       `${stage} at ${width}px: Sound sits on the strip's line`,
     ).toBeLessThanOrEqual(6);
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
