@@ -668,8 +668,13 @@ test("match, team, player and season links unfurl with their own picture", async
   );
   await expectPicture(queuePicture);
 
-  // Every other page keeps the league's own picture (each region has its own).
+  // Schedule is the running season's page, so it carries the season's.
   await page.goto("/schedule");
+  expect(
+    (await picturePath('meta[property="og:image"]')).split("?")[0],
+  ).toBe(`/seasons/${season.id}/opengraph-image`);
+  // Every other page keeps the league's own picture (each region has its own).
+  await page.goto("/teams");
   expect(
     (await picturePath('meta[property="og:image"]')).split("?")[0],
   ).toBe(LEAGUE_CONFIG.branding.openGraphImage);

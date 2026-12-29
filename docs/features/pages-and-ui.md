@@ -228,7 +228,8 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   `link-preview-images.ts` over the rules the pages use (standings, seeds,
   `playoffStatusChip`, `resolveChampionPresentation`, the season's crest hues).
   A kickoff is on the league's clock with its zone named: a picture can't
-  adapt to the viewer.
+  adapt to the viewer. The running season's address opens Schedule, so
+  Schedule's preview names that season's picture (`seasonPageMetadata`).
 - **A player's picture is their profile's season card** (`OgPlayerCard`, from
   `playerCardFacts` through `playerPictureText`; rules in
   `players-and-registration.md`): the season line as its kicker, avatar, name,

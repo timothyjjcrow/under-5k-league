@@ -220,7 +220,7 @@ test("hero rankings reverse and the game log narrows to a result or player", asy
 test("record holders and the following marks link to their hero and box score", async ({ page }) => {
   const clean = trackPageErrors(page);
   await page.goto("/records");
-  const records = page.getByRole("region", { name: "Player records" });
+  const records = page.locator("#player-records");
   const toggle = records.getByRole("button", { name: "Show the next best: Most kills", exact: true });
   await untilHydrated(page, toggle);
   await toggle.click();
