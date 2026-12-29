@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
-import { expectNoHorizontalOverflow, openScheduleTools, trackPageErrors, untilHydrated } from "../e2e-mid/helpers";
+import { expectNoHorizontalOverflow, openScheduleTools, trackPageErrors, untilHydrated, openScheduleView } from "../e2e-mid/helpers";
 
 const db = new PrismaClient({ datasources: { db: { url: POSTSEASON_DB_URL } } });
 test.afterAll(async () => { await db.$disconnect(); });
@@ -108,11 +108,12 @@ test("convert a published table without losing Week 1 and preview both playoff b
   await expectNoHorizontalOverflow(page, "Converted season in Admin");
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/schedule");
+  await page.goto("/schedule#standings");
   for (const key of ["A", "B"]) {
     const table = page.getByRole("table", { name: `Group ${key} standings`, exact: true });
     await expect(table.getByRole("rowheader")).toHaveCount(4);
   }
+  await openScheduleView(page, "Matches");
   const plan = page.locator("details").filter({ hasText: "Season plan" });
   await plan.locator("summary").click();
   const steps = plan.getByRole("list", { name: "Season plan" });
@@ -121,6 +122,7 @@ test("convert a published table without losing Week 1 and preview both playoff b
     await expect(steps.getByRole("listitem").filter({ hasText: label })).toContainText("Week 7");
   }
   await expect(steps).not.toContainText("Tiebreakers");
+  await openScheduleView(page, "Bracket");
   const preview = page.locator("#playoff-bracket");
   await preview.locator("summary").click();
   await expect(preview.getByRole("heading", { name: "Upper bracket" })).toBeVisible();

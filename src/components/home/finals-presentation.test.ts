@@ -1,5 +1,5 @@
 import type { Match } from "@prisma/client";
-import { Children, isValidElement } from "react";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SchedulePage from "@/app/schedule/page";
@@ -183,15 +183,7 @@ describe("Home's playoff presentation", () => {
       ...semifinals(),
       fixture("R1M0", "SCHEDULED", "FINAL"),
     ]);
-    const page = await SchedulePage();
-    const destination = Children.toArray(page.props.children).find(
-      (child) =>
-        isValidElement<{ id?: string }>(child) &&
-        child.type === "section" &&
-        child.props.id === "playoff-bracket",
-    );
-    expect(destination).toBeDefined();
-    const html = renderToStaticMarkup(destination);
+    const html = renderToStaticMarkup(await SchedulePage({}));
     expect(html).toContain('id="playoff-bracket"');
     expect(html).toContain("Grand final");
     expect(html).toContain('href="/matches/R1M0"');
@@ -199,7 +191,7 @@ describe("Home's playoff presentation", () => {
     expect(html).toContain("Bad Boys of Dota");
     expect(html).toContain(`dateTime="${kickoff.toISOString()}"`);
     expect(html).toContain("Upcoming");
-    // The phone round list renders the final too, outside the wide bracket.
+    // The Matches view lists the final too.
     expect(html).toMatch(
       /<article\b[^>]*aria-label="w4tkins&#x27;s Team vs Bad Boys of Dota · Upcoming"/,
     );

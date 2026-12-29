@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import { doubleRoundName, doubleSlotLabel, isDoubleSlot } from "@/lib/double-elimination";
-import { FixtureStrip } from "./fixture-strip";
+import { WhatIfButton, WhatIfProvider, WhatIfView, type WhatIfData } from "@/components/what-if/what-if";
+import { scoreOptions } from "@/lib/simulator";
 import { adminHref } from "@/lib/admin-tabs";
 import { seasonPageMetadata } from "@/lib/link-preview-metadata";
 import { ScheduleHeader } from "./schedule-header";
@@ -15,7 +16,6 @@ import {
   settledPlayoffStatus,
 } from "@/components/playoff-outlook";
 import { everyoneQualifies, playoffRaceGroups, type PlayoffVerdict } from "@/lib/home-slate";
-import { AnalysisDisclosure } from "@/components/analysis-disclosure";
 import { leagueProgress, progressSummary } from "@/lib/league-progress";
 import Link from "@/components/app-link";
 import { rootingGuideHref } from "@/lib/rooting-link";
@@ -74,7 +74,6 @@ import { formatLeagueMatchTime } from "@/lib/match-time";
 import { ChampionBanner } from "@/components/champion-banner";
 import { ByeWeekNote } from "@/components/bye-week-note";
 import {
-  bracketColumnCount,
   buildBracketRounds,
   seedsFromFirstRound,
 } from "@/lib/bracket-view";
@@ -121,20 +120,20 @@ import {
   seasonPlan,
   withBracket,
 } from "@/lib/season-format";
+import { parseFormatConfig } from "@/lib/season-format";
 import { parseBreakDates } from "@/lib/season-breaks";
 import {
   bracketSeedLabels,
   standingsSections,
   tableMovement,
 } from "@/lib/season-groups";
-import { SectionHashReveal, SectionNav } from "@/components/section-nav";
+import { SectionHashReveal } from "@/components/section-nav";
 import { weekWrapPath } from "@/lib/week-wrap";
 import {
   Card,
   CardBody,
   CardHeader,
   EmptyState,
-  LinkArrow,
   ScheduleCallout,
   SectionTitle,
   TeamCrest,
@@ -218,7 +217,10 @@ function emptyScheduleCopy(status: string, draftStatus?: string | null) {
   };
 }
 
-export default async function SchedulePage() {
+type Query = Record<string, string | string[] | undefined>;
+
+export default async function SchedulePage({ searchParams }: { searchParams?: Promise<Query> }) {
+  const query = (await searchParams) ?? {};
   const [season, viewer] = await Promise.all([getActiveSeason(), getSessionUser()]);
   if (!season) {
     return (
@@ -440,9 +442,6 @@ export default async function SchedulePage() {
       : null;
   const playoffField = projectPlayoffField(teams, matches, season);
   const standings = playoffField.standings;
-  const rootingHref = rootingGuideHref(
-    season, playoffField, matches, viewerTeam?.withdrawn ? undefined : viewerTeam?.id,
-  );
   // A tie mid-season is just a tie. Only once the regular season is over (or
   // tiebreaker fixtures exist) does it get a tiebreaker badge that holds back
   // its seeds and the projected matchups.
@@ -742,7 +741,6 @@ export default async function SchedulePage() {
     undefined,
     bracketSeedLabels(bracketSeeds, teams),
   );
-  const bracketFoldsOnPhones = bracketColumnCount(bracketRoundsView) > 1;
   const postseasonPhase =
     season.status === "PLAYOFFS" || season.status === "COMPLETE";
   const showTiebreakers =
@@ -786,48 +784,22 @@ export default async function SchedulePage() {
     </>
   );
   const postseasonSection = postseasonPhase ? (
-    <section id="playoff-bracket" className="scroll-mt-20 space-y-4">
-      <SectionTitle>Playoff bracket</SectionTitle>
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SectionTitle>Playoff bracket</SectionTitle>
+        <WhatIfButton view="bracket" />
+      </div>
       {playoff.length > 0 ? (
-        <>
-          {/* Bracket owns horizontal scrolling; the card clips its intrinsic
-              desktop width so phones never gain document-level overflow.
-              A bracket with wings is wider than a phone, so below tablet
-              width the round list leads and the drawn bracket folds away
-              under it. The final alone fits, so it always shows. */}
-          <Card
-            className={
-              bracketFoldsOnPhones
-                ? "hidden overflow-hidden md:block"
-                : "overflow-hidden"
-            }
-          >
-            <CardBody className="p-0 pt-4">
-              <Bracket
-                rounds={bracketRoundsView}
-                championTeamId={championPresentation.championTeamId}
-              />
-            </CardBody>
-          </Card>
-          {playoffRoundViews.length > 0 ? (
-            <ScheduleWeeks weeks={playoffRoundViews} teams={[]} />
-          ) : null}
-          {bracketFoldsOnPhones ? (
-            <div className="md:hidden">
-              <AnalysisDisclosure
-                title="Full bracket"
-                description="Every round side by side. Tap a team to trace its path to the final."
-              >
-                <div className="min-w-0 overflow-hidden">
-                  <Bracket
-                    rounds={bracketRoundsView}
-                    championTeamId={championPresentation.championTeamId}
-                  />
-                </div>
-              </AnalysisDisclosure>
-            </div>
-          ) : null}
-        </>
+        // Bracket owns horizontal scrolling; the card clips its intrinsic
+        // desktop width so phones never gain document-level overflow.
+        <Card className="overflow-hidden">
+          <CardBody className="p-0 pt-4">
+            <Bracket
+              rounds={bracketRoundsView}
+              championTeamId={championPresentation.championTeamId}
+            />
+          </CardBody>
+        </Card>
       ) : (
         <EmptyState
           title={
@@ -896,14 +868,17 @@ export default async function SchedulePage() {
   // the callout says so, as Home does, instead of a slot the vote may change.
   const pollDecidesNight = pollDecidesMatchNight(season, matches, pollOpen);
 
-  // The weeks, then the table and its analysis. The regular season sets
-  // them side by side from xl (see the return); every other phase stacks
-  // them.
   const fixturesBlock = (
     <>
+      {postseasonPhase && playoffRoundViews.length > 0 ? (
+        <section className="space-y-3">
+          <SectionTitle>Playoffs</SectionTitle>
+          <ScheduleWeeks weeks={playoffRoundViews} teams={[]} />
+        </section>
+      ) : null}
       {postseasonPhase && hasFixtures ? (
-        // The playoffs lead the page; the finished regular season folds into
-        // one closed section so the standings stay close to the bracket.
+        // The playoffs lead the matches; the finished regular season folds
+        // into one closed section under them.
         <ScheduleFold
           id="fixtures"
           title="Regular-season results"
@@ -912,7 +887,7 @@ export default async function SchedulePage() {
           {regularWeeks}
         </ScheduleFold>
       ) : (
-        <div id="fixtures" className="scroll-mt-24 space-y-8">
+        <div id="fixtures" className="space-y-8">
           <section className="space-y-4">
             {!hasFixtures ? (
               (() => {
@@ -1029,7 +1004,7 @@ export default async function SchedulePage() {
     <>
       {hasFixtures ? (
         <ViewTabs tabs={standingsTabs}>
-          <Card id="standings" className="scroll-mt-24">
+          <Card>
             <CardHeader
               headingLevel={2}
               title="Standings"
@@ -1110,11 +1085,9 @@ export default async function SchedulePage() {
               ) : null}
               {showPlayoffRace ? (
                 <ViewTabPanel tab="race" className="p-3 sm:p-4">
-                  <PlayoffPicture
+                  <PlayoffRace
                     places={playoffField.bracketSize}
                     standings={playoffField.eligibleStandings}
-                    projectedPairings={playoffField.pairings}
-                    seedLabelByTeam={playoffField.seedLabelByTeam}
                     teamName={teamName}
                     teamLogoUrl={teamLogoUrl}
                     report={stakesReport}
@@ -1124,166 +1097,84 @@ export default async function SchedulePage() {
                   />
                 </ViewTabPanel>
               ) : null}
-              <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line-soft px-4 text-sm">
-                {season.status !== "COMPLETE" && playoffField.bracketSize > 0 && (
-                  <Link href="/simulator" className={textLink("inline-flex min-h-11 items-center")}>
-                    {rootingHref ? "Try scores and see who to root for" : "Try scores"} <LinkArrow />
-                  </Link>
-                )}
-                {standings.length > 1 && (
+              {standings.length > 1 && (
+                <div className="border-t border-line-soft px-4 text-sm">
                   <Link href="/teams?compare=auto#compare-teams" className={textLink("inline-flex min-h-11 items-center")}>
                     Compare teams
                   </Link>
-                )}
-              </div>
+                </div>
+              )}
             </CardBody>
           </Card>
         </ViewTabs>
       ) : null}
     </>
   );
-  // From xl the regular season leads with the standings card at full width
-  // (see the return), so the jump bar is for narrower screens only.
-  const standingsBand = season.status === "REGULAR_SEASON" && hasFixtures;
-  // A jump bar to each section, in page order, for the phone and tablet
-  // reader: mid-season the standings sat under every week, about 3,000px
-  // down a phone. From xl the regular season shows them first.
-  // Direct links need a scroll after streaming, including on layouts without
-  // the jump bar. Leave individual week and round links to their own folds.
-  // Only open the requested section, never its unrelated disclosures.
-  const tiebreakerJump = showTiebreakers
-    ? { id: "tiebreakers", label: "Tiebreakers" }
-    : null;
   const preview = seasonPlanView?.format.doubleElimination;
-  const jumpItems = [
-    postseasonSection ? { id: "playoff-bracket", label: "Bracket" } : null,
-    tiebreakersSettled ? null : tiebreakerJump,
-    hasFixtures
+  // Mid-season the bracket is still a projection: the first round if the
+  // season ended today, once there is a table to seed it from.
+  const firstRound =
+    season.status === "REGULAR_SEASON" &&
+    standings.some((s) => s.played > 0) &&
+    !playoffField.tiebreakers.error &&
+    openTieTeamIds(stakesReport, shownDeadHeatTeamIds).length === 0
+      ? playoffField.pairings
+      : [];
+  const showBracket =
+    postseasonPhase ||
+    (season.status === "REGULAR_SEASON" && hasFixtures &&
+      (playoffField.bracketSize > 0 || showTiebreakers));
+  // Three views, one at a time. Before the first fixture there is only one.
+  const views: ViewTab[] = hasFixtures || playoff.length > 0 ? [
+    { key: "matches", label: "Matches", hash: "fixtures" },
+    ...(hasFixtures
+      ? [{ key: "table", label: "Table", hash: "standings", owns: ["sim-rooting", "sim-games", "sim-outlook"] }]
+      : []),
+    ...(showBracket
+      ? [{ key: "bracket", label: "Bracket", hash: "playoff-bracket", owns: ["sim-bracket"] }]
+      : []),
+  ] : [];
+  const openSeries = matches.some((m) => scoreOptions(m).length > 0);
+  const whatIf: WhatIfData | null =
+    season.isActive && hasFixtures && teams.length > 1 &&
+    parseFormatConfig(season.formatConfig).kind !== "UNREADABLE" &&
+    (season.status === "PLAYOFFS" ||
+      (season.status === "REGULAR_SEASON" && playoffField.bracketSize > 0))
       ? {
-          id: "fixtures",
-          label: postseasonPhase ? "Regular season" : "Fixtures",
+          input: {
+            season: {
+              id: season.id, name: season.name, status: season.status, formatConfig: season.formatConfig,
+              playoffBestOf: season.playoffBestOf, finalBestOf: season.finalBestOf,
+            },
+            teams: sortedTeams.map(({ id, name, logoUrl }) => {
+              const team = teams.find((t) => t.id === id)!;
+              return { id, name, logoUrl, withdrawn: team.withdrawn, groupKey: team.groupKey };
+            }),
+            matches: matches.map((m) => ({
+              id: m.id, week: m.week, scheduledAt: m.scheduledAt, phase: m.phase, status: m.status,
+              bracketSlot: m.bracketSlot, bestOf: m.bestOf, homeTeamId: m.homeTeamId, awayTeamId: m.awayTeamId,
+              homeScore: m.homeScore, awayScore: m.awayScore, winnerTeamId: m.winnerTeamId, forfeit: m.forfeit,
+            })),
+          },
+          streams: season.status === "REGULAR_SEASON" ? (coverage?.streams ?? []) : [],
+          viewerTeamId: viewerTeam && !viewerTeam.withdrawn ? viewerTeam.id : null,
+          table: openSeries,
+          rooting: rootingGuideHref(season, playoffField, matches) !== null,
         }
-      : null,
-    // Head-to-head is a tab of the same card, one tap from here; the race
-    // keeps its own chip because Home points readers at it.
-    // Focus the table tab to switch back from analysis. The card keeps
-    // #standings for external links and seasons without a tab row.
-    hasFixtures
-      ? {
-          id: standingsTabs.length > 1 ? "standings-table" : "standings",
-          label: "Standings",
-        }
-      : null,
-    showPlayoffRace ? { id: "playoff-analysis", label: "Playoff race" } : null,
-    tiebreakersSettled ? tiebreakerJump : null,
-    preview ? { id: "playoff-bracket", label: "Bracket" } : null,
-  ].filter((item): item is { id: string; label: string } => item !== null);
+      : null;
+  // An address with a filter or a scenario opens the view it belongs to.
+  const asked = (key: string) => query[key] !== undefined;
+  const initialView =
+    whatIf && asked("whatif")
+      ? openSeries ? "table" : "bracket"
+      : postseasonPhase && !["team", "week", "weeks", "rounds", "results"].some(asked)
+        ? "bracket"
+        : "matches";
+  const usualTs = usualSlotKickoff(matches, scheduleNow);
 
-  // Mid-season even two are worth a bar: the table is under every week.
-  const showJumps = jumpItems.length >= (standingsBand ? 2 : 3);
-
-  return (
-    <div className={cn("space-y-5", standingsBand && showJumps && "schedule-with-tabs")}
-      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
-      <SectionHashReveal
-        ids={[
-          "streams",
-          "standings",
-          "standings-table",
-          "head-to-head",
-          "playoff-analysis",
-          "fixtures",
-          "this-week",
-          "playoff-bracket",
-        ]}
-        openNested="marked"
-      />
-      <ScheduleHeader
-        title={
-          season.status === "COMPLETE"
-            ? "Season results"
-            : season.status === "PLAYOFFS"
-              ? "Playoffs"
-              : hasFixtures
-                ? "Schedule & Standings"
-                : "Schedule"
-        }
-        season={season.name}
-        progress={season.status === "REGULAR_SEASON" ? progressSummary(progress) : null}
-        // The weekly slot is on the league's clock, then on the reader's
-        // when the two differ. Each fixture shows its own kickoff in the
-        // reader's zone.
-        matchNight={season.status !== "COMPLETE" ? matchNight : null}
-        matchNightTs={usualSlotKickoff(matches, scheduleNow)}
-        calendar={
-          hasTimes ? (
-            <AddToCalendar
-              site={resolveSiteUrl()}
-              teams={calendarTeams}
-              initialTeamId={[...myTeamIds][0]}
-            />
-          ) : undefined
-        }
-      />
-
+  const matchesView = (
+    <>
       {coverage ? <StreamDirectory coverage={coverage} schedule signedIn={!!viewer} /> : null}
-      {standingsBand ? (
-        <FixtureStrip weeks={weekViews} viewerTeamId={[...myTeamIds][0]} nowMs={scheduleNow}
-          skipMatchId={myNextMatch?.id}
-          overdueIds={pendingMsg && season.status === "REGULAR_SEASON" ? progress.awaiting.map((m) => m.id) : undefined} />
-      ) : null}
-      {showJumps ? (
-        <div className={cn(
-          "max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-[13px] max-sm:[&_ul]:justify-between",
-          jumpItems.length === 4 && "max-[370px]:[&_ul]:grid max-[370px]:[&_ul]:grid-cols-2 max-[370px]:[&_a]:w-full max-[370px]:[&_a]:justify-center",
-          standingsBand && "schedule-section-links xl:hidden",
-        )}>
-          <SectionNav
-            items={jumpItems}
-            label="Schedule sections"
-            followHash={false}
-            openNested="marked"
-          />
-        </div>
-      ) : null}
-
-      {viewerByeWeek != null ? (
-        <ByeWeekNote week={viewerByeWeek} who="Your team" />
-      ) : null}
-
-      {myNextMatch ? (
-        <CheckinBanner
-          matchId={myNextMatch.id}
-          scheduleRevision={myNextMatch.scheduleRevision}
-          remainingGames={myNextMatch.status === "LIVE"}
-          heading={`Your next match · ${matchRoundLabel(myNextMatch, playoffGrouping.totalRounds, { bestOf: true })}: ${teamName.get(myNextMatch.homeTeamId)} vs ${teamName.get(myNextMatch.awayTeamId)}`}
-          when={fmtWhen(myNextMatch.scheduledAt)}
-          whenTs={myNextMatch.scheduledAt?.getTime()}
-          myRsvp={myRsvp}
-          viewerIsCaptain={
-            captainTeamIds.has(myNextMatch.homeTeamId) ||
-            captainTeamIds.has(myNextMatch.awayTeamId)
-          }
-          side={mySide}
-          detailsHref={`/matches/${myNextMatch.id}`}
-        />
-      ) : null}
-
-      {reportDue.length > 0 ? (
-        <ReportResultPrompt
-          match={reportDue[0]}
-          more={reportDue.length - 1}
-          label={matchRoundLabel(reportDue[0], playoffGrouping.totalRounds)}
-          opponent={
-            teamName.get(
-              captainTeamIds.has(reportDue[0].homeTeamId)
-                ? reportDue[0].awayTeamId
-                : reportDue[0].homeTeamId,
-            ) ?? "your opponent"
-          }
-        />
-      ) : null}
-
       {scheduleEditingOpen && untimedOpen.length > 0 ? (
         <div className="flex items-start gap-3 rounded-[var(--radius)] border border-accent/40 bg-accent/10 px-4 py-3 text-sm">
           <span aria-hidden className="text-lg leading-none">
@@ -1337,6 +1228,189 @@ export default async function SchedulePage() {
         </details>
       ) : null}
 
+      {fixturesBlock}
+      {/* The season's calendar closes the weeks: it answers "what comes after
+          these". */}
+      {seasonPlanView ? (
+        <SeasonPlanFold
+          plan={seasonPlanView.plan}
+          formatLine={formatName(seasonPlanView.format)}
+          description={describeSeasonFormat(seasonPlanView.format)}
+        />
+      ) : null}
+    </>
+  );
+  const tableView = (
+    <>
+      {whatIf?.table ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3">
+          <p className="min-w-0 flex-1 basis-56 text-sm text-muted">
+            {whatIf.rooting
+              ? "Try the scores still to come and see who to root for."
+              : "Try the scores still to come and see where everyone would finish."}
+          </p>
+          <WhatIfButton view="table" />
+        </div>
+      ) : null}
+      {standingsBlock}
+    </>
+  );
+  const bracketView = (
+    <>
+      {postseasonSection}
+      {!postseasonPhase ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3">
+          <p className="min-w-0 flex-1 basis-56 text-sm text-muted">
+            The bracket is set when the regular season ends. Play it out now with your own scores.
+          </p>
+          <WhatIfButton view="bracket" />
+        </div>
+      ) : null}
+      {showTiebreakers && !tiebreakersSettled ? (
+        <section id="tiebreakers" className="space-y-4">
+          <SectionTitle>Tiebreaker bracket</SectionTitle>
+          {season.status === "REGULAR_SEASON" ? (
+            <TiebreakerNotice
+              report={stakesReport}
+              projection={playoffField}
+              teams={teams}
+              regularComplete={status.allComplete}
+              hasTiebreakers={tiebreakers.length > 0}
+              scheduleLink={false}
+            />
+          ) : null}
+          {tiebreakerBody}
+        </section>
+      ) : null}
+      {firstRound.length > 0 ? (
+        <FirstRound
+          pairings={firstRound}
+          seedLabelByTeam={playoffField.seedLabelByTeam}
+          teamName={teamName}
+          teamLogoUrl={teamLogoUrl}
+        />
+      ) : null}
+      {preview ? (
+        <Card className="overflow-hidden">
+          <CardHeader
+            headingLevel={2}
+            title="Double-elimination bracket"
+            subtitle="Where each group finish leads and how teams reach the grand final."
+          />
+          <CardBody className="p-0 pt-4">
+            <Bracket rounds={[]} championTeamId={null} preview={{ reset: preview.reset }} />
+          </CardBody>
+        </Card>
+      ) : null}
+      {!postseasonPhase && !preview && firstRound.length === 0 && !showTiebreakers ? (
+        <EmptyState
+          title="No bracket yet"
+          description={`The top ${playoffField.bracketSize} teams play for the title. The first matchups appear here once results come in.`}
+        />
+      ) : null}
+      {showTiebreakers && tiebreakersSettled ? (
+        <ScheduleFold
+          id="tiebreakers"
+          title="Tiebreaker bracket"
+          description={
+            tiebreakerResultLine(tiebreakerBrackets.groups) ??
+            "Settled before the playoffs"
+          }
+          rememberParam="tiebreaker"
+          openOnFilter={false}
+        >
+          <div className="space-y-4">{tiebreakerBody}</div>
+        </ScheduleFold>
+      ) : null}
+    </>
+  );
+
+  return (
+    <div className={cn("space-y-5", views.length > 1 && "schedule-with-tabs")}
+      data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
+      <SectionHashReveal
+        ids={[
+          "streams",
+          "standings",
+          "standings-table",
+          "head-to-head",
+          "playoff-analysis",
+          "fixtures",
+          "this-week",
+          "playoff-bracket",
+          "tiebreakers",
+          "sim-rooting",
+          "sim-games",
+          "sim-outlook",
+          "sim-bracket",
+        ]}
+        openNested="marked"
+      />
+      <ScheduleHeader
+        title={
+          season.status === "COMPLETE"
+            ? "Season results"
+            : season.status === "PLAYOFFS"
+              ? "Playoffs"
+              : hasFixtures
+                ? "Schedule & Standings"
+                : "Schedule"
+        }
+        season={season.name}
+        progress={season.status === "REGULAR_SEASON" ? progressSummary(progress) : null}
+        // The weekly slot is on the league's clock, then on the reader's
+        // when the two differ. Each fixture shows its own kickoff in the
+        // reader's zone.
+        matchNight={season.status !== "COMPLETE" ? matchNight : null}
+        matchNightTs={usualTs}
+        calendar={
+          hasTimes ? (
+            <AddToCalendar
+              site={resolveSiteUrl()}
+              teams={calendarTeams}
+              initialTeamId={[...myTeamIds][0]}
+            />
+          ) : undefined
+        }
+      />
+
+      {viewerByeWeek != null ? (
+        <ByeWeekNote week={viewerByeWeek} who="Your team" />
+      ) : null}
+
+      {myNextMatch ? (
+        <CheckinBanner
+          matchId={myNextMatch.id}
+          scheduleRevision={myNextMatch.scheduleRevision}
+          remainingGames={myNextMatch.status === "LIVE"}
+          heading={`Your next match · ${matchRoundLabel(myNextMatch, playoffGrouping.totalRounds, { bestOf: true })}: ${teamName.get(myNextMatch.homeTeamId)} vs ${teamName.get(myNextMatch.awayTeamId)}`}
+          when={fmtWhen(myNextMatch.scheduledAt)}
+          whenTs={myNextMatch.scheduledAt?.getTime()}
+          myRsvp={myRsvp}
+          viewerIsCaptain={
+            captainTeamIds.has(myNextMatch.homeTeamId) ||
+            captainTeamIds.has(myNextMatch.awayTeamId)
+          }
+          side={mySide}
+          detailsHref={`/matches/${myNextMatch.id}`}
+        />
+      ) : null}
+
+      {reportDue.length > 0 ? (
+        <ReportResultPrompt
+          match={reportDue[0]}
+          more={reportDue.length - 1}
+          label={matchRoundLabel(reportDue[0], playoffGrouping.totalRounds)}
+          opponent={
+            teamName.get(
+              captainTeamIds.has(reportDue[0].homeTeamId)
+                ? reportDue[0].awayTeamId
+                : reportDue[0].homeTeamId,
+            ) ?? "your opponent"
+          }
+        />
+      ) : null}
+
       {champion && championPresentation.championTeamId ? (
         <ChampionBanner
           teamId={championPresentation.championTeamId}
@@ -1360,81 +1434,37 @@ export default async function SchedulePage() {
         </div>
       ) : null}
 
-      {postseasonSection}
-
-      {showTiebreakers && !tiebreakersSettled ? (
-        <section id="tiebreakers" className="scroll-mt-24 space-y-4">
-          <SectionTitle>Tiebreaker bracket</SectionTitle>
-          {season.status === "REGULAR_SEASON" ? (
-            <TiebreakerNotice
-              report={stakesReport}
-              projection={playoffField}
-              teams={teams}
-              regularComplete={status.allComplete}
-              hasTiebreakers={tiebreakers.length > 0}
-              scheduleLink={false}
-            />
-          ) : null}
-          {tiebreakerBody}
-        </section>
-      ) : null}
-
-      {/* The regular season leads with the standings from xl: one
-          full-width card (two groups side by side, the head-to-head grid
-          and the playoff race as its tabs) above the weeks, whose cards then
-          go three across. It replaces a 30rem sticky rail that scrolled on
-          its own, beside the page, as soon as two groups' tables were taller
-          than the screen. Phones keep the weeks first (this week's fixtures
-          are what they came for) with the jump bar down to the table. The
-          other phases keep one column: the playoffs lead with the bracket
-          and fold the finished weeks away. */}
-      {standingsBand ? (
-        <div className="flex flex-col gap-5">
-          <div className="min-w-0">{fixturesBlock}</div>
-          <div className="min-w-0 xl:order-first">{standingsBlock}</div>
-        </div>
+      {views.length > 1 ? (
+        <ViewTabs tabs={views} initial={initialView} page>
+          <WhatIfProvider data={whatIf}>
+            <div className="schedule-views z-20 bg-bg">
+              <ViewTabList label="Schedule views" wide />
+            </div>
+            <ViewTabPanel tab="matches" className="scroll-mt-32 space-y-5">
+              {matchesView}
+            </ViewTabPanel>
+            {hasFixtures ? (
+              <ViewTabPanel tab="table" className="scroll-mt-32">
+                <div id="standings">
+                  <WhatIfView view="table">{tableView}</WhatIfView>
+                </div>
+              </ViewTabPanel>
+            ) : null}
+            {showBracket ? (
+              <ViewTabPanel tab="bracket" className="scroll-mt-32">
+                <div id="playoff-bracket">
+                  <WhatIfView view="bracket">{bracketView}</WhatIfView>
+                </div>
+              </ViewTabPanel>
+            ) : null}
+          </WhatIfProvider>
+        </ViewTabs>
       ) : (
         <>
-          {fixturesBlock}
-          {standingsBlock}
+          {matchesView}
+          {postseasonPhase ? <div id="playoff-bracket">{bracketView}</div> : null}
         </>
       )}
-
-      {/* The season's calendar closes the page: it answers "what comes after
-          these weeks", and at the top it stood between a phone reader and
-          the first fixture. */}
-      {seasonPlanView ? (
-        <SeasonPlanFold
-          plan={seasonPlanView.plan}
-          formatLine={formatName(seasonPlanView.format)}
-          description={describeSeasonFormat(seasonPlanView.format)}
-        />
-      ) : null}
-
-      {preview ? (
-        <AnalysisDisclosure
-          id="playoff-bracket"
-          title="Double-elimination bracket"
-          description="See where each group finish leads and how teams reach the grand final."
-        >
-          <Bracket rounds={[]} championTeamId={null} preview={{ reset: preview.reset }} />
-        </AnalysisDisclosure>
-      ) : null}
-
-      {showTiebreakers && tiebreakersSettled ? (
-        <ScheduleFold
-          id="tiebreakers"
-          title="Tiebreaker bracket"
-          description={
-            tiebreakerResultLine(tiebreakerBrackets.groups) ??
-            "Settled before the playoffs"
-          }
-          rememberParam="tiebreaker"
-          openOnFilter={false}
-        >
-          <div className="space-y-4">{tiebreakerBody}</div>
-        </ScheduleFold>
-      ) : null}
     </div>
   );
 }
@@ -1486,15 +1516,22 @@ const RACE_GROUP: Record<
 };
 
 // The Playoff race tab: every team under In, In the hunt or Out (the reader's
-// own first in its list), then the first round if the season ended today, by
-// the seeding rule Start playoffs uses. It draws straight into the standings
+// own first in its list). The first round they would play is on the Bracket
+// view. It draws straight into the standings
 // card's panel: it used to be a second card inside it, with twelve equal
 // tiles in table order.
-function PlayoffPicture({
+/** Teams a tie still holds back, once the results behind it are final. */
+function openTieTeamIds(report: ScenarioReport | null, unresolvedTeamIds: string[]) {
+  if (report?.forecast?.basis !== "final") return unresolvedTeamIds;
+  return unresolvedTeamIds.filter((id) => {
+    const outlook = report.teams.get(id)?.outlook;
+    return !outlook || outlook.qualificationTiebreaker > 0 || outlook.seedingTiebreaker > 0;
+  });
+}
+
+function PlayoffRace({
   places,
   standings,
-  projectedPairings,
-  seedLabelByTeam,
   teamName,
   teamLogoUrl,
   report,
@@ -1504,10 +1541,6 @@ function PlayoffPicture({
 }: {
   places: number;
   standings: ReturnType<typeof computeStandings>;
-  /** The field's first round (`projectPlayoffField().pairings`): A1–B4… in groups. */
-  projectedPairings: Pairing[];
-  /** The field's seed names: "3", or "A2" in a group season. */
-  seedLabelByTeam: Map<string, string>;
   teamName: Map<string, string>;
   teamLogoUrl: Map<string, string | null>;
   report: ScenarioReport | null;
@@ -1516,14 +1549,7 @@ function PlayoffPicture({
   viewerTeamId?: string;
 }) {
   const order = standings.map((s) => s.teamId);
-  const pendingTeamIds = report?.forecast?.basis === "final"
-    ? unresolvedTeamIds.filter((id) => {
-        const outlook = report.teams.get(id)?.outlook;
-        return !outlook || outlook.qualificationTiebreaker > 0 || outlook.seedingTiebreaker > 0;
-      })
-    : unresolvedTeamIds;
-  const pairings =
-    pendingTeamIds.length > 0 || tiebreakerError ? [] : projectedPairings;
+  const pendingTeamIds = openTieTeamIds(report, unresolvedTeamIds);
   const groups = playoffRaceGroups(order, report, viewerTeamId);
   const everyone = everyoneQualifies(report);
   const qualified = groups.find((group) => group.key === "in")?.teamIds.length ?? 0;
@@ -1669,43 +1695,52 @@ function PlayoffPicture({
         // One "How this works" for the whole race, not one per team.
         <PlayoffOutlookFootnote scenarios={scenarios} teamNames={teamName} />
       ) : null}
-      {pairings.length > 0 ? (
-        <section className="min-w-0">
-          <h3 className="text-xs font-semibold uppercase tracking-[0.15em] text-fg">
-            Playoff picture
-          </h3>
-          <p className="mt-0.5 text-xs text-muted">
-            The first round if the season ended today
-          </p>
-          <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {pairings.map((p, index) => (
-              <div
-                key={p.home}
-                className="relative grid min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-line bg-gradient-to-br from-surface-2/70 to-surface text-sm"
-              >
-                <div className="flex items-center justify-between border-b border-line-soft px-4 py-2 text-[11px] uppercase tracking-wider text-muted">
-                  <span>Matchup {String(index + 1).padStart(2, "0")}</span>
-                  <span className="text-accent">Projected</span>
-                </div>
-                <ProjectedSide
-                  teamId={p.home}
-                  seed={seedLabelByTeam.get(p.home)}
-                  teamName={teamName}
-                  teamLogoUrl={teamLogoUrl}
-                />
-                <div aria-hidden className="mx-4 h-px bg-line-soft" />
-                <ProjectedSide
-                  teamId={p.away}
-                  seed={seedLabelByTeam.get(p.away)}
-                  teamName={teamName}
-                  teamLogoUrl={teamLogoUrl}
-                />
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
     </div>
+  );
+}
+
+/** The first round by the seeding rule Start playoffs uses. */
+function FirstRound({ pairings, seedLabelByTeam, teamName, teamLogoUrl }: {
+  /** `projectPlayoffField().pairings`: A1–B4… in groups. */
+  pairings: Pairing[];
+  /** The field's seed names: "3", or "A2" in a group season. */
+  seedLabelByTeam: Map<string, string>;
+  teamName: Map<string, string>;
+  teamLogoUrl: Map<string, string | null>;
+}) {
+  return (
+    <section className="min-w-0">
+      <SectionTitle>Playoff picture</SectionTitle>
+      <p className="mt-0.5 text-xs text-muted">
+        The first round if the season ended today
+      </p>
+      <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {pairings.map((p, index) => (
+          <div
+            key={p.home}
+            className="relative grid min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-line bg-gradient-to-br from-surface-2/70 to-surface text-sm"
+          >
+            <div className="flex items-center justify-between border-b border-line-soft px-4 py-2 text-[11px] uppercase tracking-wider text-muted">
+              <span>Matchup {String(index + 1).padStart(2, "0")}</span>
+              <span className="text-accent">Projected</span>
+            </div>
+            <ProjectedSide
+              teamId={p.home}
+              seed={seedLabelByTeam.get(p.home)}
+              teamName={teamName}
+              teamLogoUrl={teamLogoUrl}
+            />
+            <div aria-hidden className="mx-4 h-px bg-line-soft" />
+            <ProjectedSide
+              teamId={p.away}
+              seed={seedLabelByTeam.get(p.away)}
+              teamName={teamName}
+              teamLogoUrl={teamLogoUrl}
+            />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

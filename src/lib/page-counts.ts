@@ -50,7 +50,6 @@ export const COUNTED_PAGES: readonly (readonly [path: string, name: string])[] =
   ["/seasons", "Seasons"],
   ["/seasons/[id]", "Season pages"],
   ["/seasons/[id]/weeks/[week]", "Weekly wraps"],
-  ["/simulator", "Playoff simulator"],
   ["/standins", "Standins"],
   ["/teams", "Teams"],
   ["/teams/[id]", "Team pages"],

@@ -22,21 +22,21 @@ function render(rows: SimBracketRow[], patch: Partial<SimBracket> = {}) {
   return renderToStaticMarkup(createElement(SimDraw, {
     bracket: { double: false, reset: false, championId: null, provisional: false, blocker: null, rows, ...patch },
     teams, focus: "A",
-    scoreHref: (key, score) => "/simulator?" + key + "=" + (score ? score.homeScore + "-" + score.awayScore : "clear"),
+    onScore: () => {},
   }));
 }
 
 describe("projected bracket", () => {
-  it("shows the focused path, both crests and links only for legal scores", () => {
+  it("shows the focused path, both crests and buttons only for legal scores", () => {
     const html = render([game], { provisional: true });
     expect(html).toContain("Seeds may change");
     expect(html).toContain('aria-label="Playoff path for Radiant"');
     expect(html).toContain('href="#sim-slot-R0M0"');
     expect(html).toContain('data-team-hue="A"');
     expect(html).toContain('data-team-hue="B"');
-    expect(html).toContain('href="/simulator?a-b=2-1"');
+    expect(html).toContain('data-sim-score="2-1"');
     expect(html).toContain('aria-label="2–1 · Radiant vs Dire"');
-    expect(html).toContain('href="/simulator?a-b=1-2"');
+    expect(html).toContain('data-sim-score="1-2"');
     expect(html).not.toContain("data-sim-clear");
     expect(html).not.toContain("data-sim-champion");
     expect(html).not.toContain("<form");
@@ -47,8 +47,8 @@ describe("projected bracket", () => {
       pick: homeWin, winnerId: "A", loserId: "B" }], { championId: "A" });
     expect(html).toContain("Live 1–0");
     expect(html).toContain("Your pick");
-    expect(html).toContain('aria-current="true"');
-    expect(html).toContain('href="/simulator?a-b=clear"');
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('data-sim-clear="true"');
     expect(html).toContain("Projected champion");
     expect(html).toContain('data-sim-champion="A"');
     expect(html).not.toContain("Official result");

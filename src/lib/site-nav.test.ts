@@ -129,7 +129,7 @@ describe("site navigation", () => {
       "League",
     ]);
     expect(full.map((section) => section.links.map((l) => l.label))).toEqual([
-      ["Scrims", "Standins", "Fantasy", "Pick'em", "Playoff race"],
+      ["Scrims", "Standins", "Fantasy", "Pick'em"],
       ["Stats", "League news", "Seasons & champions", "How it works & rules"],
     ]);
   });

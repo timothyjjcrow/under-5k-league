@@ -7,11 +7,11 @@ type NextLinkProps = Omit<ComponentProps<typeof NextLink>, "ref"> & {
   ref?: Ref<HTMLAnchorElement>;
 };
 
-// Each pick links to a new set of possible scores. Keep the two entry
-// pages discoverable without inviting crawlers into every combination.
+// Shared picks are a set of possible scores in the address. Keep Schedule
+// discoverable without inviting crawlers into every combination.
 function isScenarioQuery(href: NextLinkProps["href"]) {
   if (typeof href === "string") {
-    return href.startsWith("/simulator?") || href.startsWith("/rooting?");
+    return href.startsWith("/schedule?whatif=") || href.startsWith("/simulator?") || href.startsWith("/rooting?");
   }
   if (href.protocol || href.host || href.hostname) return false;
   return (

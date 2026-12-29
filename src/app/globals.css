@@ -111,17 +111,15 @@
   scroll-padding-top: 4rem;
 }
 
-/* Keep regular-season fixtures and standings one tap apart. Leave short
-   screens and the two-row phone layout their full reading space. */
-@media (370px <= width < 80rem) and (min-height: 680px) {
-  .schedule-section-links {
+/* Schedule's views stay one tap apart under the header, and a jump inside
+   one lands below them. Leave short screens their full reading space. */
+@media (min-height: 480px) {
+  .schedule-views {
     position: sticky;
     top: 4rem;
-    z-index: 20;
-    background: var(--color-bg);
   }
-  .schedule-with-tabs :is(#fixtures, #this-week, #standings, #standings-table, #head-to-head, #playoff-analysis, #tiebreakers) {
-    scroll-margin-top: 7.75rem;
+  .schedule-with-tabs :is([id], [role="tabpanel"]) {
+    scroll-margin-top: 8rem;
   }
 }
 .league-toasts {

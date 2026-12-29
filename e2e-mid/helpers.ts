@@ -550,3 +550,10 @@ export async function onQuietNight(
     await move((kickoff) => kickoff);
   }
 }
+
+/** Open one of Schedule's views: Matches, Table or Bracket. */
+export async function openScheduleView(page: Page, name: "Matches" | "Table" | "Bracket") {
+  const views = page.getByRole("tablist", { name: "Schedule views" });
+  await untilHydrated(page, views);
+  await views.getByRole("tab", { name, exact: true }).click();
+}

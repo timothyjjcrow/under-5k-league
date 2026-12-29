@@ -4,7 +4,7 @@ import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
 import {
   expectNoHorizontalOverflow,
   trackPageErrors,
-  untilHydrated,
+  untilHydrated, openScheduleView
 } from "../e2e-mid/helpers";
 
 async function expectFinalTracker(
@@ -13,6 +13,7 @@ async function expectFinalTracker(
   eliminated: string[],
 ) {
   await page.goto("/schedule");
+  await openScheduleView(page, "Table");
   // The playoff race is a tab of the standings card; a click before
   // hydration is lost.
   const race = page.getByRole("tab", { name: "Playoff race", exact: true });

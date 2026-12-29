@@ -315,7 +315,7 @@ describe("/schedule wires the page to the tested rules", () => {
   });
 
   it("draws the playoff race into the standings card, not a card of its own", () => {
-    const race = page.slice(page.indexOf("function PlayoffPicture("), page.indexOf("function ProjectedSide("));
+    const race = page.slice(page.indexOf("function PlayoffRace("), page.indexOf("function FirstRound("));
     expect(race.length).toBeGreaterThan(500);
     expect(race).not.toContain("<Card");
   });

@@ -25,12 +25,11 @@ test("who to root for follows the chosen team, verified broadcasts and hypotheti
     if (!await live.isVisible()) await selected.locator("details[data-rooting-neutral] summary").click();
     await expect(live).toBeVisible();
   };
-  await page.goto("/schedule");
-  const entry = main.locator('a[href="/simulator"]').first();
-  await untilHydrated(page, entry);
-  await entry.click();
-  await expect(main.getByRole("heading", { level: 1, name: "Playoff race" })).toBeVisible();
-  await main.getByRole("navigation", { name: "Focus team" }).locator('a[href*="team=' + own.homeTeamId + '"]').click();
+  // An address from before the race moved into Schedule.
+  await page.goto("/rooting");
+  await expect(page).toHaveURL(/\/schedule\?whatif=1#sim-rooting$/);
+  await expect(main.getByText("Follow a team above to see which other games help it.")).toBeInViewport();
+  await main.getByRole("combobox", { name: "Follow a team" }).selectOption(own.homeTeamId);
   await expect(selected.locator('[data-rooting-match="' + own.id + '"]')).toHaveCount(0);
   await openLive();
   await expect(selected.locator("[data-rooting-watch]")).toHaveCount(0);
@@ -50,7 +49,7 @@ test("who to root for follows the chosen team, verified broadcasts and hypotheti
   try {
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
     await page.goto("/teams/" + own.homeTeamId);
-    const teamEntry = main.locator('a[href^="/simulator?team=' + own.homeTeamId + '"]').first();
+    const teamEntry = main.locator('a[href^="/schedule?whatif=' + own.homeTeamId + '"]').first();
     await untilHydrated(page, teamEntry);
     await teamEntry.click();
     await openLive();
@@ -74,18 +73,20 @@ test("who to root for follows the chosen team, verified broadcasts and hypotheti
     await expect(main.getByText("Review picks · 1")).toBeVisible();
     await expect(live).toHaveCount(0);
     const picked = page.url();
-    expect(new URL(picked).pathname).toBe("/simulator");
+    expect(new URL(picked).pathname).toBe("/schedule");
     await expect(main.locator('[data-sim-count="1"]')).toBeVisible();
     await mini.getByRole("button", { name: "Remove @" + login }).click();
     await expect(player).toHaveCount(0);
     await expect(main.locator('[data-sim-match="' + active.id + '"] [data-sim-result="1-1"]'))
-      .toHaveAttribute("aria-current", "true");
-    // An old rooting guide link opens this page with its team and picks.
-    const old = await request.get(picked.replace("/simulator?", "/rooting?"), { maxRedirects: 0 });
-    expect(old.status()).toBe(308);
-    const target = new URL(old.headers()["location"], picked);
-    expect(target.pathname + target.search + target.hash)
-      .toBe(new URL(picked).pathname + new URL(picked).search + "#sim-rooting");
+      .toHaveAttribute("aria-pressed", "true");
+    // An old guide link lands here with its team and picks.
+    const query = new URL(picked).searchParams;
+    const old = await browser.newPage({ baseURL });
+    try {
+      await old.goto("/rooting?" + new URLSearchParams({ team: own.homeTeamId, p: query.get("p")! }));
+      await expect(old).toHaveURL(new RegExp("/schedule\\?whatif=" + own.homeTeamId + "&p=.+#sim-rooting$"));
+      await expect(old.locator('[data-sim-count="1"]')).toBeVisible();
+    } finally { await old.close(); }
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     const copy = main.getByRole("button", { name: "Copy for Discord" });
     await untilHydrated(page, copy);
@@ -93,7 +94,7 @@ test("who to root for follows the chosen team, verified broadcasts and hypotheti
     await expect(main.getByRole("button", { name: "Copied for Discord" })).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     expect(text).toContain("**Playoff scenario** · 1 pick");
-    expect(text.split("\n").at(-1)).toBe(page.url());
+    expect(text.split("\n").at(-1)).toBe(page.url().split("#")[0]);
     const friend = await browser.newPage({ baseURL, viewport: { width: 320, height: 720 } });
     try {
       const friendCheck = trackPageErrors(friend);
@@ -101,12 +102,9 @@ test("who to root for follows the chosen team, verified broadcasts and hypotheti
       await expect(friend.locator('[data-rooting-focus="' + own.homeTeamId + '"]')).toBeVisible();
       await expect(friend.locator('[data-rooting-match="' + active.id + '"]')).toHaveCount(0);
       await friend.getByText("Review picks · 1").click();
-      const picker = friend.getByRole("navigation", { name: "Focus team" });
-      await picker.getByRole("button", { name: /Show all .* teams/ }).click();
-      await expect(picker.getByRole("button")).toHaveAttribute("aria-expanded", "true");
       const picks = friend.locator("[data-sim-picks]");
       await expect(picks).toContainText("1–1");
-      await picks.getByRole("link", { name: /Remove pick/ }).click();
+      await picks.getByRole("button", { name: /Remove pick/ }).click();
       await expect(picks).toHaveCount(0);
       await expect(friend.locator('[data-rooting-match="' + active.id + '"]')).toHaveCount(1);
       const summary = friend.locator("details[data-rooting-neutral] summary");

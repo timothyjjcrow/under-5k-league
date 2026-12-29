@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors } from "../e2e-mid/helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, openScheduleView } from "../e2e-mid/helpers";
 
 type FinalFixture = { matchId: string; homeName: string; awayName: string };
 
@@ -95,8 +95,11 @@ for (const width of [400, 1366]) {
     await expect(page).toHaveURL(/\/schedule#playoff-bracket$/);
     const destination = page.locator("#playoff-bracket");
     await expect(destination).toBeInViewport();
-    // This article belongs to the phone-friendly round list, not the wide bracket.
-    const finalRow = destination.getByRole("article", {
+    await expect(destination.locator(`[data-bracket-match="${final.matchId}"]`)).toBeVisible();
+    await expectNoHorizontalOverflow(page, `upcoming-final Bracket ${width}px`);
+    // Matches lists the same series as a card, which a phone reads better.
+    await openScheduleView(page, "Matches");
+    const finalRow = page.getByRole("tabpanel", { name: "Matches", exact: true }).getByRole("article", {
       name: `${final.homeName} vs ${final.awayName} · Upcoming`, exact: true,
     });
     await expect(finalRow).toBeVisible();

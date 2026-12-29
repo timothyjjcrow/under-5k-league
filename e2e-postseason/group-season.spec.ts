@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
-import { expectNoHorizontalOverflow, openScheduleTools, trackPageErrors } from "../e2e-mid/helpers";
+import { expectNoHorizontalOverflow, openScheduleTools, trackPageErrors, openScheduleView } from "../e2e-mid/helpers";
 
 // A ten-team league plays two groups of five (season-format.ts). The seeder
 // builds it the way the site would: an MMR-strength snake into groups A and B,
@@ -27,7 +27,7 @@ test("a ten-team regular season shows two group tables, the season plan and the 
   await seedTenTeams(page, "regular");
   const assertNoErrors = trackPageErrors(page);
 
-  await page.goto("/schedule");
+  await page.goto("/schedule#standings");
   for (const key of ["A", "B"]) {
     const table = page.getByRole("table", { name: `Group ${key} standings`, exact: true });
     await expect(table).toBeVisible();
@@ -43,6 +43,10 @@ test("a ten-team regular season shows two group tables, the season plan and the 
     "Top 4 of each group make the playoffs",
   );
 
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expectNoHorizontalOverflow(page, "/schedule tables in a group season");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openScheduleView(page, "Matches");
   const plan = page.locator("details").filter({ hasText: "Season plan" });
   await expect(plan).toContainText("Two groups of 5");
   await plan.locator("summary").click();

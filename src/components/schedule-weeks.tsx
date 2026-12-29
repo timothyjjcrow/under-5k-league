@@ -278,10 +278,7 @@ function ScheduleFilters({
 
   return (
     <>
-      <div className={cn(
-        "flex flex-wrap items-center justify-between gap-x-3 gap-y-2",
-        heading && "xl:sticky xl:top-16 xl:z-20 xl:bg-bg xl:py-2",
-      )}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {heading}
         {live > 0 ? (
           <Button
@@ -601,6 +598,11 @@ export function ScheduleWeeks({
               currentWeek,
               openThrough,
             ));
+          // Mid-season, a finished week is its heading alone: the week being
+          // played starts near the top however late in the season it is. A
+          // team filter keeps the results, which are one line a week.
+          const headingOnly = collapsed && regular && !filterTeam && !statusFilter &&
+            openThrough != null && w.week < openThrough && completed === total;
           // One kickoff for the whole week is printed once, here; a card
           // then shows a time only when its own differs.
           const sharedTs = sharedKickoffTs(w.matches);
@@ -639,13 +641,14 @@ export function ScheduleWeeks({
                   // playoff pages and a column beside the table mid-season.
                   "@container overflow-hidden rounded-xl border bg-surface",
                   w.isCurrent
-                    ? "scroll-mt-24 border-accent/50 xl:scroll-mt-36"
+                    ? "scroll-mt-32 border-accent/50"
                     : "border-line-soft",
                 )}
               >
                 <h3
                   className={cn(
-                    "flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3",
+                    "flex items-center gap-2 px-3 sm:gap-3 sm:px-5",
+                    headingOnly ? "py-0.5" : "py-2 sm:py-3",
                     w.isCurrent ? "bg-accent/[0.05]" : "bg-surface-2/30",
                   )}
                 >
@@ -683,6 +686,14 @@ export function ScheduleWeeks({
                           />
                         </svg>
                       </button>
+                      {headingOnly && w.nightTs != null && w.nightInitial ? (
+                        <LocalTime
+                          ts={w.nightTs}
+                          variant="date"
+                          initial={w.nightInitial}
+                          className="text-sm font-normal text-muted"
+                        />
+                      ) : null}
                       {w.isCurrent ? (
                         <Badge tone="accent">This week</Badge>
                       ) : null}
@@ -699,7 +710,7 @@ export function ScheduleWeeks({
                         </Link>
                       ) : null}
                     </span>
-                    {sharedTs != null && w.matches[0].whenFull ? (
+                    {headingOnly ? null : sharedTs != null && w.matches[0].whenFull ? (
                       <LocalTime
                         ts={sharedTs}
                         variant="full"
@@ -737,12 +748,12 @@ export function ScheduleWeeks({
                     {/* "Final" is the grand final's word alone — a round
                         header reading "Grand final · 0 / 1 FINAL" said it twice
                         and meant two different things. */}
-                    <span className="mt-0.5 block text-xs uppercase tracking-wider">
+                    <span className={headingOnly ? "sr-only" : "mt-0.5 block text-xs uppercase tracking-wider"}>
                       {total ? "Played" : "Bye"}
                     </span>
                   </span>
                 </h3>
-                {collapsed ? (
+                {headingOnly ? null : collapsed ? (
                   // A closed week still says who won: one line per series,
                   // each opening its match. Expanding shows the full cards.
                   w.matches.length > 0 || byeRow ? (

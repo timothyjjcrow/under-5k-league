@@ -77,7 +77,8 @@ describe("playoff scenarios", () => {
     const url = new URL(codec.href(state), "https://league.test");
     const p = url.searchParams.get("p")!;
     const b = url.searchParams.get("b")!;
-    expect(url.searchParams.get("team")).toBe("B");
+    expect(url.pathname).toBe("/schedule");
+    expect(url.searchParams.get("whatif")).toBe("B");
     const reordered = simulationCodec({ ...input, matches: input.matches.toReversed() });
     expect(reordered.read(p, b)).toEqual({ results: state.results, bracket: state.bracket, stale: false });
     expect(codec.read(p + ".badcode", "xx").stale).toBe(true);

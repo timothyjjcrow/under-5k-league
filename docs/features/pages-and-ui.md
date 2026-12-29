@@ -26,14 +26,13 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   the server's first streamed chunk (the loading skeleton). Pass
   `prefetch={null}` (Next's default) only for a link where an instant
   skeleton is worth a server render per view.
-- **Simulator picks are shareable scenarios.** Every score leads to a new
-  set of score links. Keep `/simulator` discoverable while excluding its
-  query variants, and the old `/rooting` ones that redirect there, in `robots.txt` and marking those links
-  `nofollow` in the shared link component. For previously discovered URLs,
-  `next.config.ts` sends GPTBot and meta-externalagent requests with
-  `season`, `team`, `p` or `b` to an uncached 204 response before rendering
-  the layout or computing standings. Keep these keys in sync with
-  `simulationCodec`. Browsers and Discord previews still get the scenario.
+- **What if picks are shareable scenarios.** Schedule's What if works out
+  every pick in the browser, so a pick asks the server for nothing; the
+  address carries it (`/schedule?whatif=<team>&p=…&b=…`). `robots.txt` keeps
+  crawlers off that address and off the old `/simulator` and `/rooting`
+  queries, which only redirect now. `next.config.ts` still answers GPTBot and
+  meta-externalagent requests for `/simulator` with `season`, `team`, `p` or
+  `b` with an uncached 204.
 - **`src/lib/site-nav.ts` is the one page list** behind the header, Explore,
   the phone tab bar and the footer: one label, one group, one visibility rule
   per page. It is pure so client, server and tests share it. Never add a second
@@ -891,25 +890,38 @@ the league is already draftable and many visitors have joined. Write for both.
   `BreakNotice` above This week (the night, and when the league is back) and
   /admin's Breaks box sits under the season format
   ([season-schedule-playoffs](season-schedule-playoffs.md#breaks)).
+- **The page is three views: Matches, Table and Bracket** (`ViewTabs page`,
+  `src/components/view-tabs.tsx`; 2026-12-28). The bar sticks under the
+  header. Matches holds the weeks and the season plan, Table the standings
+  card, Bracket the draw, the tiebreakers and the projected first round. The
+  regular season opens on Matches, the playoffs and a finished season on
+  Bracket. It replaced one long page with a jump bar, a featured strip that
+  repeated the week, and the table above or below the weeks by screen width.
+- **Every old address still lands on its section.** The server renders all
+  three views and hides two, so `#standings`, `#playoff-bracket`,
+  `#head-to-head`, `#tiebreakers`, `?week=…#fixtures` and the rest open the
+  view that holds them. `SectionHashReveal` asks each hidden ancestor to open
+  (`REVEAL_EVENT`, `src/lib/section-events.ts`); choosing a view puts its
+  section in the address, so a reload and a shared link return to it. A new
+  section id a link can name goes in the page's `SectionHashReveal` list
+  (`schedule-views.test.ts`).
 - **The standings are one card with three tabs:** Table, Head-to-head and
-  Playoff race (`ViewTabs`, `src/components/view-tabs.tsx`), the last two only
-  when the phase shows them. The server renders every panel and hides the
-  inactive ones, so the table shows before hydration. The Head-to-head and
-  Playoff race tabs carry the old fold ids (`#head-to-head`,
-  `#playoff-analysis`): a link to either selects it. The jump bar has a chip
-  for the race and none for Head-to-head, which is one tap from Standings
-  (tabs select on focus, which the bar gives its target).
-- **From `xl` the regular season leads with that card at full width,** above
-  the weeks (`xl:order-first`; phones keep the weeks first, with the jump bar
-  down to the table). Two groups' tables sit side by side once each has
-  30rem (`SeasonStandings sideBySide`), and their grids once each fits whole
+  Playoff race, the last two only when the phase shows them. The Head-to-head
+  and Playoff race tabs carry the old fold ids (`#head-to-head`,
+  `#playoff-analysis`): a link to either selects it.
+- **Two groups' tables sit side by side** once each has 30rem
+  (`SeasonStandings sideBySide`), and their grids once each fits whole
   (auto-fit tracks `seasonGridWidthRem` wide, from the larger group), so a
-  group of six needs no scrolling. It replaced a 30rem sticky rail that
-  scrolled on its own beside the page as soon as two groups' tables were
-  taller than the screen, with the grid scrolling sideways inside it (Tim,
-  2026-11-01: "There's two scroll bars"). Nothing on the page scrolls in its
-  own box at 1280px (`e2e-mid/schedule.spec.ts`). The playoffs and COMPLETE
-  keep one column (the bracket leads, the finished weeks fold away).
+  group of six needs no scrolling. Nothing on the page scrolls in its own box
+  at 1280px (Tim, 2026-11-01: "There's two scroll bars";
+  `e2e-mid/schedule.spec.ts`).
+- **What if lives on the Table and the Bracket** (`src/components/what-if/`):
+  one button swaps the official table or draw for the same one with pickable
+  scores, and "Back to the real table" swaps it back. The rules of the picks
+  are in [season-schedule-playoffs](season-schedule-playoffs.md#what-if).
+- **A finished week before the league's focus week is one heading line** (its
+  name, date, wrap link and series count; `headingOnly`), opening on tap.
+  Under a team or status filter it keeps its result lines.
 - **The head-to-head grid is compact** (`SeasonGrid`): rows carry the names
   (cut short on one line), columns only crest and rank with the name for
   screen readers and on hover, and an unplayed meeting reads "wk 5", never
@@ -925,10 +937,6 @@ the league is already draftable and many visitors have joined. Write for both.
   filter is "Filter by status" (live, results, open…) and reads "Any status"
   while a week is picked. It used to list the weeks again, with previous/next
   arrows beside it: three controls for one choice. `?week=` holds either.
-- **The featured strip skips the reader's own next match**
-  (`FixtureStrip skipMatchId`): the check-in card under it is that match.
-  With only late results left it steps aside too (`overdueIds`): the Overdue
-  results notice lists the same matches.
 - **The section title and the team filter share a row** (`ScheduleWeeks
   heading`); there is no dot legend.
 - **The page opens on the whole league, never filtered to the reader's
@@ -961,8 +969,8 @@ the league is already draftable and many visitors have joined. Write for both.
   result changes something. When every team makes the playoffs it is one list,
   "Everyone is in", with the seeds each team can still reach
   ([season-schedule-playoffs](season-schedule-playoffs.md)). The projected first round ("Playoff picture")
-  follows. It draws into the standings card's panel, not a card of its own.
-- **The season plan closes the page, and the subtitle is three facts** (the
+  is on the Bracket view.
+- **The season plan closes the Matches view, and the subtitle is three facts** (the
   season, the week and series count, the match night); "Kickoffs are shown
   in your time zone" sits under the weeks. On a phone the first fixture was
   about 1,400px down.
@@ -971,18 +979,6 @@ the league is already draftable and many visitors have joined. Write for both.
   controlled `<select>` snapped back to its old value meanwhile (the pick
   flickered to "All teams"; `e2e-mid/quality-of-life.spec.ts` reads it back
   at once).
-- **The jump bar** (`SectionNav`, in page order) lists what the phase renders
-  when there are three or more sections, or two in the regular season, where
-  the table is under every week; the regular season hides it from
-  `xl`, where the standings come first.
-- **The jump bar leaves the hash to the page** (`followHash={false}`,
-  `openNested="marked"`): the browser scrolls to `#fixtures` or
-  `#tiebreakers` and `ScheduleFold` opens itself, as before the bar existed.
-  A bar that also followed the hash re-scrolled the page after load and
-  fonts, and a re-scroll between the press and release of a click swallowed
-  it (the tiebreaker folds stayed shut in `e2e-postseason/tiebreaker.spec.ts`).
-  A chip opens only its own section, never a card's inner disclosures.
-  `schedule-jump-bar.test.ts` pins both props.
 - **Every `SectionNav` lights only a section still on screen**
   (`enteredSection` in `chip-bar.ts`): a busy phone delivers several scroll
   updates at once, and lighting the first one to enter left "Fixtures" lit

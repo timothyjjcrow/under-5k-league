@@ -39,7 +39,7 @@ function render(items: RootingSeries[], props: Partial<ComponentProps<typeof Roo
   };
   return renderToStaticMarkup(createElement(RootingCards, {
     guide, teams, matches: items.map((item) => item.match), focus: "ember", streams: [],
-    scoreHref: (id, score) => "/simulator?" + id + "=" + score.homeScore + "-" + score.awayScore,
+    onScore: () => {},
     ...props,
   }));
 }
@@ -52,8 +52,8 @@ describe("rooting guide cards", () => {
     expect(html).toContain("2 of 3 in · Finish A1–A3");
     expect(html).toContain("1 tied for a spot · 1 out");
     expect(html).toContain("Seeding tiebreaker in 1 of 2 qualifying finishes");
-    expect(html).toContain('href="/simulator?m1=1-1"');
-    expect(html).toContain('href="/simulator?m1=2-0"');
+    expect(html).toContain('data-rooting-score="1-1"');
+    expect(html).toContain('data-rooting-score="2-0"');
     expect(html).not.toContain('data-rooting-score="0-2"');
     expect(html.replace(/<[^>]*>/g, "")).not.toContain("%");
     expect(html).not.toContain("<form");

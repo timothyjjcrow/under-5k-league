@@ -795,8 +795,9 @@ one fixture, drawn outside the layout (no header, footer or session read) from
 ([pages-and-ui](features/pages-and-ui.md#stream-overlay-overlayid)). The match
 page links it, folded at its foot.
 
-`/simulator` is the Playoff race page: try scores, see the standings, the paths
-and the bracket, and who to root for. `/rooting` redirects to its section.
+`/schedule` has three views: Matches, Table and Bracket. What if
+(`/schedule?whatif=…`, `src/components/what-if/`) tries scores on the last two,
+in the browser. `/simulator` and `/rooting` are redirects into it.
 
 `/team-logos/[file]` is a route handler too: a team logo a captain or admin
 uploaded through the team form (`uploadTeamLogo`), served from the

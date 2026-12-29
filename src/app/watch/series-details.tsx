@@ -1,4 +1,5 @@
 import Link from "@/components/app-link";
+import { whatIfHref } from "@/lib/rooting-link";
 import { tvPath } from "@/lib/tv-discovery";
 import { textLink, PlayerLink } from "@/components/ui";
 import type { TvFixture, TvGuide } from "@/lib/tv-guide";
@@ -60,7 +61,7 @@ export function SeriesDetails({ fixture, guide, context, hidden }: {
       <p className="text-xs text-muted">Season rosters shown. Stand-ins may play.</p>
       {!hidden && guide.rootingHref && (
         <div className="flex flex-wrap gap-x-4">
-          <Link className={action} href={"/simulator?team=" + fixture.home.id}>Try this result in the playoff race</Link>
+          <Link className={action} href={whatIfHref(fixture.home.id)}>Try this result in What if?</Link>
         </div>
       )}
       <SeriesLinks id={fixture.id} submit hidden={hidden} />

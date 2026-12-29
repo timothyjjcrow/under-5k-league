@@ -10,6 +10,7 @@ import {
   revealChipScrollLeft,
   type ChipBarEdges,
 } from "@/lib/chip-bar";
+import { REVEAL_EVENT, SECTION_READY, SECTION_SETTLED } from "@/lib/section-events";
 import { cn } from "@/lib/utils";
 
 /**
@@ -33,6 +34,11 @@ export function stillStreaming(element: Element) {
 export function revealSection(id: string, focus: boolean, nestedReveal: NestedReveal) {
   const target = document.getElementById(id);
   if (!target || stillStreaming(target)) return false;
+  // A closed view (a page tab) opens itself when asked, once it can.
+  for (let closed = target.closest("[hidden]"); closed; closed = target.closest("[hidden]")) {
+    closed.dispatchEvent(new Event(REVEAL_EVENT));
+    if (closed instanceof HTMLElement && closed.hidden) return false;
+  }
   const details =
     target instanceof HTMLDetailsElement
       ? target
@@ -98,7 +104,7 @@ export function SectionReady() {
   useEffect(() => {
     const section = marker.current?.closest("details");
     if (section) section.dataset.sectionReady = "true";
-    window.dispatchEvent(new Event("section-ready"));
+    window.dispatchEvent(new Event(SECTION_READY));
     return () => {
       if (section) delete section.dataset.sectionReady;
     };
@@ -164,16 +170,22 @@ export function SectionHashReveal({
       revealed = null;
       resolveHash();
     };
+    // The reader opened a view by its tab. Leave the page where it is.
+    const onSettled = () => {
+      revealed = document.getElementById(window.location.hash.slice(1));
+    };
     window.addEventListener("hashchange", onHashChange);
     window.addEventListener("popstate", onHashChange);
-    window.addEventListener("section-ready", resolveHash);
+    window.addEventListener(SECTION_READY, resolveHash);
+    window.addEventListener(SECTION_SETTLED, onSettled);
     return () => {
+      window.removeEventListener(SECTION_SETTLED, onSettled);
       mounted = false;
       mutations.disconnect();
       window.removeEventListener("load", revealAfterPaint);
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("popstate", onHashChange);
-      window.removeEventListener("section-ready", resolveHash);
+      window.removeEventListener(SECTION_READY, resolveHash);
     };
   }, [key, openNested]);
   return null;
@@ -399,7 +411,7 @@ export function SectionNav({
     };
     window.addEventListener("hashchange", onHashChange);
     window.addEventListener("popstate", onHashChange);
-    window.addEventListener("section-ready", observeSections);
+    window.addEventListener(SECTION_READY, observeSections);
     return () => {
       mounted = false;
       observer.disconnect();
@@ -407,7 +419,7 @@ export function SectionNav({
       window.removeEventListener("load", revealAfterPaint);
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("popstate", onHashChange);
-      window.removeEventListener("section-ready", observeSections);
+      window.removeEventListener(SECTION_READY, observeSections);
     };
   }, [items, openNested, followHash, firstVisible]);
 

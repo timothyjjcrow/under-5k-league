@@ -26,6 +26,12 @@ describe("robots policy", () => {
     expect(rules).not.toMatchObject({ disallow: expect.arrayContaining([page]) });
   });
 
+  it("keeps Schedule open but not the scenarios shared from it", () => {
+    const { rules } = robots();
+    expect(rules).toMatchObject({ disallow: expect.arrayContaining(["/schedule?whatif="]) });
+    expect(rules).not.toMatchObject({ disallow: expect.arrayContaining(["/schedule"]) });
+  });
+
   it("lets crawlers fetch player profiles, so they see the profiles' noindex", () => {
     const rules = robots().rules;
     const disallow = (Array.isArray(rules) ? rules : [rules]).flatMap((rule) =>

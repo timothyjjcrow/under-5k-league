@@ -234,8 +234,6 @@ const NAV_PAGES: readonly NavPage[] = [
   { href: "/standins", label: "Standins", group: "play", visible: standinsOpen },
   { href: "/fantasy", label: "Fantasy", group: "play", visible: fantasyListed },
   { href: "/pickem", label: "Pick'em", group: "play", visible: afterAuction },
-  { href: "/simulator", label: "Playoff race", group: "play",
-    visible: ({ phase }) => phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS },
   // One entry for the statistics pages' tab bar (stats-nav.tsx). Leaders is
   // its first tab; between a new season's signups and its first week only the
   // all-time boards have anything to show.
@@ -521,8 +519,12 @@ export function searchPages(
   }
   if (items.some((item) => item.href === "/schedule")) {
     pages.push({ href: "/schedule#standings", label: "Standings" });
+    // The switch on Schedule's Table and Bracket views.
+    if (phase === SEASON_STATUS.REGULAR_SEASON || phase === SEASON_STATUS.PLAYOFFS) {
+      pages.push({ href: "/schedule?whatif=1", label: "Playoff race: What if?" });
+    }
     if (phase === SEASON_STATUS.REGULAR_SEASON) {
-      pages.push({ href: "/simulator#sim-rooting", label: "Who should I root for?" });
+      pages.push({ href: "/schedule?whatif=1#sim-rooting", label: "Who should I root for?" });
     }
     if (items.some(item => item.href === "/teams")) {
       pages.push({ href: "/teams?compare=auto#compare-teams", label: "Compare teams" });

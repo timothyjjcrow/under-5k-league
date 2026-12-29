@@ -76,7 +76,7 @@ describe("TV guide", () => {
     reads.matches.mockResolvedValue([{ ...match, scheduledAt: null }]);
     const guide = await getTvGuide(now);
     expect(guide.fixtures).toEqual([]);
-    expect(guide.rootingHref).toBe("/simulator#sim-rooting");
+    expect(guide.rootingHref).toBe("/schedule?whatif=1#sim-rooting");
     reads.matches.mockResolvedValue([{ ...match, status: "COMPLETED" }]);
     expect((await getTvGuide(now)).rootingHref).toBeUndefined();
     reads.matches.mockResolvedValue([match]);

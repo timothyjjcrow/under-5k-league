@@ -706,7 +706,9 @@ Since 2026-12-27 the zone has one custom rule (1/5), "Check bots on simulator,
 rooting and compare links": a Managed Challenge on `/simulator`, `/rooting` and
 `/players/compare` with a query string, no `rsc` header and a user agent other
 than `Discordbot`, on both leagues' hosts ([decision](DECISIONS.md)). `/rooting`
-only redirects to `/simulator` since 2026-12-28; it stays in the rule for old links. The cron
+and `/simulator` only redirect to `/schedule?whatif=…` once the 2026-12-28 rebuild is
+released; both stay in the rule for old links. What if itself needs no rule: the browser does
+the work. The cron
 check above still printed `401` with an empty `cf-mitigated` after it went on.
 `/simulator?p=x` with curl prints `403` and `challenge`; that is the rule working, not an outage.
 

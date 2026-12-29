@@ -11,9 +11,9 @@ export default function robots(): MetadataRoute.Robots {
       // stream overlay (a tool for OBS, every page of it noindex anyway).
       disallow: [
         "/admin", "/api", "/me", "/captains", "/draft", "/login", "/overlay", "/watch/studio", "/watch/archive?",
-        // Keep the entry pages open. Each hypothetical score produces more
-        // scenario links, so skip the query variants marked nofollow by AppLink.
-        "/simulator?", "/rooting?",
+        // Keep Schedule open, but not the scenarios people share from it, nor
+        // the older addresses that redirect there.
+        "/schedule?whatif=", "/simulator?", "/rooting?",
       ],
     },
     sitemap: `${base}/sitemap.xml`,

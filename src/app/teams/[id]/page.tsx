@@ -32,7 +32,7 @@ import { Countdown } from "@/components/countdown";
 import { DRAFT_PASSED_LABEL } from "@/lib/season-copy";
 import { seasonScenarioReport } from "@/lib/stakes";
 import { rivalPath } from "@/lib/rivalries";
-import { rootingGuideHref } from "@/lib/rooting-link";
+import { rootingGuideHref, whatIfHref } from "@/lib/rooting-link";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import type { TeamScenario } from "@/lib/scenarios";
 import type { TeamStanding } from "@/lib/standings";
@@ -1375,7 +1375,7 @@ function WhatWeNeed({
         title="Playoff outlook"
         headingLevel={2}
         action={
-          <Link href={"/simulator?" + new URLSearchParams({ team: scenario.teamId })}
+          <Link href={whatIfHref(scenario.teamId)}
             className={textLink("inline-flex min-h-11 items-center text-sm")}>
             {rooting ? "Try scores and see who to root for →" : "Try scores →"}
           </Link>

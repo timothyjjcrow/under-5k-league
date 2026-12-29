@@ -30,7 +30,7 @@ function render(teams: SimTeam[], matches: SimMatch[], focus: string | null, ori
   const baseline = projectPlayoffField(teams, original, season);
   const report = seasonScenarioReport(field.eligibleStandings, matches, field.eligibleTeamIds.length, field);
   const html = renderToStaticMarkup(createElement(SimOutlook, {
-    field, baseline, report, teams, focus, matches, teamHref: (id) => "/simulator?team=" + id,
+    field, baseline, report, teams, focus, matches, onTeam: () => {},
   }));
   const row = (id: string) => html.split('data-sim-team="' + id + '"')[1].split("</tr>")[0];
   return { html, row, card: html.split("</article>")[0] };
@@ -43,13 +43,13 @@ describe("simulated playoff outlook", () => {
   it("shows the change from official results without changing other teams", () => {
     const result = render(teams, fixtures, "4", fixtures.map((m) => m.id === "4-5" ? { ...m, ...open } : m));
     expect(result.card).toContain("Qualified for playoffs");
-    expect(result.row("4")).toContain('aria-current="true"');
+    expect(result.row("4")).toContain('aria-pressed="true"');
     expect(result.row("4")).toContain('data-sim-points="3"');
     expect(result.row("4")).toContain("+3");
     expect(result.row("4")).toContain("data-sim-seed");
-    expect(result.row("5")).toContain('href="/simulator?team=5"');
+    expect(result.row("5")).toContain('aria-pressed="false"');
     expect(result.row("5")).toContain("Eliminated");
-    expect(result.row("5")).not.toContain('aria-current="true"');
+    expect(result.row("5")).not.toContain('aria-pressed="true"');
   });
 
   it("limits the next-series paths to possible scores, including a live lead", () => {

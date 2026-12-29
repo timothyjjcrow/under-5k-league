@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { rivalDetail, rivalHeroes, rivalPath, rivalPeers, sharedGameCounts, type RivalHero } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
 import { shareMetadata } from "@/lib/share-metadata";
-import { ShareScenario } from "@/app/simulator/share";
+import { ShareScenario } from "@/components/share-scenario";
 
 type Props = {
   params: Promise<{ id: string }>;

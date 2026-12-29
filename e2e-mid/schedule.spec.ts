@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+import { expectNoHorizontalOverflow, openScheduleView, trackPageErrors, untilHydrated } from "./helpers";
 
 // All scenarios use the disposable mid-season fixture.
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
@@ -47,11 +47,16 @@ test("schedule renders weeks, cards, the LIVE chip, and the calendar menu", asyn
   await expect(
     page.getByRole("img", { name: /Live — series at 1–0/ }).first(),
   ).toBeVisible();
-  // The playoff race and the head-to-head grid are tabs of the standings.
+  // The first round is on the Bracket view. The playoff race and the
+  // head-to-head grid are tabs of the standings, on the Table view.
+  await openScheduleView(page, "Bracket");
+  await expect(page.getByText("Playoff picture")).toBeVisible();
+  await expect(page.locator("#fixtures")).toBeHidden();
+  await openScheduleView(page, "Table");
   const raceTab = page.getByRole("tab", { name: "Playoff race", exact: true });
   await untilHydrated(page, raceTab);
   await raceTab.click();
-  await expect(page.getByText("Playoff picture")).toBeVisible();
+  await expect(page.getByTestId("playoff-race-groups")).toBeVisible();
   // The fixture list already shows each team's remaining games.
   await expect(
     page.getByText("Remaining opponents", { exact: true }),
@@ -60,7 +65,8 @@ test("schedule renders weeks, cards, the LIVE chip, and the calendar menu", asyn
   await expect(
     page.getByRole("table", { name: /^Head-to-head results\./ }),
   ).toBeVisible();
-  await expect(page.getByText("Playoff picture")).toBeHidden();
+  await expect(page.getByTestId("playoff-race-groups")).toBeHidden();
+  await openScheduleView(page, "Matches");
   // One "Add to calendar" control: Apple/Outlook subscribe, Google Calendar
   // and a download, all for the whole league when no team is picked.
   const addToCalendar = page.getByRole("button", {
@@ -269,22 +275,20 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
   assertNoErrors();
 });
 
-// Desktop leads with the standings at full width; the head-to-head grid is a
+// The table has a view of its own at full width; the head-to-head grid is a
 // tab of that card. In the old 30rem rail a group of six scrolled sideways
 // inside a rail that scrolled down, beside the page's own scroll bar.
-test("desktop leads with the standings, and the head-to-head grid fits without scrolling", async ({
+test("the table has its own view, and the head-to-head grid fits without scrolling", async ({
   page,
 }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/schedule");
-  const standings = page.locator("#standings");
-  const fixtures = page.locator("#fixtures");
-  await expect(standings).toBeVisible();
-  await expect(fixtures).toBeVisible();
-  expect((await standings.boundingBox())!.y).toBeLessThan(
-    (await fixtures.boundingBox())!.y,
-  );
+  await expect(page.locator("#fixtures")).toBeVisible();
+  await openScheduleView(page, "Table");
+  await expect(page.locator("#standings")).toBeVisible();
+  await expect(page.locator("#fixtures")).toBeHidden();
+  await expect(page).toHaveURL(/\/schedule#standings$/);
   // No box in the page scrolls on its own.
   expect(
     await page.evaluate(() =>
@@ -361,16 +365,22 @@ test("fully-played past weeks start collapsed and expand on click", async ({
   await expect(collapsed).toBeVisible();
   const weekName = (await collapsed.getAttribute("aria-label"))!;
   const week = page.getByRole("button", { name: weekName, exact: true });
-  // A closed week still lists each series' score on one line, and every line
-  // opens its match.
+  // A finished week is one line: its name, its date, its wrap and its count.
   const results = page.getByRole("list", { name: `${weekName} results` });
-  const firstResult = results.getByRole("link").first();
-  await expect(firstResult).toHaveAttribute("href", /^\/matches\//);
-  await expect(firstResult).toHaveText(/\d–\d/);
+  await expect(results).toHaveCount(0);
+  const card = page.locator("#fixtures div").filter({ has: week }).last();
+  expect((await card.boundingBox())!.height).toBeLessThan(70);
   await week.click();
   await expect(week).toHaveAttribute("aria-expanded", "true");
-  // Expanded, the week shows the full match cards instead.
-  await expect(results).toHaveCount(0);
+  await expect(card.getByRole("article").first()).toBeVisible();
+  await week.click();
+
+  // Following one team keeps each finished week's result on show: it is one
+  // line a week, and every line opens its match.
+  await page.getByRole("combobox", { name: "Show matches for" }).selectOption({ index: 1 });
+  const first = results.getByRole("link").first();
+  await expect(first).toHaveAttribute("href", /^\/matches\//);
+  await expect(first).toHaveText(/\d–\d/);
 
   assertNoErrors();
 });
@@ -436,8 +446,9 @@ test("the team filter narrows the week rows and the All teams option restores th
     fixtures.getByRole("link", { name: /^Match page ?: / }).first(),
   ).toBeVisible();
   const seriesShown = () => fixtureCount(fixtures);
+  // Finished weeks are closed, so the page starts with what is still to play.
   const allSeries = await seriesShown();
-  expect(allSeries).toBeGreaterThan(5);
+  expect(allSeries).toBeGreaterThan(0);
 
   // The labeled selector exposes every team without sideways scrolling.
   const team = page.getByRole("combobox", { name: "Show matches for" });
@@ -483,8 +494,9 @@ test("a rostered player lands on the whole league with their series first, and M
     `My team · ${match.homeTeam.name}`,
   );
   const seriesShown = () => fixtureCount(fixtures);
+  // Finished weeks are closed, so the page starts with what is still to play.
   const allSeries = await seriesShown();
-  expect(allSeries).toBeGreaterThan(5);
+  expect(allSeries).toBeGreaterThan(0);
 
   // Their series leads its week's cards and is the only one marked.
   const week = fixtures
@@ -513,6 +525,7 @@ test("a rostered player lands on the whole league with their series first, and M
   await expect.poll(seriesShown).toBe(allSeries);
 
   // The race tab sorts the teams into its lists, the player's own marked.
+  await openScheduleView(page, "Table");
   await page.getByRole("tab", { name: "Playoff race", exact: true }).click();
   const race = page.getByTestId("playoff-race-groups");
   await expect(race).toBeVisible();
@@ -528,100 +541,60 @@ test("a rostered player lands on the whole league with their series first, and M
   assertNoErrors();
 });
 
-test("shared standings links land on the selected panel on a phone", async ({ page }) => {
+test("a link to any section opens the view that holds it, on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const current = page.getByRole("navigation", { name: "Schedule sections" })
-    .locator('a[aria-current="location"]');
-  for (const [fragment, name] of [
-    ["playoff-analysis", "Playoff race"],
-    ["standings", "Table"],
+  const bar = page.getByRole("tablist", { name: "Schedule views" });
+  for (const [fragment, view, panel] of [
+    ["playoff-analysis", "Table", "Playoff race"],
+    ["standings", "Table", "Table"],
+    ["head-to-head", "Table", "Head-to-head"],
+    ["playoff-bracket", "Bracket", "Bracket"],
+    ["fixtures", "Matches", "Matches"],
+    ["this-week", "Matches", "Matches"],
   ]) {
     // Cold navigation, without an existing schedule or a saved scroll position.
     await page.goto("about:blank");
     await page.goto(`/schedule#${fragment}`);
-    await expect(page.getByRole("tab", { name, exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    await expect(page.getByRole("tabpanel", { name, exact: true })).toBeInViewport();
-    await expect(current).toHaveText(name === "Table" ? "Standings" : name);
+    await expect(bar.getByRole("tab", { name: view, exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel", { name: panel, exact: true }).last()).toBeInViewport();
+    // The heading lands below the header and the views, never behind them.
+    const target = page.locator("#" + fragment);
+    await expect.poll(async () => {
+      const top = (await target.boundingBox())!.y;
+      const views = (await bar.boundingBox())!;
+      return top >= views.y + views.height - 1;
+    }, { message: fragment }).toBe(true);
   }
-  // Head-to-head is a tab of the card, not a second jump beside it.
-  await expect(page.getByRole("navigation", { name: "Schedule sections" })
-    .getByRole("link", { name: "Head-to-head" })).toHaveCount(0);
-  await page.goto("about:blank");
-  await page.goto("/schedule#head-to-head");
-  await expect(page.getByRole("tabpanel", { name: "Head-to-head", exact: true })).toBeInViewport();
-  await page.getByRole("tab", { name: "Playoff race", exact: true }).click();
-  await expect(current).toHaveText("Playoff race");
 });
 
-test("the jump bar names the section on screen when scroll updates arrive together", async ({ page }) => {
+test("the views stay in reach, keep their own address and start at the top", async ({ page }) => {
+  const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  // A busy page delivers several observer records in one callback. Hold them
-  // while the page passes Fixtures, then let them all arrive at once.
-  await page.addInitScript(() => {
-    const state = window as unknown as { holdRecords: boolean; releaseRecords: () => void };
-    const waiting: (() => void)[] = [];
-    const Native = window.IntersectionObserver;
-    window.IntersectionObserver = class extends Native {
-      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
-        const held: IntersectionObserverEntry[] = [];
-        super((entries, observer) => {
-          held.push(...entries);
-          const deliver = () => {
-            const batch = held.splice(0);
-            if (batch.length) callback(batch, observer);
-          };
-          if (state.holdRecords) waiting.push(deliver);
-          else deliver();
-        }, options);
-      }
-    };
-    state.releaseRecords = () => {
-      state.holdRecords = false;
-      for (const deliver of waiting.splice(0)) deliver();
-    };
-  });
   await page.goto("/schedule");
-  const bar = page.getByRole("navigation", { name: "Schedule sections" });
+  const bar = page.getByRole("tablist", { name: "Schedule views" });
   await untilHydrated(page, bar);
-  await page.evaluate(async () => {
-    const state = window as unknown as { holdRecords: boolean; releaseRecords: () => void };
-    const painted = () => new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 50))));
-    window.scrollTo(0, 0);
-    await painted();
-    state.holdRecords = true;
-    for (const id of ["fixtures", "standings"]) {
-      document.getElementById(id)!.scrollIntoView({ behavior: "instant", block: "start" });
-      await painted();
-    }
-    state.releaseRecords();
-  });
-  await expect(page.getByRole("tabpanel", { name: "Table", exact: true })).toBeInViewport();
-  await expect(bar.locator('a[aria-current="location"]')).toHaveText("Standings");
-});
-
-test("previewing another week keeps the full schedule filters and survives a match visit", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/schedule?week=results&slate=1");
-  const strip = page.getByRole("region", { name: "Featured matches" });
-  const next = strip.getByRole("button", { name: "Preview next week" });
-  await untilHydrated(page, next);
-  await expect(strip.getByRole("button", { name: "Preview previous week" })).toBeDisabled();
-  await next.click();
-  await expect(strip.getByText("Week 2", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Filter by status" })).toHaveValue("results");
-  const link = strip.locator('a[href^="/matches/"]').first();
-  await link.click();
-  await page.locator("#main a[data-context-back]").click();
-  await expect(page).toHaveURL(/week=results&slate=2$/);
-  await expect(link).toBeFocused();
-  await expect(link).toBeInViewport();
-  await strip.getByRole("link", { name: /Week 2 fixtures/ }).click();
-  await expect(page.getByRole("button", { name: /^Show W2 / })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#fixtures")).toBeInViewport();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(bar).toBeInViewport();
+  await openScheduleView(page, "Table");
+  await expect(page.locator("#standings-table")).toBeInViewport();
+  await expect(page).toHaveURL(/\/schedule#standings$/);
+  // Choosing a view never moves the page again behind the reader's back.
+  await page.evaluate(() => window.scrollBy({ top: 200, behavior: "instant" }));
+  const at = await page.evaluate(() => window.scrollY);
+  await page.evaluate(() => document.querySelector("main")!.append(document.createElement("span")));
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.scrollY)).toBe(at);
+  await page.reload();
+  await expect(bar.getByRole("tab", { name: "Table", exact: true })).toHaveAttribute("aria-selected", "true");
+  await bar.getByRole("tab", { name: "Table", exact: true }).press("ArrowRight");
+  await expect(bar.getByRole("tab", { name: "Bracket" })).toHaveAttribute("aria-selected", "true");
+  await expectNoHorizontalOverflow(page, "/schedule bracket view");
+  // The site's own search finds a section on the page it is already on.
+  await page.getByRole("button", { name: /^Search/ }).first().click();
+  await page.getByRole("dialog").getByRole("combobox").or(page.getByRole("dialog").getByRole("searchbox")).first().fill("standings");
+  await page.getByRole("dialog").getByRole("option", { name: /Standings/ }).or(page.getByRole("dialog").getByRole("link", { name: /Standings/ })).first().click();
+  await expect(page.locator("#standings-table")).toBeInViewport();
+  assertNoErrors();
 });
 
 test("returning to a filtered result keeps the row in view after the section loads", async ({ page }) => {
@@ -641,6 +614,6 @@ test("returning to a filtered result keeps the row in view after the section loa
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
   await expect(link).toBeInViewport();
-  await page.getByRole("navigation", { name: "Schedule sections" }).getByRole("link", { name: "Fixtures" }).click();
+  await page.getByRole("link", { name: "↑ Week filters" }).click();
   await expect(team).toBeInViewport();
 });

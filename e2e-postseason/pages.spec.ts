@@ -5,7 +5,7 @@ import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
 import {
   expectNoHorizontalOverflow,
   trackPageErrors,
-  untilHydrated,
+  untilHydrated, openScheduleView
 } from "../e2e-mid/helpers";
 
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -420,17 +420,16 @@ test("the playoff bracket scrolls inside itself at 360px, not across the page", 
   await page.setViewportSize({ width: 360, height: 812 });
   await page.goto("/schedule");
 
-  // Phones lead with the round list; the drawn bracket (wider than a phone
-  // once it has wings) is folded underneath it until asked for.
-  const section = page.locator("#playoff-bracket");
+  // The playoffs open on the bracket, drawn whole. The round list a phone
+  // reads better is one tab away.
   const scroller = page.getByRole("region", { name: "Playoff bracket" });
-  await expect(scroller).toBeHidden();
+  await expect(scroller).toBeVisible();
+  await openScheduleView(page, "Matches");
   await expect(
-    section.getByRole("button", { name: /^Quarterfinals/ }),
+    page.getByRole("tabpanel", { name: "Matches", exact: true }).getByRole("button", { name: /^Quarterfinals/ }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page, "/schedule postseason round list");
-  await section.locator("summary").filter({ hasText: "Full bracket" }).click();
-  await expect(scroller).toBeVisible();
+  await openScheduleView(page, "Bracket");
   const dimensions = await scroller.evaluate((element) => ({
     clientWidth: element.clientWidth,
     scrollWidth: element.scrollWidth,
@@ -1328,14 +1327,13 @@ test("playoff simulator keeps official quarterfinals and plays out the remaining
   test.slow();
   const check = trackPageErrors(page);
   await reseed(page, "playoffs");
-  await page.goto("/simulator");
+  await page.goto("/simulator#sim-bracket");
   const bracket = page.locator("#sim-bracket");
   const rows = bracket.locator("[data-sim-slot]");
   await expect(rows).toHaveCount(7);
-  // Only the bracket is left to pick, so it leads, and the team list is
-  // the three teams still in it.
-  await expect(page.locator("#sim-bracket ~ * [data-sim-team]").first()).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Focus team" }).getByRole("link")).toHaveCount(3);
+  // Only the bracket is left to pick, and only the three teams still in it
+  // can be followed.
+  await expect(page.getByRole("combobox", { name: "Follow a team" }).locator("option")).toHaveCount(4);
   const decided = rows.filter({ hasText: "Official result" });
   await expect(decided).toHaveCount(5);
   await expect(decided.locator("[data-sim-score]")).toHaveCount(0);
@@ -1353,7 +1351,7 @@ test("playoff simulator keeps official quarterfinals and plays out the remaining
   await expect(page.getByRole("heading", { name: "Playoff bracket" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recent results" })).toBeHidden();
   await reseed(page, "complete");
-  await page.goto("/simulator");
+  await page.goto("/simulator#sim-bracket");
   await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
   await expect(bracket.locator("[data-sim-score]")).toHaveCount(0);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

@@ -13,12 +13,12 @@ type DrawProps = {
   bracket: SimBracket;
   teams: SimTeam[];
   focus: string | null;
-  scoreHref: (key: string, score: SimScore | null) => string;
+  onScore: (key: string, score: SimScore | null) => void;
 };
 type DrawContext = {
   byId: Map<string, SimTeam>;
   focus: string | null;
-  scoreHref: DrawProps["scoreHref"];
+  onScore: DrawProps["onScore"];
 };
 
 const slotId = (slot: string) => "sim-slot-" + slot;
@@ -58,7 +58,7 @@ function TeamLine({ side, score, winner, context }: {
 }
 
 function Series({ row, context }: { row: SimBracketRow; context: DrawContext }) {
-  const { byId, focus, scoreHref } = context;
+  const { byId, focus, onScore } = context;
   const { key, official, live, pick } = row;
   const result = official ?? pick ?? live;
   const tracked = !!focus && (row.home.teamId === focus || row.away.teamId === focus);
@@ -94,9 +94,9 @@ function Series({ row, context }: { row: SimBracketRow; context: DrawContext }) 
         {pick && key && !official ? (
           <>
             <Badge tone="accent">Your pick</Badge>
-            <Link rel="nofollow" data-sim-clear href={scoreHref(key, null)} scroll={false} className={textLink("ml-auto inline-flex min-h-10 items-center")}>
+            <button type="button" data-sim-clear onClick={() => onScore(key, null)} className={textLink("ml-auto inline-flex min-h-10 items-center")}>
               Clear<span className="sr-only"> pick for {row.label}</span>
-            </Link>
+            </button>
           </>
         ) : !row.matchId && (
           <span className="text-muted">{key ? "Pick a score" : "Awaiting matchup"}</span>
@@ -108,12 +108,12 @@ function Series({ row, context }: { row: SimBracketRow; context: DrawContext }) 
             const active = sameScore(pick, score);
             const code = score.homeScore + "-" + score.awayScore;
             return (
-              <Link rel="nofollow" key={code} data-sim-score={code} href={scoreHref(key, score)} scroll={false}
-                aria-current={active ? "true" : undefined}
+              <button type="button" key={code} data-sim-score={code} onClick={() => onScore(key, active ? null : score)}
+                aria-pressed={active}
                 aria-label={scoreText(score) + " · " + home + " vs " + away}
                 className={buttonClasses(active ? "accent" : "secondary", "sm", "min-h-11 min-w-11 flex-1 basis-11 px-1 tabular-nums")}>
                 {scoreText(score)}
-              </Link>
+              </button>
             );
           })}
         </div>
@@ -165,10 +165,10 @@ function Tree({ rows, label, context }: { rows: SimBracketRow[]; label: string; 
   );
 }
 
-export function SimDraw({ bracket, teams, focus, scoreHref }: DrawProps) {
+export function SimDraw({ bracket, teams, focus, onScore }: DrawProps) {
   const { rows, double, championId, blocker } = bracket;
   const byId = new Map(teams.map((team) => [team.id, team]));
-  const context = { byId, focus, scoreHref };
+  const context = { byId, focus, onScore };
   const team = focus ? byId.get(focus) : null;
   const route = team ? rows.filter((r) => r.home.teamId === team.id || r.away.teamId === team.id) : [];
   const final = rows.at(-1);
