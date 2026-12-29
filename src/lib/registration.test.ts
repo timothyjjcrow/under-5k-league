@@ -608,7 +608,7 @@ describe("signupRemovalBlockers", () => {
     const blockers = signupRemovalBlockers({ teams, assignments: [], matches });
     expect(blockers.get("drafted")?.note).toBe("on Radiant Rejects");
     expect(blockers.get("cap2")?.note).toBe("on Dire Straits");
-    expect(blockers.get("drafted")?.fix).toMatch(/Roster moves/);
+    expect(blockers.get("drafted")?.fix).toMatch(/Release them/);
     // withdrawGateError agrees: a rostered row can only be refused.
     expect(
       withdrawGateError({ status: "ACTIVE", isCaptain: false, isRostered: true }),

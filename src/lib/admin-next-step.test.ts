@@ -95,7 +95,7 @@ describe("adminNextStep — unverified captain MMR", () => {
       "Also: Ana, Bo have unverified MMR that sets draft budgets.",
     );
     expect(s.detail).toContain(
-      "Check each with Edit medal & MMR on the Teams card (People) first",
+      "Check each with Edit medal & MMR on the Signups card (People) first",
     );
     const one = at({ ...ready, unverifiedCaptainMmrNames: ["Ana"] });
     expect(one.detail).toContain("Ana has unverified MMR");

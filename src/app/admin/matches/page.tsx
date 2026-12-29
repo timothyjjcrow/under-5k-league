@@ -11,7 +11,7 @@ import { AdminAnchor } from "@/components/admin/admin-section";
 import { TiebreakerControls } from "@/components/admin/tiebreaker-controls";
 import { ScheduleControls } from "@/components/admin/schedule-controls";
 import { PlayoffControls } from "@/components/admin/playoff-controls";
-import { StandinControls, adminCoverQueue } from "@/components/admin/standin-controls";
+import { StandinControls, adminCover } from "@/components/admin/standin-controls";
 import { MatchFinder, type MatchShortcut } from "@/components/admin/match-finder";
 import { matchRoundLabel, playoffTotalRounds } from "@/lib/schedule";
 import { formatLeagueTime } from "@/lib/zoned-time";
@@ -44,15 +44,16 @@ export default async function AdminMatchesPage({
   // Once the bracket is live, regular weeks and tie results are historical.
   // Keep their controls reachable without making admins scroll past them.
   const postseason = season?.status === "PLAYOFFS" || season?.status === "COMPLETE";
+  const cover = season && data && cards?.standins ? adminCover(season, data, ctx.user.id) : null;
   const playoffCard = season && data && cards?.playoffs ? (
     <AdminAnchor id="adm-playoffs">
-      <PlayoffControls season={season} data={data} nowMs={nowMs} />
+      <PlayoffControls season={season} data={data} nowMs={nowMs} cover={cover} />
     </AdminAnchor>
   ) : null;
   const editing = !!season && postAuctionWorkOpen(season.status, data?.draft?.status);
   const rounds = playoffTotalRounds(data?.matches ?? []);
   const names = new Map(data?.teams.map(team => [team.id, team.name]));
-  const queue = data && cards?.standins ? adminCoverQueue(data).problemIds : null;
+  const queue = cover?.problemIds ?? null;
   const shortcuts: MatchShortcut[] = (data?.matches ?? []).flatMap((m): MatchShortcut[] => {
     if (m.phase === "REGULAR" ? !cards?.schedule
       : m.phase === "TIEBREAKER" ? !ctx.showTiebreakers : !cards?.playoffs) return [];
@@ -74,7 +75,7 @@ export default async function AdminMatchesPage({
   return (
     <AdminFrame tab="matches" counts={ctx.tabCounts} sections={ctx.sections}>
       {/* A link to a match's result row (Overview's to-dos and Tonight, the
-          match page's admin tools) lands inside a folded week. */}
+          match page's admin tools) lands inside a folded week and match. */}
       <RevealHashTarget prefix={ADMIN_MATCH_ROW_PREFIX} />
       {shortcuts.length ? (
         <MatchFinder
@@ -87,18 +88,18 @@ export default async function AdminMatchesPage({
           {postseason ? playoffCard : null}
           {ctx.showTiebreakers ? (
             <AdminAnchor id="adm-tiebreakers">
-              <TiebreakerControls season={season} data={data} nowMs={nowMs} />
+              <TiebreakerControls season={season} data={data} nowMs={nowMs} cover={cover} />
             </AdminAnchor>
           ) : null}
           {cards?.schedule ? (
             <AdminAnchor id="adm-schedule">
-              <ScheduleControls season={season} data={data} nowMs={nowMs} />
+              <ScheduleControls season={season} data={data} nowMs={nowMs} cover={cover} />
             </AdminAnchor>
           ) : null}
           {!postseason ? playoffCard : null}
-          {cards?.standins ? (
+          {cover ? (
             <AdminAnchor id="adm-standins">
-              <StandinControls season={season} data={data} viewerId={ctx.user.id} />
+              <StandinControls season={season} data={data} cover={cover} />
             </AdminAnchor>
           ) : null}
         </>

@@ -146,7 +146,7 @@ function discordChaseNote(i: AdminPhaseInput): string {
 function captainMmrNote(i: AdminPhaseInput): string {
   const names = i.unverifiedCaptainMmrNames ?? [];
   if (names.length === 0) return "";
-  return ` Also: ${captainNameRun(names)} ${names.length === 1 ? "has" : "have"} unverified MMR that sets draft budgets. Check ${names.length === 1 ? "it" : "each"} with Edit medal & MMR on the Teams card (People) first; a medal that matches the MMR marks it verified.`;
+  return ` Also: ${captainNameRun(names)} ${names.length === 1 ? "has" : "have"} unverified MMR that sets draft budgets. Check ${names.length === 1 ? "it" : "each"} with Edit medal & MMR on the Signups card (People) first; a medal that matches the MMR marks it verified.`;
 }
 
 const JUMP = {
@@ -307,7 +307,7 @@ function phaseStep(i: AdminPhaseInput): AdminNextStep {
       return {
         title: "Next step: designate captains.",
         detail:
-          "Enough players have signed up. Use “make captain” in the Eligible players list on the Signups card (People). Each captain becomes a team." +
+          "Enough players have signed up. Open a player on the Signups card (People) and use “make captain”. Each captain becomes a team." +
           (captainsLine ? ` ${captainsLine}` : ""),
         tone: "action",
         jump: JUMP.signups,

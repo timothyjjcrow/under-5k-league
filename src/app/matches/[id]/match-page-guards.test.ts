@@ -377,7 +377,7 @@ describe("match page admin tools", () => {
       "const correction = matchCorrectionContext(match, fixtures);",
     );
     expect(ADMIN.match(/\{\.\.\.matchCorrectionContext\(m, data\.matches\)\}/g))
-      .toHaveLength(3);
+      .toHaveLength(1);
     // Both cards and the admin overview use the same fixture-level rule.
     expect(TOOLS).toContain("loadMatchStandinPool(match)");
     expect(sourceFile("src/app/standins/cover-card.tsx").text).toContain("loadMatchStandinPool(match)");
@@ -445,7 +445,8 @@ describe("match page admin tools", () => {
       "href={matchAnchorPath(item.id, MATCH_ANCHOR.admin)}",
     );
     // And every /admin result row is a jump target the card links back to.
-    expect(ADMIN.match(/id=\{adminMatchRowId\(m\.id\)\}/g)).toHaveLength(3);
+    expect(ADMIN.match(/id=\{adminMatchRowId\(m\.id\)\}/g)).toHaveLength(1);
+    expect(ADMIN.match(/<AdminMatchRow$/gm)).toHaveLength(3);
     expect(ADMIN).toContain(
       "<RevealHashTarget prefix={ADMIN_MATCH_ROW_PREFIX} />",
     );

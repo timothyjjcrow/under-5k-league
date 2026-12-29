@@ -25,6 +25,7 @@ import { adminHref } from "@/lib/admin-tabs";
 import type { AdminNextStep } from "@/lib/admin-next-step";
 import { NextStepBanner } from "@/components/admin/next-step-banner";
 import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
+import { EnterResult } from "@/components/admin/match-row";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 import {
   draftRostersReady,
@@ -155,9 +156,11 @@ export function AdminAttention({
   nextStep,
   attention,
   sections,
+  nowMs,
 }: {
   season: Season;
   data: AdminData;
+  nowMs: number;
   nextStep: AdminNextStep | null;
   attention: ReturnType<typeof adminAttentionList>;
   /** The cards this request renders, by anchor, with their link names. */
@@ -188,7 +191,7 @@ export function AdminAttention({
               ],
             ]
           : []),
-        ["MMR to verify", unverified.length, "adm-teams"],
+        ["MMR to verify", unverified.length, "adm-signups"],
       ] as const)
     : ([
         ["Teams", data.teams.length, "adm-teams"],
@@ -233,8 +236,8 @@ export function AdminAttention({
             </summary>
             <p className="pb-3 text-muted [overflow-wrap:anywhere]">
               {unverified.map((c) => c.name).join(", ")}.{" "}
-              <a href={adminHref("adm-teams")} className={textLink()}>
-                Edit medal &amp; MMR on Teams →
+              <a href={adminHref("adm-signups")} className={textLink()}>
+                Edit medal &amp; MMR in Signups →
               </a>
             </p>
           </details>
@@ -302,6 +305,7 @@ export function AdminAttention({
                       </>
                     ) : null}
                   </p>
+                  <EnterResult season={season} data={data} m={matchById.get(item.id)!} nowMs={nowMs} />
                 </li>
               ))}
             </ul>

@@ -40,12 +40,14 @@ export default async function AdminPage() {
             nextStep={ctx.nextStep}
             attention={ctx.attention}
             sections={ctx.sections}
+            nowMs={ctx.nowMs}
           />
           {ctx.tonight.length > 0 ? (
             <TonightMatches
               season={season}
               data={data}
               slate={ctx.tonight}
+              listed={new Set(ctx.attention.matches.map((m) => m.id))}
               nowMs={ctx.nowMs}
             />
           ) : null}
