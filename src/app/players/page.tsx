@@ -283,12 +283,10 @@ export default async function PlayersPage() {
                 Compare players
               </Link>
             ) : null}
-            {showSteamJoin ? (
-              <SteamSignInNote className="basis-full leading-snug" />
-            ) : null}
           </div>
         }
       />
+      {showSteamJoin ? <SteamSignInNote className="leading-snug" /> : null}
 
       {/* The pool is the page: this page is named Players, and post-draft
           "who is still available" is the question that brings a captain

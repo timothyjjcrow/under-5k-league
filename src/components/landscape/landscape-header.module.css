@@ -376,4 +376,11 @@
   .header[data-slim][data-slim] h1 {
     font-size: clamp(1.625rem, 7vw, 1.875rem);
   }
+  /* Too narrow for both on one line: the title, its line, then the buttons. */
+  .header[data-slim][data-slim] .copy {
+    row-gap: 0.375rem;
+  }
+  .header[data-slim][data-slim] .actions {
+    order: 2;
+  }
 }

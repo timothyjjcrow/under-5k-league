@@ -68,7 +68,7 @@ export default async function MyTeamPage({
     ? await getMyTeam(snapshot.season.id, user.id)
     : null;
   if (!snapshot || !team || !myTeamOpen(snapshot.season, team)) {
-    return <NoTeam team={team} seasonOver={snapshot?.season.status === SEASON_STATUS.COMPLETE} />;
+    return <NoTeam team={team} seasonStatus={snapshot?.season.status ?? null} />;
   }
   const { season, draftStatus } = snapshot;
   const captain = team.captainId === user.id;
@@ -219,10 +219,14 @@ export default async function MyTeamPage({
   );
 }
 
-function NoTeam({ team, seasonOver }: {
+function NoTeam({ team, seasonStatus }: {
   team: { id: string; withdrawn: boolean } | null;
-  seasonOver: boolean;
+  seasonStatus: string | null;
 }) {
+  const seasonOver = seasonStatus === SEASON_STATUS.COMPLETE;
+  // Before the draft nobody has a team, so there is no game to stand in for.
+  const beforeDraft = seasonStatus === SEASON_STATUS.SIGNUPS || seasonStatus === SEASON_STATUS.DRAFT;
+  const signups = seasonStatus === SEASON_STATUS.SIGNUPS;
   return (
     <div className="space-y-5">
       <PageTitle title="My Team" />
@@ -242,15 +246,25 @@ function NoTeam({ team, seasonOver }: {
         />
       ) : (
         <EmptyState
-          title="You're not on a team this season"
+          title={beforeDraft ? "Teams form at the draft" : "You're not on a team this season"}
           description={
-            seasonOver
+            beforeDraft
+              ? "Once you're on a roster, your matches, check-ins, roster and scrims are all here. The inhouse queue is open to everyone until then."
+              : seasonOver
               ? "Once you're drafted next season, your matches, roster and scrims are all here."
               : "Once you're on a roster, your matches, check-ins, roster and scrims are all here. Until then, teams often need a standin and the inhouse queue is open to everyone."
           }
           action={
             <span className="flex flex-wrap justify-center gap-2">
-              {seasonOver ? null : (
+              {signups ? (
+                <Link href="/me" className={buttonClasses("primary", "sm")}>
+                  Your signup <LinkArrow />
+                </Link>
+              ) : beforeDraft ? (
+                <Link href="/draft" className={buttonClasses("primary", "sm")}>
+                  Draft room <LinkArrow />
+                </Link>
+              ) : seasonOver ? null : (
                 <Link href="/standins" className={buttonClasses("primary", "sm")}>
                   Play as a standin <LinkArrow />
                 </Link>
@@ -258,9 +272,11 @@ function NoTeam({ team, seasonOver }: {
               <Link href="/inhouse" className={buttonClasses("secondary", "sm")}>
                 Inhouse queue <LinkArrow />
               </Link>
-              <Link href="/teams" className={buttonClasses("secondary", "sm")}>
-                See the teams <LinkArrow />
-              </Link>
+              {signups ? null : (
+                <Link href="/teams" className={buttonClasses("secondary", "sm")}>
+                  See the teams <LinkArrow />
+                </Link>
+              )}
             </span>
           }
         />

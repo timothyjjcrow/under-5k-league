@@ -2370,7 +2370,8 @@ My Team's.
   "Waiting on you" card and the page all read it. `Team.captainId` decides
   who the captain is, never a roster row's `isCaptain`. Anyone else gets
   "You're not on a team this season" with the standin games and the inhouse
-  queue; a finished season links the team page; a signed-out visitor goes to
+  queue, or before the draft "Teams form at the draft" with their signup (or
+  the draft room); a finished season links the team page; a signed-out visitor goes to
   sign in and comes back.
 - **Needs you** (above the steps, for the team's other matches) is
   `captainTodos` over every open match
