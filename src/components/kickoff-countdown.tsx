@@ -111,7 +111,7 @@ export function KickoffCountdown({
       <span
         aria-hidden
         className={cn(
-          "text-[10px] font-semibold uppercase tracking-[0.2em]",
+          "text-[11px] font-semibold uppercase tracking-[0.2em]",
           gold ? "text-accent" : "text-muted",
         )}
       >
@@ -134,7 +134,7 @@ export function KickoffCountdown({
             >
               {value}
             </span>
-            <span className="mt-1 text-[10px] uppercase tracking-wider text-muted">
+            <span className="mt-1 text-[11px] uppercase tracking-wider text-muted">
               {unit}
             </span>
           </span>

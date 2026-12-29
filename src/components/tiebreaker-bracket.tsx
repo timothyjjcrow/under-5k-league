@@ -130,7 +130,7 @@ export function TiebreakerBracket({ bracket, teams, postseasonStarted, admin = f
       <div className="space-y-4 border-b border-line p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
               {bracket.week != null ? `Tiebreaker week ${bracket.week}` : "Before playoffs"}
               {bracket.round > 1 ? ` · Round ${bracket.round}` : ""}
             </p>

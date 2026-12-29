@@ -26,7 +26,7 @@ export function ByeWeekNote({
         className,
       )}
     >
-      <span className="shrink-0 rounded bg-surface-2 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+      <span className="shrink-0 rounded bg-surface-2 px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
         Bye
       </span>
       <span className="min-w-0 [overflow-wrap:anywhere]">

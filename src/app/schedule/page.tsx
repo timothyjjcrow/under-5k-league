@@ -1683,7 +1683,7 @@ function PlayoffPicture({
                 key={p.home}
                 className="relative grid min-w-0 grid-cols-1 overflow-hidden rounded-xl border border-line bg-gradient-to-br from-surface-2/70 to-surface text-sm"
               >
-                <div className="flex items-center justify-between border-b border-line-soft px-4 py-2 text-[10px] uppercase tracking-wider text-muted">
+                <div className="flex items-center justify-between border-b border-line-soft px-4 py-2 text-[11px] uppercase tracking-wider text-muted">
                   <span>Matchup {String(index + 1).padStart(2, "0")}</span>
                   <span className="text-accent">Projected</span>
                 </div>

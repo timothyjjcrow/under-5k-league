@@ -251,7 +251,7 @@ export default async function CoachPage({ searchParams }: {
               })}
             </nav>}
             <details className="text-sm text-muted">
-              <summary className="cursor-pointer font-medium text-info">How comparisons work</summary>
+              <summary className="w-fit cursor-pointer py-1 font-medium text-info">How comparisons work</summary>
               <div className="mt-2 max-w-prose space-y-2 leading-relaxed">
                 <p>We use your recorded position, then the confirmed lineup at game time, then a single signup role. Ratings come from the game, lineup or that season’s registration.</p>
                 <p>Each average needs three of your readings plus 20 appearances from at least five other players in that position this season. Both teams can contribute readings in a game. We look within 400 MMR of your median, then 800 if needed. Hero and game filters apply to your games only.</p>

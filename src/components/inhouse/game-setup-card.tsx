@@ -111,7 +111,7 @@ export function GameSetupCard({
       step === "voice" && "@xl:col-span-2 @4xl:col-span-1",
     );
   const stepLabel = (text: string) => (
-    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-accent">
+    <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent">
       {text}
     </p>
   );

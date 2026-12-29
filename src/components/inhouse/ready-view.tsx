@@ -38,7 +38,7 @@ export function ReadyView({
       >
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
               Draft complete
             </p>
             <h2 className="mt-1 font-display text-xl font-semibold sm:text-2xl">

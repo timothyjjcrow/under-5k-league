@@ -324,14 +324,14 @@ function RoadColumn({
                 </span>
                 <span
                   aria-hidden
-                  className="text-[10px] uppercase tracking-wider text-muted"
+                  className="text-[11px] uppercase tracking-wider text-muted"
                 >
                   {step.round}
                 </span>
                 <span
                   aria-hidden
                   className={cn(
-                    "flex min-w-0 max-w-full items-center gap-1.5 text-sm",
+                    "flex min-w-0 max-w-full items-center gap-1.5 text-sm max-[28rem]:flex-wrap",
                     side === "away" && "flex-row-reverse",
                   )}
                 >
@@ -350,7 +350,7 @@ function RoadColumn({
                     size={16}
                     className="rounded"
                   />
-                  <span className="line-clamp-2 min-w-0 leading-tight [overflow-wrap:anywhere]">
+                  <span className="line-clamp-3 min-w-0 leading-tight [overflow-wrap:anywhere] max-[28rem]:basis-full">
                     {opponentName}
                   </span>
                 </span>

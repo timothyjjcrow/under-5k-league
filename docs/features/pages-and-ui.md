@@ -364,6 +364,16 @@ image has changed. The rules are in `next.config.ts`, and
   (`globals.css`) chains them with latin LAST: latin alone is preloaded and
   carries the resized-Arial fallback, which would catch any script listed
   after it. `src/app/fonts/oswald.test.ts` pins the chain and the files.
+- **One arrow says "this opens".** A plain `<summary>` gets it from
+  `globals.css`, after its words; a `list-none` summary that lays out its own
+  row draws `FoldChevron` (`ui.tsx`) and passes its group's `rotate-180`.
+  Never type a ▾ or ▸, and never leave the browser's triangle. In a row, the
+  words go in one `flex-1 min-w-0` span so the arrow can't wrap below them.
+- **Section titles carry no amber bar** (`SectionTitle`, `CardHeader
+  prominent`): beside every heading it marked nothing. Amber is for what
+  needs attention or is chosen.
+- **`EmptyState` is tighter on a phone,** where a nearly empty page is
+  mostly its box.
 - **Tokens:** `--color-surface-3` is an OPAQUE elevation step (translucent
   lets scrolled rows show through a table header); `--color-line-soft` is a
   rule inside a dense list (`--color-line` boxes every row).
@@ -865,6 +875,12 @@ the league is already draftable and many visitors have joined. Write for both.
   line, places, seed names and movement. Home, the archive and the COMPLETE
   view use the same wrapper, and the head-to-head grid splits by group. A
   one-table season renders exactly the one table it always did.
+- **Group tables share one scoring key,** under the last table, stacked or
+  side by side. Each table used to print its own.
+- **Four results sit two and two** (`threeAcross`, `schedule-weeks.tsx`):
+  three across left two empty cells under the quarterfinals.
+- **The check-in count reads "3/5 in".** With a tick in front, "0/5" in amber
+  read as done.
 - **The season plan folds to one line** (`SeasonPlanFold`,
   `src/components/season-plan.tsx`): "Season plan · Two groups of 6 ·
   playoffs from Sat, Dec 19", opening to every step (`seasonPlan`), dates on
@@ -1214,6 +1230,11 @@ the filter rules are pure in `src/lib/player-pool.ts`
   still in the page). The career page shows every achievement. The
   "Recent pubs" card steps aside for the Pub scouting report, which covers
   the same games, and signup favorites are listed once, in Hero pool.
+- **Career has one block of totals.** The League career card repeated it, so
+  its two extra figures (match MVPs, best win streak) moved in. A season
+  picker shows only with two seasons to pick from, on Career and Rivals.
+- **Rivals shows a filter only when it has players,** and "Find a player"
+  jumps only from a chosen pair.
 - **The League records card also shows the record within reach**
   (`recordWatchFor`, rules in `stats-and-side-games.md`): one "Within reach"
   row under any held-record chips, stored marks only ("Most kills · Career
@@ -1541,6 +1562,9 @@ of averages.
   (`season-admin-rules.ts`) and `AdminSection`/`AdminAnchor`
   (`admin-section.tsx`). A guard that pins the admin reads the whole area
   through `adminPageSource()`, and one card through `declarationSource()`.
+- **A result row's first line is its week, its state and Find match,** and
+  each is said once: no second "final" badge, and no "read-only" on every
+  imported game under a row or card that already says why.
 - **Season-wide diagnostics are their own pages:** `/admin/data-quality` and
   `/admin/health`, linked side by side from System's League reports (a
   `flex-wrap` row with `gap-y-2`). League health is server-rendered
@@ -2254,8 +2278,8 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   stays a form so Enter works before scripts load. A hero page is one column:
   the stat strip, "Most-built items" (two across on a phone, three from
   `lg`), the games (one `<li>` per game: result, player, matchup, week and
-  date, then the item strip, K/D/A, GPM and length, and "Match"), then who
-  plays it.
+  date, with "Match" at the end of that line; then the item strip, K/D/A,
+  GPM and length), then who plays it.
 - **Item icons are `ItemIcon`** (`item-icon.tsx`): Valve's 88 × 64 art at any
   height, the neutral slot round, and an initials tile when the CDN fails or
   the catalogue doesn't know the item, like `HeroIcon`. A line's items are
@@ -2411,6 +2435,14 @@ check (`src/lib/captains.test.ts` pins every one of them):
   a Twitch app, from the database and the page's one Discord member lookup;
   its `?twitch=` note is scrubbed like `?discord=`
   ([discord](discord.md#live-streams)).
+- **Your account pages share one tab bar** (Account, Availability, Following,
+  Alerts, Coach), so none needs its own way back.
+- **Between seasons no page offers a signup that is closed.** The empty
+  Standins board says no season is running (`registrationSeasonClosedError`),
+  and Captains tells a captain whose season is over that it has finished,
+  instead of that the page isn't for them.
+- **My coach's stat cards go two to a row on a phone;** an open one takes the
+  whole row.
 - **Scrims says so when there are no teams yet:** a season before its draft
   gets one EmptyState ("Scrims open once teams exist") instead of a sign-in
   card and six empty lists; the season chips stay.

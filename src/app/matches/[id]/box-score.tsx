@@ -74,7 +74,7 @@ export function NetWorthAdvantage({
               className="absolute inset-y-0 left-1/2 w-px bg-bg/70"
             />
           </div>
-          <div className="mt-2 flex justify-between text-[10px] uppercase tracking-wider text-muted">
+          <div className="mt-2 flex justify-between text-[11px] uppercase tracking-wider text-muted">
             <span>Radiant</span>
             <span>Dire</span>
           </div>

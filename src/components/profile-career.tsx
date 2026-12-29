@@ -11,7 +11,7 @@ export function CareerAchievements({ badges, season = false }: {
   if (!badges.length) return null;
   return (
     <Card id="career-achievements" className="scroll-mt-28">
-      <CardHeader title="Achievements"
+      <CardHeader headingLevel={2} title="Achievements"
         subtitle={season ? "Earned in this season’s imported games" : "Earned across every season's imported games"} />
       <CardBody>
         <AchievementTiles badges={badges} season={season} />

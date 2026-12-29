@@ -225,7 +225,7 @@ export function DraftView({
             aria-label="Captains"
             className="mt-3 rounded-xl border border-line bg-surface-2/40 px-3 py-2.5"
           >
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
               Captains · sides and first pick by coin toss
             </p>
             <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
@@ -584,7 +584,7 @@ function TeamColumn({
                 {i > 0 && p.pickIndex != null ? (
                   <span
                     title={`Draft pick ${p.pickIndex + 1}`}
-                    className="text-[10px] tabular-nums text-muted"
+                    className="text-[11px] tabular-nums text-muted"
                   >
                     #{p.pickIndex + 1}
                   </span>

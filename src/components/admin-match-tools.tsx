@@ -381,7 +381,7 @@ export function MatchResultRow({
     <div className="flex min-w-0 basis-full items-center gap-2 text-xs text-muted">
       {label}
       <span className={m.status === MATCH_STATUS.LIVE ? "font-semibold text-accent" : ""}>
-        {m.status === MATCH_STATUS.COMPLETED ? `Bo${m.bestOf} · Final`
+        {m.status === MATCH_STATUS.COMPLETED ? `Bo${m.bestOf} · Final${m.forfeit ? " · forfeit" : ""}`
           : m.status === MATCH_STATUS.LIVE ? "Live"
             : !m.scheduledAt ? "No time set"
               : m.scheduledAt.getTime() <= nowMs ? "Kickoff passed" : "Scheduled"}
@@ -406,7 +406,8 @@ export function MatchResultRow({
             {m.homeScore}–{m.awayScore}
           </strong>
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{away?.name ?? "?"}</span>
-          {m.status === MATCH_STATUS.COMPLETED ? (
+          {/* With an id the heading above already says Final. */}
+          {!id && m.status === MATCH_STATUS.COMPLETED ? (
             <Badge tone="success">
               {m.forfeit ? "final · forfeit" : "final"}
             </Badge>
@@ -541,7 +542,7 @@ export function MatchResultRow({
           {m.games.map((g) => {
             const winner = teams.find((t) => t.id === g.winnerTeamId);
             return (
-              <li key={g.id} className="flex items-center justify-between">
+              <li key={g.id} className="flex items-center justify-between gap-2">
                 <a
                   href={`https://www.opendota.com/matches/${g.dotaMatchId}`}
                   target="_blank"
@@ -567,9 +568,7 @@ export function MatchResultRow({
                       remove
                     </SubmitButton>
                   </ActionForm>
-                ) : (
-                  <span className="text-muted">read-only</span>
-                )}
+                ) : null}
               </li>
             );
           })}

@@ -80,7 +80,7 @@ export default async function CareerPage(props: Props) {
       <CareerTimeline data={data} selected={seasonId} />
       {!!view.bests.length && (
         <Card data-career-records="">
-          <CardHeader title={season ? "Season bests" : "Personal bests"} subtitle="Open a mark to see the original box score."
+          <CardHeader headingLevel={2} title={season ? "Season bests" : "Personal bests"} subtitle="Open a mark to see the original box score."
             action={<Link href="/records" className={textLink("inline-flex min-h-11 items-center text-sm")}>League records →</Link>} />
           <CardBody className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
             {view.bests.map(r => {
@@ -141,7 +141,7 @@ function Overview({ view }: { view: CareerView }) {
   const history = playerGamesPath(view.player.id, seasonId);
   return (
     <Card className="min-w-0">
-      <CardHeader title={seasonId ? "Season totals" : "Career totals"}
+      <CardHeader headingLevel={2} title={seasonId ? "Season totals" : "Career totals"}
         action={stats.games ? <Link href={history} className={textLink("inline-flex min-h-11 items-center text-sm")}>Game history →</Link> : undefined} />
       <CardBody className="space-y-3">
         {stats.games ? <>

@@ -756,7 +756,7 @@ export function ScheduleWeeks({
                           className={cn(
                             "grid grid-cols-1 gap-px bg-line-soft",
                             w.matches.length > 1 && "@2xl:grid-cols-2",
-                            w.matches.length > 2 && "@5xl:grid-cols-3",
+                            threeAcross(w.matches.length) && "@5xl:grid-cols-3",
                           )}
                         >
                           {w.matches.map((m) => (
@@ -784,7 +784,7 @@ export function ScheduleWeeks({
                       className={cn(
                         "grid grid-cols-1 gap-px bg-line-soft",
                         w.matches.length > 1 && "@2xl:grid-cols-2",
-                        w.matches.length > 2 && "@5xl:grid-cols-3",
+                        threeAcross(w.matches.length) && "@5xl:grid-cols-3",
                       )}
                     >
                       {w.matches.map((m) => (
@@ -826,6 +826,9 @@ export function ScheduleWeeks({
   );
 }
 
+/** Three across once wide enough, except four, which fill two rows of two. */
+const threeAcross = (count: number) => count > 2 && count !== 4;
+
 /**
  * Surface-coloured blanks for a week's last, part-filled row of cards. The
  * grid draws its hairlines as the gap colour between cards (gap-px over
@@ -840,7 +843,7 @@ function GridFillers({
   as?: "div" | "li";
 }) {
   const two = count > 1 ? count % 2 : 0;
-  const three = count > 2 ? (3 - (count % 3)) % 3 : 0;
+  const three = threeAcross(count) ? (3 - (count % 3)) % 3 : 0;
   return Array.from({ length: Math.max(two, three) }, (_, i) => (
     <Tag
       key={i}
@@ -1117,7 +1120,7 @@ function RsvpBadge({ side }: { side: RsvpSide }) {
       )}
     >
       <span aria-hidden>
-        ✓{side.confirmed}/{side.expected}
+        {side.confirmed}/{side.expected} in
       </span>
       {side.out > 0 ? (
         <span aria-hidden className="text-danger">

@@ -376,7 +376,8 @@ function GameRow({
   const startMs = row.startTime * 1000;
   return (
     <li className="space-y-2 px-4 py-3">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <div className="flex min-w-0 items-start justify-between gap-x-3">
+       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <Badge tone={row.won ? "success" : "danger"} className="shrink-0">
           {row.won ? "Win" : "Loss"}
         </Badge>
@@ -409,9 +410,16 @@ function GameRow({
             </>
           ) : null}
         </span>
+       </div>
+        <Link
+          href={`/matches/${row.matchId}#game-${row.gameId}`}
+          prefetch={false}
+          className={textLink("shrink-0 text-sm")}
+        >
+          Match <LinkArrow />
+        </Link>
       </div>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           {row.items ? (
             <ItemBuild build={row} />
           ) : (
@@ -422,14 +430,6 @@ function GameRow({
             {row.gpm !== null ? <span>{`${numbers.format(Math.round(row.gpm))} GPM`}</span> : null}
             {row.durationSecs > 0 ? <span>{gameClock(row.durationSecs)}</span> : null}
           </span>
-        </div>
-        <Link
-          href={`/matches/${row.matchId}#game-${row.gameId}`}
-          prefetch={false}
-          className={textLink("shrink-0 text-sm")}
-        >
-          Match <LinkArrow />
-        </Link>
       </div>
     </li>
   );
