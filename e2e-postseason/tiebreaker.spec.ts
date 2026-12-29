@@ -131,7 +131,9 @@ test("a tied playoff place requires a BO1 weekend before the bracket starts", as
         .filter({ hasText: "Tiebreaker week · Week 6 · Best of 1" }),
     });
   await expect(result).toBeVisible();
-  await expect(adminBracket.getByRole("link", { name: "Manage game →", exact: true })).toBeVisible();
+  // The bracket's own link opens the game's row.
+  await untilHydrated(page, page.locator("#adm-schedule summary").first());
+  await adminBracket.getByRole("link", { name: "Manage game →", exact: true }).click();
   const form = result.locator('form:has(input[name="homeScore"])');
   const winnerName = (await form
     .locator('input[name="awayScore"]')

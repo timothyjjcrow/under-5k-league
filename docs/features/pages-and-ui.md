@@ -1111,7 +1111,8 @@ the filter rules are pure in `src/lib/player-pool.ts`
   the header lies about its columns. The Inhouse, Pubs and Favorites
   columns exist only when someone has that data. **On a phone a player is one
   line** (2026-12-28): avatar, name, position numbers, MMR, one mark (their
-  team's crest, S for a standin, C for a captain volunteer) and the toggle;
+  team's crest, S for a standin, C for a captain volunteer; a playoff
+  volunteer on a team has the crest and the S) and the toggle;
   the rest is in the card the line opens. A tablet adds a second line with
   the inhouse token, the Pubs cell, favorites and status. From lg that wrapper is `display: contents`,
   so the same cells are grid columns in the header's order. Long team names

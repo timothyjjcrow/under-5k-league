@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "@/components/app-link";
-import { ADMIN_MATCH_ROW_PREFIX } from "@/lib/match-anchors";
+import { ADMIN_MATCH_ROW_PREFIX, ADMIN_TIEBREAKER_ROW_PREFIX } from "@/lib/match-anchors";
 import { adminTab } from "@/lib/admin-tabs";
 import { CardSkeleton, EmptyState, buttonClasses } from "@/components/ui";
 import { RevealHashTarget } from "@/components/reveal-hash-target";
@@ -77,6 +77,7 @@ export default async function AdminMatchesPage({
       {/* A link to a match's result row (Overview's to-dos and Tonight, the
           match page's admin tools) lands inside a folded week and match. */}
       <RevealHashTarget prefix={ADMIN_MATCH_ROW_PREFIX} />
+      <RevealHashTarget prefix={ADMIN_TIEBREAKER_ROW_PREFIX} />
       {shortcuts.length ? (
         <MatchFinder
           rows={shortcuts}

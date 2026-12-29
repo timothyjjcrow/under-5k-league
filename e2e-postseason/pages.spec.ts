@@ -728,7 +728,13 @@ test("complete champion and recap remain usable at 360px", async ({ page }) => {
   // The season page's rosters are searchable, and clearing hands focus back.
   await page.goto("/recap");
   const rosters = page.locator("#rosters");
-  await page.goto(`${new URL(page.url()).pathname}#rosters`);
+  // By its chip, once the page is live: a hash set while Next starts up is
+  // overwritten by its first replaceState.
+  const chip = page
+    .getByRole("navigation", { name: "Season sections" })
+    .getByRole("link", { name: "Rosters" });
+  await untilHydrated(page, chip);
+  await chip.click();
   const search = rosters.getByRole("searchbox");
   await untilHydrated(page, search);
   await search.fill("no matching roster");
@@ -1043,6 +1049,8 @@ test("admin can enter a real offseason, browse it, and open the next season", as
       exact: true,
     }),
   ).toBeVisible();
+  // While a season is on, an archived one's tools are folded.
+  await page.locator("#main summary").filter({ hasText: "Admin tools" }).first().click();
   await expect(
     page.getByRole("button", { name: "↩ Enter offseason to reactivate" }),
   ).toBeDisabled();
@@ -1136,7 +1144,8 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
   await page.setViewportSize({ width: 360, height: 812 });
   await page.goto("/seasons");
 
-  const currentCard = page.locator('a[href^="/seasons/"]', {
+  // The open season's card leads to its own pages, not to an archive page.
+  const currentCard = page.locator("#main a", {
     hasText: "Season 10 (fixture)",
   });
   await expect(currentCard).toContainText("Current");

@@ -156,7 +156,9 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   (`league-lifecycle.ts`) and `adminStandinPoolWhere`. Don't re-inline them;
   `src/app/matches/[id]/match-page-guards.test.ts` pins it.
 - **Link into /admin by row id:** each result row has `adminMatchRowId`
-  (`match-anchors.ts`) and `RevealHashTarget` opens its folded week.
+  (`match-anchors.ts`) and `RevealHashTarget` opens its folded week
+  and row. A tiebreaker's second id (`ADMIN_TIEBREAKER_ROW_PREFIX`) sits inside
+  the row's fold too: outside it, "Manage game" left the row shut.
 - **Show one import form per viewer.** A captain-admin already has Auto-fetch
   games and Add game in Captain tools, so Admin tools points there
   (`captainImportOnPage`). Mid-series `StandinMatchBlock` shows "Locked:

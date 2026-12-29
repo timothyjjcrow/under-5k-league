@@ -323,7 +323,10 @@ export default async function PlayerProfilePage({
           resolveChampionPresentation(season, seasonMatches).championTeamId,
         )
       : null;
-  const playoffTile = playoffRun ? playoffRunTile(playoffRun) : null;
+  // Not a title their name already wears.
+  const playoffTile = playoffRun &&
+    !(playoffRun.kind === "champion" && card.titles.some((t) => t.seasonId === season?.id))
+    ? playoffRunTile(playoffRun) : null;
 
   const isStandin = activeReg?.type === "STANDIN";
   const isCaptain = !!membership?.isCaptain;

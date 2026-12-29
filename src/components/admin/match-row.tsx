@@ -32,7 +32,9 @@ type RowProps = { season: Season; data: AdminData; m: AdminMatch; nowMs: number 
  * saved would remount its form. `open` is left to the reader for the same
  * reason, so a saved result leaves the row as they had it.
  */
-export function AdminMatchRow({ season, data, m, nowMs, label, laterRoundNote, importHelpId, cover }: RowProps & {
+export function AdminMatchRow({ season, data, m, nowMs, label, laterRoundNote, importHelpId, cover, anchorId }: RowProps & {
+  /** A second address for this row. Inside the fold like the first, so a link to it opens the row. */
+  anchorId?: string;
   label: ReactNode;
   laterRoundNote?: "full" | "short" | "none";
   importHelpId?: string;
@@ -64,7 +66,7 @@ export function AdminMatchRow({ season, data, m, nowMs, label, laterRoundNote, i
         </span>
         <FoldChevron className="shrink-0 text-muted group-open/row:rotate-180" />
       </summary>
-      <div className="space-y-2 px-2 pb-2">
+      <div id={anchorId} className="scroll-mt-40 space-y-2 px-2 pb-2 lg:scroll-mt-56">
         <MatchControls season={season} data={data} m={m} nowMs={nowMs} id={adminMatchRowId(m.id)}
           label={label} laterRoundNote={laterRoundNote} importHelpId={importHelpId} />
         {block}

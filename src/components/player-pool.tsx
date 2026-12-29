@@ -1556,35 +1556,37 @@ function draftScout(p: PoolPlayer, sc: PoolScout | undefined, about: string): Dr
   };
 }
 
-/** The one mark a phone's row has room for: their team's crest, or a letter
- *  for a standin or a captain volunteer. */
+/** The marks a phone's row has room for: their team's crest, and a letter for
+ *  a standin (a playoff volunteer has both) or a captain volunteer. */
 function PhoneStatus({ player: p, standin, captainSelectionOpen, draft }: {
   player: PoolPlayer;
   standin: boolean;
   captainSelectionOpen: boolean;
   draft: PoolDraftInfo[string] | undefined;
 }) {
-  if (p.drafted && draft) {
+  const drafted = p.drafted && draft;
+  const mark = standin
+    ? { letter: "S", label: "Standin" }
+    : !drafted && captainSelectionOpen && p.wantsCaptain
+      ? { letter: "C", label: "Wants captain" }
+      : null;
+  const letter = mark ? (
+    <span title={mark.label} className="grid size-[18px] place-items-center rounded-full border border-accent/50 text-[11px] font-semibold text-accent">
+      <span aria-hidden>{mark.letter}</span>
+      <span className="sr-only">{mark.label}</span>
+    </span>
+  ) : null;
+  if (drafted) {
     const label = draft.captain ? `Captain of ${draft.teamName}` : draft.teamName;
-    return (
+    const crest = (
       <span title={label} className={cn("rounded", draft.captain && "ring-2 ring-accent")}>
         <TeamCrest name={draft.teamName} seed={draft.teamId} logoUrl={draft.teamLogoUrl} size={18} className="rounded" />
         <span className="sr-only">{label}</span>
       </span>
     );
+    return letter ? <span className="flex items-center gap-1">{crest}{letter}</span> : crest;
   }
-  const mark = standin
-    ? { letter: "S", label: "Standin" }
-    : captainSelectionOpen && p.wantsCaptain
-      ? { letter: "C", label: "Wants captain" }
-      : null;
-  if (!mark) return null;
-  return (
-    <span title={mark.label} className="grid size-[18px] place-items-center rounded-full border border-accent/50 text-[11px] font-semibold text-accent">
-      <span aria-hidden>{mark.letter}</span>
-      <span className="sr-only">{mark.label}</span>
-    </span>
-  );
+  return letter;
 }
 
 /** Standin, captain, team or free agent, plus captain interest while
