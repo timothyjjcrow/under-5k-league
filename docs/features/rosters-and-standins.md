@@ -269,8 +269,8 @@ in `src/app/matches/[id]/`.
   have), and shows roles and "no Discord" in the picker. The captain's
   to-dos say the same, empty seats included (`captainTodos`' `cover`, from
   `loadSideNeeds`, the board's own judgement), with how many standins said
-  they can play ("Pick a standin"). The team's own page says the same in its
-  Match prep card ([pages-and-ui](pages-and-ui.md#teams-teams-teamsid)). /me
+  they can play ("Pick a standin"). My Team's Lineup step says the
+  same ([pages-and-ui](pages-and-ui.md#my-team-my-team)). /me
   says how many games a signup is booked for and links the Standins page (the
   empty line only to STANDINs). Profiles credit "Stood in for N matches" from
   COMPLETED matches. /schedule lists standins.
@@ -469,10 +469,10 @@ game there (`standinHubPath`: `/standins?match=`, or the share link
   opened by a rostered viewer (that side's captain, a teammate) is never an
   offer and never a "you can't stand in" toast.
 - **Other pages summarise and link:** the match page's Standins card,
-  Captain to-dos (`captainTodoHref`), the scoreboard's and Captains page's
+  Captain to-dos (`captainTodoHref`), the scoreboard's and My Team's
   "Find a standin" (`captainCardHref`), the check-in banner's "Line up
   cover" (a captain's) and "Help find a standin" (every other player of a
-  side that `sideNeedsCover`), the team page's Match prep lines, and /me.
+  side that `sideNeedsCover`), My Team's Lineup step, and /me.
 - **Tests:** `src/app/standins/cover-card-guards.test.ts` (the card and the
   page's sections), `standins-page-guards.test.ts` (the list),
   `match-page-guards.test.ts` (the summary keeps no controls),
@@ -578,7 +578,7 @@ the rows in `StandinRequest`.
   Decline for the other. Captain to-dos tells the other captain an answer is
   waiting, and an OUT player whose cover is waiting isn't listed as uncovered.
   The to-dos are `captainTodos` (`src/lib/captain-todos.ts`), which the match
-  page, Home's "Waiting on you" card and the Captains page all read.
+  page, Home's "Waiting on you" card and My Team all read.
   The form's note states the rule in one line and links `/rules#rosters` (the
   picker's groups carry the detail), and the Covers list shows each player's
   MMR. The request toast is two short sentences ("Asked the <team> captain to
@@ -657,7 +657,7 @@ the rows in `StandinRequest`.
 - **The captain's reminder is one press, no confirm.** The
   `remindUnansweredCheckins` action calls `sendCheckinNudge`
   (`checkin-nudge-service.ts`, `checkin-nudge.itest.ts`) from under the captain's
-  own side in the Matchup card, or on the Captains page. One post names and mentions only that team's
+  own side in the Matchup card, or on My Team. One post names and mentions only that team's
   unanswered players, never the captain or the other side. Throttle:
   `claimThrottle` on `checkinNudge:<match>:<team>:<scheduleRevision>` for
   `CHECKIN_NUDGE_THROTTLE_SECONDS` (a retime gets a fresh window). Claim after

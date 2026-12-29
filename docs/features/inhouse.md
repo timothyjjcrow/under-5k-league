@@ -1822,17 +1822,16 @@ site: `src/components/inhouse-night.tsx`. Tests: `inhouse-night.test.ts`,
   the queue count and "Join the queue" (`/inhouse?join=1`). Home's inhouse
   strip no longer repeats the night; it says "Jump in" while it's on.
   Its title links to the night's card on /inhouse (`/inhouse#inhouse-night`).
-  /inhouse puts the night in its one top bar above the room, as a chip
-  (`InhouseNightChip`, region "Inhouse night"; Tim, 2026-10-10: the whole
-  queue on the first screen): a link down to the card, the start on the
+  /inhouse puts the night in the strip under the queue, as a chip
+  (`InhouseNightChip`, region "Inhouse night"): a link to the card, the start on the
   viewer's clock ("Today, 8:00 PM", "Tomorrow, …", else with its date, "Fri,
   Oct 23, 8:00 PM": `inhouseChipWhenText` `dated`, since a night can be
   weeks off and a weekday alone read as this week's), the headcount and
   "I'm in" (a refusal stays in its toast; "Link Discord" for a player who
   must link first, the words the invite link's note tells them to press),
   or once it's on "Join ↓" to the room; no countdown, no faces, no note. The
-  card (region "Inhouse night details", `#inhouse-night`) sits under the
-  Play later card with the note, "I'm in", the headcount with its sources,
+  card (region "Inhouse night details", `#inhouse-night`) is on the Play later
+  tab, first unless a time's own link opened it, with the note, "I'm in", the headcount with its sources,
   who said they're in on the site, the Discord event link, Google Calendar
   and an `.ics` download (`/api/calendar/inhouse-night`, one event whose UID
   and SEQUENCE are the night's id and revision; never memoized, so a night
@@ -1922,53 +1921,36 @@ file: `/api/calendar/inhouse-time?at=`. Tests: `inhouse-times.test.ts`,
   the link does) with the league's own picture, since the page's picture is
   the night's. Opening it never signs anyone up and never moves anything
   (Tim, 2026-10-10: the card jumping above the queue made a link look like
-  another page): the banner leads with that time, picked out, and the card
-  under the room outlines its row; for a time that's over, one everyone took
+  another page): it opens the Play later tab, whose card outlines that row,
+  and the strip under the queue leads with the time; for a time that's over, one everyone took
   back, or a link naming none, the banner says "The time in that link is
   over, or everyone on it dropped out. See Play later below." in its place,
   once (the card doesn't repeat it). A refused "I'm in" in the banner stays in
   its toast (`ActionForm` `inlineError={false}`), so the row never grows.
-- **Open times lead the page as a thin banner; the card stays under the
-  room** (Tim, 2026-10-10: a sliver with the time and "I'm in", so nobody
-  scrolls past the queue to find a time, and posting stays below as it is).
-  While any time is on or ahead, the times (region "Play later times") ride
-  /inhouse's one top bar (`InhouseTimesStrip`), between the title row and
-  the live room, beside the inhouse night's chip when one is planned (the
-  bar shows for the night alone too): the earliest leads, a time's link
-  leads with its time and the night's invite with the night
-  (`inhousePlansNightFirst`), a hairline between them. One row, one button
-  high (64px at most: 60 on a phone, 52 from 640; the e2e measures the whole
-  bar, `#inhouse-plans`), a 🕗 and "Play later" (the clock alone on a
-  phone), then each of the soonest `INHOUSE_TIMES_STRIP_SHOWN` (3) as a
-  chip, or `INHOUSE_TIMES_STRIP_SHOWN_BESIDE_NIGHT` (2, a link's own
-  included) beside the night's chip, which is wide: behind three times its
-  "I'm in" was cut off at a laptop's right edge. A chip says its start
-  ("Today, 8:00 PM" on the viewer's clock, `inhouseChipWhenText`; the server
-  writes the same words on the league's clock, zone named), "6 in", and the same
-  controls as its row in the card by the same rule (`viewOf`): "I'm in", a
-  sign-in back to the time's link when signed out, and once it's on "Join ↓"
-  (named "Join the queue", a jump to the room) beside the pressed toggle of a
-  player in on it. No faces, no countdown, no subtitle: those are the
-  card's. The chips swipe in one row inside the banner's `overflow-hidden`
-  card when they don't fit (a phone shows about one), so it never grows a
-  second row, and a fade marks each side with more off screen (`PlansRow`,
-  SectionNav's `chipBarEdges`/`chipBarMask`). From xl only the times' chips
-  swipe, in a row of their own between "Play later" and the link down, so
-  a laptop shows the night's chip whole however wide the times' words get
-  (on 2026-10-11, "Tomorrow, 12:00 AM" and "Tomorrow, 1:00 AM" in CI's
-  DejaVu Sans pushed it 17px past the bar). A link down to the card ends
-  the times: "N more", else "Post a time", else "All times" at the cap
-  (`inhouseTimesStripLinkText`).
-  `inhouseTimesStrip` alone decides which times show, a time's link
-  included (`inhouseTimeLinked` reads `?at=`): none while no time is open
-  and no link needs answering, and the bar is nothing at all while there's
-  neither that nor a night (no empty box). Both read through one request-cached
-  `loadPlayLater`, so they show the same times from one query; the banner
-  streams in its own `<Suspense fallback={null}>`, never holding up the room.
-  Each chip's button is described by the chip's own time id
-  (`inhouse-time-next-<ms>`), since the card's row shows the same time. The
-  card keeps posting, the links, the countdowns and everyone's names, and the
-  section nav's Play later points at it.
+- **Open times sit under the queue as a strip; the card is the Play later
+  tab** (Tim, 2026-12-28, reversing 2026-10-10's bar above the queue: "the
+  queue to be prominent"). While any time is on or ahead, the times (region
+  "Play later times") ride one strip under the room (`InhouseTimesStrip`,
+  `#inhouse-plans`), beside the night's chip when one is planned: the earliest
+  first, a time's link leading with its own and the night's invite with the
+  night (`inhousePlansNightFirst`). With neither, the strip is one quiet line
+  to the tab.
+  - It shows the soonest `INHOUSE_TIMES_STRIP_SHOWN` (3) as chips, or
+    `INHOUSE_TIMES_STRIP_SHOWN_BESIDE_NIGHT` (2) beside the night's. A chip
+    says its start on the viewer's clock (`inhouseChipWhenText`; the server
+    writes the league's clock, zone named), "6 in", and the same controls as
+    its row in the card by the same rule (`viewOf`): "I'm in", a sign-in back
+    to the time's link when signed out, and once it's on "Join" beside the
+    pressed toggle of a player in on it.
+  - The chips swipe in one row and a fade marks each side with more
+    (`PlansRow`); from xl only the times' chips swipe, so the night's stays
+    whole. A link to the card ends them ("N more", else "Post a time", else
+    "All times" at the cap: `inhouseTimesStripLinkText`).
+  - `inhouseTimesStrip` alone decides which times show, a link's included
+    (`inhouseTimeLinked` reads `?at=`). Strip and card read one
+    request-cached `loadPlayLater`, and the strip streams, never holding up
+    the room. Each chip's button is described by the chip's own time id
+    (`inhouse-time-next-<ms>`), since the card shows the same time.
 
 ## Testing
 
@@ -2003,15 +1985,12 @@ file: `/api/calendar/inhouse-time?at=`. Tests: `inhouse-times.test.ts`,
   phone with Safari's toolbars showing at 390x664, the laptop windows
   1280x690 and 1366x657, and 375x667 signed out) signed out,
   signed in with and without a signup's MMR, and queued, with 0, 1, 6 and 9
-  present, with and without a Play later time and a planned night (and
-  three times beside a night), and fails if the queue card leaves the
-  visible viewport (under the header, above the phone tab bar), the bar is
-  taller than 64px or off screen, the leading chip's "I'm in" isn't whole on
-  screen, more than two times sit beside the night or a laptop cuts the
-  night's chip off, a row in the bar is cut off with no fade, the "Who's
-  playing" row wraps or spills, a slot row spills, or the page scrolls
-  sideways. "Whole" counts the rows that clip a chip, not just the screen
-  (`getBoundingClientRect` ignores clipping). It prints the measured table,
+  present, with and without a Play later time and a planned night, and
+  fails if the queue card leaves the visible viewport (under the header,
+  above the phone tab bar), the strip of times is above
+  it, taller than 64px, or cuts off the first "I'm in" or a laptop's night
+  chip, a cut-off row has no fade, the "Who's playing" row wraps or spills, a slot row spills, or the page scrolls
+  sideways. It prints the measured table,
   with 1440x790 and 375x667 signed in as report-only rows.
   `FIT_FONT=Verdana` forces the body font to a DejaVu stand-in, so a Mac
   run sees CI's wider type. Its browsers run on a clock that reads 9 PM

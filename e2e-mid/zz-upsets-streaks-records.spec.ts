@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, openUpcomingMatches, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, openAdminMatch, openUpcomingMatches, trackPageErrors } from "./helpers";
 
 // Upsets, win streaks and record watch, end to end. The fixture's stronger
 // team wins every regular series (week 3 draws are random), so after weeks
@@ -64,8 +64,7 @@ async function recordFinal(page: Page, winner: string, loser: string) {
 
 async function reopen(page: Page, matchHref: string) {
   await page.goto("/admin/matches");
-  // Every /admin result row is its own jump target (adminMatchRowId).
-  const row = page.locator(`#adm-match-${matchHref.split("/").pop()}`);
+  const row = await openAdminMatch(page, matchHref.split("/").pop()!);
   const button = row.getByRole("button", { name: "Reopen for import" });
   if (!(await button.isVisible().catch(() => false))) return false;
   acceptNextDialog(page);
@@ -187,7 +186,7 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
 
     // Streaks on the schedule's table: Techies' two wins in a row, nobody else's
     // single win or loss, and every chip agreeing with its Last 5 strip.
-    await page.goto("/schedule");
+    await page.goto("/schedule#standings");
     await expect(
       standingsRow(page, TECHIES).getByRole("img", {
         name: "Won the last 2 series",

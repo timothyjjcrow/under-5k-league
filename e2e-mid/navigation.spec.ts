@@ -1,24 +1,15 @@
-import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
-import { MID_DB_URL } from "../playwright.midseason.config";
 
-// Never inherit DATABASE_URL: writes belong to this suite's own database.
-const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
-test.afterAll(async () => {
-  await db.$disconnect();
-});
+// What the More menu holds on every screen. Stats is a page of the season's
+// own row, which the phone sheet lists above it.
+const MORE_LINKS = ["Side games", "Scrims", "Standins"] as const;
 
-// Fantasy is not here: the fixture's rosters are locked (games are in), and
-// after the lock only managers who entered see it (tested below). Highlights
-// waits for an approved clip, which the fixture has none of.
-const EXPLORE_LINKS = ["Stats", "Pick'em", "Scrims", "Playoff race"] as const;
-
-test("league tools live under Explore on desktop and mobile", async ({
+test("side tools live under More on desktop and mobile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   // A rostered admin adds My Team and account actions. The primary row must
-  // fit without horizontal scrolling while Explore keeps side tools nearby.
+  // fit without horizontal scrolling while More keeps side tools nearby.
   await page.goto(
     "/api/auth/dev?name=Navigation%20Stress%20Tester&steamId=76561190000991001&admin=1&redirect=/pickem",
   );
@@ -28,6 +19,7 @@ test("league tools live under Explore on desktop and mobile", async ({
   await expect(
     desktopPrimary.getByRole("link", { name: "My Team", exact: true }),
   ).toBeVisible();
+  await expect(desktopPrimary.getByRole("link", { name: "Stats", exact: true })).toBeVisible();
   const desktopWidth = await desktopPrimary.evaluate((nav) => ({
     client: nav.clientWidth,
     scroll: nav.scrollWidth,
@@ -36,31 +28,32 @@ test("league tools live under Explore on desktop and mobile", async ({
     desktopWidth.scroll,
     "desktop primary nav should not need horizontal scrolling",
   ).toBeLessThanOrEqual(desktopWidth.client);
-  for (const label of EXPLORE_LINKS) {
+  for (const label of MORE_LINKS) {
     await expect(
       desktopPrimary.getByRole("link", { name: label, exact: true }),
     ).toHaveCount(0);
   }
 
-  const desktopExploreButton = page.getByRole("button", {
-    name: /Explore/,
+  const moreButton = page.getByRole("button", {
+    name: "More",
+    exact: true,
   });
-  await desktopExploreButton.click();
-  const desktopExplore = page.getByRole("navigation", { name: "More pages" });
-  for (const label of EXPLORE_LINKS) {
+  await moreButton.click();
+  const more = page.getByRole("navigation", { name: "More pages" });
+  for (const label of MORE_LINKS) {
     await expect(
-      desktopExplore.getByRole("link", { name: label, exact: true }),
+      more.getByRole("link", { name: label, exact: true }),
     ).toBeVisible();
   }
 
   for (const group of ["Play", "League"]) {
     await expect(
-      desktopExplore.getByText(group, { exact: true }),
+      more.getByText(group, { exact: true }),
     ).toBeVisible();
   }
   await page.keyboard.press("Escape");
-  await expect(desktopExplore).toHaveCount(0);
-  await expect(desktopExploreButton).toBeFocused();
+  await expect(more).toHaveCount(0);
+  await expect(moreButton).toBeFocused();
 
   // Phones have one menu: the sheet behind the tab bar's last slot.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -73,7 +66,7 @@ test("league tools live under Explore on desktop and mobile", async ({
     name: "More pages",
     exact: true,
   });
-  for (const label of EXPLORE_LINKS) {
+  for (const label of MORE_LINKS) {
     await expect(
       sheet.getByRole("link", { name: label, exact: true }),
     ).toBeVisible();
@@ -89,42 +82,22 @@ test("league tools live under Explore on desktop and mobile", async ({
   await expect(sheet).toHaveCount(0);
 });
 
-test("after the lock, Fantasy stays in the menus only for managers who entered", async ({
+test("Side games is one entry, and its page moves between Pick'em and Fantasy", async ({
   page,
 }) => {
-  const steamId = "76561190000991003";
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(
-    `/api/auth/dev?name=Fantasy%20Menu%20Tester&steamId=${steamId}&redirect=/`,
-  );
-  const exploreButton = page.getByRole("button", { name: /Explore/ });
-  const explore = page.getByRole("navigation", { name: "More pages" });
-  await exploreButton.click();
-  await expect(
-    explore.getByRole("link", { name: "Pick'em", exact: true }),
-  ).toBeVisible();
-  await expect(
-    explore.getByRole("link", { name: "Fantasy", exact: true }),
-  ).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  // The menus only ask whether a roster exists, not what is in it.
-  const season = await db.season.findFirstOrThrow({
-    where: { isActive: true },
-  });
-  const user = await db.user.findUniqueOrThrow({ where: { steamId } });
-  const roster = await db.fantasyRoster.create({
-    data: { seasonId: season.id, userId: user.id },
-  });
-  try {
-    await page.reload();
-    await exploreButton.click();
-    await expect(
-      explore.getByRole("link", { name: "Fantasy", exact: true }),
-    ).toHaveAttribute("href", "/fantasy");
-  } finally {
-    await db.fantasyRoster.delete({ where: { id: roster.id } });
+  await page.goto("/");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const more = page.getByRole("navigation", { name: "More pages" });
+  for (const name of ["Pick'em", "Fantasy"]) {
+    await expect(more.getByRole("link", { name, exact: true })).toHaveCount(0);
   }
+  await more.getByRole("link", { name: "Side games", exact: true }).click();
+  await expect(page).toHaveURL(/\/pickem$/);
+  await expect(page.getByRole("heading", { name: "Side games", level: 1 })).toBeVisible();
+  await page.locator("#main").getByRole("link", { name: /^Fantasy/ }).first().click();
+  await expect(page).toHaveURL(/\/fantasy$/);
+  await expect(page.getByRole("heading", { name: "Side games", level: 1 })).toBeVisible();
 });
 
 test("the draft room sends visitors to /teams once the season is past the draft", async ({

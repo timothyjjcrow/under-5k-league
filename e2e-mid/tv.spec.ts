@@ -284,7 +284,7 @@ test("GGD2L TV lets a guest switch perspectives and watch several series without
     await expect(nav.getByText("Upcoming")).toHaveAttribute("aria-current", "page");
     await nav.getByText("Replays").click();
     await expect(page).toHaveURL(/\/watch\/archive$/);
-    await tv.getByRole("navigation", { name: "Replay format" }).getByText("Clips").click();
+    await nav.getByText("Clips").click();
     await expect(page).toHaveURL(/\/watch\/archive\?type=clips$/);
     await expect(frames).toHaveCount(2);
     await expect(carry).toHaveAttribute("data-playing", "still-here");

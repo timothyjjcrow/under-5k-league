@@ -473,7 +473,7 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
   for (const label of ["Stats", "Hall of Fame"]) {
     await expect(sheet.getByRole("link", { name: label })).toHaveCount(0);
   }
-  // How it works lives in Explore's League group, listed once; Merch is one
+  // How it works lives in More's League group, listed once; Merch is one
   // link per shop: two in the US league (Group A, Group B), one in Europe.
   await expect(sheet.getByRole("link", { name: "How it works" })).toHaveCount(1);
   await expect(sheet.getByRole("link", { name: /Merch/ })).toHaveCount(

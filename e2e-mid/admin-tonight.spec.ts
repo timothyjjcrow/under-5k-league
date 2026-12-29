@@ -24,7 +24,7 @@ test("Tonight leads Overview on match night and opens each result row on Matches
   const live = rows.filter({ hasText: "Live · 1–0" });
   await expect(live).toHaveCount(1);
   // The staged season has a league ticket; a LIVE series is scanned at once.
-  await expect(live.getByTestId("auto-check")).toContainText(
+  await expect(live.getByTestId("auto-check").first()).toContainText(
     "player-account check",
   );
   // The rest of the open week kicks off later tonight.
@@ -35,7 +35,13 @@ test("Tonight leads Overview on match night and opens each result row on Matches
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page, "admin tonight");
 
-  // The row's controls are on Matches, inside its folded week.
+  // A missing result is entered right here; it is the row's own form.
+  const enter = live.locator("details").filter({ hasText: "Enter the result" });
+  await enter.locator("summary").first().click();
+  await expect(enter.getByRole("button", { name: "Save ruling" })).toBeVisible();
+  await expectNoHorizontalOverflow(page, "admin tonight with a result form open");
+
+  // The row's other controls are on Matches, inside its folded week.
   const jump = live.getByRole("link", { name: "Result controls →" });
   const target = await jump.getAttribute("href");
   expect(target).toMatch(/^\/admin\/matches#adm-match-/);

@@ -514,13 +514,34 @@ export async function expectTapTargets(page: Page, label: string) {
   expect(bad, `${label} has tap targets under WCAG 2.5.8 (24px)`).toEqual([]);
 }
 
-/** /admin/matches keeps a match that isn't due on one line: open them all. */
+/** /admin/matches keeps every match on one line, inside its week: open them all. */
 export async function openUpcomingMatches(page: Page) {
-  const folded = page.locator("details[data-upcoming-match]:not([open]) > summary");
+  const schedule = page.locator("#main #adm-schedule");
   // After hydration, like openScheduleTools above.
+  await untilHydrated(page, schedule.locator("summary").first());
+  for (const folds of [
+    schedule.locator("details:has(details[data-admin-match]):not([open]) > summary"),
+    schedule.locator("details[data-admin-match]:not([open]) > summary"),
+  ]) {
+    for (let left = await folds.count(); left > 0; left--) await folds.first().click();
+    await expect(folds).toHaveCount(0);
+  }
+}
+
+/** One match's own controls on /admin/matches, its line opened. */
+export async function openAdminMatch(page: Page, matchId: string) {
+  // A hash alone would not navigate from the page's own address.
+  if (!page.url().includes("/admin/matches")) await page.goto("/admin/matches");
   await untilHydrated(page, page.locator("#main #adm-schedule summary").first());
-  for (let left = await folded.count(); left > 0; left--) await folded.first().click();
-  await expect(folded).toHaveCount(0);
+  const row = page.locator(`#adm-match-${matchId}`);
+  if (!(await row.isVisible())) {
+    await page.evaluate((id) => {
+      for (let el = document.getElementById(id)?.parentElement; el; el = el.parentElement)
+        if (el instanceof HTMLDetailsElement) el.open = true;
+    }, `adm-match-${matchId}`);
+  }
+  await expect(row).toBeVisible();
+  return row;
 }
 
 /**

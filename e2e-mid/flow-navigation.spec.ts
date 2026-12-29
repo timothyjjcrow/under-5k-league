@@ -67,7 +67,7 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
   expect(toastBounds.y + toastBounds.height).toBeLessThan(
     (await dock.boundingBox())!.y,
   );
-  await expectNoHorizontalOverflow(page, "mobile dock and Explore");
+  await expectNoHorizontalOverflow(page, "mobile dock and More");
   // Global team navigation should not pretend a content row was clicked.
   await page.goto("/teams?view=flow-check");
   await dock.getByRole("link", { name: "My Team", exact: true }).click();

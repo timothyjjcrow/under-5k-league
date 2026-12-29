@@ -97,7 +97,7 @@ test("Rules fits phones and tablets without sideways scroll", async ({
   assertNoErrors();
 });
 
-test("How it works and the Explore menu lead to the rules", async ({
+test("How it works and the More menu lead to the rules", async ({
   page,
 }) => {
   const assertNoErrors = trackPageErrors(page);

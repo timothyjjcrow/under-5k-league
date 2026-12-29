@@ -483,8 +483,8 @@ A break is a league night with no games, for a holiday (Tim's call,
   read-only strip. Surfaces: the card (`src/components/reschedule/`, mounted
   by `src/app/matches/[id]/reschedule.tsx`: in Captain tools for captains,
   under the scoreboard for players), captain to-dos ("Answer the ready check",
-  "Lock it in"), the Home strip in `MyNextMatch`, the team page's Match prep
-  card, the ⏳ chip on /schedule and the admin list with Clear.
+  "Lock it in"), the Home strip in `MyNextMatch`, My Team's Kickoff
+  step, the ⏳ chip on /schedule and the admin list with Clear.
 - **A captain's page mounts the section twice** (`part`): "moved" under the
   scoreboard is only the "moved by ready check" card, where the players see
   it, without an anchor or the burst; "tools" in Captain tools is everything

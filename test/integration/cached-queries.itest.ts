@@ -160,15 +160,17 @@ describe("cached-queries data-equivalence", () => {
     const leadersB = await fetchSeasonGameLeaders(b.season.id);
     expect(leadersA).toHaveLength(3);
     expect(leadersB).toHaveLength(2);
+    // These games name no sides, so neither side is a team's.
+    const inlineA = await prisma.game.findMany({
+      where: { match: { seasonId: a.season.id } },
+      select: {
+        players: true,
+        radiantWin: true,
+        match: { select: { week: true, phase: true } },
+      },
+    });
     expect(leadersA).toEqual(
-      await prisma.game.findMany({
-        where: { match: { seasonId: a.season.id } },
-        select: {
-          players: true,
-          radiantWin: true,
-          match: { select: { week: true, phase: true } },
-        },
-      }),
+      inlineA.map((game) => ({ ...game, radiantTeamId: null, direTeamId: null })),
     );
     // The season key genuinely partitions: A's rows carry A's week/phase and
     // never leak B's games.

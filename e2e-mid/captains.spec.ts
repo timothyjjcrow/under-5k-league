@@ -394,7 +394,9 @@ test("a captain runs their team from My Team", async ({ page, request }) => {
         },
       },
     });
+    // Only the address's # changes from here, so load the staged scrim.
     await page.goto("/my-team#scrims");
+    await page.reload();
     const desk = page.getByTestId("scrim-desk");
     await expect(
       desk.getByRole("heading", { name: `Your scrim vs ${f.awayName}` }),

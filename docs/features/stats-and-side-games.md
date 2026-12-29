@@ -119,7 +119,7 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   opens on who the award would crown today. `leader-table.test.ts` pins it
   to `computeSeasonAwards`. It is impact points, so a win adds to it: that
   is the award's rule, not a team-record ranking.
-- The impact points formula sits in "How honors work" on the Weekly honors
+- The impact points formula sits in "How awards work" on the Weekly awards
   card, folded.
 - Layout and nav: `pages-and-ui.md`.
 
@@ -479,8 +479,8 @@ only `scrim-lobby-password.ts`. Keep scrims (Tim's decision).
 - **A team's players find their scrims where they look:** /scrims leads a
   team member with "<Team> scrims" (the post form for its captain) before the
   "How scrims work" strip; the team page's Scrims card (`team-scrims.tsx`:
-  coming up with its Lobby setup, recent results, practice record); the
-  Captains page, which draws a booked scrim's Lobby setup, lineups and
+  coming up with its Lobby setup, recent results, practice record);
+  My Team, which draws a booked scrim's Lobby setup, lineups and
   result tools itself (`scrimManageView` decides the controls for both
   pages), with the ticket reminder; and Home's Scrim line
   in the player panel, 12 hours before a booked scrim to 4 hours after, in

@@ -252,9 +252,9 @@ test("desktop disclosures work by keyboard, dismiss each other, and follow links
   await expect(
     primary.getByRole("link", { name: "Players", exact: true }),
   ).not.toHaveAttribute("aria-current", "page");
-  await exploreButton.click();
+  // Compare is one of the Stats pages.
   await expect(
-    explore.getByRole("link", { name: "Stats", exact: true }),
+    primary.getByRole("link", { name: "Stats", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 });
 
@@ -268,7 +268,7 @@ test("switching layouts clears hidden panels and keeps phone navigation reachabl
   await page.goto("/");
 
   // Phones have one menu: the sheet behind the tab bar's last slot. It
-  // carries every page the tab bar doesn't, then Explore, then Merch.
+  // carries every page the tab bar doesn't, then More's, then Merch.
   for (const width of [320, 375, 768, 1023]) {
     await page.setViewportSize({ width, height: 812 });
     await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(

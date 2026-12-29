@@ -167,7 +167,7 @@ test("the TV badge and player expire together while Twitch checks are paused", a
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(badge).toHaveCount(0);
     await expect(frame).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "No live streams" })).toBeVisible();
+    await expect(page.getByText("No live streams right now", { exact: true })).toBeVisible();
     await expect(guide).toHaveAttribute("data-tv-cursor", expired.streamCursor);
   } finally {
     await db.streamChannel.delete({ where: { id } });
