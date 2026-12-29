@@ -284,7 +284,7 @@ function SideBox({
                           <span
                             role="img"
                             aria-label="Match MVP"
-                            title="Match MVP — best line of the game"
+                            title="Match MVP: best line of the game"
                             className="shrink-0 text-xs"
                           >
                             🏅

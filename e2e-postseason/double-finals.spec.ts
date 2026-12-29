@@ -106,9 +106,6 @@ test("a first-round loser survives the lower bracket and wins the title only aft
   await expect(bracket.getByRole("img", { name: "Champion" })).toHaveCount(0);
   await expect(champion).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 812 });
-  const fullBracket = page.locator("#playoff-bracket summary").filter({ hasText: "Full bracket" });
-  await untilHydrated(page, fullBracket);
-  await fullBracket.click();
   await expect(series(reset.id)).toContainText(b4.name);
   await expectNoHorizontalOverflow(page, "Reset in the mobile playoff bracket");
   await page.goto(`/matches/${firstFinal.id}`);

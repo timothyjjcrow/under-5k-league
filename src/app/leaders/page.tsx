@@ -23,7 +23,7 @@ import {
   type LeadersExplorerPlayer,
 } from "@/components/leaders-explorer";
 import { decodeGamePlayers, trustedGamePlayers } from "@/lib/player-stats";
-import { buildLeaderTable } from "@/lib/leader-table";
+import { buildLeaderTable, buildTeamTable } from "@/lib/leader-table";
 import { weeklyHonors } from "@/lib/honors";
 import { impactPointsRule } from "@/lib/fantasy";
 import {
@@ -40,9 +40,9 @@ import {
   EmptyState,
   LinkArrow,
   PlayerLink,
-  SectionTitle,
   TeamCrest,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { singleSearchParam } from "@/lib/search-params";
@@ -52,6 +52,7 @@ type LeadersSearchParams = {
   season?: string | string[];
   stat?: string | string[];
   team?: string | string[];
+  view?: string | string[];
 };
 
 /** Weeks of honors shown before the older ones fold away. */
@@ -65,10 +66,10 @@ export async function generateMetadata({
   return seasonScopeMetadata((await searchParams).season, {
     path: "/leaders",
     title: "Leaders",
-    description: `${LEAGUE_CONFIG.name} season leaders, weekly honors, career benchmarks, and player performance boards.`,
+    description: `${LEAGUE_CONFIG.name} season leaders, player and team rankings, and weekly awards.`,
     archived: (name) => ({
       title: `${name} leaders`,
-      description: `Weekly honors and player performance leaders from ${name}.`,
+      description: `Player and team rankings and weekly awards from ${name}.`,
     }),
   });
 }
@@ -141,15 +142,15 @@ export default async function LeadersPage({
     <StatsNav
       active="leaders"
       seasonId={season.isActive ? undefined : season.id}
-      season={
-        <SeasonSwitcher
-          inline
-          label="leaders"
-          basePath="/leaders"
-          seasons={seasonOptions}
-          selectedId={season.id}
-        />
-      }
+    />
+  );
+  const seasonPicker = (
+    <SeasonSwitcher
+      inline
+      label="leaders"
+      basePath="/leaders"
+      seasons={seasonOptions}
+      selectedId={season.id}
     />
   );
   const games = decodedRows.map(({ game, decoded }) => ({
@@ -180,6 +181,7 @@ export default async function LeadersPage({
           action={titleAction}
         />
         {statsNav}
+        {seasonPicker}
         <StatsDataNotice {...dataIssues} />
         <EmptyState
           action={<SeasonBrowseLink seasonId={season.id} />}
@@ -251,12 +253,32 @@ export default async function LeadersPage({
       return hero ? [{ hero, games: played, wins }] : [];
     }),
   }));
+  const teamTable = buildTeamTable(games);
+  const teamRows: LeadersExplorerPlayer[] = teamTable.rows.flatMap((row) => {
+    const name = teamNameOf.get(row.id);
+    return name ? [{
+      id: row.id,
+      name,
+      avatar: null,
+      rankTier: null,
+      hasProfile: false,
+      team: null,
+      isViewer: !!viewer && teamOf.get(viewer.id) === row.id,
+      crest: { logoUrl: teamLogoOf.get(row.id) ?? null },
+      cells: teamTable.stats.map((stat) => row.cells[stat.key] ?? null),
+      heroes: row.heroes.flatMap(({ heroId, games: played, wins }) => {
+        const hero = heroOf(heroId);
+        return hero ? [{ hero, games: played, wins }] : [];
+      }),
+    }] : [];
+  });
   // ?stat=<key> opens on that ranking, so one can be linked; anything else
-  // opens on the first.
+  // opens on the first. ?view=teams ranks the teams.
+  const showTeams = singleSearchParam(query.view) === "teams" && teamRows.length > 0;
   const statParam = singleSearchParam(query.stat);
   const initialStat = Math.max(
     0,
-    table.stats.findIndex((stat) => stat.key === statParam),
+    (showTeams ? teamTable : table).stats.findIndex((stat) => stat.key === statParam),
   );
   const teamParam = singleSearchParam(query.team);
   const teamNames = new Set(players.flatMap(({ team }) => team ? [team] : []));
@@ -270,7 +292,7 @@ export default async function LeadersPage({
   const honorWeek = ({ week, honors }: (typeof honorsByWeek)[number]) =>
     !honors.player && !honors.team ? (
       <p key={week} className="px-4 py-2.5 text-sm text-muted">
-        Week {week} is final with no played games, so no performance honors
+        Week {week} is final with no played games, so no performance awards
         were awarded.
       </p>
     ) : (
@@ -342,26 +364,13 @@ export default async function LeadersPage({
     <Card id="weekly-honors" className="scroll-mt-24 overflow-clip">
       <CardHeader
         headingLevel={2}
-        title="Weekly honors"
+        title="Weekly awards"
         subtitle="Regular season only. Player of the Week earns the most impact points."
         action={
           <details className="group max-w-sm text-sm">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60 [&::-webkit-details-marker]:hidden">
-              How honors work
-              <svg
-                aria-hidden
-                viewBox="0 0 16 16"
-                fill="none"
-                className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
-              >
-                <path
-                  d="m4 6 4 4 4-4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              How awards work
+              <FoldChevron className="group-open:rotate-180" />
             </summary>
             <p className="pb-2 text-xs leading-relaxed text-muted">
               {`Impact points: ${impactPointsRule()}. `}
@@ -374,7 +383,7 @@ export default async function LeadersPage({
       <CardBody className="divide-y divide-line/60 p-0">
         {inProgressWeeks.length > 0 ? (
           <p className="px-4 py-2.5 text-sm text-muted">
-            Week {inProgressWeeks[0].week} is still in progress. Its honors
+            Week {inProgressWeeks[0].week} is still in progress. Its awards
             will appear after the full slate is final.
           </p>
         ) : null}
@@ -383,7 +392,7 @@ export default async function LeadersPage({
         {awaitingBoxScoreWeeks.length > 0 ? (
           <p className="px-4 py-2.5 text-sm text-muted">
             {heldWeeksPhrase(awaitingBoxScoreWeeks.map((row) => row.week))}{" "}
-            final, but honors are waiting for complete, valid 5v5 box scores
+            final, but awards are waiting for complete, valid 5v5 box scores
             from every played series.{" "}
             {viewer?.role === "ADMIN" ? (
               <Link
@@ -400,20 +409,7 @@ export default async function LeadersPage({
           <details className="group/earlier">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-4 text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info/60 [&::-webkit-details-marker]:hidden">
               {`Earlier weeks (${earlierHonors.length})`}
-              <svg
-                aria-hidden
-                viewBox="0 0 16 16"
-                fill="none"
-                className="h-4 w-4 shrink-0 transition-transform group-open/earlier:rotate-180 motion-reduce:transition-none"
-              >
-                <path
-                  d="m4 6 4 4 4-4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <FoldChevron className="group-open/earlier:rotate-180" />
             </summary>
             <div className="divide-y divide-line/60 border-t border-line/60">
               {earlierHonors.map(honorWeek)}
@@ -426,20 +422,18 @@ export default async function LeadersPage({
 
   return (
     <div className="space-y-6">
-      {/* The page opens on Weekly honors, the part that changes every week
-          and the part the Discord honors post links here for, then one
-          ranking of every player that any stat can sort. The nine separate
-          boards it replaces showed three rows each and repeated the same
-          players; on a phone they ran about 6,000px. */}
+      {/* The rankings start right away. The weekly awards, which used to
+          open the page, live on each week's own page (2026-12-28); the list
+          of them stays under the rankings for #weekly-honors links. */}
       <LandscapeHeader
         scene="archive"
         compact
         title="Leaders"
-        subtitle={`${season.name}${season.isActive ? "" : " · archived"} · Weekly honors and player rankings`}
+        subtitle={`${season.name}${season.isActive ? "" : " · archived"} · Player and team rankings`}
         action={hasHonors ? (
           <div className="flex flex-wrap items-center gap-3">
-            <a href="#rankings" className={textLink("text-sm font-semibold")}>
-              Jump to rankings <span aria-hidden>↓</span>
+            <a href="#weekly-honors" className={textLink("text-sm font-semibold")}>
+              Weekly awards <span aria-hidden>↓</span>
             </a>
             {titleAction}
           </div>
@@ -447,24 +441,24 @@ export default async function LeadersPage({
       />
       {statsNav}
       <StatsDataNotice {...dataIssues} />
-      {honorsCard}
       <section
         id="rankings"
         aria-labelledby="rankings-title"
         className="scroll-mt-24 space-y-3"
       >
-        <SectionTitle>
-          <span id="rankings-title">Player rankings</span>
-        </SectionTitle>
+        <h2 id="rankings-title" className="sr-only">Rankings</h2>
         <LeadersExplorer
           key={season.id}
-          stats={table.stats}
-          players={players}
+          players={{ stats: table.stats, rows: players }}
+          teams={teamRows.length > 0 ? { stats: teamTable.stats, rows: teamRows } : undefined}
+          initialView={showTeams ? "teams" : "players"}
+          season={seasonPicker}
           initialStat={initialStat}
           initialTeam={initialTeam}
           compareWith={viewer && userMap.has(viewer.id) ? viewer.id : null}
         />
       </section>
+      {honorsCard}
       <StatsDataFootnote {...dataIssues} />
     </div>
   );

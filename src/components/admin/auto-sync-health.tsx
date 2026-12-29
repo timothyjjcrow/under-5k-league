@@ -94,7 +94,7 @@ export async function AutoSyncHealth({ season }: { season: Season }) {
         subtitle={
           season.dotaLeagueId
             ? `The league feed checks first about every ${Math.round(AUTO_SYNC.LEAGUE_INTERVAL_SECONDS / 60)} minutes; linked player accounts recover unfinished fixtures that used an old or incorrect ticket.`
-            : "What the OpenDota watcher is doing right now — nobody should need the manual buttons unless something here looks stuck."
+            : "What the OpenDota watcher is doing right now. Nobody should need the manual buttons unless something here looks stuck."
         }
       />
       <CardBody className="space-y-3">
@@ -105,7 +105,7 @@ export async function AutoSyncHealth({ season }: { season: Season }) {
         ) : null}
         {inWindow.length === 0 ? (
           <p className="text-sm text-muted">
-            No matches in their detection window — the sync sleeps until{" "}
+            No matches in their detection window. The sync sleeps until{" "}
             {AUTO_SYNC.MIN_MINUTES_AFTER_KICKOFF} minutes after the next
             kickoff.
           </p>

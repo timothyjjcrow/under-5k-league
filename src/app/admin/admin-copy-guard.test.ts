@@ -261,7 +261,7 @@ describe("admin copy names only controls that exist", () => {
     const page = adminPage;
     expect(page).toContain("regSignupFlags(p, season.maxMmr)");
     expect(page).toContain("<AdminSignupReview");
-    expect(page.match(/maxMmr=\{season\.maxMmr\}/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(page.match(/maxMmr=\{season\.maxMmr\}/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
   });
 
   // withdrawGateError refuses a rostered signup and one owing cover on an
@@ -285,24 +285,25 @@ describe("admin copy names only controls that exist", () => {
       from = at + 1;
       forms += 1;
     }
-    expect(forms).toBe(2);
+    // One list, so one form: players and standins share it.
+    expect(forms).toBe(1);
     expect(card).not.toContain("Rostered players must be released first");
     expect(card).not.toContain("are refused (remove the assignment first)");
   });
 
-  // The Standins card opens on cover problems only, but the admin's any-team
-  // booking (the path for a match whose captains aren't around) must stay
-  // one click away: every other open match's assign form lives under this
-  // disclosure, and both lists render through the same StandinMatchBlock
-  // the match page's Admin tools card uses (admin-match-tools.tsx).
-  it("the any-team standin booking stays reachable from the Standins card", () => {
-    // Comments quote the label too; only the rendered one counts.
-    const card = stripLineComments(declaration("StandinControls"));
-    expect(card).toContain('"Assign any match"');
-    expect(card).toContain("{problems.map(block)}");
-    expect(card).toContain("{wkMatches.map(block)}");
-    expect(card).toContain("{playoffRest.map(block)}");
-    expect(card).toContain("<StandinMatchBlock");
+  // The admin's any-team booking (the path for a match whose captains aren't
+  // around) lives on every open match's own line, through the same
+  // StandinMatchBlock the match page's Admin tools use. The Standins card
+  // links the ones with a problem.
+  it("the any-team standin booking stays reachable from every open match", () => {
+    const cover = stripLineComments(declaration("adminCover"));
+    expect(cover).toContain("<StandinMatchBlock");
+    expect(cover).toContain("id={matchCoverId(m.id)}");
+    expect(declaration("StandinControls")).toContain("href={`#${matchCoverId(m.id)}`}");
+    expect(declaration("AdminMatchRow")).toContain("cover?.block(m)");
+    for (const card of ["ScheduleControls", "TiebreakerControls", "PlayoffSeries"]) {
+      expect(declaration(card), card).toMatch(/<AdminMatchRow[\s\S]*?cover=\{cover\}/);
+    }
     const tools = read("src/components/admin-match-tools.tsx");
     expect(
       tools.slice(tools.indexOf("export function StandinMatchBlock(")),
@@ -405,9 +406,9 @@ describe("admin copy names only controls that exist", () => {
   it("the Edit medal & MMR editor can still set a manual medal on captain rows", () => {
     const editor = read("src/components/admin-player-rank-editor.tsx");
     expect(editor).toContain('<option value="manual">Manual correction</option>');
-    expect(renderedAdmin).toContain(
-      "registrationId={captainReg.get(t.captainId)!.id}",
-    );
+    const list = declaration("SignupControls");
+    expect(list).toContain("data.players.filter((p) => captained.has(p.userId)).map(row)");
+    expect(list).toContain("<AdminPlayerRankEditor");
   });
 
   // Every admin card lives on one tab (ADMIN_SECTION_TAB), and the forwarder

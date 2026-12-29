@@ -4,6 +4,7 @@ import { LiveWatchLink } from "./live-watch-link";
 import { LocalTime } from "@/components/local-time";
 import { TeamCrest } from "@/components/ui";
 import { formatLeagueMatchTime } from "@/lib/match-time";
+import { ADMIN_TIEBREAKER_ROW_PREFIX } from "@/lib/match-anchors";
 import { cn } from "@/lib/utils";
 import { TIEBREAKER_SUMMARY } from "@/lib/tiebreaker-format";
 import type {
@@ -89,7 +90,7 @@ function BracketGame({ game, doubleElimination, admin }: { game: TiebreakerBrack
         {game.condition ? <p className="leading-relaxed text-muted">{game.condition}</p> : null}
         {doubleElimination && game.status !== "not-needed" ? <p className="leading-relaxed text-muted">{gameRoutes[game.number]}</p> : null}
         {game.matchId ? admin ? (
-          <a className="inline-block py-1 font-medium text-info hover:underline" href={`#admin-tiebreaker-match-${game.matchId}`}>Manage {game.bestOf === 1 ? "game" : "series"} →</a>
+          <a className="inline-block py-1 font-medium text-info hover:underline" href={`#${ADMIN_TIEBREAKER_ROW_PREFIX}${game.matchId}`}>Manage {game.bestOf === 1 ? "game" : "series"} →</a>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Link className="inline-block py-1 font-medium text-info hover:underline" href={`/matches/${game.matchId}`}>Match details →</Link>
@@ -130,7 +131,7 @@ export function TiebreakerBracket({ bracket, teams, postseasonStarted, admin = f
       <div className="space-y-4 border-b border-line p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
               {bracket.week != null ? `Tiebreaker week ${bracket.week}` : "Before playoffs"}
               {bracket.round > 1 ? ` · Round ${bracket.round}` : ""}
             </p>

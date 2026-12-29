@@ -25,8 +25,9 @@ const icons: Record<StatsSection, string> = {
  * regular season, by the menus' own rule (seasonStatsListed in
  * src/lib/site-nav.ts). Two exceptions: a selected past season (`seasonId`)
  * has boards to show, and the page being viewed always keeps its tab.
- * `season` is the page's season picker: it shares the tabs' row from `lg` and
- * sits right under them below, instead of a bar of its own.
+ * `season` is a page's season picker when it has no line of choices to put it
+ * on (a hero's page). Leaders, Heroes and Records keep theirs on the
+ * <StatsBar> over the list.
  */
 export async function StatsNav({
   active,

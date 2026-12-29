@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
 import { parseRescheduleOptions } from "@/lib/reschedule-ready-check";
@@ -19,7 +18,6 @@ import { groupConversionPlans } from "@/lib/group-conversion";
 import { GroupConversion } from "@/components/admin/group-conversion";
 import { regularScheduleRevision } from "@/lib/schedule-revision";
 import {
-  matchCorrectionContext,
   matchResultsOpen,
   postAuctionWorkOpen,
 } from "@/lib/league-lifecycle";
@@ -30,13 +28,13 @@ import {
   pendingResultsMessage,
 } from "@/lib/schedule-status";
 import {
-  MatchResultRow,
   MatchRowsHelp,
   resultsLockNote,
 } from "@/components/admin-match-tools";
 import { adminMatchRowId, matchAnchorPath, MATCH_ANCHOR } from "@/lib/match-anchors";
+import { AdminMatchRow, type MatchCover } from "@/components/admin/match-row";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, CardBody, CardHeader, textLink } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, textLink, FoldChevron } from "@/components/ui";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 import { seasonFormatEditState } from "@/components/admin/season-admin-rules";
 import { SeasonBreaks } from "@/components/admin/season-breaks-section";
@@ -45,10 +43,12 @@ export function ScheduleControls({
   season,
   data,
   nowMs,
+  cover,
 }: {
   season: Season;
   data: AdminData;
   nowMs: number;
+  cover: MatchCover | null;
 }) {
   const status = regularSeasonStatus(data.matches);
   // Only fixtures past kickoff (or live) are missing a result.
@@ -193,7 +193,7 @@ export function ScheduleControls({
         subtitle={
           regularCount === 0
             ? "Choose the season's layout and generate the schedule."
-            : "Enter results by week. Open Schedule tools to move kickoffs, add breaks or edit the format."
+            : "Tap a match for its result, kickoff and standins. Schedule tools moves a night, adds breaks or edits the format."
         }
         action={
           // The lock reason sits where the control would be, not in a banner
@@ -319,19 +319,13 @@ export function ScheduleControls({
                   </summary>
                   <div className="space-y-2 px-3 pb-3">
                     {weekMatches.map((m) => (
-                      <UpcomingFold key={m.id} m={m} names={names} nowMs={nowMs}>
-                      <MatchResultRow
+                      <AdminMatchRow
                         key={m.id}
-                        id={adminMatchRowId(m.id)}
+                        season={season}
+                        data={data}
                         m={m}
-                        teams={data.teams}
-                        expectedActiveSeasonId={season.id}
-                        seasonStatus={season.status}
-                        leagueId={season.dotaLeagueId}
                         nowMs={nowMs}
-                        draftStatus={data.draft?.status ?? null}
-                        championTeamId={season.championTeamId}
-                        {...matchCorrectionContext(m, data.matches)}
+                        cover={cover}
                         laterRoundNote="none"
                         importHelpId="adm-import-help-regular"
                         label={
@@ -343,7 +337,6 @@ export function ScheduleControls({
                           </Link>
                         }
                       />
-                      </UpcomingFold>
                     ))}
                   </div>
                 </details>
@@ -355,19 +348,16 @@ export function ScheduleControls({
         )}
         {regularCount > 0 || moveNight ? (
           <details className="group mt-3 rounded-lg border border-line px-3 py-1 text-sm">
-            <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 font-medium [&::-webkit-details-marker]:hidden">
-              Schedule tools
-              <span className="text-xs font-normal text-muted">
-                {regularCount > 0
-                  ? "move a match night, breaks, the season format and groups"
-                  : "move a match night"}
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-x-2 font-medium [&::-webkit-details-marker]:hidden">
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                Schedule tools
+                <span className="text-xs font-normal text-muted">
+                  {regularCount > 0
+                    ? "Move a match night, breaks, the season format and groups"
+                    : "Move a match night"}
+                </span>
               </span>
-              <span
-                aria-hidden
-                className="ml-auto text-muted transition-transform group-open:rotate-180"
-              >
-                ▾
-              </span>
+              <FoldChevron className="text-muted group-open:rotate-180" />
             </summary>
             <div id={NIGHT_TOOLS_ID} className="scroll-mt-40 space-y-3 pb-3 lg:scroll-mt-56">
               {moveNight}
@@ -377,46 +367,6 @@ export function ScheduleControls({
         ) : null}
       </CardBody>
     </Card>
-  );
-}
-
-/**
- * A fixture still ahead is one line, "Home vs Away · kickoff", with its
- * controls (an early ruling, cover, the kickoff) behind it. From kickoff, or
- * with no time set, the row stays open: it may need something. The row keeps
- * its own id inside, so every link to it (revealSection) opens the fold.
- */
-function UpcomingFold({ m, names, nowMs, children }: {
-  m: AdminData["matches"][number];
-  names: Map<string, string>;
-  nowMs: number;
-  children: ReactNode;
-}) {
-  const upcoming =
-    m.status === MATCH_STATUS.SCHEDULED && m.scheduledAt && m.scheduledAt.getTime() > nowMs
-      ? m.scheduledAt
-      : null;
-  // One element whatever the state: a row that swapped wrappers as its result
-  // saved would remount its form, and the form's toast with it.
-  return (
-    <details
-      open={!upcoming}
-      data-upcoming-match={upcoming ? m.id : undefined}
-      className={upcoming ? "group/row rounded-lg border border-line" : undefined}
-    >
-      <summary hidden={!upcoming} className={upcoming ? "flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 px-3 py-2 text-sm hover:bg-surface-2 [&::-webkit-details-marker]:hidden" : undefined}>
-        <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
-          {`${names.get(m.homeTeamId) ?? "?"} vs ${names.get(m.awayTeamId) ?? "?"}`}
-        </span>
-        {upcoming ? (
-          <span className="text-xs text-muted">
-            <LocalTime ts={upcoming.getTime()} variant="full" initial={formatLeagueMatchTime(upcoming, "full")} />
-          </span>
-        ) : null}
-        <span aria-hidden className="ml-auto text-muted transition-transform group-open/row:rotate-180">▾</span>
-      </summary>
-      <div className={upcoming ? "px-2 pb-2" : undefined}>{children}</div>
-    </details>
   );
 }
 

@@ -86,8 +86,10 @@ test("a player knocked out of playoffs can volunteer, be booked and check in for
     has: page.locator(`a[href="/players/${volunteer.userId}"]`),
   });
   await expect(listing).toHaveCount(1);
-  await expect(listing.getByText("Standin", { exact: true })).toBeVisible();
-  await expect(listing.locator(`a[href="/teams/${eliminatedId}"]`)).toBeVisible();
+  // A phone's one-line row marks both: their team's crest and the standin S.
+  await expect(listing.getByText("Standin", { exact: true }).filter({ visible: true })).toHaveCount(1);
+  const eliminated = await db.team.findUniqueOrThrow({ where: { id: eliminatedId } });
+  await expect(listing.getByText(eliminated.name, { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await expect(page.locator(`#main a[href="/players/${teammate.userId}"]`)).toHaveCount(0);
   await expectNoHorizontalOverflow(page, "standin pool on mobile");
 
@@ -101,7 +103,7 @@ test("a player knocked out of playoffs can volunteer, be booked and check in for
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto("/api/auth/dev?admin=1&name=StandinAdmin&redirect=/admin/matches");
   const volunteerOption = `select[name="standinUserId"] option[value="${volunteer.userId}"]`;
-  await expect(page.locator(`#adm-standins ${volunteerOption}`).first()).toBeAttached();
+  await expect(page.locator(`details[data-admin-match="${semifinal.id}"] ${volunteerOption}`).first()).toBeAttached();
   await page.goto(matchPath);
   await expect(page.locator(`#match-admin ${volunteerOption}`)).toBeAttached();
 

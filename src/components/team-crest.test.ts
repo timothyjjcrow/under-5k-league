@@ -244,9 +244,9 @@ describe("TeamCrest", () => {
       join(__dirname, "../app/teams/page.tsx"),
       "utf8",
     );
-    // The index cards went three across on a desktop with a 56px crest.
+    // The index cards share the page with the rankings and the draft recap.
     const cardCrest = crestWithName(teamsPage, "name={t.name}");
-    expect(cardCrest).toContain("size={56}");
+    expect(cardCrest).toContain("size={48}");
     expect(cardCrest).toContain('imageFit="cover"');
     expect(teamsPage).toContain("md:grid-cols-2");
 
@@ -449,7 +449,6 @@ describe("team hues across the site", () => {
       "src/app/teams/[id]/page.tsx",
       "src/app/matches/[id]/scoreboard.tsx",
       "src/app/matches/[id]/tale-of-the-tape.tsx",
-      "src/app/matches/[id]/matchup-card.tsx",
       "src/app/matches/[id]/scouting-report.tsx",
       "src/app/matches/[id]/box-score.tsx",
     ]) {

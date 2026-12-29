@@ -435,14 +435,14 @@ function headline(view: ReadyCheckView, live: ReadyCheckOptionView[], answered: 
   if (!view.open) return "Ready check closed";
   if (!n) return "No future times left";
   if (viewer.isProposer && live.some(lockOffered)) return "The other captain agrees. Review the lineup.";
-  if (viewer.isProposer) return "Ready check sent — waiting on everyone else";
+  if (viewer.isProposer) return "Ready check sent. Waiting on everyone else";
   if (!viewer.canAnswer)
     return n === 1
       ? "The captains are agreeing a new time"
       : `The captains are agreeing a new time (${n} options)`;
   if (answered === 0)
     return n === 1 ? "Can you make the new time?" : `Can you make any of these ${n} times?`;
-  if (answered < n) return "Thanks — answer the rest too";
+  if (answered < n) return "Thanks. Answer the rest too";
   return "All answered. You can still change your mind.";
 }
 

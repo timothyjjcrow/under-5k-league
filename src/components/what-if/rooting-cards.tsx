@@ -17,7 +17,7 @@ type CardsProps = {
   matches: SimMatch[];
   streams: MatchStream[];
   focus: string;
-  scoreHref: (matchId: string, score: SimScore) => string;
+  onScore: (matchId: string, score: SimScore) => void;
 };
 
 /** The games that matter most stay open; the rest wait behind one line. */
@@ -151,7 +151,7 @@ function Fixture({ match, home, away, channels, impact, groupKey }: {
   );
 }
 
-export function RootingCards({ guide, teams, matches, streams, focus, scoreHref }: CardsProps) {
+export function RootingCards({ guide, teams, matches, streams, focus, onScore }: CardsProps) {
   const byTeam = new Map(teams.map((team) => [team.id, team]));
   const byMatch = new Map(matches.map((match) => [match.id, match]));
   const followed = byTeam.get(focus);
@@ -193,8 +193,8 @@ export function RootingCards({ guide, teams, matches, streams, focus, scoreHref 
                       const { score, recommended } = option;
                       const code = score.homeScore + "-" + score.awayScore;
                       return (
-                        <Link rel="nofollow" key={code} data-rooting-score={code} href={scoreHref(match.id, score)} scroll={false}
-                          className={cn("grid min-h-11 grid-cols-[3rem_1fr_auto] items-center gap-2 rounded-lg border px-2 py-2 text-xs tabular-nums text-muted transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                        <button type="button" key={code} data-rooting-score={code} onClick={() => onScore(match.id, score)}
+                          className={cn("grid min-h-11 w-full text-left grid-cols-[3rem_1fr_auto] items-center gap-2 rounded-lg border px-2 py-2 text-xs tabular-nums text-muted transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                             recommended ? "border-accent/60 bg-accent/5" : "border-line-soft bg-surface-2/50")}>
                           <span className="text-center">
                             <span className="sr-only">Simulate {home.name} vs {away.name} at </span>
@@ -203,8 +203,8 @@ export function RootingCards({ guide, teams, matches, streams, focus, scoreHref 
                           </span>
                           <span className="sr-only">Impact on {teamName}</span>
                           <Outcome option={option} groupKey={guide.groupKey} seedsOnly={series.impact === "seeding"} />
-                          <LinkArrow />
-                        </Link>
+                          <span aria-hidden className="text-info">+</span>
+                        </button>
                       );
                     })}
                   </div>

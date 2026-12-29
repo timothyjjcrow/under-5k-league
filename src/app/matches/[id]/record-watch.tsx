@@ -25,6 +25,14 @@ export function RecordWatch({
   names: ReadonlyMap<string, string>;
 }) {
   if (lines.length === 0) return null;
+  // Players level on the same mark share a row: the sentence is the same.
+  const rows = new Map<string, { line: RecordWatchLine; ids: string[] }>();
+  for (const line of lines) {
+    const key = `${line.key}:${line.best}`;
+    const row = rows.get(key);
+    if (row) row.ids.push(line.userId);
+    else rows.set(key, { line, ids: [line.userId] });
+  }
   return (
     <Card className="overflow-hidden">
       <CardHeader
@@ -38,14 +46,19 @@ export function RecordWatch({
         }
       />
       <ul className="divide-y divide-line-soft">
-        {lines.map((line) => (
-          <li key={line.userId} className="min-w-0 px-4 py-2.5 text-sm">
-            <PlayerLink
-              userId={line.userId}
-              className="max-w-full font-medium [overflow-wrap:anywhere]"
-            >
-              {names.get(line.userId) ?? "League player"}
-            </PlayerLink>
+        {[...rows].map(([key, { line, ids }]) => (
+          <li key={key} className="min-w-0 px-4 py-2.5 text-sm">
+            <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-2">
+              {ids.map((id) => (
+                <PlayerLink
+                  key={id}
+                  userId={id}
+                  className="max-w-full font-medium [overflow-wrap:anywhere]"
+                >
+                  {names.get(id) ?? "League player"}
+                </PlayerLink>
+              ))}
+            </p>
             <p className="text-muted [overflow-wrap:anywhere]">
               <span aria-hidden>{line.emoji} </span>
               {line.title} · {recordWatchText(line)}

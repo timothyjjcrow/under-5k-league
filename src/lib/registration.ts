@@ -250,7 +250,7 @@ export function signupRemovalBlockers({
     for (const member of team.members) {
       blockers.set(member.userId, {
         note: `on ${team.name}`,
-        fix: "Release them from the team in Roster moves first, then remove the signup.",
+        fix: "Release them from the team here first, then remove the signup.",
       });
     }
   }

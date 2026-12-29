@@ -119,6 +119,17 @@ export async function seasonPageMetadata(page: SeasonPage): Promise<Metadata> {
     preview.title,
     preview.description,
     SEASON_PAGE_PATHS[page],
+    // Schedule is the running season's page (/seasons/<id> opens it), so a
+    // shared link to either shows the season's picture.
+    page === "schedule" && season
+      ? {
+          image: {
+            openGraph: `/seasons/${season.id}/opengraph-image`,
+            twitter: `/seasons/${season.id}/twitter-image`,
+            alt: "The season: its phase, size and champion",
+          },
+        }
+      : undefined,
   );
 }
 

@@ -151,6 +151,11 @@ test("match box scores show each player's items", async ({ page }) => {
     .getByRole("link", { name: "Match", exact: true })
     .click();
   await expect(page).toHaveURL(/\/matches\//);
+  // A line opens to the player's items and report card.
+  const line = page.getByRole("button", { name: /items and report card$/ }).first();
+  await untilHydrated(page, line);
+  await line.click();
+  await expect(line).toHaveAttribute("aria-expanded", "true");
   const items = page.getByRole("group", { name: "Items" });
   await expect(items.first()).toBeVisible();
   await expect(items.first().getByRole("img").first()).toHaveAttribute("alt", /\S/);

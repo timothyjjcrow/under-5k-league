@@ -4,7 +4,8 @@
   --inhouse-clock: 0px;
 }
 
-.room:has([data-inhouse-clock-bar]) {
+/* A closed tab or a folded game can hold a bar nobody sees. */
+.room:has([data-inhouse-clock-bar="tabs"], [role="tabpanel"]:not([hidden]) [data-inhouse-clock-bar="stage"]) {
   --inhouse-clock: calc(2.75rem + 1px);
 }
 

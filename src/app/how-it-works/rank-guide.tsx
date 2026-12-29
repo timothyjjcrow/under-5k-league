@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { HARD_MMR_CEILING } from "@/lib/constants";
 import { EDITABLE_RANK_TIERS, clampMmrToRank, formatMmrRange, rankMedalName } from "@/lib/rank";
 import { effectiveSoftMmrLimit, medalProvesIneligible } from "@/lib/registration";
-import { RankMedal } from "@/components/ui";
+import { RankMedal, FoldChevron } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 const ceiling = HARD_MMR_CEILING.toLocaleString("en-US");
@@ -22,7 +22,7 @@ export function rankGuideMessage(raw: string, tier: number, maxMmr: number) {
     return { tone: "error", text: `This is above the league’s ${ceiling} MMR limit for new signups.` };
   }
   if (medalProvesIneligible(tier)) {
-    return { tone: "review", text: "This medal needs admin approval for a new signup. Sign in and request a review in My account." };
+    return { tone: "review", text: "This medal needs admin approval for a new signup. Sign in and request a review in Settings." };
   }
   const rank = clampMmrToRank(value, tier);
   if (text && rank.adjusted && rank.range) {
@@ -62,7 +62,7 @@ export function RankGuide({ maxMmr }: { maxMmr: number }) {
           <path d="m8 12 3 3 5-6M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z" />
         </svg>
         Check my MMR and medal
-        <span aria-hidden className="ml-auto text-lg group-open:rotate-45">+</span>
+        <FoldChevron className="ml-auto group-open:rotate-180" />
       </summary>
       <div className="grid gap-3 px-4 pb-4 text-sm md:grid-cols-[9rem_13rem_1fr] md:items-center">
         <label className="min-w-0 font-medium">

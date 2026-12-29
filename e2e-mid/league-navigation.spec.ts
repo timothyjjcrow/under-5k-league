@@ -39,12 +39,10 @@ test("news links remain shareable when clipboard access is unavailable", async (
     Object.defineProperty(navigator, "clipboard", { value: undefined });
   });
   await page.goto("/news");
-  const jump = page.getByText(/Jump to an announcement/);
-  await untilHydrated(page, jump);
-  await jump.click();
   await page.getByRole("link", { name: "Week schedule published", exact: true }).click();
   const article = page.locator("#e2e-mid-news-latest");
   await expect(article).toBeInViewport();
+  await untilHydrated(page, article);
   await article.getByRole("button", { name: /Copy link to/ }).click();
   const field = article.getByLabel("Select and copy this link");
   await expect(field).toHaveValue(/\/news\?post=e2e-mid-news-latest#e2e-mid-news-latest$/);

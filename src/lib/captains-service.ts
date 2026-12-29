@@ -1,4 +1,4 @@
-// The reads behind the Captains page (/captains) and Home's "Waiting on you" card.
+// The reads behind My Team (/my-team) and Home's "Waiting on you" card.
 //
 // Only reads live here. The page's controls are the existing cards and
 // forms (the match page's Standins, Reschedule and lobby cards, the team
@@ -41,6 +41,24 @@ export const getCaptainTeam = cache(async function getCaptainTeam(
     },
   });
 });
+
+/**
+ * The viewer's team this season: the one they captain, else the one whose
+ * roster they are on. Null for everyone else, coaches and standins included.
+ */
+export async function getMyTeam(seasonId: string, userId: string) {
+  const captained = await getCaptainTeam(seasonId, userId);
+  if (captained) return captained;
+  const seat = await prisma.teamMember.findFirst({
+    where: { seasonId, userId },
+    select: {
+      team: {
+        select: { id: true, name: true, logoUrl: true, withdrawn: true, captainId: true },
+      },
+    },
+  });
+  return seat?.team ?? null;
+}
 
 export type CaptainTodoRow = {
   matchId: string;
@@ -274,7 +292,7 @@ export type CaptainCheckins = {
 /**
  * Who on the captain's side still owes a check-in for their next match, once
  * it is close enough to chase (`nextCheckinFixture`); null when nobody does.
- * Home's "Waiting on you" card and the Captains page both read it, so they agree.
+ * Home's "Waiting on you" card and My Team both read it, so they agree.
  */
 export async function loadCaptainCheckins({
   season,

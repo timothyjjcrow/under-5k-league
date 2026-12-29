@@ -344,7 +344,7 @@ export function SeasonSettings({
                 now moves every fixture that has not started, and its toast
                 names what moved and what it left. */}
             <span className="text-xs text-muted">
-              games per match — saving also updates every match that hasn&apos;t
+              games per match. Saving also updates every match that hasn&apos;t
               kicked off yet. Matches already played or under way keep their
               length, and tiebreakers keep theirs.
             </span>

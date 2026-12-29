@@ -514,13 +514,48 @@ export async function expectTapTargets(page: Page, label: string) {
   expect(bad, `${label} has tap targets under WCAG 2.5.8 (24px)`).toEqual([]);
 }
 
-/** /admin/matches keeps a match that isn't due on one line: open them all. */
+/** /admin/matches keeps every match on one line, inside its week: open them all. */
 export async function openUpcomingMatches(page: Page) {
-  const folded = page.locator("details[data-upcoming-match]:not([open]) > summary");
+  const schedule = page.locator("#main #adm-schedule");
   // After hydration, like openScheduleTools above.
+  await untilHydrated(page, schedule.locator("summary").first());
+  for (const folds of [
+    schedule.locator("details:has(details[data-admin-match]):not([open]) > summary"),
+    schedule.locator("details[data-admin-match]:not([open]) > summary"),
+  ]) {
+    for (let left = await folds.count(); left > 0; left--) await folds.first().click();
+    await expect(folds).toHaveCount(0);
+  }
+}
+
+/** One person's line on /admin/people, opened to everything an admin can do about them. */
+export async function openAdminPerson(page: Page, name: string) {
+  const list = page.getByRole("list", { name: "Everyone in the season" });
+  const row = list.locator(":scope > li").filter({ hasText: name }).first();
+  await row.waitFor({ state: "attached" });
+  const summary = row.locator("summary").first();
+  await untilHydrated(page, summary);
+  // A phone shows the first rows of a long list; the rest wait behind this.
+  const showAll = page.getByRole("button", { name: /^Show all \d+/ });
+  if (!(await row.isVisible())) await showAll.click();
+  if ((await row.locator("details").first().getAttribute("open")) === null) await summary.click();
+  return row;
+}
+
+/** One match's own controls on /admin/matches, its line opened. */
+export async function openAdminMatch(page: Page, matchId: string) {
+  // A hash alone would not navigate from the page's own address.
+  if (!page.url().includes("/admin/matches")) await page.goto("/admin/matches");
   await untilHydrated(page, page.locator("#main #adm-schedule summary").first());
-  for (let left = await folded.count(); left > 0; left--) await folded.first().click();
-  await expect(folded).toHaveCount(0);
+  const row = page.locator(`#adm-match-${matchId}`);
+  if (!(await row.isVisible())) {
+    await page.evaluate((id) => {
+      for (let el = document.getElementById(id)?.parentElement; el; el = el.parentElement)
+        if (el instanceof HTMLDetailsElement) el.open = true;
+    }, `adm-match-${matchId}`);
+  }
+  await expect(row).toBeVisible();
+  return row;
 }
 
 /**
@@ -549,4 +584,18 @@ export async function onQuietNight(
   } finally {
     await move((kickoff) => kickoff);
   }
+}
+
+/** Open one of Schedule's views: Matches, Table or Bracket. */
+export async function openScheduleView(page: Page, name: "Matches" | "Table" | "Bracket") {
+  const views = page.getByRole("tablist", { name: "Schedule views" });
+  await untilHydrated(page, views);
+  await views.getByRole("tab", { name, exact: true }).click();
+}
+
+/** Open one of a page's own tabs (My Team, a team's page, a match's games). */
+export async function openPageTab(page: Page, list: string, name: string | RegExp) {
+  const tabs = page.getByRole("tablist", { name: list, exact: true });
+  await untilHydrated(page, tabs);
+  await tabs.getByRole("tab", { name, exact: typeof name === "string" }).click();
 }

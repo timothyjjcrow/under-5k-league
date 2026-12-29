@@ -82,15 +82,12 @@ export const DRAFT_SCOUT_TOGGLE = {
 export const DRAFT_SCOUT_NOTHING_ON_FILE =
   "Nothing on file yet from pubs, inhouses or past seasons.";
 
-/** The map is loaded only while the auction runs: the waiting room and the
- *  finished room show no pool to scout. */
+/** Loaded for the waiting room's Players tab (draft prep) and while the
+ *  auction runs. The finished room shows no pool to scout. */
 export function draftScoutWanted(
   draftStatus: string | null | undefined,
 ): boolean {
-  return (
-    draftStatus === DRAFT_STATUS.IN_PROGRESS ||
-    draftStatus === DRAFT_STATUS.PAUSED
-  );
+  return draftStatus !== DRAFT_STATUS.COMPLETE;
 }
 
 /** Cut at the last word boundary within `max` characters, marked "…". */

@@ -102,7 +102,7 @@ function VoidLastResult({
             // Name the target: the banner's own lobby, never "whatever
             // completed most recently at click time".
             if (await act({ action: "void", lobbyId: result.lobbyId })) {
-              pushToast("success", "Result voided — Elo recalculated");
+              pushToast("success", "Result voided. Elo recalculated");
             }
           }
         }}

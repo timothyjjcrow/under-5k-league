@@ -4,6 +4,11 @@ import type { StakesMatchRow } from "./stakes";
 
 type Fixture = Pick<StakesMatchRow, "phase" | "status" | "forfeit" | "homeTeamId" | "awayTeamId">;
 
+/** Schedule with What if switched on, following a team when one is named. */
+export function whatIfHref(teamId?: string | null) {
+  return "/schedule?" + new URLSearchParams({ whatif: teamId ?? "1" });
+}
+
 /** Use the page's existing field, without running any extra projections.
  * A spectator can choose any team. A team link needs another series in its own table. */
 export function rootingGuideHref(
@@ -29,5 +34,5 @@ export function rootingGuideHref(
     );
   });
   if (!available) return null;
-  return "/simulator" + (teamId ? "?" + new URLSearchParams({ team: teamId }) : "") + "#sim-rooting";
+  return whatIfHref(teamId) + "#sim-rooting";
 }

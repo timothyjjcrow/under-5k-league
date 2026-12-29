@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import { projectPlayoffField } from "./playoff-field";
 import { possibleSeriesScores } from "./series-outcomes";
 import { simulateBracket } from "./sim-bracket";
 import { seasonScenarioReport } from "./stakes";
 import type { MatchLike } from "./standings";
+import { sha256Hex } from "./sha256";
 
 export type SimTeam = { id: string; name: string; logoUrl: string | null; withdrawn: boolean; groupKey: string | null };
 export type SimMatch = MatchLike & { id: string; week: number; bestOf: number; scheduledAt: Date | null };
@@ -53,7 +53,7 @@ function fixtureKeys(input: SimInput) {
   const rows = input.matches.filter((m) => m.phase === MATCH_PHASE.REGULAR || m.phase === MATCH_PHASE.TIEBREAKER)
     .map((m) => [m.id, m.homeTeamId, m.awayTeamId, m.bestOf, m.phase] as const)
     .sort((a, b) => a[0] < b[0] ? -1 : a[0] === b[0] ? 0 : 1);
-  const version = createHash("sha256").update(JSON.stringify([input.season.id, rows])).digest("hex").slice(0, 12);
+  const version = sha256Hex(JSON.stringify([input.season.id, rows])).slice(0, 12);
   const keys = new Map(rows.map(([id], i) => [id, i.toString(36)]));
   return { version, keys, ids: rows.map(([id]) => id) };
 }
@@ -63,8 +63,7 @@ const scoreCode = (s: SimScore) => s.homeScore.toString(16) + s.awayScore.toStri
 export function simulationCodec(input: SimInput) {
   const { version, keys, ids } = fixtureKeys(input);
   function href({ focus, results, bracket }: SimState) {
-    const query = new URLSearchParams({ season: input.season.id });
-    if (focus) query.set("team", focus);
+    const query = new URLSearchParams({ whatif: focus ?? "1" });
     if (results.size) {
       const codes = Array.from(results, ([id, score]) => keys.get(id)! + scoreCode(score)).sort();
       query.set("p", [version, ...codes].join("."));
@@ -72,7 +71,7 @@ export function simulationCodec(input: SimInput) {
     if (bracket.size) {
       query.set("b", Array.from(bracket, ([id, score]) => id + scoreCode(score)).sort().join("."));
     }
-    return "/simulator?" + query;
+    return "/schedule?" + query;
   }
 
   function read(p?: string, b?: string) {

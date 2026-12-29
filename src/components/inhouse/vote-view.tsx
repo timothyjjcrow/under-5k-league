@@ -83,7 +83,7 @@ export function VoteView({
           type="button"
           onClick={() => returnToStage(lobby.id)}
           aria-label="Back to the captain vote"
-          data-inhouse-clock-bar
+          data-inhouse-clock-bar="stage"
           className="fixed inset-x-0 top-16 z-20 border-b border-line bg-bg/90 text-left backdrop-blur"
         >
           <div className="mx-auto flex h-11 w-full max-w-7xl items-center justify-between gap-3 px-4 text-sm sm:px-6 lg:px-8">
@@ -112,7 +112,7 @@ export function VoteView({
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-accent">
+            <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
               Captain vote
             </p>
             <h2 className="font-display text-xl font-semibold sm:text-2xl">
@@ -131,20 +131,16 @@ export function VoteView({
             label={(s) => `${s} seconds left to vote`}
           />
         </div>
-        <div className="mt-3 rounded-lg border border-line bg-bg/40 px-3 py-2">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-muted">
-            If time ran out now
-          </p>
-          <p className="mt-0.5 text-sm text-fg [overflow-wrap:anywhere]">
-            {voteProjectionText(projection)}
-          </p>
-        </div>
+        <p className="mt-2 text-sm text-fg [overflow-wrap:anywhere]">
+          {voteProjectionText(projection)}
+        </p>
       </section>
 
       {/* The three methods beside the nominations from lg, so the whole
-          vote fits one screen; stacked slim on a phone. */}
+          vote fits one screen; three across above them on a phone, so the
+          names to tap start on its first screen. */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-start">
-        <div className="grid grid-cols-1 gap-2">
+        <div className="grid grid-cols-3 gap-2 lg:grid-cols-1">
           <MethodCard
             label={CAPTAIN_METHOD_LABEL.VOTE}
             hint="Vote for the players you want"
@@ -184,7 +180,7 @@ export function VoteView({
             disabled={!me.canVote || pending}
             onClick={() => act({ action: "vote", method: "RECORD" })}
             preview={hasWinners ? byRecord.slice(0, 2) : []}
-            previewEmpty="No inhouse wins yet — same as MMR"
+            previewEmpty="No inhouse wins yet, same as MMR"
           />
         </div>
 
@@ -201,7 +197,7 @@ export function VoteView({
               {me.canVote ? "Select a player to vote" : "Spectating"}
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-1.5 p-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-1.5 p-2 sm:p-2.5">
             {vote.candidates.map((c) => {
               const picked = myNominee === c.userId && myMethod === "VOTE";
               // The label replaces the button's contents for a screen reader;
@@ -221,14 +217,14 @@ export function VoteView({
                     act({ action: "vote", method: "VOTE", nomineeId: c.userId })
                   }
                   className={cn(
-                    "flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors",
+                    "flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-sm transition-colors sm:px-2.5",
                     me.canVote ? "hover:border-accent/50" : "cursor-default",
                     picked
                       ? "border-accent bg-accent/15"
                       : "border-line bg-surface-2/40",
                   )}
                 >
-                  <Avatar name={c.name} src={c.avatar} size={24} />
+                  <Avatar name={c.name} src={c.avatar} size={24} className="max-sm:hidden" />
                   {/* Positions under the name, not beside it: the row is
                       already full at phone width. */}
                   <span className="min-w-0 flex-1">
@@ -244,20 +240,21 @@ export function VoteView({
                       </span>
                     ) : null}
                   </span>
-                  {c.nominations > 0 ? (
-                    <Badge tone="accent">
-                      {c.nominations} {c.nominations === 1 ? "vote" : "votes"}
-                    </Badge>
-                  ) : null}
-                  <span className="shrink-0 text-xs text-muted">
-                    {c.games > 0 ? `${c.wins}-${c.losses}` : "new"}
-                  </span>
-                  <RankBadge rankTier={c.rankTier} />
-                  {c.mmr > 0 ? (
-                    <span className="shrink-0 text-xs text-muted tabular-nums">
-                      {c.mmr}
+                  {/* Beside the name from sm; two short lines on a phone,
+                      where two players share a row. */}
+                  <span className="flex shrink-0 flex-col items-end gap-0.5 text-xs text-muted tabular-nums sm:flex-row sm:items-center sm:gap-2">
+                    {c.nominations > 0 ? (
+                      <Badge tone="accent" className="max-sm:px-1.5 max-sm:py-0">
+                        {c.nominations} {c.nominations === 1 ? "vote" : "votes"}
+                      </Badge>
+                    ) : (
+                      <span>{c.games > 0 ? `${c.wins}-${c.losses}` : "new"}</span>
+                    )}
+                    <span className="contents max-sm:hidden">
+                      <RankBadge rankTier={c.rankTier} />
                     </span>
-                  ) : null}
+                    {c.mmr > 0 ? <span>{c.mmr}</span> : null}
+                  </span>
                 </button>
               );
             })}
@@ -267,7 +264,7 @@ export function VoteView({
 
       {!me.isLoggedIn ? (
         <p className="text-center text-xs text-muted">
-          Sign in to join future inhouses — this one&apos;s already drafting
+          Sign in to join future inhouses. This one&apos;s already drafting
           soon.
         </p>
       ) : null}
@@ -304,19 +301,23 @@ function MethodCard({
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "flex min-w-0 flex-col gap-1.5 rounded-xl border bg-surface/80 px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+        "flex min-w-0 flex-col justify-between gap-1.5 rounded-xl border bg-surface/80 px-2.5 py-2 text-left sm:px-3 sm:py-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
         selected ? "border-accent bg-accent/10" : "border-line",
         !disabled && onClick ? "hover:border-accent/50" : "",
         disabled && !selected ? "opacity-90" : "",
       )}
     >
-      <span className="flex min-w-0 items-center justify-between gap-2">
-        <span className="truncate text-sm font-semibold">{label}</span>
-        <span className="flex shrink-0 items-center gap-2">
-          {selected ? <Badge tone="accent">your vote</Badge> : null}
+      <span className="flex min-w-0 justify-between gap-x-2 max-lg:flex-col lg:items-center">
+        <span className="text-xs font-semibold leading-tight sm:text-sm">{label}</span>
+        <span className="flex shrink-0 flex-wrap items-center gap-x-2">
           <span className="text-xs tabular-nums text-muted">
             {tally}/{total}
           </span>
+          {selected ? (
+            <span className="text-xs font-medium text-accent">
+              <span aria-hidden>✓ </span>your vote
+            </span>
+          ) : null}
         </span>
       </span>
       <span className="block h-1.5 overflow-hidden rounded-full bg-surface-2">
@@ -325,16 +326,11 @@ function MethodCard({
           style={{ width: `${pct}%` }}
         />
       </span>
-      {/* The hint, then who this method would make captains. */}
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        {/* A phone keeps the card to two lines: the label says it, the
-            chips show it. */}
-        <span
-          className={cn(
-            "text-muted",
-            preview.length > 0 && "max-sm:sr-only",
-          )}
-        >
+      {/* The hint, then who this method would make captains: beside the
+          names from lg; narrower screens have three cards in a row, where
+          the leading method's captains are in the line above. */}
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs max-lg:sr-only">
+        <span className="text-muted">
           {hint}
         </span>
         {preview.length > 0 ? (

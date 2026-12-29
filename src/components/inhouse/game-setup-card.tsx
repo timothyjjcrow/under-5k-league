@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { textLink } from "@/components/ui";
+import { textLink, FoldChevron } from "@/components/ui";
 import { CopyChip } from "@/components/copy-chip";
 import { cn } from "@/lib/utils";
 import { DISCORD_INVITE_URL, INHOUSE } from "@/lib/constants";
@@ -111,7 +111,7 @@ export function GameSetupCard({
       step === "voice" && "@xl:col-span-2 @4xl:col-span-1",
     );
   const stepLabel = (text: string) => (
-    <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-accent">
+    <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent">
       {text}
     </p>
   );
@@ -164,7 +164,7 @@ export function GameSetupCard({
         href="#opendota-setup"
         className={textLink("mt-3 inline-flex min-h-8 items-center text-xs")}
       >
-        Check your match-data setup ↓
+        Check your match-data setup →
       </a>
     </div>
   );
@@ -321,12 +321,7 @@ export function GameSetupCard({
                     Set up the lobby by hand
                   </span>
                 </span>
-                <span
-                  aria-hidden
-                  className="transition-transform group-open:rotate-180"
-                >
-                  ⌄
-                </span>
+                <FoldChevron className="group-open:rotate-180" />
               </summary>
               <div className="grid gap-0 border-t border-line @xl:grid-cols-2">
                 {lobbyStep}
@@ -370,12 +365,7 @@ function SetupDetails({
           <span className="font-semibold">Lobby and voice channels</span>
           <span className="text-muted"> · name, password, ticket</span>
         </span>
-        <span
-          aria-hidden
-          className="text-muted transition-transform group-open:rotate-180"
-        >
-          ⌄
-        </span>
+        <FoldChevron className="text-muted group-open:rotate-180" />
       </summary>
       <div className="border-t border-line">{children}</div>
     </details>

@@ -82,13 +82,13 @@ export default async function RulesPage() {
           label="Search rules"
           placeholder="Search rules"
           indexLabel="Rules sections"
-          className="space-y-2 lg:space-y-4"
+          className="max-lg:overflow-hidden max-lg:rounded-[var(--radius)] max-lg:border max-lg:border-line lg:space-y-4"
           entries={rules.sections.map((section) => ({
             id: section.id,
             label: section.title,
             keywords: section.rules.join(" "),
             content: (
-              <FinderSection id={section.id} title={section.title} className="scroll-mt-44 target:border-accent/60 lg:scroll-mt-24">
+              <FinderSection id={section.id} title={section.title} className="scroll-mt-44 max-lg:rounded-none max-lg:border-0 max-lg:border-b max-lg:border-line-soft max-lg:last:border-b-0 lg:scroll-mt-24 lg:target:border-accent/60">
                   <ul className="list-disc space-y-2.5 pl-5 text-sm leading-relaxed [overflow-wrap:anywhere] marker:text-muted">
                     {section.rules.map((rule) => (
                       <li key={rule}><FinderText text={rule} /></li>

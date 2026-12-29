@@ -1,33 +1,34 @@
 import Link from "@/components/app-link";
 import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "@/lib/constants";
+import { ADMIN_TIEBREAKER_ROW_PREFIX } from "@/lib/match-anchors";
 import { parseTiebreakerStage } from "@/lib/tiebreaker-format";
 import { TiebreakerBracket } from "@/components/tiebreaker-bracket";
 import { buildTiebreakerBrackets } from "@/components/tiebreaker-bracket-view";
 import { schedulableAdminTiebreakerGroups } from "@/components/admin-tiebreaker-view";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import {
-  matchCorrectionContext,
   matchResultsOpen,
 } from "@/lib/league-lifecycle";
 import { regularSeasonStatus } from "@/lib/schedule-status";
 import { formatLeagueTime } from "@/lib/zoned-time";
 import {
-  MatchResultRow,
   MatchRowsHelp,
   resultsLockNote,
 } from "@/components/admin-match-tools";
-import { adminMatchRowId } from "@/lib/match-anchors";
 import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
+import { AdminMatchRow, type MatchCover } from "@/components/admin/match-row";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 
 export function TiebreakerControls({
   season,
   data,
   nowMs,
+  cover,
 }: {
   season: Season;
   data: AdminData;
   nowMs: number;
+  cover: MatchCover | null;
 }) {
   const projection = projectPlayoffField(data.teams, data.matches, season);
   const brackets = buildTiebreakerBrackets({ projection, teams: data.teams, matches: data.matches });
@@ -71,7 +72,7 @@ export function TiebreakerControls({
           {pending.length > 0 && !postseasonStarted ? (
             <div className="grid gap-2 sm:grid-cols-2" aria-label="Current tiebreaker matches">
               {pending.map((match) => (
-                <a key={match.id} href={`#admin-tiebreaker-match-${match.id}`} className={textLink("min-w-0 rounded-md border border-line bg-surface p-2 [overflow-wrap:anywhere]")}>
+                <a key={match.id} href={`#${ADMIN_TIEBREAKER_ROW_PREFIX}${match.id}`} className={textLink("min-w-0 rounded-md border border-line bg-surface p-2 [overflow-wrap:anywhere]")}>
                   {names.get(match.homeTeamId)} vs {names.get(match.awayTeamId)} →
                   <span className="block text-xs text-muted">
                     Bo{match.bestOf} · {match.status === MATCH_STATUS.LIVE ? "Live"
@@ -131,18 +132,14 @@ export function TiebreakerControls({
               </summary>
               <div className="space-y-2 px-3 pb-3">
                 {weekMatches.map((m) => (
-                  <div key={m.id} id={`admin-tiebreaker-match-${m.id}`} data-testid="admin-tiebreaker-match" className="scroll-mt-40 lg:scroll-mt-56">
-                    <MatchResultRow
-                      id={adminMatchRowId(m.id)}
+                  <div key={m.id} data-testid="admin-tiebreaker-match">
+                    <AdminMatchRow
+                      anchorId={`${ADMIN_TIEBREAKER_ROW_PREFIX}${m.id}`}
+                      season={season}
+                      data={data}
                       m={m}
-                      teams={data.teams}
-                      expectedActiveSeasonId={season.id}
-                      seasonStatus={season.status}
-                      leagueId={season.dotaLeagueId}
                       nowMs={nowMs}
-                      draftStatus={data.draft?.status ?? null}
-                      championTeamId={season.championTeamId}
-                      {...matchCorrectionContext(m, data.matches)}
+                      cover={cover}
                       importHelpId="adm-import-help-tiebreaker"
                       label={
                         <Link

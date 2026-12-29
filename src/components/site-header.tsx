@@ -1,5 +1,6 @@
 "use client";
 
+import { MY_TEAM_HREF } from "@/lib/captains";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 
 import Link, { useLinkStatus } from "@/components/app-link";
@@ -53,27 +54,26 @@ type HeaderUser = {
   role: string;
 } | null;
 
-// Highlight the current section. "/teams" (index) and "My Team" (/teams/<id>)
-// overlap, so the more specific "My Team" wins on that exact page.
+// Highlight the current section. "/teams" (index) and the viewer's own team
+// page overlap, so "My Team" wins there and on the team's private room.
 function isActive(
   pathname: string,
   href: string,
   myTeamHref: string | null,
 ): boolean {
   if (href === "/") return pathname === "/";
+  const onMyTeam =
+    !!myTeamHref &&
+    (pathname === myTeamHref || pathname.startsWith(myTeamHref + "/"));
+  if (href === MY_TEAM_HREF) return pathname === href || onMyTeam;
   if (href === "/schedule" && pathname.startsWith("/matches/")) return true;
+  // Compare is a tab of Stats, though it lives under /players.
+  if (href === "/players" && pathname.startsWith("/players/compare")) return false;
   const onPath = menuEntryPaths(href).some(
     (path) => pathname === path || pathname.startsWith(path + "/"),
   );
   if (!onPath) return false;
-  if (
-    href === "/teams" &&
-    myTeamHref &&
-    (pathname === myTeamHref || pathname.startsWith(myTeamHref + "/"))
-  ) {
-    return false;
-  }
-  return true;
+  return !(href === "/teams" && onMyTeam);
 }
 
 export function SiteHeader({
@@ -83,7 +83,7 @@ export function SiteHeader({
   myTeamId,
   rostered = false,
   streaming = false,
-  captaining = false,
+  teamOpen = false,
   draftStatus = null,
   content,
   join = null,
@@ -97,8 +97,8 @@ export function SiteHeader({
   myTeamId: string | null;
   rostered?: boolean;
   streaming?: boolean;
-  /** The viewer captains a team in the active season (`captainsPageOpen`). */
-  captaining?: boolean;
+  /** The viewer's team is playing this season (`myTeamOpen`). */
+  teamOpen?: boolean;
   /** The active season's auction status; only read during DRAFT. */
   draftStatus?: string | null;
   /** What the league has on record; decides which data pages are offered. */
@@ -117,7 +117,7 @@ export function SiteHeader({
   // Every list below comes from src/lib/site-nav.ts, which the footer shares:
   // one name, one group and one visibility rule per page.
   const navState = { ...content, phase, draftStatus, draftRoomSoon, seasonId };
-  const items = seasonNav(navState, myTeamId, captaining);
+  const items = seasonNav(navState, myTeamId, teamOpen);
   // The logo is the home link on wide screens.
   const desktopItems = items.filter((item) => item.href !== "/");
   const exploreSections = exploreNav(navState);
@@ -138,7 +138,7 @@ export function SiteHeader({
     : status?.label;
   const statusPath = status?.href.split("#")[0];
   const myTeamHref = myTeamId ? `/teams/${myTeamId}` : null;
-  const myTeamLink = desktopItems.find(item => item.href === myTeamHref);
+  const myTeamLink = desktopItems.find(item => item.label === "My Team");
   // Explore and Merch have desktop menus and share the phone sheet.
   // The account and live channels menus work the same at every width.
   const [searchLogin, setSearchLogin] = useState<string | null>(null);
@@ -442,12 +442,12 @@ export function SiteHeader({
                   exploreActive ? "bg-accent/15 text-fg" : "text-muted",
                 )}
               >
-                Explore <ChevronIcon open={desktopExploreOpen} />
+                More <ChevronIcon open={desktopExploreOpen} />
               </button>
               {desktopExploreOpen ? (
                 <nav
                   id="desktop-explore-nav"
-                  aria-label="Explore"
+                  aria-label="More pages"
                   className="league-popover absolute left-0 top-full z-40 mt-3 max-h-[min(70dvh,calc(100dvh-6rem))] w-[34rem] max-w-[calc(100vw-3rem)] overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface p-4 shadow-xl shadow-black/30"
                 >
                   <ExploreLinks
@@ -572,7 +572,7 @@ export function SiteHeader({
                     >
                       {/* /me's own name: it is the account and signup page;
                           "profile" is the public page under /players. */}
-                      My account
+                      Settings
                     </Link>
                     {myTeamLink && (
                       <Link href={myTeamLink.href} onClick={() => setAccountOpen(false)}
@@ -718,7 +718,7 @@ export function SiteHeader({
           <button
             ref={dockExploreRef}
             type="button"
-            aria-label="Explore league"
+            aria-label="More pages"
             aria-expanded={sheetOpen}
             aria-controls="mobile-discovery"
             onClick={() => {
@@ -733,27 +733,27 @@ export function SiteHeader({
             )}
           >
             <DockIcon name="explore" />
-            <span>Explore</span>
+            <span>More</span>
           </button>
         </div>
       </nav>
-      {/* The one phone menu: every page the tab bar doesn't hold, the Explore
+      {/* The one phone menu: every page the tab bar doesn't hold, the More
         groups, then Merch. A solid panel, so the page never shows through. */}
       {sheetOpen && <div aria-hidden className="fixed inset-0 z-[35] bg-black/60 lg:hidden" />}
       {sheetOpen ? (
         <nav
           ref={sheetRef}
           id="mobile-discovery"
-          aria-label="Explore league"
+          aria-label="More pages"
           className="mobile-discovery league-popover fixed inset-x-3 z-40 mx-auto max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-3 shadow-2xl shadow-black/50 lg:hidden"
         >
           <div className="sticky -top-3 z-10 -mt-2 mb-2 flex items-center justify-between border-b border-line-soft bg-surface py-1 pl-2">
             <span className="font-display text-lg font-semibold">
-              Explore the league
+              More pages
             </span>
             <button
               type="button"
-              aria-label="Close explore"
+              aria-label="Close more pages"
               ref={sheetClose}
               onClick={() => {
                 setSheetOpen(false);

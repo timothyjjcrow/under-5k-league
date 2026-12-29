@@ -116,9 +116,9 @@ function Examples({ metric, games }: { metric: CoachMetric; games: CoachGame[] }
 function Metric({ metric: m, games }: { metric: CoachMetric; games: CoachGame[] }) {
   const trend = m.recent !== null && m.previous !== null;
   return (
-    <Card id={"measure-" + m.key} data-coach-metric={m.key} className="min-w-0 scroll-mt-28 space-y-3 p-4">
-      <h3 className="font-semibold">{m.label}</h3>
-      <dl className="grid grid-cols-2 gap-2 tabular-nums">
+    <Card id={"measure-" + m.key} data-coach-metric={m.key} className="flex min-w-0 scroll-mt-28 flex-col gap-3 p-3 has-[details[open]]:col-span-full sm:p-4">
+      <h3 className="font-semibold leading-snug">{m.label}</h3>
+      <dl className="flex flex-wrap gap-x-6 gap-y-2 tabular-nums">
         <div>
           <dt className="text-xs text-muted">You · {m.count} {m.count === 1 ? "game" : "games"}</dt>
           <dd className="text-2xl font-semibold">{format(m, m.value)}</dd>
@@ -142,8 +142,8 @@ function Metric({ metric: m, games }: { metric: CoachMetric; games: CoachGame[] 
           <span className="text-fg">Latest {m.recentCount} · {format(m, m.recent!)}</span>
         </div>
       )}
-      <details className="border-t border-line-soft text-sm">
-        <summary className="min-h-11 cursor-pointer py-3 font-medium text-info">What to review</summary>
+      <details className="mt-auto border-t border-line-soft text-sm">
+        <summary className="min-h-11 cursor-pointer pt-3 font-medium text-info">What to review</summary>
         <p className="text-xs leading-relaxed text-muted">{m.definition}</p>
         <p className="py-2 leading-relaxed">{m.drill}</p>
         <Examples metric={m} games={games} />
@@ -251,7 +251,7 @@ export default async function CoachPage({ searchParams }: {
               })}
             </nav>}
             <details className="text-sm text-muted">
-              <summary className="cursor-pointer font-medium text-info">How comparisons work</summary>
+              <summary className="w-fit cursor-pointer py-1 font-medium text-info">How comparisons work</summary>
               <div className="mt-2 max-w-prose space-y-2 leading-relaxed">
                 <p>We use your recorded position, then the confirmed lineup at game time, then a single signup role. Ratings come from the game, lineup or that season’s registration.</p>
                 <p>Each average needs three of your readings plus 20 appearances from at least five other players in that position this season. Both teams can contribute readings in a game. We look within 400 MMR of your median, then 800 if needed. Hero and game filters apply to your games only.</p>
@@ -260,7 +260,7 @@ export default async function CoachPage({ searchParams }: {
               </div>
             </details>
           </Card>
-          <section aria-label="Performance metrics" className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <section aria-label="Performance metrics" className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
             {report.metrics.map(metric => <Metric key={metric.key} metric={metric} games={selected} />)}
           </section>
         </>

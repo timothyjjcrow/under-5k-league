@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge, buttonClasses } from "@/components/ui";
+import { Badge, buttonClasses, FoldChevron } from "@/components/ui";
 import { ConfirmButton } from "@/components/inhouse/confirm-button";
 import { pushToast } from "@/components/toaster";
 import type { InhouseState } from "@/lib/inhouse-service";
@@ -126,10 +126,8 @@ function PendingResultCard({
       </p>
       <details className="group mt-1">
         <summary className="inline-flex min-h-10 cursor-pointer list-none items-center rounded py-1 text-xs text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:min-h-8 [&::-webkit-details-marker]:hidden">
-          <span aria-hidden className="mr-1.5 transition-transform group-open:rotate-90">
-            ▸
-          </span>
           Who played
+          <FoldChevron className="ml-1.5 group-open:rotate-180" />
         </summary>
         <ul className="mt-1 grid max-w-3xl grid-cols-1 gap-1 text-xs sm:grid-cols-2">
           {result.sides.map((side) => {

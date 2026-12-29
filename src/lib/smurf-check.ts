@@ -211,7 +211,7 @@ export function smurfSignupRefusal(signals: readonly SmurfSignal[]): string {
 
 /** The inhouse join's refusal. */
 export function smurfInhouseRefusal(signals: readonly SmurfSignal[]): string {
-  return `New inhouse players get a smurf check, and yours needs an admin to look before your first game: ${smurfSignalPhrase(signals)}. Ask on My account, and an admin will set the MMR you play at.`;
+  return `New inhouse players get a smurf check, and yours needs an admin to look before your first game: ${smurfSignalPhrase(signals)}. Ask in Settings, and an admin will set the MMR you play at.`;
 }
 
 /**

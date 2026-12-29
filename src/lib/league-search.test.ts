@@ -79,10 +79,10 @@ describe("search destinations", () => {
     const { searchPages } = await import("./site-nav");
     const menu = (phase: string | null) => searchPages(pages, [], null, null, { phase });
     for (const query of ["rooting guide", "who should I root for", "cheer", "other games that matter"]) {
-      expect(leagueSearch(menu("REGULAR_SEASON"), null, query)[0]?.href).toBe("/simulator#sim-rooting");
+      expect(leagueSearch(menu("REGULAR_SEASON"), null, query)[0]?.href).toBe("/schedule?whatif=1#sim-rooting");
     }
     for (const phase of [null, "SIGNUPS", "DRAFT", "PLAYOFFS", "COMPLETE"]) {
-      expect(menu(phase).some(({ href }) => href === "/simulator#sim-rooting")).toBe(false);
+      expect(menu(phase).some(({ href }) => href === "/schedule?whatif=1#sim-rooting")).toBe(false);
     }
     expect(searchPages([], [], null, null, { phase: "REGULAR_SEASON" })).toEqual([]);
   });

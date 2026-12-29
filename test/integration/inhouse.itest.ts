@@ -3493,7 +3493,7 @@ describe("inhouse — the MMR cap on joinQueue", () => {
     expect(await joinQueue(sessionFor(user), 5000, ["2"])).toEqual({
       ok: false,
       error:
-        "Inhouses are for players up to 5,000 MMR, the same as the league: your Divine 4 medal puts you above it. An admin can approve you: ask on My account.",
+        "Inhouses are for players up to 5,000 MMR, the same as the league: your Divine 4 medal puts you above it. An admin can approve you: ask in Settings.",
     });
     expect(await queueRow(user.id)).toBeNull();
     // Refused before the positions save too.

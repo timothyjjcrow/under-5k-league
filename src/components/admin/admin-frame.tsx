@@ -165,7 +165,7 @@ export async function AdminFrame({
       </div>
       <div className="contents lg:sticky lg:top-16 lg:z-20 lg:flex lg:min-h-[3.125rem] lg:items-center lg:gap-2 lg:border-b lg:border-line-soft lg:bg-bg/95 lg:backdrop-blur">
         <div className="sticky top-16 z-20 flex min-h-14 items-center gap-2 bg-bg/95 backdrop-blur lg:static lg:min-h-0 lg:shrink-0 lg:bg-transparent">
-          <span className="max-w-24 text-sm font-semibold text-fg lg:hidden">
+          <span className="whitespace-nowrap text-sm font-semibold text-fg lg:hidden">
             {adminTab(tab).label}
           </span>
           <AdminJump groups={groups} />
@@ -173,7 +173,7 @@ export async function AdminFrame({
         <AdminTabs active={tab} counts={counts} />
       </div>
       <SectionHashReveal ids={tabAnchors(tab)} openNested="marked" />
-      <section aria-labelledby="admin-tab-heading" className="space-y-5">
+      <section aria-labelledby="admin-tab-heading" className="space-y-5 max-lg:pt-4">
         <h2 id="admin-tab-heading" className="sr-only">
           {adminTab(tab).label} tools
         </h2>

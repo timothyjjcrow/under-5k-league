@@ -177,7 +177,7 @@ export function PickemPickForm({
     >
       <fieldset className="min-w-0">
         <legend className="sr-only">
-          Pick the winner — {roundLabel}: {home.name} versus {away.name}
+          Pick the winner, {roundLabel}: {home.name} versus {away.name}
         </legend>
         <SidePair home={side(home)} away={side(away)} inline={inline} />
       </fieldset>

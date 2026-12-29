@@ -6,22 +6,28 @@ import { buttonClasses, textLink } from "@/components/ui";
 export const tvField = "block min-h-11 max-w-full rounded-lg border border-line bg-bg px-3 text-base sm:text-sm";
 export const upcomingPath = "/watch?tab=upcoming";
 
-/** Everywhere to watch: four tabs, and one door to the streaming pages. */
-export function TvNav({ current, select, children }: {
+export const replaysPath = "/watch/archive";
+export const clipsPath = "/watch/archive?type=clips";
+
+/** Everywhere to watch: five tabs, and one door to the streaming pages. */
+export function TvNav({ current, select, replays = replaysPath, clips = clipsPath, children }: {
   current: string;
   /** The guide holds both of its lists, so switching is local. */
   select?: (upcoming: boolean) => void;
+  /** Replays and Clips keep the team or series someone was looking at. */
+  replays?: string;
+  clips?: string;
   children?: ReactNode;
 }) {
   return (
-    <PageTabs label="TV guide" active={current} className="mb-4"
+    <PageTabs label="TV guide" active={current} fit className="mb-4"
       onSelect={select && (href => {
         if (href !== "/watch" && href !== upcomingPath) return false;
         select(href === upcomingPath);
         return true;
       })}
-      tabs={[["/watch", "Live"], [upcomingPath, "Upcoming"], ["/watch/archive", "Replays"], ["/watch/casters", "Casters"]]
-        .map(([href, label]) => ({ key: href, href, label }))}>
+      tabs={[["/watch", "Live"], [upcomingPath, "Upcoming"], [replaysPath, "Replays", replays], [clipsPath, "Clips", clips], ["/watch/casters", "Casters"]]
+        .map(([key, label, href = key]) => ({ key, href, label }))}>
       <div className="flex flex-wrap items-center gap-2">
         {children}
         <Link href="/watch/studio"

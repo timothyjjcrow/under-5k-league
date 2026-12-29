@@ -22,6 +22,7 @@ import {
   HeroIcon,
   PlayerLink,
   TeamCrest,
+  FoldChevron,
 } from "@/components/ui";
 
 /**
@@ -119,12 +120,7 @@ export async function ScoutingReport({
               Heroes played twice or more in league games
             </p>
           </div>
-          <span
-            aria-hidden
-            className="mt-0.5 text-muted transition-transform group-open/scouting:rotate-180 motion-reduce:transition-none"
-          >
-            ▾
-          </span>
+          <FoldChevron className="mt-0.5 text-muted group-open/scouting:rotate-180" />
         </summary>
         <CardBody className="grid grid-cols-1 gap-4 border-t border-line-soft lg:grid-cols-2">
           {dossiers.map((d) => (
@@ -148,7 +144,7 @@ export async function ScoutingReport({
               {d.threats.rows.length === 0 && d.comfort.length === 0 ? (
                 <p className="py-4 text-center text-sm text-muted">
                   {d.empty
-                    ? "No league history yet — they're a mystery."
+                    ? "No league history yet: they're a mystery."
                     : "No hero played twice in league games yet."}
                 </p>
               ) : (

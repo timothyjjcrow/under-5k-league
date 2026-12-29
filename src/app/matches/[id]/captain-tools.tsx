@@ -29,13 +29,6 @@ export function CaptainTools({
   viewer: SessionUser;
   renderedAt: number;
 }) {
-  const isCaptain =
-    match.homeTeam.captainId === viewer.id ||
-    match.awayTeam.captainId === viewer.id;
-  const opposingCaptainId =
-    match.homeTeam.captainId === viewer.id
-      ? match.awayTeam.captainId
-      : match.homeTeam.captainId;
   return (
     <section
       id={MATCH_ANCHOR.tools}
@@ -57,22 +50,7 @@ export function CaptainTools({
         </h2>
         <Badge className="ml-auto">Your match</Badge>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-line-soft bg-surface px-4 py-2">
-        <OpposingCaptain
-          captainId={opposingCaptainId}
-          showContact={canViewLeagueContact(viewer, opposingCaptainId, isCaptain)}
-        />
-        {isCaptain && match.status !== MATCH_STATUS.LIVE && match.scheduledAt && match.scheduledAt.getTime() > renderedAt ? (
-          <CaptainBriefCopy
-            key={`${match.id}-${match.scheduleRevision}`}
-            matchId={match.id}
-            brief={captainBrief({
-              home: match.homeTeam.name, away: match.awayTeam.name, host: match.homeTeam.captain.name,
-              kickoffMs: match.scheduledAt.getTime(), bestOf: match.bestOf,
-            })}
-          />
-        ) : null}
-      </div>
+      <OpponentLine match={match} viewer={viewer} renderedAt={renderedAt} />
       {/* These components keep their own write-time capability gates,
           including locked reporting and stranded-proposal cleanup. The
           cards that may need an answer (a proposed time, a player who
@@ -94,6 +72,44 @@ export function CaptainTools({
         />
       </div>
     </section>
+  );
+}
+
+/** Who to talk to about this match, and a brief to send them. My Team draws
+ * the same line. */
+export function OpponentLine({
+  match,
+  viewer,
+  renderedAt,
+}: {
+  match: MatchPageMatch;
+  viewer: SessionUser;
+  renderedAt: number;
+}) {
+  const isCaptain =
+    match.homeTeam.captainId === viewer.id ||
+    match.awayTeam.captainId === viewer.id;
+  const opposingCaptainId =
+    match.homeTeam.captainId === viewer.id
+      ? match.awayTeam.captainId
+      : match.homeTeam.captainId;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-line-soft bg-surface px-4 py-2">
+      <OpposingCaptain
+        captainId={opposingCaptainId}
+        showContact={canViewLeagueContact(viewer, opposingCaptainId, isCaptain)}
+      />
+      {isCaptain && match.status !== MATCH_STATUS.LIVE && match.scheduledAt && match.scheduledAt.getTime() > renderedAt ? (
+        <CaptainBriefCopy
+          key={`${match.id}-${match.scheduleRevision}`}
+          matchId={match.id}
+          brief={captainBrief({
+            home: match.homeTeam.name, away: match.awayTeam.name, host: match.homeTeam.captain.name,
+            kickoffMs: match.scheduledAt.getTime(), bestOf: match.bestOf,
+          })}
+        />
+      ) : null}
+    </div>
   );
 }
 

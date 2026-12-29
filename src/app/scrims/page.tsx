@@ -1,5 +1,6 @@
 import { LandscapeHeader } from "@/components/landscape/landscape-header";
-import { SectionNav } from "@/components/section-nav";
+import { ViewTabList, ViewTabPanel, ViewTabs } from "@/components/view-tabs";
+import { CAPTAINS_ANCHOR } from "@/lib/captains";
 import { shareMetadata } from "@/lib/share-metadata";
 import { Suspense } from "react";
 import { ScrimLeaders, type ScrimLeader } from "./scrim-leaders";
@@ -25,8 +26,6 @@ import { LocalTime } from "@/components/local-time";
 import {
   ScrimCancelButton,
   ScrimJoinButton,
-  ScrimPostForm,
-  TeamCoachesCard,
 } from "@/components/scrims/scrim-controls";
 import {
   Badge,
@@ -38,7 +37,9 @@ import {
   TeamCrest,
   buttonClasses,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
+import { cn } from "@/lib/utils";
 
 export const metadata = shareMetadata(
   "Scrims",
@@ -195,16 +196,9 @@ export default async function ScrimsPage({
       scrim.status === SCRIM_STATUS.LIVE,
   );
   const hasUpcoming = open.length > 0 || booked.length > 0;
-  const sections = [
-    ...(seasonOpen && myTeam ? [{ id: "your-team", label: "Your team" }] : []),
-    ...(open.length ? [{ id: "open", label: `Open · ${open.length}` }] : []),
-    ...(booked.length ? [{ id: "booked", label: `Booked · ${booked.length}` }] : []),
-    { id: "history", label: "History" },
-    ...(hasResults ? [
-      { id: "team-stats", label: "Team records" },
-      { id: "stats", label: "Leaders" },
-    ] : []),
-  ];
+  // A filtered or older page of results opens on them, and so does a season
+  // that is over: nothing in it can be open.
+  const resultsFirst = !seasonOpen || !!selectedTeam || !!selectedOpponent || query.historyPage !== undefined;
 
   return (
     <div className="space-y-5">
@@ -257,12 +251,17 @@ export default async function ScrimsPage({
         />
       ) : (
       <>
-      {/* With only History on the page there is nothing to jump between. */}
-      {sections.length > 1 ? (
-        <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1.5 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
-          <SectionNav label="Scrim sections" openNested="marked" items={sections} />
-        </div>
-      ) : null}
+      <ViewTabs
+        key={season.id}
+        page
+        initial={resultsFirst ? "results" : "open"}
+        tabs={[
+          { key: "open", label: "Open games", hash: "open", mark: open.length ? <span className="rounded-full bg-accent/15 px-2 text-sm tabular-nums text-accent">{open.length}<span className="sr-only"> open</span></span> : undefined },
+          { key: "results", label: "Results", hash: "history", owns: ["team-stats", "stats"] },
+        ]}
+      >
+      <ViewTabList wide label="Scrims" />
+      <ViewTabPanel tab="open" className="space-y-5">
       {/* Someone on a team gets their team's scrims first (on a phone the
           explainer filled the first screen); everyone else the explainer. */}
       {seasonOpen && !myTeam ? (
@@ -274,17 +273,21 @@ export default async function ScrimsPage({
           <CardHeader
             title={`${myTeam.name} scrims`}
             subtitleBelow
-            action={<Link href={scrimHistoryHref(season.id, myTeam.id)} className={textLink("inline-flex min-h-10 items-center gap-1 text-sm")}>Our results <LinkArrow /></Link>}
+            action={
+              // The form is on My Team, with the captain's other controls.
+              // Offer it only where createScrim would accept.
+              myCaptainTeam && !myCaptainTeam.withdrawn ? (
+                <Link href={`/my-team#${CAPTAINS_ANCHOR.scrims}`} className={buttonClasses("accent", "sm", "min-h-11")}>Post a time</Link>
+              ) : undefined
+            }
             subtitle={
               myCaptainTeam
-                ? "Post a time your team can play. Another captain claims it, and its page gives both teams the lobby setup."
+                ? "Post a time your team can play, or claim one under Open availability. A booked scrim's page has the lobby setup."
                 : "Your captain posts and claims times. When one is booked, its page has the lobby's name, password and settings."
             }
             headingLevel={2}
           />
           <CardBody className="space-y-4">
-            {/* Render it only where createScrim would accept. */}
-            {myCaptainTeam && !myCaptainTeam.withdrawn ? <ScrimPostForm events={events} teamId={myCaptainTeam.id} nowMs={now.getTime()} /> : null}
             <TeamScrimList
               teamId={myTeam.id}
               scrims={scrims.filter(
@@ -295,6 +298,7 @@ export default async function ScrimsPage({
               canCancel={myCaptainTeam?.id === myTeam.id}
               canClaim={open.length > 0}
             />
+            <Link href={scrimHistoryHref(season.id, myTeam.id)} className={textLink("inline-flex min-h-10 items-center gap-1 text-sm")}>Our results <LinkArrow /></Link>
           </CardBody>
         </Card>
       ) : null}
@@ -327,7 +331,7 @@ export default async function ScrimsPage({
                 description={
                   // Only a captain has a post form above to point at.
                   myCaptainTeam && seasonOpen
-                    ? "Post the first one above."
+                    ? "Post the first one from My Team."
                     : seasonOpen
                       ? "Team captains post their practice times here, and none are open right now."
                       : "This season is closed, so no new times can be posted."
@@ -438,6 +442,8 @@ export default async function ScrimsPage({
       </div>
       )}
 
+      </ViewTabPanel>
+      <ViewTabPanel tab="results">
       {/* Each card is a two-row subgrid (header, list), so side by side
           the three lists start on one line whatever their subtitles wrap to. */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -449,6 +455,7 @@ export default async function ScrimsPage({
             opponentId={selectedOpponent?.id}
             page={listPage(query.historyPage)}
             nowMs={now.getTime()}
+            wide={!hasResults}
           />
         </Suspense>
         {hasResults ? (
@@ -456,9 +463,8 @@ export default async function ScrimsPage({
         ) : null}
       </div>
 
-      {myCaptainTeam && seasonOpen ? (
-        <TeamCoachesCard team={myCaptainTeam} />
-      ) : null}
+      </ViewTabPanel>
+      </ViewTabs>
       </>
       )}
     </div>
@@ -508,7 +514,7 @@ function ScrimSteps({
     <details className="group rounded-[var(--radius)] border border-line-soft bg-surface/50 px-4">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-fg [&::-webkit-details-marker]:hidden">
         How scrims work
-        <span aria-hidden className="text-muted group-open:rotate-180">▾</span>
+        <FoldChevron className="text-muted group-open:rotate-180" />
       </summary>
       <ol className="grid grid-cols-1 gap-x-6 gap-y-3 pb-4 sm:grid-cols-2 xl:grid-cols-4">
         {steps.map((step, index) => (
@@ -571,7 +577,7 @@ function TeamScrimList({
         title="No scrims coming up"
         description={
           canCancel
-            ? canClaim ? "Post a time above, or claim one under Open availability." : "Post a time above for another team to claim."
+            ? canClaim ? "Post a time, or claim one under Open availability." : "Post a time for another team to claim."
             : "Your captain can post a time or claim another team's."
         }
       />
@@ -644,6 +650,7 @@ async function ScrimHistory({
   opponentId,
   page,
   nowMs,
+  wide,
 }: {
   seasonId: string;
   teams: { id: string; name: string }[];
@@ -651,6 +658,8 @@ async function ScrimHistory({
   opponentId?: string;
   page: number;
   nowMs: number;
+  /** No statistics beside it yet: take the whole row. */
+  wide: boolean;
 }) {
   const results = await prisma.scrim.findMany({
     where: {
@@ -684,7 +693,7 @@ async function ScrimHistory({
   const wins = played.filter(row => margin(row) > 0).length;
   const draws = played.filter(row => margin(row) === 0).length;
   return (
-    <Card id="history" className={`${SUBGRID_CARD} md:col-span-2`}>
+    <Card id="history" className={cn(SUBGRID_CARD, wide ? "col-span-full" : "md:col-span-2")}>
       <CardHeader
         title="Scrim history"
         subtitle="Bookings without games after 36 hours are marked not played."

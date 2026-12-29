@@ -293,8 +293,9 @@ test("the Players and Standins chips split the pool and survive a reload", async
   const status = page.getByRole("group", { name: "Filter by status" });
   const playersChip = status.getByRole("button", { name: "Players" });
   const standinsChip = status.getByRole("button", { name: "Standins" });
-  const rows = page.locator("#main ul > li");
-  const standinBadges = rows.getByText("Standin", { exact: true });
+  const rows = page.locator('#main li[id^="pool-row-"]');
+  // Each row also carries the phone's own mark for it, hidden at this width.
+  const standinBadges = rows.getByText("Standin", { exact: true }).filter({ visible: true });
   await expect(standinBadges.first()).toBeVisible();
 
   await playersChip.click();
@@ -409,10 +410,10 @@ test("signups put Join Season 1 in the header and the phone tab bar", async ({
     dock.getByRole("link", { name: "Inhouse", exact: true }),
   ).toHaveAttribute("href", "/inhouse");
   await expect(dock.getByRole("link", { name: "Players" })).toHaveCount(0);
-  await dock.getByRole("button", { name: "Explore league" }).click();
+  await dock.getByRole("button", { name: "More pages" }).click();
   await expect(
     page
-      .getByRole("navigation", { name: "Explore league", exact: true })
+      .getByRole("navigation", { name: "More pages", exact: true })
       .getByRole("link", { name: "Players", exact: true }),
   ).toBeVisible();
 
@@ -452,7 +453,7 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
     exact: true,
   });
   await expect(
-    accountMenu.getByRole("link", { name: "My account" }),
+    accountMenu.getByRole("link", { name: "Settings" }),
   ).toBeVisible();
   await expect(
     accountMenu.getByRole("button", { name: "Log out" }),
@@ -462,9 +463,9 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
   await expect(account).toBeFocused();
 
   const dock = page.getByRole("navigation", { name: "Quick navigation" });
-  await dock.getByRole("button", { name: "Explore league" }).click();
+  await dock.getByRole("button", { name: "More pages" }).click();
   const sheet = page.getByRole("navigation", {
-    name: "Explore league",
+    name: "More pages",
     exact: true,
   });
   await expect(sheet.getByRole("link", { name: "League news" })).toBeVisible();
@@ -473,7 +474,7 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
   for (const label of ["Stats", "Hall of Fame"]) {
     await expect(sheet.getByRole("link", { name: label })).toHaveCount(0);
   }
-  // How it works lives in Explore's League group, listed once; Merch is one
+  // How it works lives in More's League group, listed once; Merch is one
   // link per shop: two in the US league (Group A, Group B), one in Europe.
   await expect(sheet.getByRole("link", { name: "How it works" })).toHaveCount(1);
   await expect(sheet.getByRole("link", { name: /Merch/ })).toHaveCount(
@@ -487,15 +488,15 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
   }
 });
 
-test("desktop Explore menu keeps evergreen league pages discoverable", async ({
+test("the desktop More menu keeps evergreen league pages discoverable", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/how-it-works");
-  const button = page.getByRole("button", { name: /Explore/ });
+  const button = page.getByRole("button", { name: /^More/ });
   await expect(button).toBeVisible();
   await button.click();
-  const explore = page.getByRole("navigation", { name: "Explore" });
+  const explore = page.getByRole("navigation", { name: "More pages" });
   await expect(
     explore.getByRole("link", { name: "League news" }),
   ).toBeVisible();
@@ -553,8 +554,12 @@ test("profile page renders the searchable hero picker", async ({ page }) => {
   const steamId = "76561199" + String(Date.now()).slice(-9);
   await page.goto(`/api/auth/dev?name=HeroFan&steamId=${steamId}&redirect=/me`);
   await expect(
-    page.getByRole("heading", { name: "My account" }),
+    page.getByRole("heading", { name: /^Join /, level: 1 }),
   ).toBeVisible();
+  // While joining, everything but the signup waits in one fold.
+  const settings = page.locator("summary").filter({ hasText: "Discord, Steam and Dota, alerts" });
+  await untilHydrated(page, settings);
+  await settings.click();
   await expect(
     page.getByRole("heading", { name: "Steam & Dota", level: 2 }),
   ).toBeVisible();
@@ -562,7 +567,7 @@ test("profile page renders the searchable hero picker", async ({ page }) => {
     page.getByRole("heading", { name: "Discord", level: 2 }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: /Signup —/, level: 2 }),
+    page.getByRole("heading", { name: "Your signup", level: 2 }),
   ).toBeVisible();
   await page.locator("summary").filter({ hasText: "Optional scouting profile" }).click();
   await expect(
@@ -679,7 +684,10 @@ test("a newcomer's account page starts with the signup form", async ({ page }) =
   );
   const main = page.locator("#main");
   // On the first screen without scrolling; the account's other pages follow.
-  await expect(main.getByRole("heading", { name: /^Signup — / })).toBeInViewport({ ratio: 1 });
+  await expect(main.getByRole("heading", { name: "Your signup" })).toBeInViewport({ ratio: 1 });
+  const settings = main.locator("summary").filter({ hasText: "Discord, Steam and Dota, alerts" });
+  await untilHydrated(page, settings);
+  await settings.click();
   const pages = main.getByRole("navigation", { name: "Account pages" });
   await expect(pages).toHaveCount(1);
   const form = await main.locator("#profile-signup").boundingBox();

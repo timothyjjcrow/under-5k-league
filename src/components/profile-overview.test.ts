@@ -6,25 +6,21 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import { summarizePlayerGames } from "@/lib/player-stats";
-import { ProfileOverview } from "./profile-overview";
+import { ProfileForm } from "./profile-overview";
 
-type Team = NonNullable<Parameters<typeof ProfileOverview>[0]["team"]>;
+type Team = NonNullable<Parameters<typeof ProfileForm>[0]["team"]>;
 
 const none = summarizePlayerGames([]);
 
-/** The overview's text for a drafted player whose team has played. */
+/** The header card's form figures for a drafted player whose team has played. */
 function overview(team: Team): string {
   return renderToStaticMarkup(
-    createElement(ProfileOverview, {
-      hasLeagueGames: true,
+    createElement(ProfileForm, {
       hasSeasonGames: true,
-      seasonName: "Season 3",
       seasonSummary: none,
       careerSummary: none,
       streakLabel: undefined,
       team,
-      featured: null,
-      inhouseUserId: null,
     }),
   )
     .replace(/<[^>]+>/g, " ")
@@ -36,16 +32,12 @@ const row = { wins: 2, draws: 0, losses: 1, points: 6 };
 it("separates this season's hero pool from career breadth for an undrafted player", () => {
   const game = { isRadiant: true, radiantWin: true, kills: 2, deaths: 1, assists: 4, heroId: 1 };
   const html = renderToStaticMarkup(
-    createElement(ProfileOverview, {
-      hasLeagueGames: true,
+    createElement(ProfileForm, {
       hasSeasonGames: true,
-      seasonName: "Season 3",
       seasonSummary: summarizePlayerGames([game]),
       careerSummary: summarizePlayerGames([game, { ...game, heroId: 7 }]),
       streakLabel: undefined,
       team: null,
-      featured: null,
-      inhouseUserId: null,
     }),
   );
   expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")).toContain(

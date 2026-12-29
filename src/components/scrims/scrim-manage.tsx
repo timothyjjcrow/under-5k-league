@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { SCRIM_INPUT_CLASS } from "./scrim-controls";
 
 // The controls for one booked scrim, drawn the same on the scrim's own page
-// (/scrims/<id>) and the Captains page (/captains): end a series, add a game
+// (/scrims/<id>) and My Team (/my-team): end a series, add a game
 // that didn't record, and each side's lineup with its guests. Which of them a
 // viewer gets is `scrimManageView` (scrim-view.ts); the scrim actions re-check
 // the captain, the coach and the season before anything is written.

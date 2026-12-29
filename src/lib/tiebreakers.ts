@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import type { MatchLike, TeamStanding } from "./standings";
 import type { Pairing } from "./schedule";
 import { parseSingleTiebreakerSlot } from "./tiebreaker-format";
 import { singleEliminationPlan } from "./single-elimination";
+import { sha256Hex } from "./sha256";
 export { parseTiebreakerStage } from "./tiebreaker-format";
 
 export const TIEBREAKER_BEST_OF = 3;
@@ -33,7 +33,7 @@ export type TiebreakerState = {
 };
 
 const digest = (value: unknown) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  sha256Hex(JSON.stringify(value));
 
 /** Bind the extra week to the exact regular results and eligible teams. */
 export function tiebreakerBasis(

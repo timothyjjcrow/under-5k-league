@@ -1,4 +1,3 @@
-import Link from "@/components/app-link";
 import { playoffStatusLine, shortOutlook } from "@/components/playoff-outlook";
 import { Card, TeamCrest, textLink } from "@/components/ui";
 import { MATCH_PHASE, MATCH_STATUS } from "@/lib/constants";
@@ -15,7 +14,7 @@ type OutlookProps = {
   report: ScenarioReport | null;
   teams: SimTeam[];
   focus: string | null;
-  teamHref: (teamId: string) => string;
+  onTeam: (teamId: string) => void;
   matches: SimMatch[];
 };
 
@@ -127,7 +126,7 @@ function TeamOutlook({ team, scenario, matches, byId, error }: {
   );
 }
 
-export function SimOutlook({ field, baseline, report, teams, focus, teamHref, matches }: OutlookProps) {
+export function SimOutlook({ field, baseline, report, teams, focus, onTeam, matches }: OutlookProps) {
   const byId = new Map(teams.map((team) => [team.id, team]));
   const selected = focus ? byId.get(focus) : undefined;
   const original = new Map(baseline.standings.map((row) => [row.teamId, row.points]));
@@ -183,14 +182,14 @@ export function SimOutlook({ field, baseline, report, teams, focus, teamHref, ma
                             team.id === markCut && "border-b-2 border-b-accent/60")}>
                           <td className="text-center text-muted">{row.played ? (place.tied ? "=" : "") + place.place : "–"}</td>
                           <th scope="row" className="text-left font-medium">
-                            <Link rel="nofollow" href={teamHref(team.id)} scroll={false} aria-current={active ? "true" : undefined}
-                              className={textLink("flex min-h-11 items-center gap-2 py-1.5 [overflow-wrap:anywhere]")}>
+                            <button type="button" onClick={() => onTeam(team.id)} aria-pressed={active}
+                              className={textLink("flex min-h-11 w-full items-center text-left gap-2 py-1.5 [overflow-wrap:anywhere]")}>
                               <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={24} className="hidden rounded-md @xs:grid" />
                               <span className="min-w-0">
                                 <span className={cn("block", active && "font-bold text-accent")}>{team.name}</span>
                                 {label && <span className={cn("block text-xs", status === "in" ? "text-success" : "text-muted")}>{label}</span>}
                               </span>
-                            </Link>
+                            </button>
                           </th>
                           <td className="hidden text-muted @md:table-cell">{row.wins}–{row.draws}–{row.losses}</td>
                           <td className="hidden text-muted @sm:table-cell">{signed(row.gameDiff)}</td>
@@ -211,7 +210,7 @@ export function SimOutlook({ field, baseline, report, teams, focus, teamHref, ma
           })}
         </div>
         <p className="border-t border-line-soft px-3 py-2 text-xs leading-relaxed text-muted">
-          Select a team to see its path. A plus sign shows points added by your picks. Seeds can change as you pick scores.
+          Tap a team to see its path. A plus sign shows points added by your picks. Seeds can change as you pick scores.
         </p>
       </Card>
     </section>

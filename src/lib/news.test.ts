@@ -7,6 +7,7 @@ import {
   newsDiscordPostingMark,
   newsMediaHint,
   newsPostError,
+  newsPreview,
   unpinnedNewsNote,
 } from "./news";
 
@@ -25,6 +26,14 @@ describe("newsPostError", () => {
     expect(
       newsPostError("title", "b".repeat(NEWS_LIMITS.BODY_MAX + 1)),
     ).toMatch(/body/i);
+  });
+});
+
+describe("newsPreview", () => {
+  it("gives a post's opening words without headings, links or breaks", () => {
+    expect(newsPreview("## Results\r\nAxe 2–0 Bane\r\n\r\nWatch https://example.com/a now"))
+      .toBe("Axe 2–0 Bane Watch now");
+    expect(newsPreview("https://example.com/a.gif")).toBe("");
   });
 });
 

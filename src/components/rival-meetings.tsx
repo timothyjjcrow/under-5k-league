@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ShareScenario } from "@/app/simulator/share";
+import { ShareScenario } from "@/components/share-scenario";
 import Link from "@/components/app-link";
 import { Avatar, Card, CardHeader, FormStrip, HeroIcon, LinkArrow, buttonClasses, textLink } from "@/components/ui";
 import { careerProfilePath } from "@/lib/career-links";

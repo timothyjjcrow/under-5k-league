@@ -16,7 +16,7 @@ SIGNUPS  →  DRAFT  →  REGULAR_SEASON  →  PLAYOFFS  →  COMPLETE  →  (ne
 
 - **Steam sign-in** (OpenID 2.0) with a dev/mock login for local testing. Real
   logins pull the player's **Steam name + avatar** via the Steam Web API; admins
-  can bulk "Sync avatars" and players can refresh from My account (`/me`).
+  can bulk "Sync avatars" and players can refresh from Settings (`/me`).
 - **Signups** with live progress toward the minimum needed to start, and an
   optional **soft MMR limit** (e.g. an under-4.5K league) that flags over-limit
   signups for admin review — only the hard 5K+ ceiling refuses anyone.

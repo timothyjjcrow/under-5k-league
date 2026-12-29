@@ -46,7 +46,7 @@ export function SeasonStandings({
             </h3>
             <StandingsTable
               {...table}
-              sharedKey={sideBySide}
+              sharedKey
               standings={section.standings}
               label={section.label}
               {...(section.seedLabelByTeam ? { seedLabelByTeam: section.seedLabelByTeam } : {})}
@@ -58,11 +58,10 @@ export function SeasonStandings({
           </section>
         ))}
       </div>
-      {sideBySide ? (
-        <div className="border-t border-line-soft px-4 py-3 text-xs leading-relaxed text-muted @lg:px-5">
-          <StandingsKey hasForm={!!table.formByTeam} />
-        </div>
-      ) : null}
+      {/* One scoring key for the pair, stacked or side by side. */}
+      <div className="border-t border-line-soft px-4 py-3 text-xs leading-relaxed text-muted @lg:px-5">
+        <StandingsKey hasForm={!!table.formByTeam} />
+      </div>
     </div>
   );
   return (

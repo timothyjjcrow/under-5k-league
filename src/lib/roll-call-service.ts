@@ -378,7 +378,7 @@ export async function answerRollCall(input: {
   }
   if (!(await onRollCall(prisma, season.id, input.userId))) {
     throw new UserFacingError(
-      "The roll call is for players signed up for the draft. Sign up on My account first.",
+      "The roll call is for players signed up for the draft. Sign up for the season first.",
     );
   }
   const key = { seasonId_userId: { seasonId: season.id, userId: input.userId } };

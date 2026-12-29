@@ -7,7 +7,7 @@ import { MAX_GAMES } from "@/lib/broadcast-tools";
 import { STREAM_KINDS, streamKindLabel, type StreamKind } from "@/lib/match-stream";
 import { prisma } from "@/lib/prisma";
 import { createPublicSnapshot } from "@/lib/public-cache";
-import { tvField, TvNav } from "../tv-nav";
+import { clipsPath, replaysPath, tvField, TvNav } from "../tv-nav";
 
 // Only public filter labels are cached. Every page of results still checks
 // current replay consent, clip moderation and viewer permissions directly.
@@ -39,16 +39,11 @@ export function replayPath(clips: boolean, scope: Scope = {}) {
 
 export function ReplayHeader({ clips = false, scope }: { clips?: boolean; scope: Scope }) {
   return <>
-    <LandscapeHeader scene="match" title="Replays" compact detail
-      subtitle={clips ? "Community highlights · Clips may reveal results." : "Watch league broadcasts or jump to a game or moment."} />
-    <TvNav current="/watch/archive"><SpoilerToggle /></TvNav>
-    <nav aria-label="Replay format" className="flex flex-wrap gap-2">
-      {[false, true].map(type =>
-        <Link key={String(type)} href={replayPath(type, scope)} aria-current={type === clips ? "page" : undefined}
-          className={buttonClasses(type === clips ? "selected" : "secondary", "sm", "min-h-11")}>
-          {type ? "Clips" : "Full games"}
-        </Link>)}
-    </nav>
+    <LandscapeHeader scene="match" title={clips ? "Clips" : "Replays"} compact detail
+      subtitle={clips ? "Community highlights. Clips may reveal results." : "Watch league broadcasts or jump to a game or moment."} />
+    <TvNav current={clips ? clipsPath : replaysPath} replays={replayPath(false, scope)} clips={replayPath(true, scope)}>
+    <SpoilerToggle />
+    </TvNav>
   </>;
 }
 

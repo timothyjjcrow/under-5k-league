@@ -12,9 +12,11 @@ import { decodeGamePlayers, trustedGamePlayers } from "@/lib/player-stats";
 import { prisma } from "@/lib/prisma";
 import {
   loadSeasonChoices,
-  resolveSeasonScope,
+  resolveSideGameSeason,
   seasonScopeMetadata,
 } from "@/lib/season-scope";
+import { LastSeasonNote, SideGamesBar } from "@/components/side-games-bar";
+import { fantasyScoreLine } from "@/lib/side-game-scores";
 import { NoSeasonYet, SeasonBrowseLink, SeasonSwitcher } from "@/components/season-scope";
 import { getSessionUser } from "@/lib/auth";
 import {
@@ -132,7 +134,7 @@ export default async function FantasyPage({
   // this every past season's fantasy champion became unreachable the instant
   // season N+1 was created. With no season running the page opens on the
   // most recent one.
-  const season = await resolveSeasonScope(seasonParam);
+  const { season, waiting } = await resolveSideGameSeason(seasonParam, "fantasy");
   if (!season) return <NoSeasonYet title="Fantasy" />;
   // STRUCTURALLY read-only, not merely visually: saveFantasyRoster resolves
   // the ACTIVE season itself, so a picker rendered over an archived season
@@ -165,13 +167,20 @@ export default async function FantasyPage({
     }),
     loadSeasonChoices("fantasy", season.id),
   ]);
-  const switcher = (
-    <SeasonSwitcher
-      label="fantasy"
-      basePath="/fantasy"
-      seasons={seasonChoices}
-      selectedId={season.id}
-    />
+  const bar = (score: string) => (
+    <>
+      <SideGamesBar active="fantasy" score={score} season={season} linked={readOnly}
+        viewerId={viewer?.id ?? null} draftStatus={draft?.status}>
+        <SeasonSwitcher
+          inline
+          label="fantasy"
+          basePath="/fantasy"
+          seasons={waiting ? seasonChoices.filter((choice) => !choice.isActive) : seasonChoices}
+          selectedId={season.id}
+        />
+      </SideGamesBar>
+      {waiting ? <LastSeasonNote waiting={waiting} showing={season} opens="fantasy opens after the draft" /> : null}
+    </>
   );
 
   const phaseOpen = postAuctionWorkOpen(season.status, draft?.status);
@@ -182,10 +191,10 @@ export default async function FantasyPage({
         <LandscapeHeader
           scene="isles"
           compact
-          title="Fantasy"
+          title="Side games"
           subtitle={`${season.name}${readOnly ? " · archived" : ""}`}
         />
-        {switcher}
+        {bar(isFinal ? "No standings" : "Opens after the draft")}
         <EmptyState
           action={<SeasonBrowseLink seasonId={season.id} />}
           title={
@@ -196,7 +205,7 @@ export default async function FantasyPage({
           description={
             isFinal
               ? "This season has no drafted roster pool to build final fantasy standings from."
-              : "Once teams are drafted you'll pick a fantasy five from the rosters — points score from their real games."
+              : "Once teams are drafted you'll pick a fantasy five from the rosters. Points score from their real games."
           }
         />
       </div>
@@ -208,8 +217,8 @@ export default async function FantasyPage({
   if (!readOnly && !phaseOpen && season.status !== "COMPLETE") {
     return (
       <div className="space-y-6">
-        <LandscapeHeader scene="isles" compact title="Fantasy" subtitle={season.name} />
-        {switcher}
+        <LandscapeHeader scene="isles" compact title="Side games" subtitle={season.name} />
+        {bar(isFinal ? "No standings" : "Opens after the draft")}
         <EmptyState
           action={<SeasonBrowseLink seasonId={season.id} />}
           title="Fantasy opens after the draft"
@@ -381,7 +390,7 @@ export default async function FantasyPage({
       <LandscapeHeader
         scene="isles"
         compact
-        title="Fantasy"
+        title="Side games"
         subtitle={`${season.name}${readOnly ? " · archived" : ""}${status ? `. ${status}` : ""}`}
         action={
           readOnly ? (
@@ -394,7 +403,9 @@ export default async function FantasyPage({
         }
       />
 
-      <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
+      {bar(fantasyScoreLine({ locked, entered: !!myRoster, mine: locked && myStanding ? myStanding : null }))}
+
+      <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-[13px] max-sm:[&_ul:has(>:nth-child(4))]:justify-between max-sm:[&_ul]:gap-x-4">
         <SectionNav label="Fantasy sections" openNested="marked" items={[
           ...(!locked || myRoster ? [{ id: "lineup", label: locked ? "Your five" : "Build your five" }] : []),
           ...(locked && standings.length ? [{ id: "standings", label: "Standings" }] : []),
@@ -403,13 +414,11 @@ export default async function FantasyPage({
         ]} />
       </div>
 
-      {switcher}
-
       <Card className="overflow-hidden">
         <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
           {[
             { label: "Entries", value: rosters.length, hint: locked ? "Locked fives" : "Saved fives" },
-            { label: "Games scored", value: scoredGameCount, hint: <a href="#scoring" className={textLink()}>How scoring works ↓</a> },
+            { label: "Games scored", value: scoredGameCount, hint: <a href="#scoring" className={textLink("inline-flex min-h-6 items-center")}>How scoring works ↓</a> },
             ...windowTiles,
           ].map((tile, i) => (
             <div key={tile.label} className={cn("min-w-0 bg-surface px-3 py-2.5 sm:px-4", i >= 2 && "bg-linear-to-br from-accent/[0.08] to-transparent")}>
@@ -449,11 +458,11 @@ export default async function FantasyPage({
           <SectionTitle
             aside={
               readOnly
-                ? "Archived — these were the final fives"
+                ? "Archived: these were the final fives"
                 : season.status === "COMPLETE"
-                  ? "Season complete — these are the final fives"
+                  ? "Season complete: these are the final fives"
                   : locked
-                    ? "Locked for the season — scores update as games are imported"
+                    ? "Locked for the season. Scores update as games are imported"
                     : "Picks lock when the first game is imported"
             }
           >
@@ -467,7 +476,7 @@ export default async function FantasyPage({
           {!viewer && !locked ? (
             <EmptyState
               title="Sign in to play fantasy"
-              description="Anyone with a Steam login can manage a fantasy five — you don't need to be on a team."
+              description="Anyone with a Steam login can manage a fantasy five. You don't need to be on a team."
               action={
                 <Link href="/login?next=/fantasy" className={textLink()}>
                   Sign in →

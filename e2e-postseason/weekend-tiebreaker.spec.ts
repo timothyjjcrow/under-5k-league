@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors } from "../e2e-mid/helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "../e2e-mid/helpers";
 
 for (const [flag, games] of [["--three", 1], ["--all", 7]] as const) {
   test(`new ${flag === "--three" ? "three" : "eight"}-team tiebreaker is clear in admin and finishes in one weekend`, async ({ page }, testInfo) => {
@@ -44,9 +44,11 @@ for (const [flag, games] of [["--three", 1], ["--all", 7]] as const) {
     const played = new Map<string, number>();
     for (let i = 0; i < games; i++) {
       const ready = admin.getByTestId("tiebreaker-game").filter({ has: page.getByText("Scheduled", { exact: true }) }).first();
-      const target = await ready.getByRole("link", { name: "Manage game →", exact: true }).getAttribute("href");
+      const manage = ready.getByRole("link", { name: "Manage game →", exact: true });
+      const target = await manage.getAttribute("href");
       expect(target).toMatch(/^#admin-tiebreaker-match-/);
-      await ready.getByRole("link", { name: "Manage game →", exact: true }).click();
+      await untilHydrated(page, manage);
+      await manage.click();
       const form = page.locator(target!).locator('form:has(input[name="homeScore"])');
       for (const side of ["homeScore", "awayScore"]) {
         const name = await form.locator(`input[name="${side}"]`).getAttribute("aria-label");

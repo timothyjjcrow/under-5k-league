@@ -257,7 +257,7 @@ test("a player away from the tab gets a desktop alert when their match is found"
 
   // On the tab, the next moment (everyone accepts, the vote opens) rings the
   // bell but shows no alert: the room says it already.
-  await page.getByRole("button", { name: "ACCEPT MATCH" }).click();
+  await page.getByRole("button", { name: "Accept match" }).click();
   for (const ctx of others) {
     expect((await act(ctx, { action: "accept", lobbyId: liveGame })).ok).toBe(true);
   }

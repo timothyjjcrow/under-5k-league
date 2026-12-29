@@ -28,7 +28,6 @@ import { formatLeagueTime } from "@/lib/zoned-time";
 import { playoffSetupRevision } from "@/lib/playoff-command";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import {
-  matchCorrectionContext,
   matchResultsOpen,
 } from "@/lib/league-lifecycle";
 import {
@@ -38,13 +37,13 @@ import {
 } from "@/lib/schedule-status";
 import {
   LATER_ROUND_NOTE,
-  MatchResultRow,
   MatchRowsHelp,
   resultsLockNote,
 } from "@/components/admin-match-tools";
 import { adminMatchRowId } from "@/lib/match-anchors";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, CardBody, CardHeader, textLink } from "@/components/ui";
+import { AdminMatchRow, type MatchCover } from "@/components/admin/match-row";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 
 /**
@@ -59,11 +58,13 @@ function PlayoffSeries({
   data,
   playoff,
   nowMs,
+  cover,
 }: {
   season: Season;
   data: AdminData;
   playoff: AdminData["matches"];
   nowMs: number;
+  cover: MatchCover | null;
 }) {
   const { totalRounds } = groupPlayoffRounds(playoff);
   const { rounds } = bracketSkeleton(playoff);
@@ -74,18 +75,13 @@ function PlayoffSeries({
   // Labelled by round so the admin entering a bracket-advancing result can
   // tell the final from a semifinal.
   const row = (m: AdminData["matches"][number]) => (
-    <MatchResultRow
+    <AdminMatchRow
       key={m.id}
-      id={adminMatchRowId(m.id)}
+      season={season}
+      data={data}
       m={m}
-      teams={data.teams}
-      expectedActiveSeasonId={season.id}
-      seasonStatus={season.status}
-      leagueId={season.dotaLeagueId}
       nowMs={nowMs}
-      draftStatus={data.draft?.status ?? null}
-      championTeamId={season.championTeamId}
-      {...matchCorrectionContext(m, data.matches)}
+      cover={cover}
       laterRoundNote="short"
       importHelpId="adm-import-help-playoffs"
       label={
@@ -198,10 +194,12 @@ export function PlayoffControls({
   season,
   data,
   nowMs,
+  cover,
 }: {
   season: Season;
   data: AdminData;
   nowMs: number;
+  cover: MatchCover | null;
 }) {
   const playoffMatches = data.matches.filter(
     (m) => m.phase === "PLAYOFF" || m.phase === "FINAL",
@@ -394,8 +392,8 @@ export function PlayoffControls({
               {weekList(dueRegular.pendingWeeks)})
               {status.pending > dueRegular.pending
                 ? `, ${status.pending - dueRegular.pending} still to play`
-                : ""}{" "}
-              — the playoffs are locked until every regular-season result is
+                : ""}
+              . The playoffs are locked until every regular-season result is
               in.
             </div>
           ) : (
@@ -602,6 +600,7 @@ export function PlayoffControls({
                 : `${playoffMatches.length} playoff series scheduled. Enter each score below. The bracket advances and crowns the champion automatically.`}
             </p>
             <PlayoffSeries
+            cover={cover}
               season={season}
               data={data}
               playoff={playoffMatches}
@@ -757,7 +756,7 @@ export function PlayoffControls({
           <details className="rounded-lg border border-line px-3 py-2">
             <summary className="cursor-pointer text-xs text-muted hover:text-fg">
               {data.playoffArchive.length} playoff game(s) removed by a bracket
-              reset — OpenDota IDs kept for re-import
+              reset. OpenDota IDs kept for re-import
             </summary>
             <p className="mt-2 text-xs text-muted">
               Paste these into the &ldquo;Match ID or URL&rdquo; box on the

@@ -93,8 +93,8 @@ test("twenty players play two games at once, each in its own room", async ({
   await expect(page.getByText("Match found. You in?")).toBeVisible();
   await expect(page.getByText("Your lobby · Game 2")).toBeVisible();
   await expect(page.getByText(/is also live · Accept/)).toBeVisible();
-  await page.getByRole("button", { name: "ACCEPT MATCH" }).click();
-  await expect(page.getByText(/Accepted — waiting/)).toBeVisible();
+  await page.getByRole("button", { name: "Accept match" }).click();
+  await expect(page.getByText(/Accepted\. Waiting/)).toBeVisible();
 
   // The accept landed in game 2 alone (players[0] plays game 1).
   const seen = await act(players[0], { action: "state" });

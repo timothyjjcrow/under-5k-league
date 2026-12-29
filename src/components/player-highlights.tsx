@@ -1,48 +1,15 @@
 import Link from "@/components/app-link";
 import { LinkArrow } from "@/components/ui";
-import type { leagueImpact } from "@/lib/career-stats";
 import { heroById, heroPagePath, heroPortrait, type Hero } from "@/lib/heroes";
 import { formatPlayTime } from "@/lib/play-time";
 import { pubSnapshotDate, type PlayerActivity } from "@/lib/player-activity";
 import type { HeroTally } from "@/lib/player-stats";
 import styles from "./player-highlights.module.css";
 
-const number = (n: number) => Math.round(n).toLocaleString("en-US");
-const gameCount = (n: number) => number(n) + (n === 1 ? " game" : " games");
+const gameCount = (n: number) => Math.round(n).toLocaleString("en-US") + (n === 1 ? " game" : " games");
 
 function portrait(hero: Hero) {
   return { backgroundImage: 'url("' + heroPortrait(hero) + '")' };
-}
-
-/** Totals no other card has: time in game, kill participation, damage. */
-export function LeagueImpact({ games, impact, career }: {
-  games: number;
-  impact: ReturnType<typeof leagueImpact>;
-  career: boolean;
-}) {
-  const stats = [
-    ["In game", impact.durationSecs ? formatPlayTime(impact.durationSecs) : null],
-    ["Kill participation", impact.killParticipation != null ? impact.killParticipation + "%" : null],
-    ["Hero damage", impact.heroDamage],
-    ["Hero healing", impact.heroHealing || null],
-    ["Tower damage", impact.towerDamage],
-    ["Last hits", impact.lastHits],
-  ] as const;
-  const available = stats.filter(([, value]) => value != null);
-  if (!available.length) return null;
-  return (
-    <div className={styles.impact} data-league-highlights="">
-      <h2 className={styles.kicker}>{career ? "League career" : "League season"} · {gameCount(games)}</h2>
-      <dl className={styles.figures}>
-        {available.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{typeof value === "number" ? number(value) : value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
 }
 
 function HeroRecord({ tally, pubs }: { tally: HeroTally; pubs?: boolean }) {

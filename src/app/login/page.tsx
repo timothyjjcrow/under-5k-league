@@ -19,10 +19,10 @@ export const metadata = { title: "Sign in" };
 // KNOWN codes to copy — never echo the raw query value (injection/phishing
 // hygiene); anything unknown gets the generic line.
 const LOGIN_ERRORS: Record<string, string> = {
-  steam: "Steam didn't confirm your sign-in — give it another try.",
-  rate: "Too many sign-in attempts — wait a minute, then try again.",
+  steam: "Steam didn't confirm your sign-in. Give it another try.",
+  rate: "Too many sign-in attempts. Wait a minute, then try again.",
 };
-const GENERIC_LOGIN_ERROR = "Sign-in didn't go through — please try again.";
+const GENERIC_LOGIN_ERROR = "Sign-in didn't go through. Please try again.";
 
 // Only public guest links participate. Keep filters and fragments intact
 // for the return journey without using them to select the painting.

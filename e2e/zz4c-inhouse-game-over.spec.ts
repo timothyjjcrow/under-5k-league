@@ -115,7 +115,7 @@ test("positions in the draft, then Game over frees the ten before the result lan
 
   // The tenth join formed the lobby. Everyone accepts and votes MMR.
   await expect(page.getByText("Match found. You in?")).toBeVisible();
-  await page.getByRole("button", { name: "ACCEPT MATCH" }).click();
+  await page.getByRole("button", { name: "Accept match" }).click();
   for (const ctx of players) {
     expect((await act(ctx, { action: "accept" })).ok).toBe(true);
   }
@@ -129,7 +129,7 @@ test("positions in the draft, then Game over frees the ten before the result lan
   // would fill a gap for the team on the clock.
   await expect(page.getByText(/Draft pool/)).toBeVisible();
   await expect(page.getByText("Needs", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(/^fills Pos /).first()).toBeVisible();
+  await expect(page.getByText(/^fills \d/).first()).toBeVisible();
   // The observer's saved positions are what captains see.
   const me = await act(players[0], { action: "state" });
   type PoolPlayer = { userId: string; name: string; roles: string };

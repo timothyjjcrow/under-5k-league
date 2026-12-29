@@ -88,7 +88,7 @@ export async function inhouseNightNeedsDiscordFor(
 
 /** The refusal for an "I'm in" without a linked Discord account. */
 export const INHOUSE_NIGHT_LINK_DISCORD_FIRST =
-  "Link Discord under My account first: saying you're in needs it, so you're counted once if you're also Interested on Discord.";
+  "Link Discord under Settings first: saying you're in needs it, so you're counted once if you're also Interested on Discord.";
 
 export type InhouseNightRsvpOutcome = "in" | "already-in" | "out" | "already-out";
 

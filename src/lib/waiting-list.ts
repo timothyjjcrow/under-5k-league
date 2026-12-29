@@ -1,6 +1,6 @@
 // Home's "Waiting on you" card: every answer the viewer owes, as rows. Pure:
 // waiting-list-service.ts gathers the facts with the rules the bell and the
-// Captains page already use, this words and orders them, and
+// My Team already use, this words and orders them, and
 // components/home/waiting-card.tsx draws them.
 
 import { captainTodoHref, type CaptainTodo } from "./captain-todos";

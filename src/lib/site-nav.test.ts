@@ -12,7 +12,6 @@ import {
 import {
   exploreNav,
   fantasyListed,
-  fantasyPickWindowOpen,
   footerNav,
   headerStatus,
   joinSeasonCta,
@@ -36,8 +35,6 @@ const EMPTY: NavContent = {
   hasGames: false,
   hasChampion: false,
   hasClips: false,
-  fantasyLocked: false,
-  fantasyEntered: false,
 };
 /** A league with games, a champion and past seasons; fantasy picks open. */
 const FULL: NavContent = {
@@ -91,7 +88,8 @@ describe("site navigation", () => {
     const labelFor = new Map<string, string>();
     for (const s of allStates()) {
       for (const link of [
-        ...seasonNav(s, "team-1"),
+        // Stats stands for the tabs search lists by their own names.
+        ...seasonNav(s, "team-1").filter((link) => link.label !== "Stats"),
         ...searchNav(s).flatMap((section) => section.links),
         ...footerNav(s),
       ]) {
@@ -109,7 +107,7 @@ describe("site navigation", () => {
     expect(labelFor.get("/how-it-works")).toBe("How it works & rules");
   });
 
-  it("never lists a page in both the primary row and Explore", () => {
+  it("never lists a page in both the primary row and More", () => {
     for (const s of allStates()) {
       const primary = new Set(hrefs(seasonNav(s, "team-1")));
       for (const href of exploreHrefs(s)) {
@@ -120,7 +118,7 @@ describe("site navigation", () => {
     }
   });
 
-  it("groups Explore the same way everywhere", () => {
+  it("groups More the same way everywhere", () => {
     const full = exploreNav(
       state(SEASON_STATUS.REGULAR_SEASON, DRAFT_STATUS.COMPLETE, FULL),
     );
@@ -129,8 +127,8 @@ describe("site navigation", () => {
       "League",
     ]);
     expect(full.map((section) => section.links.map((l) => l.label))).toEqual([
-      ["Scrims", "Standins", "Fantasy", "Pick'em", "Playoff race"],
-      ["Stats", "League news", "Seasons & champions", "How it works & rules"],
+      ["Scrims", "Standins", "Side games"],
+      ["League news", "Seasons & champions", "How it works & rules"],
     ]);
   });
 
@@ -192,10 +190,7 @@ describe("site navigation", () => {
   // During the live auction these three open onto "opens after the draft"
   // screens, so the menus wait for the whole auction, not just the phase.
   it("offers Schedule, Fantasy and Pick'em only once the auction is complete", () => {
-    const locked = ["/schedule", "/fantasy", "/pickem"];
-    // A manager who entered keeps Fantasy after the lock, so this holds for
-    // anyone who could be offered it.
-    const entrant = { fantasyEntered: true };
+    const locked = ["/schedule", "/pickem"];
     for (const draftStatus of [
       null,
       DRAFT_STATUS.NOT_STARTED,
@@ -203,7 +198,7 @@ describe("site navigation", () => {
       DRAFT_STATUS.PAUSED,
     ]) {
       const listed = everyHref(
-        state(SEASON_STATUS.DRAFT, draftStatus, entrant),
+        state(SEASON_STATUS.DRAFT, draftStatus),
       );
       for (const href of locked) expect(listed, href).not.toContain(href);
     }
@@ -212,11 +207,11 @@ describe("site navigation", () => {
     );
     for (const href of locked) expect(drafted).toContain(href);
     for (const phase of RESULTS_PHASES) {
-      const listed = everyHref(state(phase, null, entrant));
+      const listed = everyHref(state(phase, null));
       for (const href of locked) expect(listed, href).toContain(href);
     }
     for (const phase of [null, SEASON_STATUS.SIGNUPS]) {
-      const listed = everyHref(state(phase, DRAFT_STATUS.COMPLETE, entrant));
+      const listed = everyHref(state(phase, DRAFT_STATUS.COMPLETE));
       for (const href of locked) expect(listed, href).not.toContain(href);
     }
   });
@@ -264,7 +259,7 @@ describe("site navigation", () => {
     }
     // The menus' one Stats entry opens the first board with something on it.
     const stats = (s: NavState) =>
-      exploreNav(s).flatMap((g) => g.links).find((l) => l.label === "Stats")?.href;
+      seasonNav(s).find((l) => l.label === "Stats")?.href;
     for (const s of allStates()) {
       expect(stats(s)).toBe(
         !s.hasGames ? undefined : seasonStatsListed(s) ? "/leaders" : "/records",
@@ -279,7 +274,7 @@ describe("site navigation", () => {
   // line, which needs official honors and so a game on record.
   it("lists Leaders and Hero meta by one shared rule on every surface", () => {
     for (const s of allStates()) {
-      expect(exploreHrefs(s).includes("/leaders")).toBe(seasonStatsListed(s));
+      expect(hrefs(seasonNav(s)).includes("/leaders")).toBe(seasonStatsListed(s));
     }
     const root = path.resolve(__dirname, "..");
     const statsNav = readFileSync(path.join(root, "components/stats-nav.tsx"), "utf8");
@@ -289,67 +284,44 @@ describe("site navigation", () => {
     expect(home).not.toMatch(/href="\/meta"/);
   });
 
-  it("offers Fantasy while picks are open, then only to managers who entered", () => {
+  // One menu entry for the page both games share; search finds each by name.
+  it("lists Side games once in the menus from the auction on", () => {
     for (const s of allStates()) {
-      const listed = exploreHrefs(s).includes("/fantasy");
-      expect(listed).toBe(fantasyListed(s));
-      if (s.fantasyEntered) continue;
-      expect(listed).toBe(fantasyPickWindowOpen(s));
+      const menu = exploreNav(s).flatMap((section) => section.links);
+      expect(menu.filter((link) => link.label === "Side games").length)
+        .toBe(searchHrefs(s).includes("/fantasy") ? 1 : 0);
+      expect(menu.some((link) => link.href === "/fantasy")).toBe(false);
+      expect(searchHrefs(s).includes("/pickem")).toBe(searchHrefs(s).includes("/fantasy"));
     }
-    // Picks open from the completed auction until the first game locks them.
-    const window = [
-      state(SEASON_STATUS.DRAFT, DRAFT_STATUS.COMPLETE),
-      state(SEASON_STATUS.REGULAR_SEASON),
-      state(SEASON_STATUS.PLAYOFFS),
-    ];
-    for (const s of window) {
-      expect(fantasyPickWindowOpen(s)).toBe(true);
-      expect(fantasyPickWindowOpen({ ...s, fantasyLocked: true })).toBe(false);
+    expect(menuEntryPaths("/pickem")).toEqual(["/pickem", "/fantasy"]);
+  });
+
+  it("keeps Home's Fantasy tile while picks are open, then only for managers who entered", () => {
+    const tile = (phase: string, fantasyLocked: boolean, fantasyEntered: boolean) =>
+      fantasyListed({ phase, draftStatus: DRAFT_STATUS.COMPLETE, fantasyLocked, fantasyEntered });
+    for (const phase of [SEASON_STATUS.DRAFT, SEASON_STATUS.REGULAR_SEASON, SEASON_STATUS.PLAYOFFS]) {
+      expect(tile(phase, false, false)).toBe(true);
+      expect(tile(phase, true, false)).toBe(false);
+      expect(tile(phase, true, true)).toBe(true);
     }
-    // After the lock, and once the season is complete, only entrants.
-    for (const phase of RESULTS_PHASES) {
-      const locked = state(phase, null, { fantasyLocked: true });
-      expect(fantasyListed(locked)).toBe(false);
-      expect(fantasyListed({ ...locked, fantasyEntered: true })).toBe(true);
-    }
-    expect(fantasyListed(state(SEASON_STATUS.COMPLETE))).toBe(false);
-    // Entering never unlocks it before the auction is over.
-    expect(
-      fantasyListed(
-        state(SEASON_STATUS.DRAFT, DRAFT_STATUS.IN_PROGRESS, {
-          fantasyEntered: true,
-        }),
-      ),
-    ).toBe(false);
+    expect(tile(SEASON_STATUS.COMPLETE, false, false)).toBe(false);
+    expect(tile(SEASON_STATUS.COMPLETE, true, true)).toBe(true);
+    expect(tile(SEASON_STATUS.SIGNUPS, false, true)).toBe(false);
   });
 
   it("follows the season's own chapters in the primary row", () => {
     expect(hrefs(seasonNav(state(null)))).toEqual(["/", "/inhouse"]);
-    expect(hrefs(seasonNav(state(SEASON_STATUS.SIGNUPS)))).toEqual([
-      "/",
-      "/players",
-      "/inhouse",
-    ]);
+    expect(hrefs(seasonNav(state(SEASON_STATUS.SIGNUPS)))).toEqual(["/", "/inhouse", "/players"]);
     expect(
       hrefs(seasonNav(state(SEASON_STATUS.DRAFT, DRAFT_STATUS.IN_PROGRESS))),
-    ).toEqual(["/", "/players", "/inhouse", "/teams", "/draft"]);
+    ).toEqual(["/", "/draft", "/inhouse", "/teams", "/players"]);
     expect(
       hrefs(seasonNav(state(SEASON_STATUS.DRAFT, DRAFT_STATUS.COMPLETE))),
-    ).toEqual(["/", "/players", "/inhouse", "/teams", "/draft", "/schedule"]);
-    expect(hrefs(seasonNav(state(SEASON_STATUS.PLAYOFFS)))).toEqual([
-      "/",
-      "/players",
-      "/inhouse",
-      "/teams",
-      "/schedule",
-    ]);
+    ).toEqual(["/", "/draft", "/schedule", "/inhouse", "/teams", "/players"]);
+    expect(seasonNav(state(SEASON_STATUS.PLAYOFFS, null, FULL), "team-1", true).map((l) => l.label))
+      .toEqual(["Home", "My Team", "Schedule", "Inhouse", "Teams", "Players", "Stats"]);
     expect(hrefs(seasonNav(state(SEASON_STATUS.COMPLETE)))).toEqual([
-      "/",
-      "/players",
-      "/inhouse",
-      "/teams",
-      "/schedule",
-      "/recap",
+      "/", "/schedule", "/inhouse", "/teams", "/players", "/recap",
     ]);
   });
 
@@ -369,12 +341,7 @@ describe("site navigation", () => {
   // before Start, in the primary row and in the phone tab bar's focus slot.
   it("links the draft room on draft night before the auction starts", () => {
     const soon = { ...state(SEASON_STATUS.SIGNUPS), draftRoomSoon: true };
-    expect(hrefs(seasonNav(soon))).toEqual([
-      "/",
-      "/players",
-      "/inhouse",
-      "/draft",
-    ]);
+    expect(hrefs(seasonNav(soon))).toEqual(["/", "/draft", "/inhouse", "/players"]);
     expect(hrefs(phoneDock(seasonNav(soon), null).tabs)).toEqual([
       "/",
       "/draft",
@@ -389,43 +356,29 @@ describe("site navigation", () => {
     }
   });
 
-  it("puts My Team beside Teams, including a captain's team before the draft", () => {
+  it("puts My Team right after Home, including a captain's team before the draft", () => {
     expect(
-      seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1").slice(3, 5),
-    ).toEqual([
-      { href: "/teams", label: "Teams" },
-      { href: "/teams/team-1", label: "My Team" },
-    ]);
+      seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1")[1],
+    ).toEqual({ href: "/teams/team-1", label: "My Team" });
     expect(hrefs(seasonNav(state(SEASON_STATUS.SIGNUPS), "team-1"))).toEqual([
-      "/",
-      "/players",
-      "/inhouse",
-      "/teams/team-1",
+      "/", "/teams/team-1", "/inhouse", "/players",
     ]);
     expect(hrefs(seasonNav(state(SEASON_STATUS.PLAYOFFS)))).not.toContain(
       "/teams/team-1",
     );
   });
 
-  it("puts Captains right after My Team, for a sitting captain only", () => {
+  it("opens the My Team page while the season is on, the team page after it", () => {
     expect(
-      seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1", true).slice(3, 6),
-    ).toEqual([
-      { href: "/teams", label: "Teams" },
-      { href: "/teams/team-1", label: "My Team" },
-      { href: "/captains", label: "Captains" },
-    ]);
+      seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1", true)[1],
+    ).toEqual({ href: "/my-team", label: "My Team" });
     // Before the draft there is no Teams page, and still a captain's team.
     expect(hrefs(seasonNav(state(SEASON_STATUS.SIGNUPS), "team-1", true))).toEqual([
-      "/",
-      "/players",
-      "/inhouse",
-      "/teams/team-1",
-      "/captains",
+      "/", "/my-team", "/inhouse", "/players",
     ]);
     expect(
       hrefs(seasonNav(state(SEASON_STATUS.REGULAR_SEASON), "team-1")),
-    ).not.toContain("/captains");
+    ).not.toContain("/my-team");
   });
 
   it("lists statistics from the regular season and history once it exists", () => {
@@ -683,7 +636,7 @@ describe("phone tab bar and its sheet", () => {
   it("leaves the team slot empty between seasons rather than list no pool", () => {
     const between = phoneDock(seasonNav(state(null, null, FULL)), null);
     expect(hrefs(between.tabs)).toEqual(["/", "/inhouse"]);
-    expect(between.sheet).toEqual([]);
+    expect(between.sheet.map((link) => link.label)).toEqual(["Stats"]);
   });
 
   it("keeps the season's current focus and the viewer's team one tap away", () => {
@@ -715,12 +668,12 @@ describe("phone tab bar and its sheet", () => {
       "My Team",
     ]);
     expect(dock.sheet.map((link) => link.label)).toEqual([
-      "Players",
       "Teams",
+      "Players",
     ]);
   });
 
-  it("gives a captain's team tab to Captains and moves My Team to the sheet", () => {
+  it("gives the team tab to the My Team page, and lists it once", () => {
     const captain = seasonNav(
       state(SEASON_STATUS.REGULAR_SEASON),
       "team-1",
@@ -728,12 +681,12 @@ describe("phone tab bar and its sheet", () => {
     );
     const dock = phoneDock(captain, "/teams/team-1");
     expect(dock.tabs.at(-1)).toEqual({
-      href: "/captains",
-      label: "Captains",
+      href: "/my-team",
+      label: "My Team",
       icon: "team",
     });
-    expect(hrefs(dock.sheet)).toContain("/teams/team-1");
-    expect(hrefs(dock.sheet)).not.toContain("/captains");
+    expect(hrefs(dock.sheet)).not.toContain("/teams/team-1");
+    expect(hrefs(dock.sheet)).not.toContain("/my-team");
     // During signups a captain who hasn't joined still sees Join there.
     const join = { href: "/me", label: "Join Season 3" };
     const signups = seasonNav(state(SEASON_STATUS.SIGNUPS), "team-1", true);
@@ -774,13 +727,12 @@ describe("navigation surfaces", () => {
     expect(footer).not.toContain("exploreNav(");
   });
 
-  // The current season's page and its /seasons card said "In season" and
+  // The current season's /seasons card said "In season" and
   // "Drafting" under a header chip reading "Regular season" and "Draft
   // setup". The archive labels are for archived seasons only.
   it("names the current season's phase in the header chip's words", () => {
-    expect(source("src/app/seasons/[id]/page.tsx")).toContain(
-      "seasonPhaseLabel(season.status, draftStatus)",
-    );
+    // A running season has no page of its own: it opens Schedule.
+    expect(source("src/app/seasons/[id]/page.tsx")).toContain("if (running) redirect(running);");
     expect(source("src/app/seasons/page.tsx")).toContain(
       "seasonPhaseLabel(s.status, s.draft?.status)",
     );

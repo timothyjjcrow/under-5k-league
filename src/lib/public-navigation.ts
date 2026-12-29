@@ -60,15 +60,3 @@ export const getPublicLeagueContent = createPublicSnapshot(
     return { hasGames: game !== null, hasChampion, hasClips: clip !== null };
   },
 );
-
-// Whether the active season has an imported game, which locks its fantasy
-// rosters. The first import also stamps Season.fantasyLockedAt; this covers
-// seasons whose games arrived without it (seeded fixtures), the way the
-// fantasy page and Home check both.
-export const getPublicSeasonHasGames = createPublicSnapshot(
-  "public-navigation-season-games-v1",
-  async (seasonId) => seasonId !== null && (await prisma.game.findFirst({
-    where: { match: { seasonId } },
-    select: { id: true },
-  })) !== null,
-);

@@ -104,7 +104,7 @@ export function AdminMedalApprovals({ rows }: { rows: MedalApprovalAdminRow[] })
         </summary>
         <p>
           Divine 3 or higher, including Immortal, exceeds the league’s {MMR_FORMAT.format(HARD_MMR_CEILING)} MMR
-          limit for signups and inhouses. Players can request a review from My account.
+          limit for signups and inhouses. Players can request a review from Settings.
           The bot messages admins with linked Discord accounts.
         </p>
         <p>

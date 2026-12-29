@@ -19,7 +19,6 @@ import { mmrWeightedBudgets } from "@/lib/draft";
 import { unverifiedCaptainMmrsFor } from "@/lib/captain-mmr";
 import { captainTransferOpen, draftSetupOpen } from "@/lib/draft-setup";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { AdminPlayerRankEditor } from "@/components/admin-player-rank-editor";
 import { TeamIdentityForm } from "@/components/team-identity-form";
 import { uploadTeamLogo } from "@/app/actions/teams";
 import { isGeneratedTeamNameFor } from "@/lib/team-identity";
@@ -70,9 +69,6 @@ export function TeamControls({
       !p.user.discordId ? "No Discord link" : "",
     ].filter(Boolean).join(" · "),
   }));
-  // Captains are ACTIVE PLAYER registrations too (addCaptain requires it), so
-  // their row is in `data.players` — it is only filtered out of the list above.
-  const captainReg = new Map(data.players.map((p) => [p.userId, p]));
   const regularCount = data.matches.filter((m) => m.phase === "REGULAR").length;
   const collateral = data.collateral;
   const unverifiedMmr = unverifiedCaptainMmrsFor(season, data);
@@ -88,8 +84,7 @@ export function TeamControls({
     data.draft?.status !== DRAFT_STATUS.IN_PROGRESS &&
     data.draft?.status !== DRAFT_STATUS.PAUSED;
   // Then the list is compact: one ruled list instead of a box per team, no
-  // draft-order number, and each row's tools (Edit team, the captain's medal
-  // and MMR, Hand over captaincy) on the team's own line wherever it fits.
+  // draft-order number, and each row's tools (Edit team, Hand over captaincy) on the team's own line wherever it fits.
   // An opened tool takes the row's full width.
   const compact = auctionOver;
 
@@ -113,7 +108,7 @@ export function TeamControls({
               {data.teams.length === 0 ? (
                 <p className="col-span-full text-sm text-muted">
                   {setupOpen
-                    ? "No captains yet. Use “make captain” beside an eligible player in Signups below; each designation creates their team."
+                    ? "No captains yet. Open a player in Signups below and use “make captain”; each designation creates their team."
                     : "No captain teams were recorded for this season."}
                 </p>
               ) : (
@@ -136,9 +131,8 @@ export function TeamControls({
                   return data.teams.map((t) => (
                     <div
                       key={t.id}
-                      data-person-name={t.captain.name}
-                      data-person-team={t.name}
-                      data-person-kind="Captain"
+                      data-person-name={t.name}
+                      data-person-kind="Team"
                       tabIndex={-1}
                       className={cn("min-w-0 px-3 py-2 text-sm [&_summary]:py-1.5", compact ? "flex flex-wrap items-center gap-x-4 gap-y-1" : "rounded-lg border border-line bg-bg/35 has-[details[open]]:border-info/50")}
                     >
@@ -167,11 +161,11 @@ export function TeamControls({
                           <span className="min-w-12 [overflow-wrap:anywhere]">
                             <Link
                               href={`/teams/${t.id}`}
-                              className="hover:text-info hover:underline"
+                              className="inline-block py-1 font-medium hover:text-info hover:underline"
                             >
                               {t.name}
                             </Link>
-                            <span className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                            <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted">
                               <span aria-hidden className="shrink-0">
                                 <Avatar
                                   name={t.captain.name}
@@ -342,17 +336,6 @@ export function TeamControls({
                             signed up and can be drafted.
                           </p>
                         </details>
-                      ) : null}
-                      {season.status !== SEASON_STATUS.COMPLETE && captainReg.get(t.captainId) ? (
-                        <AdminPlayerRankEditor
-                          key={`${captainReg.get(t.captainId)!.id}:${captainReg.get(t.captainId)!.mmr}:${t.captain.rankTier}:${t.captain.rankTierManual}`}
-                          registrationId={captainReg.get(t.captainId)!.id}
-                          name={t.captain.name}
-                          mmr={captainReg.get(t.captainId)!.mmr}
-                          rankTier={t.captain.rankTier}
-                          rankTierManual={t.captain.rankTierManual}
-                          mmrLocked={data.draft?.status === DRAFT_STATUS.IN_PROGRESS || data.draft?.status === DRAFT_STATUS.PAUSED}
-                        />
                       ) : null}
                       {/* Post-draft only: before the auction runs, removeCaptain
                           (which deletes the empty team) is the right tool. After

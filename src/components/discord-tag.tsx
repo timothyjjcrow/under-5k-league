@@ -27,7 +27,7 @@ export function DiscordTag({
           await navigator.clipboard.writeText(name);
           pushToast("success", `Copied ${name}`);
         } catch {
-          pushToast("error", "Couldn't copy — select it manually");
+          pushToast("error", "Couldn't copy. Select it manually");
         }
       }}
       className={cn(

@@ -1,5 +1,6 @@
 "use client";
 
+import { FoldChevron } from "@/components/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** Saved answers stay available without dominating every profile visit. */
@@ -75,12 +76,7 @@ export function SavedSignupForm({
             </span>
           ) : null}
         </span>
-        <span
-          aria-hidden
-          className="shrink-0 text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none"
-        >
-          ⌄
-        </span>
+        <FoldChevron className="shrink-0 text-muted group-open:rotate-180" />
       </summary>
       <div className={saved ? "border-t border-line p-4" : undefined}>
         {children}

@@ -50,13 +50,15 @@ function DraftHeader({
 }) {
   const onClock =
     status === DRAFT_STATUS.IN_PROGRESS || status === DRAFT_STATUS.PAUSED;
+  // Until the auction starts the room is where people get ready for it.
+  const prep = !onClock && status !== DRAFT_STATUS.COMPLETE;
   return (
     <header className={`landscape-band ${styles.hall}`} data-clock={onClock || undefined}>
       <Landscape place="draft" />
       <div className={styles.title}>
         {seasonName && <p title={seasonName}>{seasonName}</p>}
         <h1 className="font-display font-bold tracking-tight">
-          {seasonName ? "Draft room" : "Draft"}
+          {!seasonName ? "Draft" : prep ? "Draft prep" : "Draft room"}
         </h1>
       </div>
     </header>
@@ -122,8 +124,7 @@ export default async function DraftPage() {
       // render when its poll shows another phase.
       getSeasonDraftStatus(season.id),
       // Every pool player's scouting, for the lot card and the pool's cards,
-      // only while the auction runs: the room's refresh at Start brings it to
-      // a tab parked in the waiting room. A per-season memo, so a room full
+      // before and while the auction runs. A per-season memo, so a room full
       // of tabs refreshing at once costs one build (draft-scout-service.ts).
       getSeasonDraftStatus(season.id).then((status) =>
         draftScoutWanted(status) ? loadDraftScoutInfo(season) : null,
@@ -203,9 +204,12 @@ export default async function DraftPage() {
   return (
     <div>
       <DraftHeader seasonName={season.name} status={renderedDraftStatus} />
-      <div className="my-2 flex justify-end">
-        <Link href="/draft/practice" data-practice-entry className={buttonClasses("secondary", "sm", "min-h-11")}>Practice auction</Link>
-      </div>
+      {/* The waiting room has its own Practice button. */}
+      {renderedDraftStatus && renderedDraftStatus !== DRAFT_STATUS.NOT_STARTED ? (
+        <div className="my-2 flex sm:justify-end">
+          <Link href="/draft/practice" data-practice-entry className={buttonClasses("secondary", "sm", "min-h-11")}>Practice auction</Link>
+        </div>
+      ) : null}
       {/* The room handles every draft status itself (waiting → live →
           complete) via its poll. A server-rendered gate here went stale the
           moment the admin clicked start, stranding the whole league on a

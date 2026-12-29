@@ -229,8 +229,8 @@ describe("captainTodos", () => {
     expect(captainTodoHref("answer-ready-check", "m1", "#match-reschedule")).toBe(
       "#match-reschedule",
     );
-    expect(captainTodoHref("lock-in", "m1", "/captains?match=m1#match-reschedule")).toBe(
-      "/captains?match=m1#match-reschedule",
+    expect(captainTodoHref("lock-in", "m1", "/my-team?match=m1#match-reschedule")).toBe(
+      "/my-team?match=m1#match-reschedule",
     );
   });
 });

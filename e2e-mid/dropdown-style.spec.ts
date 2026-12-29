@@ -44,16 +44,16 @@ test("the schedule picker fits a phone and supports cancel and commit", async ({
   await expectNoHorizontalOverflow(page, "filtered schedule");
 });
 
-test("Explore opens a league popover and Escape returns focus", async ({ page }) => {
+test("More opens a league popover and Escape returns focus", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/schedule");
-  const trigger = page.getByRole("button", { name: "Explore", exact: true });
-  const menu = page.getByRole("navigation", { name: "Explore", exact: true });
+  const trigger = page.getByRole("button", { name: "More", exact: true });
+  const menu = page.getByRole("navigation", { name: "More pages", exact: true });
   await untilHydrated(page, trigger);
   await trigger.click();
   await expect(menu).toHaveClass(/\bleague-popover\b/);
   await expect(menu).toBeInViewport({ ratio: 0.99 });
-  await menu.getByRole("link", { name: "Stats", exact: true }).focus();
+  await menu.getByRole("link", { name: "Side games", exact: true }).focus();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(trigger).toBeFocused();

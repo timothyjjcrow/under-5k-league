@@ -1,49 +1,9 @@
-.impact {
-  display: grid;
-  align-content: center;
-  min-width: 0;
-  border: 1px solid var(--color-line);
-  background: linear-gradient(115deg, #19283d, var(--color-surface));
-  border-radius: var(--radius);
-  padding: 1rem 1.25rem;
-  container-type: inline-size;
-}
 .kicker {
   color: var(--tone, #adc1e0);
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-}
-.figures {
-  margin-top: 0.65rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.825rem 0.5rem;
-}
-.figures > div {
-  min-width: 0;
-  flex: 1 1 calc(50% - 0.5rem);
-  display: flex;
-  flex-direction: column-reverse;
-  justify-content: end;
-  gap: 0.25rem;
-}
-.figures dt {
-  color: var(--color-muted);
-  font-size: 0.75rem;
-}
-.figures dd {
-  font: 600 clamp(1.45rem, 3.6cqi, 1.9rem) / 1.2 var(--font-display);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.figures > :first-child dd { color: #88e6d2; }
-@container (width >= 22rem) {
-  .figures > div { flex-basis: calc(33% - 0.5rem); }
-}
-@container (width >= 40rem) {
-  .figures > div { flex-basis: 0; }
 }
 .activity {
   display: grid;

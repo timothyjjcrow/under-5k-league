@@ -8,7 +8,7 @@ export async function fetchPublicGameSnapshot(seasonId: string | null) {
     select: {
       id: true, matchId: true, startTime: true, fetchedAt: true,
       radiantWin: true, durationSecs: true, radiantScore: true, direScore: true,
-      players: true,
+      players: true, radiantTeamId: true,
     },
   });
   // Cache misses and hits must expose identical types: Next serializes Dates.
@@ -20,7 +20,7 @@ export type PublicGameSnapshot = Awaited<ReturnType<typeof fetchPublicGameSnapsh
 /** Metadata and page projections share one version and one snapshot per render.
  * A UUID committed with each mutation fences work on other server instances;
  * old refreshes can finish only under their old persistent/in-flight key. */
-export const getPublicGameSnapshot = createPublicSnapshot("public-game-snapshot-v2", fetchPublicGameSnapshot);
+export const getPublicGameSnapshot = createPublicSnapshot("public-game-snapshot-v3", fetchPublicGameSnapshot);
 
 // Prisma5 measured four datasource queries for a nested Game/Match/two-Team
 // select. Keep score-only views at one query; only context readers load these.

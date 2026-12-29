@@ -1,3 +1,4 @@
+import { FoldChevron } from "@/components/ui";
 import type { ReactNode } from "react";
 
 /** Native disclosure keeps the complete server-rendered analysis available. */
@@ -26,16 +27,7 @@ export function AnalysisDisclosure({
             </span>
           ) : null}
         </span>
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          className="h-5 w-5 shrink-0 text-muted transition-transform group-open:rotate-180"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+        <FoldChevron className="text-muted group-open:rotate-180" />
       </summary>
       <div className="space-y-4 border-t border-line-soft p-3 sm:p-4">
         {children}

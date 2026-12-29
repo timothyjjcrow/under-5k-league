@@ -7,11 +7,9 @@ import type { ReviewGroup } from "@/components/admin/signup-review-filter";
 import { cn } from "@/lib/utils";
 
 const shortcuts = [
-  ["adm-teams", "Captains"],
+  ["adm-teams", "Teams"],
   ["adm-roster", "Roster moves"],
-  ["adm-signups", "Players"],
-  ["people-standins", "Standins"],
-  ["people-removed", "Removed"],
+  ["adm-signups", "Signups"],
   ["adm-reach", "Discord reach"],
   ["adm-medal-approvals", "Medal approvals"],
 ];
@@ -54,33 +52,33 @@ function jumpTo(target: HTMLElement) {
   if (top < 185) window.scrollBy({ top: top - 185, behavior: "instant" });
 }
 
-export function PeopleTasks({ captains, signupCount, volunteers, freeAgents, standins, review, links }: {
+export function PeopleTasks({ captains, total, volunteers, freeAgents, standins, review, links }: {
   captains: number;
-  signupCount: number;
+  total: number;
   volunteers: number | null;
   freeAgents: number | null;
   standins: number;
   review: number;
   links: number;
 }) {
-  const tasks: { title: string; count: number; group?: ReviewGroup; id?: string }[] = [
-    { title: "Captains", count: captains, id: "adm-teams" },
-    { title: "Players", count: signupCount, group: "all" },
+  const tasks: { title: string; count: number; group: ReviewGroup }[] = [
+    { title: "Everyone", count: total, group: "all" },
+    { title: "Captains", count: captains, group: "captain" },
     ...(volunteers !== null ? [{ title: "Captain volunteers", count: volunteers, group: "volunteer" as const }] : []),
     ...(freeAgents !== null ? [{ title: "Free agents", count: freeAgents, group: "free" as const }] : []),
-    { title: "Player review", count: review, group: "review" },
+    { title: "Needs review", count: review, group: "review" },
     { title: "No Discord link", count: links, group: "unlinked" },
-    { title: "Standins", count: standins, id: "people-standins" },
+    { title: "Standins", count: standins, group: "standin" },
   ];
   return (
     <div aria-label="People shortcuts" role="group" className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap">
-      {tasks.map(({ title, count, group, id }) => (
+      {tasks.map(({ title, count, group }) => (
         <button
           key={title}
           type="button"
           disabled={count === 0}
           onClick={() => {
-            const target = document.getElementById(id ?? "adm-signups");
+            const target = document.getElementById("adm-signups");
             if (!target) return;
             const controls = target.querySelector<HTMLElement>("[data-signup-review]");
             if (controls) revealSignups(controls, group);

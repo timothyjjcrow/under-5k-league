@@ -483,8 +483,8 @@ A break is a league night with no games, for a holiday (Tim's call,
   read-only strip. Surfaces: the card (`src/components/reschedule/`, mounted
   by `src/app/matches/[id]/reschedule.tsx`: in Captain tools for captains,
   under the scoreboard for players), captain to-dos ("Answer the ready check",
-  "Lock it in"), the Home strip in `MyNextMatch`, the team page's Match prep
-  card, the ⏳ chip on /schedule and the admin list with Clear.
+  "Lock it in"), the Home strip in `MyNextMatch`, My Team's Kickoff
+  step, the ⏳ chip on /schedule and the admin list with Clear.
 - **A captain's page mounts the section twice** (`part`): "moved" under the
   scoreboard is only the "moved by ready check" card, where the players see
   it, without an anchor or the burst; "tools" in Captain tools is everything
@@ -796,8 +796,8 @@ A break is a league night with no games, for a holiday (Tim's call,
   usual. Moving the series instead is deferred
   ([decisions](../DECISIONS.md#deferred-on-purpose)).
 - **Playoff race tab** (REGULAR_SEASON): every team under In, In the hunt
-  or Out (`playoffRaceGroups`), then the "Playoff picture", the projected
-  first round (hidden while ties are open).
+  or Out (`playoffRaceGroups`). The "Playoff picture", the projected first
+  round (hidden while ties are open), is on the Bracket view.
 - **Head-to-head grid**: `crossTable` (`cross-table.ts`) builds cells from the
   ROW team's view over REGULAR matches (a list per pair for double round
   robins); `SeasonGrid` scrolls inside its own box.
@@ -902,24 +902,29 @@ A break is a league night with no games, for a holiday (Tim's call,
   the client only expands the top-5 preview, and pins the viewer's row with its
   real rank when outside it.
 
-## Playoff simulator
+## What if
 
-Open **Playoff simulator** in Explore or on the standings card. Team outlooks
-open it on that team. The selected team, simulated scorelines and playoff picks
-are part of the URL. **Copy for Discord** prepares a short message with a link
-that another viewer can open without signing in. It never posts to Discord.
+**What if?** on Schedule's Table and Bracket views swaps the official one for
+the same table or draw with pickable scores (2026-12-28; it was a page of its
+own, `/simulator`, whose old links redirect with their team and picks, an old
+season's to its archive). Team outlooks open it on that team. The followed
+team, the scores and the playoff picks are part of the address
+(`/schedule?whatif=<team>&p=…&b=…`, `whatIfHref`). **Copy for Discord**
+prepares a short message with a link that another viewer can open without
+signing in. It never posts to Discord. Everything is worked out in the
+browser from the fixtures the page already sent; the server computes nothing.
 
-- Filter the board to the focus team's games or unpicked series. The filters
+- Filter the board to the followed team's games or unpicked series. The filters
   run in your browser and leave every pick intact.
 - Pick a score for any unfinished regular series or scheduled tiebreaker.
   Scores preserve live wins and use played-to-completion results. No one can
-  enter an administrative ruling in the simulator. **Win out** and **Lose out**
+  enter an administrative ruling here. **Win out** and **Lose out**
   use the widest available margins and appear when that outcome is possible
   for every remaining series for the selected team.
 - **Compare scenarios** saves one projection for this league and season
   in the current browser tab. Try other scores to compare the outcomes.
   **Restore picks** checks the saved picks against current results.
-- The simulator uses the schedule's field projection and scenario report.
+- What if uses the schedule's field projection and scenario report.
   Each group's quota, withdrawals and official tiebreaker results apply.
   Counts describe combinations of scores. They do not measure likelihood.
   When the remaining outcome tree is too large, the outlook shows bounds.
@@ -927,9 +932,9 @@ that another viewer can open without signing in. It never posts to Discord.
   grand final reset if the format allows it. Unresolved seeds wait for the
   tie to be decided. A published draw and completed games take priority over
   guesses. Changing the teams feeding a later match clears its old pick.
-- Once every regular and tiebreaker series is final the bracket comes first,
-  and the team list keeps only teams with a playoff series left
-  (`teamsStillIn`, `sim-bracket.ts`). It also opens on one of them.
+- Once every regular and tiebreaker series is final only the Bracket view has
+  the button, and the team list keeps only teams with a playoff series left
+  (`teamsStillIn`, `sim-bracket.ts`).
 - On a phone, where rounds stack, a round no team has reached waits behind
   "Show 2 rounds waiting for teams" (`EmptyRounds`). CSS shows every round
   as soon as they sit side by side. The opening round always shows
@@ -942,12 +947,11 @@ that another viewer can open without signing in. It never posts to Discord.
 
 ## Who should I root for?
 
-The guide is a section of the **Playoff race** page (`/simulator#sim-rooting`)
-since 2026-12-28; `/rooting` redirects there with its team and picks. Open it
-from standings, a team page or league search. It uses the page's focus team:
-the one in the link, then your roster, then the first eligible team.
-When teams don't fit on screen, expand the list in either the guide or the
-simulator to see all the options without changing your picks.
+The guide sits under What if's projected table
+(`/schedule?whatif=1#sim-rooting`); `/rooting` redirects there with its team
+and picks. Open it from What if, a team page or league search. It uses the
+followed team: the one in the link, then your roster. With neither it asks
+you to follow a team.
 Choose a score to update the guide in place. **Review picks** lets you
 remove a single result or clear the bracket picks. The guide, the remaining
 series, the standings and the bracket share one set of picks.
@@ -957,11 +961,6 @@ series, the standings and the bracket share one set of picks.
 - A series can affect qualification, seeding, both or neither. The guide only
   compares other series in the same table. It keeps live wins and freezes
   existing picks. It links to TV when the series has verified live coverage.
-- The server reuses at most eight exact guides per process. The inputs
-  include team, fixture, time, format and score, so corrections take effect
-  immediately. The site marks score links as nofollow and excludes pick
-  combinations from crawling. Previously queued Meta-ExternalAgent requests
-  skip the calculations. Shared Discord links still open the full board.
 - With up to 4,096 possible finishes, compare each score against every other
   legal finish of that series, keeping the other series identical. Qualifying
   outright beats tying for entry, which beats elimination. Once qualified,
@@ -969,5 +968,5 @@ series, the standings and the bracket share one set of picks.
   make either comparison worse and must help at least once. If the best score
   depends on other results, fans can inspect the counts for each score.
 - Above the limit each score shows the effect on today's standings alone.
-  Try more scores in the simulator to narrow the remaining possibilities.
+  Try more scores to narrow the remaining possibilities.
   Once tiebreaker fixtures are published the schedule takes over.

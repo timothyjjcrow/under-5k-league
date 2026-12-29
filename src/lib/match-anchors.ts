@@ -27,6 +27,9 @@ export function matchAnchorPath(
 /** Every /admin match-row id starts with this. */
 export const ADMIN_MATCH_ROW_PREFIX = "adm-match-";
 
+/** A tiebreaker's second id, in its own section of /admin/matches. */
+export const ADMIN_TIEBREAKER_ROW_PREFIX = "admin-tiebreaker-match-";
+
 /**
  * The id of one match's result row on /admin, so a link can land on the row
  * itself instead of the top of a very long page.

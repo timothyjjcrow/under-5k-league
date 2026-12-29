@@ -69,7 +69,8 @@ test("an admin finds a match, previews a score, reviews cover and checks the nig
   await page.setViewportSize({ width: 320, height: 800 });
   await expectNoHorizontalOverflow(page, "admin standin preview");
 
-  await cover.getByRole("link", { name: /Find match/ }).click();
+  // Cover sits in the match's own row, under its score.
+  await score.getByRole("link", { name: /Find match/ }).click();
   const controls = await jump(finder.getByRole("link", { name: /Move a night/ }));
   const move = controls.getByRole("button", { name: "Move night", exact: true });
   await expect(move).toBeDisabled();

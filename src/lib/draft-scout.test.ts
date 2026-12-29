@@ -99,12 +99,13 @@ const lastSeason: PoolLastSeason = {
 const player = { mmr: 3_200, rankTier: 63, roles: "4,5" };
 
 describe("draftScoutWanted", () => {
-  it("is true only while the auction runs", () => {
+  it("covers draft prep and the auction, never the finished room", () => {
     expect(draftScoutWanted("IN_PROGRESS")).toBe(true);
     expect(draftScoutWanted("PAUSED")).toBe(true);
-    for (const status of ["NOT_STARTED", "COMPLETE", null, undefined, ""]) {
-      expect(draftScoutWanted(status)).toBe(false);
+    for (const status of ["NOT_STARTED", null, undefined]) {
+      expect(draftScoutWanted(status)).toBe(true);
     }
+    expect(draftScoutWanted("COMPLETE")).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { LEAGUE_CONFIG } from "../src/lib/league-config";
-import {
+import { openPageTab,
   expectNoCollapsedTruncation,
   expectNoHorizontalOverflow,
   expectNoOverlappingTargets,
@@ -22,21 +22,20 @@ test.afterAll(async () => {
 // previously untested in a browser. Each check: key cards render, the
 // interactive bits respond, and nothing crashed client-side.
 
-test("leaders opens on weekly honors, then one ranking any stat can sort", async ({ page }) => {
+test("leaders opens on one ranking any stat can sort, with the weekly awards under it", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/leaders");
   await expect(page.getByRole("heading", { name: "Leaders" })).toBeVisible();
-  const honors = page.getByRole("heading", { name: "Weekly honors", level: 2 });
-  const rankings = page.getByRole("heading", { name: "Player rankings", level: 2 });
-  await expect(honors).toBeVisible();
+  const awards = page.getByRole("heading", { name: "Weekly awards", level: 2 });
+  const rankings = page.locator("#rankings");
+  await expect(awards).toBeVisible();
   await expect(rankings).toBeVisible();
-  // Honors lead the page: they change every week and the Discord honors
-  // post links here for them. They used to sit ~7,900px down on a phone.
-  expect((await honors.boundingBox())!.y).toBeLessThan(
-    (await rankings.boundingBox())!.y,
-  );
+  // The rankings lead, and one link reaches the awards under them.
+  expect((await rankings.boundingBox())!.y).toBeLessThan((await awards.boundingBox())!.y);
+  await page.getByRole("link", { name: "Weekly awards" }).click();
+  await expect(awards).toBeInViewport();
   await expect(page.getByText(/is still in progress/i)).toBeVisible();
-  // The "How honors work" disclosure carries a visible marker, and defines
+  // The "How awards work" disclosure carries a visible marker, and defines
   // impact points right where Player of the Week shows them.
   const unlock = page.locator("#weekly-honors summary").first();
   await expect(unlock.locator("svg")).toBeVisible();
@@ -46,28 +45,27 @@ test("leaders opens on weekly honors, then one ranking any stat can sort", async
     page.getByText(/Official after every regular match is final/),
   ).toBeVisible();
 
-  // One tile per stat names its leader and ranks the list. No team-record
-  // rankings: kills and assists are per game, and "Games" still recognises
-  // showing up.
-  const tiles = page.getByRole("group", { name: "Rank players by" });
+  // One line of choices sits over the list. No team-record rankings: kills
+  // and assists are per game, and "Games" still recognises showing up.
+  const rankBy = page.getByRole("combobox", { name: "Rank by", exact: true });
   const list = page.locator("#rankings ol");
-  await untilHydrated(page, tiles);
-  for (const stat of ["Impact", "KDA", "Kills", "Assists", "Kill share", "GPM", "Net worth", "Games"]) {
-    await expect(tiles.getByRole("button", { name: new RegExp(`^${stat}`) })).toBeVisible();
-  }
-  await expect(tiles.getByRole("button", { name: /^(Wins|Win rate)/ })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Winning", level: 2 })).toHaveCount(0);
-  await expect(page.getByText("Who is setting the pace?")).toHaveCount(0);
+  await untilHydrated(page, rankBy);
+  const stats = await rankBy.locator("option").allTextContents();
+  expect(stats).toEqual(expect.arrayContaining(["Impact", "KDA", "Kills", "Assists", "Kill share", "GPM", "Net worth", "Games"]));
+  expect(stats.filter((stat) => /^(Wins|Win rate)/.test(stat))).toEqual([]);
   // It opens on the MVP race, ten players, with the rest behind one button.
-  await expect(tiles.getByRole("button", { name: /^Impact/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "MVP race", level: 3 })).toBeVisible();
   await expect(list.locator("> li")).toHaveCount(10);
 
   // Picking a stat re-ranks the list and puts the choice in the address.
-  await tiles.getByRole("button", { name: /^Kills/ }).click();
+  await rankBy.selectOption({ label: "Kills" });
   await expect(page.getByRole("heading", { name: "Kills per game", level: 3 })).toBeVisible();
   await expect(page.getByText(/averaged over games played\. Min 3 games\./)).toBeVisible();
-  await expect(page).toHaveURL(/\/leaders\?stat=killsPerGame$/);
+  await expect(page).toHaveURL(/\/leaders\?stat=killsPerGame(#|$)/);
+  // Every stat's leader is one fold away, and each tile ranks the list too.
+  await page.locator("#rankings summary").filter({ hasText: "Who leads each stat" }).click();
+  const tiles = page.getByRole("group", { name: "Rank players by" });
+  await expect(tiles.getByRole("button", { name: /^Kills/ })).toHaveAttribute("aria-pressed", "true");
   const shown = await list
     .locator("> li .font-display")
     .evaluateAll((cells) => cells.map((cell) => Number.parseFloat(cell.textContent ?? "")));
@@ -112,7 +110,7 @@ test("leaders opens on weekly honors, then one ranking any stat can sort", async
   // the rest; nothing overflows or overlaps with a card open.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/leaders");
-  await untilHydrated(page, page.getByRole("group", { name: "Rank players by" }));
+  await untilHydrated(page, page.getByRole("combobox", { name: "Rank by", exact: true }));
   await page
     .locator("#rankings ol > li")
     .first()
@@ -206,8 +204,10 @@ test("the record book lists records compactly and scopes by season", async ({ pa
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/records");
   await expect(page.getByRole("heading", { name: "Record book" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Player records" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Match records" })).toBeVisible();
+  // Players and matches are two views of one book.
+  const views = page.getByRole("tablist", { name: "Record book views" });
+  await expect(views.getByRole("tab", { name: "Players" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#match-records")).toBeHidden();
   await expect(page.getByText(/Most kills$/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Match →" }).first()).toBeVisible();
   // No record names a player for their worst game.
@@ -233,19 +233,23 @@ test("the record book lists records compactly and scopes by season", async ({ pa
   expect(next).toBeLessThanOrEqual(record);
   await page.getByRole("button", { name: "Hide the next best: Most kills", exact: true }).click();
   await expect(chasers).toHaveCount(0);
+  await views.getByRole("tab", { name: "Matches" }).click();
+  await expect(page.locator("#match-records")).toBeVisible();
+  await expect(page.locator("#player-records")).toBeHidden();
+  await expect(page).toHaveURL(/#match-records$/);
   // No champion yet, so no link to a Hall of Fame that would only say so.
   await expect(page.getByRole("link", { name: /Career legends/ })).toHaveCount(0);
   // One season of games: "All seasons" would be the same list, so no picker
   // and no separate submit button.
-  const picker = page.getByRole("navigation", { name: "Choose a season for records" });
+  const picker = page.getByRole("combobox", { name: "Choose a season for records" });
   await expect(picker).toHaveCount(0);
   await expect(page.getByRole("button", { name: "View records" })).toHaveCount(0);
   // A season link still works, and keeps a way back to the all-time book.
   const season = await db.season.findFirstOrThrow({ where: { isActive: true } });
   await page.goto(`/records?season=${season.id}`);
   await expect(page.getByRole("heading", { name: "Record book" })).toBeVisible();
-  await expect(picker.getByRole("link", { name: "All seasons" })).toHaveAttribute("href", "/records");
-  await expect(picker.getByRole("link", { name: season.name })).toHaveAttribute("aria-current", "page");
+  await expect(picker.locator("option:checked")).toContainText(season.name);
+  await expect(picker.locator("option").first()).toHaveText("All seasons");
   const statsNav = page.getByRole("navigation", { name: "Statistics" });
   await expect(statsNav.getByRole("link", { name: "Leaders" })).toHaveAttribute("href", `/leaders?season=${season.id}`);
   await expect(statsNav.getByRole("link", { name: "Heroes" })).toHaveAttribute("href", `/meta?season=${season.id}`);
@@ -386,44 +390,29 @@ test("league news is deterministic, shareable, and usable on a phone", async ({
   );
   await page.setViewportSize({ width: 360, height: 812 });
   await page.goto("/news");
-  const headings = page.locator("#main article h2, #main [id] h2");
-  await expect(
-    page.getByRole("heading", { name: "League news", level: 1 }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Match night reminder", level: 2 }),
-  ).toBeVisible();
-  await expect(headings.first()).toHaveText("Match night reminder");
+  const headlines = page.locator("article[data-news-post] h2");
+  await expect(page.getByRole("heading", { name: "League news", level: 1 })).toBeVisible();
+  await expect(headlines.first()).toHaveText("Match night reminder");
   await expect(page.locator("#e2e-mid-news-pinned")).toContainText("Pinned");
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
-    "href",
-    /\/news$/,
-  );
-  const permalink = page
-    .getByRole("link", {
-      name: /Permalink to .*Match night reminder/i,
-    })
-    .first();
-  const box = await permalink.boundingBox();
-  expect(box?.width).toBeGreaterThanOrEqual(44);
-  expect(box?.height).toBeGreaterThanOrEqual(44);
-  await permalink.click();
-  await expect(page).toHaveURL(
-    /\/news\?post=e2e-mid-news-pinned#e2e-mid-news-pinned$/,
-  );
-  await expect(
-    page.getByRole("heading", { name: "Match night reminder", level: 2 }),
-  ).toBeVisible();
-  await page
-    .getByRole("link", { name: "All announcements", exact: true })
-    .click();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/news$/);
+  // Media stays out of the list: each headline opens its post.
+  await expect(page.locator("article[data-news-post] img")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page, "/news");
+  await headlines.first().getByRole("link").click();
+  await expect(page).toHaveURL(/\/news\?post=e2e-mid-news-pinned#e2e-mid-news-pinned$/);
+  await expect(page.getByRole("heading", { name: "Match night reminder", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "← All news" }).click();
+  await page.getByRole("link", { name: "Week schedule published" }).click();
+  await expect(page.getByRole("heading", { name: "Week schedule published", level: 1 })).toBeVisible();
   await expect(
     page.getByRole("link", {
       name: /Media attached to .*Week schedule published.*open animation/i,
     }),
   ).toBeVisible();
-  await expectNoHorizontalOverflow(page, "/news");
-  expect(await headings.count()).toBeGreaterThan(0);
+  // The address people shared before the list was headlines still opens it.
+  await page.goto("/news#e2e-mid-news-latest");
+  await expect(page).toHaveURL(/\/news\?post=e2e-mid-news-latest#e2e-mid-news-latest$/);
+  await expectNoHorizontalOverflow(page, "a news post");
   assertNoErrors();
 });
 
@@ -431,7 +420,7 @@ test("failed news media degrades to its source link", async ({ page }) => {
   const assertNoErrors = trackPageErrors(page);
   const mediaUrl = "https://localhost:3212/e2e-news.gif";
   await page.route(mediaUrl, (route) => route.abort("failed"));
-  await page.goto("/news");
+  await page.goto("/news?post=e2e-mid-news-latest");
   await expect(
     page.locator(`a[href="${mediaUrl}"]`, { hasText: mediaUrl }),
   ).toBeVisible();
@@ -679,8 +668,13 @@ test("match, team, player and season links unfurl with their own picture", async
   );
   await expectPicture(queuePicture);
 
-  // Every other page keeps the league's own picture (each region has its own).
+  // Schedule is the running season's page, so it carries the season's.
   await page.goto("/schedule");
+  expect(
+    (await picturePath('meta[property="og:image"]')).split("?")[0],
+  ).toBe(`/seasons/${season.id}/opengraph-image`);
+  // Every other page keeps the league's own picture (each region has its own).
+  await page.goto("/teams");
   expect(
     (await picturePath('meta[property="og:image"]')).split("?")[0],
   ).toBe(LEAGUE_CONFIG.branding.openGraphImage);
@@ -753,14 +747,14 @@ test("team page renders roster, form, and the what-we-need card", async ({
   await expect(
     page.getByRole("heading", { name: "Head-to-head", exact: true }),
   ).toHaveCount(0);
-  // On a phone the page leads with the next or live series, then the
-  // roster, then the full fixture list.
+  // On a phone the page opens on the next or live series, then the roster;
+  // the full fixture list is one tab away.
   const top = (selector: string) =>
     page
       .locator(selector)
       .evaluate((element) => element.getBoundingClientRect().top);
   const rosterTop = await top("#team-roster");
-  expect(rosterTop).toBeLessThan(await top("#team-matches"));
+  await expect(page.locator("#team-matches")).toBeHidden();
   if ((await page.locator("#team-overview").count()) > 0) {
     expect(await top("#team-overview")).toBeLessThan(rosterTop);
   }
@@ -772,6 +766,7 @@ test("team page renders roster, form, and the what-we-need card", async ({
   await expect(
     page.getByRole("link", { name: /^#\d+ of \d+ in the standings$/ }),
   ).toHaveAttribute("href", "/schedule#standings");
+  await openPageTab(page, "Team pages", "Matches");
   const matches = page.locator("#team-matches");
   await matches
     .getByRole("button", { name: "Add to calendar", exact: true })
@@ -911,7 +906,7 @@ test("a record holder's overview shows the record, and nothing sits off the page
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/records");
-  await page.getByRole("region", { name: "Player records" }).locator('a[href^="/players/"]').first().click();
+  await page.locator("#player-records").locator('a[href^="/players/"]').first().click();
   await expect(page).toHaveURL(/\/players\/[^/]+$/);
   const bounds = async (id: string) => {
     const section = page.locator(`#${id}`);

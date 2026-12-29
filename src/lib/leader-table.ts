@@ -368,3 +368,111 @@ export function buildLeaderTable(games: readonly LeaderGame[]): LeaderTable {
 
   return { stats, rows };
 }
+
+export type TeamLeaderGame = LeaderGame & {
+  /** The team on each side; both null when the game never settled them. */
+  radiantTeamId: string | null;
+  direTeamId: string | null;
+};
+
+/**
+ * The same table for teams: what the five players did together each game. It
+ * keeps the league's rule that a ranking is play, not results, so no wins or
+ * win rate (Schedule's table has those). Standins count for the team they
+ * played for, because a line belongs to its side, not to a roster.
+ */
+export function buildTeamTable(games: readonly TeamLeaderGame[]): LeaderTable {
+  type Totals = {
+    games: number; kills: number; deaths: number; assists: number;
+    gpm: number[]; netWorth: number[]; healing: number[];
+    heroes: Map<number, { games: number; wins: number }>;
+  };
+  const totals = new Map<string, Totals>();
+  const sum = (values: (number | null | undefined)[]) =>
+    // One missing figure would make the team's total too small.
+    values.length > 0 && values.every((value) => value != null)
+      ? values.reduce<number>((total, value) => total + (value ?? 0), 0)
+      : null;
+  for (const game of games) {
+    for (const [teamId, radiant] of [[game.radiantTeamId, true], [game.direTeamId, false]] as const) {
+      const lines = game.lines.filter((line) => line.isRadiant === radiant);
+      if (!teamId || lines.length === 0) continue;
+      const row: Totals = totals.get(teamId) ?? {
+        games: 0, kills: 0, deaths: 0, assists: 0,
+        gpm: [], netWorth: [], healing: [], heroes: new Map(),
+      };
+      row.games += 1;
+      for (const line of lines) {
+        row.kills += line.kills;
+        row.deaths += line.deaths;
+        row.assists += line.assists;
+        const hero = row.heroes.get(line.heroId) ?? { games: 0, wins: 0 };
+        hero.games += 1;
+        if (game.radiantWin === radiant) hero.wins += 1;
+        row.heroes.set(line.heroId, hero);
+      }
+      const gpm = sum(lines.map((line) => line.gpm));
+      const netWorth = sum(lines.map((line) => line.netWorth));
+      const healing = sum(lines.map((line) => line.heroHealing));
+      if (gpm != null) row.gpm.push(gpm);
+      if (netWorth != null) row.netWorth.push(netWorth);
+      if (healing != null) row.healing.push(healing);
+      totals.set(teamId, row);
+    }
+  }
+
+  const maxGames = Math.max(1, ...[...totals.values()].map((row) => row.games));
+  const floor = rateGamesFloor(maxGames);
+  const average = (values: number[]) =>
+    values.reduce((total, value) => total + value, 0) / values.length;
+  const rows: LeaderTableRow[] = [...totals].map(([id, row]) => {
+    const cells: LeaderTableRow["cells"] = {};
+    const put = (key: LeaderStatKey, value: number, label: string, hint: string, sample: number, rankValue: number) => {
+      if (value > 0) {
+        cells[key] = { value, rankValue, label, hint, sample, ranked: key === "games" || sample >= floor };
+      }
+    };
+    const perGame = (count: number) => count / row.games;
+    const kda = (row.kills + row.assists) / Math.max(1, row.deaths);
+    put("kda", kda, kda.toFixed(1), `${perGame(row.kills).toFixed(1)}/${perGame(row.deaths).toFixed(1)}/${perGame(row.assists).toFixed(1)}`, row.games, Math.round(kda * 10));
+    put("killsPerGame", perGame(row.kills), perGame(row.kills).toFixed(1), `${plural(row.kills, "kill")} in ${plural(row.games, "game")}`, row.games, Math.round(perGame(row.kills) * 10));
+    put("assistsPerGame", perGame(row.assists), perGame(row.assists).toFixed(1), `${plural(row.assists, "assist")} in ${plural(row.games, "game")}`, row.games, Math.round(perGame(row.assists) * 10));
+    put("games", row.games, `${row.games}`, "With complete box scores", row.games, row.games);
+    if (row.gpm.length) {
+      const value = Math.round(average(row.gpm));
+      put("gpm", value, number.format(value), plural(row.gpm.length, "reported game"), row.gpm.length, value);
+    }
+    if (row.netWorth.length) {
+      const value = average(row.netWorth);
+      put("netWorth", value, formatNetWorth(value), plural(row.netWorth.length, "reported game"), row.netWorth.length, Math.round(value / 100));
+    }
+    if (row.healing.length) {
+      const value = Math.round(average(row.healing));
+      put("healing", value, number.format(value), plural(row.healing.length, "reported game"), row.healing.length, value);
+    }
+    return {
+      id,
+      games: row.games,
+      cells,
+      heroes: [...row.heroes]
+        .map(([heroId, hero]) => ({ heroId, ...hero }))
+        .sort((a, b) => b.games - a.games || b.wins - a.wins || a.heroId - b.heroId)
+        .slice(0, HEROES_SHOWN),
+    };
+  });
+
+  const minimum = `Min ${plural(floor, "game")}`;
+  const catalogue: Partial<Record<LeaderStatKey, LeaderStat>> = {
+    killsPerGame: { key: "killsPerGame", label: "Kills", title: "Team kills per game", description: "Enemy heroes the five took down, averaged over games played.", unit: "kills / game", minimum },
+    kda: { key: "kda", label: "KDA", title: "Best team KDA", description: "The team's kills plus assists for each death.", unit: "KDA ratio", minimum },
+    assistsPerGame: { key: "assistsPerGame", label: "Assists", title: "Team assists per game", description: "Every player's assists added up, averaged over games played.", unit: "assists / game", minimum },
+    healing: { key: "healing", label: "Healing", title: "Team healing", description: "Hero healing by the five; box scores without it are left out.", unit: "healing / game", minimum },
+    gpm: { key: "gpm", label: "GPM", title: "Team gold per minute", description: "The five players' GPM added up, averaged over reported games.", unit: "gold / min", minimum },
+    netWorth: { key: "netWorth", label: "Net worth", title: "Richest team", description: "The five players' final net worth added up, averaged over reported games.", unit: "avg net worth", minimum },
+    games: { key: "games", label: "Games", title: "Most games", description: "Games with a complete box score.", unit: "games played", minimum: null },
+  };
+  const stats = (["killsPerGame", "kda", "assistsPerGame", "healing", "gpm", "netWorth", "games"] as const)
+    .filter((key) => rows.some((row) => row.cells[key]?.ranked))
+    .flatMap((key) => catalogue[key] ?? []);
+  return { stats, rows };
+}

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, openPageTab, trackPageErrors } from "./helpers";
 
 // /inhouse's "When games happen" card: nothing under fifty games, then the
 // busiest nights and hours. Writes only to the suite's disposable database.
@@ -27,7 +27,9 @@ test("the inhouse page says when games happen once there are enough", async ({ p
   try {
     await add(0, 20, 3);
     await page.goto("/inhouse");
+    await openPageTab(page, "Inhouse", "Results");
     await expect(page.locator("#recent-inhouse")).toBeVisible();
+    await openPageTab(page, "Inhouse", /^Play later/);
     await expect(card).toHaveCount(0);
 
     await add(20, 40, 10);

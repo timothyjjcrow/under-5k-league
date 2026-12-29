@@ -14,7 +14,7 @@ const GRADE_TEXT = {
 } as const;
 
 /** One figure on the card: a small label over its value. */
-function CardStat({
+export function CardStat({
   label,
   children,
 }: {
@@ -22,7 +22,7 @@ function CardStat({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-w-0 rounded-md bg-bg/40 px-2.5 py-2">
+    <div className="min-w-0 flex-[1_1_5.75rem] rounded-md bg-bg/40 px-2.5 py-2">
       <dt className="text-xs text-muted">{label}</dt>
       <dd className="mt-1">{children}</dd>
     </div>
@@ -36,21 +36,26 @@ function CardStat({
  * season they played, so their labels say "Career" under a season's name.
  * Drawn only from playerCardFacts, the same facts their link picture shows
  * (OgPlayerCard).
+ * `form` is their league record, streak, KDA and team place: one summary, so
+ * the page under the header never repeats it.
  * `roleText` is profileCardRoleText's: the name row already badges a live
  * Captain or Standin.
  */
 export function PlayerSeasonCard({
   facts,
   roleText,
+  form,
   className,
 }: {
   facts: PlayerCardFacts;
   roleText: string | null;
+  /** Their league figures (ProfileForm), leading the same row. */
+  form?: React.ReactNode;
   className?: string;
 }) {
   const honors = playerCardHonors(facts);
   const hasStats =
-    facts.rankTier != null || facts.mmr != null || facts.grade != null;
+    !!form || facts.rankTier != null || facts.mmr != null || facts.grade != null;
   return (
     <div
       data-testid="player-season-card"
@@ -94,9 +99,10 @@ export function PlayerSeasonCard({
           </div>
         ) : null}
         {hasStats ? (
-          // Auto-fit: the card shows one to three figures, and three still
-          // share a row in a phone-wide card.
-          <dl className="grid min-w-0 flex-[1_1_15rem] gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(4.5rem,100%),1fr))]">
+          // One to seven figures: each row's last ones widen to fill it, and
+          // three share a row in a phone-wide card.
+          <dl className="flex min-w-0 basis-full flex-wrap gap-2">
+            {form}
             {facts.rankTier != null ? (
               <CardStat label="Medal">
                 {/* The name under the medal, so a narrow cell never clips it. */}

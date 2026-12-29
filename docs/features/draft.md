@@ -528,9 +528,9 @@ room (`room-wait.ts`, `room-version.ts`, `inhouse-room-cache.ts`'s
   snapshot, favorite heroes and the about text clipped to 300 characters,
   the facts `/players` shows any visitor, so one copy serves every viewer.
   It holds no contact or account id. A 60s per-season memo, so the Start
-  refresh of a full room builds it once per process; loaded only while the
-  auction is IN_PROGRESS or PAUSED (`draftScoutWanted`), so a tab parked in
-  the waiting room gets it from the `router.refresh()` at Start. Drafted
+  refresh of a full room builds it once per process; loaded for the waiting
+  room and the running auction, never for the finished one
+  (`draftScoutWanted`). Drafted
   players stay in: Undo puts a sold player back without a status move. A
   failed read logs a fixed code and returns null, and the room then shows
   what it showed before. The full map is about 106 KB for 60 players
@@ -636,6 +636,16 @@ room (`room-wait.ts`, `room-version.ts`, `inhouse-room-cache.ts`'s
   followed by a move out of the window or a clear, never silences the real
   draft night's reminder (`draft-reminder.itest.ts`). `startDraft` invalidates
   any pending reminder; deleting a season sweeps `draftReminderPrefix`.
+
+## The waiting room is draft prep
+
+Before Start (2026-12-28) the room holds the start time, the admin's Start
+panel, then three tabs (`PREP_TABS`): Players (the live room's own list with
+its filters and scouting cards, picking off), Captains (`TeamsGrid` in the
+opening nomination order, with who is in the room) and Bidding
+(`AuctionPrimer`, open). It is the same component as the live room and polls
+the same tick, so it turns into the auction by itself; nothing here can
+nominate or bid. The auction's own screens did not change.
 
 ## Practice auction (`/draft/practice`)
 

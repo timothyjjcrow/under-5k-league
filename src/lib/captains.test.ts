@@ -5,62 +5,62 @@ import {
   sourceFile,
   stripLineComments,
 } from "../../test/support/source-files";
-import { captainsHref, captainsMatchHref, captainsPageOpen } from "./captains";
+import { captainsHref, captainsMatchHref, myTeamOpen } from "./captains";
 
-describe("captainsPageOpen", () => {
+describe("myTeamOpen", () => {
   const active = (status: string) => ({ isActive: true, status });
   const team = { withdrawn: false };
 
   it("opens for a sitting captain from signups through the playoffs", () => {
     for (const status of ["SIGNUPS", "DRAFT", "REGULAR_SEASON", "PLAYOFFS"]) {
-      expect(captainsPageOpen(active(status), team)).toBe(true);
+      expect(myTeamOpen(active(status), team)).toBe(true);
     }
   });
 
   it("stays shut with no team, a withdrawn team, a finished or archived season", () => {
-    expect(captainsPageOpen(active("REGULAR_SEASON"), null)).toBe(false);
-    expect(captainsPageOpen(active("REGULAR_SEASON"), { withdrawn: true })).toBe(
+    expect(myTeamOpen(active("REGULAR_SEASON"), null)).toBe(false);
+    expect(myTeamOpen(active("REGULAR_SEASON"), { withdrawn: true })).toBe(
       false,
     );
-    expect(captainsPageOpen(active("COMPLETE"), team)).toBe(false);
+    expect(myTeamOpen(active("COMPLETE"), team)).toBe(false);
     expect(
-      captainsPageOpen({ isActive: false, status: "REGULAR_SEASON" }, team),
+      myTeamOpen({ isActive: false, status: "REGULAR_SEASON" }, team),
     ).toBe(false);
   });
 });
 
 describe("captainsMatchHref", () => {
   it("opens one match's controls, optionally at one card", () => {
-    expect(captainsMatchHref("m1")).toBe("/captains?match=m1");
+    expect(captainsMatchHref("m1")).toBe("/my-team?match=m1");
     expect(captainsMatchHref("m 2", "match-standins")).toBe(
-      "/captains?match=m%202#match-standins",
+      "/my-team?match=m%202#match-standins",
     );
   });
 });
 
 describe("captainsHref", () => {
   it("keeps the open fixture and the open scrim in one link", () => {
-    expect(captainsHref()).toBe("/captains");
+    expect(captainsHref()).toBe("/my-team");
     expect(captainsHref({ match: "m1", scrim: "s1" }, "scrim-desk")).toBe(
-      "/captains?match=m1&scrim=s1#scrim-desk",
+      "/my-team?match=m1&scrim=s1#scrim-desk",
     );
     expect(captainsHref({ match: null, scrim: "s 1" })).toBe(
-      "/captains?scrim=s%201",
+      "/my-team?scrim=s%201",
     );
     expect(captainsHref({ match: "m1", scrim: null }, "matches")).toBe(
-      "/captains?match=m1#matches",
+      "/my-team?match=m1#matches",
     );
   });
 });
 
 const read = (file: string) => stripLineComments(sourceFile(file).text);
 const PAGE = stripLineComments(
-  haystackOf(folderSourceFiles("src/app/captains", 5)),
+  haystackOf(folderSourceFiles("src/app/my-team", 5)),
 );
 
 /**
  * One rule decides what waits on a captain (`captainTodos`) and one decides
- * who gets the Captains page (`captainsPageOpen`). The match page's "Waiting
+ * who gets My Team (`myTeamOpen`). The match page's "Waiting
  * on you" list, Home's "Waiting on you" card and the page must read them, never a
  * copy that drifts.
  */
@@ -90,44 +90,60 @@ describe("captain surfaces share their rules", () => {
     );
   });
 
-  it("offers the page by captainsPageOpen on the header, Home and the page", () => {
-    expect(read("src/app/layout.tsx")).toContain("captainsPageOpen(season,");
-    expect(read("src/components/home/my-next-match.tsx")).toContain("captainsPageOpen(season,");
-    expect(PAGE).toContain("captainsPageOpen(snapshot.season, team)");
+  it("offers the page by myTeamOpen on the header, Home and the page", () => {
+    expect(read("src/app/layout.tsx")).toContain("myTeamOpen(season,");
+    expect(read("src/components/home/my-next-match.tsx")).toContain("myTeamOpen(season,");
+    expect(PAGE).toContain("myTeamOpen(snapshot.season, team)");
   });
 
   it("finds the captain by Team.captainId, never a roster row's isCaptain", () => {
     expect(read("src/lib/captains-service.ts")).toContain(
       "seasonId_captainId: { seasonId, captainId: userId }",
     );
-    expect(read("src/app/layout.tsx")).toContain(
-      "myTeam?.team.captainId === user.id",
-    );
+    // My Team serves the whole roster; the captain's half asks this one rule.
+    expect(PAGE).toContain("const captain = team.captainId === user.id;");
     expect(read("src/components/home/my-next-match.tsx")).toContain("t.captainId === userId");
   });
 });
 
 /**
- * The Captains page draws the site's existing controls, so each keeps the
+ * My Team draws the site's existing controls, so each keeps the
  * rule and the server check it already has. A control rebuilt here instead
  * would be a second copy of a rule, free to drift from the card it copies.
  */
-describe("the Captains page reuses the site's own controls", () => {
-  it("draws the match page's Captain tools and its moved-by-ready-check card", () => {
-    expect(PAGE).toContain('from "@/app/matches/[id]/captain-tools"');
-    expect(PAGE).toMatch(/<CaptainTools\s+match=\{match\}\s+viewer=\{viewer\}/);
+describe("My Team reuses the site's own controls", () => {
+  it("draws the match page's cards in the four steps, a player's version for players", () => {
+    for (const card of ["report-result", "reschedule", "standins", "lobby-panel", "live-series-checkin", "captain-tools"]) {
+      expect(PAGE).toContain(`from "@/app/matches/[id]/${card}"`);
+    }
     expect(PAGE).toContain('<RescheduleSection match={match} viewer={viewer} part="moved" />');
     expect(PAGE).toContain("<LiveSeriesCheckin match={match} viewer={viewer} />");
+    // Captain controls render for a captain only (their actions re-check it).
+    for (const control of ["<StandinSection", '<RescheduleSection match={match} viewer={viewer} part="tools"', "<ReportResultSection"]) {
+      const at = PAGE.indexOf(control);
+      expect(at, control).toBeGreaterThan(-1);
+      expect(PAGE.slice(at - 60, at), control).toMatch(/captain \? \(\s*$/);
+    }
+    expect(PAGE).toContain("<PlayerLobbyPanel match={match} viewer={viewer} />");
   });
 
-  it("points at standins, the reschedule and reporting with the match page's shortcuts", () => {
-    // One rule (captainJumps) for the scoreboard and the fixture header here,
-    // each jump gated like the card it lands on.
-    expect(PAGE).toMatch(
-      /captainJumps\(\{[\s\S]*?\.\.\.captainCardsOpen\(match, draftStatus\),/,
+  it("tells a player about the week with the check-in banner's own counts", () => {
+    const service = read("src/lib/team-week-service.ts");
+    expect(PAGE).toContain("loadTeamWeek({");
+    expect(service).toContain(
+      "await loadCheckinSide({ matchId: match.id, viewer: input.viewer })",
     );
+    // Not on the side's match-night roster: nothing to read.
+    expect(service).toContain("if (!side) return null;");
+    // Requests are a captain's to answer: nobody else's page reads them.
+    expect(service).toMatch(/captain\s*\? prisma\.standinRequest\.findMany/);
+  });
+
+  it("opens one step by one rule, gated like the cards inside it", () => {
+    expect(PAGE).toContain("teamMatchSteps({");
+    expect(PAGE).toContain("captainCardsOpen(match, draftStatus)");
+    expect(PAGE).toContain("matchResultsOpen(match.season.status, match.phase)");
     expect(read("src/app/matches/[id]/scoreboard.tsx")).toContain("captainJumps({");
-    expect(PAGE).toContain('aria-label="Captain shortcuts"');
   });
 
   it("asks check-ins and the Remind button the match page's questions", () => {
@@ -144,7 +160,10 @@ describe("the Captains page reuses the site's own controls", () => {
   });
 
   it("draws /scrims' own forms, with its join rule", () => {
-    for (const control of ["<ScrimPostForm events={events} teamId=", "<ScrimJoinButton", "<ScrimCancelButton"]) {
+    // The post form lives on My Team alone; /scrims links to it.
+    expect(PAGE).toContain("<ScrimPostForm events={events} teamId=");
+    expect(read("src/app/scrims/page.tsx")).toContain("CAPTAINS_ANCHOR.scrims");
+    for (const control of ["<ScrimJoinButton", "<ScrimCancelButton"]) {
       expect(PAGE).toContain(control);
       expect(read("src/app/scrims/page.tsx")).toContain(control);
     }
@@ -188,7 +207,6 @@ describe("the Captains page reuses the site's own controls", () => {
     expect(read("src/components/checkin-banner.tsx")).toContain(
       "coverHref ?? standinHubPath(matchId)",
     );
-    expect(PAGE).toMatch(/captainCardHref\(match\.id, jump\.anchor, true\)/);
     expect(PAGE).toContain("singleSearchParam(query.scrim)");
   });
 
@@ -204,12 +222,11 @@ describe("the Captains page reuses the site's own controls", () => {
     expect(PAGE).toContain("action={editTeamIdentity}");
     expect(read("src/app/teams/[id]/page.tsx")).toContain("action={editTeamIdentity}");
     expect(PAGE).toContain("<TeamCoachesCard");
-    expect(read("src/app/scrims/page.tsx")).toContain("<TeamCoachesCard");
   });
 
   it("refreshes after a scrim action, which revalidates only named paths", () => {
     expect(read("src/app/actions/scrims.ts")).toContain(
-      "revalidatePath(CAPTAINS_HREF);",
+      "revalidatePath(MY_TEAM_HREF);",
     );
   });
 });

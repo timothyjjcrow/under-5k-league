@@ -10,6 +10,7 @@ import {
   revealChipScrollLeft,
   type ChipBarEdges,
 } from "@/lib/chip-bar";
+import { REVEAL_EVENT, SECTION_READY, SECTION_SETTLED } from "@/lib/section-events";
 import { cn } from "@/lib/utils";
 
 /**
@@ -33,6 +34,11 @@ export function stillStreaming(element: Element) {
 export function revealSection(id: string, focus: boolean, nestedReveal: NestedReveal) {
   const target = document.getElementById(id);
   if (!target || stillStreaming(target)) return false;
+  // A closed view (a page tab) opens itself when asked, once it can.
+  for (let closed = target.closest("[hidden]"); closed; closed = target.closest("[hidden]")) {
+    closed.dispatchEvent(new Event(REVEAL_EVENT));
+    if (closed instanceof HTMLElement && closed.hidden) return false;
+  }
   const details =
     target instanceof HTMLDetailsElement
       ? target
@@ -73,6 +79,22 @@ export function revealSection(id: string, focus: boolean, nestedReveal: NestedRe
   return true;
 }
 
+/**
+ * Whether the reader has pressed, scrolled or typed since this started. The
+ * second reveal after load must not move the page from then on: landing
+ * between a press and its release, it turned the click into nothing.
+ */
+function watchReader() {
+  const events = ["pointerdown", "wheel", "keydown"] as const;
+  const watch = { acted: false, stop: () => events.forEach((name) => window.removeEventListener(name, act, true)) };
+  function act() {
+    watch.acted = true;
+    watch.stop();
+  }
+  events.forEach((name) => window.addEventListener(name, act, { capture: true, passive: true }));
+  return watch;
+}
+
 /** Focus the destination of an inline jump just like a section tab. Native
  * fragment links still work while the target or the scripts are loading. */
 export function SectionLink({ id, className, children }: {
@@ -98,7 +120,7 @@ export function SectionReady() {
   useEffect(() => {
     const section = marker.current?.closest("details");
     if (section) section.dataset.sectionReady = "true";
-    window.dispatchEvent(new Event("section-ready"));
+    window.dispatchEvent(new Event(SECTION_READY));
     return () => {
       if (section) delete section.dataset.sectionReady;
     };
@@ -127,6 +149,7 @@ export function SectionHashReveal({
     const known = new Set(key.split(" "));
     const initialHash = window.location.hash.slice(1);
     let mounted = true;
+    const reader = watchReader();
     // The element last opened, not just its id: a streamed section can be
     // replaced by a fresh, folded copy after the first reveal, and that copy
     // must open too. A section the admin folds again keeps its element, so
@@ -147,7 +170,7 @@ export function SectionHashReveal({
     // first reveal; reapply the same destination once layout settles.
     const revealAfterPaint = () => {
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (!mounted) return;
+        if (!mounted || reader.acted) return;
         const id = window.location.hash.slice(1);
         if (id !== initialHash || !known.has(id)) return;
         // A detail return can restore a focused row deep in this section
@@ -164,16 +187,23 @@ export function SectionHashReveal({
       revealed = null;
       resolveHash();
     };
+    // The reader opened a view by its tab. Leave the page where it is.
+    const onSettled = () => {
+      revealed = document.getElementById(window.location.hash.slice(1));
+    };
     window.addEventListener("hashchange", onHashChange);
     window.addEventListener("popstate", onHashChange);
-    window.addEventListener("section-ready", resolveHash);
+    window.addEventListener(SECTION_READY, resolveHash);
+    window.addEventListener(SECTION_SETTLED, onSettled);
     return () => {
+      window.removeEventListener(SECTION_SETTLED, onSettled);
       mounted = false;
+      reader.stop();
       mutations.disconnect();
       window.removeEventListener("load", revealAfterPaint);
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("popstate", onHashChange);
-      window.removeEventListener("section-ready", resolveHash);
+      window.removeEventListener(SECTION_READY, resolveHash);
     };
   }, [key, openNested]);
   return null;
@@ -286,6 +316,7 @@ export function SectionNav({
     const observed = new Set<string>();
     const initialHash = window.location.hash.slice(1);
     let mounted = true;
+    const reader = watchReader();
     resolvedHash.current = "";
     const resolveHash = () => {
       if (!followHash) return;
@@ -382,7 +413,7 @@ export function SectionNav({
     // the same destination once layout and fonts have settled.
     const revealAfterPaint = () => {
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (!mounted) return;
+        if (!mounted || reader.acted) return;
         const id = window.location.hash.slice(1);
         if (id === initialHash && items.some((item) => item.id === id))
           revealSection(id, false, openNested);
@@ -399,15 +430,16 @@ export function SectionNav({
     };
     window.addEventListener("hashchange", onHashChange);
     window.addEventListener("popstate", onHashChange);
-    window.addEventListener("section-ready", observeSections);
+    window.addEventListener(SECTION_READY, observeSections);
     return () => {
       mounted = false;
+      reader.stop();
       observer.disconnect();
       mutations.disconnect();
       window.removeEventListener("load", revealAfterPaint);
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("popstate", onHashChange);
-      window.removeEventListener("section-ready", observeSections);
+      window.removeEventListener(SECTION_READY, observeSections);
     };
   }, [items, openNested, followHash, firstVisible]);
 

@@ -150,7 +150,7 @@ export function AccountStreamingCard({
             title="Ping me when league players go live"
             detail="A Discord notification when a #live post goes up. Off by default."
             on={livePing.on}
-            unknownNote="Couldn't check your current setting — either Discord is slow right now, or you're not in the league's server yet."
+            unknownNote="Couldn't check your current setting. Either Discord is slow right now, or you're not in the league's server yet."
             action={pingAction}
           />
         ) : null}

@@ -193,7 +193,7 @@ function Editor({ viewerId, teamId, scope, people, plans, initial, snapshot, rev
         </nav>
         <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
           <span data-room-status={flag} role="status"
-            className={"min-w-0 flex-1 basis-40 text-sm " + (proposed?.error || conflict ? "text-accent" : "text-muted")}>
+            className={"min-w-0 flex-1 basis-24 text-sm " + (proposed?.error || conflict ? "text-accent" : "text-muted")}>
             {status}
           </span>
           <button type="button" className={secondary} disabled={!!active} onClick={() => refresh(true)}>

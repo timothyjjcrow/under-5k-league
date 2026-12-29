@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import {
+import { openPageTab,
   expectNoHorizontalOverflow,
   trackPageErrors,
   untilHydrated,
@@ -159,7 +160,15 @@ async function localInput(page: Page, days: number) {
   }, days);
 }
 
-test("a captain runs their team from the Captains page", async ({ page, request }) => {
+/** Open a step of the match if it isn't already. */
+async function openStep(step: Locator) {
+  await expect(step).toBeVisible();
+  if (!(await step.evaluate((el: HTMLDetailsElement) => el.open)))
+    await step.locator(":scope > summary").click();
+  await expect(step).toHaveJSProperty("open", true);
+}
+
+test("a captain runs their team from My Team", async ({ page, request }) => {
   test.setTimeout(120_000);
   await withFixture(request, async (f) => {
     const noErrors = trackPageErrors(page);
@@ -170,52 +179,42 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     // The header and Home both lead here.
     const primary = page.locator('header > div nav[aria-label="Primary"]');
     await expect(
-      primary.getByRole("link", { name: "Captains", exact: true }),
-    ).toHaveAttribute("href", "/captains");
+      primary.getByRole("link", { name: "My Team", exact: true }),
+    ).toHaveAttribute("href", "/my-team");
     const waiting = page.getByRole("region", { name: "Waiting on you" });
     await expect(waiting).toContainText("2 things");
-    const cover = waiting.getByRole("listitem").filter({ hasText: `${f.out.name} needs a standin` });
-    await expect(cover).toContainText(`vs ${f.awayName}`);
-    await expect(cover.getByRole("link")).toHaveAttribute("href", `/standins?match=${f.matchId}`);
+    const homeCover = waiting.getByRole("listitem").filter({ hasText: `${f.out.name} needs a standin` });
+    await expect(homeCover).toContainText(`vs ${f.awayName}`);
+    await expect(homeCover.getByRole("link")).toHaveAttribute("href", `/standins?match=${f.matchId}`);
     await untilHydrated(page, waiting);
     await waiting.getByRole("link", { name: /^Remind:/ }).click();
-    await expect(page).toHaveURL(/\/captains#needs-you$/);
+    await expect(page).toHaveURL(/\/my-team#needs-you$/);
     const main = page.locator("#main");
     await expect(
-      main.getByRole("heading", { level: 1, name: "Captains", exact: true }),
+      main.getByRole("heading", { level: 1, name: f.homeName, exact: true }),
     ).toBeVisible();
+    // The old address still works, and keeps the match it named.
+    await page.goto(`/captains?match=${f.matchId}`);
+    await expect(page).toHaveURL(new RegExp(`/my-team\\?match=${f.matchId}`));
 
-    // The open fixture says what the page does for it: moving the match is
-    // on this page, and standins on the Standins page, the one place they
-    // are coordinated.
+    // The match is four steps, and each says where it stands while closed.
     const hub = `/standins?match=${f.matchId}`;
-    const shortcuts = main.getByRole("navigation", { name: "Captain shortcuts" });
-    await expect(
-      shortcuts.getByRole("link", { name: /Find a standin/ }),
-    ).toHaveAttribute("href", hub);
-    await expect(
-      shortcuts.getByRole("link", { name: /Change the time/ }),
-    ).toHaveAttribute("href", "#match-reschedule");
-    await expect(
-      main.getByRole("link", { name: /Line up cover/ }),
-    ).toHaveAttribute("href", hub);
-    await expect(shortcuts.getByRole("link", { name: "Check in" }))
-      .toHaveAttribute("href", "#captain-check-in");
-    await expect(main.getByRole("link", { name: "Team roster", exact: true }))
-      .toHaveAttribute("href", `/teams/${f.homeId}#team-roster`);
-    await expect(main.getByRole("link", { name: /Team check-ins/ }))
-      .toHaveAttribute("href", "#captain-check-in");
-
-    // Needs you → the game on the Standins page → book cover there.
-    const needs = main.getByRole("list", { name: "Needs you" });
-    const line = needs.getByRole("listitem").filter({ hasText: f.out.name });
-    await expect(line).toContainText("can't make it");
-    await line.getByRole("link", { name: /Find a standin/ }).click();
+    const steps = main.getByRole("list", { name: "This match, step by step" });
+    await expect(steps.locator("summary h3")).toHaveText([/Check in$/, /Needs you: Lineup$/, /Kickoff$/, /Lobby and result$/]);
+    const checkin = page.locator("#captain-check-in");
+    const lineup = page.locator("#step-lineup");
+    await expect(checkin).toHaveJSProperty("open", true);
+    await expect(lineup.locator("summary")).toContainText("Needs you");
+    await untilHydrated(page, steps);
+    await openStep(lineup);
+    const cover = lineup.getByRole("link", { name: /Find a standin/ });
+    await expect(cover).toHaveAttribute("href", hub);
+    await cover.click();
     await expect(page).toHaveURL(new RegExp(`/standins\\?match=${f.matchId}$`));
     const standins = page.locator(`#cover-${f.matchId}`);
     await untilHydrated(page, standins);
-    await expect(standins.getByRole("link", { name: /Captain tools/ }))
-      .toHaveAttribute("href", `/captains?match=${f.matchId}#matches`);
+    await expect(standins.getByRole("link", { name: /My Team/ }))
+      .toHaveAttribute("href", `/my-team?match=${f.matchId}#matches`);
     // Nobody has offered yet: the card says to share the game.
     await expect(standins).toContainText("Nobody has said they can play yet.");
     await standins
@@ -239,17 +238,14 @@ test("a captain runs their team from the Captains page", async ({ page, request 
       )
       .toBe(1);
     await expect(standins).toContainText(`${f.standin.name} in for ${f.out.name}`);
-    await page.goto("/captains");
+    await page.goto("/my-team");
     // Cover is sorted, so what's left is who hasn't answered for the match.
-    const unanswered = main.locator("#needs-you");
     const everyone = await db.teamMember.count({ where: { teamId: f.homeId } });
-    await expect(needs).toHaveCount(0);
-    await expect(unanswered).toContainText(`${everyone} of ${everyone} haven't checked in`);
-    await expect(unanswered).toContainText(`Waiting on you, ${f.teammate.name}`);
-    await expect(unanswered).toContainText(f.standin.name);
-    await expect(unanswered).not.toContainText(f.out.name);
-    await expect(unanswered.getByRole("link", { name: "Answer for yourself" }))
-      .toHaveAttribute("href", `/captains?match=${f.matchId}#captain-check-in`);
+    await expect(lineup.locator("summary")).toContainText(`${f.standin.name} for ${f.out.name}`);
+    await expect(checkin).toHaveJSProperty("open", true);
+    await expect(checkin.locator("summary").first()).toContainText("You haven't answered yet");
+    await expect(checkin).toContainText(f.teammate.name);
+    await expect(checkin).toContainText(f.standin.name);
 
     // The captain's own check-in.
     await main.getByRole("button", { name: "✓ I'm in", exact: true }).first().click();
@@ -261,8 +257,7 @@ test("a captain runs their team from the Captains page", async ({ page, request 
         }),
       )
       .toEqual({ status: "IN" });
-    await expect(unanswered).toContainText(`${everyone - 1} of ${everyone} haven't checked in`);
-    await expect(unanswered.getByRole("link", { name: "Answer for yourself" })).toHaveCount(0);
+    await expect(checkin.locator("summary").first()).toContainText(`You're in · 1 of ${everyone} in`);
     // Once the whole side has answered, nothing is left to do.
     const side = await db.teamMember.findMany({ where: { teamId: f.homeId }, select: { userId: true } });
     const playing = [...side.map((m) => m.userId), f.standin.id]
@@ -271,26 +266,24 @@ test("a captain runs their team from the Captains page", async ({ page, request 
       data: playing.map((userId) => ({ matchId: f.matchId, userId, status: "IN" })),
     });
     await page.reload();
-    await expect(main).toContainText("Nothing needs you right now");
+    await expect(checkin.locator("summary").first()).toContainText(`${everyone} of ${everyone} in`);
+    await expect(page.getByRole("tab", { name: "Match", exact: true })).toBeVisible();
     await db.matchAvailability.deleteMany({ where: { matchId: f.matchId, userId: { in: playing } } });
 
-    // The player's private team view uses this same kickoff revision and
-    // leads the captain back to the selected fixture, even at phone width.
+    // The public team page leads the captain back here, even at phone width.
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto(`/teams/${f.homeId}`);
-    await expect(main.locator("#team-prep").getByRole("button", { name: "✓ I'm in" }))
-      .toHaveAttribute("aria-pressed", "true");
-    const tools = main.getByRole("link", { name: "Captain tools", exact: true });
-    await expect(tools).toHaveAttribute("href", `/captains?match=${f.matchId}#matches`);
-    await expectNoHorizontalOverflow(page, "captain team prep");
+    const back = main.getByRole("link", { name: /^My Team/ });
+    await expect(back).toHaveAttribute("href", "/my-team");
+    await expectNoHorizontalOverflow(page, "own team page");
     // The captain's Share sits in More, whose panel stays on the screen.
     await expect(main.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
     await main.locator('summary[aria-label="More for this team"]').click();
     const share = main.getByRole("button", { name: "Share", exact: true });
     await expect(share).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
-    await tools.click();
-    await expect(page.locator("#captain-check-in")).toBeVisible();
+    await back.click();
+    await expect(checkin).toBeVisible();
     const brief = main.locator("summary").filter({ hasText: "Match brief for Discord" });
     await brief.click();
     const draft = main.getByRole("textbox", { name: "Match brief for Discord" });
@@ -302,12 +295,13 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     await page.setViewportSize({ width: 1280, height: 900 });
 
     // Move the match: a ready check sent from here.
+    await openStep(page.locator("#step-time"));
     await main.locator("summary").filter({ hasText: "Propose new times" }).click();
     await main.locator('input[name="customTime"]').fill(await localInput(page, 3));
     await main.getByRole("button", { name: "+ Add time" }).click();
     await main.getByRole("button", { name: /^Send ready check/ }).click();
     await expect(
-      page.getByText("Ready check sent — waiting on everyone else"),
+      page.getByText("Ready check sent. Waiting on everyone else"),
     ).toBeVisible();
     expect(
       await db.rescheduleRequest.count({
@@ -316,6 +310,7 @@ test("a captain runs their team from the Captains page", async ({ page, request 
     ).toBe(1);
 
     // Scrims: post a time, see it, cancel it.
+    await openPageTab(page, "My Team", "Scrims");
     const scrims = page.locator("#scrims");
     const start = scrims.locator('input[name="scheduledAt"]');
     const epoch = scrims.locator('input[name="scheduledAtTs"]');
@@ -399,7 +394,9 @@ test("a captain runs their team from the Captains page", async ({ page, request 
         },
       },
     });
-    await page.goto("/captains");
+    // Only the address's # changes from here, so load the staged scrim.
+    await page.goto("/my-team#scrims");
+    await page.reload();
     const desk = page.getByTestId("scrim-desk");
     await expect(
       desk.getByRole("heading", { name: `Your scrim vs ${f.awayName}` }),
@@ -416,7 +413,7 @@ test("a captain runs their team from the Captains page", async ({ page, request 
         .getByRole("link", { name: /Open below/ }),
     ).toHaveAttribute(
       "href",
-      new RegExp(`/captains\\?match=${f.matchId}&scrim=${scrim.id}#scrim-desk$`),
+      new RegExp(`/my-team\\?match=${f.matchId}&scrim=${scrim.id}#scrim-desk$`),
     );
     // A casual guest for this side, added and removed without leaving.
     await untilHydrated(page, desk);
@@ -442,8 +439,8 @@ test("a captain runs their team from the Captains page", async ({ page, request 
 
     // The team: rename it with the team page's own form.
     const renamed = `${f.homeName} Renamed`;
+    await openPageTab(page, "My Team", "Manage");
     const team = page.locator("#team");
-    await team.getByText("Edit team name and logo", { exact: true }).click();
     await team
       .getByRole("textbox", { name: `Name for ${f.homeName}`, exact: true })
       .fill(renamed);
@@ -453,58 +450,77 @@ test("a captain runs their team from the Captains page", async ({ page, request 
         db.team.findUniqueOrThrow({ where: { id: f.homeId }, select: { name: true } }),
       )
       .toEqual({ name: renamed });
-    await expect(main).toContainText(`${renamed} ·`);
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText(renamed);
 
-    // A phone: the team tab is Captains, and the page fits.
+    // A phone: the dock's team tab opens it, and every tab fits.
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/captains");
+    await page.goto("/my-team");
     const dock = page.getByRole("navigation", { name: "Quick navigation" });
     await expect(
-      dock.getByRole("link", { name: "Captains", exact: true }),
+      dock.getByRole("link", { name: "My Team", exact: true }),
     ).toHaveAttribute("aria-current", "page");
-    await expectNoHorizontalOverflow(page, "/captains at 390px");
-    const sections = main.getByRole("navigation", { name: "Captains sections" });
-    await untilHydrated(page, sections);
-    for (const label of ["Scrims", "Team", "Matches"]) {
-      const tab = sections.getByRole("link", { name: label, exact: true });
-      await tab.click();
-      await expect(tab).toHaveAttribute("aria-current", "location");
-      await expect(sections).toBeInViewport();
-      await expect(main.locator(`#${label.toLowerCase()}`)).toBeInViewport();
+    for (const [label, hash] of [["Roster", "roster"], ["Scrims", "scrims"], ["Manage", "team"], [/^Match/, "matches"]] as const) {
+      await openPageTab(page, "My Team", label);
+      await expect(page).toHaveURL(new RegExp(`#${hash}$`));
+      await expect(main.locator(`#${hash}`)).toBeInViewport();
+      await expectNoHorizontalOverflow(page, `My Team ${label} at 390px`);
     }
+    // Prep is a page of its own in the same bar.
+    await main.getByRole("link", { name: "Prep", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/teams/${f.homeId}/room`));
+    await expect(main.getByRole("navigation", { name: "My Team" }).getByText("Prep", { exact: true }))
+      .toHaveAttribute("aria-current", "page");
+    await expectNoHorizontalOverflow(page, "Prep at 390px");
     noErrors();
   });
 });
 
-test("a teammate who isn't captain gets no Captains link and a plain note", async ({
+test("a player runs their own week from My Team, without the captain's tools", async ({
   page,
   request,
 }) => {
   await withFixture(request, async (f) => {
     const noErrors = trackPageErrors(page);
-    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.setViewportSize({ width: 390, height: 844 });
     await login(page, f.teammate, "/");
     await expect(page).toHaveURL(/\/$/);
-    await expect(
-      page.getByRole("link", { name: "Captains", exact: true }),
-    ).toHaveCount(0);
     // Two days out, with nothing else to answer: the next match, no card.
     await expect(page.getByText(/Your next match · /)).toBeVisible();
     await expect(page.getByRole("region", { name: "Waiting on you" })).toHaveCount(0);
-    await page.goto("/captains");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Captains", exact: true }),
-    ).toBeVisible();
-    await expect(page.locator("#main")).toContainText(
-      "This page is for team captains",
-    );
+    await page.getByRole("navigation", { name: "Quick navigation" })
+      .getByRole("link", { name: "My Team", exact: true }).click();
+    await expect(page).toHaveURL(/\/my-team$/);
+    const main = page.locator("#main");
+    await expect(main.getByRole("heading", { level: 1, name: f.homeName, exact: true })).toBeVisible();
+    await expect(main.getByRole("tablist", { name: "My Team" }).getByRole("tab"))
+      .toHaveText(["Match", "Roster", "Scrims"]);
+    const checkin = page.locator("#captain-check-in");
+    await expect(checkin).toHaveJSProperty("open", true);
+    await untilHydrated(page, checkin);
+    await checkin.getByRole("button", { name: "✓ I'm in", exact: true }).click();
+    await expect
+      .poll(() => db.matchAvailability.findUnique({
+        where: { matchId_userId: { matchId: f.matchId, userId: f.teammate.id } }, select: { status: true },
+      }))
+      .toEqual({ status: "IN" });
+    await expect(checkin.locator("summary").first()).toContainText("You're in");
+    // Nothing a captain does is offered.
+    await openStep(page.locator("#step-lineup"));
+    await expect(main.getByRole("link", { name: /Find a standin/ })).toHaveCount(0);
+    await openStep(page.locator("#step-time"));
+    await expect(main.locator("summary").filter({ hasText: "Propose new times" })).toHaveCount(0);
+    await openStep(page.locator("#match-report"));
+    await expect(main.getByRole("heading", { name: "Report your result" })).toHaveCount(0);
+    await openPageTab(page, "My Team", "Scrims");
+    await expect(main.getByRole("button", { name: "Post availability" })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page, "a player's My Team");
     noErrors();
   });
 });
 
 test("a signed-out visitor is sent to sign in first", async ({ page }) => {
   await page.goto("/captains");
-  await expect(page).toHaveURL(/\/login\?next=(%2F|\/)captains/);
+  await expect(page).toHaveURL(/\/login\?next=(%2F|\/)my-team/);
 });
 
 test("private availability powers a captain's existing ready check without auto voting", async ({ page, request }) => {
@@ -593,6 +609,7 @@ test("private availability powers a captain's existing ready check without auto 
     await expect(main.locator("[data-overlap-picks]")).toHaveCount(0);
     expect(await page.content()).not.toContain("Pacific/Chatham");
     await login(page, f.captain, "/captains?match=" + f.matchId);
+    await openStep(page.locator("#step-time"));
     const toggle = main.locator("summary").filter({ hasText: "Propose new times" });
     await untilHydrated(page, toggle);
     await toggle.click();
@@ -606,7 +623,7 @@ test("private availability powers a captain's existing ready check without auto 
     await expectNoHorizontalOverflow(page, "ready-check overlap picks");
     expect(await db.rescheduleRequest.count({ where: { matchId: f.matchId } })).toBe(0);
     await main.getByRole("button", { name: /^Send ready check/ }).click();
-    await expect(page.getByText("Ready check sent — waiting on everyone else")).toBeVisible();
+    await expect(page.getByText("Ready check sent. Waiting on everyone else")).toBeVisible();
     const sent = await db.rescheduleRequest.findFirstOrThrow({ where: { matchId: f.matchId, status: "PENDING" },
       include: { votes: true } });
     expect(JSON.parse(sent.options!)).toEqual(offered);

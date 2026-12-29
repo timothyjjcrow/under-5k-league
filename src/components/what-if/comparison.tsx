@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "@/components/app-link";
 import { Button, textLink } from "@/components/ui";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { readSavedScenario, type SavedScenario } from "@/lib/scenario-comparison";
@@ -18,8 +17,10 @@ function Snapshot({ label, value }: { label: string; value: SavedScenario }) {
   );
 }
 
-export function ScenarioComparison({ seasonId, current }: { seasonId: string; current: SavedScenario }) {
-  const key = "scenario:v1:" + LEAGUE_CONFIG.region + ":" + seasonId;
+export function ScenarioComparison({ seasonId, current, onRestore }: {
+  seasonId: string; current: SavedScenario; onRestore: (path: string) => void;
+}) {
+  const key = "scenario:v2:" + LEAGUE_CONFIG.region + ":" + seasonId;
   const [saved, setSaved] = useState<SavedScenario | null>(null);
   const [temporary, setTemporary] = useState(false);
   const same = saved && saved.path === current.path;
@@ -35,7 +36,7 @@ export function ScenarioComparison({ seasonId, current }: { seasonId: string; cu
     <details data-compare-scenarios className="rounded-lg border border-line-soft px-3 text-sm"
       onToggle={event => {
         if (event.currentTarget.open && !temporary) {
-          try { setSaved(readSavedScenario(window.sessionStorage.getItem(key), seasonId)); }
+          try { setSaved(readSavedScenario(window.sessionStorage.getItem(key))); }
           catch { setTemporary(true); }
         }
       }}>
@@ -56,8 +57,8 @@ export function ScenarioComparison({ seasonId, current }: { seasonId: string; cu
             {saved ? "Replace saved scenario" : "Save scenario"}
           </Button>
           {saved && <>
-            {!same && <Link rel="nofollow" scroll={false} href={saved.path}
-              className={textLink("inline-flex min-h-11 items-center")}>Restore picks</Link>}
+            {!same && <button type="button" onClick={() => onRestore(saved.path)}
+              className={textLink("min-h-11")}>Restore picks</button>}
             <button type="button" className={textLink("min-h-11")} onClick={() => save(null)}>Clear saved scenario</button>
           </>}
         </div>

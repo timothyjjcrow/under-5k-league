@@ -341,6 +341,7 @@ export default async function ComparePage({
         />
       ) : !a || !b ? (
         <EmptyState
+          inline
           title="Pick two players"
           description="Choose two players to compare their careers, hero pools and head-to-head record."
         />

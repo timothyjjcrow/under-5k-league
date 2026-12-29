@@ -45,8 +45,12 @@ test("players you follow survive reload, profile and filter changes", async ({ p
     for (const { id } of players.slice(0, 2)) {
       const row = pool.locator("li").filter({ has: page.locator(`a[href="/players/${id}"]`) }).first();
       const star = row.getByRole("button", { name: /^Follow / });
+      // A phone's one-line row keeps Follow in the card it opens.
+      const scout = row.getByRole("button", { name: /^Scouting for / });
+      await scout.click();
       await star.click();
       await expect(star).toHaveAttribute("aria-pressed", "true");
+      await scout.click();
     }
     await saved.click();
     await expect(pool).toHaveAccessibleName("Players you follow");

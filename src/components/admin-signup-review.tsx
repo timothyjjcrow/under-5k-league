@@ -12,6 +12,8 @@ import {
 /** Rows a phone shows before "Show all". From md the list scrolls in its own box. */
 const PHONE_ROWS = 12;
 
+const KIND = { captain: "Captain", player: "Player", standin: "Standin", removed: "Removed" };
+
 export type SignupReviewRow = ReviewFacts & {
   key: string;
   node: ReactNode;
@@ -31,7 +33,11 @@ function queueLabel({ id, count }: { id: ReviewGroup; count: number }) {
     case "volunteer": return `Wants captain (${count})`;
     case "unlinked": return `No Discord link (${count})`;
     case "flagged": return `Signup flags (${count})`;
+    case "captain": return `Captains (${count})`;
+    case "player": return `Players (${count})`;
     case "free": return `Free agents (${count})`;
+    case "standin": return `Standins (${count})`;
+    case "removed": return `Removed (${count})`;
   }
 }
 
@@ -40,13 +46,11 @@ export function AdminSignupReview({
   rows,
   listClassName,
   rowClassName,
-  standins = false,
 }: {
   label: string;
   rows: SignupReviewRow[];
   listClassName?: string;
   rowClassName?: string;
-  standins?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [group, setGroup] = useState<ReviewGroup>("all");
@@ -71,7 +75,7 @@ export function AdminSignupReview({
   }, []);
 
   return (
-    <div ref={list} data-signup-review={standins ? "standins" : "players"}>
+    <div ref={list} data-signup-review>
       {searchable || options.length > 1 || filtered || order !== "default" ? (
         <div className="mb-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -80,7 +84,7 @@ export function AdminSignupReview({
                 type="search"
                 value={query}
                 onChange={event => setQuery(event.target.value)}
-                placeholder={standins ? "Find a standin" : "Player or team"}
+                placeholder="Name or team"
                 aria-label={`Find a player in ${label}`}
                 className="h-11 min-w-0 flex-1 basis-40 rounded-lg border border-line bg-surface-2/50 px-3 text-base outline-none focus:border-accent/60 sm:h-10 sm:max-w-xs sm:text-sm"
               />
@@ -107,7 +111,7 @@ export function AdminSignupReview({
             ) : null}
           </div>
           {options.length > 1 ? (
-            <div role="group" aria-label={standins ? "Which standins to show" : "Which signups to show"}
+            <div role="group" aria-label="Which signups to show"
               className="flex flex-wrap gap-1.5">
               {options.map(option => (
                 <button key={option.id} type="button"
@@ -130,7 +134,7 @@ export function AdminSignupReview({
           ) : null}
           {visible.size === 0 ? (
             <p className="rounded-lg bg-bg/50 p-3 text-sm text-muted">
-              No matching {standins ? "standins" : "players"} in this view. Reset filters to see everyone.
+              Nobody matches in this view. Reset filters to see everyone.
             </p>
           ) : null}
         </div>
@@ -140,7 +144,7 @@ export function AdminSignupReview({
           <li key={r.key}
             data-person-name={r.name}
             data-person-team={r.team}
-            data-person-kind={standins ? "Standin" : "Player"}
+            data-person-kind={KIND[r.kind ?? "player"]}
             tabIndex={-1}
             hidden={!visible.has(r)}
             className={cn(rowClassName, folded && i >= PHONE_ROWS && "max-md:hidden")}>

@@ -9,15 +9,25 @@ export type ReviewFacts = {
   mmr: number;
   team?: string;
   freeAgent?: boolean;
+  /** What they are to the season. A player when absent. */
+  kind?: "captain" | "player" | "standin" | "removed";
 };
 
-const reviewGroups = ["all", "review", "volunteer", "unlinked", "flagged", "free"] as const;
+const reviewGroups = ["all", "review", "volunteer", "captain", "player", "free", "standin", "unlinked", "flagged", "removed"] as const;
 export type ReviewGroup = (typeof reviewGroups)[number];
 export type ReviewSort = "default" | "name" | "high" | "low";
 
 export function inReviewGroup(row: ReviewFacts, group: ReviewGroup) {
+  const { kind = "player" } = row;
+  // A removed signup is out of the league: only its own view (and a search of
+  // everyone) lists it, never a queue that asks for work.
+  if (kind === "removed") return group === "all" || group === "removed";
   switch (group) {
     case "all": return true;
+    case "captain": return kind === "captain";
+    case "player": return kind === "player";
+    case "standin": return kind === "standin";
+    case "removed": return false;
     case "review": return row.needsReview;
     case "volunteer": return row.volunteered;
     case "unlinked": return !row.linked;

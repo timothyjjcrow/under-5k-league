@@ -396,14 +396,12 @@ describe("adminMayAgreeToRequest", () => {
       "utf8",
     );
     expect(matchPage).toMatch(/<AdminMatchTools[^>]*?viewerId=\{viewer\.id\}/);
-    // /admin: every Standins card gets the signed-in admin, and its teams
+    // /admin: every match's cover block gets the signed-in admin, and its teams
     // are whole Team rows (captainId included).
     const adminFiles = adminPageFiles();
     const admin = haystackOf(adminFiles);
-    const cards = admin.match(/<StandinControls\b[^>]*>/g) ?? [];
-    expect(cards.length).toBeGreaterThan(0);
-    for (const card of cards) expect(card).toContain("viewerId={ctx.user.id}");
-    const controls = declarationSource(adminFiles, "StandinControls");
+    expect(admin).toContain("adminCover(season, data, ctx.user.id)");
+    const controls = declarationSource(adminFiles, "adminCover");
     expect(controls).toMatch(/<StandinMatchBlock[\s\S]*?viewerId=\{viewerId\}/);
     expect(controls).toContain("teams={data.teams}");
   });

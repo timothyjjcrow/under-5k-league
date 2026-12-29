@@ -80,12 +80,17 @@ async function checkRoomHeader(page: Page, stage: string) {
       name: /^(Sound on|Muted|Turn on sound)$/,
     });
     await expect(sound).toBeVisible();
-    const stripBox = (await strip.boundingBox())!;
-    const soundBox = (await sound.boundingBox())!;
+    // Both in one read: a new stage glides into view, and two reads of a
+    // moving page put the button 13px off a line it sits on.
+    const apart = await strip.evaluate((line, button) => {
+      const middle = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return box.y + box.height / 2;
+      };
+      return Math.abs(middle(line) - middle(button!));
+    }, await sound.elementHandle());
     expect(
-      Math.abs(
-        stripBox.y + stripBox.height / 2 - (soundBox.y + soundBox.height / 2),
-      ),
+      apart,
       `${stage} at ${width}px: Sound sits on the strip's line`,
     ).toBeLessThanOrEqual(6);
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
@@ -97,11 +102,15 @@ async function checkRoomHeader(page: Page, stage: string) {
  * the next-game queue. Use the longer accept phase to check both layouts. */
 async function checkPinnedClock(page: Page) {
   const clock = page.getByRole("button", { name: "Back to the match accept" });
-  const nav = page.getByRole("navigation", { name: "Inhouse sections" });
-  const duel = nav.getByRole("link", { name: "1v1" });
+  const tabs = page.getByRole("tablist", { name: "Inhouse" });
   const main = page.locator("[data-inhouse-countdown]");
   const viewport = page.viewportSize();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // A game someone only watches is one line under the queue; folded, it pins
+  // nothing.
+  const fold = page.locator("summary", { hasText: "is live · Accept" });
+  await expect(clock).toHaveCount(0);
+  await fold.click();
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 500 });
     // Partially hide just the timer, while its taller row is still visible.
@@ -114,24 +123,34 @@ async function checkPinnedClock(page: Page) {
       });
       await expect(clock).toBeInViewport({ timeout: 800 });
     }).toPass({ timeout: 5_000 });
-    // At the ladder both menus should be pinned. Below the end of the
-    // inhouse page the normal footer intentionally pushes them offscreen.
-    await page.locator("#inhouse-ladder").evaluate((ladder) => {
-      window.scrollBy({ top: ladder.getBoundingClientRect().top - 140, behavior: "instant" });
-    });
-    await expect(duel).toBeInViewport();
-    const button = (await clock.boundingBox())!;
-    expect((await duel.boundingBox())!.y).toBeGreaterThanOrEqual(button.y + button.height);
-    await duel.click();
-    await expect(page.locator("#inhouse-1v1")).toBeInViewport();
+    // The pinned clock and the tabs never cover each other.
+    const queue = tabs.getByRole("tab", { name: "Queue" });
+    if (await queue.evaluate((el) => el.getBoundingClientRect().bottom > 64)) {
+      const button = (await clock.boundingBox())!;
+      expect((await queue.boundingBox())!.y).toBeGreaterThanOrEqual(button.y + button.height);
+    }
     await clock.press("Enter");
-    await expect(page).not.toHaveURL(/#inhouse-1v1$/);
     await expect(page.getByRole("region", { name: "Ready check" })).toBeFocused();
     await expect(clock).toHaveCount(0);
     await expect(main).toBeInViewport({ ratio: 0.99 });
   }
   if (viewport) await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: null });
+}
+
+/**
+ * In a game, the other tabs carry a bar with its step and clock, and one
+ * button back to it.
+ */
+async function checkGameBar(page: Page, stage: RegExp) {
+  const tabs = page.getByRole("tablist", { name: "Inhouse" });
+  await expect(tabs.getByRole("tab", { name: "Game" })).toHaveAttribute("aria-selected", "true");
+  await tabs.getByRole("tab", { name: "Ladder" }).click();
+  const bar = page.getByRole("region", { name: "Your game" });
+  await expect(bar).toContainText(stage);
+  await bar.getByRole("button", { name: "Back to game" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(tabs.getByRole("tab", { name: "Game" })).toHaveAttribute("aria-selected", "true");
 }
 
 /** Optional review artifacts; keep CI's timed ready checks free of capture work. */
@@ -256,14 +275,15 @@ test("full lobby lifecycle: accept → vote → draft → ready → in progress"
   await expect(
     spectatorPage.getByRole("heading", { name: "Queue for the next game" }),
   ).toBeVisible();
+  await expect(spectatorPage.getByText(/you're next in line/i)).toHaveCount(0);
+  // Opens the folded game.
+  await checkPinnedClock(spectatorPage);
   await expect(
     spectatorPage.getByText("Spectating · join the next-game queue above."),
   ).toBeVisible();
-  await expect(spectatorPage.getByText(/you're next in line/i)).toHaveCount(0);
-  await checkPinnedClock(spectatorPage);
 
-  await page.getByRole("button", { name: "ACCEPT MATCH" }).click();
-  await expect(page.getByText(/Accepted — waiting/)).toBeVisible();
+  await page.getByRole("button", { name: "Accept match" }).click();
+  await expect(page.getByText(/Accepted\. Waiting/)).toBeVisible();
   await checkRoomHeader(page, "Accept");
   await captureRoom(page, "ready-check");
 
@@ -439,6 +459,7 @@ test("full lobby lifecycle: accept → vote → draft → ready → in progress"
 
   await checkRoomHeader(page, "Set up");
   await captureRoom(page, "setup");
+  await checkGameBar(page, /Teams are set/);
 
   // The setup phase carries the widest cards in the room (the copy chips and
   // both rosters); the room's other overflow tripwire covers only the QUEUE.

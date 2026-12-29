@@ -4,7 +4,7 @@ import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
 import {
   expectNoHorizontalOverflow,
   trackPageErrors,
-  untilHydrated,
+  untilHydrated, openScheduleView
 } from "../e2e-mid/helpers";
 
 async function expectFinalTracker(
@@ -13,6 +13,7 @@ async function expectFinalTracker(
   eliminated: string[],
 ) {
   await page.goto("/schedule");
+  await openScheduleView(page, "Table");
   // The playoff race is a tab of the standings card; a click before
   // hydration is lost.
   const race = page.getByRole("tab", { name: "Playoff race", exact: true });
@@ -130,7 +131,9 @@ test("a tied playoff place requires a BO1 weekend before the bracket starts", as
         .filter({ hasText: "Tiebreaker week · Week 6 · Best of 1" }),
     });
   await expect(result).toBeVisible();
-  await expect(adminBracket.getByRole("link", { name: "Manage game →", exact: true })).toBeVisible();
+  // The bracket's own link opens the game's row.
+  await untilHydrated(page, page.locator("#adm-schedule summary").first());
+  await adminBracket.getByRole("link", { name: "Manage game →", exact: true }).click();
   const form = result.locator('form:has(input[name="homeScore"])');
   const winnerName = (await form
     .locator('input[name="awayScore"]')
@@ -169,7 +172,7 @@ test("a tied playoff place requires a BO1 weekend before the bracket starts", as
       .getByRole("heading", { name: "Playoff bracket", exact: true }),
   ).toBeVisible();
   await expect(page.locator("#playoff-bracket")).toContainText(winnerName);
-  await expect(page.locator("#playoff-bracket")).not.toContainText(loserName);
+  await expect(page.getByRole("region", { name: "Playoff bracket", exact: true })).not.toContainText(loserName);
   await expect(page.getByTestId("tiebreaker-match-details")).toContainText(
     "1 of 1 series complete",
   );
@@ -423,7 +426,7 @@ for (const resetFinal of [false, true]) {
     }
     await expect(page.locator("#playoff-bracket")).toContainText(firstPlace);
     await expect(page.locator("#playoff-bracket")).toContainText(secondPlace);
-    await expect(page.locator("#playoff-bracket")).not.toContainText(thirdPlace);
+    await expect(page.getByRole("region", { name: "Playoff bracket", exact: true })).not.toContainText(thirdPlace);
     // Settled, the bracket folds to its one-line result; open it for the screenshot.
     const settledSummary = extraWeek.locator(":scope > summary");
     await expect(settledSummary).toContainText(

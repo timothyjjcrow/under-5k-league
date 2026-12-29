@@ -1,4 +1,4 @@
-// The Captains page's and Home's "3 of 5 haven't checked in": which match it
+// My Team's and Home's "3 of 5 haven't checked in": which match it
 // is about, and the words. Pure; `loadCaptainCheckins` reads the answers.
 
 import { MATCH_STATUS, WEEK_REMINDER } from "./constants";

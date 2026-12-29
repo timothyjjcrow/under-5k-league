@@ -32,8 +32,8 @@ test("sitewide spoiler protection keeps links, masks scores and follows the view
   await expect(match.getByRole("button", { name: "Reveal results", exact: true })).toBeVisible();
   await expect(scoreboard).toContainText("VS");
   await expect(scoreboard).not.toContainText("Series winner");
-  await expect(match.locator("#game-index")).toHaveCount(0);
-  await expect(scoreboard.getByRole("button", { name: "Show results sitewide" })).toBeVisible();
+  await expect(match.getByRole("tablist", { name: "Games" })).toHaveCount(0);
+  await expect(match.locator("#main").getByRole("button", { name: "Show results sitewide" }).first()).toBeVisible();
 
   await page.goto("/teams");
   const teams = page.getByRole("region", { name: "Team rosters" });
@@ -103,7 +103,7 @@ for (const width of [1280, 390]) {
     // From the page title, since the hidden-results bar itself takes a row.
     const drop = async (label: string) => {
       const title = await page.getByRole("heading", { level: 1 }).boundingBox();
-      const tabs = await page.getByRole("navigation", { name: label }).boundingBox();
+      const tabs = await page.locator(`[aria-label="${label}"]`).boundingBox();
       return Math.round(tabs!.y - title!.y);
     };
     await page.goto("/leaders");
@@ -113,7 +113,7 @@ for (const width of [1280, 390]) {
       .locator('a[href^="/teams/"]:not([href*="#"])').first().getAttribute("href");
     for (const [path, label, result] of [
       [player!, "Player pages", page.getByRole("group", { name: "Recent league games, newest first" })],
-      [team!, "Team sections", page.locator('[aria-label="Regular season record and roster average"]')],
+      [team!, "Team pages", page.locator('[aria-label="Regular season record and roster average"]')],
     ] as const) {
       await page.goto(path);
       await untilHydrated(page, reveal);

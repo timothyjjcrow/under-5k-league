@@ -72,7 +72,7 @@ import { ScoreEditor, KickoffEditor } from "@/components/admin/fixture-editor";
 import { LocalTime } from "@/components/local-time";
 import { MatchImportControls } from "@/components/match-import-controls";
 import { CoverPicker, type CoverTarget } from "@/components/admin/cover-picker";
-import { Badge, Card, LinkArrow, textLink } from "@/components/ui";
+import { Badge, Card, LinkArrow, textLink, FoldChevron } from "@/components/ui";
 
 /**
  * One match's admin controls, shared by /admin and the match page.
@@ -376,6 +376,19 @@ export function MatchResultRow({
       : partialFinal
         ? "An admin entered the final score. All imported stats are intact."
         : `Score derived from ${m.games.length} imported game${m.games.length === 1 ? "" : "s"}. Remove the incorrect game below; the series recomputes automatically.`;
+  // The row's first line: its week, where it stands and the way back up.
+  const heading = id ? (
+    <div className="flex min-w-0 basis-full items-center gap-2 text-xs text-muted">
+      {label}
+      <span className={m.status === MATCH_STATUS.LIVE ? "font-semibold text-accent" : ""}>
+        {m.status === MATCH_STATUS.COMPLETED ? `Bo${m.bestOf} · Final${m.forfeit ? " · forfeit" : ""}`
+          : m.status === MATCH_STATUS.LIVE ? "Live"
+            : !m.scheduledAt ? "No time set"
+              : m.scheduledAt.getTime() <= nowMs ? "Kickoff passed" : "Scheduled"}
+      </span>
+      <a href={`#${MATCH_FINDER_ID}`} className={textLink("ml-auto py-2")}>Find match ↑</a>
+    </div>
+  ) : label;
   return (
     <div
       id={id}
@@ -385,26 +398,16 @@ export function MatchResultRow({
         id && "scroll-mt-40 target:border-accent lg:scroll-mt-56",
       )}
     >
-      {id ? (
-        <div className="flex items-center justify-between gap-2 text-xs text-muted">
-          <span className={m.status === MATCH_STATUS.LIVE ? "font-semibold text-accent" : ""}>
-            {m.status === MATCH_STATUS.COMPLETED ? `Bo${m.bestOf} · Final`
-              : m.status === MATCH_STATUS.LIVE ? "Live"
-                : !m.scheduledAt ? "No time set"
-                  : m.scheduledAt.getTime() <= nowMs ? "Kickoff passed" : "Scheduled"}
-          </span>
-          <a href={`#${MATCH_FINDER_ID}`} className={textLink("py-2")}>Find match ↑</a>
-        </div>
-      ) : null}
       {!resultCorrectionOpen || importedFinal ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          {label}
+          {heading}
           <span className="min-w-0 flex-1 text-right [overflow-wrap:anywhere]">{home?.name ?? "?"}</span>
           <strong className="tabular-nums">
             {m.homeScore}–{m.awayScore}
           </strong>
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{away?.name ?? "?"}</span>
-          {m.status === MATCH_STATUS.COMPLETED ? (
+          {/* With an id the heading above already says Final. */}
+          {!id && m.status === MATCH_STATUS.COMPLETED ? (
             <Badge tone="success">
               {m.forfeit ? "final · forfeit" : "final"}
             </Badge>
@@ -420,7 +423,7 @@ export function MatchResultRow({
           className="flex flex-wrap items-center gap-2 text-sm"
           hidden={{ matchId: m.id, expectedActiveSeasonId, expectedScore: resultKey }}
         >
-          {label}
+          {heading}
           <ScoreEditor
             id={m.id}
             prefix={idPrefix}
@@ -539,7 +542,7 @@ export function MatchResultRow({
           {m.games.map((g) => {
             const winner = teams.find((t) => t.id === g.winnerTeamId);
             return (
-              <li key={g.id} className="flex items-center justify-between">
+              <li key={g.id} className="flex items-center justify-between gap-2">
                 <a
                   href={`https://www.opendota.com/matches/${g.dotaMatchId}`}
                   target="_blank"
@@ -565,9 +568,7 @@ export function MatchResultRow({
                       remove
                     </SubmitButton>
                   </ActionForm>
-                ) : (
-                  <span className="text-muted">read-only</span>
-                )}
+                ) : null}
               </li>
             );
           })}
@@ -794,7 +795,7 @@ export function StandinMatchBlock({
             {needing.length > 0 ? (
               <div className="rounded-md border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs">
                 ✗ Can&apos;t make it:{" "}
-                <b>{needing.map((r) => r.user.name).join(", ")}</b> — assign a
+                <b>{needing.map((r) => r.user.name).join(", ")}</b>. Assign a
                 standin below.
               </div>
             ) : null}
@@ -803,7 +804,7 @@ export function StandinMatchBlock({
                 key={rsvp.userId}
                 className="rounded-md border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs [overflow-wrap:anywhere]"
               >
-                ✗ Can&apos;t make it: <b>{rsvp.user.name}</b> — {note}.
+                ✗ Can&apos;t make it: <b>{rsvp.user.name}</b>: {note}.
               </div>
             ))}
             {standinOut.length > 0 ? (
@@ -1145,12 +1146,7 @@ export async function AdminMatchTools({
               see this.
             </p>
           </div>
-          <span
-            aria-hidden
-            className="text-muted transition-transform group-open/admin:rotate-180 motion-reduce:transition-none"
-          >
-            ▾
-          </span>
+          <FoldChevron className="text-muted group-open/admin:rotate-180" />
         </summary>
         <div className="space-y-3 border-t border-line-soft p-4">
           <MatchRowsHelp

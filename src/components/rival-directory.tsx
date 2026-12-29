@@ -99,6 +99,8 @@ function Directory({ peers, player, seasonId, selected }: Props) {
   const results = useMemo(() => directoryResults(peers, filter, query, alphabetical),
     [peers, filter, query, alphabetical]);
   const active = filters.find(f => f[0] === filter)!;
+  // A group nobody is in yet is a button to an empty list.
+  const offered = filters.filter(([value]) => value === "all" || value === filter || peers.some(peer => included(peer, value)));
   const shown = results.slice(0, limit);
   const side = filter === "with" || filter === "chemistry" ? "with"
     : filter === "against" || filter === "toughest" || filter === "playoffs" ? "against" : undefined;
@@ -123,7 +125,7 @@ function Directory({ peers, player, seasonId, selected }: Props) {
         <div className="space-y-3 px-3 py-3 sm:px-4">
           <div className="flex flex-wrap gap-2">
             <input ref={search} type="search" data-rival-search="" aria-controls={listId}
-              aria-label="Search teammates and opponents" placeholder="Search by player name"
+              aria-label="Search teammates and opponents" placeholder="Search players"
               className="min-h-11 min-w-0 flex-1 basis-48 rounded-lg border border-line bg-surface-2 px-3 text-base sm:text-sm"
               value={query} onChange={event => { setQuery(event.target.value); setLimit(pageSize); }} />
             <select aria-label="Sort players" aria-controls={listId} data-rival-sort=""
@@ -135,7 +137,7 @@ function Directory({ peers, player, seasonId, selected }: Props) {
             </select>
           </div>
           <div role="group" aria-label="Player relationships" className="flex flex-wrap gap-1.5">
-            {filters.map(([value, label]) => (
+            {offered.map(([value, label]) => (
               <button type="button" key={value} data-rival-filter={value} aria-pressed={value === filter}
                 aria-controls={listId} onClick={() => choose(value)}
                 className="min-h-11 rounded-lg border border-line bg-surface-2 px-2.5 text-sm font-medium text-muted hover:text-fg aria-pressed:border-accent/60 aria-pressed:bg-accent/10 aria-pressed:text-accent sm:min-h-9">

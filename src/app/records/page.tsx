@@ -8,14 +8,14 @@ import {
   type GameRecord,
   type PlayerRecord,
 } from "@/lib/records";
+import { StatsBar } from "@/components/stats-bar";
+import { ViewTabList, ViewTabPanel, ViewTabs } from "@/components/view-tabs";
 import { heroById, heroPagePath } from "@/lib/heroes";
 import { formatNetWorth } from "@/lib/utils";
 import { getSessionUser } from "@/lib/auth";
 import {
   Card,
   EmptyState,
-  SectionTitle,
-  textLink,
 } from "@/components/ui";
 import {
   PlayerRecords,
@@ -163,6 +163,17 @@ export default async function RecordsPage({
   const { extendedGames, eligibleGames } = view;
   const showsExtended = playerRecords.some((record) => EXTENDED_KEYS.has(record.key));
 
+  const seasonPicker = (
+    <SeasonSwitcher
+      inline
+      label="records"
+      basePath="/records"
+      seasons={switcherSeasons}
+      selectedId={selectedSeason?.id ?? null}
+      allSeasons
+    />
+  );
+
   return (
     <div className="space-y-6">
       <LandscapeHeader
@@ -176,20 +187,12 @@ export default async function RecordsPage({
       <StatsNav
         active="records"
         seasonId={selectedSeason?.id}
-        season={
-          <SeasonSwitcher
-            inline
-            label="records"
-            basePath="/records"
-            seasons={switcherSeasons}
-            selectedId={selectedSeason?.id ?? null}
-            allSeasons
-          />
-        }
       />
       <StatsDataNotice {...view.diagnostics} />
 
       {categoryCount === 0 ? (
+        <>
+        {seasonPicker}
         <EmptyState
           action={<SeasonBrowseLink seasonId={selectedSeason?.id} />}
           title={selectedSeason ? `No ${selectedSeason.name} records yet` : "No records yet"}
@@ -197,32 +200,39 @@ export default async function RecordsPage({
             ? "Stored games need a complete, valid 5v5 box score before they enter the record book."
             : "Records appear after league games are imported."}
         />
+        </>
       ) : (
         <>
-          {playerRecords.length > 0 ? (
-            <section aria-labelledby="player-records" className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <SectionTitle><span id="player-records">Player records</span></SectionTitle>
-                {gameRows.length ? (
-                  <a href="#match-records" className={textLink("text-sm font-medium")}>
-                    Match records <span aria-hidden>↓</span>
-                  </a>
-                ) : null}
-              </div>
-              <Card className="overflow-hidden">
-                <PlayerRecords rows={playerRows} />
-              </Card>
-            </section>
-          ) : null}
-
-          {book.games.length > 0 ? (
-            <section aria-labelledby="match-records" className="space-y-3">
-              <SectionTitle><span id="match-records" className="scroll-mt-24">Match records</span></SectionTitle>
-              <Card className="overflow-hidden">
-                <RecordList rows={gameRows} />
-              </Card>
-            </section>
-          ) : null}
+          {/* Player and match records are two views of one book. Their old
+              section links (#player-records, #match-records) open the view. */}
+          <ViewTabs
+            page
+            tabs={[
+              ...(playerRecords.length ? [{ key: "players", label: "Players", hash: "player-records" }] : []),
+              ...(gameRows.length ? [{ key: "matches", label: "Matches", hash: "match-records" }] : []),
+            ]}
+          >
+            <StatsBar className="mb-3">
+              <ViewTabList label="Record book views" className="self-auto [&>button]:sm:min-h-9 [&>button]:px-3" />
+              {seasonPicker}
+            </StatsBar>
+            {playerRecords.length > 0 ? (
+              <ViewTabPanel tab="players">
+                <Card id="player-records" className="scroll-mt-24 overflow-hidden">
+                  <h2 className="sr-only">Player records</h2>
+                  <PlayerRecords rows={playerRows} />
+                </Card>
+              </ViewTabPanel>
+            ) : null}
+            {gameRows.length > 0 ? (
+              <ViewTabPanel tab="matches">
+                <Card id="match-records" className="scroll-mt-24 overflow-hidden">
+                  <h2 className="sr-only">Match records</h2>
+                  <RecordList rows={gameRows} />
+                </Card>
+              </ViewTabPanel>
+            ) : null}
+          </ViewTabs>
 
           <p className="border-t border-line-soft pt-4 text-xs leading-relaxed text-muted">
             Only complete 5v5 box scores count, and a tie goes to whoever set the mark first. The closest finish needs 20 or more total kills. Open a record to see the marks that came next.

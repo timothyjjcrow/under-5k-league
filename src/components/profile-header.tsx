@@ -15,6 +15,7 @@ import {
   LinkArrow,
   RoleBadges,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { heroById, heroPagePath, heroPortrait, type Hero } from "@/lib/heroes";
 import {
@@ -69,6 +70,8 @@ export function ProfileHeader({
   nowMs,
   accountId,
   card,
+  form,
+  together,
   signupAbout,
   follow,
   tabs,
@@ -118,17 +121,18 @@ export function ProfileHeader({
   accountId: number | null;
   /** playerCardFacts: their season card, and the titles beside their name. */
   card: PlayerCardFacts;
+  /** Their league figures, shown in the card (ProfileForm). */
+  form?: React.ReactNode;
+  /** The viewer's own record with and against them ("You and them"). */
+  together?: React.ReactNode;
   /** What they wrote about themselves on the signup. */
   signupAbout: string | null;
 }) {
   const positions = parseRoles(signup?.roles);
   const roles = DOTA_ROLES.filter(({ key }) => positions.includes(key));
   const titles = championTitles(card.titles);
-  const hasLinks = Boolean(comparable || hasBroadcast || user.profileUrl || accountId || canSeeLeagueContact);
+  const hasLinks = Boolean((comparable && !together) || hasBroadcast || user.profileUrl || accountId || canSeeLeagueContact);
   const showPubRecord = pubScout && pubHasWindow(pubScout);
-  const longBio =
-    signupAbout &&
-    (signupAbout.length > 280 || signupAbout.split("\n").length > 4);
   return (
     <div>
       <div className={cn("landscape-band", styles.cover)}>
@@ -152,7 +156,8 @@ export function ProfileHeader({
           )}
         >
           <div className={styles.banner}>
-            {signatureHero ? (
+            {/* Not when the card already leads with that hero. */}
+            {signatureHero && !card.heroes.some((h) => h.heroId === signatureHero.hero.id) ? (
               <SignatureHero {...signatureHero} />
             ) : null}
             <div className={styles.identity}>
@@ -230,8 +235,9 @@ export function ProfileHeader({
                     ))}
                   </span>
                 ) : null}
+                {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} />}
               </div>
-              {careerScope && <ProfileCareerLinks playerId={user.id} scope={careerScope} />}
+              {signupAbout ? <About text={signupAbout} /> : null}
               {recentGames.length > 0 ? (
                 <LatestGames games={recentGames} href={playerGamesPath(user.id, careerScope?.selected?.seasonId)} />
               ) : null}
@@ -245,11 +251,13 @@ export function ProfileHeader({
                 captain: isCaptain,
                 standin: isStandin,
               })}
+              form={form}
               className="self-start rounded-xl border-white/15 bg-surface/95 shadow-lg"
             />
           ) : null}
         </div>
       </div>
+      {together}
       <div className="mt-3 overflow-hidden rounded-[var(--radius)] border border-line-soft bg-surface empty:hidden">
         {hasLinks || showPubRecord || pubLast?.quiet ? (
           <div className="space-y-3 bg-bg/35 px-4 py-2 sm:px-5">
@@ -257,7 +265,7 @@ export function ProfileHeader({
               {/* Compare lists players with an imported league game (the same
                   trusted lines as gameRows); anyone else, such as a standin who
                   never played, would open onto "Player unavailable". */}
-              {comparable ? (
+              {comparable && !together ? (
                 <Link
                   href={`/players/compare?a=${user.id}`}
                   className={textLink("inline-flex min-h-11 items-center gap-1 text-sm")}
@@ -368,34 +376,37 @@ export function ProfileHeader({
             ) : null}
           </div>
         ) : null}
-        {signupAbout ? (
-          <div className="border-t border-line-soft px-4 sm:px-6">
-            {longBio ? (
-              <details className="group">
-                <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-sm text-sm font-semibold text-fg">
-                  About
-                  <span className="flex items-center gap-2 text-xs font-medium text-info">
-                    <span className="group-open:hidden">Read full bio</span>
-                    <span className="hidden group-open:inline">Close bio</span>
-                    <span aria-hidden className="group-open:rotate-180">⌄</span>
-                  </span>
-                </summary>
-                <p className="max-w-prose pb-5 text-sm leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
-                  {signupAbout}
-                </p>
-              </details>
-            ) : (
-              <dl className="grid gap-1 py-4 text-sm sm:grid-cols-[4rem_minmax(0,1fr)] sm:gap-4">
-                <dt className="font-semibold text-muted">About</dt>
-                <dd className="max-w-prose leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
-                  {signupAbout}
-                </dd>
-              </dl>
-            )}
-          </div>
-        ) : null}
       </div>
     </div>
+  );
+}
+
+/** What they wrote about themselves, under their name. A long one shows how it
+ * starts and opens in place. */
+function About({ text }: { text: string }) {
+  const long = text.length > 160 || text.split("\n").length > 3;
+  if (!long) {
+    return (
+      <dl className="col-span-full text-sm">
+        <dt className="sr-only">About</dt>
+        <dd className="max-w-prose leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{text}</dd>
+      </dl>
+    );
+  }
+  return (
+    <details className="group col-span-full max-w-prose text-sm">
+      <summary className="flex min-h-11 cursor-pointer flex-col justify-center rounded-sm leading-relaxed">
+        <span className="line-clamp-2 [overflow-wrap:anywhere] group-open:hidden">
+          {text.replace(/\s+/g, " ").slice(0, 150)}…
+        </span>
+        <span className="flex items-center gap-2 text-xs font-medium text-info">
+          <span className="group-open:hidden">Read full bio</span>
+          <span className="hidden group-open:inline">Close bio</span>
+          <FoldChevron className="group-open:rotate-180" />
+        </span>
+      </summary>
+      <p className="pb-2 leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{text}</p>
+    </details>
   );
 }
 
@@ -526,7 +537,7 @@ export function UnjoinedProfile({
                   Your profile fills in once you sign up for a season or play an
                   inhouse.{" "}
                   <Link href="/me" className={textLink()}>
-                    Go to My account <LinkArrow />
+                    Open Settings <LinkArrow />
                   </Link>
                 </p>
               ) : null}

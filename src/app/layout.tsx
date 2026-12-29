@@ -29,14 +29,12 @@ import {
   getPublicHasHistory,
   getPublicHasLiveMatch,
   getPublicLeagueContent,
-  getPublicSeasonHasGames,
 } from "@/lib/public-navigation";
 import {
   getSeasonDraftStatus,
-  getViewerFantasyEntered,
   getViewerRegistration,
 } from "@/lib/queries";
-import { captainsPageOpen } from "@/lib/captains";
+import { myTeamOpen } from "@/lib/captains";
 import { joinSeasonCta, type NavContent } from "@/lib/site-nav";
 import { twitchConfigured } from "@/lib/twitch";
 import { siteDescription } from "@/lib/link-preview";
@@ -82,17 +80,17 @@ async function loadNavigation() {
   const [user, season] = await Promise.all([getSessionUser(), getActiveSeason()]);
   // The draft status, the viewer's signup and their fantasy entry are
   // request-cached (queries.ts): Home's page and link preview reuse them.
-  const [myTeam, draftStatus, registration, seriesLive, seasonHasGames, fantasyEntered, sessionRefreshDue] =
+  const [myTeam, draftStatus, registration, seriesLive, sessionRefreshDue] =
     await Promise.all([
       user && season
-        ? prisma.teamMember.findFirst({
-            where: { seasonId: season.id, userId: user.id },
-            // The team's captain and withdrawal ride along for the
-            // Captains link: no second query.
-            select: {
-              teamId: true,
-              team: { select: { captainId: true, withdrawn: true } },
+        ? // Their roster seat, or the team they captain without holding one:
+          // My Team opens for both, so its link has to show for both.
+          prisma.team.findFirst({
+            where: {
+              seasonId: season.id,
+              OR: [{ captainId: user.id }, { members: { some: { userId: user.id } } }],
             },
+            select: { id: true, withdrawn: true },
           })
         : null,
       // The menus hide Schedule, Fantasy and Pick'em until the auction is
@@ -109,32 +107,13 @@ async function loadNavigation() {
       season?.status === "REGULAR_SEASON" || season?.status === "PLAYOFFS"
         ? getPublicHasLiveMatch(season.id)
         : false,
-      // Fantasy is offered until its rosters lock. The first import stamps
-      // fantasyLockedAt; a season with games but no stamp is locked too. One
-      // indexed row behind the shared snapshot, only while picks can be open.
-      season &&
-      season.fantasyLockedAt === null &&
-      (season.status === "DRAFT" ||
-        season.status === "REGULAR_SEASON" ||
-        season.status === "PLAYOFFS")
-        ? getPublicSeasonHasGames(season.id)
-        : false,
-      // After the lock, only managers who entered keep Fantasy in their
-      // menus: one unique-key row, signed-in viewers only, once rosters can
-      // be locked.
-      user &&
-      (season?.status === "REGULAR_SEASON" ||
-        season?.status === "PLAYOFFS" ||
-        season?.status === "COMPLETE")
-        ? getViewerFantasyEntered(season.id, user.id)
-        : false,
       // A signed-in session more than a week old asks to be re-issued once
       // (<SessionRefresh>): a token check, no database.
       user ? getSessionRefreshDue() : false,
     ]);
   return {
-    user, season, myTeam, draftStatus, registration, seriesLive, seasonHasGames,
-    fantasyEntered, sessionRefreshDue,
+    user, season, myTeam, draftStatus, registration, seriesLive,
+    sessionRefreshDue,
   };
 }
 
@@ -159,8 +138,8 @@ export default async function RootLayout({
       getTeamHueStyleSheet().catch(() => ""),
     ]);
   const {
-    user, season, myTeam, draftStatus, registration, seriesLive, seasonHasGames,
-    fantasyEntered, sessionRefreshDue,
+    user, season, myTeam, draftStatus, registration, seriesLive,
+    sessionRefreshDue,
   } = navigation;
   const resultCursorAtRender = publicReadSignals.resultChangedAt;
   // Draft night during Signups: link the draft room before Start.
@@ -177,8 +156,6 @@ export default async function RootLayout({
     hasGames: leagueContent.hasGames,
     hasChampion: leagueContent.hasChampion,
     hasClips: leagueContent.hasClips,
-    fantasyLocked: season?.fantasyLockedAt != null || seasonHasGames,
-    fantasyEntered,
   };
   const join = joinSeasonCta({
     phase: season?.status ?? null,
@@ -221,15 +198,10 @@ export default async function RootLayout({
             }
             phase={season?.status ?? null}
             seasonName={season?.name ?? null}
-            myTeamId={myTeam?.teamId ?? null}
-            rostered={!!myTeam && !myTeam.team.withdrawn}
+            myTeamId={myTeam?.id ?? null}
+            rostered={!!myTeam && !myTeam.withdrawn}
             streaming={twitchConfigured()}
-            captaining={
-              !!user &&
-              !!season &&
-              myTeam?.team.captainId === user.id &&
-              captainsPageOpen(season, myTeam.team)
-            }
+            teamOpen={!!season && !!myTeam && myTeamOpen(season, myTeam)}
             draftStatus={draftStatus}
             content={navContent}
             join={join}

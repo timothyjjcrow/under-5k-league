@@ -278,10 +278,7 @@ function ScheduleFilters({
 
   return (
     <>
-      <div className={cn(
-        "flex flex-wrap items-center justify-between gap-x-3 gap-y-2",
-        heading && "xl:sticky xl:top-16 xl:z-20 xl:bg-bg xl:py-2",
-      )}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {heading}
         {live > 0 ? (
           <Button
@@ -601,6 +598,11 @@ export function ScheduleWeeks({
               currentWeek,
               openThrough,
             ));
+          // Mid-season, a finished week is its heading alone: the week being
+          // played starts near the top however late in the season it is. A
+          // team filter keeps the results, which are one line a week.
+          const headingOnly = collapsed && regular && !filterTeam && !statusFilter &&
+            openThrough != null && w.week < openThrough && completed === total;
           // One kickoff for the whole week is printed once, here; a card
           // then shows a time only when its own differs.
           const sharedTs = sharedKickoffTs(w.matches);
@@ -639,13 +641,14 @@ export function ScheduleWeeks({
                   // playoff pages and a column beside the table mid-season.
                   "@container overflow-hidden rounded-xl border bg-surface",
                   w.isCurrent
-                    ? "scroll-mt-24 border-accent/50 xl:scroll-mt-36"
+                    ? "scroll-mt-32 border-accent/50"
                     : "border-line-soft",
                 )}
               >
                 <h3
                   className={cn(
-                    "flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3",
+                    "flex items-center gap-2 px-3 sm:gap-3 sm:px-5",
+                    headingOnly ? "py-0.5" : "py-2 sm:py-3",
                     w.isCurrent ? "bg-accent/[0.05]" : "bg-surface-2/30",
                   )}
                 >
@@ -683,6 +686,14 @@ export function ScheduleWeeks({
                           />
                         </svg>
                       </button>
+                      {headingOnly && w.nightTs != null && w.nightInitial ? (
+                        <LocalTime
+                          ts={w.nightTs}
+                          variant="date"
+                          initial={w.nightInitial}
+                          className="text-sm font-normal text-muted"
+                        />
+                      ) : null}
                       {w.isCurrent ? (
                         <Badge tone="accent">This week</Badge>
                       ) : null}
@@ -699,7 +710,7 @@ export function ScheduleWeeks({
                         </Link>
                       ) : null}
                     </span>
-                    {sharedTs != null && w.matches[0].whenFull ? (
+                    {headingOnly ? null : sharedTs != null && w.matches[0].whenFull ? (
                       <LocalTime
                         ts={sharedTs}
                         variant="full"
@@ -737,12 +748,12 @@ export function ScheduleWeeks({
                     {/* "Final" is the grand final's word alone — a round
                         header reading "Grand final · 0 / 1 FINAL" said it twice
                         and meant two different things. */}
-                    <span className="mt-0.5 block text-xs uppercase tracking-wider">
+                    <span className={headingOnly ? "sr-only" : "mt-0.5 block text-xs uppercase tracking-wider"}>
                       {total ? "Played" : "Bye"}
                     </span>
                   </span>
                 </h3>
-                {collapsed ? (
+                {headingOnly ? null : collapsed ? (
                   // A closed week still says who won: one line per series,
                   // each opening its match. Expanding shows the full cards.
                   w.matches.length > 0 || byeRow ? (
@@ -756,7 +767,7 @@ export function ScheduleWeeks({
                           className={cn(
                             "grid grid-cols-1 gap-px bg-line-soft",
                             w.matches.length > 1 && "@2xl:grid-cols-2",
-                            w.matches.length > 2 && "@5xl:grid-cols-3",
+                            threeAcross(w.matches.length) && "@5xl:grid-cols-3",
                           )}
                         >
                           {w.matches.map((m) => (
@@ -784,7 +795,7 @@ export function ScheduleWeeks({
                       className={cn(
                         "grid grid-cols-1 gap-px bg-line-soft",
                         w.matches.length > 1 && "@2xl:grid-cols-2",
-                        w.matches.length > 2 && "@5xl:grid-cols-3",
+                        threeAcross(w.matches.length) && "@5xl:grid-cols-3",
                       )}
                     >
                       {w.matches.map((m) => (
@@ -826,6 +837,9 @@ export function ScheduleWeeks({
   );
 }
 
+/** Three across once wide enough, except four, which fill two rows of two. */
+const threeAcross = (count: number) => count > 2 && count !== 4;
+
 /**
  * Surface-coloured blanks for a week's last, part-filled row of cards. The
  * grid draws its hairlines as the gap colour between cards (gap-px over
@@ -840,7 +854,7 @@ function GridFillers({
   as?: "div" | "li";
 }) {
   const two = count > 1 ? count % 2 : 0;
-  const three = count > 2 ? (3 - (count % 3)) % 3 : 0;
+  const three = threeAcross(count) ? (3 - (count % 3)) % 3 : 0;
   return Array.from({ length: Math.max(two, three) }, (_, i) => (
     <Tag
       key={i}
@@ -1117,7 +1131,7 @@ function RsvpBadge({ side }: { side: RsvpSide }) {
       )}
     >
       <span aria-hidden>
-        ✓{side.confirmed}/{side.expected}
+        {side.confirmed}/{side.expected} in
       </span>
       {side.out > 0 ? (
         <span aria-hidden className="text-danger">
@@ -1537,7 +1551,7 @@ function RescheduleChip({
       href={`/matches/${matchId}`}
       prefetch={false}
       aria-label={`Time change proposed — ${label}. Open the match page to answer the ready check.`}
-      title={`Time change proposed — ${label}`}
+      title={`Time change proposed: ${label}`}
       className="relative z-10 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-xs text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
     >
       <span aria-hidden>⏳</span>

@@ -229,9 +229,9 @@ function DiscordReachLine({
                 ? "linked players we could check are in the Discord server and pingable"
                 : "linked players are in the Discord server and pingable"}
               {g.missing > 0 ? (
-                <span className="text-danger"> — {g.missing} missing</span>
+                <span className="text-danger">: {g.missing} missing</span>
               ) : g.unknown === 0 && g.pending === 0 ? (
-                <span className="text-success"> — all of them</span>
+                <span className="text-success">: all of them</span>
               ) : null}
             </p>
           ) : null}
@@ -242,7 +242,7 @@ function DiscordReachLine({
                   after an expression across a source-line break — the same
                   bug the couldn't-check line documents below. */}
               {
-                " — pings to them land nowhere. If a player insists they're in the server, search the @handle in the member list: they likely linked a different account than the one they use, and the fix is re-linking from their My account page."
+                " — pings to them land nowhere. If a player insists they're in the server, search the @handle in the member list: they likely linked a different account than the one they use, and the fix is re-linking from their Settings page."
               }
             </p>
           ) : null}

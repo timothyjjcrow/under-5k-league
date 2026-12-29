@@ -53,7 +53,7 @@ export function ScrimLobbyCard({
     backupCaptainName: awayCaptainName,
   });
   const stepLabel = (text: string) => (
-    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-accent">
+    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent">
       {text}
     </p>
   );

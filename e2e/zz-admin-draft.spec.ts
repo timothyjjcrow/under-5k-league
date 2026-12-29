@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   expectNoHorizontalOverflow,
   expectOneRoomPollAtATime,
+  openAdminPerson,
   recordRoomPolls,
   trackPageErrors,
 } from "../e2e-mid/helpers";
@@ -56,21 +57,15 @@ test("admin runs draft night: captains nominate, bid, and get outbid in the brow
   ).toBeVisible();
 
   // Promote exactly OUR two players to captains (Cap One first → they get
-  // draft order 0 and the opening nomination). Rows are the items of the
-  // "Eligible players" list.
-  await page
-    .getByRole("list", { name: "Eligible players" })
-    .getByRole("listitem")
-    .filter({ hasText: "Cap One" })
+  // draft order 0 and the opening nomination). Each has one line in the
+  // season's list of people, which opens to the controls.
+  await (await openAdminPerson(page, "Cap One"))
     .getByRole("button", { name: "make captain" })
     .click();
   await expect(
     page.getByRole("heading", { name: /Captains \(1\)/ }),
   ).toBeVisible();
-  await page
-    .getByRole("list", { name: "Eligible players" })
-    .getByRole("listitem")
-    .filter({ hasText: "Cap Two" })
+  await (await openAdminPerson(page, "Cap Two"))
     .getByRole("button", { name: "make captain" })
     .click();
   await expect(
@@ -114,7 +109,8 @@ test("admin runs draft night: captains nominate, bid, and get outbid in the brow
   await expect(
     playerPage.getByText("Waiting for the admin to start the auction"),
   ).toBeVisible();
-  // First-time draftees get the rules up front, with real timer numbers.
+  // The rules are one tab away, with real timer numbers.
+  await playerPage.getByRole("tab", { name: "Bidding" }).click();
   await expect(playerPage.getByText("How the auction works")).toBeVisible();
   await expect(
     playerPage.getByText(/Every bid resets the 30s clock/),
@@ -149,6 +145,7 @@ test("admin runs draft night: captains nominate, bid, and get outbid in the brow
   await expect(
     page.getByText("Waiting for the admin to start the auction"),
   ).toBeVisible();
+  await page.getByRole("tab", { name: "Captains" }).click();
   const rosterCards = page.locator('section[aria-label="Team rosters"] > div');
   await expect(
     rosterCards.filter({ hasText: "Cap One" }).getByText("Nominates 1st"),

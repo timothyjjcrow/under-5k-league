@@ -26,7 +26,7 @@ export function CopyChip({
           await navigator.clipboard.writeText(value);
           pushToast("success", `Copied ${label}: ${value}`);
         } catch {
-          pushToast("error", "Couldn't copy — select it and copy manually");
+          pushToast("error", "Couldn't copy. Select it and copy manually");
         }
       }}
       title={`Copy ${label}`}

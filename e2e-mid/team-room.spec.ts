@@ -61,7 +61,7 @@ test("team room shares picks across plans, keeps strategies separate and blocks 
 
     await page.setViewportSize({ width: 375, height: 812 });
     await login(captain, room);
-    await expect(main.getByRole("link", { name: /Review coach access/ })).toHaveAttribute("href", "/scrims#coaches");
+    await expect(main.getByRole("link", { name: /Review coach access/ })).toHaveAttribute("href", "/my-team#team");
     await untilHydrated(page, playerCard);
     await playerCard.click();
     await main.locator('[data-pool-position="3"]').click();

@@ -3,7 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { AUTOMATION_GATE_TAG } from "@/lib/automation-gate-constants";
 import { requireUser } from "@/lib/auth";
-import { CAPTAINS_HREF } from "@/lib/captains";
+import { MY_TEAM_HREF } from "@/lib/captains";
 import { clampInt, localDate, str } from "@/lib/form";
 import { parseAccountId } from "@/lib/dota";
 import type { ActionResult } from "@/lib/action-result";
@@ -41,8 +41,8 @@ function refreshScrims(
 ) {
   revalidatePath("/scrims");
   if (scrimId) revalidatePath(`/scrims/${scrimId}`);
-  // The Captains page lists the team's scrims and draws the same controls.
-  revalidatePath(CAPTAINS_HREF);
+  // My Team lists the team's scrims and draws the same controls.
+  revalidatePath(MY_TEAM_HREF);
   // A booked scrim is automated work: the worker reads the league feed for
   // it (scrimFeedDueWhere). Booking, cancelling or finishing one moves that
   // work, so the cached automation gate must recompute its next wake.

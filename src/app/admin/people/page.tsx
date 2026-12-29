@@ -21,9 +21,9 @@ export const metadata = { title: "People · Admin" };
 export const maxDuration = 60;
 
 /**
- * People: the teams and their captains, roster moves (sign, release,
- * promote), every signup (make captain, remove, medal and MMR, reinstate),
- * chasing Discord links, and players over the medal limit asking to be let
+ * People: the teams, short rosters, one list of everyone with what an admin
+ * can do about each (make captain, sign, promote, release, remove, medal and
+ * MMR, reinstate), chasing Discord links, and players over the medal limit asking to be let
  * in, which covers inhouses too and so shows with or without a season.
  */
 export default async function AdminPeoplePage() {
@@ -32,21 +32,27 @@ export default async function AdminPeoplePage() {
   const { season, data, nowMs } = ctx;
   const captains = new Set(data?.teams.map(t => t.captainId));
   const players = data?.players.filter(p => !captains.has(p.userId)) ?? [];
+  const standinRegs = data?.standins.filter(s => s.type === REGISTRATION_TYPE.STANDIN) ?? [];
+  const standins = standinRegs.length;
+  const everyone = [...(data?.players ?? []), ...standinRegs];
+  // Rostered without an active signup: the list shows them too.
+  const listed = new Set(everyone.map(p => p.userId));
+  const unlisted = data?.teams.flatMap(t => t.members.filter(m => !listed.has(m.userId))) ?? [];
   const roster = new Set(data?.teams.flatMap(t => t.members.map(m => m.userId)));
   return (
     <AdminFrame tab="people" counts={ctx.tabCounts} sections={ctx.sections}>
       {season && data ? <PeopleFinder /> : null}
       {season && data ? (
         <PeopleTasks
-          signupCount={players.length}
+          total={everyone.length + unlisted.length + data.removed.length}
           volunteers={draftSetupOpen(season.status, data.draft?.status) ?
             players.filter(p => p.wantsCaptain).length : null}
           freeAgents={data.draft?.status === DRAFT_STATUS.COMPLETE ?
             players.filter(p => !roster.has(p.userId)).length : null}
-          review={players.filter(p => signupNeedsReview(regSignupFlags(p, season.maxMmr), !!p.user.discordId)).length}
-          standins={data.standins.filter(s => s.type === REGISTRATION_TYPE.STANDIN).length}
+          review={everyone.filter(p => signupNeedsReview(regSignupFlags(p, season.maxMmr), !!p.user.discordId)).length}
+          standins={standins}
           captains={data.teams.length}
-          links={players.filter(p => !p.user.discordId).length}
+          links={[...everyone, ...unlisted].filter(p => !p.user.discordId).length}
         />
       ) : null}
       {season && data ? (

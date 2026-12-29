@@ -11,11 +11,17 @@ describe("admin signup review", () => {
   it("combines search and one task, counting a player once even when they have several flags", () => {
     const result = signupReview(rows, "review", "reD al", "default");
     expect([...result.visible]).toEqual([rows[0]]);
-    expect(result.counts.map(c => c.count)).toEqual([3, 2, 2, 1, 2, 1]);
+    expect(result.counts.map(c => c.count)).toEqual([3, 2, 2, 0, 3, 1, 0, 1, 2, 0]);
     expect([...signupReview(rows, "free", "", "default").visible]).toEqual([rows[1]]);
   });
   it("does not imply the player volunteered when they only have an MMR or link issue", () => {
     expect([...signupReview(rows, "volunteer", "", "name").visible]).toEqual(rows.slice(0, 2));
+  });
+  it("keeps a removed signup out of every queue that asks for work", () => {
+    const gone = { ...rows[0], kind: "removed" as const };
+    const { counts } = signupReview([...rows, gone], "all", "", "default");
+    expect(counts.filter(c => ["review", "unlinked", "flagged"].includes(c.id)).map(c => c.count)).toEqual([2, 1, 2]);
+    expect([...signupReview([...rows, gone], "removed", "", "default").visible]).toEqual([gone]);
   });
   it("falls back to all when the last matching issue is resolved", () => {
     expect(signupReview(rows.slice(1), "unlinked", "", "default").active).toBe("all");

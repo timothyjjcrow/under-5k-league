@@ -114,6 +114,8 @@ export function seasonHero(
   viewer: HomeViewer,
   matches: Match[],
   championTeamId: string | null,
+  /** The inhouse queue isn't already leading the page. */
+  inhouseTile = false,
 ): HeroParts {
   const { season } = snapshot;
   const { user, isActiveReg, standinRegistrationOpen } = viewer;
@@ -300,17 +302,16 @@ export function seasonHero(
         />
       </Suspense>
     ) : null;
-  const aside =
-    nextMatch && standing ? (
-      <div className="space-y-2">
-        {nextMatch}
-        {standing}
-      </div>
-    ) : (
-      nextMatch
-    );
+  // Someone signed in with no team gets the queue beside the standin games.
+  const second =
+    standing ??
+    (user && action && inhouseTile ? (
+      <Suspense fallback={null}>
+        <InhouseStrip variant="tile" />
+      </Suspense>
+    ) : null);
 
-  return { action, meta, aside };
+  return { action, meta, aside: nextMatch, second };
 }
 
 /**
@@ -688,9 +689,9 @@ export async function SeasonView({
                 ? picksMissing > 0
                   ? picksOnCard
                     ? "Picks are open"
-                    : `${picksMissing} pick${picksMissing === 1 ? "" : "s"} to make — call it`
-                  : "All picks in — oracle board"
-                : `${pickemOpen} ${pickemOpen === 1 ? "match" : "matches"} open — call it`
+                    : `${picksMissing} pick${picksMissing === 1 ? "" : "s"} to make`
+                  : "All picks in. See the oracle board"
+                : `${pickemOpen} ${pickemOpen === 1 ? "match" : "matches"} open to call`
             }
           />
         ) : null}
@@ -700,7 +701,7 @@ export async function SeasonView({
             icon="🧙"
             title="Fantasy"
             hint={
-              fantasyLocked ? "Rosters locked — standings" : "Build your five"
+              fantasyLocked ? "Rosters locked. See the standings" : "Build your five"
             }
           />
         ) : null}

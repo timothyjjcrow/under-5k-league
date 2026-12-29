@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openAdminPerson, untilHydrated } from "../e2e-mid/helpers";
 
 test("home shows the signups phase for the seeded season", async ({ page }) => {
   await page.goto("/");
@@ -24,7 +25,7 @@ test("a new player can sign in and join the season", async ({ page }) => {
   await page.goto(
     `/api/auth/dev?name=${encodeURIComponent(name)}&steamId=${steamId}&redirect=/me`,
   );
-  await expect(page.getByRole("heading", { name: "My account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Join /, level: 1 })).toBeVisible();
 
   await page.getByLabel("Dota 2 MMR").fill("3500");
   await page.getByRole("button", { name: /Join the season|Update signup/ }).click();
@@ -62,6 +63,10 @@ test("a player's profile uses their Steam-verified Dota account", async ({
   await page.goto(
     `/api/auth/dev?name=Linker&steamId=${steamId}&redirect=/me`,
   );
+  // Someone still joining has the rest of their settings in one fold.
+  const settings = page.locator("summary").filter({ hasText: "Discord, Steam and Dota, alerts" });
+  await untilHydrated(page, settings);
+  await settings.click();
   await expect(
     page.getByRole("heading", { name: "Steam & Dota" }),
   ).toBeVisible();
@@ -91,7 +96,7 @@ test("admin sees the league control panel", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Admin", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: /phase control/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /phase control/i })).toBeVisible();
   // Seven tabs on every admin page; the handoff is on Season.
   const tabs = page.getByRole("navigation", { name: "Admin sections" });
   await expect(tabs.getByRole("link")).toHaveCount(7);
@@ -233,10 +238,7 @@ test("removing a captain before any fixtures exist takes one plain confirm", asy
     "/api/auth/dev?name=Admin&steamId=76561190000000001&admin=1&redirect=/admin/people",
   );
 
-  const dendiRow = page
-    .getByRole("list", { name: "Eligible players" })
-    .getByRole("listitem")
-    .filter({ hasText: "Dendi" });
+  const dendiRow = await openAdminPerson(page, "Dendi");
   await dendiRow.getByRole("button", { name: "make captain" }).click();
   await expect(
     page.getByRole("heading", { name: "Captains (1)" }),

@@ -149,19 +149,14 @@ export default async function MetaPage({
     />
   );
   const archivedId = season.isActive ? undefined : season.id;
-  const statsNav = (
-    <StatsNav
-      active="meta"
-      seasonId={archivedId}
-      season={
-        <SeasonSwitcher
-          inline
-          label="hero meta"
-          basePath="/meta"
-          seasons={seasonChoices}
-          selectedId={season.id}
-        />
-      }
+  const statsNav = <StatsNav active="meta" seasonId={archivedId} />;
+  const seasonPicker = (
+    <SeasonSwitcher
+      inline
+      label="hero meta"
+      basePath="/meta"
+      seasons={seasonChoices}
+      selectedId={season.id}
     />
   );
   const dataIssues = { invalidLines, malformedGames, unusableGames, unknownHeroLines, unmappedLines };
@@ -172,6 +167,7 @@ export default async function MetaPage({
       <div className="space-y-6">
         {pageTitle}
         {statsNav}
+        {seasonPicker}
         <StatsDataNotice {...dataIssues} />
         {/* The table holds the search once there is a table. */}
         <HeroSearch seasonId={archivedId} className="max-w-md" />
@@ -296,13 +292,13 @@ export default async function MetaPage({
           ) : null}
         </div>
       </section>
-      <HeroMetaTable rows={tableRows} seasonId={archivedId} />
+      <HeroMetaTable rows={tableRows} seasonId={archivedId} season={seasonPicker} />
       {neverPicked.length > 0 ? (
-        <details className="rounded-xl border border-line-soft bg-surface/60 px-4 py-3 text-sm">
-          <summary className="cursor-pointer font-medium text-fg">
+        <details className="rounded-xl border border-line-soft bg-surface/60 text-sm">
+          <summary className="cursor-pointer px-4 py-3 font-medium text-fg">
             {`${neverPicked.length} ${neverPicked.length === 1 ? "hero" : "heroes"} not picked yet`}
           </summary>
-          <p className="mt-2 leading-9 text-muted">
+          <p className="px-4 pb-3 leading-9 text-muted">
             {neverPicked.map((hero, index) => (
               <span key={hero.id}>
                 <Link className={textLink("whitespace-nowrap leading-5")} href={heroPagePath(hero, archivedId)}>

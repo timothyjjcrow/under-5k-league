@@ -15,8 +15,8 @@ import {
   removeTeamCoach,
 } from "@/app/actions/scrims";
 
-// A captain's scrim controls, drawn the same on /scrims and the Captains page
-// (/captains). Each posts to the scrim actions, which re-check that the viewer
+// A captain's scrim controls, drawn the same on /scrims and My Team
+// (/my-team). Each posts to the scrim actions, which re-check that the viewer
 // captains an active team before anything is written.
 
 export const SCRIM_INPUT_CLASS =

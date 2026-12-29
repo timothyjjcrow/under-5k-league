@@ -4,6 +4,7 @@ import { rankByCell } from "./leader-ranking";
 import {
   LEADER_STAT_KEYS,
   buildLeaderTable,
+  buildTeamTable,
   mvpGamesFloor,
   rateGamesFloor,
   type LeaderGame,
@@ -203,5 +204,45 @@ describe("buildLeaderTable", () => {
     expect(rateGamesFloor(9)).toBe(PER_GAME_MIN_GAMES);
     expect(mvpGamesFloor(1)).toBe(1);
     expect(mvpGamesFloor(7)).toBe(4);
+  });
+});
+
+describe("buildTeamTable", () => {
+  const five = (isRadiant: boolean, partial: Partial<PlayerStat>) =>
+    Array.from({ length: 5 }, () => line(null, { isRadiant, ...partial }));
+  const teamGame = (radiantTeamId: string | null, direTeamId: string | null, radiant: Partial<PlayerStat>, dire: Partial<PlayerStat>) => ({
+    radiantWin: true,
+    radiantTeamId,
+    direTeamId,
+    lines: [...five(true, radiant), ...five(false, dire)],
+  });
+
+  it("adds up the five for whichever side the team played, linked or not", () => {
+    const table = buildTeamTable([
+      teamGame("a", "b", { kills: 6, deaths: 2, gpm: 500 }, { kills: 2, deaths: 6, gpm: 300 }),
+      teamGame("b", "a", { kills: 4, deaths: 1, gpm: 400 }, { kills: 1, deaths: 4, gpm: 350 }),
+    ]);
+    const rows = new Map(table.rows.map((row) => [row.id, row]));
+    expect(rows.get("a")?.cells.killsPerGame?.label).toBe("17.5");
+    expect(rows.get("b")?.cells.killsPerGame?.label).toBe("15.0");
+    expect(rows.get("a")?.cells.gpm?.label).toBe("2,125");
+    expect(rankByCell(table.rows, (row) => row.cells.killsPerGame)[0].row.id).toBe("a");
+  });
+
+  it("leaves out a game with no settled sides and a total with a missing figure", () => {
+    const table = buildTeamTable([
+      teamGame(null, null, { kills: 9 }, { kills: 9 }),
+      { ...teamGame("a", "b", { kills: 1, gpm: 500 }, { kills: 1, gpm: 300 }) },
+    ]);
+    expect(table.rows.map((row) => row.games)).toEqual([1, 1]);
+    const partial = teamGame("a", "b", { kills: 1, gpm: 500 }, { kills: 1, gpm: 300 });
+    partial.lines[0] = { ...partial.lines[0], gpm: null };
+    const [a] = buildTeamTable([partial]).rows;
+    expect(a.cells.gpm).toBeUndefined();
+  });
+
+  it("ranks play, never wins", () => {
+    const keys = buildTeamTable([teamGame("a", "b", { kills: 1 }, { kills: 1 })]).stats.map((stat) => stat.key);
+    expect(keys).toEqual(["killsPerGame", "kda", "games"]);
   });
 });

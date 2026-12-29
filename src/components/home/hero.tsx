@@ -30,6 +30,8 @@ export type HeroParts = {
   action?: ReactNode;
   meta?: ReactNode;
   aside?: ReactNode;
+  /** The viewer's own second card: where their team stands. */
+  second?: ReactNode;
 };
 
 /** The viewer as the phase builders need them, worked out once by Home. */
@@ -87,8 +89,11 @@ export function HeroStat({
   );
 }
 
-/** Season information on the left, with the viewer's action or check-in
- * on the right. An aside must always render something, even on a bye. */
+/** For a visitor: the painting, what the league is and how to join. For a
+ * signed-in player (`slim`): a strip of it with the season's name, then what
+ * is theirs (their next match, what waits on them, where their team stands),
+ * then the league's own numbers. An aside must always render something, even
+ * on a bye. */
 export function Hero({
   phase,
   phaseLabel,
@@ -99,7 +104,9 @@ export function Hero({
   action,
   meta,
   aside,
+  second,
   rail,
+  slim = false,
 }: {
   phase: string | null;
   phaseLabel?: string;
@@ -112,7 +119,9 @@ export function Hero({
   action?: ReactNode;
   meta?: ReactNode;
   aside?: ReactNode;
+  second?: ReactNode;
   rail?: ReactNode;
+  slim?: boolean;
 }) {
   const live = active ?? (!!phase && phase !== "COMPLETE");
   const control =
@@ -120,11 +129,26 @@ export function Hero({
     (action ? (
       <HeroActions compact={phase === "REGULAR_SEASON"}>{action}</HeroActions>
     ) : null);
+  const league = meta ? (
+    <div
+      className={cn(
+        styles.stats,
+        "flex flex-wrap items-center gap-x-4 gap-y-1.5",
+        !slim && "mt-3 sm:mt-5",
+      )}
+    >
+      {meta}
+    </div>
+  ) : null;
+  const panel = control ? (
+    <div className={cn(styles.panel, !aside && styles.actions)}>{control}</div>
+  ) : null;
   return (
     <section
       id={phase === "REGULAR_SEASON" ? "season-overview" : undefined}
       className={cn(styles.hero, "scroll-mt-32 bg-bg")}
       data-phase={phase}
+      data-slim={slim || undefined}
     >
       <div className={styles.banner}>
         <Landscape place="home" />
@@ -175,27 +199,24 @@ export function Hero({
           >
             {title}
           </h1>
-          {phase !== "REGULAR_SEASON" && subtitle ? (
+          {phase !== "REGULAR_SEASON" && subtitle && !slim ? (
             <p className="mt-2 text-sm leading-relaxed text-fg">{subtitle}</p>
           ) : null}
           {pitch}
-          {meta ? (
-            <div
-              className={cn(
-                styles.stats,
-                "mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 sm:mt-5",
-              )}
-            >
-              {meta}
-            </div>
-          ) : null}
+          {slim ? null : league}
         </div>
-        {control ? (
-          <div className={cn(styles.panel, !aside && styles.actions)}>
-            {control}
-          </div>
-        ) : null}
+        {slim ? null : panel}
       </div>
+      {slim ? (
+        <div className={styles.mine}>
+          {phase !== "REGULAR_SEASON" && subtitle ? (
+            <p className="col-span-full text-sm leading-relaxed text-fg">{subtitle}</p>
+          ) : null}
+          {panel}
+          {second ? <div className="min-w-0">{second}</div> : null}
+          {league ? <div className="col-span-full">{league}</div> : null}
+        </div>
+      ) : null}
       {rail ? (
         <div
           className={cn(styles.rail, "max-lg:has-[[data-shortcuts]]:hidden")}

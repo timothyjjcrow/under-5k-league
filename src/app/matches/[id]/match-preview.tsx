@@ -214,18 +214,15 @@ export async function MatchPreview({
         ? captainRow.user
         : null;
     const subs = match.standins.filter((s) => s.teamId === teamId);
-    const replacedIds = new Set(
-      subs.map((s) => s.replaced?.id).filter(Boolean),
-    );
     const form = recentForm(
       teamId,
       seasonMatches.filter(
         (m) => m.homeTeamId === teamId || m.awayTeamId === teamId,
       ),
     );
-    return { teamId, name, logoUrl, roster, subs, replacedIds, form, captain };
+    return { teamId, name, logoUrl, roster, subs, form, captain };
   };
-  const sides = [
+  const sides: [MatchupSide, MatchupSide] = [
     side(
       match.homeTeamId,
       match.homeTeam.name,
@@ -249,10 +246,8 @@ export async function MatchPreview({
         nowMs={previewNow}
       />
 
-      {/* Who is playing comes before the numbers about them. Every card here
-          is full width, one above the other: each is split home | away
-          inside, and their heights follow the data (check-ins, how many
-          comfort picks), so side by side left a hole under one of them. */}
+      {/* One card compares the two teams: who is playing comes first, player
+          against player, then the numbers about them. */}
       <MatchupCard
         match={match}
         roundLabel={roundLabel}
@@ -261,20 +256,21 @@ export async function MatchPreview({
         regByUser={regByUser}
         rsvpByUser={rsvpByUser}
         canSeeNamedAvailability={canSeeNamedAvailability}
+        awaitingReplies={!match.scheduledAt || match.scheduledAt.getTime() > previewNow}
         nudge={nudge}
         pick={pick}
-      />
-
-      <TaleOfTheTape
-        match={match}
-        roundLabel={roundLabel}
-        seasonMatches={seasonMatches}
-        teams={seasonTeams}
-        mmrs={{
-          home: rosterMmrs(match.homeTeamId),
-          away: rosterMmrs(match.awayTeamId),
-        }}
-      />
+      >
+        <TaleOfTheTape
+          match={match}
+          roundLabel={roundLabel}
+          seasonMatches={seasonMatches}
+          teams={seasonTeams}
+          mmrs={{
+            home: rosterMmrs(match.homeTeamId),
+            away: rosterMmrs(match.awayTeamId),
+          }}
+        />
+      </MatchupCard>
 
       <RecordWatch lines={recordWatch} names={recordWatchNames} />
 

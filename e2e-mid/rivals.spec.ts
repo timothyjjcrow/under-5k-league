@@ -52,7 +52,13 @@ test("rivals browse teammates, opponents and hero picks from either perspective"
   await expect(detail.locator("[data-rival-game]").first()).toBeVisible();
   await page.setViewportSize({ width: 320, height: 740 });
   await expectNoHorizontalOverflow(page, "shared games on a phone");
-  await main.getByRole("navigation", { name: "Rivalry seasons" }).locator('a[href*="season=' + season + '"]').click();
+  // One season on record: the season buttons only show once a link names one.
+  await expect(main.getByRole("navigation", { name: "Rivalry seasons" })).toHaveCount(0);
+  const scoped = new URL(page.url());
+  scoped.searchParams.set("season", season);
+  await page.goto(scoped.pathname + scoped.search);
+  await expect(main.getByRole("navigation", { name: "Rivalry seasons" }).locator('a[href*="season=' + season + '"]'))
+    .toHaveAttribute("aria-current", "page");
   await expect(main.locator('[data-rival-scope="' + season + '"]')).toBeVisible();
   await expect(main.getByRole("navigation", { name: "Player pages" }).getByRole("link", { name: "Career" }))
     .toHaveAttribute("href", "/players/" + me + "/career?season=" + season);

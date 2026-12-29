@@ -11,8 +11,8 @@ import { careerProfilePath, playerGamesPath } from "@/lib/career-links";
 import { getRecordWatchBook } from "@/lib/cached-queries";
 import { heroById, heroPagePath, heroPortrait } from "@/lib/heroes";
 import { pickStandout } from "@/lib/profile-history";
-import { LeagueImpact } from "@/components/player-highlights";
 import { formatRecordMark } from "@/lib/records";
+import { formatPlayTime } from "@/lib/play-time";
 import { matchRoundLabel } from "@/lib/schedule";
 import { singleSearchParam } from "@/lib/search-params";
 import { shareMetadata } from "@/lib/share-metadata";
@@ -46,7 +46,7 @@ export async function generateMetadata(props: Props) {
 
 export default async function CareerPage(props: Props) {
   const { data, view, id, season } = await readCareer(props);
-  const { stats, player, seasonId } = view;
+  const { player, seasonId } = view;
   const seasons = careerSeasons(data);
   const story = playedSeasons(view.games)[0];
   const profile = careerProfilePath(id, seasonId);
@@ -61,7 +61,8 @@ export default async function CareerPage(props: Props) {
         subtitle={"Career · " + (season ? view.label : "All seasons")} story={story} tabs={data.games.length > 0}>
         {!data.games.length && <Link href={profile} className={buttonClasses("secondary", "sm")}>← Player profile</Link>}
       </PlayerPageHeader>
-        <nav aria-label="Career scope" className="flex max-h-36 min-w-0 flex-wrap items-center gap-2 overflow-y-auto py-1">
+        {/* One season reads the same either way, so there is nothing to pick. */}
+        {(seasons.length > 1 || seasonId) && <nav aria-label="Career scope" className="flex max-h-36 min-w-0 flex-wrap items-center gap-2 overflow-y-auto py-1">
           {[{ id: null, name: "All seasons" }, ...seasons].map(s => (
             <Link key={s.id ?? ""} href={careerPath(id, s.id)} aria-current={s.id === seasonId ? "page" : undefined}
               className={buttonClasses(s.id === seasonId ? "selected" : "secondary", "sm",
@@ -69,18 +70,17 @@ export default async function CareerPage(props: Props) {
               {s.name}
             </Link>
           ))}
-        </nav>
+        </nav>}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)]">
         {/* The numbers come first on a phone; the card to share follows. */}
         <Overview view={view} />
         <CareerCard view={view} />
       </div>
-      {!!stats.games && <LeagueImpact games={stats.games} impact={stats} career={!seasonId} />}
       <CareerAchievements badges={view.badges} season={!!season} />
       <CareerTimeline data={data} selected={seasonId} />
       {!!view.bests.length && (
         <Card data-career-records="">
-          <CardHeader title={season ? "Season bests" : "Personal bests"} subtitle="Open a mark to see the original box score."
+          <CardHeader headingLevel={2} title={season ? "Season bests" : "Personal bests"} subtitle="Open a mark to see the original box score."
             action={<Link href="/records" className={textLink("inline-flex min-h-11 items-center text-sm")}>League records →</Link>} />
           <CardBody className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
             {view.bests.map(r => {
@@ -93,14 +93,16 @@ export default async function CareerPage(props: Props) {
               return (
                 <Link key={r.key} data-career-best={r.key}
                   href={"/matches/" + encodeURIComponent(r.matchId) + (r.gameId ? "#game-" + encodeURIComponent(r.gameId) : "")}
-                  className="flex min-w-0 items-center gap-2 rounded-lg border border-line-soft bg-surface-2/50 p-3 text-sm hover:border-accent">
+                  className="flex min-w-0 items-center gap-2.5 rounded-lg border border-line-soft bg-surface-2/50 px-3 py-2 text-sm hover:border-accent">
                   {hero && <HeroIcon hero={hero} size={32} />}
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold tabular-nums">{formatRecordMark(r.key, r.value)}</p>
-                    <p className="text-xs text-muted">{hero?.name ?? "Unknown hero"} · {r.won ? "Win" : "Loss"}</p>
-                    {match && <p data-career-context className="mt-1 text-xs text-muted">
-                      {!season && match.season.name + " · "}{matchRoundLabel(match, 0)} · {opponent}
-                    </p>}
+                    <p className="text-xs leading-relaxed text-muted">
+                      {hero?.name ?? "Unknown hero"} · {r.won ? "Win" : "Loss"}
+                      {match && <span data-career-context>
+                        {" · "}{!season && seasons.length > 1 && match.season.name + " · "}{matchRoundLabel(match, 0)} {opponent}
+                      </span>}
+                    </p>
                     {holds.has(r.key + "." + r.gameId) && <p className="text-xs font-medium text-accent">League record</p>}
                   </div>
                   <LinkArrow />
@@ -126,12 +128,20 @@ function Overview({ view }: { view: CareerView }) {
     : best.stat.teamId === best.game.match.awayTeam.id ? best.game.match.homeTeam : null);
   const rows: [string, string | number | null | undefined, number?][] = [
     ["Gold / min", stats.gpm, stats.gpmGames], ["XP / min", stats.xpm, stats.xpmGames], ["Heroes", stats.heroes],
-    ["Match MVPs", stats.mvps], ["Longest win streak", stats.longestWinStreak], ["Titles", titles],
+    ["Match MVPs", stats.mvps], ["Best win streak", stats.longestWinStreak], ["Titles", titles],
   ];
+  // Marks an older import may lack: listed only when there is one.
+  const extra: typeof rows = [
+    ["In game", stats.durationSecs ? formatPlayTime(stats.durationSecs) : null],
+    ["Kill participation", stats.killParticipation != null ? stats.killParticipation + "%" : null],
+    ["Hero damage", stats.heroDamage], ["Hero healing", stats.heroHealing || null],
+    ["Tower damage", stats.towerDamage], ["Last hits", stats.lastHits],
+  ];
+  const mark = (value: string | number) => typeof value === "number" ? Math.round(value).toLocaleString("en-US") : value;
   const history = playerGamesPath(view.player.id, seasonId);
   return (
     <Card className="min-w-0">
-      <CardHeader title={seasonId ? "Season totals" : "Career totals"}
+      <CardHeader headingLevel={2} title={seasonId ? "Season totals" : "Career totals"}
         action={stats.games ? <Link href={history} className={textLink("inline-flex min-h-11 items-center text-sm")}>Game history →</Link> : undefined} />
       <CardBody className="space-y-3">
         {stats.games ? <>
@@ -141,14 +151,14 @@ function Overview({ view }: { view: CareerView }) {
             </p>
             <p>{stats.kills} kills · {stats.deaths} deaths · {stats.assists} assists · {stats.kda?.toFixed(1)} KDA</p>
           </div>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {rows.map(([label, mark, samples]) => (
-              <div key={label} className="rounded-lg bg-surface-2/70 px-3 py-2">
+          <dl data-league-highlights="" className="grid grid-cols-3 gap-2">
+            {[...rows, ...extra.filter(([, value]) => value != null)].map(([label, value, samples]) => (
+              <div key={label} className="min-w-0 rounded-lg bg-surface-2/70 px-2.5 py-2 sm:px-3">
                 <dt className="text-xs text-muted">{label}</dt>
-                <dd className="font-display text-lg font-semibold tabular-nums">{mark ?? "—"}</dd>
+                <dd className="font-display text-lg font-semibold tabular-nums">{value == null ? "—" : mark(value)}</dd>
                 {samples != null && samples < stats.games &&
-                  <dd className="text-xs text-muted">Recorded in {samples} of {stats.games} games</dd>}
-                {label === "Longest win streak" && mark == null && <dd className="text-xs text-muted">Missing game dates</dd>}
+                  <dd className="text-xs text-muted">{samples} of {stats.games} games</dd>}
+                {label === "Best win streak" && value == null && <dd className="text-xs text-muted">Missing game dates</dd>}
               </div>
             ))}
           </dl>

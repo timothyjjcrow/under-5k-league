@@ -74,14 +74,14 @@ describe("signupChecklist", () => {
   };
   const step = (
     steps: ReturnType<typeof signupChecklist>,
-    key: "steam" | "discord" | "signup",
+    key: "steam" | "discord" | "signup" | "done",
   ) => steps.find((s) => s.key === key)!;
   const ctas = (s: ReturnType<typeof step>) =>
     s.ctas.map((cta) => `${cta.kind}:${cta.label}`);
 
   it("is Steam, Discord, then the signup, with Steam already done", () => {
     const steps = signupChecklist({ ...base, discord: { status: "blocked", blocker: "link" } });
-    expect(steps.map((s) => s.key)).toEqual(["steam", "discord", "signup"]);
+    expect(steps.map((s) => s.key)).toEqual(["steam", "discord", "signup", "done"]);
     expect(step(steps, "steam")).toMatchObject({ state: "done", detail: "Signed in as Zai." });
   });
 
@@ -149,7 +149,7 @@ describe("signupChecklist", () => {
       detail: "Linked as @zai, and in the league's server.",
       ctas: [],
     });
-    expect(step(inServer, "signup")).toMatchObject({ state: "current", detail: "Fill in the form below." });
+    expect(step(inServer, "signup")).toMatchObject({ state: "current", detail: "Your MMR and the positions you play. The rest is optional." });
     const unknown = signupChecklist({ ...base, handle: "zai", discord: { status: "done", inServer: false } });
     expect(step(unknown, "discord").detail).toBe("Linked as @zai.");
     expect(step(unknown, "signup").state).toBe("current");

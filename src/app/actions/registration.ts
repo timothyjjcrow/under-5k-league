@@ -1648,7 +1648,7 @@ export async function refreshSteamProfile(
 }
 
 /**
- * My account's one refresh button: Steam name/avatar and the OpenDota medal,
+ * Settings' one refresh button: Steam name/avatar and the OpenDota medal,
  * public-data flag and scouting snapshot together. Each half keeps its own
  * cooldown claim and failure handling; the toast says what each one did.
  */

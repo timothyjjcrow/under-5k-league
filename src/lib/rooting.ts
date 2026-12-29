@@ -81,7 +81,7 @@ function compare(series: RootingSeries, stride: number, leaves: Counts[]) {
   if (series.impact === "none") for (const option of options) option.recommended = false;
 }
 
-/** Normal played-out regular series only. Pass projected simulator matches to
+/** Normal played-out regular series only. Pass projected What if matches to
  * condition the very same comparison on a fan's selected results. */
 function computeGuide(input: SimInput, focus: string): RootingGuide {
   const { teams, matches, season } = input;
@@ -173,7 +173,7 @@ function computeGuide(input: SimInput, focus: string): RootingGuide {
   return {
     mode: exact ? "exact" : "table", reason: exact ? null :
       "More than " + NORMAL_FORECAST_CAP.toLocaleString("en-US") +
-      " possible finishes remain. Pick scores in the simulator to narrow the field.",
+      " possible finishes remain. Pick more scores to narrow the field.",
     focus, cut, groupKey: group?.key ?? null, total: exact ? total : null, series,
   };
 }

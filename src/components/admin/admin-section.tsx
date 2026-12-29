@@ -1,3 +1,4 @@
+import { FoldChevron } from "@/components/ui";
 import { SectionReady } from "@/components/section-nav";
 import { cn } from "@/lib/utils";
 
@@ -54,12 +55,7 @@ export function AdminSection({
             </p>
           ) : null}
         </div>
-        <span
-          aria-hidden
-          className="shrink-0 text-muted transition-transform group-open:rotate-180"
-        >
-          ▾
-        </span>
+        <FoldChevron className="shrink-0 text-muted group-open:rotate-180" />
       </summary>
       <div className="border-t border-line">{children}</div>
     </details>

@@ -14,7 +14,7 @@ export function ProfileCareerLinks({ playerId, scope }: {
   const style = "min-h-11 min-w-0 px-3 text-center [text-shadow:none]";
   return (
     <nav data-profile-stats="shortcuts" aria-label="Player stats and stories"
-      className="col-span-full min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
+      className="min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
       {selected && <p className="text-xs text-muted">
         {selected.seasonName}{!played && " · No imported games"}
       </p>}

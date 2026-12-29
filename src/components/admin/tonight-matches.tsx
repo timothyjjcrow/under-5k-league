@@ -11,6 +11,7 @@ import { matchNightSide, nightSideLabel } from "@/lib/admin-match-night";
 import { AutoCheckLine } from "@/components/admin-match-tools";
 import { Badge, Card, CardBody, CardHeader, textLink } from "@/components/ui";
 import { AdminAnchor } from "@/components/admin/admin-section";
+import { EnterResult } from "@/components/admin/match-row";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
 
 /**
@@ -24,11 +25,14 @@ export function TonightMatches({
   season,
   data,
   slate,
+  listed,
   nowMs,
 }: {
   season: Season;
   data: AdminData;
   slate: AdminData["matches"];
+  /** The matches the To-do card above already takes a result for. */
+  listed: ReadonlySet<string>;
   nowMs: number;
 }) {
   const totalRounds = playoffTotalRounds(data.matches);
@@ -126,6 +130,7 @@ export function TonightMatches({
                     </div>
                   ) : null}
                   {check ? <AutoCheckLine check={check} /> : null}
+                  {listed.has(m.id) ? null : <EnterResult season={season} data={data} m={m} nowMs={nowMs} />}
                   {open ? (
                     <div className="flex flex-wrap items-center gap-x-5 text-xs">
                       <a

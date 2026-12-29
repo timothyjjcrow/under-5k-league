@@ -84,7 +84,7 @@ test("a shared pool roster survives reload and works from the phone filter sheet
       await expect(profile(opponent)).toBeVisible();
       await expect(profile(carry)).toHaveCount(0);
       await expectNoHorizontalOverflow(page, "roster filter on a phone");
-      await page.getByRole("button", { name: `Remove team filter for ${second.name}` }).click();
+      await page.getByRole("button", { name: `Remove filter: ${second.name}` }).click();
       await expect(profile(carry)).toBeVisible();
       await expect(profile(support)).toHaveCount(0);
       const search = page.getByRole("searchbox", { name: "Search players or heroes" });
@@ -163,8 +163,7 @@ test("the comparison boxes search by name, keep the first player and swap the ma
 
 test("a rankings link keeps the team and stat, and clearing keeps the stat", async ({ page }) => {
   const clean = trackPageErrors(page);
-  await page.goto("/leaders?stat=killsPerGame");
-  await page.getByRole("link", { name: "Jump to rankings" }).click();
+  await page.goto("/leaders?stat=killsPerGame#rankings");
   const rankings = page.locator("#rankings");
   const team = rankings.getByRole("combobox", { name: "Team" });
   await untilHydrated(page, team);
@@ -221,7 +220,7 @@ test("hero rankings reverse and the game log narrows to a result or player", asy
 test("record holders and the following marks link to their hero and box score", async ({ page }) => {
   const clean = trackPageErrors(page);
   await page.goto("/records");
-  const records = page.getByRole("region", { name: "Player records" });
+  const records = page.locator("#player-records");
   const toggle = records.getByRole("button", { name: "Show the next best: Most kills", exact: true });
   await untilHydrated(page, toggle);
   await toggle.click();

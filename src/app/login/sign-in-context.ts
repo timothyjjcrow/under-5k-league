@@ -30,7 +30,8 @@ export function signInContext(path: string): SignInContext {
     case "/schedule": return guest("View the schedule", "Sign in to return to the schedule and check in for your matches.");
     case "/draft": return guest("View the draft", "Sign in to return to the draft room.");
     case "/scrims": return guest("View scrims", "Sign in to return to practice matches.");
-    case "/captains": return { purpose: "Sign in with your captain account to manage your team." };
+    case "/my-team":
+    case "/captains": return { purpose: "Sign in to open your team: check-ins, lineup, roster and scrims." };
     case "/me": return { purpose: "Sign in to open your account and continue setting up for the league." };
     default: return { purpose: "Sign in to continue where you left off." };
   }

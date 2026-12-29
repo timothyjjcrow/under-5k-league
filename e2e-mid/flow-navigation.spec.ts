@@ -12,11 +12,11 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
     "/api/auth/dev?name=Flow+Captain&steamId=76561190000991001&redirect=/schedule",
   );
   const dock = page.getByRole("navigation", { name: "Quick navigation" });
-  // stage.ts makes this identity a captain: the team tab is Captains, and
-  // My Team is one tap away in the sheet.
+  // stage.ts makes this identity a captain: the dock's team tab is
+  // My Team, the page they run it from.
   await expect(
-    dock.getByRole("link", { name: "Captains", exact: true }),
-  ).toHaveAttribute("href", "/captains");
+    dock.getByRole("link", { name: "My Team", exact: true }),
+  ).toHaveAttribute("href", "/my-team");
   await expect(
     dock.getByRole("link", { name: "Schedule", exact: true }),
   ).toHaveAttribute("aria-current", "page");
@@ -25,10 +25,10 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
     expect(bounds.height).toBeGreaterThanOrEqual(44);
     expect(bounds.width).toBeGreaterThanOrEqual(44);
   }
-  const exploreButton = dock.getByRole("button", { name: "Explore league" });
+  const exploreButton = dock.getByRole("button", { name: "More pages" });
   await exploreButton.click();
   const explore = page.getByRole("navigation", {
-    name: "Explore league",
+    name: "More pages",
     exact: true,
   });
   await expect(
@@ -67,15 +67,12 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
   expect(toastBounds.y + toastBounds.height).toBeLessThan(
     (await dock.boundingBox())!.y,
   );
-  await expectNoHorizontalOverflow(page, "mobile dock and Explore");
+  await expectNoHorizontalOverflow(page, "mobile dock and More");
   // Global team navigation should not pretend a content row was clicked.
   await page.goto("/teams?view=flow-check");
-  await exploreButton.click();
-  await explore.getByRole("link", { name: "My Team", exact: true }).click();
-  await expect(page.locator("#main a[data-context-back]")).toHaveAttribute(
-    "href",
-    "/teams",
-  );
+  await dock.getByRole("link", { name: "My Team", exact: true }).click();
+  await expect(page).toHaveURL(/\/my-team$/);
+  await expect(page.locator("#main a[data-context-back]")).toHaveCount(0);
   // A short landscape screen still leaves the whole menu reachable: the
   // sheet sits between the header and the tab bar and scrolls to Merch.
   await page.setViewportSize({ width: 844, height: 390 });

@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { rivalDetail, rivalHeroes, rivalPath, rivalPeers, sharedGameCounts, type RivalHero } from "@/lib/rivalries";
 import { singleSearchParam } from "@/lib/search-params";
 import { shareMetadata } from "@/lib/share-metadata";
-import { ShareScenario } from "@/app/simulator/share";
+import { ShareScenario } from "@/components/share-scenario";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -89,7 +89,7 @@ export default async function RivalsPage(props: Props) {
           ? <RivalShare playerId={id} seasonId={seasonId} peerId={chosen.id} caption={caption} />
           : <ShareScenario key={path} caption={caption} path={path} label="Copy player history" />}
       </PlayerPageHeader>
-      <nav aria-label="Rivalry seasons" className="flex max-h-36 flex-wrap items-center gap-2 overflow-y-auto py-1">
+      {(seasons.length > 1 || seasonId) && <nav aria-label="Rivalry seasons" className="flex max-h-36 flex-wrap items-center gap-2 overflow-y-auto py-1">
         {[{ id: null, name: "All seasons" }, ...seasons].map(s => {
           const shared = s.id && counts ? counts.get(s.id) ?? 0 : null;
           return (
@@ -100,11 +100,11 @@ export default async function RivalsPage(props: Props) {
             </Link>
           );
         })}
-      </nav>
+      </nav>}
       {!!games.length && (
         <div className="flex flex-wrap items-center gap-x-5 border-y border-line-soft text-sm text-muted">
           <span className="py-2">{view.stats.teammates.length} teammates · {view.stats.opponents.length} opponents</span>
-          {!!peers.length && <a href="#directory" className={jump}>Find a player</a>}
+          {!!peers.length && chosen && <a href="#directory" className={jump}>Find a player</a>}
           {!!heroes.length && <a href="#enemy-heroes" className={jump}>Heroes faced</a>}
           {chosen && <Link href={rivalPath(id, seasonId)} className={jump}>Clear selection</Link>}
         </div>
@@ -136,8 +136,9 @@ function EnemyHeroes({ heroes, name, season }: { heroes: RivalHero[]; name: stri
   const losses = (r: RivalHero) => r.games - r.wins;
   const mostLosses = heroes.filter(h => losses(h) > 0)
     .sort((a, b) => losses(b) - losses(a) || b.games - a.games || a.heroId - b.heroId);
+  // Never lost to any of them: the one list takes both columns.
   const list = (rows: RivalHero[]) => (
-    <ul className="divide-y divide-line-soft">
+    <ul className={mostLosses.length ? "divide-y divide-line-soft" : "sm:grid sm:grid-cols-2 sm:gap-x-8 [&>li]:border-b [&>li]:border-line-soft"}>
       {rows.map(r => {
         const hero = heroById(r.heroId);
         const content = <>
@@ -159,7 +160,7 @@ function EnemyHeroes({ heroes, name, season }: { heroes: RivalHero[]; name: stri
     <Card id="enemy-heroes" className="min-w-0 scroll-mt-28">
       <CardHeader title="Heroes faced" subtitle={name + "’s record against each hero on the enemy team, across all lanes."} />
       <CardBody>
-        <div className="grid gap-4 sm:grid-cols-2 sm:gap-8">
+        <div className={mostLosses.length ? "grid gap-4 sm:grid-cols-2 sm:gap-8" : undefined}>
           <div>
             <h3 className="font-semibold">Most encountered</h3>
             {list(heroes.slice(0, 5))}

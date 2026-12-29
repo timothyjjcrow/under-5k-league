@@ -78,7 +78,7 @@ export async function takeBackRollCallAction(
   return {
     message:
       result.outcome === "out"
-        ? "Okay, you're off the roll call. If you can't play the season, withdraw your signup on My account so nobody drafts you."
+        ? "Okay, you're off the roll call. If you can't play the season, withdraw your signup in Settings so nobody drafts you."
         : "You weren't on the roll call.",
   };
 }

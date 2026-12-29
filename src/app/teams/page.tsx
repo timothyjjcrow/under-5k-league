@@ -55,6 +55,7 @@ import { cn } from "@/lib/utils";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { getTeamJersey } from "@/lib/team-jerseys";
 import { PowerRankingsCard } from "@/components/power-rankings-card";
+import { ViewTabList, ViewTabPanel, ViewTabs, type ViewTab } from "@/components/view-tabs";
 import {
   Avatar,
   Badge,
@@ -107,7 +108,7 @@ export default async function TeamsPage({
     );
   }
 
-  const [teams, matches, draft, viewer] = await Promise.all([
+  const [teams, matches, draft, viewer, anyLot] = await Promise.all([
     prisma.team.findMany({
       where: { seasonId: season.id },
       orderBy: { draftOrder: "asc" },
@@ -128,6 +129,8 @@ export default async function TeamsPage({
       select: { status: true, activeRunId: true, activeRun: { select: { provenance: true } } },
     }),
     getSessionUser(),
+    // Whether this season's auction left anything for the Draft recap tab.
+    prisma.draftLot.findFirst({ where: { run: { seasonId: season.id } }, select: { id: true } }),
   ]);
 
   if (teams.length === 0) {
@@ -287,6 +290,12 @@ export default async function TeamsPage({
     ]),
   );
   const powerFrozen = postseason;
+  const hasRecap = !!anyLot || !!recap;
+  const tabs: ViewTab[] = [
+    { key: "teams", label: "Teams", hash: "team-rosters" },
+    ...(power.length ? [{ key: "power", label: "Power rankings", hash: "power-rankings" }] : []),
+    ...(hasRecap ? [{ key: "draft", label: "Draft recap", hash: "draft-recap" }] : []),
+  ];
   const canCompare = teams.length > 1 && (
     postseason || season.status === SEASON_STATUS.REGULAR_SEASON || (isDraft && draft?.status === "COMPLETE")
   );
@@ -343,11 +352,14 @@ export default async function TeamsPage({
           })}
         />
       )}
-      <section aria-label="Team rosters" className="space-y-3">
+      <ViewTabs page tabs={tabs}>
+      {tabs.length > 1 ? <ViewTabList label="Teams views" /> : null}
+      <ViewTabPanel tab="teams">
+      <section id="team-rosters" aria-label="Team rosters" className="scroll-mt-24 space-y-3">
         <RosterDirectory
           key={season.id}
           seasonId={season.id}
-          heading={<h2 className="max-lg:sr-only text-lg font-semibold">Rosters</h2>}
+          heading={<h2 className="sr-only">Rosters</h2>}
           orderLabel={playoffStatus.size ? "Playoff run" : played ? "Standings" : "Draft order"}
           className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
           rosters={ordered.map((t) => {
@@ -410,16 +422,16 @@ export default async function TeamsPage({
                     aria-labelledby={`team-title-${t.id}`}
                     data-page-jump={t.name}
                     aria-describedby={`team-place-${t.id}${showBudget || row ? ` team-tally-${t.id}` : ""}`}
-                    className="group relative flex min-w-0 flex-1 items-center gap-2.5 py-4 pl-3.5 focus-visible:-outline-offset-2 roster-list:py-2"
+                    className="group relative flex min-w-0 flex-1 items-center gap-2.5 py-3 pl-3.5 focus-visible:-outline-offset-2 roster-list:py-2"
                   >
                     <TeamCrest
                       name={t.name}
                       seed={t.id}
                       logoUrl={t.logoUrl}
-                      size={56}
+                      size={48}
                       imageFit="cover"
                       fluid
-                      className="size-14 text-[22px] roster-list:size-10 roster-list:text-base"
+                      className="size-12 text-xl roster-list:size-10 roster-list:text-base"
                     />
                     <div className="min-w-0 flex-1">
                       <h3
@@ -467,6 +479,27 @@ export default async function TeamsPage({
                             Withdrawn
                           </Badge>
                         ) : null}
+                        {row ? <SiteResult>
+                          <span className="font-semibold">
+                            {seed ? <span className="font-normal text-muted">Regular season </span> : null}
+                            <SeriesRecord record={row} />
+                          </span>
+                        </SiteResult> : null}
+                        {form.length ? <SiteResult>
+                          <span className="inline-flex items-center" title="Recent series, newest first">
+                            <FormStrip form={form} size={4} />
+                          </span>
+                        </SiteResult> : null}
+                        {avgMmr > 0 ? (
+                          <span className="font-normal text-muted">
+                            <span className="font-semibold tabular-nums text-fg">{avgMmr}</span> avg MMR
+                          </span>
+                        ) : null}
+                        {captainRoles.length ? (
+                          <span className="font-normal text-muted">
+                            Captain plays <span className="text-fg">{captainRoles.join(", ")}</span>
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                     {showBudget || row ? (
@@ -490,37 +523,13 @@ export default async function TeamsPage({
                   </Link>
                   {!t.withdrawn && <FollowStar kind="teams" id={t.id} name={t.name} />}
                 </div>
-                {row || form.length || avgMmr || captainRoles.length ? (
-                  <div className={cn(
-                    "flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-y border-line-soft bg-surface-2/35 px-3.5 py-2 text-xs tabular-nums",
-                    "group-data-[view=list]/directory:lg:w-[33%] group-data-[view=list]/directory:lg:border-x group-data-[view=list]/directory:lg:border-y-0",
-                    (fixture || status) && "roster-list:max-lg:hidden",
-                  )}>
-                    {row ? <SiteResult>
-                      <span className="font-semibold">
-                        {seed ? <span className="font-normal text-muted">Regular season </span> : null}
-                        <SeriesRecord record={row} />
-                      </span>
-                    </SiteResult> : null}
-                    {captainRoles.length ? (
-                      <span className="text-muted">
-                        Captain plays <span className="text-fg">{captainRoles.join(", ")}</span>
-                      </span>
-                    ) : null}
-                    {avgMmr > 0 ? (
-                      <span className="text-muted">
-                        <span className="font-semibold text-fg">{avgMmr}</span> avg MMR
-                      </span>
-                    ) : null}
-                    {form.length ? <SiteResult>
-                      <span className="inline-flex items-center gap-1.5" title="Recent series, newest first">
-                        <span className="text-muted">Form</span>
-                        <FormStrip form={form} size={4.5} />
-                      </span>
-                    </SiteResult> : null}
-                  </div>
+                {/* The list shows no player links, so it names the five. */}
+                {members.length ? (
+                  <p className="hidden px-3.5 pb-2.5 pt-1.5 text-xs leading-relaxed text-muted [overflow-wrap:anywhere] roster-bare:block group-data-[view=list]/directory:lg:order-last group-data-[view=list]/directory:lg:w-full">
+                    {members.map((m) => m.user.name).join(" · ")}
+                  </p>
                 ) : null}
-                <CardBody className="p-3.5 roster-bare:hidden group-data-[view=list]/directory:lg:order-last group-data-[view=list]/directory:lg:w-full">
+                <CardBody className="p-3 roster-bare:hidden group-data-[view=list]/directory:lg:order-last group-data-[view=list]/directory:lg:w-full">
                   {/* Custom padding must reset PlayerLink's TAP_SAFE outdent so
                       wrapped roster links never overlap another tap target. */}
                   {showCaptain ? (
@@ -617,18 +626,27 @@ export default async function TeamsPage({
           })}
         />
       </section>
+      </ViewTabPanel>
 
-      <PowerRankingsCard rows={power} teams={powerTeams} frozen={powerFrozen} />
-
-      {/* The finished draft room renders the same card. */}
-      {recap ? (
-        <DraftRecapCard
-          recap={recap}
-          title={draftRecapTitle(draft?.status)}
-        />
+      {power.length ? (
+        <ViewTabPanel tab="power">
+          <PowerRankingsCard rows={power} teams={powerTeams} frozen={powerFrozen} />
+        </ViewTabPanel>
       ) : null}
 
-      <AuctionHistory seasonId={season.id} />
+      {hasRecap ? (
+        <ViewTabPanel tab="draft" className="space-y-5">
+          {/* The finished draft room renders the same card. */}
+          {recap ? (
+            <DraftRecapCard
+              recap={recap}
+              title={draftRecapTitle(draft?.status)}
+            />
+          ) : null}
+          <AuctionHistory seasonId={season.id} />
+        </ViewTabPanel>
+      ) : null}
+      </ViewTabs>
     </div>
   );
 }

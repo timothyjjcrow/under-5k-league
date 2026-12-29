@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { MATCH_PHASE, MATCH_STATUS } from "./constants";
 import {
   DOUBLE_BRACKET, doubleRoundName, doubleSlotReset, isDoubleSlot,
@@ -8,6 +7,7 @@ import { bracketRounds, bracketSkeleton, matchRoundLabel, roundName } from "./sc
 import { parseFormatConfig } from "./season-format";
 import { possibleSeriesScores } from "./series-outcomes";
 import type { SimInput, SimMatch, SimScore } from "./simulator";
+import { sha256Hex } from "./sha256";
 
 export type SimSide = {
   teamId: string | null;
@@ -68,7 +68,7 @@ export function awaitingEarlierGames(round: readonly Pick<SimBracketRow, "home" 
 }
 
 export function bracketPickKey(slot: string, home: string, away: string): string {
-  return createHash("sha256").update(JSON.stringify([slot, home, away])).digest("hex").slice(0, 16);
+  return sha256Hex(JSON.stringify([slot, home, away])).slice(0, 16);
 }
 
 type Slot = Pick<SimBracketRow, "slot" | "round" | "roundLabel" | "label"> & {

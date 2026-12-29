@@ -101,12 +101,15 @@ import { ReadyView } from "@/components/inhouse/ready-view";
 import { InProgressView } from "@/components/inhouse/in-progress-view";
 import { PendingResultsView } from "@/components/inhouse/pending-results-view";
 import { ConfirmButton } from "@/components/inhouse/confirm-button";
+import { useInhouseTabs } from "@/components/inhouse/inhouse-tabs";
 import {
   captainsChosenToast,
   draftedToast,
+  inhouseGameStatus,
 } from "@/lib/inhouse-room-view";
 import { InhouseAdminTools } from "@/components/inhouse/admin-tools";
 import { DuelSection } from "@/components/inhouse/duel-section";
+import { OtherGameFold } from "@/components/inhouse/other-game-fold";
 import { duelStake } from "@/lib/inhouse-duel";
 
 /**
@@ -818,29 +821,20 @@ export function InhouseRoom({
     };
   }, [state]);
 
-  // The first room response replaces a short loading message above the
-  // boards. Remember a direct section link until that layout change, unless
-  // the reader has already moved on. Row links manage their own focus.
-  const arrivalSection = useRef<string | null>(null);
-  const roomLoaded = state !== null;
+  // The page's tabs: the first one reads "Game" and the others carry this
+  // game's step and clock while the viewer is in one.
+  const pageTabs = useInhouseTabs();
   useEffect(() => {
-    if (roomLoaded) return;
-    const id = window.location.hash.slice(1);
-    if (!["inhouse-ladder", "inhouse-1v1", "recent-inhouse", "play-later", "opendota-setup"].includes(id))
-      return;
-    arrivalSection.current = id;
-    const cancel = () => { arrivalSection.current = null; };
-    const events = ["pointerdown", "touchstart", "wheel", "keydown", "hashchange", "popstate"];
-    for (const event of events) window.addEventListener(event, cancel, { passive: true });
-    return () => {
-      for (const event of events) window.removeEventListener(event, cancel);
-    };
-  }, [roomLoaded]);
+    if (!pageTabs || !state) return;
+    const game = inhouseGameStatus(state);
+    pageTabs.report(game && { ...game, offsetMs: offsetMsState });
+  }, [pageTabs, state, offsetMsState]);
 
   // On a phone the page's title, links and the stage strip sit above the
   // room, so a member reaching a stage that needs them (accept, vote, pick,
   // get into the Dota lobby) could see the clock but not the thing to press.
-  // Scroll that stage to the top once per stage; never for spectators.
+  // Open the room's tab and scroll that stage to the top once per stage, so a
+  // match found reaches a player reading the ladder; never for spectators.
   useEffect(() => {
     if (!state) return;
     const snap: InhouseFocusSnapshot = {
@@ -850,19 +844,15 @@ export function InhouseRoom({
     };
     const focus = shouldFocusStage(prevFocusRef.current, snap);
     prevFocusRef.current = snap;
-    const id = arrivalSection.current;
-    arrivalSection.current = null;
-    if (focus) {
-      stageRef.current?.scrollIntoView({
-        block: "start",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "auto"
-          : "smooth",
-      });
-    } else if (id && window.location.hash === `#${id}`) {
-      document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "instant" });
-    }
-  }, [state]);
+    if (!focus) return;
+    pageTabs?.open();
+    stageRef.current?.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+  }, [state, pageTabs]);
 
   // Flip the tab title while something needs this viewer's attention. Unlike
   // the chime this needs no sound toggle or prior-gesture audio unlock, so a
@@ -1273,7 +1263,7 @@ export function InhouseRoom({
             // Only claim success once the server agrees — the cancel can
             // legitimately lose to a result landing mid-confirm.
             if (await act({ action: "cancel", lobbyId: l.id })) {
-              pushToast("success", "Lobby cancelled — players re-queued");
+              pushToast("success", "Lobby cancelled. Players re-queued");
             }
           }}
         />
@@ -1281,55 +1271,31 @@ export function InhouseRoom({
     );
   };
 
-  // The other live games, read-only: nothing in them is the viewer's to
-  // accept, vote on or draft, while an admin keeps their per-game controls.
+  // The other live games, read-only and folded to one line each: nothing in
+  // them is the viewer's to accept, vote on or draft, while an admin keeps
+  // their per-game controls.
   const otherGame = (l: RoomLobby) => {
     const viewer: RoomMe = {
       ...state.me,
       ...otherGameFlags(state.me.isAdmin, l.status),
     };
     const label = gameLabel(l);
-    const body = (
-      <>
-        {stageView(l, viewer, soleWatched)}
-        {viewer.canCancel ? cancelButton(l) : null}
-      </>
-    );
-    // Beside the viewer's own game it folds away to one line.
-    if (lobby) {
-      return (
-        <details
-          key={l.id}
-          data-jump-group={label ?? inhouseGameLabel(l.slot)}
-          className="rounded-[var(--radius)] border border-line bg-surface/40"
-        >
-          <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-            <span className="font-medium text-fg">
-              {label ?? inhouseGameLabel(l.slot)}
-            </span>
-            <span>is also live · {roomStageLabel(l.status)}</span>
-          </summary>
-          <div className="space-y-3 border-t border-line p-4">{body}</div>
-        </details>
-      );
-    }
     return (
-      <section
+      <OtherGameFold
         key={l.id}
-        aria-label={label ?? "Live game"}
-        data-jump-group={label ?? undefined}
-        className="space-y-3"
+        name={label ?? (lobby ? inhouseGameLabel(l.slot) : "Live game")}
+        code={inhouseLobbyCode(l.id)}
+        text={`is ${lobby ? "also " : ""}live · ${roomStageLabel(l.status)}`}
+        jumpGroup={label ?? (lobby ? inhouseGameLabel(l.slot) : undefined)}
+        defaultOpen={!lobby && state.me.isAdmin}
       >
-        {label ? (
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            {label}
-            <span className="font-mono text-[11px] font-normal text-muted">
-              #{inhouseLobbyCode(l.id)}
-            </span>
-          </h2>
-        ) : null}
-        {body}
-      </section>
+        {(open) => (
+          <>
+            {stageView(l, viewer, soleWatched && open)}
+            {viewer.canCancel ? cancelButton(l) : null}
+          </>
+        )}
+      </OtherGameFold>
     );
   };
 

@@ -2,7 +2,7 @@ import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+import { expectNoHorizontalOverflow, openPageTab, trackPageErrors, untilHydrated } from "./helpers";
 
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
 test.afterAll(async () => { await db.$disconnect(); });
@@ -172,7 +172,7 @@ test("a caster manages their series, public availability and replay permissions 
     const recent = await db.broadcast.findFirstOrThrow({ where: { channelId: channel.id, videoId } });
     expect((await request.post("/api/test/cache")).ok()).toBe(true);
     await guest.goto("/watch");
-    const latest = publicView.getByRole("link", { name: /Latest replay/ });
+    const latest = publicView.locator('[data-tv-next] a[href^="/watch/archive?match="]');
     await expect(latest).toHaveAttribute("href", `/watch/archive?match=${previous.id}&replays=1#broadcast-${recent.id}`);
     await latest.click();
     const angles = publicView.getByRole("group", { name: "Choose a perspective" });
@@ -198,15 +198,16 @@ test("a caster manages their series, public availability and replay permissions 
     await angles.getByRole("link", { name: /Player POV/ }).click();
     await expect(frame).toHaveCount(0);
     await guest.setViewportSize(viewport);
-    const formats = publicView.getByRole("navigation", { name: "Replay format" });
+    const formats = publicView.getByRole("navigation", { name: "TV guide" });
     await formats.getByRole("link", { name: "Clips" }).click();
     await expect(guest).toHaveURL("/watch/archive?type=clips&match=" + previous.id);
-    await formats.getByRole("link", { name: "Full games" }).click();
+    await formats.getByRole("link", { name: "Replays" }).click();
     await expect(guest).toHaveURL("/watch/archive?match=" + previous.id);
     await expect(replay.first()).toBeVisible();
     await page.goto(studio + "#studio-replays");
     await untilHydrated(page, hide);
     await guest.goto("/teams/" + previous.homeTeamId);
+    await openPageTab(guest, "Team pages", "Matches");
     await expect(publicView.locator(`a[href="/watch/archive?team=${previous.homeTeamId}"]`)).toBeVisible();
     await guest.goto("/players/" + participant);
     await publicView.locator(`a[href="/watch/archive?player=${participant}"]`).click();

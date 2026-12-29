@@ -26,18 +26,20 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   the server's first streamed chunk (the loading skeleton). Pass
   `prefetch={null}` (Next's default) only for a link where an instant
   skeleton is worth a server render per view.
-- **Simulator picks are shareable scenarios.** Every score leads to a new
-  set of score links. Keep `/simulator` discoverable while excluding its
-  query variants, and the old `/rooting` ones that redirect there, in `robots.txt` and marking those links
-  `nofollow` in the shared link component. For previously discovered URLs,
-  `next.config.ts` sends GPTBot and meta-externalagent requests with
-  `season`, `team`, `p` or `b` to an uncached 204 response before rendering
-  the layout or computing standings. Keep these keys in sync with
-  `simulationCodec`. Browsers and Discord previews still get the scenario.
-- **`src/lib/site-nav.ts` is the one page list** behind the header, Explore,
-  the phone tab bar and the footer: one label, one group, one visibility rule
-  per page. It is pure so client, server and tests share it. Never add a second
-  list in a component.
+- **What if picks are shareable scenarios.** Schedule's What if works out
+  every pick in the browser, so a pick asks the server for nothing; the
+  address carries it (`/schedule?whatif=<team>&p=…&b=…`). `robots.txt` keeps
+  crawlers off that address and off the old `/simulator` and `/rooting`
+  queries, which only redirect now. `next.config.ts` still answers GPTBot and
+  meta-externalagent requests for `/simulator` with `season`, `team`, `p` or
+  `b` with an uncached 204.
+- **`src/lib/site-nav.ts` is the one page list** behind the header, the More
+  menu, the phone tab bar and the footer: one label, one group, one visibility
+  rule per page. It is pure so client, server and tests share it. Never add a
+  second list in a component.
+- **More has two groups, Play and League** (2026-12-28; it was Explore, with
+  four). Inhouse, Teams, Players and Stats are in the primary row and TV is
+  always in the top bar, so none is repeated under More.
 - **The header always links to TV.** On phones the short label keeps the
   full regional name for screen readers. Only the verified public listings
   from the shared heartbeat light up the red count and open the channel
@@ -65,35 +67,38 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   recap" resolves to the finished season's own `/seasons/<id>`.
 - **Inhouse holds a phone tab in every phase** (`phoneDock`): the bar is Home,
   the draft room or Schedule once there is one, Inhouse, then the viewer's
-  team, Join or Players, then Explore. It sat in the sheet from the draft to
+  team, Join or Players, then More. It sat in the sheet from the draft to
   the final, when the queue needs players most.
 - **`isActive` (`site-header.tsx`) stops "Teams" and "My Team" both
   highlighting** on your own team page.
-- **A sitting captain gets "Captains" right after My Team**
-  (`seasonNav(state, myTeamId, captaining)`), and on phones the tab bar's team
-  tab opens it while My Team moves to the sheet. The layout reads
-  `captaining` from the roster row it already loads (its team's `captainId`
-  and `withdrawn`), through `captainsPageOpen`: no extra query. See
-  [Captains](#captains-captains).
+- **There is one team entry, My Team** (2026-12-28). For anyone on a roster,
+  captain or player, it opens `/my-team` while the season is on
+  (`myTeamOpen`) and the public team page once it is over. The layout reads
+  what it needs from the roster row it already loads: no extra query.
+  `/captains` redirects there. See [My Team](#my-team-my-team).
 - **The signed-in player's own pages share one bar** (`AccountTabs` and
   `AccountHeader`, `src/components/account-tabs.tsx`): Signup & account
-  (`/me`), Availability, Following, Alerts and My coach. The tabs come first,
+  (`/me`, "Settings" in the menus), Availability, Following, Alerts and My
+  coach. The tabs come first,
   then the page's title. Someone who can still join the season sees the
   signup form at once: the bar is one row on a phone.
 - **`PageTabs` (`page-tabs.tsx`) is the one bar for pages that belong
   together** (Stats, a player's pages, the account pages, TV, How it works
   and Rules, inhouse history). Each tab is a page with its own address. For
-  views inside one card use `ViewTabs`. A bar whose longest word needs more
+  views inside one page or card use `ViewTabs`: with `page` its open view sits
+  in the address as a hash, a link to any section inside a closed view opens
+  that view first, and Back returns to it. A bar whose longest word needs more
   than an equal share passes `fit`.
-- **The menus have one Stats entry** ("Stats", `/leaders`), one "How it works
-  & rules" and one "Seasons & champions"; the pages behind them are tabs.
+- **The menus have one Stats entry** ("Stats", `/leaders`), one "Side games"
+  (Pick'em and Fantasy share a page top, `side-games-bar.tsx`), one "How it
+  works & rules" and one "Seasons & champions"; the pages behind them are tabs.
   Entries with `only: "search"` keep every page in league search by its own
   name, and `menuEntryPaths` lights the menu entry for each page behind it.
 - **Teams and Players link the practice auction only until the auction is
   over** (`practiceTime`); How it works and league search always do.
 - **The footer's page links show from `lg`:** a phone has the same pages in
-  its bar and Explore.
-- **The account menu has My account (`/me`), My profile
+  its bar and More.
+- **The account menu has Settings (`/me`), My profile
   (`/players/<id>`), Following (`/me/following`) and, where the league has a
   Twitch app, Stream a match.** My profile opens the
   public page captains scout. The layout passes the header
@@ -102,11 +107,15 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
 - **Page stats come from pure, tested helpers:** `summarizePlayerGames`
   (`player-stats.ts`, from each `Game`'s player JSON) for profiles,
   `recentForm`/`headToHead` (`team-matches.ts`) for team pages.
-- **`/leaders` opens on Weekly honors, then one ranking of every player**
+- **`/leaders` opens on one ranking of every player**
   (`leaders-explorer.tsx` over `leader-table.ts`): impact, KDA, kills and
   assists per game with `PER_GAME_MIN_GAMES`, kill involvement, sustain, GPM,
   net worth, most games, report card. No wins or win-rate ranking (they rank
   the team's record). Layout: [Stats pages](#stats-pages-leaders-meta-records-hall-of-fame-seasonsid).
+- **Every page top is one slim strip** (`<LandscapeHeader compact>`,
+  2026-12-28): the page's name, one line under it and the page's own buttons,
+  over the art. Four keep a scene of their own: Home for a visitor, a
+  champion's page, sign-in, and the live draft room.
 - **`/how-it-works` is the one-screen explainer** (`/features` redirects
   there); its rules are pure in `src/lib/how-it-works.ts` (tested). It prints
   the night through `seasonMatchNightLabel` (`match-night.ts`), never a
@@ -219,7 +228,8 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   `link-preview-images.ts` over the rules the pages use (standings, seeds,
   `playoffStatusChip`, `resolveChampionPresentation`, the season's crest hues).
   A kickoff is on the league's clock with its zone named: a picture can't
-  adapt to the viewer.
+  adapt to the viewer. The running season's address opens Schedule, so
+  Schedule's preview names that season's picture (`seasonPageMetadata`).
 - **A player's picture is their profile's season card** (`OgPlayerCard`, from
   `playerCardFacts` through `playerPictureText`; rules in
   `players-and-registration.md`): the season line as its kicker, avatar, name,
@@ -364,6 +374,16 @@ image has changed. The rules are in `next.config.ts`, and
   (`globals.css`) chains them with latin LAST: latin alone is preloaded and
   carries the resized-Arial fallback, which would catch any script listed
   after it. `src/app/fonts/oswald.test.ts` pins the chain and the files.
+- **One arrow says "this opens".** A plain `<summary>` gets it from
+  `globals.css`, after its words; a `list-none` summary that lays out its own
+  row draws `FoldChevron` (`ui.tsx`) and passes its group's `rotate-180`.
+  Never type a ▾ or ▸, and never leave the browser's triangle. In a row, the
+  words go in one `flex-1 min-w-0` span so the arrow can't wrap below them.
+- **Section titles carry no amber bar** (`SectionTitle`, `CardHeader
+  prominent`): beside every heading it marked nothing. Amber is for what
+  needs attention or is chosen.
+- **`EmptyState` is tighter on a phone,** where a nearly empty page is
+  mostly its box.
 - **Tokens:** `--color-surface-3` is an OPAQUE elevation step (translucent
   lets scrolled rows show through a table header); `--color-line-soft` is a
   rule inside a dense list (`--color-line` boxes every row).
@@ -593,13 +613,16 @@ image has changed. The rules are in `next.config.ts`, and
   them all via `homePageSource()` (`test/support/source-files.ts`), so moving
   code between files never escapes a guard. `Home()` fetches matches once;
   `SeasonView` computes the scenario report once for every consumer.
-- **The hero is identity plus ONE control slot.** Builders return
-  `{ action, meta, aside }`; `aside` wins the slot, and with no control the
-  identity column takes the full width. **Anything passed as `aside` must
-  render something** (a present-but-empty aside leaves a 23rem hole), which is
-  why `MyNextMatch` has a no-match branch and `SignupsAside` always renders. In
-  the regular season the aside takes the right half and the progress (meta)
-  rides under the title; with no aside, meta takes the right half.
+- **A visitor gets the painting; a signed-in player gets what is theirs**
+  (`slim`, 2026-12-28). For a visitor the hero is identity plus one control
+  slot. Signed in, outside COMPLETE, it is a short strip with the season's
+  name, then their own cards (`aside`: the next match and what waits on them;
+  `second`: where their team stands, or the inhouse queue for someone with no
+  team), then the league's numbers.
+- **Builders return `{ action, meta, aside, second }`;** `aside` wins the
+  control slot. **Anything passed as `aside` must render something** (a
+  present-but-empty aside leaves a 23rem hole), which is why `MyNextMatch` has
+  a no-match branch and `SignupsAside` always renders.
 - **"Waiting on you" is the slot's first card mid-season** (`WaitingCard`,
   `waiting-card.tsx`; Tim picked it, 2026-12-28): everything that needs an
   answer from the viewer, one row and one button each, and no card when
@@ -608,7 +631,7 @@ image has changed. The rules are in `next.config.ts`, and
   (`waiting-list-service.ts`) gathers it from the rules other surfaces use,
   so none can disagree: check-ins, votes on a new time and missing results
   are the bell's (`matchNotices`, run whatever the viewer's alert settings
-  say), a captain's duties are the Captains page's (`loadCaptainTodoRows`,
+  say), a captain's duties are My Team's (`loadCaptainTodoRows`,
   `loadCaptainCheckins`). The words and the order are pure
   (`waiting-list.ts`).
   - **The next match's check-in is answered in the card** from 24 hours
@@ -865,6 +888,12 @@ the league is already draftable and many visitors have joined. Write for both.
   line, places, seed names and movement. Home, the archive and the COMPLETE
   view use the same wrapper, and the head-to-head grid splits by group. A
   one-table season renders exactly the one table it always did.
+- **Group tables share one scoring key,** under the last table, stacked or
+  side by side. Each table used to print its own.
+- **Four results sit two and two** (`threeAcross`, `schedule-weeks.tsx`):
+  three across left two empty cells under the quarterfinals.
+- **The check-in count reads "3/5 in".** With a tick in front, "0/5" in amber
+  read as done.
 - **The season plan folds to one line** (`SeasonPlanFold`,
   `src/components/season-plan.tsx`): "Season plan · Two groups of 6 ·
   playoffs from Sat, Dec 19", opening to every step (`seasonPlan`), dates on
@@ -875,25 +904,42 @@ the league is already draftable and many visitors have joined. Write for both.
   `BreakNotice` above This week (the night, and when the league is back) and
   /admin's Breaks box sits under the season format
   ([season-schedule-playoffs](season-schedule-playoffs.md#breaks)).
+- **The page is three views: Matches, Table and Bracket** (`ViewTabs page`,
+  `src/components/view-tabs.tsx`; 2026-12-28). The bar sticks under the
+  header. Matches holds the weeks and the season plan, Table the standings
+  card, Bracket the draw, the tiebreakers and the projected first round. The
+  regular season opens on Matches, the playoffs and a finished season on
+  Bracket. It replaced one long page with a jump bar, a featured strip that
+  repeated the week, and the table above or below the weeks by screen width.
+- **Every old address still lands on its section.** The server renders all
+  three views and hides two, so `#standings`, `#playoff-bracket`,
+  `#head-to-head`, `#tiebreakers`, `?week=…#fixtures` and the rest open the
+  view that holds them. `SectionHashReveal` asks each hidden ancestor to open
+  (`REVEAL_EVENT`, `src/lib/section-events.ts`); choosing a view puts its
+  section in the address, so a reload and a shared link return to it. A new
+  section id a link can name goes in the page's `SectionHashReveal` list
+  (`schedule-views.test.ts`).
+- **A page that opened on a section scrolls to it once more after load, but
+  never after the reader has pressed, scrolled or typed** (`watchReader`,
+  section-nav.tsx; 2026-12-29). On a slow phone that second scroll landed
+  between a press and its release, and the tap did nothing.
 - **The standings are one card with three tabs:** Table, Head-to-head and
-  Playoff race (`ViewTabs`, `src/components/view-tabs.tsx`), the last two only
-  when the phase shows them. The server renders every panel and hides the
-  inactive ones, so the table shows before hydration. The Head-to-head and
-  Playoff race tabs carry the old fold ids (`#head-to-head`,
-  `#playoff-analysis`): a link to either selects it. The jump bar has a chip
-  for the race and none for Head-to-head, which is one tap from Standings
-  (tabs select on focus, which the bar gives its target).
-- **From `xl` the regular season leads with that card at full width,** above
-  the weeks (`xl:order-first`; phones keep the weeks first, with the jump bar
-  down to the table). Two groups' tables sit side by side once each has
-  30rem (`SeasonStandings sideBySide`), and their grids once each fits whole
+  Playoff race, the last two only when the phase shows them. The Head-to-head
+  and Playoff race tabs carry the old fold ids (`#head-to-head`,
+  `#playoff-analysis`): a link to either selects it.
+- **Two groups' tables sit side by side** once each has 30rem
+  (`SeasonStandings sideBySide`), and their grids once each fits whole
   (auto-fit tracks `seasonGridWidthRem` wide, from the larger group), so a
-  group of six needs no scrolling. It replaced a 30rem sticky rail that
-  scrolled on its own beside the page as soon as two groups' tables were
-  taller than the screen, with the grid scrolling sideways inside it (Tim,
-  2026-11-01: "There's two scroll bars"). Nothing on the page scrolls in its
-  own box at 1280px (`e2e-mid/schedule.spec.ts`). The playoffs and COMPLETE
-  keep one column (the bracket leads, the finished weeks fold away).
+  group of six needs no scrolling. Nothing on the page scrolls in its own box
+  at 1280px (Tim, 2026-11-01: "There's two scroll bars";
+  `e2e-mid/schedule.spec.ts`).
+- **What if lives on the Table and the Bracket** (`src/components/what-if/`):
+  one button swaps the official table or draw for the same one with pickable
+  scores, and "Back to the real table" swaps it back. The rules of the picks
+  are in [season-schedule-playoffs](season-schedule-playoffs.md#what-if).
+- **A finished week before the league's focus week is one heading line** (its
+  name, date, wrap link and series count; `headingOnly`), opening on tap.
+  Under a team or status filter it keeps its result lines.
 - **The head-to-head grid is compact** (`SeasonGrid`): rows carry the names
   (cut short on one line), columns only crest and rank with the name for
   screen readers and on hover, and an unplayed meeting reads "wk 5", never
@@ -909,10 +955,6 @@ the league is already draftable and many visitors have joined. Write for both.
   filter is "Filter by status" (live, results, open…) and reads "Any status"
   while a week is picked. It used to list the weeks again, with previous/next
   arrows beside it: three controls for one choice. `?week=` holds either.
-- **The featured strip skips the reader's own next match**
-  (`FixtureStrip skipMatchId`): the check-in card under it is that match.
-  With only late results left it steps aside too (`overdueIds`): the Overdue
-  results notice lists the same matches.
 - **The section title and the team filter share a row** (`ScheduleWeeks
   heading`); there is no dot legend.
 - **The page opens on the whole league, never filtered to the reader's
@@ -945,8 +987,8 @@ the league is already draftable and many visitors have joined. Write for both.
   result changes something. When every team makes the playoffs it is one list,
   "Everyone is in", with the seeds each team can still reach
   ([season-schedule-playoffs](season-schedule-playoffs.md)). The projected first round ("Playoff picture")
-  follows. It draws into the standings card's panel, not a card of its own.
-- **The season plan closes the page, and the subtitle is three facts** (the
+  is on the Bracket view.
+- **The season plan closes the Matches view, and the subtitle is three facts** (the
   season, the week and series count, the match night); "Kickoffs are shown
   in your time zone" sits under the weeks. On a phone the first fixture was
   about 1,400px down.
@@ -955,18 +997,6 @@ the league is already draftable and many visitors have joined. Write for both.
   controlled `<select>` snapped back to its old value meanwhile (the pick
   flickered to "All teams"; `e2e-mid/quality-of-life.spec.ts` reads it back
   at once).
-- **The jump bar** (`SectionNav`, in page order) lists what the phase renders
-  when there are three or more sections, or two in the regular season, where
-  the table is under every week; the regular season hides it from
-  `xl`, where the standings come first.
-- **The jump bar leaves the hash to the page** (`followHash={false}`,
-  `openNested="marked"`): the browser scrolls to `#fixtures` or
-  `#tiebreakers` and `ScheduleFold` opens itself, as before the bar existed.
-  A bar that also followed the hash re-scrolled the page after load and
-  fonts, and a re-scroll between the press and release of a click swallowed
-  it (the tiebreaker folds stayed shut in `e2e-postseason/tiebreaker.spec.ts`).
-  A chip opens only its own section, never a card's inner disclosures.
-  `schedule-jump-bar.test.ts` pins both props.
 - **Every `SectionNav` lights only a section still on screen**
   (`enteredSection` in `chip-bar.ts`): a busy phone delivers several scroll
   updates at once, and lighting the first one to enter left "Fixtures" lit
@@ -982,8 +1012,11 @@ the league is already draftable and many visitors have joined. Write for both.
 
 ## Teams (`/teams`, `/teams/[id]`)
 
-- **The index is three across from `xl`** (two from `md`), each card a
-  compact header (56px crest, name, one summary line) over the roster chips.
+- **The index is three tabs: Teams, Power rankings and Draft recap**
+  (`ViewTabs page`, `#team-rosters`, `#power-rankings`, `#draft-recap`), each
+  shown only when it has something in it (2026-12-28). It opens on the
+  teams, three across from `xl` (two from `md`), each card a compact header
+  (48px crest, name, one summary line) over the roster chips.
 - **A phone opens /teams as the compact list,** players folded away; a search
   or the List button brings the cards back (`?view=cards`). CSS decides
   (`data-view="auto"` with the `roster-list` and `roster-bare` variants in
@@ -994,42 +1027,28 @@ the league is already draftable and many visitors have joined. Write for both.
   season, the same figure as the team page's "Avg MMR" tile. It is left out,
   never shown as 0, while no member's MMR is known. The fixtures' rosters have
   no signups, so `boards.spec.ts` gives one team signups to check it.
-- **A team page is two columns from `lg` when it has a rail:** the main
-  column is the next series, the roster and every fixture; the rail (22rem,
-  24rem from `xl`) holds the hero pool, rematches and the playoff outlook.
-  A phone reads them in that order, so the overview, roster and matches
-  still lead. With nothing for the rail the page stays one column. The
-  jerseys keep the full width below: the shirt's front, then one back per
-  player linked to that player's product, then the whole shop
-  (`TeamJerseyLinks`).
-- **Both columns are `@container`s:** the roster goes two across and the
-  draft-phase overview splits at `@2xl` of the main column, and the hero
-  pool (`HeroPool columns="container"`) steps two, three, four across with
-  the rail's width, so it is two in the rail and wider on a tablet.
+- **A team page is four tabs: Overview, Matches, Heroes and Jerseys**
+  (2026-12-28), the last two only when there are any. Overview is the next
+  series, the roster and the playoff outlook; Matches also holds scrims, the
+  team's progress and repeat opponents. Every section kept its id, so an old
+  link to one opens the tab that holds it. The jerseys are the shirt's front,
+  then one back per player linked to that player's product, then the whole
+  shop (`TeamJerseyLinks`).
+- **Sections size to their own column** (`@container`): the roster goes two
+  across and the draft-phase overview splits at `@2xl`.
 - **A roster row keeps its chips on the name's line** (flex-wrap), so most
   rows are one 44px line instead of a name over an empty badge row. The
   signup MMR follows the rank badge ("3,400 MMR", left out while unknown): it
   is the number the standin rule measures cover against.
-- **The team's own people get a "Match prep" card** under the next series
-  (`match-prep.tsx` over `loadTeamWeek`, `team-week-service.ts`, and the pure
-  `teamWeekNotes`, `team-week.ts`): the side's check-in count (named answers
-  for the captain, through the check-in banner's own `loadCheckinSide`), then
-  one line per thing waiting, each linking to where it is dealt with (standin
-  lines to the game on the Standins page, the rest to the match-page card,
-  `captainCardHref`): a player out with no cover, an open seat, the other captain's
-  standin request, a ready check, the captain's own request waiting, and who
-  is standing in. A captain gets the scoreboard's jumps (`captainJumps`); a
-  player gets "Open the match to check in". It renders only for the team's
-  captain and roster on an unfinished series of the active season, streamed
-  in its own Suspense, so the public page pays nothing for it. The page used
-  to show a date and "Open match" (audit, 2026-11-10).
-  `src/app/teams/[id]/match-prep.test.ts` pins who gets it.
+- **The team page is the public one; the team's own people are pointed to
+  [My Team](#my-team-my-team)** by a button in its header. The "Match prep"
+  card it used to add for them moved there with everything else private.
 - **The next-series card shows the weekday and a countdown**
   (`ProfileMatchSpotlight`, shared with the profile: `LocalTime` "full" and
   `<Countdown>` while the state is "Next series").
-- **"Edit team name and logo" is one quiet line under the header,** its form
-  in a panel only when open: a once-a-season job was a full-width bar above
-  everything the captain came for. /captains folds the same form.
+- **"Edit team name and logo" is an admin's quiet line under the header,** its
+  form in a panel only when open. The captain's copy of the form is My Team's
+  Manage tab.
 - **On a phone the header's other links sit behind More** (`MoreMenu`:
   Compare teams, the team room, the pool, the draft room, archived
   standings); Captain tools, Follow and Share stay out. The team's
@@ -1081,7 +1100,9 @@ the filter rules are pure in `src/lib/player-pool.ts`
   Players toggles and the Positions bars. The results average includes
   every matching signup with a known MMR, including standins. Below xl,
   **Filters** opens the same controls in a native dialog with a live result
-  count. Closing it keeps the selected MMR range visible in the toolbar.
+  count: on a phone every filter is behind that one button, pinned with the
+  search, and each filter that is on shows as a chip above the list that
+  removes it in one tap (2026-12-28).
   The page grid is `xl:grid-rows-[auto_auto_1fr]` with the
   aside spanning all three rows, so a short list grows its own row (the
   `1fr`) to the aside's height instead of opening gaps between the toolbar
@@ -1092,15 +1113,16 @@ the filter rules are pure in `src/lib/player-pool.ts`
   header and every row (`ROW_GRID`, `lg:[grid-template-columns:var(--pool-columns)]`):
   Tailwind can't see a class built at runtime, and two copies drift until
   the header lies about its columns. The Inhouse, Pubs and Favorites
-  columns exist only when someone has that data. Below lg the avatar,
-  name, MMR and toggle share line one. A hero match gets a full line.
-  The remaining fields
-  (roles, the inhouse token, the Pubs cell, favorites from md, status)
-  wrap across the full width. From lg that wrapper is `display: contents`,
+  columns exist only when someone has that data. **On a phone a player is one
+  line** (2026-12-28): avatar, name, position numbers, MMR, one mark (their
+  team's crest, S for a standin, C for a captain volunteer; a playoff
+  volunteer on a team has the crest and the S) and the toggle;
+  the rest is in the card the line opens. A tablet adds a second line with
+  the inhouse token, the Pubs cell, favorites and status. From lg that wrapper is `display: contents`,
   so the same cells are grid columns in the header's order. Long team names
   wrap within their cell, clear of the extra favorite-hero count.
-- **The toggle sits beside the MMR below lg** (its own track), so line two
-  has the whole width and nothing can push it to a third line.
+- **The toggle sits beside the MMR below lg** (its own track), so nothing can
+  push it to another line.
 - **A row opens the draft room's scouting card under it** (`DraftPlayerCard`
   `variant="pool"`, built by `draftScout` from the pool's facts, with the
   card's `actions` slot holding Full profile, Dotabuff and the Discord tag
@@ -1177,9 +1199,15 @@ the filter rules are pure in `src/lib/player-pool.ts`
 
 ## Player profile and compare (`/players/[id]`, `/players/compare`)
 
-- **The season card sits beside the player's name and hero artwork from
-  `lg`.** On narrower screens it stacks below the name. External links and
-  the player's bio follow the header, with a disclosure for long bios.
+- **One season card answers "who is this"** (2026-12-28): their medal, MMR
+  and grade with their league record, streak, KDA and team place
+  (`ProfileForm`), beside the name from `lg` and under it below. The page
+  under the header never repeats those figures. What they wrote about
+  themselves sits under their name, a long one cut to its start.
+- **"You and them"** (`you-and-them.tsx` over `sharedRecord`,
+  `rivalries.ts`): a signed-in viewer who has shared league games with the
+  player sees their record with and against them, linking the full rivalry.
+  It reads the rows the profile already loaded.
 - **A player with league games has five pages behind one bar** (`PlayerTabs`
   over `playerTabs`, `src/lib/career-links.ts`): Overview, Games, Heroes &
   pubs, Career and Rivals. The chosen season rides on every tab. The bar
@@ -1214,6 +1242,12 @@ the filter rules are pure in `src/lib/player-pool.ts`
   still in the page). The career page shows every achievement. The
   "Recent pubs" card steps aside for the Pub scouting report, which covers
   the same games, and signup favorites are listed once, in Hero pool.
+- **Career has one block of totals** ("Career totals", or "Season totals" for
+  a chosen season), figures only an older import may lack listed when there is
+  one. A season picker shows only with two seasons to pick from, on Career
+  and Rivals.
+- **Rivals shows a filter only when it has players,** and "Find a player"
+  jumps only from a chosen pair.
 - **The League records card also shows the record within reach**
   (`recordWatchFor`, rules in `stats-and-side-games.md`): one "Within reach"
   row under any held-record chips, stored marks only ("Most kills · Career
@@ -1270,32 +1304,38 @@ of averages.
 
 ## The inhouse page (`/inhouse`)
 
-- **Order is the product:** the title row (`PageTitle compact`: "Inhouse",
-  the section nav from md, "Match history"; no tagline), the one top bar
-  (only while it has something on it, streamed: the planned inhouse night's
-  chip and Play later's soonest open times, three, or two beside the night,
-  earliest first, a link leading with its own, a fade on a side with more
-  off screen; [inhouse](inhouse.md#play-later)), the room, the
-  Play later card (players' own times in full, with posting; always here, a
-  time's link too, which only leads the bar with its time and outlines its
-  row), the inhouse night's card (only while one is set: "I'm in", the
-  headcount, who said they're in as profile chips, "Copy invite link", the
-  Discord event and calendar links; opened from the invite link it says
-  "I'm in" once), a phone's section nav (from md it sits in the title row),
-  `SceneStats`, ladder, recent results, then the OpenDota guide. The ladder
-  is why people return; the history sections are the costliest queries, so
-  they stream in below the room.
+- **The queue first, everything else a tab away** (Tim, 2026-12-28: "the
+  queue to be prominent", Play later "really isn't that important").
+  `InhouseTabs` (`src/components/inhouse/inhouse-tabs.tsx`, over `ViewTabs
+  page`) holds five: Queue, Play later, Ladder (the 5v5 ladder, `SceneStats`
+  and the 1v1 board), Results (once there are games) and Help (the OpenDota
+  guide and the running bans). The tabs share the title row from md and sit
+  under it on a phone.
+  - **The room is mounted on every tab,** so its polling, bell, desktop
+    alerts and one-tap join never stop. A stage that needs the viewer opens
+    the room's tab by itself, once per stage (`useInhouseTabs().open`); a
+    spectator is never moved.
+  - **While the viewer is in a game the first tab reads "Game"** and every
+    other tab carries a bar with the step, its clock and "Back to game"
+    (`GameBar`, fed by `inhouseGameStatus`).
+  - **Under the queue, never above it:** the planned night and the soonest
+    open times with their "I'm in" (`InhouseTimesStrip`), or one quiet line to
+    the Play later tab. That tab holds the full card, the night's card and
+    the busiest hours.
+  - Every old address opens its tab (`#inhouse-ladder`, `#inhouse-1v1`,
+    `#recent-inhouse`, `#result-<id>`, `#play-later`, `#inhouse-night`,
+    `#opendota-setup`, `?ladder=`, `?at=`, `?imin=1`, `?join=1`).
 - **The 1v1 mid card and leaderboard sit below the 5v5** ([inhouse-duels](inhouse-duels.md#the-card)):
   the room renders `DuelSection` (`<section aria-label="1v1 mid">`, h2 "1v1
   mid") after every 5v5 card, never above or inside the queue card, and the
   page streams the "1v1 mid leaderboard" (`duel-ladder-card.tsx`, section
-  `inhouse-1v1`, "1v1" in the section nav) after the 5v5 ladder, whether or
+  `inhouse-1v1`) after the 5v5 ladder on the Ladder tab, whether or
   not any 5v5 has been played. Its controls never share a 5v5 control's name
   (the 5v5 specs find theirs by name).
 - **The whole queue card fits the first screen** (Tim, 2026-10-10: "the
   entire queue on the screen when you go to the in-house page, you
-  shouldn't have to scroll down", with the bar where you can opt into a
-  time; his goal is a real browser window, not a full device screen; on
+  shouldn't have to scroll down"; his goal is a real browser window, not a
+  full device screen; on
   2026-10-11, "yes do the phone pass": a phone in Safari with both
   toolbars showing). On a fresh load the queue card, from its status to
   every slot and the positions count, sits under the 64px header and,
@@ -1304,7 +1344,7 @@ of averages.
   an iPhone 12 to 15 shows on first load) and in a laptop's browser window
   (1280x690, 1366x657, a screen less its tabs, address bar and dock), in
   every state the spec writes: signed out, signed in with or without a
-  signup's MMR, queued, 0 to 9 present, with and without the bar.
+  signup's MMR, queued, 0 to 9 present, with and without open times under it.
   `e2e-mid/zz-inhouse-queue-fit.spec.ts` measures it (and 375x667: required
   signed out, printed signed in), also prints 1440x790 without asserting
   it, and prints a table of every load's spare pixels (the visible bottom
@@ -1313,29 +1353,13 @@ of averages.
   rows of controls) and 1366x657, for every viewer. Run it with
   `FIT_FONT=Verdana` too: CI's Linux runner draws DejaVu Sans, wider than
   a Mac's SF Pro, and Verdana is a close stand-in, so a Mac sees the wraps
-  CI will. Its browsers run on a clock that reads 9 PM when it starts (a
-  whole-hour zone picked from the runner's clock), and it writes the times
-  and the night on that clock, so the bar's chips always carry their
-  widest words ("Tomorrow, 12:45 AM", a night named by its date) and the
-  spec checks them before measuring. Written from the runner's clock, the
-  words followed the hour: on 2026-10-11 the night's chip fell off a
-  laptop's bar in CI only on runs after 20:00 UTC.
+  CI will. Its browsers run on a clock that reads 9 PM when it starts, so
+  the times it writes always carry their widest words.
   What makes it fit:
   - **Above the room:** the compact title row (`PageTitle compact slim`:
-    on a phone a 20px title and a 32px row, "Match history" at its end);
-    the bar, one button high (60px on a phone, 52 from 640), carrying the
-    night as a chip instead of a card above the room; 8px between the
-    title, the bar and the room on a phone, 12 from 640. The room's blocks
-    sit 8px apart on a phone, 12 from 640 and 16 from md.
-  - **From xl the night's chip never scrolls.** Every laptop's bar is the
-    same 1216px, and beside the night the times' chips swipe in a row of
-    their own (a nested `PlansRow`, with its own fade) between "Play
-    later" and the link down, so the night's chip and its "I'm in" stay
-    whole however wide the times' words get. Below xl the bar's whole row
-    swipes, as on a phone. Capping the times at two beside the night was
-    not enough: in CI's DejaVu Sans, "Tomorrow, 12:00 AM" and "Tomorrow,
-    1:00 AM" pushed a signed-in viewer's night chip ("Link Discord", 440px
-    wide) 17px past the bar's end at every laptop size.
+    on a phone a 20px title and a 32px row, "Match history" at its end) and
+    the tabs (a row of their own on a phone, in the title row from md). The
+    room's blocks sit 8px apart on a phone, 12 from 640 and 16 from md.
   - **The room's header and its stage strip are ONE row** (the connection
     dot, the lobby badge, the stages, Sound; on a phone "Live room" and the
     Sound words are screen-reader text, "Reconnecting" always shows, and the
@@ -1516,9 +1540,14 @@ of averages.
   weeks come first (finished ones folded), and Schedule tools (Move a match
   night, Breaks, the season builder and its groups) fold under them. Before
   it exists the builder leads, since generating it is the job.
-- **After the auction, Teams is a compact list:** one ruled list instead of
-  a box per team, no draft-order number, the roster size instead of a
-  budget, and each team's tools on its own line wherever they fit.
+- **People is one list, "Everyone in the season"** (2026-12-28): players,
+  captains, standins and roster members with no signup, one line each with
+  their team, medal, MMR and anything that needs review; the filters and the
+  name search narrow it. The line opens to everything an admin can do to that
+  person: medal and MMR, signup changes, and their roster moves (sign,
+  release, swap, withdraw: `PersonMoves`), so no move starts by finding a
+  name in a dropdown. Teams under it is a compact list, one ruled line per
+  team with its tools.
 - **Inhouse holds everything inhouse:** the night, the Inhouse players card
   (search any player by name, Steam ID or link; the queue and recent
   players; each row's inhouse MMR, medal and ban), the Inhouse bans card,
@@ -1541,6 +1570,20 @@ of averages.
   (`season-admin-rules.ts`) and `AdminSection`/`AdminAnchor`
   (`admin-section.tsx`). A guard that pins the admin reads the whole area
   through `adminPageSource()`, and one card through `declarationSource()`.
+- **A match is one line, whatever its state** (`AdminMatchRow`,
+  `src/components/admin/match-row.tsx`, 2026-12-28): the teams, the score or
+  the kickoff, and a badge when it needs something ("Result due", "No time
+  set", "Cover needed"). It opens to the result and its imported games, the
+  kickoff and the standins. The row's id stays inside, so "Manage game →" and
+  every attention link open it. One element for every state: a row that
+  swapped wrappers as its result saved would remount its form.
+- **A missing result can be entered from Overview** ("Enter the result",
+  `EnterResult`): the same controls, without leaving the to-do list.
+- **Standin cover sits on the match it is for** (`adminCover`,
+  `standin-controls.tsx`). The Standins card keeps what is not about one
+  match: who can play and the season's playoff pool.
+- **Inside a row each fact is said once:** no second "final" badge, and no
+  "read-only" on every imported game under a row that already says why.
 - **Season-wide diagnostics are their own pages:** `/admin/data-quality` and
   `/admin/health`, linked side by side from System's League reports (a
   `flex-wrap` row with `gap-y-2`). League health is server-rendered
@@ -1548,10 +1591,6 @@ of averages.
   [admin-and-operations](admin-and-operations.md#league-health-adminhealth).
 - **The admin jump menu goes as soon as a tool is chosen** (`AdminJump`): no
   Go button, and the menu resets, so the same tool can be chosen again.
-- **A match shows its result controls once it is due.** Before kickoff its
-  row is one line (teams and kickoff) that opens to the same controls
-  (`UpcomingFold`, `schedule-controls.tsx`). The row's id stays inside, so
-  "Manage game →" and every attention link still open it.
 - **Rarely touched cards fold.** Discord, league id, news, security,
   historical records, database performance, the season handoff and similar
   are `AdminSection`: a `<details>` whose `<summary>` keeps the title as a
@@ -1590,8 +1629,9 @@ of averages.
   `getSessionUser`.
 - **`MatchPreview` renders while a match has no games and is not COMPLETED:**
   the stakes banner, then the Matchup card (rosters, recent form, prior
-  meetings: who is playing is what people open it for), the tale of the
-  tape, record watch and the scouting report. When both teams' playoff fate
+  meetings: who is playing is what people open it for), "Lineups and
+  comfort heroes", then the tale of the tape and record watch in a fold.
+  When both teams' playoff fate
   is already settled the stakes are one line. A COMPLETED match with
   no games says it was a forfeit ruling or a manual score.
 - **The tale of the tape** (`tale-of-the-tape.tsx` over the pure
@@ -1634,13 +1674,20 @@ of averages.
   `MATCH_NIGHT_LEAD_MS` (3h) before kickoff, and once a game is in, lobby
   setup and reporting lead as the primary. Each jump shows only while its
   card would take the action (`captainCardsOpen`: the cards' own
-  `standinAssignmentOpen` and `matchLogisticsOpen` gates). The team page's
-  Match prep card reuses the same list.
+  `standinAssignmentOpen` and `matchLogisticsOpen` gates).
 - **What you came to do sits above the numbers** (2026-12-27). An unplayed
   match's check-in (`match-checkin.tsx`) is straight under the scoreboard,
   not streamed, so it never lands under a thumb; a live series has
   `LiveSeriesCheckin` in the same place. Captain tools come before the
   preview and the box scores. Both used to sit below them.
+- **The games are one card with a tab per game, then Totals** (`#game-index`,
+  `match-games.tsx`, 2026-12-28): each tab wears its winner's crest, and
+  `#game-<id>`, `#radiant-<id>`, `#dire-<id>` and `#series-totals` open theirs.
+  They used to run one under another, about five phone screens for a Bo3.
+- **Everything about watching or covering the match is one fold, "Watch and
+  stream"** (`#match-watch`), its line naming what is inside: clips, planned
+  casters, replays, stream graphics. A live stream still leads the page. An
+  old link to `#highlights`, `#cast-plans` or `#match-overlay` opens it.
 - **On a phone, Compare teams, Broadcast plans, OBS graphics and Submit clip
   open from More** (`more-menu.tsx`) beside Share; from `sm` they are in the
   row above the teams.
@@ -1675,18 +1722,14 @@ of averages.
   and the browser's hostname for Twitch's `parent` parameter. Removing the
   channel from the match removes the player on refresh.
 - **A box score line is `BoxScoreLine`** (`box-score-line.tsx`, the page's
-  one client piece of a box score): the server renders every part and the
-  line lays them out. Each side is an `@container`; from `@lg` a player is
-  one line (hero, name, gpm, lh, net worth, KDA at a fixed width so the bars
-  line up). The report chip sits on the hero line and is a button whose
-  metrics open as a row under the whole line; a `<details>` kept chip and
-  metrics in one box, so the chip needed a line of its own.
-- **Each box score line ends with the player's items** (`ItemStrip` at 18px
-  under the numbers, `pl-10` to clear the hero icon) when the game stored
-  them; older games show none until the backfill reaches them.
-- **The recorded net-worth bar sits between the two totals from `sm`** (grid
-  placement, so the reading order stays Radiant, bar, Dire); a phone stacks
-  the totals over a full-width bar.
+  one client piece of a box score): hero, player, K/D/A and the report letter
+  on one line, two teams of five to a phone screen. The whole line is a button
+  that opens the player's farm, items and report card; from `@lg` (each side
+  is an `@container`) the line itself has room for more farm.
+- **An opened line shows the player's items** (`ItemStrip`) when the game
+  stored them; older games show none until the backfill reaches them.
+- **The recorded net-worth bar sits between the two totals** at every width,
+  with who leads and by how much over it.
 - **The preview's Matchup and Scouting report stay full width, one above the
   other.** Each is split home | away inside, and their heights follow the
   data (check-ins, comfort picks), so side by side from `xl` left a hole
@@ -1740,10 +1783,11 @@ matches and player streams. A Watch click carries the selection across
 in-app navigation once. TV verifies the match and channel before starting
 the player. Copied links, new tabs and ordinary guide visits wait for a click.
 
-TV has four tabs for people watching (`TvNav`, `src/app/watch/tv-nav.tsx`):
+TV has five tabs for people watching (`TvNav`, `src/app/watch/tv-nav.tsx`):
 **Live** and **Upcoming** switch between the channels and schedule already
-loaded in the guide, **Replays** opens full games and clips and **Casters**
-lists the league's streamers. Browser back and forward preserve the selected
+loaded in the guide, **Replays** opens full games, **Clips** the community
+highlights and **Casters** lists the league's streamers. Replays and Clips
+keep the team, player or series someone was looking at. Browser back and forward preserve the selected
 tab. **Stream a match** is one button beside them: it opens the pages for
 streamers, with two tabs of their own (`StreamNav`), **Go live** (the studio)
 and **OBS graphics** (`/overlay`).
@@ -1780,8 +1824,10 @@ Starting a replay or gallery clip replaces live playback.
   Theater and fullscreen stay open with replay and highlight links.
   Narrow phones list the last selected channels with direct Twitch links.
   Rotate to landscape to resume when at least 400 pixels are available.
-- **With nobody live, TV shows the upcoming games** under "No live streams"
-  (`Fixtures`, only when there are some), not a button to another tab.
+- **With nobody live, one card says "No live streams right now" and what
+  comes next:** the next planned broadcast with its countdown and reminder,
+  else the latest replay, else "Nothing planned yet" (`data-tv-next`,
+  2026-12-28). The upcoming games follow it, when there are some.
 - **TV has one spoiler switch.** Hide results sitewide is offered beside the
   "hidden here" line once Hide scores is on; while the whole site hides
   results, Reveal results is the switch.
@@ -1836,8 +1882,7 @@ the Twitch link when the embed would be too narrow. Spoiler preferences
 apply to league controls. Video, player names and Twitch titles can reveal
 results. Chat messages can also reveal results.
 
-When nobody is live, the guide shows the next primary cast with a local
-countdown and reminder controls. **Latest replay** uses a cached lookup
+**Latest replay** uses a cached lookup
 of at most four recent candidates. The archive checks sharing on arrival.
 
 **Admin → System → TV and spectator feedback** shows approximate counts
@@ -1853,7 +1898,7 @@ and skips all automatic TV events.
 
 ### My streaming studio
 
-Open **Stream a match** on TV, in the account menu or in My account → Streaming.
+Open **Stream a match** on TV, in the account menu or in Settings → Streaming.
 Sign in and connect Twitch once. A link from a match keeps that match
 selected through sign-in and Twitch authorization. The broadcaster supplies
 the video, audio, in-game camera and stream delay. Twitch delivers the video.
@@ -1884,8 +1929,8 @@ Only the total number of thanks is public. Each account can give or
 withdraw one thanks per other caster. Series milestones count distinct
 fixtures, including when a caster restarts the encoder.
 
-**Replays** shows playable full games by default. Select **Clips** to see
-community highlights or include broadcast history for past coverage.
+**Replays** shows playable full games; include broadcast history for past
+coverage. **Clips** is its own tab, for community highlights.
 Existing archive and highlight URLs still open the corresponding view.
 Only the active format loads results, one page at a time.
 Personal broadcasts and plans alone never count. Browse by season, team
@@ -2206,15 +2251,15 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   there is a champion) and Compare. The tabs share it as equal tracks (`grid-flow-col auto-cols-fr`) and a long label
   takes two short lines on a phone. A 2x2 grid spent a second 44px row on the
   same four links.
-- **/leaders is honors, then one ranking any stat can sort**
-  (`leaders-explorer.tsx`; rules in `stats-and-side-games.md`). It replaced
-  nine boards of three rows each, which listed the same players nine times,
-  ran about 3,000px on a desktop and 6,000px on a phone, and had no way to
-  see one player's whole line. Now about 1,800px and 2,600px.
-  - **A tile per stat names its leader and ranks the list** (`aria-pressed`;
-    a tie reads "3 tied"). A phone scrolls the tiles sideways as one strip
-    (ten in rows of three would be 300px before the first player); from `sm`
-    they wrap and stretch (`flex-[1_1_6.75rem]`), so no row has a hole.
+- **/leaders is one ranking any stat can sort, for players or teams**
+  (`leaders-explorer.tsx`; rules in `stats-and-side-games.md`).
+  - **One line of choices sits over the list** (`StatsBar`,
+    `stats-bar.tsx`, 2026-12-28): Players or Teams, "Rank by", and the
+    season. Heroes and Records use the same bar, so moving between them never
+    moves the controls.
+  - **"Who leads each stat" folds under the list:** a tile per stat names its
+    leader and ranks the list (`aria-pressed`; a tie reads "3 tied"). The
+    tiles used to open the page, ahead of the first player.
   - **A row is one grid** (`ROW_GRID`): rank, avatar, the name over "team ·
     hint" and the bar, the ranked stat, the card toggle. From `xl` every stat
     is a column (`--stat-cols`, set from the stat count) and the headings
@@ -2225,18 +2270,28 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
     it ("#3 of 60", or "below the minimum"), their three most-played heroes
     and links to the profile and to Compare (with the viewer when they have
     league games, else with that player preset as A).
-  - **Ten players, then "Show all"; a team filter and one "Find a player"
-    box.** One search box is not the old per-board search (eleven buttons).
-    The viewer's row is pinned under the preview with its real rank. Players
-    under the ranked stat's minimum follow the ranking under "Below this
-    ranking's minimum", unplaced and dimmed, once the list is expanded or
-    filtered: a search for one of them must not come back empty.
-  - **`?stat=<key>` opens on that ranking** and the address follows the
-    tiles (`history.replaceState`), so a ranking can be linked. An unknown
-    key opens on the first.
-  - **Honors keep the top of the page** (the Discord honors post links
-    `#weekly-honors`), newest first; weeks past the latest
-    `HONOR_WEEKS_SHOWN` (3) fold into "Earlier weeks".
+  - **Ten players, then "Show all"; a team filter, "My stats" and one "Find a
+    player" box.** The viewer's row is pinned under the preview with its real
+    rank. Players under the ranked stat's minimum follow the ranking under
+    "Below this ranking's minimum", unplaced and dimmed, once the list is
+    expanded or filtered: a search for one of them must not come back empty.
+  - **`?stat=<key>` opens on that ranking, `?view=teams` on the teams,** and
+    the address follows the choices (`history.replaceState`). An unknown key
+    opens on the first.
+  - **Weekly awards sit under the rankings** at `#weekly-honors`, where the
+    Discord honors post and old links land, with a link to them at the top.
+    Each week's own page tells that week's story.
+- **The Record book is two views, Players and Matches** (`#player-records`,
+  `#match-records`).
+- **League news is a list of headlines** (2026-12-28), pinned first. A regular
+  week's newsletter opens that week's page; an announcement or a playoff
+  issue opens at `/news?post=<id>`. An old `/news#<id>` link still opens its
+  post (`NewsHashLink`).
+- **A week has one page** (`/seasons/<id>/weeks/<n>`): the story, the results,
+  the awards and the clips. Leaders, news and the week cards all link it.
+- **A running season's page is Schedule.** `/seasons/<active id>` redirects
+  there (to the pool or the draft room before there are fixtures); the page
+  takes over once the final is in.
 - **`leader-board.tsx` is Fantasy's board now** (rank, avatar, the name over
   "team · hint", the value and the bar, about 64px a row; the "team · hint"
   line is split into one part per "·" segment so a wrapped part starts
@@ -2254,8 +2309,8 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   stays a form so Enter works before scripts load. A hero page is one column:
   the stat strip, "Most-built items" (two across on a phone, three from
   `lg`), the games (one `<li>` per game: result, player, matchup, week and
-  date, then the item strip, K/D/A, GPM and length, and "Match"), then who
-  plays it.
+  date, with "Match" at the end of that line; then the item strip, K/D/A,
+  GPM and length), then who plays it.
 - **Item icons are `ItemIcon`** (`item-icon.tsx`): Valve's 88 × 64 art at any
   height, the neutral slot round, and an initials tile when the CDN fails or
   the catalogue doesn't know the item, like `HeroIcon`. A line's items are
@@ -2263,10 +2318,10 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   neutral last), fed plain data from `itemStripData`: the match page's
   `BoxScoreLine` is a client component, and a server component element
   passed through its prop drew React key warnings.
-- **The statistics pages open on their numbers.** The season picker shares the
-  tab bar's row from `lg` (`StatsNav`'s `season`). "Some imported games are
-  incomplete" is one line at the foot (`StatsDataFootnote`); an admin gets
-  the full notice at the top with its link (`StatsDataNotice`).
+- **The statistics pages open on their numbers.** The season is the last
+  choice on the bar over the list. "Some imported games are incomplete" is
+  one line at the foot (`StatsDataFootnote`); an admin gets the full notice at
+  the top with its link (`StatsDataNotice`).
 - **Hero meta lists the top 20 in the chosen order,** then "Show all N heroes"
   (`all=1` in the URL). Typing in "Find a hero" narrows all of them.
 - **Hero meta draws the shape of the meta:** from `sm`, picks (against the
@@ -2291,28 +2346,46 @@ or any corner. Use **H** in OBS Interact to clear that source immediately.
   season's champions, their final and who played for them are on
   `/seasons` ("Seasons & champions"), which it links as "Every champion".
 
-## Captains (`/captains`)
+## My Team (`/my-team`)
 
-A captain asked for one place to run their team (2026-11-11), and Tim asked
-for every captain control on it. The page draws the controls the site
-already has, never copies of them, so each keeps its rule and its server
-check (`src/lib/captains.test.ts` pins every one of them):
+One private page for everyone on a team (2026-12-28). It replaced two: a
+captain's Captains page (2026-11-11, Tim: "every captain control" on it) and
+the "Match prep" card players got on their team's public page. It draws the
+controls the site already has, never copies of them, so each keeps its rule
+and its server check (`src/lib/captains.test.ts` pins every one of them).
+`/captains` is a redirect that keeps `?match=` and `?scrim=`; its anchors are
+My Team's.
 
-- **Who gets it is one rule, `captainsPageOpen`** (`src/lib/captains.ts`): a
-  team whose `Team.captainId` is the viewer, not withdrawn, in the active
-  season, from SIGNUPS through PLAYOFFS. The header link, the phone tab,
-  Home's "Waiting on you" card and the page all read it. `Team.captainId` is the
-  authority, never a roster row's `isCaptain`. Anyone else at `/captains`
-  gets "This page is for team captains"; a signed-out visitor goes to
-  `/login?next=/captains`.
-- **Needs you** is `captainTodos` over every open match
+- **Tabs in one bar:** Match, Roster, Scrims, Manage (captains only) and Prep,
+  which is the team room, a page of its own because it saves as people type
+  (`PrepLink`, and `PrepBar` on that page). The bar sticks under the header.
+- **Match is four steps in the order a week runs:** Check in, Lineup, Kickoff,
+  then Lobby and result (`match-desk.tsx`). `teamMatchSteps`
+  (`src/lib/my-team-steps.ts`, pure) opens at most one: the first that waits
+  on this viewer; the lobby while the series is live or on match night; for a
+  captain, the kickoff when none is agreed, or the check-ins when answers are
+  missing. The rest fold to one line that says where they stand, and one that
+  waits says "Needs you". A player gets the players' version of each: they
+  read the lineup, the kickoff vote and the lobby, and answer for themselves.
+
+- **Who gets it is one rule, `myTeamOpen`** (`src/lib/captains.ts`): a team
+  the viewer is rostered on or captains, not withdrawn, in the active season,
+  from SIGNUPS through PLAYOFFS. The header link, the phone tab, Home's
+  "Waiting on you" card and the page all read it. `Team.captainId` decides
+  who the captain is, never a roster row's `isCaptain`. Anyone else gets
+  "You're not on a team this season" with the standin games and the inhouse
+  queue, or before the draft "Teams form at the draft" with their signup (or
+  the draft room); a finished season links the team page; a signed-out visitor goes to
+  sign in and comes back.
+- **Needs you** (above the steps, for the team's other matches) is
+  `captainTodos` over every open match
   (`loadCaptainTodoRows`, `captains-service.ts`): a seat with nobody lined
   up (an OUT player with no cover, or an empty roster seat, with how many
   standins said they can play), the other captain's standin request, the
   other captain's ready check, a time to lock in. A standin line opens the
   game on the Standins page, where every standin control lives
   (`captainTodoHref`, Tim, 2026-11-17); a time change opens that match's
-  controls here (`captainsMatchHref`: `/captains?match=<id>#<card>`). The match page's
+  controls here (`captainsMatchHref`: `/my-team?match=<id>#<card>`). The match page's
   "Waiting on you" list is the same function over one match, and both render
   through `<CaptainTodoItem>`. Before the auction is done it reads nothing
   and the page shows the draft card instead.
@@ -2321,37 +2394,28 @@ check (`src/lib/captains.test.ts` pins every one of them):
   control, for the team's next match from `CHASE_CHECKINS_HOURS` (72) before
   kickoff (`nextCheckinFixture`, `captain-checkins.ts`). Any earlier it would
   sit there all week. "Can't make it" is an answer; that seat is the standin
-  line's. It counts as one thing in the jump bar, the match's tile and Home's
+  line's. It counts as one thing in the match's tile and Home's
   "Waiting on you" card (which leaves the captain's own answer out), but not in the match page's "Waiting on you", whose Matchup
   card already lists the answers. While Needs you draws Remind for a match,
   the match controls below don't (`nudgedMatchId`): one per match on the page.
-- **Your matches** (`match-desk.tsx`): tiles pick one of the team's open
-  fixtures (`?match=`, read with `singleSearchParam`; live first, then week
-  and kickoff; a bad value falls back to the next fixture). Each tile shows
-  the round, the opponent, the kickoff and how many "Needs you" lines that
-  match has, so the run of open matches reads at a glance. The open
-  fixture's header carries the match page's shortcuts (`captainJumps`: "Find
-  a standin", "Change the time", "Set up & report"), each shown only while
-  its card would take the action, because those cards sit below the
-  check-in and a captain shouldn't have to scroll to learn they are here.
-  "Find a standin" leaves for the game on the Standins page
-  (`captainCardHref`); the rest jump down this page.
-  For the open fixture the page draws the captain's own `<CheckinBanner>` (with the side's names;
-  its "Line up cover" goes to the game on the Standins page), the Remind
-  button (`<CheckinNudgeControl>`, shown
-  by `loadCaptainNudge`, the match preview's rule), `<LiveSeriesCheckin>`
-  while the series is live, the "moved by ready check" card, and the match
-  page's whole `<CaptainTools>`: the ready check to move the match (propose,
-  answer, lock in, withdraw), the standins summary that links the Standins
-  page, and lobby setup and reporting. Only one fixture's tools render at
-  a time, so the match page's card ids stay unique. Standins were drawn here
-  until 2026-11-17, when Tim asked that standins be coordinated in one place:
-  the Standins page ([rosters-and-standins](rosters-and-standins.md#the-standins-page-standins)).
+- **Tiles pick one of the team's open matches** (`fixture-switcher.tsx`,
+  `?match=`, read with `singleSearchParam`; live first, then week and
+  kickoff; a bad value falls back to the next one). Each shows the round, the
+  opponent, the kickoff and how many "Needs you" lines it has. Only one
+  match's steps render at a time, so the match page's card ids stay unique.
+  - The steps draw the match page's own cards: `<CheckinBanner>` with the
+    side's names, Remind (`<CheckinNudgeControl>`, by `loadCaptainNudge`),
+    the standins summary, the ready check (propose, answer, lock in,
+    withdraw), then lobby setup and reporting.
+  - Standins are booked on the Standins page (Tim, 2026-11-17: one place;
+    [rosters-and-standins](rosters-and-standins.md#the-standins-page-standins)),
+    so the Lineup step links the game there.
 - **Scrims** (`scrim-desk.tsx`) draws `/scrims`' own controls from
   `src/components/scrims/scrim-controls.tsx`: Post availability, Cancel on
   the team's open or booked scrims (not once live, as the scrim page), and
-  Join on other teams' open times by `scrimJoinCheck`. The scrim actions
-  revalidate `/captains` too (they revalidate only named paths).
+  Join on other teams' open times by `scrimJoinCheck`. Posting a time is only
+  here; `/scrims` links to it. A player's Scrims tab lists the team's scrims. The scrim actions
+  revalidate `/my-team` too (they revalidate only named paths).
 - **A booked scrim is run here, not on its own page** (`scrim-manager.tsx`,
   2026-11-13). One of the team's booked or live scrims is open at a time
   (`?scrim=`; the next one by default; a value that isn't the team's booking
@@ -2373,22 +2437,18 @@ check (`src/lib/captains.test.ts` pins every one of them):
   size, the season's clocks, the players bought so far and, while the
   auction runs, the bid allowance line. Bidding and nominating stay in the
   draft room, which is a live room.
-- **Team** (`team-desk.tsx`): where the team stands (Home's
-  `standingSummary` and `playoffStatusLine`; the bracket line in the
-  playoffs), the team page's `<TeamIdentityForm>` under `canEditTeamIdentity`
-  (folded: a once-a-season job), the roster with
-  Discord handles through `canViewLeagueContact`, and `<TeamCoachesCard>`
+- **Roster and Manage** (`team-desk.tsx`): Roster is where the team stands
+  (Home's `standingSummary` and `playoffStatusLine`) and the players with
+  Discord handles through `canViewLeagueContact`. Manage is the captain's:
+  `<TeamIdentityForm>` under `canEditTeamIdentity` and `<TeamCoachesCard>`
   (add or remove coaches). Signing and releasing players stay with admins.
-- **Layout:** a jump bar (`SectionNav`), then each section at full width in
-  the order a captain works: Needs you (or the draft card), the match
-  controls, scrims (the lists side by side from `lg`, then the open scrim),
-  and the team card beside its coaches from `xl`.
-  `e2e-mid/captains.spec.ts` drives every control above through its form and
-  checks 390px.
+- **Tests:** `src/lib/my-team-steps.test.ts` for which step opens, and
+  `e2e-mid/captains.spec.ts`, which drives every control above through its
+  form and checks 390px.
 - **What still leaves the page, on purpose:** the draft room, the full match
-  page (scouting, box scores), a scrim's box scores, the standings and the
-  player pool. They are views or live rooms; every captain write the site
-  has, outside the auction itself, is on this page.
+  page (scouting, box scores), standin booking, a scrim's box scores, the
+  standings and the player pool. They are views or live rooms; every captain write the site
+  has, outside the auction and standins, is on this page.
 - **Not built:** a standin bench for the next match night, coach access to
   the page, and an admin "view as a team".
 
@@ -2411,20 +2471,35 @@ check (`src/lib/captains.test.ts` pins every one of them):
   a Twitch app, from the database and the page's one Discord member lookup;
   its `?twitch=` note is scrubbed like `?discord=`
   ([discord](discord.md#live-streams)).
+- **Your account pages share one tab bar** (Settings, Availability, Following,
+  Alerts, Coach), so none needs its own way back.
+- **Between seasons no page offers a signup that is closed.** The empty
+  Standins board says no season is running (`registrationSeasonClosedError`),
+  and My Team tells a player whose season is over that it has finished,
+  instead of that they have no team.
+- **My coach's stat cards go two to a row on a phone;** an open one takes the
+  whole row.
 - **Scrims says so when there are no teams yet:** a season before its draft
   gets one EmptyState ("Scrims open once teams exist") instead of a sign-in
   card and six empty lists; the season chips stay.
 - **Scrims' captain controls are shared components**
   (`src/components/scrims/scrim-controls.tsx`: Post availability, Join,
   Cancel, the coaches card; `scrim-manage.tsx`: End series, the result
-  fallback tools, the lineups with their guest forms), which the Captains
-  page draws too. Change them there, not in either page. Who gets which
+  fallback tools, the lineups with their guest forms), which My Team
+  draws too. Change them there, not in either page. Who gets which
   control on a scrim is `scrimManageView` (`src/lib/scrim-view.ts`), read by
-  the scrim's page and the Captains page.
-- **Scrims pairs its lists.** Open and booked sit side by side from `lg`;
-  history, team records and leaders go three across from `xl` as two-row
-  subgrids, so the three lists start on one line whatever their subtitles
-  wrap to. Empty lists are `EmptyState inline`.
+  the scrim's page and My Team.
+- **Scrims is two tabs: Open games (booked and open to join) and Results**
+  (history, team records and leaders; 2026-12-28). A captain's button to post
+  a time goes to My Team. Results go three across from `xl` as two-row
+  subgrids, so the lists start on one line whatever their subtitles wrap to.
+  Empty lists are `EmptyState inline`.
+- **Pick'em and Fantasy share one page top, "Side games"**
+  (`side-games-bar.tsx`, 2026-12-28): both games side by side with your score
+  in each (`side-game-scores.ts`), the open one filling the page. The menus
+  list it once; league search still finds each by name. Before a new season's
+  draft is done, both show the last season anyone played
+  (`resolveSideGameSeason`) and say when this one opens.
 - **A label around `LocalDatetimeField` is a flex column (`gap`), never
   `space-y`:** the field's hidden twin is the last child, so `space-y` put a
   margin under the visible box and lifted it off the row's baseline.
@@ -2446,7 +2521,7 @@ league time before saving. The preview
 runs locally. An expired one-off schedule no longer counts toward the
 minimum number of schedules needed for a suggestion.
 
-The existing reschedule picker on the match and Captains pages gets up to
+The existing reschedule picker on the match page and My Team gets up to
 six ranked suggestions for the next 14 days. It allows two hours' notice
 and estimates one hour per game plus 30 minutes. It uses the actual ready
 check seats, including booked cover. At least four schedules and both sides

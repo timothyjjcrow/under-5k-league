@@ -24,7 +24,7 @@ const DAY = 86_400_000;
  * in place (`nextMatchId`). Each rule is the one another surface already
  * uses, so the card can't disagree with it: check-ins, votes and missing
  * results are the bell's (`matchNotices`, whatever the viewer's alert
- * settings say), and a captain's duties are the Captains page's.
+ * settings say), and a captain's duties are My Team's.
  */
 export async function loadWaitingRows({
   snapshot,
@@ -39,7 +39,7 @@ export async function loadWaitingRows({
   viewerId: string;
   /** The viewer's own team that hasn't withdrawn, if any. */
   teamId: string | null;
-  /** They captain it (`captainsPageOpen`). */
+  /** They captain it (`myTeamOpen`). */
   captain: boolean;
   matches: readonly Match[];
   nextMatchId: string | null;

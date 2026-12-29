@@ -225,7 +225,7 @@ export const INHOUSE_NIGHT_INVITE_PATH = "/inhouse?imin=1";
  * Where "I'm in" takes a player who must link Discord first: the account
  * link (`/api/auth/discord`), which comes back to the invite once Discord
  * says yes, and the invite then says "I'm in" for them. A link that fails
- * lands on My account, which says why.
+ * lands in Settings, which says why.
  */
 export const INHOUSE_NIGHT_LINK_DISCORD_PATH = `/api/auth/discord?next=${encodeURIComponent(
   INHOUSE_NIGHT_INVITE_PATH,

@@ -1,4 +1,4 @@
-// Pure copy and ordering for My account (/me). No database or Discord calls:
+// Pure copy and ordering for Settings (/me). No database or Discord calls:
 // the page reads the facts and these helpers decide what to say.
 
 import type { ActionResult } from "./action-result";
@@ -317,7 +317,7 @@ export function discordCardCtas(input: DiscordCardInput): DiscordCardCtas {
 }
 
 /**
- * One toast for My account's single refresh button, which runs the Steam
+ * One toast for Settings' single refresh button, which runs the Steam
  * and OpenDota refreshes side by side. Each half's own message already names
  * its provider, so the halves are joined; one failed half still reports what
  * the other did. Both on cooldown reads as one sentence, not two.

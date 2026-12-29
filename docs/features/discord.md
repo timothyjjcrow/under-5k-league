@@ -984,7 +984,7 @@ streams stay out of the match schedule, OBS overlays and match follow alerts.
    follows your choice. Switch the game in Dota yourself. **Stop sharing** removes the
    match listing. It leaves your Twitch broadcast running. Player listings
    and automatic Discord posts resume according to your account settings.
-5. To receive notifications, link Discord under **My account** and turn on
+5. To receive notifications, link Discord under **Settings** and turn on
    **Ping me when league players go live**, or take the role in Discord.
 
 ### Turning it on for a league

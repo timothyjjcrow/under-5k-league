@@ -1996,7 +1996,7 @@ export async function withdrawTeam(
     // The withdrawn team's players are the league's most natural standin pool
     // — but rostered players can't stand in, and nothing else at the point of
     // use says release is the unlock.
-    "release their players (Roster moves) to free them for standin duty or signing elsewhere",
+    "release their players (open each one in Signups) to free them for standin duty or signing elsewhere",
   ].filter(Boolean);
   return { message: `${team.name} withdrawn · ${notes.join(" · ")}` };
 }
@@ -2356,6 +2356,6 @@ export async function promoteStandinToPlayer(
   });
   refresh();
   return {
-    message: `${outcome.name} is now a full player — sign them onto a team in Roster moves`,
+    message: `${outcome.name} is now a full player — open them in Signups to sign them onto a team`,
   };
 }

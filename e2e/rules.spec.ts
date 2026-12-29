@@ -97,7 +97,7 @@ test("Rules fits phones and tablets without sideways scroll", async ({
   assertNoErrors();
 });
 
-test("How it works and the Explore menu lead to the rules", async ({
+test("How it works and the More menu lead to the rules", async ({
   page,
 }) => {
   const assertNoErrors = trackPageErrors(page);
@@ -110,8 +110,8 @@ test("How it works and the Explore menu lead to the rules", async ({
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rules");
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole("button", { name: "Explore", exact: true }).click();
-  const explore = page.getByRole("navigation", { name: "Explore", exact: true });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const explore = page.getByRole("navigation", { name: "More pages", exact: true });
   await expect(
     explore.getByRole("link", { name: "How it works & rules" }),
   ).toHaveAttribute("aria-current", "page");

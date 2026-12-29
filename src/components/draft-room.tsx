@@ -31,6 +31,7 @@ import { DraftClockControls } from "@/components/admin/draft-clock-controls";
 import { DraftInvite } from "@/components/admin/draft-invite";
 import { draftPoolView } from "./draft-room-pool";
 import { Star } from "@/components/follow-star";
+import { ViewTabList, ViewTabPanel, ViewTabs } from "@/components/view-tabs";
 import { useFollows } from "@/components/follows";
 import {
   armAudioUnlock,
@@ -1420,7 +1421,7 @@ export function DraftRoom({
     // the missing captains named in its confirm at the moment of the click.
     const presence = captainPresence(state.teams, me.userId);
     return (
-      <div className="space-y-6">
+      <div className="mx-auto max-w-4xl space-y-6">
         {roomAlerts}
         {viewerTeamBanner}
         <div className="min-w-0 rounded-[var(--radius)] border border-line bg-surface/60 p-4 text-center sm:p-6">
@@ -1462,13 +1463,10 @@ export function DraftRoom({
             </p>
           )}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <Link href="/players" className={buttonClasses("secondary", "sm")}>
-              Scout the player pool
+            <Link href="/draft/practice" data-practice-entry className={buttonClasses("primary", "sm", "min-h-11")}>
+              Practice auction
             </Link>
-            <Link href="/teams" className={buttonClasses("secondary", "sm")}>
-              Captains &amp; budgets
-            </Link>
-            <Link href="/rules#draft" className={buttonClasses("secondary", "sm")}>
+            <Link href="/rules#draft" className={buttonClasses("secondary", "sm", "min-h-11")}>
               Auction rules
             </Link>
             {me.isAdmin && !adminStart ? (
@@ -1516,15 +1514,44 @@ export function DraftRoom({
             </div>
           ) : null}
         </div>
-        <AuctionPrimer
-          minBid={state.minBid}
-          teamSize={state.teamSize}
-          clocks={state.clocks}
-          defaultOpen
-        />
-        {state.teams.length > 0 ? (
-          <TeamsGrid state={state} showNominationOrder />
-        ) : null}
+        {/* Draft prep, in the same room: who is up for auction with their
+            scouting, who bids and in what order, and how it runs. */}
+        <ViewTabs tabs={PREP_TABS}>
+          <ViewTabList label="Draft prep" wide className="mb-4" />
+          <ViewTabPanel tab="players" className="space-y-3">
+            <AvailableList
+              state={state}
+              scout={scout ?? null}
+              role={poolRole}
+              onRoleChange={setPoolRole}
+              canPick={false}
+              selected={null}
+              scoutFull={scoutFull}
+              onScoutFullChange={setScoutFull}
+              onPick={() => {}}
+            />
+            <p className="text-sm">
+              <Link href="/players" className={textLink("inline-flex min-h-11 items-center")}>
+                All players, with every filter →
+              </Link>
+            </p>
+          </ViewTabPanel>
+          <ViewTabPanel tab="captains" className="space-y-3">
+            {state.teams.length > 0 ? (
+              <TeamsGrid state={state} showNominationOrder />
+            ) : (
+              <p className="text-sm text-muted">Captains show here once an admin has picked them.</p>
+            )}
+          </ViewTabPanel>
+          <ViewTabPanel tab="how">
+            <AuctionPrimer
+              minBid={state.minBid}
+              teamSize={state.teamSize}
+              clocks={state.clocks}
+              defaultOpen
+            />
+          </ViewTabPanel>
+        </ViewTabs>
       </div>
     );
   }
@@ -2125,11 +2152,11 @@ export function DraftRoom({
                       </p>
                     ) : rosterFull ? (
                       <p className="text-muted">
-                        Your roster is full — you&apos;re done bidding.
+                        Your roster is full. You&apos;re done bidding.
                       </p>
                     ) : pricedOut ? (
                       <p className="text-muted">
-                        Priced out — your max bid is ${me.myMaxBid} (reserving $
+                        Priced out: your max bid is ${me.myMaxBid} (reserving $
                         {state.minBid} per remaining slot).
                       </p>
                     ) : watcherText ? (
@@ -3084,7 +3111,7 @@ function AuctionPrimer({
       <ul className="space-y-2 border-t border-line/60 px-5 py-4 text-sm text-muted">
         <li>
           <strong className="text-fg">Captains take turns nominating</strong> a
-          player from the pool — the order rotates while eligible teams and
+          player from the pool. The order rotates while eligible teams and
           players remain. Players and visitors can follow every lot here.
         </li>
         <li>
@@ -3092,7 +3119,7 @@ function AuctionPrimer({
             Idle for {clocks.nominationSeconds}s on your nomination
           </strong>{" "}
           and the draft auto-nominates the top available player at ${minBid} for
-          you — take your time, but not all of it.
+          you, so take your time, but not all of it.
         </li>
         <li>
           <strong className="text-fg">
@@ -3110,14 +3137,14 @@ function AuctionPrimer({
           {clocks.bidSeconds} seconds of waiting.
         </li>
         <li>
-          <strong className="text-fg">Your max bid is capped</strong> — the room
+          <strong className="text-fg">Your max bid is capped.</strong> The room
           reserves ${minBid} for each seat you&apos;d still have to fill
           afterwards, so you can always finish your roster.
         </li>
         <li>
           <strong className="text-fg">Captains cost $0</strong> (they fill one
           of the {teamSize} roster seats), and leftover budget is worth nothing
-          once the draft ends — spend it.
+          once the draft ends, so spend it.
         </li>
       </ul>
     </details>
@@ -3192,6 +3219,13 @@ function RosterOverview({ state }: { state: DraftState }) {
     </div>
   );
 }
+
+/** The waiting room's views. */
+const PREP_TABS = [
+  { key: "players", label: "Players" },
+  { key: "captains", label: "Captains" },
+  { key: "how", label: "Bidding" },
+];
 
 function TeamsGrid({
   state,

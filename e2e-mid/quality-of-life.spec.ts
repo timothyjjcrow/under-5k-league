@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { LEAGUE_CONFIG } from "../src/lib/league-config";
-import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "./helpers";
+import { expectNoHorizontalOverflow, openPageTab, trackPageErrors, untilHydrated } from "./helpers";
 
 // This suite writes only to the explicitly configured disposable fixture.
 const db = new PrismaClient({ datasources: { db: { url: MID_DB_URL } } });
@@ -147,15 +147,9 @@ test("schedule selection survives reload and back navigation on a phone", async 
   await expect(page).toHaveURL(filteredUrl);
   await expect(team).toHaveValue(selectedTeam);
   expect((await team.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  expect(
-    await page
-      .locator("#fixtures")
-      .evaluate(
-        (node) =>
-          node.getBoundingClientRect().top <
-          document.getElementById("standings")!.getBoundingClientRect().top,
-      ),
-  ).toBe(true);
+  // Matches is one view: the table waits behind its own tab.
+  await expect(page.locator("#fixtures")).toBeVisible();
+  await expect(page.locator("#standings")).toBeHidden();
   await expectNoHorizontalOverflow(page, "persistent schedule filter");
   noErrors();
 });
@@ -278,7 +272,7 @@ test("profile saves optional details with clear dirty state", async ({
   const steamId = "76561190000991998";
   await page.goto(`/api/auth/dev?name=QoL+Player&steamId=${steamId}&redirect=/me`);
   await expect(
-    page.getByRole("heading", { name: "My account", level: 1 }),
+    page.getByRole("heading", { name: "Settings", level: 1 }),
   ).toBeVisible();
   // A signup needs a linked Discord, so link one the way the OAuth callback
   // stores it; the steps then show Discord done and the form opens.
@@ -457,6 +451,7 @@ test("scrim history pages preserve full team records and invalid season links fa
       })),
     });
     await page.goto(`/scrims?season=${seasonId}`);
+    await openPageTab(page, "Scrims", "Results");
     await expect(page.locator('#history a[href^="/scrims/"]')).toHaveCount(20);
     await expect(page.locator("#team-stats")).toContainText("22-0-0");
     await page.setViewportSize({ width: 320, height: 900 });

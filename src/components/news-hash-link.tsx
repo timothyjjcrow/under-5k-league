@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-/** Old shared /news#id links still resolve when the post moves off page one. */
+/** An old shared /news#id link opens that post, on the list or not. */
 export function NewsHashLink() {
   const router = useRouter();
   useEffect(() => {
@@ -14,7 +14,9 @@ export function NewsHashLink() {
       } catch {
         return;
       }
-      if (!id || document.getElementById(id)) return;
+      // Any other element's id (the skip link's #main) is an ordinary jump.
+      const target = id ? document.getElementById(id) : null;
+      if (!id || (target && !target.hasAttribute("data-news-post"))) return;
       const url = new URL(window.location.href);
       if (url.searchParams.get("post") === id) return;
       router.replace(

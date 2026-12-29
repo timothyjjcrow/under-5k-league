@@ -271,7 +271,7 @@ function SignInAsk({ electorate }: { electorate: string }) {
 }
 
 /**
- * Signed in but not signed up: say who votes, and point at My account while
+ * Signed in but not signed up: say who votes, and point at Settings while
  * the season still takes a signup (a player one in SIGNUPS, a standin one
  * after the draft).
  */
@@ -283,9 +283,8 @@ function SignUpAsk({ poll, electorate }: { poll: PollView; electorate: string })
       </p>
       {poll.electorate?.signupsOpen ? (
         <p className="mt-1 text-muted">
-          Sign up on{" "}
           <Link href="/me" className={textLink()}>
-            My account
+            Sign up
           </Link>{" "}
           and your ballot opens here.
         </p>

@@ -25,7 +25,7 @@ describe("inhouseJoinRefusal — the medal", () => {
 
   it("names the medal and the cap (the Divine 4 who joined at a typed 5,000)", () => {
     expect(inhouseJoinRefusal({ mmr: 5000, source: "typed", rankTier: 74 })).toBe(
-      "Inhouses are for players up to 5,000 MMR, the same as the league: your Divine 4 medal puts you above it. An admin can approve you: ask on My account.",
+      "Inhouses are for players up to 5,000 MMR, the same as the league: your Divine 4 medal puts you above it. An admin can approve you: ask in Settings.",
     );
     expect(inhouseJoinRefusal({ mmr: 0, source: "signup", rankTier: 80 })).toMatch(
       /your Immortal medal/,
@@ -272,7 +272,7 @@ describe("the smurf check at the inhouse queue", () => {
 
   it("stops a first-time player the check flags, before anything is typed", () => {
     expect(inhouseJoinRefusalBeforeTyping({ ...facts, playedInhouse: false })).toMatch(
-      /^New inhouse players get a smurf check, .*only 99 games on the account\. Ask on My account/,
+      /^New inhouse players get a smurf check, .*only 99 games on the account\. Ask in Settings/,
     );
   });
 

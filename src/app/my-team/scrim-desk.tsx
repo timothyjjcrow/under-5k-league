@@ -153,7 +153,7 @@ export async function ScrimDesk({
                 <EmptyState
                   inline
                   title="Nothing booked"
-                  description="Post a time above, or claim one below."
+                  description="Post a time above, or claim another team's."
                 />
               ) : (
                 <ul aria-label="Your scrims" className="divide-y divide-line-soft text-sm">

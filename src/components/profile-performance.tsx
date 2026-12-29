@@ -105,7 +105,7 @@ export function ProfilePerformance({
                   className="block rounded-lg border border-line bg-surface-2/40 p-3 text-sm transition-colors hover:border-muted/60"
                 >
                   <span
-                    className="block text-[10px] font-medium uppercase tracking-wide text-muted"
+                    className="block text-[11px] font-medium uppercase tracking-wide text-muted"
                     title="Their best game by impact points, the rating behind Match MVP"
                   >
                     Standout game
@@ -155,7 +155,7 @@ export function ProfilePerformance({
           <Card className="min-w-0">
             <CardHeader
               title="Report card"
-              subtitle={`How they stack up vs the world on their heroes — OpenDota percentiles over ${reportCard.graded} graded game${reportCard.graded === 1 ? "" : "s"}`}
+              subtitle={`Against everyone who plays the same heroes. OpenDota percentiles over ${reportCard.graded} graded game${reportCard.graded === 1 ? "" : "s"}`}
             />
             <CardBody className="space-y-4">
               {!verdicts.graded ? (
@@ -179,8 +179,7 @@ export function ProfilePerformance({
                     {verdicts.overall}
                   </span>
                   <span className="text-sm text-muted">
-                    overall — {percentLabel(reportCard.avgPct)} vs the world
-                    on their heroes
+                    overall · {percentLabel(reportCard.avgPct)}
                   </span>
                 </div>
               ) : null}

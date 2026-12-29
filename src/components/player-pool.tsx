@@ -495,8 +495,7 @@ export function PlayerPool({
             className="overflow-clip rounded-[var(--radius)] border border-line bg-surface/80"
             style={{ "--pool-columns": poolColumns(columns) } as CSSProperties}
           >
-            {/* The column header exists from lg, where rows are columns;
-                below it each row is two lines with nothing to label. */}
+            {/* The column header exists from lg, where rows are columns. */}
             <div
               className={cn(
                 ROW_GRID,
@@ -538,7 +537,7 @@ export function PlayerPool({
                 <li
                   key={p.userId}
                   id={`pool-row-${p.userId}`}
-                  className="flex min-h-20 items-center justify-between gap-3 px-3 text-sm even:bg-surface lg:min-h-[46px]"
+                  className="flex min-h-14 items-center justify-between gap-3 px-3 text-sm even:bg-surface sm:min-h-20 lg:min-h-[46px]"
                 >
                   <PlayerLink userId={p.userId} className="[overflow-wrap:anywhere]">{p.name}</PlayerLink>
                   <span className="shrink-0 tabular-nums">{p.mmr > 0 ? `${p.mmr} MMR` : "—"}</span>
@@ -625,7 +624,7 @@ function Toolbar({
   onPanelOpen: () => void;
   panelCount: number;
 }) {
-  const range = mmrRangeLabel(filter.mmr);
+  const active = activeFilters(filter, gates);
   return (
     <>
       <div className="sticky top-16 z-20 -my-1 flex min-w-0 items-center gap-1 bg-bg py-1 sm:gap-2 xl:col-start-1">
@@ -715,29 +714,59 @@ function Toolbar({
             <span className="text-fg">{heroes.join(", ")}</span> in favorites or pubs.
           </p>
         ) : null}
-        <QuickFilters filter={filter} update={update} gates={gates} counts={counts} />
-        {filter.teamId ? (
-          <button
-            type="button"
-            onClick={() => update({ teamId: "" })}
-            aria-label={`Remove team filter for ${gates.teams?.get(filter.teamId)}`}
-            className={cn(CHIP_BASE, CHIP_ON, "min-h-10 max-w-full px-3 [overflow-wrap:anywhere] xl:hidden")}
-          >
-            {gates.teams?.get(filter.teamId)} <span aria-hidden>×</span>
-          </button>
-        ) : null}
-        {range ? (
-          <p className="text-xs text-muted xl:hidden">
-            MMR <span className="ml-1 tabular-nums text-accent">{range}</span>
-          </p>
+        {/* Beside the sidebar from xl. Below it, everything is behind the one
+            Filters button and only what is on shows here (Tim, 2026-12-28). */}
+        <div className="hidden xl:block">
+          <QuickFilters filter={filter} update={update} gates={gates} counts={counts} />
+        </div>
+        {active.length > 0 ? (
+          <ul aria-label="Filters on" className="flex flex-wrap gap-2 xl:hidden">
+            {active.map(({ key, label, off }) => (
+              <li key={key} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => update(off)}
+                  aria-label={`Remove filter: ${label}`}
+                  className={cn(CHIP_BASE, CHIP_ON, "min-h-10 max-w-full px-3 [overflow-wrap:anywhere]")}
+                >
+                  {label} <span aria-hidden>×</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         ) : null}
       </div>
     </>
   );
 }
 
-/** On a phone these also live in the pinned filter sheet, so a captain
- * can change roles or availability without scrolling back to the header. */
+/** What the phone's filters are set to, each with the change that drops it. */
+function activeFilters(filter: PoolPageFilter, gates: PoolFilterGates) {
+  const on: { key: string; label: string; off: Partial<PoolPageFilter> }[] = [];
+  for (const role of DOTA_ROLES) {
+    if (filter.roles.includes(role.key)) {
+      on.push({ key: `role-${role.key}`, label: role.label, off: { roles: toggleRole(filter.roles, role.key) } });
+    }
+  }
+  if (filter.status !== "all") {
+    const label = { player: "Players", drafted: "Drafted", free: "Free agents", standin: "Standins" }[filter.status];
+    on.push({ key: "status", label, off: { status: "all" } });
+  }
+  if (filter.captainOnly) on.push({ key: "captain", label: "Captain volunteers", off: { captainOnly: false } });
+  if (filter.teamId) on.push({ key: "team", label: gates.teams?.get(filter.teamId) ?? "Team", off: { teamId: "" } });
+  const range = mmrRangeLabel(filter.mmr);
+  if (range) on.push({ key: "mmr", label: `${range} MMR`, off: { mmr: { min: null, max: null } } });
+  if (filter.history !== "any") {
+    on.push({ key: "history", label: filter.history === "returning" ? "Returning" : "New to the league", off: { history: "any" } });
+  }
+  if (filter.inhouseOnly) on.push({ key: "inhouse", label: "Plays inhouses", off: { inhouseOnly: false } });
+  if (filter.discordOnly) on.push({ key: "discord", label: "On Discord", off: { discordOnly: false } });
+  if (filter.hideInactive) on.push({ key: "inactive", label: "Hide inactive", off: { hideInactive: false } });
+  return on;
+}
+
+/** Above the list from xl; below it these live in the filter sheet, which is
+ * reachable from the pinned search bar anywhere in the list. */
 function QuickFilters({ filter, update, counts, gates }: {
   filter: PoolPageFilter;
   update: (patch: Partial<PoolPageFilter>) => void;
@@ -1236,11 +1265,11 @@ function poolColumns(cols: { inhouse: boolean; pubs: boolean; favorites: boolean
     .join(" ");
 }
 
-/** The row grid at every width: phone tracks below lg (avatar, name, MMR,
- *  toggle; line two spans the whole row), the shared column variable from
- *  lg. */
+/** The row grid at every width: one line on a phone (avatar, name,
+ *  positions, MMR, toggle), two on a tablet (line two spans the whole row),
+ *  the shared column variable from lg. */
 const ROW_GRID =
-  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] gap-x-2 gap-y-1.5 px-2.5 max-[360px]:gap-x-1 lg:[grid-template-columns:var(--pool-columns)] lg:gap-x-3 lg:gap-y-1 lg:px-3";
+  "grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto_auto] gap-x-2 gap-y-1.5 pl-2.5 pr-1 max-[360px]:gap-x-1 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] sm:px-2.5 lg:[grid-template-columns:var(--pool-columns)] lg:gap-x-3 lg:gap-y-1 lg:px-3";
 
 function PoolRow({
   saved,
@@ -1337,8 +1366,8 @@ function PoolRow({
       </span>
 
       {/* The default sort key, beside the name at every width. */}
-      <span className="flex items-center justify-end gap-1.5">
-        <RankBadge rankTier={p.rankTier} />
+      <span className="flex items-center justify-end gap-1.5 max-sm:col-start-4 max-sm:row-start-1">
+        <span className="max-sm:hidden"><RankBadge rankTier={p.rankTier} /></span>
         {p.mmr > 0 ? (
           <span className="text-sm font-semibold tabular-nums text-fg">{p.mmr}</span>
         ) : (
@@ -1348,10 +1377,22 @@ function PoolRow({
         )}
       </span>
 
-      {/* Line two below lg; from lg the wrapper dissolves (`contents`) and
+      {/* On a phone a player is one line: positions, then a mark for their
+          team or standing. The rest is in the card the row opens. */}
+      <span className="col-start-3 row-start-1 flex items-center gap-1.5 sm:hidden">
+        <RoleBadges roles={p.roles} labelled className="flex-nowrap gap-0.5" pillClassName="size-[18px] text-[11px]" />
+        <PhoneStatus
+          player={p}
+          standin={facts.standin}
+          captainSelectionOpen={captainSelectionOpen}
+          draft={draft}
+        />
+      </span>
+
+      {/* Line two on a tablet; from lg the wrapper dissolves (`contents`) and
           each cell takes its own column, in the header's order. An empty
           cell hides below lg so it doesn't add a gap to the line. */}
-      <span className="col-span-full flex min-w-0 flex-wrap items-center gap-1.5 lg:contents">
+      <span className="col-span-full hidden min-w-0 flex-wrap items-center gap-1.5 sm:flex lg:contents">
         <span className={hasText(p.roles) ? "flex items-center" : "hidden lg:block"}>
           <RoleBadges roles={p.roles} labelled />
         </span>
@@ -1449,8 +1490,8 @@ function PoolRow({
       {/* Beside the MMR on line one below lg, so line two has the row's
           whole width and a long team name can't push the toggle under it;
           the last column from lg. */}
-      <div className="col-start-4 row-start-1 -my-1 flex items-center justify-end lg:col-start-auto lg:row-start-auto lg:my-0 lg:gap-1">
-        <FollowStar kind="players" id={p.userId} name={p.name} className="max-[360px]:w-9 lg:size-8 lg:min-h-8" />
+      <div className="col-start-5 row-start-1 -my-1 flex items-center justify-end sm:col-start-4 lg:col-start-auto lg:row-start-auto lg:my-0 lg:gap-1">
+        <FollowStar kind="players" id={p.userId} name={p.name} className="max-sm:hidden lg:size-8 lg:min-h-8" />
         <button
           type="button"
           onClick={() => onToggle(p.userId)}
@@ -1469,7 +1510,18 @@ function PoolRow({
       ) : null}
 
       {open ? (
-        <div data-pool-card className="col-span-full min-w-0 lg:[grid-column:2/-1]">
+        <div data-pool-card className="col-span-full min-w-0 max-sm:pr-1.5 lg:[grid-column:2/-1]">
+          {/* What the phone's one line only marks, in words. */}
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-sm sm:hidden">
+            <RankMedal rankTier={p.rankTier} showLabel />
+            <StatusCell
+              player={p}
+              standin={facts.standin}
+              captainSelectionOpen={captainSelectionOpen}
+              showDraftStatus={showDraftStatus}
+              draft={draft}
+            />
+          </div>
           <DraftPlayerCard
             variant="pool"
             id={cardId}
@@ -1502,6 +1554,39 @@ function draftScout(p: PoolPlayer, sc: PoolScout | undefined, about: string): Dr
     ...(hasText(p.favoriteHeroes) ? { favoriteHeroes: p.favoriteHeroes } : {}),
     ...(about ? { about } : {}),
   };
+}
+
+/** The marks a phone's row has room for: their team's crest, and a letter for
+ *  a standin (a playoff volunteer has both) or a captain volunteer. */
+function PhoneStatus({ player: p, standin, captainSelectionOpen, draft }: {
+  player: PoolPlayer;
+  standin: boolean;
+  captainSelectionOpen: boolean;
+  draft: PoolDraftInfo[string] | undefined;
+}) {
+  const drafted = p.drafted && draft;
+  const mark = standin
+    ? { letter: "S", label: "Standin" }
+    : !drafted && captainSelectionOpen && p.wantsCaptain
+      ? { letter: "C", label: "Wants captain" }
+      : null;
+  const letter = mark ? (
+    <span title={mark.label} className="grid size-[18px] place-items-center rounded-full border border-accent/50 text-[11px] font-semibold text-accent">
+      <span aria-hidden>{mark.letter}</span>
+      <span className="sr-only">{mark.label}</span>
+    </span>
+  ) : null;
+  if (drafted) {
+    const label = draft.captain ? `Captain of ${draft.teamName}` : draft.teamName;
+    const crest = (
+      <span title={label} className={cn("rounded", draft.captain && "ring-2 ring-accent")}>
+        <TeamCrest name={draft.teamName} seed={draft.teamId} logoUrl={draft.teamLogoUrl} size={18} className="rounded" />
+        <span className="sr-only">{label}</span>
+      </span>
+    );
+    return letter ? <span className="flex items-center gap-1">{crest}{letter}</span> : crest;
+  }
+  return letter;
 }
 
 /** Standin, captain, team or free agent, plus captain interest while

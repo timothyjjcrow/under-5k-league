@@ -24,13 +24,14 @@ const render = (
   );
 
 describe("SignupChecklist", () => {
-  it("lists the three steps in order, saying where each stands for screen readers", () => {
+  it("lists the four steps in order, saying where each stands for screen readers", () => {
     const html = render({ status: "blocked", blocker: "link" });
-    expect(html).toMatch(/^<ol id="signup-checklist" aria-label="Steps to join the season"/);
+    expect(html).toContain("Step 2 of 4");
+    expect(html).toMatch(/<ol aria-label="Steps to join the season"/);
     const labels = [...html.matchAll(/<span class="sr-only">([^<]+)<\/span>([^<]+)<\/p>/g)].map(
       (m) => `${m[1]}${m[2]}`,
     );
-    expect(labels).toEqual(["Done: Steam", "To do now: Discord", "Not yet: Your signup"]);
+    expect(labels).toEqual(["Done: Steam", "To do now: Discord", "Not yet: About you", "Not yet: Done"]);
     expect(html).toContain('id="signup-discord-step" data-state="current"');
   });
 

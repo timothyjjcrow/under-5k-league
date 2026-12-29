@@ -436,7 +436,7 @@ export function SeasonFormatBuilder({
               return (
                 <li key={label} className="flex items-center gap-3 py-2 text-sm">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-fg" title={label}>
+                    <p className="text-fg">
                       {label}
                       {option.recommended ? (
                         <span className="ml-2 text-xs text-muted">Recommended</span>

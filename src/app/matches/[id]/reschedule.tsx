@@ -33,7 +33,7 @@ import {
 } from "@/components/reschedule/propose-times";
 import { LockedInCard } from "@/components/reschedule/locked-in-card";
 import { ReadyCheckCard } from "@/components/reschedule/ready-check-card";
-import { Card, CardBody, CardHeader } from "@/components/ui";
+import { Card, CardBody, CardHeader, FoldChevron } from "@/components/ui";
 import { loadDraftStatus, type MatchPageMatch, type MatchViewer } from "./load";
 
 /** How far ahead the quick picks look. */
@@ -229,12 +229,7 @@ function ProposeCard({ composer }: { composer: ProposeTimesProps }) {
         >
           <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-2 rounded-lg border border-accent/50 bg-accent/10 px-4 text-sm font-medium text-fg transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-9 [&::-webkit-details-marker]:hidden">
             <span aria-hidden>🗓️</span> Propose new times
-            <span
-              aria-hidden
-              className="text-muted transition-transform group-open:rotate-180"
-            >
-              ▾
-            </span>
+            <FoldChevron className="text-muted group-open:rotate-180" />
           </summary>
           <div className="mt-4">
             <ProposeTimes key={`${composer.matchId}-${composer.scheduleRevision}`} {...composer} />

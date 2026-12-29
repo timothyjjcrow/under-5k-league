@@ -10,6 +10,7 @@ import {
   ROOM_ACTION_TIMEOUT_MS,
   ROOM_POLL_TIMEOUT_MS,
 } from "../src/lib/constants";
+import { openAdminPerson } from "../e2e-mid/helpers";
 
 // Both live rooms poll with a self-scheduling setTimeout guarded by an
 // `inFlight` latch that is cleared only in the awaited fetch's `finally`. A
@@ -58,11 +59,10 @@ async function ensureLiveDraftFixture(page: Page) {
 
     // Captains are made in Signups, on People; the auction starts on Season.
     await page.goto("/admin/people");
+    // isVisible() below doesn't wait, and this list streams in.
+    await expect(page.getByRole("list", { name: "Everyone in the season" })).toBeVisible({ timeout: 20_000 });
     for (const name of ["Dendi", "Puppey"]) {
-      const makeCaptain = page
-        .getByRole("list", { name: "Eligible players" })
-        .getByRole("listitem")
-        .filter({ hasText: name })
+      const makeCaptain = (await openAdminPerson(page, name))
         .getByRole("button", { name: "make captain" });
       if (await makeCaptain.isVisible()) {
         await makeCaptain.click();

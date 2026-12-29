@@ -143,11 +143,11 @@ test("players check in and captains bring in standins without any lineup confirm
       winnerTeamId: f.homeId, players: firstGamePlayers,
     } });
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Game 1", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Game 1 · .+ won$/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "✓ Ready for the next game", exact: true })).toHaveCount(1);
     // The readiness prompt sits under the scoreboard, above the finished box score.
     const readyTop = (await page.locator("#match-live-checkin").boundingBox())!.y;
-    const gameTop = (await page.getByRole("heading", { name: "Game 1", exact: true }).boundingBox())!.y;
+    const gameTop = (await page.getByRole("heading", { name: /^Game 1 · .+ won$/ }).boundingBox())!.y;
     expect(readyTop).toBeLessThan(gameTop);
     // Standins are booked on the Standins page: the match page's card says
     // so and links the game there.
@@ -183,7 +183,7 @@ test("players check in and captains bring in standins without any lineup confirm
     await expect(page.getByText("You're ready for the remaining games ✓ — change it here if plans shift.", { exact: true })).toBeVisible();
     // The covered player is out of the series, so they get no readiness prompt.
     await login(page, f.users[1], path);
-    await expect(page.getByRole("heading", { name: "Game 1", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Game 1 · .+ won$/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "✓ Ready for the next game", exact: true })).toHaveCount(0);
 
     expect(await db.matchLineup.count({ where: { matchId: f.matchId } })).toBe(0);

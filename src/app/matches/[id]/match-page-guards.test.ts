@@ -254,23 +254,27 @@ describe("match page lobby bot panel", () => {
 });
 
 describe("match page box scores", () => {
-  it("keeps Game 1 open and folds later games, still reachable by id", () => {
-    expect(PAGE).toMatch(
-      /if \(i === 0\) \{\s*return \(\s*<Card\s+key=\{g\.id\}\s+id=\{`game-\$\{g\.id\}`\}/,
+  it("puts each game on its own tab, still reachable by id", () => {
+    // One card: a tab per game, then the series totals. A tab's `hash` is
+    // the address other pages and Discord link to.
+    const GAMES = CARD("match-games.tsx");
+    expect(GAMES).toContain("hash: `game-${g.id}`");
+    expect(GAMES).toContain("<div id={`game-${g.id}`}");
+    expect(GAMES).toContain('hash: "series-totals"');
+    // A side's own address (#radiant-<id>) opens its game's tab.
+    expect(CARD("page.tsx")).toContain(
+      "[`game-${id}`, `radiant-${id}`, `dire-${id}`]",
     );
-    // The scoreboard's Game chips link to #game-<id>; AutoOpenDetails opens
-    // the folded game when that jump lands on it.
-    expect(PAGE).toMatch(/<AutoOpenDetails\s+id=\{`game-\$\{g\.id\}`\}/);
-    expect(PAGE).toContain("href={`#game-${game.id}`}");
   });
 
-  it("shows one report-card chip per player that opens the named metrics", () => {
+  it("shows each player on one line that opens the named metrics", () => {
     // One toggle per line (a real button naming what it opens), and the
     // metrics by their full names in the panel it controls.
     const LINE = CARD("box-score-line.tsx");
     expect(LINE).toMatch(
-      /<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{panelId\}[\s\S]*?Report \{report\.overall\}[\s\S]*?<\/button>/,
+      /<button\s+type="button"\s+aria-expanded=\{open\}\s+aria-controls=\{panelId\}[\s\S]*?\{playerName\} on \{heroName\}: items and report card[\s\S]*?<\/button>/,
     );
+    expect(LINE).toContain("Report {report.overall}");
     expect(LINE).toMatch(/<div id=\{panelId\} hidden=\{!open\}/);
     expect(LINE).toContain("{r.label}");
     // No abbreviated per-metric chips ("HD/min", "TD").
@@ -322,8 +326,8 @@ describe("match page check-in reminder", () => {
     expect(PAGE).toContain("previewCheckinNudge(match, nudgeTeamId, nudgeWaiting, previewNow)");
     const service = sourceFile("src/lib/checkin-nudge-service.ts").text;
     expect(service).toContain("!waiting.length || !discordMutationsAllowed() || !(await getWebhookUrl())");
-    expect(PAGE).toContain("{nudge && s.teamId === nudge.teamId ? (");
-    // The control is shared with the Captains page.
+    expect(PAGE).toContain("nudge && s.teamId === nudge.teamId ? (");
+    // The control is shared with My Team.
     expect(PAGE).toContain(
       "<CheckinNudgeControl matchId={match.id} nudge={nudge} />",
     );
@@ -373,7 +377,7 @@ describe("match page admin tools", () => {
       "const correction = matchCorrectionContext(match, fixtures);",
     );
     expect(ADMIN.match(/\{\.\.\.matchCorrectionContext\(m, data\.matches\)\}/g))
-      .toHaveLength(3);
+      .toHaveLength(1);
     // Both cards and the admin overview use the same fixture-level rule.
     expect(TOOLS).toContain("loadMatchStandinPool(match)");
     expect(sourceFile("src/app/standins/cover-card.tsx").text).toContain("loadMatchStandinPool(match)");
@@ -441,7 +445,8 @@ describe("match page admin tools", () => {
       "href={matchAnchorPath(item.id, MATCH_ANCHOR.admin)}",
     );
     // And every /admin result row is a jump target the card links back to.
-    expect(ADMIN.match(/id=\{adminMatchRowId\(m\.id\)\}/g)).toHaveLength(3);
+    expect(ADMIN.match(/id=\{adminMatchRowId\(m\.id\)\}/g)).toHaveLength(1);
+    expect(ADMIN.match(/<AdminMatchRow$/gm)).toHaveLength(3);
     expect(ADMIN).toContain(
       "<RevealHashTarget prefix={ADMIN_MATCH_ROW_PREFIX} />",
     );
@@ -493,7 +498,7 @@ describe("match page tale of the tape", () => {
   });
 
   it("stays out of the jump bar, whose chips e2e pins", () => {
-    expect(CARD("page.tsx")).not.toContain('"match-tape"');
+    expect(CARD("page.tsx")).not.toContain('{ id: "match-tape"');
   });
 });
 
@@ -596,7 +601,10 @@ describe("match page order", () => {
       return i;
     };
     expect(at("<MatchCheckin match={match}")).toBeGreaterThan(at("<MatchScoreboard"));
-    expect(at("<MatchCheckin match={match}")).toBeLessThan(at("<MatchStreamPanel"));
+    // The live broadcast sits under the check-in; the rest of watching and
+    // casting is folded below the match itself.
+    expect(at("<MatchCheckin match={match}")).toBeLessThan(at("{live || (coverage && requested) ? streamPanel"));
+    expect(at('id="match-games"')).toBeLessThan(at('id="match-watch"'));
     expect(at("<CaptainTools")).toBeLessThan(at('id="match-games"'));
     // One check-in for an unplayed match, never a second in the preview.
     expect(CARD("match-preview.tsx")).not.toContain("<CheckinBanner");

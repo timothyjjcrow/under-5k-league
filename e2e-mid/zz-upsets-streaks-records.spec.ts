@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, openUpcomingMatches, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, openAdminMatch, openUpcomingMatches, trackPageErrors } from "./helpers";
 
 // Upsets, win streaks and record watch, end to end. The fixture's stronger
 // team wins every regular series (week 3 draws are random), so after weeks
@@ -64,8 +64,7 @@ async function recordFinal(page: Page, winner: string, loser: string) {
 
 async function reopen(page: Page, matchHref: string) {
   await page.goto("/admin/matches");
-  // Every /admin result row is its own jump target (adminMatchRowId).
-  const row = page.locator(`#adm-match-${matchHref.split("/").pop()}`);
+  const row = await openAdminMatch(page, matchHref.split("/").pop()!);
   const button = row.getByRole("button", { name: "Reopen for import" });
   if (!(await button.isVisible().catch(() => false))) return false;
   acceptNextDialog(page);
@@ -120,17 +119,20 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
     await expect(watchRows.nth(i)).toContainText(
       /Career best [\d,]+ [A-Za-z ]+ · (record [\d,]+, [\d,]+ short|level with the record)/,
     );
-    await expect(watchRows.nth(i).getByRole("link")).toHaveAttribute(
-      "href",
-      /^\/players\//,
-    );
+    // Players level on the same mark share a row, each with their own link.
+    const links = watchRows.nth(i).getByRole("link");
+    const players = await links.count();
+    expect(players).toBeGreaterThan(0);
+    for (let j = 0; j < players; j++) {
+      await expect(links.nth(j)).toHaveAttribute("href", /^\/players\//);
+    }
   }
-  // The Matchup card, then the tale of the tape, then record watch.
+  // The Matchup card with the tale of the tape in it, then record watch.
   const top = async (locator: Locator) => (await locator.boundingBox())!.y;
   const tapeY = await top(
     page.getByRole("heading", {
       name: "Tale of the tape",
-      level: 2,
+      level: 3,
       exact: true,
     }),
   );
@@ -143,8 +145,8 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
   await expectNoHorizontalOverflow(page, "match preview with record watch");
 
   // The same line is on that player's profile, in the League records card.
-  const firstLine = (await watchRows.first().locator("p").textContent())!.trim();
-  await watchRows.first().getByRole("link").click();
+  const firstLine = (await watchRows.first().locator("p").last().textContent())!.trim();
+  await watchRows.first().getByRole("link").first().click();
   await expect(page).toHaveURL(/\/players\//);
   const records = page.locator("#player-records");
   await expect(records.getByText("Within reach", { exact: true })).toBeVisible();
@@ -184,7 +186,7 @@ test("upsets, win streaks and record watch reach Home, the table, the preview an
 
     // Streaks on the schedule's table: Techies' two wins in a row, nobody else's
     // single win or loss, and every chip agreeing with its Last 5 strip.
-    await page.goto("/schedule");
+    await page.goto("/schedule#standings");
     await expect(
       standingsRow(page, TECHIES).getByRole("img", {
         name: "Won the last 2 series",

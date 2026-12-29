@@ -107,7 +107,7 @@ export function signupsHero(
   ) : isRemovedReg ? (
     <>
       <Link href="/me" className={buttonClasses("secondary", "lg")}>
-        Signup removed — see details
+        Signup removed. See details
       </Link>
       {sideLink}
     </>
@@ -327,7 +327,7 @@ function draftReadinessStatus(readiness: DraftReadiness): string {
     case DRAFT_READINESS.READY:
       return "Draft night confirmed ✓";
     case DRAFT_READINESS.STALE:
-      return "Draft time changed — not confirmed yet";
+      return "Draft time changed, not confirmed yet";
     default:
       return "Draft night not confirmed yet";
   }

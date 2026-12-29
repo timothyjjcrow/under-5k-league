@@ -1080,7 +1080,7 @@ describe("the 1v1 card's source", () => {
     for (const name of [
       "Join queue",
       "Leave queue",
-      "ACCEPT MATCH",
+      "Accept match",
       "Game over — queue again",
       "Get into the Dota lobby",
       "Your side",

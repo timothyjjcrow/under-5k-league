@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { singleSearchParam } from "@/lib/search-params";
 import { getActiveSeason } from "@/lib/season";
 import { getCaptainTeam } from "@/lib/captains-service";
+import { registrationSeasonClosedError } from "@/lib/registration";
 import { STANDIN_MMR_ALLOWANCE } from "@/lib/standin";
 import { shareMetadata } from "@/lib/share-metadata";
 import {
@@ -48,6 +49,7 @@ import {
   TeamCrest,
   textLink,
 } from "@/components/ui";
+import { ViewTabList, ViewTabPanel, ViewTabs } from "@/components/view-tabs";
 import { cn } from "@/lib/utils";
 import { StandinAcceptCard } from "./accept-card";
 import { coverCardId } from "./cover-card";
@@ -157,6 +159,8 @@ export default async function StandinsPage({
       ? getCaptainTeam(season.id, viewer.id)
       : Promise.resolve(null),
   ]);
+  // Between seasons nobody can register, so the empty board offers no signup.
+  const signupsShut = !season || !!registrationSeasonClosedError(season.status);
   // An eliminated captain can volunteer on the same terms as a teammate.
   const seat = offerViewer?.seat;
   const canVolunteer = !!seat && !!offerViewer?.activeSignup && seat.eliminated.has(seat.teamId);
@@ -198,8 +202,12 @@ export default async function StandinsPage({
     (c) => c.matchId === focus && c.kind !== "declined",
   );
   const yourTeamsGame = !!linked && (linked.teamId === myTeam?.id || myStandinGame);
-  const seats = ordered.reduce((total, need) => total + need.seats, 0);
-  const sectionsAbove = !!myTeam || standinViewer || !!acceptNeed;
+  // A player's own team's open seats are theirs to share, on the other view.
+  const ownNeeds = ordered.filter((n) => n.teamId === ownTeamId);
+  const board = ordered.filter((n) => n.teamId !== ownTeamId);
+  const count = (list: StandinBoardNeed[]) => list.reduce((total, need) => total + need.seats, 0);
+  const seats = count(board);
+  const teamSeats = count(needs.filter((n) => n.teamId === (myTeam?.id ?? ownTeamId)));
   // A captain's cover card streams in after the board. Don't let a second
   // open side on that board steal the scroll before the captain can act.
   const targets: string[] = [];
@@ -212,34 +220,51 @@ export default async function StandinsPage({
     }
   }
 
+  const needFirst = targets.length
+    ? !targets[0].startsWith("my-standin-") && !targets[0].startsWith("need-") ||
+      ownNeeds.some((n) => targets[0] === `need-${n.matchId}-${n.teamId}`)
+    : !acceptNeed && !standinViewer && (!!myTeam || (!!ownTeamId && !inPool));
+  const mark = (open: number, what: string) =>
+    open > 0 ? (
+      <span className="rounded-full bg-accent/15 px-2 text-sm tabular-nums text-accent">
+        {open}<span className="sr-only"> {what}</span>
+      </span>
+    ) : undefined;
+  const card = (need: StandinBoardNeed, index: number) => (
+    <li key={`${need.matchId}:${need.teamId}`}>
+      <NeedCard
+        need={need}
+        standing={standingOn(need, offerViewer)}
+        viewer={viewer}
+        ownTeam={ownTeamId !== null && need.teamId === ownTeamId}
+        highlighted={isLinked(need)}
+        first={index === 0 && !acceptNeed}
+      />
+    </li>
+  );
+
   return (
     <div className="mx-auto max-w-3xl">
       <LandscapeHeader
         scene="relay"
         compact
         title="Standins"
-        subtitle={
-          myTeam
-            ? "Choose a match to line up cover, review requests or see who can play."
-            : canVolunteer && !inPool
-              ? "Your team is out of the playoffs. Join the standin pool to play for teams still in the bracket."
-            : !inPool
-              ? "Share your team’s open seats so standins can offer to play."
-              : "Find a game this week. Offering to play puts you on the list until the captain chooses."
-        }
+        subtitle="Play a game for a team that is short, or find someone for yours."
       />
-      {canVolunteer ? (
-        <Link href="/me#playoff-standins" className={buttonClasses("secondary", "sm", "mb-3 mr-3 min-h-11")}>
-          {inPool ? "Manage standin availability" : "Join the standin pool"}
-        </Link>
-      ) : null}
-      {sectionsAbove && ordered.length > 0 ? (
-        <a href="#standin-board" className={textLink("mb-3 inline-flex min-h-11 items-center text-sm")}>
-          See {seats} open {seats === 1 ? "seat" : "seats"} below ↓
-        </a>
-      ) : null}
       {targets.length > 0 ? <ScrollToStandinGame ids={targets} /> : null}
-      <div className="space-y-6">
+      {/* Two choices, one per kind of visitor. A link to a game opens the
+          view that game is on, so the key follows the address. */}
+      <ViewTabs
+        key={`${focus ?? ""}:${linked?.teamId ?? ""}`}
+        page
+        initial={needFirst ? "need" : "play"}
+        tabs={[
+          { key: "play", label: "I can play", hash: "standin-board", mark: mark(seats, seats === 1 ? "open seat" : "open seats") },
+          { key: "need", label: "We need someone", hash: "team-cover", mark: mark(teamSeats, "to cover") },
+        ]}
+      >
+      <ViewTabList wide label="Standins" className="mb-5" />
+      <ViewTabPanel tab="play" className="space-y-6">
         {acceptNeed ? (
           <StandinAcceptCard
             need={acceptNeed}
@@ -255,40 +280,39 @@ export default async function StandinsPage({
             }
           />
         ) : null}
-        {season && viewer && myTeam ? (
-          <Suspense fallback={<CardSkeleton rows={4} />}>
-            <TeamCover
-              season={season}
-              team={myTeam}
-              viewer={viewer}
-              nowMs={nowMs}
-              focusMatchId={focus}
-            />
-          </Suspense>
-        ) : null}
         {season && viewer && standinViewer ? (
           <Suspense fallback={<CardSkeleton rows={2} />}>
             <MyStandinGames season={season} viewer={viewer} nowMs={nowMs} />
           </Suspense>
         ) : null}
-        <section id="standin-board" aria-labelledby={sectionsAbove ? "board-title" : undefined} className="scroll-mt-24 space-y-4">
-        {sectionsAbove ? (
+        <section id="standin-board" aria-labelledby="board-title" className="scroll-mt-24 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 id="board-title" className="font-display text-xl font-semibold">
             {myTeam || acceptNeed
               ? "Other games that need a standin"
               : "Games that need a standin"}
           </h2>
+          {canVolunteer ? (
+            <Link href="/me#playoff-standins" className={buttonClasses("secondary", "sm", "min-h-11")}>
+              {inPool ? "Manage standin availability" : "Join the standin pool"}
+            </Link>
+          ) : null}
+        </div>
+        {canVolunteer && !inPool ? (
+          <p className="text-sm text-muted">
+            Your team is out of the playoffs. Join the standin pool to play for teams still in the bracket.
+          </p>
         ) : null}
         {linked && !linkedNeed && !yourTeamsGame ? (
           <p className="rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm text-muted">
             That game has its standin now, or isn&apos;t coming up any more.
-            {needs.length > 0 ? " These games still need someone:" : ""}
+            {board.length > 0 ? " These games still need someone:" : ""}
           </p>
         ) : null}
-        {ordered.length > 0 && inPool && (
+        {board.length > 0 && inPool && (
           <SeatCheck
             signupMmr={offerViewer?.mmr ?? 0}
-            seats={ordered.map(need => ({
+            seats={board.map(need => ({
               anchor: `need-${need.matchId}-${need.teamId}`,
               teamId: need.teamId,
               name: need.teamName,
@@ -297,67 +321,92 @@ export default async function StandinsPage({
             }))}
           />
         )}
-        {ordered.length === 0 ? (
-          myTeam || acceptNeed ? (
-            <p className="text-sm text-muted">
-              No other team needs a standin right now.
-            </p>
-          ) : (
-            <EmptyState
-              title="No game needs a standin right now"
-              description="This board covers the coming week. A match appears when a player can’t make it or a team is short."
-              action={
-                viewer && offerViewer?.activeSignup ? undefined : (
-                  <SignupStep viewer={viewer} next="/standins" centered />
-                )
-              }
-            />
-          )
+        {board.length > 0 ? (
+          <ul className="space-y-3">{board.map(card)}</ul>
+        ) : myTeam || acceptNeed || ownNeeds.length > 0 ? (
+          <p className="text-sm text-muted">
+            No other team needs a standin right now.
+          </p>
         ) : (
-          <ul className="space-y-3">
-            {ordered.map((need, index) => (
-              <li key={`${need.matchId}:${need.teamId}`}>
-                <NeedCard
-                  need={need}
-                  standing={standingOn(need, offerViewer)}
-                  viewer={viewer}
-                  ownTeam={ownTeamId !== null && need.teamId === ownTeamId}
-                  highlighted={isLinked(need)}
-                  first={index === 0 && !acceptNeed}
-                />
-              </li>
-            ))}
-          </ul>
+          <EmptyState
+            title={signupsShut ? "No season is running" : "No game needs a standin right now"}
+            description={
+              signupsShut
+                ? "Games that need a standin show here once the next season starts."
+                : "This board covers the coming week. A match appears when a player can’t make it or a team is short."
+            }
+            action={
+              signupsShut || (viewer && offerViewer?.activeSignup) ? undefined : (
+                <SignupStep viewer={viewer} next="/standins" centered />
+              )
+            }
+          />
         )}
-        {ordered.length === 0 && !acceptNeed && !myTeam && (
+        {board.length === 0 && !acceptNeed && !myTeam && (
           <div className="flex flex-wrap gap-2">
             <Link href="/schedule" className={buttonClasses("secondary", "sm", "min-h-11 flex-auto")}>Check the schedule</Link>
             <Link href="/inhouse" className={buttonClasses("secondary", "sm", "min-h-11 flex-auto")}>Play an inhouse</Link>
           </div>
         )}
         </section>
-        <p className="text-sm text-muted">
-          A standin covers one match. Up to {STANDIN_MMR_ALLOWANCE} MMR above the seat, the team’s captain can book directly. Higher or unknown ratings also need the other captain’s approval.{" "}
-          <Link href="/rules#rosters" className={textLink("whitespace-nowrap underline underline-offset-4")}>
-            Standin rules
-          </Link>
-          {" · "}
-          <Link
-            href="/players?status=standin"
-            className={textLink("whitespace-nowrap underline underline-offset-4")}
-          >
-            The standin pool
-          </Link>
-          {viewer?.role === "ADMIN" ? (
-            <>
-              {" · "}
-              <Link href="/admin" className={textLink("whitespace-nowrap underline underline-offset-4")}>
-                Admins: book any team&apos;s cover on /admin
-              </Link>
-            </>
-          ) : null}
-        </p>
-      </div>
+      </ViewTabPanel>
+      <ViewTabPanel tab="need" className="space-y-6">
+        <section id="team-cover" aria-label="Your team's cover" className="scroll-mt-24 space-y-4">
+          {season && viewer && myTeam ? (
+            <Suspense fallback={<CardSkeleton rows={4} />}>
+              <TeamCover
+                season={season}
+                team={myTeam}
+                viewer={viewer}
+                nowMs={nowMs}
+                focusMatchId={focus}
+              />
+            </Suspense>
+          ) : ownNeeds.length > 0 ? (
+            <ul className="space-y-3">{ownNeeds.map(card)}</ul>
+          ) : (
+            <EmptyState
+              title={signupsShut ? "No season is running" : ownTeamId ? "Your team has no open seat this week" : "Captains find cover here"}
+              description={
+                signupsShut
+                  ? "Teams line up cover here once the next season starts."
+                  : ownTeamId
+                    ? "Can't play? Say so on your next match and your captain is told. The open seat then shows here with a link to share."
+                    : "When a player can't make a match, their captain sees the seat here, picks from everyone who offered, or shares a link."
+              }
+              action={
+                signupsShut ? undefined : ownTeamId ? (
+                  <Link href="/my-team" className={buttonClasses("secondary", "md", "min-h-11")}>Open My Team</Link>
+                ) : viewer ? undefined : (
+                  <Link href="/login?next=/standins" className={buttonClasses("secondary", "md", "min-h-11")}>Sign in as a captain</Link>
+                )
+              }
+            />
+          )}
+        </section>
+      </ViewTabPanel>
+      </ViewTabs>
+      <p className="mt-6 text-sm text-muted">
+        A standin covers one match. Up to {STANDIN_MMR_ALLOWANCE} MMR above the seat, the team’s captain can book directly. Higher or unknown ratings also need the other captain’s approval.{" "}
+        <Link href="/rules#rosters" className={textLink("whitespace-nowrap underline underline-offset-4")}>
+          Standin rules
+        </Link>
+        {" · "}
+        <Link
+          href="/players?status=standin"
+          className={textLink("whitespace-nowrap underline underline-offset-4")}
+        >
+          The standin pool
+        </Link>
+        {viewer?.role === "ADMIN" ? (
+          <>
+            {" · "}
+            <Link href="/admin" className={textLink("whitespace-nowrap underline underline-offset-4")}>
+              Admins: book any team&apos;s cover on /admin
+            </Link>
+          </>
+        ) : null}
+      </p>
     </div>
   );
 }

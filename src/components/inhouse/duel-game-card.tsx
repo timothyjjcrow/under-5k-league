@@ -47,7 +47,7 @@ function DuelCountdown({
 /**
  * The accept step of the viewer's own 1v1 (ACCEPTING): Accept 1v1 and
  * Decline with the time left, or, once they accepted, who it waits for. Its
- * own words, never the 5v5 ready check's ("ACCEPT MATCH"), whose e2e specs
+ * own words, never the 5v5 ready check's ("Accept match"), whose e2e specs
  * find their controls by name.
  */
 function DuelAcceptPanel({
@@ -391,7 +391,7 @@ export function DuelGameCard({
                   return;
                 }
                 if (await actOn({ action: "duelOver" })) {
-                  pushToast("success", "1v1 marked over — its result comes from OpenDota");
+                  pushToast("success", "1v1 marked over. Its result comes from OpenDota");
                 }
               }}
               className={buttonClasses("ghost", "sm")}

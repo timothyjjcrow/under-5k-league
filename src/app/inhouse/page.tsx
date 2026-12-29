@@ -38,9 +38,17 @@ import { DuelLadderCard } from "./duel-ladder-card";
 import { InhouseBansCard } from "./bans-card";
 import { InhouseBusyCard } from "./busy-card";
 import {
+  INHOUSE_NIGHT_ANCHOR,
   InhouseNightCard,
   loadCurrentInhouseNight,
 } from "@/components/inhouse-night";
+import {
+  INHOUSE_ROOM_TAB,
+  InhouseTabList,
+  InhouseTabs,
+} from "@/components/inhouse/inhouse-tabs";
+import { ViewTabPanel } from "@/components/view-tabs";
+import { DUEL_ROOM_ANCHOR } from "@/lib/inhouse-duel";
 import {
   inhouseNightHeadcountText,
   inhouseNightInviteAction,
@@ -52,6 +60,7 @@ import {
   readInhouseNightRsvps,
 } from "@/lib/inhouse-night-rsvp-service";
 import {
+  InhouseLaterCount,
   InhouseTimesCard,
   InhouseTimesStrip,
   PLAY_LATER_ANCHOR,
@@ -74,7 +83,6 @@ import { DotaLobbyRecovery } from "@/components/dota-lobby-recovery";
 import { inhouseLobbyBotConfigured } from "@/lib/dota-lobby-service";
 import { inhouseTicketGuideStep } from "@/lib/inhouse";
 import { LocalTime } from "@/components/local-time";
-import { SectionNav } from "@/components/section-nav";
 import {
   Badge,
   Card,
@@ -88,6 +96,7 @@ import {
   StatCell,
   StatStrip,
   textLink,
+  FoldChevron,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -173,12 +182,14 @@ export default async function InhousePage({
     ladder?: string | string[];
     imin?: string | string[];
     at?: string | string[];
+    rankPlayer?: string | string[];
+    duelist?: string | string[];
   }>;
 }) {
   const user = await getSessionUser();
   const params = await searchParams;
-  // A Play later time's link (?at=): the banner leads with that time, or says
-  // it's over, and the card outlines it. Nothing moves: one layout either way.
+  // A Play later time's link (?at=): it opens the Play later tab, where the
+  // card outlines that time, or says it's over.
   const linkedTime = inhouseTimeLinked(singleSearchParam(params.at));
   // Anything but the one known value is the default board, so a stale or
   // hand-edited link still lands on a ladder rather than an error.
@@ -244,70 +255,78 @@ export default async function InhousePage({
   const firstGame = user != null && playedLobby == null;
   // A league may have a 1v1 ladder before its first 5v5 game.
   const hasGames = !!completedGame;
-  const sections = [
-    { id: "live-room", label: "Queue" },
-    { id: PLAY_LATER_ANCHOR, label: "Play later" },
-    ...(hasGames ? [{ id: "inhouse-ladder", label: "Ladder" }] : []),
-    { id: DUEL_LADDER_ANCHOR, label: "1v1" },
-    ...(hasGames ? [{ id: "recent-inhouse", label: "Results" }] : []),
-    { id: "opendota-setup", label: "Setup help" },
+  // The room first; everything else on the page is one tap away (Tim,
+  // 2026-12-28). Each tab's address is the section it opens with, so every
+  // older link (#play-later, #inhouse-ladder, #opendota-setup) still lands.
+  const tabs = [
+    { key: INHOUSE_ROOM_TAB, label: "Queue", hash: "live-room", owns: [DUEL_ROOM_ANCHOR] },
+    {
+      key: "later",
+      label: "Play later",
+      hash: PLAY_LATER_ANCHOR,
+      owns: [INHOUSE_NIGHT_ANCHOR],
+      mark: (
+        <Suspense fallback={null}>
+          <InhouseLaterCount />
+        </Suspense>
+      ),
+    },
+    {
+      key: "ladder",
+      label: "Ladder",
+      hash: "inhouse-ladder",
+      owns: ["inhouse-ladder-row", `${DUEL_LADDER_ANCHOR}-row`],
+    },
+    ...(hasGames
+      ? [{ key: "results", label: "Results", hash: "recent-inhouse" }]
+      : []),
+    { key: "help", label: "Help", hash: "opendota-setup", },
   ];
+  // The server can't see an address's #section, only its query: a time's or
+  // the night's link opens Play later, and a board's own query the ladders.
+  const initialTab =
+    linkedTime !== null || invite
+      ? "later"
+      : params.ladder !== undefined ||
+          params.rankPlayer !== undefined ||
+          params.duelist !== undefined
+        ? "ladder"
+        : INHOUSE_ROOM_TAB;
+  const nightCard = (
+    <Suspense fallback={null}>
+      <InhouseNightCard invite={invite} />
+    </Suspense>
+  );
 
   return (
-    <>
-      <div className={`${styles.room} space-y-8`}>
+    <div className={styles.room}>
+      <InhouseTabs tabs={tabs} initial={initialTab}>
         {/* The first screen (Tim, 2026-10-10: "the entire queue on the screen
             when you go to the in-house page, you shouldn't have to scroll
-            down", with a bar where you can opt into a time): one short title
-            row, the one bar with the inhouse night and the Play later times,
-            then the room, 12px apart (8 on a phone, whose title row is
-            slimmer too). The e2e (e2e-mid/zz-inhouse-queue-fit.spec.ts)
+            down"): one short title row, the tabs (beside the title from md),
+            then the room. The e2e (e2e-mid/zz-inhouse-queue-fit.spec.ts)
             measures the whole queue card on screen from 390 to 1920, on a
             phone with Safari's toolbars showing (390x664) and in a laptop's
-            browser window (1280x690, 1366x657). */}
-        {/* Keep the queue in the first screen. The title sticks on larger
-            screens, below the site header and any compact game clock. */}
-        <div className="space-y-2 sm:space-y-3 md:contents">
+            browser window (1280x690, 1366x657). The title row sticks on
+            larger screens, under the site header and any game bar. */}
+        <div className="inhouse-title border-b border-line-soft bg-bg/95 md:sticky md:top-[calc(4rem+var(--inhouse-clock))] md:z-[12] md:flex md:items-end md:gap-6 md:backdrop-blur">
           <PageTitle
-            className="inhouse-title bg-bg/95 md:sticky md:top-[calc(4rem+var(--inhouse-clock))] md:z-[12] md:backdrop-blur md:[&_nav_a]:px-2 lg:[&_nav_a]:px-3"
+            className="border-b-0 md:contents md:[&>div]:order-2"
             compact
             slim
             title="Inhouse"
             action={
-              <>
-                {hasGames ? (
-                  <a
-                    href="#inhouse-ladder"
-                    className={textLink("text-sm md:hidden")}
-                  >
-                    Ladder ↓
-                  </a>
-                ) : null}
-                <Link href="/inhouse/history" className={textLink("text-sm")}>
-                  Match history <span aria-hidden="true">→</span>
-                </Link>
-              </>
-            }
-            nav={
-              <SectionNav
-                bare
-                label="Inhouse sections"
-                items={sections}
-                openNested="marked"
-              />
+              <Link href="/inhouse/history" className={textLink("text-sm")}>
+                Match history <span aria-hidden="true">→</span>
+              </Link>
             }
           />
-          {/* The one bar above the queue, so nobody scrolls to find a time
-              or the night (Tim, 2026-10-10): the planned inhouse night's
-              chip and Play later's soonest open times with their "I'm in",
-              the earliest first (a link leads with its own), or nothing
-              while there's neither. Streamed: it never holds up the room. */}
-          <Suspense fallback={null}>
-            <InhouseTimesStrip linked={linkedTime} invite={invite} />
-          </Suspense>
+          <InhouseTabList className="border-b-0 bg-transparent md:order-1 md:w-auto md:flex-1" />
+        </div>
+        <ViewTabPanel tab={INHOUSE_ROOM_TAB} className="scroll-mt-32 pt-2 sm:pt-3">
           <section
             id="live-room"
-            className="scroll-mt-32 md:mb-8"
+            className="scroll-mt-32"
             aria-label="Live inhouse room"
           >
             <InhouseRoom
@@ -317,65 +336,39 @@ export default async function InhousePage({
               duelBotReady={inhouseLobbyBotConfigured()}
             />
           </section>
-        </div>
-        {/* Players' own times in full, always under the room (a time's
-            link too: Tim, 2026-10-10): posting, the links and everyone's
-            names. The bar above shares its one read. */}
-        <PlayLater linked={linkedTime} />
-        {/* The planned inhouse night in full, while one is set: the note,
-            who's in, the calendar and Discord links, and the invite's
-            answer. The bar's chip links down to it; it shares the chip's
-            one read, streamed so it never holds up the room. */}
-        <Suspense fallback={null}>
-          <InhouseNightCard invite={invite} />
-        </Suspense>
-        {/* The busiest nights and hours, for someone looking at an empty
-            queue; nothing until there are enough games to say. */}
-        <Suspense fallback={null}>
-          <InhouseBusyCard />
-        </Suspense>
-        {/* The inhouse bans running now, with their reasons, as on the
-            Discord board (Tim, 2026-11-02). Under the room and the plans,
-            nothing while nobody is banned. */}
-        <Suspense fallback={null}>
-          <InhouseBansCard />
-        </Suspense>
-        {/* On phones pin one compact row only after the plans. All
-            six destinations stay visible, including a way back to the queue. */}
-        <div className="sticky top-[calc(4rem+var(--inhouse-clock))] z-[12] -mx-2 bg-bg md:hidden [&_a]:px-1 [&_a]:text-xs [&_ul]:justify-evenly">
-          <SectionNav
-            label="Inhouse sections"
-            followHash={false}
-            openNested="marked"
-            items={sections.map((item) => ({
-              ...item,
-              label:
-                item.id === "opendota-setup"
-                  ? "Help"
-                  : item.id === PLAY_LATER_ANCHOR
-                    ? "Later"
-                    : item.label,
-            }))}
-          />
-        </div>
-        {/* The room above paints immediately; the history-scanning sections
-            stream in behind it (CLAUDE.md in-page streaming convention).
-
-            ORDER IS THE POINT. The ladder used to sit last, behind ~2,000px of
-            box scores — so the page paid its highest query cost for its least
-            reachable content, and a returning player's own standing was the
-            hardest thing on it to find. Scene stats → ladder → results → guide
-            is the order of how often someone wants each. */}
-        {hasGames ? (
-          <>
+          {/* Never above the queue (Tim, 2026-12-28): the planned night and
+              the soonest open times with their "I'm in", or one quiet line
+              to the Play later tab. */}
+          <div className="mt-4">
+            <Suspense fallback={null}>
+              <InhouseTimesStrip />
+            </Suspense>
+          </div>
+        </ViewTabPanel>
+        <ViewTabPanel tab="later" className="scroll-mt-32 space-y-6 pt-4">
+          {/* The planned night first, unless the page was opened for a
+              player's own time, which its link should show first. */}
+          {linkedTime === null ? nightCard : null}
+          <PlayLater linked={linkedTime} />
+          {linkedTime === null ? null : nightCard}
+          {/* The busiest nights and hours, for someone looking at an empty
+              queue; nothing until there are enough games to say. */}
+          <Suspense fallback={null}>
+            <InhouseBusyCard />
+          </Suspense>
+        </ViewTabPanel>
+        <ViewTabPanel tab="ladder" className="scroll-mt-32 space-y-6 pt-4">
+          {hasGames ? (
             <Suspense fallback={null}>
               <SceneStats />
             </Suspense>
-            <section
-              id="inhouse-ladder"
-              className="scroll-mt-32"
-              aria-label="Inhouse ladder"
-            >
+          ) : null}
+          <section
+            id="inhouse-ladder"
+            className="scroll-mt-32"
+            aria-label="Inhouse ladder"
+          >
+            {hasGames ? (
               <Suspense fallback={<CardSkeleton rows={6} />}>
                 {ladderView === "month" ? (
                   <MonthLadderCard meId={user?.id ?? null} />
@@ -383,8 +376,20 @@ export default async function InhousePage({
                   <LadderCard meId={user?.id ?? null} />
                 )}
               </Suspense>
-            </section>
-            <DuelLadder meId={user?.id ?? null} />
+            ) : (
+              // One line instead of an empty ladder card: before the first
+              // game there is nothing to rank.
+              <p className="rounded-[var(--radius)] border border-line bg-surface/80 px-4 py-3 text-sm text-muted">
+                No games recorded yet: the ladder starts after the first game.
+              </p>
+            )}
+          </section>
+          {/* The 1v1 board stands on its own: 1v1s can be played before any
+              5v5 has been. */}
+          <DuelLadder meId={user?.id ?? null} />
+        </ViewTabPanel>
+        {hasGames ? (
+          <ViewTabPanel tab="results" className="scroll-mt-32 pt-4">
             <section
               id="recent-inhouse"
               className="scroll-mt-32"
@@ -394,39 +399,29 @@ export default async function InhousePage({
                 <RecentResults />
               </Suspense>
             </section>
-          </>
-        ) : (
-          // One line instead of an empty ladder card and an empty results
-          // card: before the first game there is nothing to rank or replay.
+          </ViewTabPanel>
+        ) : null}
+        <ViewTabPanel tab="help" className="scroll-mt-32 space-y-6 pt-4">
+          {/* Open ONLY for the cohort it is about: a player OpenDota reports
+              as having public match data switched off. */}
           <section
-            id="inhouse-ladder"
+            id="opendota-setup"
             className="scroll-mt-32"
-            aria-label="Inhouse ladder"
+            aria-label="Inhouse setup help"
           >
-            <p className="rounded-[var(--radius)] border border-line bg-surface/80 px-4 py-3 text-sm text-muted">
-              No games recorded yet: the ladder starts after the first game.
-            </p>
+            <OpenDotaGuide
+              matchDataPrivate={dbUser?.fhUnavailable === true}
+              lobbyBot={inhouseLobbyBotConfigured()}
+            />
           </section>
-        )}
-        {/* The 1v1 board stands on its own: 1v1s can be played before any
-            5v5 has been. After the 5v5 ladder either way. */}
-        {hasGames ? null : <DuelLadder meId={user?.id ?? null} />}
-
-        {/* Open ONLY for the cohort it is about: a player OpenDota reports as
-            having public match data switched off. Folding it shut for everyone
-            would have hidden it from exactly the people who need it. */}
-        <section
-          id="opendota-setup"
-          className="scroll-mt-32"
-          aria-label="Inhouse setup help"
-        >
-          <OpenDotaGuide
-            matchDataPrivate={dbUser?.fhUnavailable === true}
-            lobbyBot={inhouseLobbyBotConfigured()}
-          />
-        </section>
-      </div>
-    </>
+          {/* The inhouse bans running now, with their reasons, as on the
+              Discord board (Tim, 2026-11-02); nothing while nobody is. */}
+          <Suspense fallback={null}>
+            <InhouseBansCard />
+          </Suspense>
+        </ViewTabPanel>
+      </InhouseTabs>
+    </div>
   );
 }
 
@@ -453,8 +448,8 @@ function DuelLadder({ meId }: { meId: string | null }) {
 
 /**
  * Play later (src/components/inhouse-times.tsx) in its section: the anchor
- * the section nav, the banner and the card's sign-in come back to. `linked`
- * is the time the page was opened for, which the card outlines.
+ * its tab, the bar under the queue and the card's sign-in come back to.
+ * `linked` is the time the page was opened for, which the card outlines.
  */
 function PlayLater({ linked }: { linked: InhouseTimeLinked }) {
   return (
@@ -809,16 +804,14 @@ function OpenDotaGuide({
             )}
           </div>
         </div>
-        <span className="shrink-0 text-muted transition-transform group-open:rotate-180">
-          ▾
-        </span>
+        <FoldChevron className="text-muted group-open:rotate-180" />
       </summary>
       <div className="space-y-3 border-t border-line px-5 py-4 text-sm">
         {matchDataPrivate ? (
           <p className="text-muted">
             Step 1 fixes it. Once it&apos;s on, refresh your medal on{" "}
             <Link href="/me#profile-dota" className={textLink()}>
-              My account
+              Settings
             </Link>{" "}
             so this note clears.
           </p>
@@ -871,7 +864,7 @@ function OpenDotaGuide({
           </li>
         </ol>
         <p className="rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs text-muted">
-          Not everyone needs this on — a few players per side is enough — but
+          Not everyone needs this on. A few players per side is enough, but
           the more the better. It only exposes games played <b>after</b> you
           enable it, and OpenDota can take a few minutes to index a finished
           game.

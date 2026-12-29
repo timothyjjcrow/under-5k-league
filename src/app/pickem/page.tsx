@@ -7,9 +7,11 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import {
   loadSeasonChoices,
-  resolveSeasonScope,
+  resolveSideGameSeason,
   seasonScopeMetadata,
 } from "@/lib/season-scope";
+import { LastSeasonNote, SideGamesBar } from "@/components/side-games-bar";
+import { pickemScoreLine } from "@/lib/side-game-scores";
 import { NoSeasonYet, SeasonBrowseLink, SeasonSwitcher } from "@/components/season-scope";
 import { getSessionUser } from "@/lib/auth";
 import {
@@ -115,7 +117,7 @@ export default async function PickemPage({
   // hang off Match and outlive archival, so without this the season's oracle
   // champion became unreachable the moment season N+1 was created. With no
   // season running the page opens on the most recent one.
-  const season = await resolveSeasonScope(seasonParam);
+  const { season, waiting } = await resolveSideGameSeason(seasonParam, "predictions");
   if (!season) return <NoSeasonYet title="Pick'em" />;
   // Structurally read-only: savePrediction resolves the ACTIVE season itself,
   // and predictionOpen returns true for any SCHEDULED match with no kickoff —
@@ -142,13 +144,20 @@ export default async function PickemPage({
       }),
       loadSeasonChoices("predictions", season.id),
     ]);
-  const switcher = (
-    <SeasonSwitcher
-      label="pick'em"
-      basePath="/pickem"
-      seasons={seasonChoices}
-      selectedId={season.id}
-    />
+  const bar = (score: string) => (
+    <>
+      <SideGamesBar active="pickem" score={score} season={season} linked={readOnly}
+        viewerId={viewer?.id ?? null} draftStatus={draft?.status}>
+        <SeasonSwitcher
+          inline
+          label="pick'em"
+          basePath="/pickem"
+          seasons={waiting ? seasonChoices.filter((choice) => !choice.isActive) : seasonChoices}
+          selectedId={season.id}
+        />
+      </SideGamesBar>
+      {waiting ? <LastSeasonNote waiting={waiting} showing={season} opens="picks open once its schedule is out" /> : null}
+    </>
   );
 
   const phaseOpen = postAuctionWorkOpen(season.status, draft?.status);
@@ -160,10 +169,10 @@ export default async function PickemPage({
         <LandscapeHeader
           scene="orchard"
           compact
-          title="Pick'em"
+          title="Side games"
           subtitle={`${season.name}${readOnly ? " · archived" : ""}`}
         />
-        {switcher}
+        {bar("No matches yet")}
         <EmptyState
           action={<SeasonBrowseLink seasonId={season.id} />}
           title={
@@ -174,7 +183,7 @@ export default async function PickemPage({
           description={
             readOnly || season.status === "COMPLETE"
               ? "This season has no scheduled match history to grade."
-              : "Pick'em opens once the schedule is generated — call every winner, top the oracle board."
+              : "Pick'em opens once the schedule is generated. Call every winner and top the oracle board."
           }
         />
       </div>
@@ -239,7 +248,7 @@ export default async function PickemPage({
       <LandscapeHeader
         scene="orchard"
         compact
-        title="Pick'em"
+        title="Side games"
         subtitle={`${season.name}${readOnly ? " · archived" : ""} · call every match, top the oracle board`}
         action={
           readOnly ? (
@@ -257,7 +266,7 @@ export default async function PickemPage({
           )
         }
       />
-      {switcher}
+      {bar(pickemScoreLine({ signedIn: !!viewer, open: open.length, unpicked: unpicked.length, mine: mine ?? null }))}
 
       {sections.length > 1 && (
         <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">
@@ -369,8 +378,8 @@ export default async function PickemPage({
                     </div>
                   );
                   const headerAside = viewer
-                    ? ` — you've picked ${picked} of ${weekMatches.length}`
-                    : ` — ${weekMatches.length} match${weekMatches.length === 1 ? "" : "es"}`;
+                    ? ` · you've picked ${picked} of ${weekMatches.length}`
+                    : ` · ${weekMatches.length} match${weekMatches.length === 1 ? "" : "es"}`;
                   const nextKickoff = weekMatches.find(
                     (match) => match.scheduledAt,
                   )?.scheduledAt;

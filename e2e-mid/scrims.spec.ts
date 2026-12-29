@@ -165,8 +165,9 @@ test("a booked scrim shows each viewer their next step and the lobby setup", asy
     await expect(page.locator("#results")).toContainText("No games recorded yet");
 
     // The shared picker checks confirmed scrims as well as league fixtures.
-    await page.goto("/scrims");
-    const team = page.locator("#your-team");
+    // A captain posts times on My Team's Scrims tab.
+    await page.goto("/my-team#scrims");
+    const team = page.locator("#scrims");
     await untilHydrated(page, team);
     await team.getByRole("button", { name: "Next hour" }).click();
     const warning = team.getByRole("alert").filter({ hasText: "Too close" });
@@ -234,8 +235,8 @@ test("a team's players find their scrim on /scrims, their team page and Home", a
     await row.getByRole("link", { name: /Lobby setup/ }).click();
     await expect(page).toHaveURL(new RegExp(`/scrims/${f.scrimId}#lobby$`));
 
-    // The team page lists it under Scrims.
-    await page.goto(`/teams/${f.homeId}`);
+    // The team page lists it under Matches.
+    await page.goto(`/teams/${f.homeId}#team-scrims`);
     const scrims = page.locator("#team-scrims");
     await expect(scrims.getByRole("heading", { name: "Scrims", exact: true })).toBeVisible();
     await expect(

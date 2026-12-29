@@ -143,12 +143,12 @@ for (const phase of [
         await page.setViewportSize({ width, height: 800 });
         await expectHeaderFits(page);
         const exploreButton = page.getByRole("button", {
-          name: "Explore",
+          name: "More",
           exact: true,
         });
         await exploreButton.click();
         const explore = page.getByRole("navigation", {
-          name: "Explore",
+          name: "More pages",
           exact: true,
         });
         await expectPanelFits(explore);
@@ -174,7 +174,7 @@ for (const phase of [
           account.getByRole("link", { name: "Admin", exact: true }),
         ).toBeVisible();
         await expect(
-          account.getByRole("link", { name: "My account", exact: true }),
+          account.getByRole("link", { name: "Settings", exact: true }),
         ).toBeVisible();
         // The public page captains scout, one tap from anywhere.
         await expect(
@@ -208,7 +208,7 @@ test("desktop disclosures work by keyboard, dismiss each other, and follow links
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   const exploreButton = page.getByRole("button", {
-    name: "Explore",
+    name: "More",
     exact: true,
   });
   const accountButton = page.getByRole("button", {
@@ -219,7 +219,7 @@ test("desktop disclosures work by keyboard, dismiss each other, and follow links
     exact: true,
   });
   const explore = page.getByRole("navigation", {
-    name: "Explore",
+    name: "More pages",
     exact: true,
   });
 
@@ -243,7 +243,7 @@ test("desktop disclosures work by keyboard, dismiss each other, and follow links
   await page.locator("h1").click();
   await expect(account).toHaveCount(0);
   await accountButton.click();
-  await account.getByRole("link", { name: "My account" }).click();
+  await account.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/me$/);
   await expect(account).toHaveCount(0);
 
@@ -252,9 +252,9 @@ test("desktop disclosures work by keyboard, dismiss each other, and follow links
   await expect(
     primary.getByRole("link", { name: "Players", exact: true }),
   ).not.toHaveAttribute("aria-current", "page");
-  await exploreButton.click();
+  // Compare is one of the Stats pages.
   await expect(
-    explore.getByRole("link", { name: "Stats", exact: true }),
+    primary.getByRole("link", { name: "Stats", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 });
 
@@ -262,20 +262,20 @@ test("switching layouts clears hidden panels and keeps phone navigation reachabl
   page,
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.setViewportSize({ width: 1023, height: 768 });
   await expect(page.locator("#desktop-explore-nav")).toHaveCount(0);
   await page.goto("/");
 
   // Phones have one menu: the sheet behind the tab bar's last slot. It
-  // carries every page the tab bar doesn't, then Explore, then Merch.
+  // carries every page the tab bar doesn't, then More's, then Merch.
   for (const width of [320, 375, 768, 1023]) {
     await page.setViewportSize({ width, height: 812 });
     await expect(page.getByRole("button", { name: "Open menu" })).toHaveCount(
       0,
     );
     await page
-      .getByRole("button", { name: "Explore league", exact: true })
+      .getByRole("button", { name: "More pages", exact: true })
       .click();
     const sheet = page.locator("#mobile-discovery");
     // One full-width link per shop, each a 44px target, 8px apart.
@@ -317,13 +317,13 @@ test("switching layouts clears hidden panels and keeps phone navigation reachabl
     account.getByRole("link", { name: "Admin", exact: true }),
   ).toBeVisible();
   await expect(
-    account.getByRole("link", { name: "My account", exact: true }),
+    account.getByRole("link", { name: "Settings", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(accountButton).toBeFocused();
 
   await page
-    .getByRole("button", { name: "Explore league", exact: true })
+    .getByRole("button", { name: "More pages", exact: true })
     .click();
   await expect(page.locator("#mobile-discovery")).toBeVisible();
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -346,9 +346,9 @@ test("signed-out desktop and merch stay usable at the laptop breakpoint", async 
   await expect(
     page.getByRole("link", { name: "Sign in", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Explore", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await expectPanelFits(
-    page.getByRole("navigation", { name: "Explore", exact: true }),
+    page.getByRole("navigation", { name: "More pages", exact: true }),
   );
   await page.keyboard.press("Escape");
 

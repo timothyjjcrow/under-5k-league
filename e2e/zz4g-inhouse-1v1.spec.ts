@@ -165,6 +165,10 @@ test("with no lobby bot the 1v1 card offers no Join; a 1v1 is called off, and a 
   });
   expect((await page.request.post("/api/test/cache")).ok()).toBe(true);
   await page.goto("/inhouse");
+  // The newer result says more than the earlier call-off.
+  await expect(card.getByText(`You beat ${WAITER.name}`)).toBeVisible();
+  await expect(card.getByText("Your 1v1 was called off.")).toHaveCount(0);
+  await card.getByRole("link", { name: /1v1 standings/ }).click();
 
   const board = page.getByRole("region", { name: "1v1 mid leaderboard" });
   await expect(
@@ -176,9 +180,6 @@ test("with no lobby bot the 1v1 card offers no Join; a 1v1 is called off, and a 
   await expect(rows.nth(1)).toContainText(JOINER.name);
   await expect(rows.nth(1)).toContainText("1,016");
   await expect(rows.nth(2)).toContainText(WAITER.name);
-  // The newer result says more than the earlier call-off.
-  await expect(card.getByText(`You beat ${WAITER.name}`)).toBeVisible();
-  await expect(card.getByText("Your 1v1 was called off.")).toHaveCount(0);
   await expectNoHorizontalOverflow(page, "/inhouse with the 1v1 board at 390px");
   await rows.nth(1).getByRole("button", { name: `Ladder details for ${JOINER.name}` }).click();
   await page.getByRole("dialog").getByRole("link", { name: /1v1 results/ }).click();
@@ -225,7 +226,7 @@ test("a new 1v1 asks only its two players to accept, apart from the 5v5; a decli
   // Nothing of it reaches the 5v5: its queue card still offers its own join,
   // and no 5v5 ready check shows.
   await expect(page.getByRole("button", { name: /Join queue/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "ACCEPT MATCH" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Accept match" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page, "/inhouse with a 1v1 to accept at 390px");
 
   const accept = card.getByRole("button", { name: "Accept 1v1", exact: true });

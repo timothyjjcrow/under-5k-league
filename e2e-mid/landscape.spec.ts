@@ -4,6 +4,7 @@ import {
   expectFullWidthScene,
   expectNoHorizontalOverflow,
   trackPageErrors,
+  openPageTab,
 } from "./helpers";
 
 function sampleFrame(canvas: Locator) {
@@ -125,15 +126,10 @@ for (const viewport of [
     await expect(
       page.getByRole("region", { name: "Inhouse queue" }),
     ).toBeInViewport({ ratio: 0.99 });
-    if (viewport.width >= 768) {
-      await page
-        .getByRole("navigation", { name: "Inhouse sections" })
-        .getByRole("link", { name: "Play later" })
-        .click();
-      await expect(page.locator("#play-later")).toBeInViewport();
-    } else {
-      // The small title bar leaves room for the queue. Test the actual
-      // handoff to sign-in here instead of looking for desktop shortcuts.
+    await openPageTab(page, "Inhouse", /^Play later/);
+    await expect(page.locator("#play-later")).toBeInViewport();
+    if (viewport.width < 768) {
+      await openPageTab(page, "Inhouse", "Queue");
       await page.getByRole("link", { name: "Sign in to queue" }).click();
       await expect(page).toHaveURL(/\/login\?next=/);
       await expectScenery(page, "inhouse", true);
@@ -167,13 +163,8 @@ for (const viewport of [
     const teamId = new URL(page.url()).pathname.split("/").pop()!;
     const canvas = identity.locator("canvas");
     await expect(canvas).toHaveAttribute("data-team-hue", teamId);
-    if (viewport.width < 640) {
-      // The mobile scene should start just under the action row, leaving
-      // enough space for the disc between the wings to stay visible.
-      const row = (await identity.locator(".landscape-tools").boundingBox())!;
-      const field = (await canvas.boundingBox())!;
-      expect(field.y + field.height * 0.1).toBeGreaterThan(row.y + row.height);
-    }
+    // The strip is thin enough for the team's tabs to start on the first screen.
+    await expect(page.getByRole("tablist", { name: "Team pages" })).toBeInViewport({ ratio: 1 });
     await identity.locator('a[href^="/players/"]').first().click();
     await expect(page).toHaveURL(/\/players\//);
     await expectDetailScene(page, "grove", true);
@@ -305,19 +296,16 @@ test("the Players panorama follows a resize and keeps Compare reachable", async 
     await expectScenery(page, "ridge", true);
     if (width === 3440) {
       // Check what reaches the screen. Sampling the canvas alone misses
-      // CSS that covers the left half while the right keeps moving.
+      // CSS that covers the kites. (The strip crops out the mist, the only
+      // thing that moved on the left.)
       const ridge = page.locator('[data-landscape="ridge"]');
       const { y, height } = (await ridge.boundingBox())!;
-      for (const x of [0, width / 2]) {
-        const capture = () =>
-          page.screenshot({ clip: { x, y, width: width / 2, height } });
-        const before = await capture();
-        await expect
-          .poll(async () => before.equals(await capture()), {
-            message: `The ${x === 0 ? "left" : "right"} half should move`,
-          })
-          .toBe(false);
-      }
+      const capture = () =>
+        page.screenshot({ clip: { x: width / 2, y, width: width / 2, height } });
+      const before = await capture();
+      await expect
+        .poll(async () => before.equals(await capture()), { message: "The kites should move" })
+        .toBe(false);
     }
     await page
       .locator('main header a[href="/players/compare"]')

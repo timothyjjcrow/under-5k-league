@@ -1,5 +1,6 @@
 "use client";
 
+import { FoldChevron } from "@/components/ui";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   createOpen,
@@ -502,7 +503,7 @@ export function DotaLobbyControls({
               <button
                 type="button"
                 disabled={pending}
-                className={buttonClasses("secondary", "sm")}
+                className={buttonClasses("secondary", "md")}
                 onClick={() => void act("invite", "missing")}
               >
                 Re-invite missing players
@@ -512,50 +513,13 @@ export function DotaLobbyControls({
               <button
                 type="button"
                 disabled={pending}
-                className={buttonClasses("secondary", "sm")}
+                className={buttonClasses(startOpen(view) ? "secondary" : "primary", "md")}
                 onClick={() => void act("invite", "self")}
               >
                 Send me an invite
               </button>
             ) : null}
-            {releaseOpen(view) ? (
-              <button
-                type="button"
-                disabled={pending}
-                className={buttonClasses("secondary", "sm")}
-                onClick={() => setConfirmRelease(true)}
-              >
-                Release bot…
-              </button>
-            ) : null}
           </div>
-          {confirmRelease && releaseOpen(view) ? (
-            <div className="space-y-2 rounded-lg border border-line p-3">
-              <p className="text-sm">
-                {duel
-                  ? "The bot will leave this Dota lobby: at once on the lobby screen, or when a running game ends. A 1v1 that hasn't started stays paired, and the bot makes it a fresh lobby on its next check. To end the 1v1 instead, use “Call it off”."
-                  : "The bot will leave this Dota lobby: at once on the lobby screen, or when a running game ends. The lobby may remain open for its players; check it before creating another."}
-              </p>
-              <button
-                type="button"
-                disabled={pending}
-                className={buttonClasses("secondary", "sm")}
-                onClick={() => {
-                  setConfirmRelease(false);
-                  void act("release");
-                }}
-              >
-                Release bot
-              </button>{" "}
-              <button
-                type="button"
-                className={buttonClasses("secondary", "sm")}
-                onClick={() => setConfirmRelease(false)}
-              >
-                Keep hosting
-              </button>
-            </div>
-          ) : null}
           {/* The seat board: who is where, in two columns by the side each
               player belongs on, so a captain reads "who is missing" and "who
               sits on the wrong side" without comparing it to the rosters. */}
@@ -663,14 +627,20 @@ export function DotaLobbyControls({
                   <CopyChip value={view.password} label="password" />
                 </dd>
               </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-muted">Radiant</dt>
-                <dd className="break-words">{view.radiantName}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-xs text-muted">Dire</dt>
-                <dd className="break-words">{view.direName}</dd>
-              </div>
+              {/* A season game's team names; the board above names an
+                  in-house game's ten. */}
+              {kind === "season" || !players ? (
+                <>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted">Radiant</dt>
+                    <dd className="break-words">{view.radiantName}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-muted">Dire</dt>
+                    <dd className="break-words">{view.direName}</dd>
+                  </div>
+                </>
+              ) : null}
             </dl>
           )}
           {players ? (
@@ -683,12 +653,7 @@ export function DotaLobbyControls({
                     <span className="font-medium text-fg">How to join</span>
                     {" · no invite popup?"}
                   </span>
-                  <span
-                    aria-hidden
-                    className="transition-transform group-open:rotate-180"
-                  >
-                    ⌄
-                  </span>
+                  <FoldChevron className="group-open:rotate-180" />
                 </summary>
                 <div className="space-y-2 border-t border-line px-3 py-2.5">
                   <p className="text-xs text-muted">
@@ -749,15 +714,64 @@ export function DotaLobbyControls({
           ) : null}
         </>
       ) : null}
+      {/* The buttons nobody needs while a lobby fills: one fold at the end,
+          so Start, Re-invite and the invite stand alone up top. */}
       {view?.enabled !== false ? (
-        <button
-          type="button"
-          disabled={pending}
-          className={buttonClasses("secondary", "sm")}
-          onClick={() => void read()}
-        >
-          Refresh bot status
-        </button>
+        <details className="group rounded-lg border border-line">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-xs font-medium text-fg hover:bg-surface-2/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+            More bot buttons
+            <FoldChevron className="text-muted group-open:rotate-180" />
+          </summary>
+          <div className="space-y-2 border-t border-line p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={pending}
+                className={buttonClasses("secondary", "sm")}
+                onClick={() => void read()}
+              >
+                Refresh bot status
+              </button>
+              {view && releaseOpen(view) ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  className={buttonClasses("secondary", "sm")}
+                  onClick={() => setConfirmRelease(true)}
+                >
+                  Release bot…
+                </button>
+              ) : null}
+            </div>
+            {view && confirmRelease && releaseOpen(view) ? (
+              <div className="space-y-2 rounded-lg border border-line p-3">
+                <p className="text-sm">
+                  {duel
+                    ? "The bot will leave this Dota lobby: at once on the lobby screen, or when a running game ends. A 1v1 that hasn't started stays paired, and the bot makes it a fresh lobby on its next check. To end the 1v1 instead, use “Call it off”."
+                    : "The bot will leave this Dota lobby: at once on the lobby screen, or when a running game ends. The lobby may remain open for its players; check it before creating another."}
+                </p>
+                <button
+                  type="button"
+                  disabled={pending}
+                  className={buttonClasses("secondary", "sm")}
+                  onClick={() => {
+                    setConfirmRelease(false);
+                    void act("release");
+                  }}
+                >
+                  Release bot
+                </button>{" "}
+                <button
+                  type="button"
+                  className={buttonClasses("secondary", "sm")}
+                  onClick={() => setConfirmRelease(false)}
+                >
+                  Keep hosting
+                </button>
+              </div>
+            ) : null}
+          </div>
+        </details>
       ) : null}
     </section>
   );

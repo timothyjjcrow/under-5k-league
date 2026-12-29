@@ -58,14 +58,14 @@ const PLAYERS_SHOWN = 10;
 /** The anchor the card sits under, the one its sign-in comes back to, and the banner's link down. */
 export const PLAY_LATER_ANCHOR = "play-later";
 
-/** The one bar at the top of /inhouse (the night's chip and the times). */
+/** The one bar under the queue on /inhouse (the night's chip and the times). */
 export const INHOUSE_PLANS_BAR = "inhouse-plans";
 
 /**
  * The page's one read of Play later: the clock it judged the times by, the
  * viewer, the times, and whether the viewer is at the cap. Request-cached,
- * so the banner at the top and the card under the room show the same times
- * from one query and never disagree.
+ * so the bar under the queue, the tab's count and the card show the same
+ * times from one query and never disagree.
  */
 const loadPlayLater = cache(async () => {
   const nowMs = Date.now();
@@ -75,7 +75,7 @@ const loadPlayLater = cache(async () => {
   return { nowMs, user, times, atCap };
 });
 
-/** What one time offers the viewer, by the one rule both the card and the banner use. */
+/** What one time offers the viewer, by the one rule both the card and the bar use. */
 function viewOf(time: InhouseTime, user: SessionUser | null, atCap: boolean) {
   const mine = !!user && time.players.some((player) => player.id === user.id);
   const controls = inhouseTimeControls({ phase: time.phase, signedIn: !!user, mine, atCap });
@@ -124,7 +124,7 @@ function RsvpControl({
   time: InhouseTime;
   mine: boolean;
   describedBy: string;
-  /** The banner: a refusal stays in its toast, so the row never grows. */
+  /** The bar: a refusal stays in its toast, so the row never grows. */
   compact?: boolean;
 }) {
   if (kind === "sign-in") {
@@ -160,10 +160,10 @@ function RsvpControl({
 
 /**
  * A time's buttons, wherever it shows: "Join the queue" once it's on (the
- * room is on this page, so a jump, not a reload; the inhouse night's ?join=1
- * is for links from elsewhere), and "I'm in" as the rule says. `compact`
- * (the banner, where the room is just below) makes the jump a short link,
- * "Join ↓", still named "Join the queue".
+ * room is on this page, so a jump to its tab, not a reload; the inhouse
+ * night's ?join=1 is for links from elsewhere), and "I'm in" as the rule
+ * says. `compact` (the bar, where the queue is just above) makes the jump a
+ * short link, "Join ↑", still named "Join the queue".
  */
 function TimeActions({
   time,
@@ -183,7 +183,7 @@ function TimeActions({
       {controls.queue ? (
         compact ? (
           <a href="#live-room" className={textLink("whitespace-nowrap px-1 text-sm font-medium")}>
-            Join<span className="sr-only"> the queue</span> <span aria-hidden>↓</span>
+            Join<span className="sr-only"> the queue</span> <span aria-hidden>↑</span>
           </a>
         ) : (
           <a href="#live-room" className={buttonClasses("primary", "sm")}>
@@ -291,10 +291,22 @@ function PostTimeForm({ taken, mine }: { taken: string[]; mine: string[] }) {
   );
 }
 
+/** How many plans the Play later tab holds: open times and the inhouse night. */
+export async function InhouseLaterCount() {
+  const [{ times }, night] = await Promise.all([loadPlayLater(), loadInhouseNightView()]);
+  const count = times.length + (night ? 1 : 0);
+  if (count === 0) return null;
+  return (
+    <span className="rounded-full bg-info/15 px-1.5 text-xs font-semibold tabular-nums text-info-soft">
+      {count}
+      <span className="sr-only">{count === 1 ? " plan" : " plans"}</span>
+    </span>
+  );
+}
+
 /**
- * The Play later card, always under the live room. Opened from a time's link
- * (`linked`) it outlines that time's row; the banner above the room says
- * when the link's time is over, so the card doesn't say it again.
+ * The Play later card, in its own tab. Opened from a time's link (`linked`)
+ * it outlines that time's row, or says the time is over.
  */
 export async function InhouseTimesCard({ linked }: { linked: InhouseTimeLinked }) {
   const { user, times, atCap } = await loadPlayLater();
@@ -307,6 +319,11 @@ export async function InhouseTimesCard({ linked }: { linked: InhouseTimeLinked }
         subtitle="Can't play right now? Post when you can, or say you're in on someone's time, so everyone can see when a lobby will fill. When it comes round, join the queue here."
       />
       <CardBody className="space-y-4">
+        {linked !== null && !times.some((time) => time.startsAtMs === linked) ? (
+          <p role="status" className="rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-sm text-muted">
+            The time in that link is over, or everyone on it dropped out.
+          </p>
+        ) : null}
         {times.length > 0 ? (
           <ul className="space-y-3">
             {times.map((time) => (
@@ -348,23 +365,20 @@ export async function InhouseTimesCard({ linked }: { linked: InhouseTimeLinked }
 }
 
 /**
- * One time in the banner, as a chip one button high: when (on the viewer's
+ * One time in the bar, as a chip one button high: when (on the viewer's
  * clock), how many are in, and the same buttons as its row in the card,
- * compact. The time a link opened the page for is picked out.
+ * compact.
  */
 function StripChip({
   time,
   user,
   atCap,
   nowMs,
-  linked,
 }: {
   time: InhouseTime;
   user: SessionUser | null;
   atCap: boolean;
   nowMs: number;
-  /** The time the page was opened for (its link). */
-  linked: boolean;
 }) {
   const { mine, controls } = viewOf(time, user, atCap);
   const acts = controls.queue || controls.rsvp !== "none";
@@ -379,15 +393,10 @@ function StripChip({
     : formatLeagueMatchTime(start, "full");
   return (
     <li
-      aria-current={linked ? "true" : undefined}
       className={cn(
         "flex shrink-0 items-center gap-2 rounded-lg border bg-surface-2/50 py-0.5 pl-2.5",
         acts ? "pr-0.5" : "min-h-8 pr-2.5",
-        linked
-          ? "border-accent ring-1 ring-accent/60"
-          : time.phase === "on"
-            ? "border-success/40"
-            : "border-line",
+        time.phase === "on" ? "border-success/40" : "border-line",
       )}
     >
       <span id={whenId} className="whitespace-nowrap text-sm font-semibold text-fg">
@@ -402,62 +411,52 @@ function StripChip({
 }
 
 /**
- * The one bar at the top of /inhouse, between the title and the live room
- * (Tim, 2026-10-10: the whole queue on the first screen, and a little bar
- * where you can say you're in on a time): the planned inhouse night's chip
- * and the Play later times, each one button high, in one row that swipes
- * inside the bar when it doesn't fit; it never grows a second. From xl only
- * the times' chips swipe, in a row of their own, so a laptop keeps the
- * night's chip whole however wide their words. The earliest leads, and a
- * link leads with its own (inhousePlansNightFirst). The times are the
- * soonest open ones and each one's "I'm in" (two beside the night, whose
- * chip is wide); a time's link changes only what they show (its time leads,
- * picked out, or a line saying it's over); the card stays under the room
- * either way. inhouseTimesStrip decides the times, and the bar is nothing
- * while there's neither a time to show nor a night. A fade marks a side of
- * a row with more off screen (PlansRow). Posting, the links, everyone's
- * names and the night's details stay on the cards under the room.
+ * The one bar under the queue (Tim, 2026-12-28: Play later isn't important
+ * enough to stand above it): the planned inhouse night's chip and the Play
+ * later times, each one button high, in one row that swipes inside the bar
+ * when it doesn't fit; it never grows a second. From xl only the times'
+ * chips swipe, in a row of their own, so a laptop keeps the night's chip
+ * whole however wide their words. The earliest leads (inhousePlansNightFirst)
+ * and the times are the soonest open ones (inhouseTimesStrip; two beside the
+ * night, whose chip is wide), each with its "I'm in". With neither a time
+ * nor a night it is one quiet line to the Play later tab, which has the
+ * posting, the links, everyone's names and the night's details. A fade marks
+ * a side of a row with more off screen (PlansRow).
  */
-export async function InhouseTimesStrip({
-  linked,
-  invite = false,
-}: {
-  linked: InhouseTimeLinked;
-  /** Opened from the inhouse night's invite link (?imin=1). */
-  invite?: boolean;
-}) {
+export async function InhouseTimesStrip() {
   const [{ nowMs, user, times, atCap }, night] = await Promise.all([
     loadPlayLater(),
     loadInhouseNightView(),
   ]);
-  const strip = inhouseTimesStrip(times, { linked, night: !!night });
-  if (!strip && !night) return null;
+  const strip = inhouseTimesStrip(times, { night: !!night });
+  if (!strip && !night) {
+    return (
+      <p className="px-1 text-center text-sm text-muted">
+        Can&apos;t play now?{" "}
+        <a href={`#${PLAY_LATER_ANCHOR}`} className={textLink()}>
+          Post a time <LinkArrow />
+        </a>
+      </p>
+    );
+  }
   const nightFirst =
     !!night &&
     inhousePlansNightFirst({
       nightStartsAtMs: night.night.startsAtMs,
       nightOn: night.phase === "on",
       firstTimeMs: strip?.shown[0]?.startsAtMs ?? null,
-      linkedTime: linked !== null,
-      invite,
     });
   const nightChip = night ? <InhouseNightChip view={night} /> : null;
-  // A link's time that's gone, with no time to show: the line keeps two lines.
-  const goneAlone = !!strip && strip.gone && strip.shown.length === 0;
   const timesPart = strip ? (
     <section
       id="play-later-next"
       aria-label="Play later times"
-      className={cn(
-        "flex shrink-0 items-center gap-2",
-        // From xl (a laptop, where the bar is as wide as it gets) the times
-        // give way to the night's chip beside them, which never shrinks:
-        // their chips swipe in a row of their own between the label and the
-        // link down, so the night's chip stays whole however wide their
-        // words ("Tomorrow, 12:45 AM" in CI's DejaVu Sans pushed it off).
-        "xl:min-w-0 xl:shrink",
-        goneAlone && "min-w-[min(19rem,100%)]",
-      )}
+      // From xl (a laptop, where the bar is as wide as it gets) the times
+      // give way to the night's chip beside them, which never shrinks: their
+      // chips swipe in a row of their own between the label and the link, so
+      // the night's chip stays whole however wide their words ("Tomorrow,
+      // 12:45 AM" in CI's DejaVu Sans pushed it off).
+      className="flex shrink-0 items-center gap-2 xl:min-w-0 xl:shrink"
     >
       <p className="flex shrink-0 items-center gap-2 text-sm font-semibold text-fg">
         <span
@@ -470,46 +469,31 @@ export async function InhouseTimesStrip({
         <span className="sr-only whitespace-nowrap sm:not-sr-only">Play later</span>
       </p>
       {/* The times' own row: below xl it is as wide as its chips and the
-          bar's row swipes them all; -m-px p-px leaves a linked chip's ring
-          the edge the row clips once it swipes on its own. */}
+          bar's row swipes them all. */}
       <PlansRow className="flex shrink-0 items-center gap-2 xl:-m-px xl:min-w-0 xl:shrink xl:overflow-x-auto xl:overflow-y-hidden xl:p-px xl:[scrollbar-width:thin]">
-        {strip.gone ? (
-          <p className="w-[17rem] shrink-0 text-xs leading-4 text-muted sm:w-auto sm:whitespace-nowrap">
-            The time in that link is over, or everyone on it dropped out.{" "}
-            <a href={`#${PLAY_LATER_ANCHOR}`} className={textLink()}>
-              See Play later below
-            </a>
-            .
-          </p>
-        ) : null}
-        {strip.shown.length > 0 ? (
-          <ul className="flex shrink-0 items-center gap-2">
-            {strip.shown.map((time) => (
-              <StripChip
-                key={time.startsAtMs}
-                time={time}
-                user={user}
-                atCap={atCap}
-                nowMs={nowMs}
-                linked={time.startsAtMs === strip.linkedMs}
-              />
-            ))}
-          </ul>
-        ) : null}
+        <ul className="flex shrink-0 items-center gap-2">
+          {strip.shown.map((time) => (
+            <StripChip
+              key={time.startsAtMs}
+              time={time}
+              user={user}
+              atCap={atCap}
+              nowMs={nowMs}
+            />
+          ))}
+        </ul>
       </PlansRow>
-      {strip.shown.length > 0 ? (
-        <a
-          href={`#${PLAY_LATER_ANCHOR}`}
-          className={textLink("shrink-0 whitespace-nowrap px-1 text-sm")}
-        >
-          {inhouseTimesStripLinkText({ more: strip.more, atCap })}
-          {/* The short "N more" names what it counts for a screen reader. */}
-          {strip.more > 0 ? (
-            <span className="sr-only">{strip.more === 1 ? " time" : " times"}</span>
-          ) : null}{" "}
-          <span aria-hidden>↓</span>
-        </a>
-      ) : null}
+      <a
+        href={`#${PLAY_LATER_ANCHOR}`}
+        className={textLink("shrink-0 whitespace-nowrap px-1 text-sm")}
+      >
+        {inhouseTimesStripLinkText({ more: strip.more, atCap })}
+        {/* The short "N more" names what it counts for a screen reader. */}
+        {strip.more > 0 ? (
+          <span className="sr-only">{strip.more === 1 ? " time" : " times"}</span>
+        ) : null}{" "}
+        <span aria-hidden>→</span>
+      </a>
     </section>
   ) : null;
   const divider =

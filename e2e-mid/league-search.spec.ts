@@ -181,7 +181,7 @@ test("long pages have a quick return, and search jumps into inhouse", async ({ p
   // The tiny loading placeholder can put the ladder in view for one frame
   // even though the full queue will push it right off the phone.
   await search.getByRole("link", { name: /Inhouse ladder/ }).click();
-  await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeVisible();
+  await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeAttached();
   await expect(page.locator("#inhouse-ladder")).toBeInViewport();
   await expectNoHorizontalOverflow(page, "/inhouse from global search");
 });
@@ -203,7 +203,7 @@ test("a late queue keeps the ladder in view unless the reader moved on", async (
     try {
       await page.goto(move ? "/inhouse?ladder=month#inhouse-ladder" : "/inhouse#inhouse-ladder");
       await loading;
-      await expect(page.getByText("Loading inhouse…", { exact: true })).toBeVisible();
+      await expect(page.getByText("Loading inhouse…", { exact: true })).toBeAttached();
       await expect(page.locator("#inhouse-ladder")).toBeInViewport();
       if (move) {
         await page.keyboard.press("Home");
@@ -213,7 +213,7 @@ test("a late queue keeps the ladder in view unless the reader moved on", async (
       release();
     }
     await page.unroute("**/api/inhouse", hold);
-    await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeVisible();
+    await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeAttached();
     await expect(page.locator(move ? "main h1" : "#inhouse-ladder")).toBeInViewport();
   }
 });

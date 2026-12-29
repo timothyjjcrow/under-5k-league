@@ -17,7 +17,7 @@ const fieldClass = `${selectCls} min-h-11 text-base sm:text-sm`;
  * Server actions still re-check registration, team and captain ownership. */
 export function RosterDecision({ choices, field, label, placeholder, action, question, consequence }: {
   choices: { value: string; name: string; note?: string }[];
-  field: "newCaptainUserId" | "userId" | "memberId";
+  field: "newCaptainUserId";
   label: string;
   placeholder: string;
   action: string;
@@ -42,7 +42,7 @@ export function RosterDecision({ choices, field, label, placeholder, action, que
       </select>
       <SubmitButton
         variant="secondary" size="sm"
-        className={field === "memberId" ? "min-h-11 text-danger-soft" : "min-h-11"}
+        className="min-h-11"
         disabled={!selected}
         confirm={selected && `${question} ${selected.name}?\n\n${selected.note ? selected.note + "\n" : ""}${consequence}`}
       >
@@ -55,43 +55,30 @@ export function RosterDecision({ choices, field, label, placeholder, action, que
 type Candidate = { userId: string; user: { name: string }; mmr: number; linked: boolean };
 type ShortTeam = { id: string; name: string; size: number; baseline?: FreeAgentBaseline };
 
-export function SignCandidate({ players, teams, teamSize }: {
-  players: Candidate[];
+/** Sign one free agent: pick the team, see the rating rule, confirm. */
+export function SignCandidate({ player, teams, teamSize }: {
+  player: Candidate;
   teams: ShortTeam[];
   teamSize: number;
 }) {
-  const [userId, setUserId] = useState("");
   const [teamId, setTeamId] = useState("");
   const [override, setOverride] = useState("");
-  const player = players.find(p => p.userId === userId);
   const team = teams.find(t => t.id === teamId);
   const { baseline } = team ?? {};
-  const over = player && team && (!baseline || freeAgentOverRule(player.mmr, baseline));
-  const decision = JSON.stringify([userId, player?.mmr, teamId, baseline]);
-  const move = player && team
+  const over = team && (!baseline || freeAgentOverRule(player.mmr, baseline));
+  const decision = JSON.stringify([player.userId, player.mmr, teamId, baseline]);
+  const move = team
     ? `${player.user.name} joins ${team.name} · ${team.size + 1}/${teamSize} roster spots filled`
     : "";
   return (
     <>
+      <input type="hidden" name="userId" value={player.userId} />
       <select
-        name="userId" required aria-label="Free agent to sign"
-        className={fieldClass} value={player?.userId ?? ""}
-        onChange={event => { setOverride(""); setUserId(event.target.value); }}
-      >
-        <option value="" disabled>Free agent…</option>
-        {players.map(p => (
-          <option key={p.userId} value={p.userId}>
-            {p.user.name} ({standinMmrLabel(p.mmr)})
-          </option>
-        ))}
-      </select>
-      <span className="text-xs text-muted">joins</span>
-      <select
-        name="teamId" required aria-label="Team with an open seat"
+        name="teamId" required aria-label={`Team for ${player.user.name}`}
         className={fieldClass} value={team?.id ?? ""}
         onChange={event => { setOverride(""); setTeamId(event.target.value); }}
       >
-        <option value="" disabled>Team…</option>
+        <option value="" disabled>Sign to a team…</option>
         {teams.map(({ id, name, size, baseline }) => (
           <option key={id} value={id}>
             {name} ({size}/{teamSize})
@@ -99,7 +86,7 @@ export function SignCandidate({ players, teams, teamSize }: {
           </option>
         ))}
       </select>
-      {player && team ? (
+      {team ? (
         <div className="basis-full space-y-1 rounded-lg bg-bg/60 p-3 text-sm [overflow-wrap:anywhere]">
           <p className="font-medium" role="status">{move}</p>
           {over ? (

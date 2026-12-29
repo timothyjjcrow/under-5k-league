@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "@/components/app-link";
-import { Button, Card, textLink } from "@/components/ui";
+import { Button, Card, textLink, FoldChevron } from "@/components/ui";
 import { refreshBell } from "@/components/notification-bell";
 import { pushToast } from "@/components/toaster";
 import { changeNotifications } from "@/app/actions/notifications";
@@ -53,9 +53,7 @@ export function PreferenceEditor({ userId, initial }: { userId: string; initial:
                 <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg px-4 py-3 hover:bg-surface-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
                   <span className="flex-1 font-medium">{group.label}</span>
                   <span className="text-xs text-muted">{count ? `${count} of ${group.options.length} on` : "Off"}</span>
-                  <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" className="text-muted group-open:rotate-180">
-                    <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                  </svg>
+                  <FoldChevron className="text-muted group-open:rotate-180" />
                 </summary>
                 <div className="px-4 pb-3">
                   {group.label === "Personal highlights" && (

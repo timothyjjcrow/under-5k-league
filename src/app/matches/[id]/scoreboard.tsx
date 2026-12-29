@@ -1,4 +1,4 @@
-import { SiteResult, SiteSpoilerToggle } from "@/components/tv-spoilers";
+import { SiteResult } from "@/components/tv-spoilers";
 import { Landscape } from "@/components/landscape/landscape";
 import styles from "./scoreboard.module.css";
 import Link from "@/components/app-link";
@@ -11,7 +11,7 @@ import {
   matchLobbyHosts,
   type LobbyHostCaptain,
 } from "@/lib/match-hosting";
-import { boxScoreLabel, gameDuration, matchCalendar } from "./match-summary";
+import { matchCalendar } from "./match-summary";
 import { seriesStalled } from "@/lib/schedule";
 import { calledItCount, pickemControlFor } from "@/lib/pickem";
 import type { ChampionPresentation } from "@/lib/champion-presentation";
@@ -43,14 +43,13 @@ import {
 
 /**
  * The page's visible title: both teams, the series score (or VS), the
- * round and state badges, the kickoff, a finished match's pick'em verdict,
- * the captain's jumps to their cards, and a chip per played game.
+ * round and state badges, the kickoff, a finished match's pick'em verdict
+ * and the captain's jumps to their cards.
  */
 export async function MatchScoreboard({
   navigation,
   match,
   games,
-  partialStats,
   viewer,
   roundLabel,
   championPresentation,
@@ -61,7 +60,6 @@ export async function MatchScoreboard({
   navigation: React.ReactNode;
   match: MatchPageMatch;
   games: MatchPageGame[];
-  partialStats: boolean;
   viewer: MatchViewer;
   /** matchRoundLabel of this fixture ("Week 3", "Semifinal"). */
   roundLabel: string;
@@ -362,8 +360,8 @@ export async function MatchScoreboard({
             </SiteResult>
           ) : null}
           {captainLinks.length > 0 ? (
-            // The captain's cards sit below the preview and every box
-            // score, so the scoreboard says what the page can do: find a
+            // The captain's cards sit further down, so the scoreboard says
+            // what the page can do: find a
             // standin, change the time, set up and report (captainJumps
             // orders them by the clock). Anything already waiting on the
             // captain gets its own line under the scoreboard.
@@ -395,72 +393,15 @@ export async function MatchScoreboard({
                   </Link>
                 );
               })}
+              {/* The tools come before the games on a captain's page. */}
+              {games.length > 0 ? (
+                <a href="#game-index" className={buttonClasses("secondary", "sm")}>
+                  Box scores <span aria-hidden>↓</span>
+                </a>
+              ) : null}
             </nav>
           ) : null}
         </div>
-        {games.length > 0 ? (
-          // Keep a row here while the browser reads its spoiler preference.
-          // Otherwise the game links push the live check-in out from under a tap.
-          <SiteResult fallback={
-            <div className="flex justify-center border-t border-line bg-bg/30 px-3 py-3">
-              <div className="flex min-h-12 items-center gap-3">
-                <span className="text-sm text-muted">Game box scores</span>
-                <SiteSpoilerToggle />
-              </div>
-            </div>
-          }>
-            <nav
-              id="game-index"
-              aria-label="Game box scores"
-              className="relative flex scroll-mt-24 flex-wrap justify-center gap-2 border-t border-line bg-bg/30 px-3 py-3"
-            >
-              {games.map((game, index) => {
-                const duration = gameDuration(game.durationSecs);
-                const winner =
-                  game.winnerTeamId === match.homeTeamId
-                    ? match.homeTeam
-                    : game.winnerTeamId === match.awayTeamId
-                      ? match.awayTeam
-                      : null;
-                return (
-                  <a
-                    key={game.id}
-                    href={`#game-${game.id}`}
-                    className="flex min-h-12 w-full min-w-0 items-center gap-2 rounded-lg border border-line bg-surface/80 px-2 py-2 text-sm transition-colors hover:border-muted hover:bg-surface-2 sm:w-auto sm:max-w-full sm:px-4"
-                  >
-                    <span className="shrink-0 font-semibold">
-                      {boxScoreLabel(index, games.length, partialStats)}
-                    </span>
-                    {winner ? (
-                      <>
-                        <TeamCrest
-                          name={winner.name}
-                          seed={winner.id}
-                          logoUrl={winner.logoUrl}
-                          size={20}
-                        />
-                        <span className="min-w-0 text-muted [overflow-wrap:anywhere]">
-                          {winner.name} won
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted">Box score</span>
-                    )}
-                    {duration ? (
-                      <span className="ml-auto shrink-0 text-xs tabular-nums text-muted">
-                        <span className="sr-only">Duration </span>
-                        {duration}
-                      </span>
-                    ) : null}
-                    <span aria-hidden className="shrink-0 text-info">
-                      ↓
-                    </span>
-                  </a>
-                );
-              })}
-            </nav>
-          </SiteResult>
-        ) : null}
       </Card>
     </div>
   );

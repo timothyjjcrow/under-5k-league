@@ -8,6 +8,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { Season } from "@prisma/client";
 import { prisma } from "./prisma";
+import { SEASON_STATUS } from "./constants";
+import { postAuctionWorkOpen } from "./league-lifecycle";
+import { getSeasonDraftStatus } from "./queries";
 import { getActiveSeason } from "./season";
 import { shareMetadata } from "./share-metadata";
 import { singleSearchParam } from "./search-params";
@@ -80,6 +83,32 @@ export async function loadSeasonChoices(
     seasons.map((season) => ({ ...season, hasData: withData.has(season.id) })),
     { selectedId },
   );
+}
+
+/**
+ * A side game's bare address before the new season's rosters exist: nothing
+ * can be picked yet, so it opens on the last season that has results and says
+ * which season is `waiting`. A named season is always shown as asked.
+ */
+export async function resolveSideGameSeason(
+  seasonParam: string | undefined,
+  kind: "predictions" | "fantasy",
+): Promise<{ season: Season | null; waiting: Season | null }> {
+  const season = await resolveSeasonScope(seasonParam);
+  if (seasonParam || !season?.isActive || season.status === SEASON_STATUS.COMPLETE)
+    return { season, waiting: null };
+  if (postAuctionWorkOpen(season.status, await getSeasonDraftStatus(season.id)))
+    return { season, waiting: null };
+  const last = await prisma.season.findFirst({
+    where: {
+      id: { not: season.id },
+      ...(kind === "fantasy"
+        ? { fantasyRosters: { some: {} } }
+        : { matches: { some: { predictions: { some: {} } } } }),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+  return last ? { season: last, waiting: season } : { season, waiting: null };
 }
 
 /**

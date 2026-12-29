@@ -5,7 +5,7 @@ import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
 import {
   expectNoHorizontalOverflow,
   trackPageErrors,
-  untilHydrated,
+  untilHydrated, openScheduleView
 } from "../e2e-mid/helpers";
 
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
@@ -420,17 +420,16 @@ test("the playoff bracket scrolls inside itself at 360px, not across the page", 
   await page.setViewportSize({ width: 360, height: 812 });
   await page.goto("/schedule");
 
-  // Phones lead with the round list; the drawn bracket (wider than a phone
-  // once it has wings) is folded underneath it until asked for.
-  const section = page.locator("#playoff-bracket");
+  // The playoffs open on the bracket, drawn whole. The round list a phone
+  // reads better is one tab away.
   const scroller = page.getByRole("region", { name: "Playoff bracket" });
-  await expect(scroller).toBeHidden();
+  await expect(scroller).toBeVisible();
+  await openScheduleView(page, "Matches");
   await expect(
-    section.getByRole("button", { name: /^Quarterfinals/ }),
+    page.getByRole("tabpanel", { name: "Matches", exact: true }).getByRole("button", { name: /^Quarterfinals/ }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page, "/schedule postseason round list");
-  await section.locator("summary").filter({ hasText: "Full bracket" }).click();
-  await expect(scroller).toBeVisible();
+  await openScheduleView(page, "Bracket");
   const dimensions = await scroller.evaluate((element) => ({
     clientWidth: element.clientWidth,
     scrollWidth: element.scrollWidth,
@@ -449,6 +448,7 @@ test("the playoff bracket scrolls inside itself at 360px, not across the page", 
   await trace.click();
   await expect(trace).toHaveAttribute("aria-pressed", "true");
 
+  const section = page.getByRole("tabpanel", { name: "Bracket", exact: true });
   const jump = section.getByRole("group", { name: "Jump within bracket" });
   await jump.getByRole("button", { name: "Final" }).click();
   const middle = (dimensions.scrollWidth - dimensions.clientWidth) / 2;
@@ -619,14 +619,14 @@ test("complete-season public pages agree on the champion and recap", async ({
 
   await page.goto("/fantasy");
   await expect(
-    page.getByRole("heading", { name: "Fantasy", exact: true }),
+    page.getByRole("heading", { name: "Side games", exact: true }),
   ).toBeVisible();
   // A signed-out visitor gets the final standings, with no lineup section.
   await expect(
     page.getByText(/Season complete: these are the final standings/),
   ).toBeVisible();
   await expect(
-    page.getByText(/season complete — these are the final fives/i),
+    page.getByText(/season complete: these are the final fives/i),
   ).toHaveCount(0);
   await expect(page.getByText("Fantasy opens after the draft")).toHaveCount(0);
   await expect(
@@ -635,7 +635,7 @@ test("complete-season public pages agree on the champion and recap", async ({
 
   await page.goto("/pickem");
   await expect(
-    page.getByRole("heading", { name: "Pick'em", exact: true }),
+    page.getByRole("heading", { name: "Side games", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Pick'em closed", { exact: true })).toBeVisible();
   await expect(
@@ -660,7 +660,7 @@ test("complete-season public pages agree on the champion and recap", async ({
   ).toBeVisible();
   // The manager still gets their own five, below the standings.
   await expect(
-    page.getByText(/season complete — these are the final fives/i),
+    page.getByText(/season complete: these are the final fives/i),
   ).toBeVisible();
   const finalFive = page.getByText("View fantasy five", { exact: true });
   await expect(finalFive).toBeVisible();
@@ -724,6 +724,24 @@ test("complete champion and recap remain usable at 360px", async ({ page }) => {
     }
     await expectNoHorizontalOverflow(page, `${path} completed postseason`);
   }
+
+  // The season page's rosters are searchable, and clearing hands focus back.
+  await page.goto("/recap");
+  const rosters = page.locator("#rosters");
+  // By its chip, once the page is live: a hash set while Next starts up is
+  // overwritten by its first replaceState.
+  const chip = page
+    .getByRole("navigation", { name: "Season sections" })
+    .getByRole("link", { name: "Rosters" });
+  await untilHydrated(page, chip);
+  await chip.click();
+  const search = rosters.getByRole("searchbox");
+  await untilHydrated(page, search);
+  await search.fill("no matching roster");
+  await expect(rosters.getByRole("status")).toContainText("No teams found");
+  await page.getByRole("button", { name: "Clear roster search" }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
 
   // Teams lead with the champion and the runner-up.
   await page.goto("/teams");
@@ -985,7 +1003,7 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   // instead of an empty "No active season" screen.
   for (const [path, heading] of [
     ["/leaders", "Leaders"],
-    ["/pickem", "Pick'em"],
+    ["/pickem", "Side games"],
   ] as const) {
     await page.goto(path);
     await expect(
@@ -1021,8 +1039,9 @@ test("admin can enter a real offseason, browse it, and open the next season", as
   await expect(page.getByText(/Created Season 10 \(audit\)/)).toBeVisible();
   await page.goto("/admin");
   await expect(
-    page.getByRole("heading", { name: /Season 10 \(audit\) — phase control/ }),
+    page.getByRole("heading", { name: "Phase control", exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("Season 10 (audit)").filter({ visible: true }).first()).toBeVisible();
 
   await page.goto("/seasons");
   await expect(
@@ -1030,6 +1049,8 @@ test("admin can enter a real offseason, browse it, and open the next season", as
       exact: true,
     }),
   ).toBeVisible();
+  // While a season is on, an archived one's tools are folded.
+  await page.locator("#main summary").filter({ hasText: "Admin tools" }).first().click();
   await expect(
     page.getByRole("button", { name: "↩ Enter offseason to reactivate" }),
   ).toBeDisabled();
@@ -1123,7 +1144,8 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
   await page.setViewportSize({ width: 360, height: 812 });
   await page.goto("/seasons");
 
-  const currentCard = page.locator('a[href^="/seasons/"]', {
+  // The open season's card leads to its own pages, not to an archive page.
+  const currentCard = page.locator("#main a", {
     hasText: "Season 10 (fixture)",
   });
   await expect(currentCard).toContainText("Current");
@@ -1139,7 +1161,7 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
   expect(champion).toBeTruthy();
 
   await archivedLink.click();
-  await expect(page.getByText("Archived season", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Archived season · /)).toBeVisible();
   await expect(
     page.getByText("Season 9 (fixture) Champion", { exact: true }),
   ).toBeVisible();
@@ -1221,14 +1243,14 @@ test("an archived champion season keeps its bracket, standings, and recap", asyn
   );
 
   for (const [path, heading] of [
-    [`/fantasy?season=${archivedSeasonId}`, "Fantasy"],
-    [`/pickem?season=${archivedSeasonId}`, "Pick'em"],
+    [`/fantasy?season=${archivedSeasonId}`, "Side games"],
+    [`/pickem?season=${archivedSeasonId}`, "Side games"],
   ] as const) {
     await page.goto(path);
     await expect(
       page.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+    await expect(page.getByText(/ · archived/).first()).toBeVisible();
     await expect(page.locator("form button[aria-pressed]")).toHaveCount(0);
     await expect(
       page.locator("#main").getByRole("link", {
@@ -1327,14 +1349,13 @@ test("playoff simulator keeps official quarterfinals and plays out the remaining
   test.slow();
   const check = trackPageErrors(page);
   await reseed(page, "playoffs");
-  await page.goto("/simulator");
+  await page.goto("/simulator#sim-bracket");
   const bracket = page.locator("#sim-bracket");
   const rows = bracket.locator("[data-sim-slot]");
   await expect(rows).toHaveCount(7);
-  // Only the bracket is left to pick, so it leads, and the team list is
-  // the three teams still in it.
-  await expect(page.locator("#sim-bracket ~ * [data-sim-team]").first()).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Focus team" }).getByRole("link")).toHaveCount(3);
+  // Only the bracket is left to pick, and only the three teams still in it
+  // can be followed.
+  await expect(page.getByRole("combobox", { name: "Follow a team" }).locator("option")).toHaveCount(4);
   const decided = rows.filter({ hasText: "Official result" });
   await expect(decided).toHaveCount(5);
   await expect(decided.locator("[data-sim-score]")).toHaveCount(0);
@@ -1352,11 +1373,15 @@ test("playoff simulator keeps official quarterfinals and plays out the remaining
   await expect(page.getByRole("heading", { name: "Playoff bracket" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recent results" })).toBeHidden();
   await reseed(page, "complete");
-  await page.goto("/simulator");
-  await expect(bracket.locator("[data-sim-champion]")).toBeVisible();
-  await expect(bracket.locator("[data-sim-score]")).toHaveCount(0);
+  await page.goto("/simulator#sim-bracket");
+  // Nothing is left to pick: the link opens the real bracket.
+  const final = page.getByRole("tabpanel", { name: "Bracket", exact: true });
+  await expect(final.getByRole("heading", { name: "Playoff bracket" })).toBeVisible();
+  await expect(page.locator("[data-sim-score]")).toHaveCount(0);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("button", { name: "Copy for Discord" }).click();
+  const copy = page.getByRole("button", { name: "Copy for Discord" });
+  await untilHydrated(page, copy);
+  await copy.click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("League champion");
   check();
 });

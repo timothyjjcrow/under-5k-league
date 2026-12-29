@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { LEAGUE_CONFIG } from "../src/lib/league-config";
-import { trackPageErrors } from "./helpers";
+import { trackPageErrors, untilHydrated } from "./helpers";
 
 // The casters' OBS overlay (/overlay/<match id>, docs/features/pages-and-ui.md
 // "Stream overlay"), on the staged LIVE 1–0 series: reached from the match
@@ -28,6 +28,10 @@ async function openMatchPicker(page: Page) {
   await expect(page).toHaveURL(/\/matches\//);
   const links = page.locator("#match-overlay");
   await expect(links.locator("iframe")).toHaveCount(0);
+  // The links wait inside the page's "Watch and stream" fold.
+  const watch = page.locator("#match-watch");
+  await untilHydrated(page, watch);
+  await watch.locator(":scope > summary").click();
   await links.locator(":scope > summary").click();
   await expect(links).toHaveJSProperty("open", true);
   await expect(links.locator("iframe")).toHaveCount(1);

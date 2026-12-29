@@ -8,6 +8,7 @@ import {
   draftTurn,
   draftTurnText,
   draftedToast,
+  inhouseGameStatus,
   inhousePickOrder,
   inhouseSetupPath,
   lastDraftPick,
@@ -412,5 +413,50 @@ describe("gameOverComingText", () => {
     expect(
       gameOverComingText({ canFinish: true, open: false, scan: { live: true, minutesLeft: 0 } }),
     ).toBeNull();
+  });
+});
+
+describe("inhouseGameStatus", () => {
+  type Input = Parameters<typeof inhouseGameStatus>[0];
+  const lobby = (status: string, extra: Partial<NonNullable<Input["lobby"]>> = {}) => ({
+    id: "l1", status, acceptEndsAt: 10, voteEndsAt: 20, pickEndsAt: 30, startedAt: 40,
+    onClockCaptain: { name: "Ember" }, ...extra,
+  });
+  const input = (l: Input["lobby"], me: Partial<Input["me"]> = {}, duel?: Input["duel"]): Input => ({
+    lobby: l,
+    me: { inLobby: true, hasAccepted: false, isOnClock: false, myVote: null, ...me },
+    duel: duel ?? { me: null, games: [] },
+  });
+
+  it("names the step and its clock, and is urgent only when the player must act", () => {
+    const of = (l: string, me = {}) => {
+      const s = inhouseGameStatus(input(lobby(l), me))!;
+      return [s.text, s.endsAtMs, s.startedAtMs, s.urgent];
+    };
+    expect(of(INHOUSE_STATUS.READY_CHECK)).toEqual(["Match found: accept now", 10, null, true]);
+    expect(of(INHOUSE_STATUS.READY_CHECK, { hasAccepted: true })).toEqual([
+      "You’re in, waiting for the others", 10, null, false,
+    ]);
+    expect(of(INHOUSE_STATUS.CAPTAIN_VOTE)).toEqual(["Captain vote", 20, null, true]);
+    expect(of(INHOUSE_STATUS.CAPTAIN_VOTE, { myVote: { method: "MMR" } })[3]).toBe(false);
+    expect(of(INHOUSE_STATUS.DRAFTING)).toEqual(["Ember is picking", 30, null, false]);
+    expect(of(INHOUSE_STATUS.DRAFTING, { isOnClock: true })).toEqual(["Your pick", 30, null, true]);
+    expect(of(INHOUSE_STATUS.READY)).toEqual(["Teams are set: get into the lobby", null, null, false]);
+    expect(of(INHOUSE_STATUS.IN_PROGRESS)).toEqual(["Game in progress", null, 40, false]);
+  });
+
+  it("is nothing for a game someone only watches, or with no game", () => {
+    expect(inhouseGameStatus(input(lobby(INHOUSE_STATUS.DRAFTING), { inLobby: false }))).toBeNull();
+    expect(inhouseGameStatus(input(null, { inLobby: false }))).toBeNull();
+  });
+
+  it("covers a 1v1 until it is marked over", () => {
+    const duel = (status: string, canAccept = false): Input["duel"] => ({
+      me: { duelId: "d1", canAccept }, games: [{ id: "d1", status, acceptEndsAt: 50 }],
+    });
+    const of = (d: Input["duel"]) => inhouseGameStatus(input(null, { inLobby: false }, d));
+    expect(of(duel("ACCEPTING", true))).toMatchObject({ text: "1v1 found: accept now", endsAtMs: 50, urgent: true });
+    expect(of(duel("READY"))).toMatchObject({ text: expect.stringMatching(/^Your 1v1: /), urgent: false });
+    expect(of(duel("AWAITING_RESULT"))).toBeNull();
   });
 });

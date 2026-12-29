@@ -37,7 +37,7 @@ describe("the captain's cover card on the Standins page", () => {
       /const requests =\s*match\.status === MATCH_STATUS\.COMPLETED \? \[\] : match\.standinRequests;/,
     );
     // Captain to-dos (the match page's list, Home's "Waiting on you" card and
-    // the Captains page all read captainTodos) point the other captain at
+    // My Team all read captainTodos) point the other captain at
     // the card.
     expect(sourceFile("src/lib/captain-todos.ts").text).toMatch(
       /match\.standinRequests\.filter\(\(r\) => r\.teamId !== myTeamId\)/,

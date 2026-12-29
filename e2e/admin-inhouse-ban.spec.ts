@@ -88,7 +88,7 @@ test("an admin bans a queued player, /inhouse lists it, and a lift lets them bac
 
     // Everyone sees it on /inhouse, on a phone, nothing scrolling sideways.
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/inhouse");
+    await page.goto("/inhouse#opendota-setup");
     const card = page.getByRole("region", { name: "Banned from inhouse" });
     await expect(card).toBeVisible();
     // One line until opened, then who, why and until when.
@@ -110,7 +110,8 @@ test("an admin bans a queued player, /inhouse lists it, and a lift lets them bac
     await expect(page.getByText(`${NAME}'s inhouse ban is lifted: they can queue again.`)).toBeVisible();
     await expect(page.getByText("Nobody is banned.", { exact: true })).toBeVisible();
     expect((await act(player, { action: "join", mmr: 3000 })).error).toBeUndefined();
-    await page.goto("/inhouse");
+    await page.goto("/inhouse#opendota-setup");
+    await expect(page.locator("#opendota-setup")).toBeVisible();
     await expect(page.getByRole("region", { name: "Banned from inhouse" })).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {

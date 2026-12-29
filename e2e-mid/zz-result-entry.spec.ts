@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { expectNoHorizontalOverflow, openUpcomingMatches, trackPageErrors, untilHydrated } from "./helpers";
+import { expectNoHorizontalOverflow, openAdminMatch, openUpcomingMatches, trackPageErrors, untilHydrated } from "./helpers";
 
 async function acceptNextDialog(page: Page) {
   page.once("dialog", (dialog) => dialog.accept());
@@ -15,8 +15,7 @@ async function reopenRecordedFixture(
   matchHref: string,
   message = "Match reopened — its games can be imported now",
 ) {
-  if (!page.url().endsWith("/admin/matches")) await page.goto("/admin/matches");
-  const row = resultRowForHref(page, matchHref);
+  const row = await openAdminMatch(page, matchHref.split("/").pop()!);
   const reopen = row.getByRole("button", { name: "Reopen for import" });
   if (!(await reopen.isVisible().catch(() => false))) return false;
   await acceptNextDialog(page);
@@ -132,8 +131,6 @@ test("admin result entry rejects partial play and supports a reversible no-game 
 
     restored = await reopenRecordedFixture(page, matchHref!);
     expect(restored).toBe(true);
-    // Its kickoff is still ahead, so the row is one line again.
-    await expect(page.locator(`details[data-upcoming-match="${matchHref!.split("/").pop()}"]`)).toHaveCount(1);
     await openUpcomingMatches(page);
     const reopenedRow = resultRowForHref(page, matchHref!);
     const reopenedScores = reopenedRow.getByRole("spinbutton");
@@ -164,6 +161,7 @@ test("a played Bo2 missing one box score keeps its imported game through finaliz
   test.slow();
   const assertNoErrors = trackPageErrors(page);
   await page.goto("/api/auth/dev?name=Result%20Admin&admin=1&redirect=/admin/matches");
+  await openUpcomingMatches(page);
   const missing = page.getByRole("checkbox", { name: "Played game without stats" });
   await expect(missing).toBeVisible();
   await untilHydrated(page, missing);

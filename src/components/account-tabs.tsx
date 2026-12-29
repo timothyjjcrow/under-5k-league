@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 import { PageTabs } from "@/components/page-tabs";
 
 const tabs = [
-  { key: "account", href: "/me", label: "Signup & account" },
+  { key: "account", href: "/me", label: "Account" },
   { key: "hours", href: "/me/availability", label: "Availability" },
   { key: "following", href: "/me/following", label: "Following" },
   { key: "alerts", href: "/me/notifications", label: "Alerts" },
-  { key: "coach", href: "/me/coach", label: "My coach" },
+  { key: "coach", href: "/me/coach", label: "Coach" },
 ] as const;
 
 export type AccountTab = (typeof tabs)[number]["key"];

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { POSTSEASON_DB_URL } from "../playwright.postseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors } from "../e2e-mid/helpers";
+import { expectNoHorizontalOverflow, trackPageErrors, openScheduleView } from "../e2e-mid/helpers";
 
 // Seasons in layouts an admin chose in the season builder, which the
 // team-count rule never made, through the public pages: the standings and
@@ -34,7 +34,7 @@ test("two groups sending the top 2 of each: group tables, their cut, the plan an
   await seed(page, "regular", 13, { groups: 2, meet: 1, playoffs: 4 });
   const assertNoErrors = trackPageErrors(page);
 
-  await page.goto("/schedule");
+  await page.goto("/schedule#standings");
   for (const key of ["A", "B"]) {
     await expect(
       page.getByRole("table", { name: `Group ${key} standings`, exact: true }),
@@ -44,6 +44,7 @@ test("two groups sending the top 2 of each: group tables, their cut, the plan an
   const standings = page.locator("#standings");
   await expect(standings.getByText("Playoff cut · 2 places")).toHaveCount(2);
   await expect(standings).toContainText("Top 2 of each group make the playoffs");
+  await openScheduleView(page, "Matches");
   const plan = page.locator("details").filter({ hasText: "Season plan" });
   await expect(plan).toContainText("Two groups of 7 and 6");
   await plan.locator("summary").click();
@@ -115,7 +116,7 @@ test("one table of 9 sending 8, and a table played twice", async ({ page }) => {
   await seed(page, "regular", 9, { groups: 1, meet: 1, playoffs: 8 });
   const assertNoErrors = trackPageErrors(page);
 
-  await page.goto("/schedule");
+  await page.goto("/schedule#standings");
   await expect(page.getByRole("table", { name: "League standings", exact: true })).toBeVisible();
   const standings = page.locator("#standings");
   await expect(standings.getByText("Playoff cut · 8 places")).toHaveCount(1);

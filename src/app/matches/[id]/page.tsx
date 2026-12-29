@@ -1,4 +1,4 @@
-import { SiteResult } from "@/components/tv-spoilers";
+import { SiteResult, SiteSpoilerToggle } from "@/components/tv-spoilers";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
@@ -25,7 +25,7 @@ import { ContextBackLink, SourceBackLink } from "@/components/context-back-link"
 import { ShareButton } from "@/components/share-button";
 import { comparisonPath } from "@/app/teams/compare-data";
 import { SectionHashReveal, SectionLink, SectionNav } from "@/components/section-nav";
-import { CardSkeleton, EmptyState, textLink } from "@/components/ui";
+import { CardSkeleton, EmptyState, FoldChevron, textLink } from "@/components/ui";
 import { CaptainTodos } from "./captain-todos";
 import { CaptainTools } from "./captain-tools";
 import { loadMatchHighlights, MatchHighlights } from "./highlights";
@@ -137,6 +137,19 @@ export default async function MatchDetailPage({
     return home && away && home.isRadiant !== away.isRadiant;
   });
   const hasPreview = games.length === 0 && match.status !== "COMPLETED";
+  const live = !!coverage?.streams.some((stream) => stream.match.id === id);
+  const streamPanel = coverage ? (
+    <MatchStreamPanel coverage={coverage} matchId={id} requested={requested} signedIn={!!viewer} />
+  ) : null;
+  const canShare = !!coverage?.choices.some((choice) => choice.id === id);
+  const planned = plans[id]?.casters.length ?? 0;
+  // What the closed fold holds, named so nobody opens it to find out.
+  const watchParts = [
+    highlights?.clips.length ? "clips" : highlights?.canSubmit ? "submit a clip" : null,
+    planned ? `${planned} ${planned === 1 ? "caster" : "casters"} planned` : plans[id] ? "cast this match" : null,
+    match._count?.broadcasts ? "replays" : null,
+    match.season.isActive ? "stream graphics" : null,
+  ].filter(Boolean);
   const resultPending =
     match.status !== "COMPLETED" &&
     match.scheduledAt != null &&
@@ -251,7 +264,7 @@ export default async function MatchDetailPage({
       {match.season.isActive || games.length || coverage || highlights ? (
         <SectionHashReveal
           ids={[
-            "streams", "cast-plans", "highlights", "match-overlay", "series-score", "game-index", "series-totals", "match-games",
+            "streams", "cast-plans", "highlights", "match-overlay", "series-score", "game-index", "series-totals", "match-games", "match-watch", "match-tape",
             ...games.flatMap(({ id }) => [`game-${id}`, `radiant-${id}`, `dire-${id}`]),
           ]}
           openNested="marked"
@@ -261,7 +274,6 @@ export default async function MatchDetailPage({
         navigation={navigation}
         match={match}
         games={games}
-        partialStats={partialStats}
         viewer={viewer}
         roundLabel={postseasonLabel}
         championPresentation={championPresentation}
@@ -272,23 +284,9 @@ export default async function MatchDetailPage({
       {/* Not streamed: a late banner would push the page down under the
           reader's thumb. */}
       {hasPreview ? <MatchCheckin match={match} viewer={viewer} /> : null}
-      {coverage ? (
-        <MatchStreamPanel coverage={coverage} matchId={id} requested={requested} signedIn={!!viewer} />
-      ) : null}
-
-      {!!match._count?.broadcasts && <Link href={"/watch/archive?match=" + id}
-        className={textLink("inline-flex min-h-11 items-center text-sm")}>
-        Broadcast history and replays ({match._count.broadcasts}) →
-      </Link>}
-
-      {plans[id] && (
-        <CastPlans listing={plans[id]} viewerId={viewer?.id}
-          live={!!coverage?.streams.some((stream) => stream.match.id === id)} />
-      )}
-
-      {viewer && alert && (alert.enabled || !coverage?.streams.some(s => s.match.id === id)) && (
-        <MatchLiveAlert alert={alert} viewerId={viewer.id} />
-      )}
+      {/* The broadcast itself leads. Everything else about watching or
+          covering the match is in the Watch and stream fold below. */}
+      {live || (coverage && requested) ? streamPanel : null}
 
       {/* Between games, being ready for the next one is the only thing a
           player has to do here, so it sits right under the scoreboard, not
@@ -427,7 +425,13 @@ export default async function MatchDetailPage({
             />
           </SiteResult>
         ) : (
-          <SiteResult>
+          // Say why nothing shows, and how to see it.
+          <SiteResult fallback={
+            <div id="game-index" className="flex min-h-14 flex-wrap items-center justify-center gap-3 rounded-[var(--radius)] border border-line px-3 py-2">
+              <span className="text-sm text-muted">Box scores are hidden with the results.</span>
+              <SiteSpoilerToggle />
+            </div>
+          }>
             <MatchGames match={match} games={games} viewer={viewer} partialStats={partialStats} ticketMissing={ticketNote === "1"} />
           </SiteResult>
         )}
@@ -444,9 +448,43 @@ export default async function MatchDetailPage({
           Result wrong? Send an admin this page and the Dota match ID.
         </p>
       ) : null}
-      {highlights && (
-        <MatchHighlights match={match} data={highlights} signedIn={!!viewer} />
-      )}
+      {watchParts.length > 0 || canShare ? (
+        <details id="match-watch" suppressHydrationWarning className="group/watch scroll-mt-24 rounded-[var(--radius)] border border-line bg-surface/40"
+          open={!!highlights?.angle || undefined}>
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-[var(--radius)] px-4 py-3 hover:bg-surface-2/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+            <div className="min-w-0">
+              <h2 className="text-[0.9375rem] font-semibold leading-snug">Watch and stream</h2>
+              <p className="text-xs text-muted first-letter:uppercase">{watchParts.join(" · ")}</p>
+            </div>
+            <FoldChevron className="shrink-0 text-muted group-open/watch:rotate-180" />
+          </summary>
+          <div className="space-y-3 border-t border-line-soft p-2 sm:p-3">
+            {highlights && (
+              <MatchHighlights match={match} data={highlights} signedIn={!!viewer} />
+            )}
+            {!!match._count?.broadcasts && <Link href={"/watch/archive?match=" + id}
+              className={textLink("inline-flex min-h-11 items-center px-2 text-sm")}>
+              Broadcast history and replays ({match._count.broadcasts}) →
+            </Link>}
+            {plans[id] && <CastPlans listing={plans[id]} viewerId={viewer?.id} live={live} />}
+            {viewer && alert && (alert.enabled || !live) && (
+              <MatchLiveAlert alert={alert} viewerId={viewer.id} />
+            )}
+            {live || requested ? null : streamPanel}
+            {/* Only the static match links are public. The private source stays in Studio. */}
+            {match.season.isActive ? (
+              <StreamOverlayLinks
+                matchId={match.id}
+                home={{ id: match.homeTeam.id, name: match.homeTeam.name, logoUrl: match.homeTeam.logoUrl }}
+                away={{ id: match.awayTeam.id, name: match.awayTeam.name, logoUrl: match.awayTeam.logoUrl }}
+                setupHref={coverage
+                  ? viewer ? "/watch/studio#studio-obs" : signInHref("/watch/studio#studio-obs")
+                  : null}
+              />
+            ) : null}
+          </div>
+        </details>
+      ) : null}
 
       {match.season.isActive && match.phase === "REGULAR" ? (
         <nav aria-label="More from this week" className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line-soft pt-2">
@@ -459,17 +497,6 @@ export default async function MatchDetailPage({
         </nav>
       ) : null}
 
-      {/* Only the static match links are public. The private source stays in Studio. */}
-      {match.season.isActive ? (
-        <StreamOverlayLinks
-          matchId={match.id}
-          home={{ id: match.homeTeam.id, name: match.homeTeam.name, logoUrl: match.homeTeam.logoUrl }}
-          away={{ id: match.awayTeam.id, name: match.awayTeam.name, logoUrl: match.awayTeam.logoUrl }}
-          setupHref={coverage
-            ? viewer ? "/watch/studio#studio-obs" : signInHref("/watch/studio#studio-obs")
-            : null}
-        />
-      ) : null}
     </div>
   );
 }
