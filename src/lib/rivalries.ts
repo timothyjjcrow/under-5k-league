@@ -56,6 +56,31 @@ function side(tally: ReturnType<typeof blank>): RivalSide {
   };
 }
 
+/** What two players have done together and against each other, from the
+ * VIEWER's side: the profile's "You and them" line. The rows are the profile
+ * owner's, so their win against the viewer is the viewer's loss. Null when
+ * the two never shared a game. */
+export function sharedRecord(
+  rows: readonly {
+    stat: { userId?: string | null; isRadiant: boolean };
+    parsed: readonly { userId?: string | null; isRadiant: boolean }[];
+    won: boolean;
+  }[],
+  viewerId: string,
+) {
+  const tally = { with: { wins: 0, losses: 0 }, against: { wins: 0, losses: 0 } };
+  let games = 0;
+  for (const { stat, parsed, won } of rows) {
+    if (stat.userId === viewerId) continue;
+    const line = parsed.find((p) => p.userId === viewerId);
+    if (!line) continue;
+    games++;
+    const together = line.isRadiant === stat.isRadiant;
+    tally[together ? "with" : "against"][won === together ? "wins" : "losses"]++;
+  }
+  return games ? tally : null;
+}
+
 /** Use each trusted game's sides. A stand-in can meet the same player on
  * either side, even in the same series. Never infer games from membership. */
 export function rivalPeers(rows: readonly CareerRow[], people: ReadonlyMap<string, RivalIdentity>): RivalPeer[] {

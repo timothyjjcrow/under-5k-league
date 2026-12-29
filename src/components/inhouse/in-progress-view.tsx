@@ -52,8 +52,10 @@ export function InProgressView({
       {/* One card: the game, its clock and who started it, the way out of it
           ("Game over") on the right, and the result's checks in one row. */}
       <section
+        id={`stage-${lobby.id}`}
+        tabIndex={-1}
         aria-label="Game in progress"
-        className="rounded-2xl border border-info/40 bg-info/10 p-4 sm:p-5"
+        className="scroll-mt-36 rounded-2xl border border-info/40 bg-info/10 p-4 sm:p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0">

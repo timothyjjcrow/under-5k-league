@@ -742,13 +742,12 @@ describe("navigation surfaces", () => {
     expect(footer).not.toContain("exploreNav(");
   });
 
-  // The current season's page and its /seasons card said "In season" and
+  // The current season's /seasons card said "In season" and
   // "Drafting" under a header chip reading "Regular season" and "Draft
   // setup". The archive labels are for archived seasons only.
   it("names the current season's phase in the header chip's words", () => {
-    expect(source("src/app/seasons/[id]/page.tsx")).toContain(
-      "seasonPhaseLabel(season.status, draftStatus)",
-    );
+    // A running season has no page of its own: it opens Schedule.
+    expect(source("src/app/seasons/[id]/page.tsx")).toContain("if (running) redirect(running);");
     expect(source("src/app/seasons/page.tsx")).toContain(
       "seasonPhaseLabel(s.status, s.draft?.status)",
     );

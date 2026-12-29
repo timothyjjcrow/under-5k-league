@@ -266,7 +266,7 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
         .getByRole("img", { name: /grade .+ out of 100/i }),
     ).toHaveCount(0);
 
-    await page.goto("/inhouse");
+    await page.goto("/inhouse#inhouse-ladder");
     const ladder = page.getByRole("region", { name: "Inhouse ladder" });
     await expect(ladder.getByText("102 games played")).toBeVisible();
     const findPlayer = ladder.getByRole("searchbox");
@@ -298,13 +298,18 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     await expect(ladder.locator("tbody tr")).toHaveCount(10);
     await ladder.getByRole("combobox", { name: /Sort/ }).selectOption("rank");
     await page.setViewportSize({ width: 390, height: 844 });
-    const nav = page.getByRole("navigation", { name: "Inhouse sections" });
-    await ladder.locator("tbody tr").last().scrollIntoViewIfNeeded();
-    await expect(nav).toBeInViewport();
-    await nav.getByRole("link", { name: "1v1" }).click();
-    await expect(page.locator("#inhouse-1v1")).toBeInViewport();
-    await nav.getByRole("link", { name: "Queue" }).click();
+    // The room, the results and the setup help are a tab each, and Back or a
+    // reload returns to the one that was open.
+    const tabs = page.getByRole("tablist", { name: "Inhouse" });
+    await tabs.getByRole("tab", { name: "Queue" }).click();
     await expect(page.locator("#live-room")).toBeInViewport();
+    await expect(ladder).toBeHidden();
+    await tabs.getByRole("tab", { name: "Results" }).click();
+    await expect(page.locator("#recent-inhouse")).toBeInViewport();
+    await tabs.getByRole("tab", { name: "Help" }).click();
+    await expect(page.locator("#opendota-setup")).toBeInViewport();
+    await tabs.getByRole("tab", { name: "Ladder" }).click();
+    await expect(ladder).toBeInViewport();
     await page.setViewportSize({ width: 1440, height: 900 });
     const directory = process.env.INHOUSE_UI_CAPTURE_DIR;
     if (directory)
@@ -358,7 +363,7 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     } finally {
       showRoom();
     }
-    await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeVisible();
+    await expect(page.locator('#live-room [aria-label="Inhouse progress"]')).toBeAttached();
     await expect(ladder).toBeInViewport();
     await expect(detailsButton).toBeInViewport();
     await expect(ember).toHaveAttribute("id", "inhouse-ladder-row");
@@ -386,7 +391,7 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
       (await db.inhouseLobby.findUniqueOrThrow({ where: { id: lobbyId(0) } }))
         .status,
     ).toBe("CANCELLED");
-    await page.goto("/inhouse");
+    await page.goto("/inhouse#inhouse-ladder");
     await expect(ladder.getByText("101 games played")).toBeVisible();
 
     // The room's separate API void must refresh server-rendered standings,
@@ -394,13 +399,14 @@ test("history retains pagination, shareable box scores, legacy rosters and admin
     await page.goto(
       "/api/auth/dev?name=Ember&steamId=76561190000008800&admin=1&redirect=/inhouse",
     );
-    await expect(ladder.getByText("101 games played")).toBeVisible();
+    await expect(ladder.getByText("101 games played")).toBeAttached();
     await page
       .getByRole("button", { name: "Void the last result", exact: true })
       .click();
     await expect(
       page.getByText("Result voided. Elo recalculated", { exact: true }),
     ).toBeVisible();
+    await tabs.getByRole("tab", { name: "Ladder" }).click();
     await expect(ladder.getByText("100 games played")).toBeVisible();
     expect(
       (await db.inhouseLobby.findUniqueOrThrow({ where: { id: lobbyId(101) } }))

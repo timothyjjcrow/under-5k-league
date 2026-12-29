@@ -1,11 +1,12 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/app-link";
 import { META_WIN_RATE_MIN_PICKS } from "@/lib/hero-meta";
 import { heroPagePath, HEROES, searchHeroes, type Hero } from "@/lib/heroes";
 import { HeroSearch } from "@/components/hero-search";
+import { StatsBar, StatsSelect, StatsToggle } from "@/components/stats-bar";
 import { buttonClasses, HeroIcon, PlayerLink, textLink } from "@/components/ui";
 
 export type HeroMetaTableRow = {
@@ -27,6 +28,7 @@ export type HeroMetaTableRow = {
 };
 
 type SortKey = "picks" | "winRate" | "name" | "kda";
+const SORT_LABELS: Record<SortKey, string> = { picks: "Picks", winRate: "Win %", name: "Name", kda: "KDA" };
 
 function compare(sort: SortKey, reverse: boolean, a: HeroMetaTableRow, b: HeroMetaTableRow) {
   const byName = a.hero.name.localeCompare(b.hero.name);
@@ -123,8 +125,10 @@ const TOP_HEROES = 20;
  * so Back returns to the same list). The search box narrows every picked hero
  * as they type and links a match nobody has picked.
  */
-export function HeroMetaTable({ rows, seasonId }: {
+export function HeroMetaTable({ rows, seasonId, season }: {
   rows: HeroMetaTableRow[];
+  /** The page's season picker: the last choice on the line above the table. */
+  season?: ReactNode;
   /** An archived season's id, kept on the pages the search opens. */
   seasonId?: string;
 }) {
@@ -166,17 +170,24 @@ export function HeroMetaTable({ rows, seasonId }: {
   const maxPicks = Math.max(1, ...rows.map((row) => row.picks));
 
   return (
+    <div className="space-y-3">
+      <StatsBar>
+        <StatsToggle
+          label="Hero statistics"
+          options={[{ key: "results", label: "Results" }, { key: "performance", label: "Performance" }] as const}
+          value={performance ? "performance" : "results"}
+          onChange={(key) => update(key === "performance", "picks", false)}
+        />
+        <StatsSelect
+          label="Rank by"
+          value={sort}
+          onChange={(key) => update(performance, key as SortKey, false)}
+          options={allowed.map((key) => ({ value: key, label: SORT_LABELS[key] }))}
+        />
+        {season}
+      </StatsBar>
     <div id="hero-statistics" data-page-jump="Hero statistics" className="@container scroll-mt-20 rounded-[var(--radius)] border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-        <div role="group" aria-label="Hero statistics" className="flex rounded-lg bg-surface-2 p-1 max-sm:flex-1">
-          {["Results", "Performance"].map((label, index) => (
-            <button key={label} type="button" aria-pressed={performance === Boolean(index)}
-              onClick={() => { if (performance !== Boolean(index)) update(!performance, "picks", false); }}
-              className="min-h-10 flex-1 rounded-md px-3 text-sm font-medium text-muted hover:text-fg aria-pressed:bg-accent/15 aria-pressed:text-accent sm:min-h-8">
-              {label}
-            </button>
-          ))}
-        </div>
         <HeroSearch seasonId={seasonId} onFilter={setQuery} className="w-full sm:w-64" />
         <p className="text-xs text-muted" role="status">
           {typed ? `${matching.length} of ${rows.length} picked heroes match.` : performance ? "KDA combines all picks. Kills, deaths and assists are per game." : `Win rate rankings require ${META_WIN_RATE_MIN_PICKS}+ picks.`}
@@ -330,6 +341,7 @@ export function HeroMetaTable({ rows, seasonId }: {
           </button>
         </div>
       ) : null}
+    </div>
     </div>
   );
 }

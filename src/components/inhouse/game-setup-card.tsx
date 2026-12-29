@@ -164,7 +164,7 @@ export function GameSetupCard({
         href="#opendota-setup"
         className={textLink("mt-3 inline-flex min-h-8 items-center text-xs")}
       >
-        Check your match-data setup ↓
+        Check your match-data setup →
       </a>
     </div>
   );

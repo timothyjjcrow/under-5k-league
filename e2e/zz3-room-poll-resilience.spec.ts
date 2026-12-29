@@ -58,6 +58,8 @@ async function ensureLiveDraftFixture(page: Page) {
 
     // Captains are made in Signups, on People; the auction starts on Season.
     await page.goto("/admin/people");
+    // isVisible() below doesn't wait, and this list streams in.
+    await expect(page.getByRole("list", { name: "Eligible players" })).toBeVisible({ timeout: 20_000 });
     for (const name of ["Dendi", "Puppey"]) {
       const makeCaptain = page
         .getByRole("list", { name: "Eligible players" })

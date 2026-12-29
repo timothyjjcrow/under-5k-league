@@ -65,7 +65,7 @@ export function ReadyCheckView({
           type="button"
           onClick={() => returnToStage(lobby.id)}
           aria-label="Back to the match accept"
-          data-inhouse-clock-bar
+          data-inhouse-clock-bar="stage"
           className="fixed inset-x-0 top-16 z-20 border-b border-line bg-bg/90 text-left backdrop-blur"
         >
           <div className="mx-auto flex h-11 w-full max-w-7xl items-center justify-between gap-3 px-4 text-sm sm:px-6 lg:px-8">
@@ -150,7 +150,7 @@ export function ReadyCheckView({
           </div>
 
           {me.canAccept ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center gap-2 [&>[role=group]]:basis-full">
               {me.hasAccepted ? (
                 <span className="inline-flex items-center gap-2 rounded-lg border border-success/40 bg-success/10 px-4 py-2.5 text-sm font-semibold text-success">
                   <span aria-hidden>✓</span> Accepted. Waiting for the others
@@ -162,18 +162,18 @@ export function ReadyCheckView({
                     onClick={() => act({ action: "accept" })}
                     className={cn(
                       buttonClasses("accent", "lg"),
-                      "min-h-14 w-full font-bold sm:w-auto sm:px-12",
+                      "min-h-14 flex-1 bg-success text-base font-bold hover:bg-success/90 sm:flex-none sm:px-12",
                     )}
                   >
-                    ACCEPT MATCH
+                    Accept match
                   </button>
                   <ConfirmButton
                     label="Decline"
                     disabled={pending}
                     className={buttonClasses(
-                      "ghost",
-                      "sm",
-                      "hover:text-danger-soft",
+                      "secondary",
+                      "lg",
+                      "min-h-14 px-5 text-sm hover:text-danger-soft",
                     )}
                     prompt="Decline this match? The lobby is scrapped and you leave the queue. Everyone who accepted keeps their spot at the front of the queue."
                     confirmLabel="Yes, decline"

@@ -75,7 +75,7 @@ export function DraftView({
   const onClockTeam = lobby.teams.find((t) => t.team === lobby.pickTeam);
   const onClockSide = onClockTeam ? sideMeta(onClockTeam.isRadiant) : null;
   // The positions the team on the clock still lacks, so its captain can see
-  // which pool players would round it out ("fills Pos 4" on their rows).
+  // which pool players would round it out ("fills 4" on their rows).
   const onClockNeeds = onClockTeam
     ? inhouseTeamRoleNeeds(rosterOf(onClockTeam)).open
     : [];
@@ -134,7 +134,7 @@ export function DraftView({
           type="button"
           onClick={() => returnToStage(lobby.id)}
           aria-label="Back to the pick clock"
-          data-inhouse-clock-bar
+          data-inhouse-clock-bar="stage"
           className="fixed inset-x-0 top-16 z-20 border-b border-line bg-bg/90 text-left backdrop-blur"
         >
           <div className="mx-auto flex h-11 w-full max-w-7xl items-center justify-between gap-3 px-4 text-sm sm:px-6 lg:px-8">
@@ -168,7 +168,7 @@ export function DraftView({
         tabIndex={-1}
         aria-label="Draft"
         className={cn(
-          "scroll-mt-36 rounded-2xl border p-4 sm:p-5",
+          "scroll-mt-36 rounded-2xl border p-3.5 sm:p-5",
           me.isOnClock
             ? "border-accent/60 bg-gradient-to-br from-accent/15 via-surface to-surface"
             : cn("bg-surface/90", onClockSide?.ring ?? "border-line"),
@@ -198,7 +198,6 @@ export function DraftView({
               <span>
                 Pick {pickNo} of {totalPicks}
               </span>
-              <a className="inline-flex min-h-6 items-center font-medium text-info hover:underline lg:hidden" href={`#pool-${lobby.id}`}>Players ↓</a>
             </p>
             {!me.isOnClock && turnText ? (
               <p className="mt-1.5 text-sm font-semibold text-accent">
@@ -223,48 +222,41 @@ export function DraftView({
           <div
             role="group"
             aria-label="Captains"
-            className="mt-3 rounded-xl border border-line bg-surface-2/40 px-3 py-2.5"
+            className="mt-3 rounded-lg border border-line bg-surface-2/40 px-3 py-2"
           >
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
-              Captains · sides and first pick by coin toss
-            </p>
-            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
-              {reveal.map((tile, i) => {
+            <div className="grid grid-cols-2 gap-3">
+              {reveal.map((tile) => {
                 const meta = sideMeta(tile.isRadiant);
                 return (
-                  <div
-                    key={tile.team}
-                    className={cn(
-                      "flex min-w-0 items-center gap-2.5",
-                      i === 0 ? "col-start-1" : "col-start-3",
-                    )}
-                  >
+                  <div key={tile.team} className="flex min-w-0 items-center gap-2">
                     <Avatar
                       name={tile.captain.name}
                       src={tile.captain.avatar}
-                      size={36}
+                      size={26}
                     />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">
+                    <div className="min-w-0 text-xs">
+                      <p className="truncate text-sm font-semibold leading-tight">
                         {tile.captain.name}
                       </p>
-                      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
-                        <Badge tone={meta.badge}>{meta.name}</Badge>
-                        <span className={tile.firstPick ? "text-fg" : undefined}>
-                          {tile.firstPick ? "picks first" : "picks second"}
+                      <p className="text-muted">
+                        <span
+                          className={cn(
+                            "font-medium",
+                            tile.isRadiant ? "text-success" : "text-danger-soft",
+                          )}
+                        >
+                          {meta.name}
                         </span>
+                        {tile.firstPick ? ", picks first" : ", picks second"}
                       </p>
                     </div>
                   </div>
                 );
               })}
-              <span
-                aria-hidden
-                className="col-start-2 row-start-1 font-display text-sm font-semibold text-muted"
-              >
-                VS
-              </span>
             </div>
+            <p className="mt-1 text-xs text-muted">
+              A coin toss set the sides and the first pick.
+            </p>
           </div>
         ) : null}
 
@@ -348,7 +340,7 @@ export function DraftView({
             for a button under the whole pool while the clock runs. */}
         <div id={`pool-${lobby.id}`} data-page-jump="Available players" className="min-w-0 scroll-mt-36 rounded-[var(--radius)] border border-line bg-surface/80 lg:order-2">
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5 text-sm">
-            <span className="font-semibold">
+            <span className="shrink-0 font-semibold">
               Draft pool · {lobby.pool.length}
             </span>
             {me.canPick && lobby.pool.length > 0 ? (
@@ -358,9 +350,10 @@ export function DraftView({
                   : `Tap a player to draft for ${lobby.onClockCaptain?.name ?? "the current captain"}`}
               </span>
             ) : null}
+            <a className="inline-flex min-h-6 shrink-0 items-center text-xs text-info hover:underline lg:hidden" href={`#teams-${lobby.id}`}>Teams ↓</a>
           </div>
           {lobby.pool.length > 1 && (
-            <div className="space-y-1.5 px-2.5 pt-2.5">
+            <div className="space-y-1.5 px-2 pt-2 sm:px-2.5">
               <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Highlight a position">
                 {DOTA_ROLES.map(role => (
                   <button
@@ -376,32 +369,33 @@ export function DraftView({
                   </button>
                 ))}
               </div>
-              <div className="flex items-center justify-between gap-2 text-xs text-muted">
-                <span role="status">{position ? `${position.label} · ${matches.length} of ${lobby.pool.length} listed` : "Highlight a preferred position"}</span>
-                <a className="inline-flex min-h-6 shrink-0 items-center text-info hover:underline lg:hidden" href={`#teams-${lobby.id}`}>Teams ↓</a>
-              </div>
+              <p role="status" className={position ? "text-xs text-muted" : "sr-only"}>
+                {position ? `${position.label} · ${matches.length} of ${lobby.pool.length} listed` : "Highlight a preferred position"}
+              </p>
             </div>
           )}
-          <div className="space-y-1.5 p-2.5">
+          <div className="space-y-1 p-2 sm:space-y-1.5 sm:p-2.5">
             {lobby.pool.map((p) => {
               const pickable = me.canPick;
               const isSel = selected === p.userId;
               const highlighted = matches.includes(p);
               // The positions this player would fill for the team on the
-              // clock, shown as "fills Pos 4" and spoken with their roles.
+              // clock, shown as "fills 4" and spoken with their roles.
               const fills = parseRoleOrder(p.roles).filter((k) =>
                 onClockNeeds.includes(k),
               );
               const fillsText =
                 fills.length > 0
-                  ? `fills ${fills.map((k) => `Pos ${k}`).join(", ")}`
+                  ? `fills ${fills.join(", ")}`
                   : null;
               // The button's label ("Select X to draft") replaces its
               // contents for a screen reader, so the positions ride along as
               // its description.
               const rolesText = [
                 rolesAccessibleName(p.roles, { ranked: p.rolesRanked }),
-                fillsText,
+                fills.length > 0
+                  ? `fills ${fills.map((k) => `Pos ${k}`).join(", ")}`
+                  : null,
               ]
                 .filter(Boolean)
                 .join("; ");
@@ -430,28 +424,27 @@ export function DraftView({
                       pickable ? "" : "cursor-default",
                     )}
                   >
-                    <Avatar name={p.name} src={p.avatar} size={26} className="shrink-0" />
-                    {/* Reserve reading room for the name. When Draft appears or
-                        the pool is narrow, move the stats below the roles. */}
+                    <Avatar name={p.name} src={p.avatar} size={24} className="shrink-0" />
+                    {/* One line per player where it fits; a long name, a lot
+                        of positions or the Draft button sends the rest to a
+                        second. */}
                     <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="min-w-0 flex-1 basis-28">
-                        <span className={cn("block font-medium", isSel ? "[overflow-wrap:anywhere]" : "truncate", highlighted && "text-info-soft")}>
-                          {highlighted && <span aria-hidden>◆ </span>}
-                          {p.name}
-                        </span>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <RoleBadges roles={p.roles} ranked={p.rolesRanked} />
-                          {fillsRoleNeed(onClockNeeds, p.roles) ? (
-                            <span className="text-xs font-medium text-accent">
-                              {fillsText}
-                            </span>
-                          ) : null}
-                          {rolesText ? (
-                            <span id={rolesId} className="sr-only">
-                              {rolesText}
-                            </span>
-                          ) : null}
-                        </span>
+                      <span className={cn("min-w-0 flex-1 basis-24 font-medium", isSel ? "[overflow-wrap:anywhere]" : "truncate", highlighted && "text-info-soft")}>
+                        {highlighted && <span aria-hidden>◆ </span>}
+                        {p.name}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-x-1.5 empty:hidden">
+                        <RoleBadges roles={p.roles} ranked={p.rolesRanked} />
+                        {fillsRoleNeed(onClockNeeds, p.roles) ? (
+                          <span className="text-xs font-medium text-accent">
+                            {fillsText}
+                          </span>
+                        ) : null}
+                        {rolesText ? (
+                          <span id={rolesId} className="sr-only">
+                            {rolesText}
+                          </span>
+                        ) : null}
                       </span>
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs tabular-nums text-muted empty:hidden">
                         {p.record ? (

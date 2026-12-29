@@ -452,7 +452,7 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
     exact: true,
   });
   await expect(
-    accountMenu.getByRole("link", { name: "My account" }),
+    accountMenu.getByRole("link", { name: "Settings" }),
   ).toBeVisible();
   await expect(
     accountMenu.getByRole("button", { name: "Log out" }),
@@ -487,12 +487,12 @@ test("phones get one menu: the tab bar's sheet, plus the avatar's account menu",
   }
 });
 
-test("desktop Explore menu keeps evergreen league pages discoverable", async ({
+test("the desktop More menu keeps evergreen league pages discoverable", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/how-it-works");
-  const button = page.getByRole("button", { name: /Explore/ });
+  const button = page.getByRole("button", { name: /^More/ });
   await expect(button).toBeVisible();
   await button.click();
   const explore = page.getByRole("navigation", { name: "More pages" });
@@ -553,7 +553,7 @@ test("profile page renders the searchable hero picker", async ({ page }) => {
   const steamId = "76561199" + String(Date.now()).slice(-9);
   await page.goto(`/api/auth/dev?name=HeroFan&steamId=${steamId}&redirect=/me`);
   await expect(
-    page.getByRole("heading", { name: "My account" }),
+    page.getByRole("heading", { name: "Settings" }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Steam & Dota", level: 2 }),

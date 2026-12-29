@@ -572,7 +572,7 @@ export function SiteHeader({
                     >
                       {/* /me's own name: it is the account and signup page;
                           "profile" is the public page under /players. */}
-                      My account
+                      Settings
                     </Link>
                     {myTeamLink && (
                       <Link href={myTeamLink.href} onClick={() => setAccountOpen(false)}

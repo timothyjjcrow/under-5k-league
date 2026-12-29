@@ -51,17 +51,17 @@ describe("/leaders per-game rankings", () => {
 });
 
 describe("/leaders layout", () => {
-  it("opens on Weekly honors, then one ranking of every player", () => {
+  it("opens on one ranking of every player, then the weekly awards", () => {
     const honors = PAGE.lastIndexOf("{honorsCard}");
     const rankings = PAGE.lastIndexOf("<LeadersExplorer");
     expect(honors).toBeGreaterThan(-1);
-    expect(rankings).toBeGreaterThan(honors);
+    expect(honors).toBeGreaterThan(rankings);
     // One explorer, not a board per stat.
     expect(PAGE.split("<LeadersExplorer").length - 1).toBe(1);
     expect(PAGE).not.toContain("<LeaderBoard");
     // The page hands the explorer what leader-table.ts worked out.
     expect(PAGE).toContain("const table = buildLeaderTable(games);");
-    expect(PAGE).toContain("stats={table.stats}");
+    expect(PAGE).toContain("players={{ stats: table.stats, rows: players }}");
   });
 
   it("keeps both weekly honors on one baseline when they share a line", () => {
@@ -71,7 +71,7 @@ describe("/leaders layout", () => {
     expect(row).not.toMatch(/className="mt-[\d.]+ /);
   });
 
-  it("folds the older honor weeks so the rankings stay within reach", () => {
+  it("folds the older honor weeks", () => {
     expect(PAGE).toContain("const HONOR_WEEKS_SHOWN = 3;");
     expect(PAGE).toContain("honorsByWeek.slice(0, HONOR_WEEKS_SHOWN)");
     expect(PAGE).toContain("{earlierHonors.map(honorWeek)}");

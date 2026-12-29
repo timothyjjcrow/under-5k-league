@@ -23,7 +23,7 @@ export const COUNTED_PAGES: readonly (readonly [path: string, name: string])[] =
   ["/leaders", "Leaders"],
   ["/login", "Sign in"],
   ["/matches/[id]", "Match pages"],
-  ["/me", "My account"],
+  ["/me", "Settings"],
   ["/me/availability", "My availability"],
   ["/me/coach", "Coaching"],
   ["/me/following", "Following"],

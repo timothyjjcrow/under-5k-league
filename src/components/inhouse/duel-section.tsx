@@ -29,6 +29,7 @@ import {
 } from "@/lib/inhouse-duel";
 import { cn } from "@/lib/utils";
 import { DuelGameCard, DuelResultForm } from "@/components/inhouse/duel-game-card";
+import { useInhouseTabs } from "@/components/inhouse/inhouse-tabs";
 import { DuelAdminTools } from "@/components/inhouse/duel-admin-tools";
 
 const count = new Intl.NumberFormat("en-US");
@@ -79,13 +80,16 @@ export function DuelSection({
   const waiting = duel.queue.players;
   const acceptId = me?.canAccept && myGame ? myGame.id : null;
   const acceptPanel = useRef<HTMLDivElement>(null);
+  const pageTabs = useInhouseTabs();
   // The duel is deliberately below all 5v5 games. Bring a new personal
-  // ready check into view once, without moving spectators on every poll.
+  // ready check into view once, from any tab, without moving spectators on
+  // every poll.
   useEffect(() => {
     if (!acceptId || document.querySelector("dialog[open]")) return;
     if (document.activeElement?.matches("input, select, textarea, [contenteditable]")) return;
+    pageTabs?.open();
     acceptPanel.current?.scrollIntoView({ block: "center", behavior: "instant" });
-  }, [acceptId]);
+  }, [acceptId, pageTabs]);
 
   // A 1v1 result landing refreshes the server-rendered 1v1 leaderboard
   // below the room (the first reply is never news).
@@ -108,7 +112,7 @@ export function DuelSection({
           action={
             <div className="flex flex-wrap items-center gap-2">
               {waiting.length > 0 && <Badge tone="accent">{count.format(duel.queue.present)} present</Badge>}
-              <a href="#inhouse-1v1" className="inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline">1v1 standings ↓</a>
+              <a href="#inhouse-1v1" className="inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline">1v1 standings →</a>
             </div>
           }
         />

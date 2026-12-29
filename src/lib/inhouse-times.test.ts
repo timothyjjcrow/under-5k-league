@@ -211,114 +211,39 @@ describe("a time's controls", () => {
   });
 });
 
-describe("the banner at the top of /inhouse", () => {
+describe("the bar under the queue on /inhouse", () => {
   const at = (hours: number, phase: "upcoming" | "on" | "over" = "upcoming") => ({
     startsAtMs: START + hours * HOUR,
     phase,
   });
-  const none = { linked: null };
 
   it("shows the soonest open times, three at most, and counts the rest", () => {
-    // Out of order on purpose: the banner sorts, it doesn't trust the read's order.
-    const strip = inhouseTimesStrip([at(5), at(-0.5, "on"), at(3), at(1), at(2)], none);
+    // Out of order on purpose: the bar sorts, it doesn't trust the read's order.
+    const strip = inhouseTimesStrip([at(5), at(-0.5, "on"), at(3), at(1), at(2)]);
     expect(INHOUSE_TIMES_STRIP_SHOWN).toBe(3);
-    expect(strip).toEqual({
-      shown: [at(-0.5, "on"), at(1), at(2)],
-      linkedMs: null,
-      gone: false,
-      more: 2,
-    });
-    expect(inhouseTimesStrip([at(2), at(1)], none)).toEqual({
-      shown: [at(1), at(2)],
-      linkedMs: null,
-      gone: false,
-      more: 0,
-    });
+    expect(strip).toEqual({ shown: [at(-0.5, "on"), at(1), at(2)], more: 2 });
+    expect(inhouseTimesStrip([at(2), at(1)])).toEqual({ shown: [at(1), at(2)], more: 0 });
   });
 
   it("leaves out times that are over, and counts only open ones as more", () => {
     expect(
-      inhouseTimesStrip([at(-2, "over"), at(1), at(2), at(3), at(4, "over")], none),
-    ).toEqual({ shown: [at(1), at(2), at(3)], linkedMs: null, gone: false, more: 0 });
+      inhouseTimesStrip([at(-2, "over"), at(1), at(2), at(3), at(4, "over")]),
+    ).toEqual({ shown: [at(1), at(2), at(3)], more: 0 });
   });
 
-  it("shows nothing while no time is open and no link needs answering", () => {
-    expect(inhouseTimesStrip([], none)).toBeNull();
-    expect(inhouseTimesStrip([at(-2, "over")], none)).toBeNull();
+  it("shows nothing while no time is open", () => {
+    expect(inhouseTimesStrip([])).toBeNull();
+    expect(inhouseTimesStrip([at(-2, "over")])).toBeNull();
   });
 
-  it("leads with a link's time, picked out, even when it isn't among the soonest three", () => {
-    const times = [at(1), at(2), at(3), at(4), at(5)];
-    // Past the soonest three: shown as well, first, so a phone's first chip is it.
-    expect(inhouseTimesStrip(times, { linked: at(4).startsAtMs })).toEqual({
-      shown: [at(4), at(1), at(2), at(3)],
-      linkedMs: at(4).startsAtMs,
-      gone: false,
-      more: 1,
-    });
-    // Among them: it moves to the front, and the banner still shows three.
-    expect(inhouseTimesStrip(times, { linked: at(2).startsAtMs })).toEqual({
-      shown: [at(2), at(1), at(3)],
-      linkedMs: at(2).startsAtMs,
-      gone: false,
-      more: 2,
-    });
-    // A time that's on counts as open.
-    expect(inhouseTimesStrip([at(-0.5, "on")], { linked: at(-0.5).startsAtMs })).toEqual({
-      shown: [at(-0.5, "on")],
-      linkedMs: at(-0.5).startsAtMs,
-      gone: false,
-      more: 0,
-    });
-  });
-
-  it("shows two times at most beside the night, a link's own first, and counts the rest", () => {
+  it("shows two times at most beside the night, and counts the rest", () => {
     const times = [at(1), at(2), at(3), at(4)];
-    const beside = (linked: Parameters<typeof inhouseTimesStrip>[1]["linked"]) =>
-      inhouseTimesStrip(times, { linked, night: true });
     expect(INHOUSE_TIMES_STRIP_SHOWN_BESIDE_NIGHT).toBe(2);
-    expect(beside(null)).toEqual({
+    expect(inhouseTimesStrip(times, { night: true })).toEqual({
       shown: [at(1), at(2)],
-      linkedMs: null,
-      gone: false,
       more: 2,
     });
-    // A link to a later time leads and takes the second place: still two.
-    expect(beside(at(4).startsAtMs)).toEqual({
-      shown: [at(4), at(1)],
-      linkedMs: at(4).startsAtMs,
-      gone: false,
-      more: 2,
-    });
-    expect(beside(at(2).startsAtMs)).toEqual({
-      shown: [at(2), at(1)],
-      linkedMs: at(2).startsAtMs,
-      gone: false,
-      more: 2,
-    });
-    // A gone link's line takes a time's place, so the night's chip still fits.
-    expect(beside("gone")).toEqual({ shown: [at(1)], linkedMs: null, gone: true, more: 3 });
-    // Without the night, as before: three, and a link adds its own.
-    expect(inhouseTimesStrip(times, { linked: null, night: false })!.shown).toHaveLength(3);
-    expect(inhouseTimesStrip([...times, at(5)], { linked: at(5).startsAtMs })!.shown).toHaveLength(4);
-  });
-
-  it("says a link's time is over in its place, with any open times after it", () => {
-    // Over, never posted, or a link that names no one time: one line, even alone.
-    for (const linked of [at(-2).startsAtMs, at(7).startsAtMs, "gone" as const]) {
-      expect(inhouseTimesStrip([at(-2, "over")], { linked }), String(linked)).toEqual({
-        shown: [],
-        linkedMs: null,
-        gone: true,
-        more: 0,
-      });
-      expect(inhouseTimesStrip([at(1), at(2)], { linked }), String(linked)).toEqual({
-        shown: [at(1), at(2)],
-        linkedMs: null,
-        gone: true,
-        more: 0,
-      });
-    }
+    expect(inhouseTimesStrip(times, { night: false })!.shown).toHaveLength(3);
   });
 
   it("reads a time's link as the page gets it", () => {
@@ -330,14 +255,12 @@ describe("the banner at the top of /inhouse", () => {
     expect(inhouseTimeLinked("tonight")).toBe("gone");
   });
 
-  it("leads with the earliest of the night and the times, a link's own first", () => {
+  it("leads with the earliest of the night and the times", () => {
     const lead = (input: Partial<Parameters<typeof inhousePlansNightFirst>[0]>) =>
       inhousePlansNightFirst({
         nightStartsAtMs: START + 2 * HOUR,
         nightOn: false,
         firstTimeMs: START,
-        linkedTime: false,
-        invite: false,
         ...input,
       });
     // A time sooner than the night leads; a night sooner than any time leads.
@@ -348,13 +271,6 @@ describe("the banner at the top of /inhouse", () => {
     expect(lead({ firstTimeMs: null })).toBe(true);
     // A night that's on leads any time, even one that's on too.
     expect(lead({ nightOn: true, nightStartsAtMs: START - HOUR, firstTimeMs: START - 2 * HOUR })).toBe(true);
-    // A time's link leads with its time (or its "over" line), whatever is sooner.
-    expect(lead({ linkedTime: true, firstTimeMs: START + 3 * HOUR })).toBe(false);
-    expect(lead({ linkedTime: true, nightOn: true })).toBe(false);
-    expect(lead({ linkedTime: true, firstTimeMs: null })).toBe(false);
-    // The night's invite leads with the night, a time's link or not.
-    expect(lead({ invite: true })).toBe(true);
-    expect(lead({ invite: true, linkedTime: true })).toBe(true);
   });
 
   it("names its link by what the card adds", () => {
@@ -565,15 +481,13 @@ describe("the card follows the rules", () => {
     expect(box).not.toMatch(/name="at"[^>]*defaultValue/);
   });
 
-  it("draws the banner by its rule, from the one read the card uses", () => {
+  it("draws the bar by its rule, from the one read the card uses", () => {
     const card = stripLineComments(sourceFile("src/components/inhouse-times.tsx").text);
     // Beside the night's chip it shows two times at most.
-    expect(card).toContain("const strip = inhouseTimesStrip(times, { linked, night: !!night });");
-    // The bar is nothing only while there's neither a time to show nor a night.
-    expect(card).toContain("if (!strip && !night) return null;");
+    expect(card).toContain("const strip = inhouseTimesStrip(times, { night: !!night });");
+    // With neither a time to show nor a night it is one line to the tab.
+    expect(card).toContain("if (!strip && !night) {");
     expect(card).toContain("strip.shown.map((time) => (");
-    expect(card).toContain("linked={time.startsAtMs === strip.linkedMs}");
-    expect(card).toContain("{strip.gone ? (");
     expect(card).toContain("The time in that link is over, or everyone on it dropped out.");
     expect(card).toContain("inhouseTimesStripLinkText({ more: strip.more, atCap })");
     // One query per request: the banner and the card share a request-cached
@@ -605,7 +519,7 @@ describe("the card follows the rules", () => {
     expect(card.match(/<PlansRow\b/g)).toHaveLength(2);
     const from = card.indexOf('id="play-later-next"');
     const times = card.slice(from, card.indexOf("</section>", from));
-    expect(times).toContain('"xl:min-w-0 xl:shrink"');
+    expect(times).toContain('xl:min-w-0 xl:shrink"');
     expect(times).toMatch(
       /<PlansRow className="[^"]*\bxl:min-w-0 xl:shrink xl:overflow-x-auto\b[^"]*">[\s\S]*?<ul className="flex shrink-0 items-center gap-2">[\s\S]*?<\/ul>[\s\S]*?<\/PlansRow>/,
     );
@@ -624,10 +538,9 @@ describe("the card follows the rules", () => {
     // Nothing in it may wrap to a second row or stack its contents.
     expect(banner).not.toMatch(/\bflex-wrap\b|\bflex-col\b|\bgrid-rows-|\bspace-y-/);
     expect(banner).not.toMatch(/<Countdown\b|<Avatar\b|<CardHeader\b/);
-    // The card under the room no longer says a link's time is over; the
-    // banner does, once.
+    // The card a link opens says when its time is over; the bar doesn't.
     expect(card.match(/The time in that link is over/g)).toHaveLength(1);
-    expect(card).not.toContain("everyone on it has dropped out");
+    expect(banner).not.toContain("The time in that link is over");
   });
 
   it("keeps the night's chip in the bar a sliver too: one row, no faces, no countdown", () => {
@@ -651,44 +564,34 @@ describe("the card follows the rules", () => {
     expect(client).toContain("() => dayAndTime(ts, Date.now(), dated)");
   });
 
-  it("puts the bar between the title and the live room, streamed, shown only by its rule", () => {
+  it("puts the bar under the queue in its tab, never above it", () => {
     const page = stripLineComments(sourceFile("src/app/inhouse/page.tsx").text);
     expect(page.match(/<InhouseTimesStrip\b/g)).toHaveLength(1);
-    const strip =
-      /<Suspense fallback=\{null\}>\s*<InhouseTimesStrip linked=\{linkedTime\} invite=\{invite\} \/>\s*<\/Suspense>/.exec(
-        page,
-      );
+    const strip = /<Suspense fallback=\{null\}>\s*<InhouseTimesStrip \/>\s*<\/Suspense>/.exec(page);
     expect(strip).not.toBeNull();
-    // Not wrapped in a condition or fragment of the page's own: between the
-    // title row and the bar, and the bar and the room, there is only
-    // whitespace and JSX comments, so whether it shows (signed out too) is
-    // the bar's own rule alone, and nothing else sits above the queue.
-    const title = /<PageTitle\b[\s\S]*?\n {10}\/>/.exec(page);
-    expect(title).not.toBeNull();
-    expect(title![0]).toContain("compact");
-    const room = page.indexOf("<section\n            id=\"live-room\"");
+    // The queue's tab opens with the room: nothing but whitespace and JSX
+    // comments between them, so nothing pushes the queue off a first screen
+    // (Tim, 2026-12-28).
+    const panel = /<ViewTabPanel tab=\{INHOUSE_ROOM_TAB\}[^>]*>/.exec(page);
+    expect(panel).not.toBeNull();
+    const room = page.indexOf('<section\n            id="live-room"');
     expect(room).toBeGreaterThan(-1);
-    const jsxComments = /\{\/\*[\s\S]*?\*\/\}/g;
-    const before = page.slice(title!.index + title![0].length, strip!.index);
-    expect(before.replace(jsxComments, "").trim()).toBe("");
-    const after = page.slice(strip!.index + strip![0].length, room);
-    expect(after.replace(jsxComments, "").trim()).toBe("");
-    // The night's card is under the room now: its chip rides the bar.
-    expect(page.indexOf("<InhouseNightCard")).toBeGreaterThan(room);
+    const before = page.slice(panel!.index + panel![0].length, room);
+    expect(before.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").trim()).toBe("");
+    expect(strip!.index).toBeGreaterThan(page.indexOf("</section>", room));
+    expect(strip!.index).toBeLessThan(page.indexOf("</ViewTabPanel>", room));
+    // The title row is one compact line above the tabs.
+    expect(/<PageTitle\b[\s\S]*?\n {10}\/>/.exec(page)![0]).toContain("compact");
   });
 
-  it("keeps the card under the room in one layout, a time's link too", () => {
+  it("keeps the card in the Play later tab, which a time's link opens", () => {
     const page = stripLineComments(sourceFile("src/app/inhouse/page.tsx").text);
-    // One card, straight after the room's section: no link mode that moves it
-    // above the room (Tim, 2026-10-10: a time's link looked like another page).
     expect(page.match(/<PlayLater\b/g)).toHaveLength(1);
-    const room = page.indexOf('id="live-room"');
-    const card = page.indexOf("<PlayLater linked={linkedTime} />");
-    expect(card).toBeGreaterThan(room);
-    // Only the first screen's group closes between them.
-    const between = page.slice(page.indexOf("</section>", room) + "</section>".length, card);
-    expect(between.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").trim()).toBe("</div>");
-    expect(page).not.toMatch(/linkedTime (?:!==|===) undefined/);
+    const later = page.slice(page.indexOf('<ViewTabPanel tab="later"'));
+    expect(later.slice(0, later.indexOf("</ViewTabPanel>"))).toContain(
+      "<PlayLater linked={linkedTime} />",
+    );
     expect(page).toContain("const linkedTime = inhouseTimeLinked(singleSearchParam(params.at));");
+    expect(page).toMatch(/linkedTime !== null \|\| invite\s*\?\s*"later"/);
   });
 });

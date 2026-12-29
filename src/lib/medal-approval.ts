@@ -276,7 +276,7 @@ export function smurfCheckLine(signals: readonly SmurfSignal[], signedUp: boolea
 
 /** The line every medal refusal ends with, pointing at the ask. */
 export const MEDAL_APPROVAL_ASK_HINT =
-  "An admin can approve you: ask on My account.";
+  "An admin can approve you: ask in Settings.";
 
 /** "approved you over the medal limit" or "checked your account and
  *  approved you", the phrase every approval line shares. */

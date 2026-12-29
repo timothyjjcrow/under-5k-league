@@ -31,6 +31,7 @@ import { DraftClockControls } from "@/components/admin/draft-clock-controls";
 import { DraftInvite } from "@/components/admin/draft-invite";
 import { draftPoolView } from "./draft-room-pool";
 import { Star } from "@/components/follow-star";
+import { ViewTabList, ViewTabPanel, ViewTabs } from "@/components/view-tabs";
 import { useFollows } from "@/components/follows";
 import {
   armAudioUnlock,
@@ -1420,7 +1421,7 @@ export function DraftRoom({
     // the missing captains named in its confirm at the moment of the click.
     const presence = captainPresence(state.teams, me.userId);
     return (
-      <div className="space-y-6">
+      <div className="mx-auto max-w-4xl space-y-6">
         {roomAlerts}
         {viewerTeamBanner}
         <div className="min-w-0 rounded-[var(--radius)] border border-line bg-surface/60 p-4 text-center sm:p-6">
@@ -1462,13 +1463,10 @@ export function DraftRoom({
             </p>
           )}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <Link href="/players" className={buttonClasses("secondary", "sm")}>
-              Scout the player pool
+            <Link href="/draft/practice" data-practice-entry className={buttonClasses("primary", "sm", "min-h-11")}>
+              Practice auction
             </Link>
-            <Link href="/teams" className={buttonClasses("secondary", "sm")}>
-              Captains &amp; budgets
-            </Link>
-            <Link href="/rules#draft" className={buttonClasses("secondary", "sm")}>
+            <Link href="/rules#draft" className={buttonClasses("secondary", "sm", "min-h-11")}>
               Auction rules
             </Link>
             {me.isAdmin && !adminStart ? (
@@ -1516,15 +1514,44 @@ export function DraftRoom({
             </div>
           ) : null}
         </div>
-        <AuctionPrimer
-          minBid={state.minBid}
-          teamSize={state.teamSize}
-          clocks={state.clocks}
-          defaultOpen
-        />
-        {state.teams.length > 0 ? (
-          <TeamsGrid state={state} showNominationOrder />
-        ) : null}
+        {/* Draft prep, in the same room: who is up for auction with their
+            scouting, who bids and in what order, and how it runs. */}
+        <ViewTabs tabs={PREP_TABS}>
+          <ViewTabList label="Draft prep" wide className="mb-4" />
+          <ViewTabPanel tab="players" className="space-y-3">
+            <AvailableList
+              state={state}
+              scout={scout ?? null}
+              role={poolRole}
+              onRoleChange={setPoolRole}
+              canPick={false}
+              selected={null}
+              scoutFull={scoutFull}
+              onScoutFullChange={setScoutFull}
+              onPick={() => {}}
+            />
+            <p className="text-sm">
+              <Link href="/players" className={textLink("inline-flex min-h-11 items-center")}>
+                All players, with every filter →
+              </Link>
+            </p>
+          </ViewTabPanel>
+          <ViewTabPanel tab="captains" className="space-y-3">
+            {state.teams.length > 0 ? (
+              <TeamsGrid state={state} showNominationOrder />
+            ) : (
+              <p className="text-sm text-muted">Captains show here once an admin has picked them.</p>
+            )}
+          </ViewTabPanel>
+          <ViewTabPanel tab="how">
+            <AuctionPrimer
+              minBid={state.minBid}
+              teamSize={state.teamSize}
+              clocks={state.clocks}
+              defaultOpen
+            />
+          </ViewTabPanel>
+        </ViewTabs>
       </div>
     );
   }
@@ -3192,6 +3219,13 @@ function RosterOverview({ state }: { state: DraftState }) {
     </div>
   );
 }
+
+/** The waiting room's views. */
+const PREP_TABS = [
+  { key: "players", label: "Players" },
+  { key: "captains", label: "Captains" },
+  { key: "how", label: "Bidding" },
+];
 
 function TeamsGrid({
   state,

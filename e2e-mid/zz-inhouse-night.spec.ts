@@ -1,12 +1,12 @@
 import { PrismaClient } from "@prisma/client";
 import { test, expect, type Page } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, openPageTab, trackPageErrors } from "./helpers";
 
 // The inhouse night end to end: an admin plans one on /admin (the start box
 // suggests the coming Friday at 8 PM on the league's clock), Home's bar,
-// /inhouse's top bar and its card under the room show it with calendar links, a player says "I'm in" from
-// the bar, takes it back on /inhouse and says it again, a second player
+// the bar under /inhouse's queue and its card in the Play later tab show it with calendar links, a player says
+// "I'm in" from the bar, takes it back on /inhouse and says it again, a second player
 // arrives through the invite link, and the admin cancels it. "I'm in" needs
 // a linked Discord account (the suite switches linking on), so each player is
 // first sent to link it, and the spec links them in the database instead of
@@ -94,7 +94,7 @@ test("an admin plans an inhouse night that Home and the inhouse page show, then 
     "href",
     "/login?next=%2Finhouse%3Fimin%3D1",
   );
-  // The title goes to the night's card, under the room on /inhouse.
+  // The title goes to the night's card, in /inhouse's Play later tab.
   await expect(bar.getByRole("link", { name: "Inhouse night" })).toHaveAttribute(
     "href",
     "/inhouse#inhouse-night",
@@ -108,7 +108,7 @@ test("an admin plans an inhouse night that Home and the inhouse page show, then 
   await signIn(page, PLAYER, "/");
   bar = page.getByRole("region", { name: "Inhouse night" });
   await expect(bar.getByRole("link", { name: "I'm in" })).toHaveAttribute("href", LINK_DISCORD);
-  await page.goto("/inhouse");
+  await page.goto("/inhouse#inhouse-night");
   await expect(page.getByRole("link", { name: "Link Discord to say you're in" })).toHaveAttribute(
     "href",
     LINK_DISCORD,
@@ -130,10 +130,10 @@ test("an admin plans an inhouse night that Home and the inhouse page show, then 
   await expectNoHorizontalOverflow(page, "Home with the inhouse night bar");
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  // 4. /inhouse: Home's link lands on the night's card, under the room. The
-  //    night rides the one
-  //    bar above the room (its time, a date past tomorrow, the headcount and
-  //    the same "I'm in"), and the card under Play later has the note, who's
+  // 4. /inhouse: Home's link lands on the night's card, in the Play later
+  //    tab. The night rides the one bar under the queue (its time, a date
+  //    past tomorrow, the headcount and the same "I'm in"), and the card in
+  //    the tab has the note, who's
   //    in, both ways into a calendar, and taking it back (then saying it
   //    again).
   await bar.getByRole("link", { name: "Inhouse night" }).click();
@@ -144,9 +144,9 @@ test("an admin plans an inhouse night that Home and the inhouse page show, then 
   await page.goto("/inhouse");
   const chip = page.getByRole("region", { name: "Inhouse night", exact: true });
   await expect(chip).toBeVisible();
-  expect((await chip.boundingBox())!.y).toBeLessThan(
-    (await page.locator("#live-room").boundingBox())!.y,
-  );
+  const queueCard = page.getByRole("region", { name: "Inhouse queue" });
+  await expect(queueCard).toBeVisible();
+  expect((await chip.boundingBox())!.y).toBeGreaterThan((await queueCard.boundingBox())!.y);
   await expect(chip.getByRole("button", { name: "I'm in" })).toHaveAttribute("aria-pressed", "true");
   await expect(chip.getByText("1 coming")).toBeVisible();
   await expect(chip.getByRole("timer")).toHaveCount(0);
@@ -160,9 +160,8 @@ test("an admin plans an inhouse night that Home and the inhouse page show, then 
     "#inhouse-night",
   );
   const details = page.getByRole("region", { name: "Inhouse night details" });
-  expect((await details.boundingBox())!.y).toBeGreaterThan(
-    (await page.locator("#live-room").boundingBox())!.y,
-  );
+  await expect(details).toBeHidden();
+  await chip.getByRole("link", { name: "Inhouse night" }).click();
   await expect(details.getByRole("heading", { name: "Inhouse night", level: 2 })).toBeVisible();
   await expect(page.getByText(NOTE)).toBeVisible();
   await expect(page.getByRole("link", { name: "Add to Google Calendar" })).toHaveAttribute(
@@ -239,14 +238,16 @@ test("an admin plans an inhouse night that Home and the inhouse page show, then 
   ).toBeVisible();
   await expect(page).toHaveURL(/\/inhouse$/);
   expect(consent).toBeNull();
-  // The note names a control on the first screen: the bar's night chip says
-  // "Link Discord", as the card further down does.
+  // The note names a control on screen: the invite opens the night's card,
+  // and the bar under the queue says "Link Discord" too.
+  await expect(page.getByRole("link", { name: "Link Discord to say you're in" })).toBeInViewport();
+  await openPageTab(page, "Inhouse", "Queue");
   const inviteChip = page.getByRole("region", { name: "Inhouse night", exact: true });
   await expect(inviteChip.getByRole("link", { name: "Link Discord", exact: true })).toHaveAttribute(
     "href",
     LINK_DISCORD,
   );
-  await expect(inviteChip.getByRole("link", { name: "Link Discord", exact: true })).toBeInViewport();
+  await openPageTab(page, "Inhouse", /^Play later/);
   await page.getByRole("link", { name: "Link Discord to say you're in" }).click();
   await expect(page).toHaveURL(new URL(LINK_DISCORD, baseURL).href);
   expect(consent).not.toBeNull();

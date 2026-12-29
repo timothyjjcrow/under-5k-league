@@ -87,9 +87,16 @@ function heroGames(
 
 function leaderGames(games: PublicGameSnapshot, contexts: PublicMatchContext) {
   const byMatch = new Map(contexts.map((match) => [match.id, match]));
-  return games.flatMap(({ players, radiantWin, matchId }) => {
+  return games.flatMap(({ players, radiantWin, matchId, radiantTeamId }) => {
     const match = byMatch.get(matchId);
-    return match ? [{ players, radiantWin, match: { week: match.week, phase: match.phase } }] : [];
+    if (!match) return [];
+    // Both sides, or neither: a game whose Radiant team was never settled
+    // still ranks its players.
+    const home = radiantTeamId === match.homeTeamId;
+    const sides = home || radiantTeamId === match.awayTeamId
+      ? { radiantTeamId, direTeamId: home ? match.awayTeamId : match.homeTeamId }
+      : { radiantTeamId: null, direTeamId: null };
+    return [{ players, radiantWin, ...sides, match: { week: match.week, phase: match.phase } }];
   });
 }
 

@@ -22,7 +22,7 @@ export function rankGuideMessage(raw: string, tier: number, maxMmr: number) {
     return { tone: "error", text: `This is above the league’s ${ceiling} MMR limit for new signups.` };
   }
   if (medalProvesIneligible(tier)) {
-    return { tone: "review", text: "This medal needs admin approval for a new signup. Sign in and request a review in My account." };
+    return { tone: "review", text: "This medal needs admin approval for a new signup. Sign in and request a review in Settings." };
   }
   const rank = clampMmrToRank(value, tier);
   if (text && rank.adjusted && rank.range) {

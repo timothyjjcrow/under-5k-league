@@ -11,6 +11,12 @@ import { HeroIcon } from "@/components/hero-icon";
 import { ShareButton } from "@/components/share-button";
 import { StandingsTableView } from "@/components/standings-table";
 import { WeekSeries } from "./week-series";
+import { CopyPostLink } from "@/components/copy-post-link";
+import { LocalTime } from "@/components/local-time";
+import { SiteResult, SiteSpoilerToggle } from "@/components/tv-spoilers";
+import { WeeklyNewsletter } from "@/components/weekly-newsletter";
+import { formatLeagueMatchTime } from "@/lib/match-time";
+import { weeklyNewsId } from "@/lib/news";
 import { SEASON_FORMAT_SELECT } from "@/lib/season-format";
 import {
   Card,
@@ -24,6 +30,8 @@ import {
 } from "@/components/ui";
 import { getPublicSeasonHonorReadiness } from "@/lib/cached-queries";
 import { MATCH_PHASE } from "@/lib/constants";
+import { LEAGUE_CONFIG } from "@/lib/league-config";
+import { cn } from "@/lib/utils";
 import { heroById } from "@/lib/heroes";
 import { weeklyHonors } from "@/lib/honors";
 import { HONOR_WEEK_STATE } from "@/lib/honors-readiness";
@@ -62,7 +70,7 @@ export async function generateMetadata({
   if (!season || !week) return {};
   return shareMetadata(
     `Week ${week} wrap · ${season.name}`,
-    `Results, honors and the table after week ${week} of ${season.name}.`,
+    `Results, awards and the table after week ${week} of ${season.name}.`,
     weekWrapPath(id, week),
   );
 }
@@ -136,7 +144,7 @@ export default async function WeekWrapPage({
   const upsets = upsetContext(teamIds, season.matches, season.teams);
 
   const edition = { seasonId: season.id, phase: MATCH_PHASE.REGULAR, week };
-  const [readinessRows, predictions, viewer, clips] = await Promise.all([
+  const [readinessRows, predictions, viewer, clips, story] = await Promise.all([
     getPublicSeasonHonorReadiness(season.id),
     progress.done
       ? prisma.prediction.findMany({
@@ -146,6 +154,10 @@ export default async function WeekWrapPage({
       : Promise.resolve([]),
     getSessionUser(),
     getHighlights({ ...edition, limit: 5 }),
+    prisma.newsPost.findUnique({
+      where: { id: weeklyNewsId(season.id, MATCH_PHASE.REGULAR, week) },
+      select: { id: true, title: true, body: true, createdAt: true },
+    }),
   ]);
   const viewerTeamId = viewer ? teamOf.get(viewer.id) : undefined;
   const readiness = readinessRows.find((row) => row.week === week) ?? null;
@@ -237,112 +249,144 @@ export default async function WeekWrapPage({
       </div>
       <div className="sticky top-16 z-20 bg-bg max-sm:[&_a]:px-1 max-sm:[&_a]:text-[13px] max-sm:[&_ul]:justify-between">
         <SectionNav label="Week sections" items={[
+          ...(story ? [{ id: "story", label: "Story" }] : []),
           { id: "scores", label: "Results" },
-          { id: "honors", label: "Honors" },
+          { id: "honors", label: "Awards" },
           ...(clips.length ? [{ id: "week-clips", label: "Clips" }] : []),
           { id: "standings", label: "Standings" },
           { id: "up-next", label: nextWeek ? `Week ${nextWeek}` : "Final week" },
         ]} />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        <Card id="scores" className="min-w-0 scroll-mt-32">
-          <CardHeader headingLevel={2} title="Results" />
-          <CardBody className="p-0">
-            <WeekSeries viewerTeamId={viewerTeamId} matches={slate} teams={team} nowMs={nowMs} upsets={upsets} />
-          </CardBody>
-        </Card>
-
-        <Card id="honors" className="min-w-0 scroll-mt-32">
-          <CardHeader headingLevel={2} title="Honors" />
-          <CardBody className="space-y-3 text-sm [overflow-wrap:anywhere]">
-            {honors && (honors.player || honors.team) ? (
-              <div className="grid gap-2 min-[460px]:grid-cols-2">
-                {honors.player ? (
-                  <div className="min-w-0 space-y-2 rounded-lg border border-accent/35 bg-linear-to-br from-accent/10 to-transparent p-3">
-                    <span className="text-xs font-semibold text-accent">Player of the Week</span>
-                    <div className="flex items-center gap-2">
-                      {honors.player.heroId && heroById(honors.player.heroId) ? (
-                        <HeroIcon hero={heroById(honors.player.heroId)!} size={30} />
-                      ) : null}
-                      <PlayerLink userId={honors.player.userId} className="font-display text-xl font-semibold">
-                        {names.get(honors.player.userId) ?? "Former player"}
-                      </PlayerLink>
+      <div className={cn("grid grid-cols-1 gap-6 lg:items-start", story ? "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]" : "lg:grid-cols-2")}>
+        {story ? (
+          <section id="story" aria-label="The story" className="min-w-0 scroll-mt-32">
+            <article id={story.id} className="scroll-mt-32">
+              <SiteResult fallback={
+                <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <h2 className="font-semibold">Week {week} story · Results hidden</h2>
+                  <SiteSpoilerToggle />
+                </Card>
+              }>
+                <Card className="border-t-2 border-t-accent">
+                  <CardBody className="sm:px-8 sm:py-6">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                      <span className="font-bold uppercase tracking-widest text-accent [overflow-wrap:anywhere]">{LEAGUE_CONFIG.name} Weekly</span>
+                      <span className="font-medium text-fg">Written by AI</span>
+                      <LocalTime ts={story.createdAt.getTime()} variant="short" initial={formatLeagueMatchTime(story.createdAt, "short")} />
                     </div>
-                    <p className="text-xs leading-relaxed text-muted">
-                      {honors.player.points} impact points
-                      {honors.player.heroId != null
-                        ? ` · best game on ${heroById(honors.player.heroId)?.name ?? `hero #${honors.player.heroId}`}`
-                        : ""}
-                    </p>
-                  </div>
-                ) : null}
-                {honors.team ? (
-                  <div className="min-w-0 space-y-2 rounded-lg border border-info/35 bg-linear-to-br from-info/10 to-transparent p-3">
-                    <span className="text-xs font-semibold text-info">Team of the Week</span>
-                    <Link href={`/teams/${honors.team.teamId}`} className="flex items-center gap-2 font-display text-xl font-semibold hover:text-info">
-                      <TeamCrest name={team.get(honors.team.teamId)?.name ?? "?"}
-                        seed={honors.team.teamId} logoUrl={team.get(honors.team.teamId)?.logoUrl}
-                        size={30} className="rounded-lg" />
-                      {team.get(honors.team.teamId)?.name ?? "?"}
-                    </Link>
-                    <p className="text-xs text-muted">
-                      {honors.team.gameWins} game win{honors.team.gameWins === 1 ? "" : "s"}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <p className="text-muted">
-                {!progress.done
-                  ? "Honors come once every series this week is final."
-                  : ready
-                    ? "No games were played this week, so no performance honors."
-                    : "Honors are waiting for complete, valid 5v5 box scores from every played series."}
-              </p>
-            )}
-            {oracles.length > 0 ? (
-              <p>
-                <span aria-hidden>🔮 </span>
-                <span className="text-muted">
-                  Pick&apos;em oracle{oracles.length === 1 ? "" : "s"}:{" "}
-                </span>
-                {oracles.map((row, index) => (
-                  <span key={row.userId}>
-                    {index > 0 ? ", " : ""}
-                    <PlayerLink userId={row.userId} className="font-medium">
-                      {names.get(row.userId) ?? "Former player"}
-                    </PlayerLink>
-                  </span>
-                ))}
-                <span className="text-muted">
-                  {" "}
-                  · {oracles[0].correct} of {oracles[0].graded} right
-                </span>
-              </p>
-            ) : null}
-            {best ? (
-              <div className="rounded-lg border border-line bg-surface-2/40 p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                  Best single game
-                </p>
-                <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  {best.heroId != null && heroById(best.heroId) ? (
-                    <HeroIcon hero={heroById(best.heroId)!} size={26} />
+                    <h2 className="mt-2 font-display text-2xl font-semibold leading-tight text-balance [overflow-wrap:anywhere] sm:text-4xl">
+                      {story.title}
+                    </h2>
+                    <WeeklyNewsletter body={story.body} mediaLabel={`Media attached to “${story.title}”`} foldFor={story.id} />
+                    <div className="mt-4 border-t border-line-soft">
+                      <CopyPostLink path={`/news?${new URLSearchParams({ post: story.id })}#${story.id}`} title={story.title} />
+                    </div>
+                  </CardBody>
+                </Card>
+              </SiteResult>
+            </article>
+          </section>
+        ) : null}
+        <div className={story ? "min-w-0 space-y-6" : "contents"}>
+          <Card id="scores" className="min-w-0 scroll-mt-32">
+            <CardHeader headingLevel={2} title="Results" />
+            <CardBody className="p-0">
+              <WeekSeries viewerTeamId={viewerTeamId} matches={slate} teams={team} nowMs={nowMs} upsets={upsets} />
+            </CardBody>
+          </Card>
+
+          <Card id="honors" className="min-w-0 scroll-mt-32">
+            <CardHeader headingLevel={2} title="Awards" />
+            <CardBody className="space-y-3 text-sm [overflow-wrap:anywhere]">
+              {honors && (honors.player || honors.team) ? (
+                <div className="grid gap-2 min-[460px]:grid-cols-2">
+                  {honors.player ? (
+                    <div className="min-w-0 space-y-2 rounded-lg border border-accent/35 bg-linear-to-br from-accent/10 to-transparent p-3">
+                      <span className="text-xs font-semibold text-accent">Player of the Week</span>
+                      <div className="flex items-center gap-2">
+                        {honors.player.heroId && heroById(honors.player.heroId) ? (
+                          <HeroIcon hero={heroById(honors.player.heroId)!} size={30} />
+                        ) : null}
+                        <PlayerLink userId={honors.player.userId} className="font-display text-xl font-semibold">
+                          {names.get(honors.player.userId) ?? "Former player"}
+                        </PlayerLink>
+                      </div>
+                      <p className="text-xs leading-relaxed text-muted">
+                        {honors.player.points} impact points
+                        {honors.player.heroId != null
+                          ? ` · best game on ${heroById(honors.player.heroId)?.name ?? `hero #${honors.player.heroId}`}`
+                          : ""}
+                      </p>
+                    </div>
                   ) : null}
-                  <PlayerLink userId={best.userId} className="font-medium">
-                    {names.get(best.userId) ?? "Former player"}
-                  </PlayerLink>
+                  {honors.team ? (
+                    <div className="min-w-0 space-y-2 rounded-lg border border-info/35 bg-linear-to-br from-info/10 to-transparent p-3">
+                      <span className="text-xs font-semibold text-info">Team of the Week</span>
+                      <Link href={`/teams/${honors.team.teamId}`} className="flex items-center gap-2 font-display text-xl font-semibold hover:text-info">
+                        <TeamCrest name={team.get(honors.team.teamId)?.name ?? "?"}
+                          seed={honors.team.teamId} logoUrl={team.get(honors.team.teamId)?.logoUrl}
+                          size={30} className="rounded-lg" />
+                        {team.get(honors.team.teamId)?.name ?? "?"}
+                      </Link>
+                      <p className="text-xs text-muted">
+                        {honors.team.gameWins} game win{honors.team.gameWins === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-muted">
+                  {!progress.done
+                    ? "Awards come once every series this week is final."
+                    : ready
+                      ? "No games were played this week, so no performance awards."
+                      : "Awards are waiting for complete, valid 5v5 box scores from every played series."}
+                </p>
+              )}
+              {oracles.length > 0 ? (
+                <p>
+                  <span aria-hidden>🔮 </span>
                   <span className="text-muted">
-                    {best.heroId != null ? `${heroById(best.heroId)?.name ?? "?"} · ` : ""}
-                    {best.kills}/{best.deaths}/{best.assists} · {best.impact} impact
-                    {best.won ? " · win" : " · in a loss"}
+                    Pick&apos;em oracle{oracles.length === 1 ? "" : "s"}:{" "}
+                  </span>
+                  {oracles.map((row, index) => (
+                    <span key={row.userId}>
+                      {index > 0 ? ", " : ""}
+                      <PlayerLink userId={row.userId} className="font-medium">
+                        {names.get(row.userId) ?? "Former player"}
+                      </PlayerLink>
+                    </span>
+                  ))}
+                  <span className="text-muted">
+                    {" "}
+                    · {oracles[0].correct} of {oracles[0].graded} right
                   </span>
                 </p>
-              </div>
-            ) : null}
-          </CardBody>
-        </Card>
+              ) : null}
+              {best ? (
+                <div className="rounded-lg border border-line bg-surface-2/40 p-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                    Best single game
+                  </p>
+                  <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    {best.heroId != null && heroById(best.heroId) ? (
+                      <HeroIcon hero={heroById(best.heroId)!} size={26} />
+                    ) : null}
+                    <PlayerLink userId={best.userId} className="font-medium">
+                      {names.get(best.userId) ?? "Former player"}
+                    </PlayerLink>
+                    <span className="text-muted">
+                      {best.heroId != null ? `${heroById(best.heroId)?.name ?? "?"} · ` : ""}
+                      {best.kills}/{best.deaths}/{best.assists} · {best.impact} impact
+                      {best.won ? " · win" : " · in a loss"}
+                    </span>
+                  </p>
+                </div>
+              ) : null}
+            </CardBody>
+          </Card>
+        </div>
       </div>
 
       <HighlightPreview

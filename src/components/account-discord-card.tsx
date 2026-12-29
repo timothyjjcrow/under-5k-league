@@ -22,7 +22,7 @@ import {
 
 type FormAction = (prev: ActionResult, fd: FormData) => Promise<ActionResult>;
 
-// My account's ONE Discord card. It used to sit under a separate "one step
+// Settings' ONE Discord card. It used to sit under a separate "one step
 // left" card and a join card that asked the same thing with identically named
 // buttons. Now the card's headline badge and its single primary button follow
 // the state (not linked, not in the server, rules pending, done), the invite

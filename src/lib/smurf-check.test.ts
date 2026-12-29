@@ -197,7 +197,7 @@ describe("where the check stops a player", () => {
     expect(smurfSignupRefusal(found)).toBe(
       "New signups get a smurf check, and yours needs an admin to look first: only 99 games on the account. Ask on this page, and an admin will set the MMR you play at.",
     );
-    expect(smurfInhouseRefusal(found)).toMatch(/before your first game: only 99 games on the account\. Ask on My account/);
+    expect(smurfInhouseRefusal(found)).toMatch(/before your first game: only 99 games on the account\. Ask in Settings/);
   });
 });
 

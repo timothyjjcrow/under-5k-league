@@ -44,7 +44,7 @@ export async function LiveStreamSection() {
     >
       <CardBody className="space-y-4">
         <p className="text-sm text-muted">
-          Players can share pubs from My account → Streaming. Discord alerts
+          Players can share pubs from Settings → Streaming. Discord alerts
           and public TV listings are separate choices. TV only lists Dota 2.
           When both are on, the alert links to the player’s stream on TV.
         </p>

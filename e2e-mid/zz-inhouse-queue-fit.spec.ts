@@ -16,8 +16,8 @@ import {
 // fresh load at scrollY 0, the queue card (status, the join controls or the
 // sign-in, every slot, the positions count) sits inside the visible viewport:
 // under the 64px header and, below 1024px, above the fixed phone tab bar.
-// The bar above the room (the inhouse night's chip and the Play later times)
-// shows too whenever there's something on it, one button high, and a row cut
+// The bar with the inhouse night's chip and the Play later times comes under
+// the queue, never above it (Tim, 2026-12-28), one button high, and a row cut
 // off at its end carries the edge fade. The "Who's playing" row is one line
 // that never spills: a second line there cost a phone its first screen once
 // wider type wrapped it.
@@ -493,17 +493,14 @@ async function check(
   if (expectBar) {
     const bar = m.bar!;
     if (bar.height > BAR_MAX_PX) fail(`bar is ${bar.height}px tall`);
-    if (bar.top < HEADER_PX || bar.bottom > m.visibleBottom) fail(`bar off screen (${bar.top}-${bar.bottom})`);
+    if (bar.top < m.card!.bottom) fail(`the bar (${bar.top}) isn't under the queue card (${m.card!.bottom})`);
     // Cut off at its end, a row says so with the edge fade.
     if (m.rows.some((row) => row.cutOff && !row.endFade)) {
       fail("a row in the bar is cut off with no edge fade");
     }
-    if (plans.times > 0) {
-      const times = m.times!;
-      if (times.top < HEADER_PX || times.bottom > m.visibleBottom) fail("times off screen");
-    }
-    const inView = (b: { left: number; right: number; top: number; bottom: number } | null) =>
-      !!b && b.left >= 0 && b.right <= m.innerWidth + 0.5 && b.top >= HEADER_PX && b.bottom <= m.visibleBottom;
+    // Sideways only: the bar is under the queue, a scroll away on a phone.
+    const inView = (b: { left: number; right: number } | null) =>
+      !!b && b.left >= 0 && b.right <= m.innerWidth + 0.5;
     const timeLeads = plans.times > 0 && plans.night !== "sooner";
     if (plans.times > 0 && plans.night !== "none") {
       if (m.nightFirst !== !timeLeads) fail(`the ${timeLeads ? "time" : "night"} doesn't lead the bar`);

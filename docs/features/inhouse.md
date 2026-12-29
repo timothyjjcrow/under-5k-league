@@ -1766,7 +1766,7 @@ site: `src/components/inhouse-night.tsx`. Tests: `inhouse-night.test.ts`,
   the account link (`INHOUSE_NIGHT_LINK_DISCORD_PATH`, "Link Discord to say
   you're in" on the card), which comes back to the invite link once Discord
   says yes, and the server refuses the form
-  (`INHOUSE_NIGHT_LINK_DISCORD_FIRST`). A failed link lands on My account,
+  (`INHOUSE_NIGHT_LINK_DISCORD_FIRST`). A failed link lands in Settings,
   which says why. Taking it back never needs one, and a player in from
   before the rule stays in, with a "Link Discord" nudge on the card: the
   control (`inhouseNightRsvpControlKind`) is the pressed toggle for anyone

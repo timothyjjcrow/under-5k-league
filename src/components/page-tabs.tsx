@@ -6,7 +6,7 @@ export type PageTab = { key: string; href: string; label: string; icon?: string 
 
 /**
  * One bar of links between pages that belong together (the statistics pages,
- * a player's pages, My account's). Each tab is a page with its own address,
+ * a player's pages, Settings'). Each tab is a page with its own address,
  * so links and Back keep working; for views inside one card use ViewTabs.
  *
  * The tabs share one row at every width as equal tracks, and a long label

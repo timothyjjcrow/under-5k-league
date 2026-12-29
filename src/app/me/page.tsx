@@ -139,6 +139,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  FoldChevron,
   LinkArrow,
   RankMedal,
   ScheduleCallout,
@@ -146,7 +147,7 @@ import {
   textLink,
 } from "@/components/ui";
 
-export const metadata = { title: "My account" };
+export const metadata = { title: "Settings" };
 
 export default async function MePage({
   searchParams,
@@ -493,8 +494,9 @@ export default async function MePage({
   // Start this as we hand off to Suspense, after the page's blocking reads.
   const away = listAwayFixtures(user.id, nowMs);
 
-  // Someone here to join came for the form: the account's other pages follow
-  // it for them, instead of taking the first screen of a phone.
+  // Someone here to join gets the steps and the form alone (Tim, 2026-12-28);
+  // the page becomes their Settings once they're in, and until then the
+  // account cards wait in one fold at the end.
   const joining =
     signupsOpen && !isRegistered && !isRostered && !registrationRemoved;
 
@@ -504,18 +506,20 @@ export default async function MePage({
       {joining ? null : <AccountTabs active="account" />}
       <header>
       <div className="flex flex-wrap items-center justify-between gap-x-5">
-        <h1 className="font-display text-3xl font-semibold">My account</h1>
+        <h1 className="font-display text-3xl font-semibold [overflow-wrap:anywhere]">
+          {joining && season ? `Join ${season.name}` : "Settings"}
+        </h1>
         {season && <TeamRoomLinks userId={user.id} seasonId={season.id} />}
       </div>
       {/* Jumps within this page; the tabs above the title leave it. */}
-      <nav aria-label="Account sections" className="flex flex-wrap gap-x-4 text-sm">
+      {joining ? null : <nav aria-label="Account sections" className="flex flex-wrap gap-x-4 text-sm">
         <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-signup">{isRostered ? "My team" : "Signup"}</SectionLink>
         <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-discord">Discord</SectionLink>
         {twitchConfigured() ? (
           <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-streaming">Streaming</SectionLink>
         ) : null}
         <SectionLink className={textLink("inline-flex min-h-11 items-center")} id="profile-dota">Steam &amp; Dota</SectionLink>
-      </nav>
+      </nav>}
       </header>
       {signupLive ? null : (
         <AccountNextStepBanner
@@ -527,7 +531,13 @@ export default async function MePage({
           the accounts it relies on (Discord, Steam and Dota) in a rail. The
           one narrow column this used to be left two thirds of a desktop
           screen empty and ran about 2,000px. Phones keep the same order. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
+      <div
+        className={
+          joining
+            ? "mx-auto max-w-2xl space-y-6"
+            : "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start"
+        }
+      >
       <div className="min-w-0 space-y-6">
       <MedalApprovalCard view={medalView} signedUp={isRegistered} />
       <section id="profile-signup" className="scroll-mt-24">
@@ -560,7 +570,13 @@ export default async function MePage({
         <Card>
           <CardHeader
             headingLevel={2}
-            title={`Signup · ${season.name}`}
+            title={
+              joining
+                ? "Your signup"
+                : signupLive && signupsOpen
+                  ? `You're in · ${season.name}`
+                  : `Signup · ${season.name}`
+            }
             subtitle={
               registrationRemoved
                 ? "An admin removed this signup. Only a league admin can reinstate it."
@@ -575,9 +591,7 @@ export default async function MePage({
                         ? "You withdrew from this season."
                         : "You withdrew from this season. You can rejoin below."
                       : signupsOpen
-                      ? signupGate === "none"
-                        ? "Fill this out to join the season."
-                        : "Three steps to join the season."
+                      ? "Stop any time: this page picks up where you left off."
                       : "Player signups are closed, but you can still register as a standin."
             }
             action={
@@ -985,9 +999,6 @@ export default async function MePage({
                   // only if these still match the season when it saves.
                   hidden={seenDraftFields}
                 >
-                  {/* The one-tap card above already says it. */}
-                  {returningPlan ? null : <SignupPublicNotice />}
-
                   {member && season.status === SEASON_STATUS.PLAYOFFS ? (
                     // Volunteering keeps the full-player signup and roster seat.
                     <input type="hidden" name="type" value={reg?.type} />
@@ -1211,6 +1222,9 @@ export default async function MePage({
                     </div>
                   </details>
 
+                  {/* Beside the button that agrees to it. The one-tap card
+                      above already says it. */}
+                  {returningPlan ? null : <SignupPublicNotice />}
                   <div className="flex flex-col gap-x-4 gap-y-2 border-t border-line-soft pt-2 sm:flex-row-reverse sm:items-start">
                     <div className="min-w-0 flex-1">
                       <SignupReview />
@@ -1305,14 +1319,12 @@ export default async function MePage({
       )}
       </section>
 
-      {joining ? <AccountTabs active="account" /> : null}
-
       <Suspense fallback={null}>
         <AwayDatesSection away={away} />
       </Suspense>
       </div>
 
-      <div className="min-w-0 space-y-6">
+      <SettingsRail folded={joining}>
       <Suspense fallback={<section id="profile-discord" className="scroll-mt-24"><Card><CardBody><p role="status">Checking your Discord…</p></CardBody></Card></section>}>
         <ProfileDiscordSection dbUser={dbUser} discordParam={discordParam} isCaptain={isCaptain} signupOwnsDiscord={signupGate !== "none"} guildCfg={guildCfg} memberInfo={memberInfo} />
       </Suspense>
@@ -1344,9 +1356,32 @@ export default async function MePage({
         rankTier={dbUser?.rankTier ?? null}
         fhUnavailable={dbUser?.fhUnavailable ?? null}
       />
-      </div>
+      </SettingsRail>
       </div>
     </div>
+  );
+}
+
+/**
+ * The accounts the season relies on: a rail beside the signup, or, while the
+ * player is still joining, one fold under it with the other settings pages.
+ */
+function SettingsRail({ folded, children }: { folded: boolean; children: ReactNode }) {
+  if (!folded) return <div className="min-w-0 space-y-6">{children}</div>;
+  return (
+    <details className="group rounded-[var(--radius)] border border-line bg-surface/40">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm font-medium hover:bg-surface-2/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
+        <span>
+          Settings
+          <span className="ml-2 text-xs font-normal text-muted">Discord, Steam and Dota, alerts</span>
+        </span>
+        <FoldChevron className="text-muted group-open:rotate-180" />
+      </summary>
+      <div className="space-y-6 border-t border-line p-3 sm:p-4">
+        <AccountTabs active="account" />
+        {children}
+      </div>
+    </details>
   );
 }
 

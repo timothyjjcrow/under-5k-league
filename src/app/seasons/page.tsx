@@ -19,6 +19,7 @@ import {
   Card,
   CardBody,
   EmptyState,
+  FoldChevron,
   LinkArrow,
   PlayerLink,
   TeamCrest,
@@ -112,7 +113,6 @@ export default async function SeasonsPage() {
     <div className="space-y-8">
       <LandscapeHeader
         scene="heartwood"
-        tall
         compact
         title="Seasons & champions"
         subtitle="Every season the league has run, who won it, and who played."
@@ -167,12 +167,13 @@ export default async function SeasonsPage() {
                 ? { href: "/schedule", label: "Schedule" }
                 : null);
             const { championTeamId } = presentation;
-            // A running season's own page only repeats Schedule and Teams, so
-            // its card opens those; the page takes over once the final is in.
-            const running = s.isActive && s.status !== SEASON_STATUS.COMPLETE &&
-              s.teams.length > 0 && s._count.matches > 0;
+            // A running season has no page of its own (it opens Schedule, or
+            // the pool or draft room before its fixtures), so its card links
+            // there; the page takes over once the final is in.
+            const current = s.isActive && s.status !== SEASON_STATUS.COMPLETE;
+            const running = current && s.teams.length > 0 && s._count.matches > 0;
             const page = `/seasons/${s.id}`;
-            const href = running ? "/schedule" : page;
+            const href = current ? shortcut?.href ?? "/schedule" : page;
             const roster = winners.get(s.id) ?? [];
             const weeks = seasonWeeks(weekCounts
               .filter(row => row.seasonId === s.id)
@@ -244,7 +245,8 @@ export default async function SeasonsPage() {
                       </div>
                     </CardBody>
                   </Link>
-                  {weeks.length > 0 && (
+                  {/* A finished season's page has its weeks. */}
+                  {running && weeks.length > 0 && (
                     <div className="px-3 pb-4 pt-2 sm:px-5">
                       <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-sm">
                         <h2 className="font-semibold">Weekly results</h2>
@@ -286,12 +288,12 @@ export default async function SeasonsPage() {
                         </Link>
                       ) : null}
                       {s.matches.length ? (
-                        <Link href={running ? "/schedule#playoff-bracket" : `${page}#playoffs`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
+                        <Link href={current ? "/schedule#playoff-bracket" : `${page}#playoffs`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
                           Playoffs
                         </Link>
                       ) : null}
                       {s.teams.length ? (
-                        <Link href={running ? "/teams" : `${page}#rosters`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
+                        <Link href={current ? "/teams" : `${page}#rosters`} className={textLink("my-0 inline-flex min-h-11 items-center")}>
                           Rosters
                         </Link>
                       ) : null}
@@ -307,7 +309,13 @@ export default async function SeasonsPage() {
                   ) : null}
                 </Card>
                 {isAdmin && !s.isActive ? (
-                  <div className="flex flex-col gap-2">
+                  // Open between seasons, when bringing one back is the job.
+                  <details open={!activeSeason} className="group/admin rounded-lg border border-line-soft">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm font-medium text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+                    Admin tools
+                    <FoldChevron className="group-open/admin:rotate-180" />
+                  </summary>
+                  <div className="flex flex-col gap-2 p-3 pt-0">
                     {activeSeason ? (
                       <button
                         type="button"
@@ -396,6 +404,7 @@ export default async function SeasonsPage() {
                       </DangerSubmit>
                     </ActionForm>
                   </div>
+                  </details>
                 ) : null}
               </div>
             );

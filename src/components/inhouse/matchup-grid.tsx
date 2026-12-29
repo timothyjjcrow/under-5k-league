@@ -36,7 +36,8 @@ export function MatchupGrid({
   return (
     <div
       className={cn(
-        "grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2",
+        // Side by side on a phone too: ten names on one screen.
+        "grid min-w-0 grid-cols-2 gap-2 sm:gap-3",
         rail && "xl:grid-cols-1",
       )}
     >
@@ -54,8 +55,8 @@ export function MatchupGrid({
               meta.ring,
             )}
           >
-            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-              <div className="flex items-center gap-2 font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-line px-3 py-2 sm:px-4 sm:py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 font-semibold">
                 <span className={cn("h-2.5 w-2.5 rounded-full", meta.dot)} />
                 {meta.name}
                 {myTeam === t.team ? (
@@ -71,10 +72,10 @@ export function MatchupGrid({
             {/* Teams are locked, but a side with nobody on Pos 5 still wants
                 to know who flexes before the game. */}
             {needs ? <TeamRoleNeeds members={roster} /> : null}
-            <div className="space-y-1.5 px-3 py-2.5">
+            <div className="space-y-1.5 px-2.5 py-2.5 sm:px-3">
               {roster.map((p, i) => (
                 <div key={p.userId} className="flex items-center gap-2 text-sm">
-                  <Avatar name={p.name} src={p.avatar} size={24} />
+                  <Avatar name={p.name} src={p.avatar} size={24} className="max-sm:hidden" />
                   <span className="min-w-6 flex-1">
                     <PlayerLink userId={p.userId} className="block truncate">
                       {p.name}
@@ -87,7 +88,9 @@ export function MatchupGrid({
                     />
                   </span>
                   {i === 0 ? <Badge tone={meta.badge}>C</Badge> : null}
-                  <RankBadge rankTier={p.rankTier} />
+                  <span className="contents max-sm:hidden">
+                    <RankBadge rankTier={p.rankTier} />
+                  </span>
                 </div>
               ))}
             </div>

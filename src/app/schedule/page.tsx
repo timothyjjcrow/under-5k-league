@@ -1133,13 +1133,14 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
     (season.status === "REGULAR_SEASON" && hasFixtures &&
       (playoffField.bracketSize > 0 || showTiebreakers));
   // Three views, one at a time. Before the first fixture there is only one.
+  // A running season's own page sends its lasting `#playoffs` links here.
   const views: ViewTab[] = hasFixtures || playoff.length > 0 ? [
     { key: "matches", label: "Matches", hash: "fixtures" },
     ...(hasFixtures
       ? [{ key: "table", label: "Table", hash: "standings", owns: ["sim-rooting", "sim-games", "sim-outlook"] }]
       : []),
     ...(showBracket
-      ? [{ key: "bracket", label: "Bracket", hash: "playoff-bracket", owns: ["sim-bracket"] }]
+      ? [{ key: "bracket", label: "Bracket", hash: "playoff-bracket", owns: ["sim-bracket", "playoffs"] }]
       : []),
   ] : [];
   const openSeries = matches.some((m) => scoreOptions(m).length > 0);

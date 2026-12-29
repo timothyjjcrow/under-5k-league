@@ -40,7 +40,7 @@ test("signed-in newcomers can register as a standin from the dashboard", async (
   await cta.click();
 
   await expect(
-    page.getByRole("heading", { name: "My account" }),
+    page.getByRole("heading", { name: "Settings" }),
   ).toBeVisible();
   // A signup needs a linked Discord first (this suite links accounts, as both
   // leagues do), so the signup card shows the steps to join: Steam done,
@@ -241,7 +241,7 @@ test("mobile /me identity card fits its card", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 844 });
   await page.goto("/me");
   await expect(
-    page.getByRole("heading", { name: "My account" }),
+    page.getByRole("heading", { name: "Settings" }),
   ).toBeVisible();
   // Wait for the identity card itself, not just the page heading — the first
   // cut of this test measured before it rendered, got "element missing", and

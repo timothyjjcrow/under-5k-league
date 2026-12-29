@@ -1,20 +1,18 @@
 import { PrismaClient } from "@prisma/client";
 import { test, expect, type Page } from "@playwright/test";
 import { MID_DB_URL } from "../playwright.midseason.config";
-import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
+import { expectNoHorizontalOverflow, openPageTab, trackPageErrors } from "./helpers";
 
-// Play later end to end: a signed-out visitor finds the card under the room
-// with a sign-in to post, and no banner at the top while nothing is posted; a
-// player posts a time (the box starts on the next whole hour on their clock),
-// which the thin banner above the room then shows, sees it with its calendar
-// links and copies its link; a second player opens that link, which unfurls
-// as the time and looks like /inhouse itself (Tim, 2026-10-10): the banner
-// leads with the time, picked out, and the card stays under the room with
-// the time outlined; they say they're in; back on /inhouse they say so from
-// the banner, which shows at most three times plus a link's, stays one row
-// high and keeps the queue on a phone's first screen; then both take it back
-// and the time is gone, which the banner says on its link. Nothing posts to
-// Discord. A zz- spec because it writes state the inhouse page renders; it
+// Play later end to end: a signed-out visitor finds a quiet line under the
+// queue that opens the Play later tab, with a sign-in to post; a player posts
+// a time (the box starts on the next whole hour on their clock), which the
+// thin bar under the queue then shows, sees it with its calendar links and
+// copies its link; a second player opens that link, which unfurls as the time
+// and opens the Play later tab with the time outlined; they say they're in;
+// back on the queue they say so from the bar, which shows at most three
+// times, stays one row high and never stands above the queue (Tim,
+// 2026-12-28); then both take it back and the time is gone, which the tab
+// says on its link. Nothing posts to Discord. A zz- spec because it writes state the inhouse page renders; it
 // leaves no times behind.
 
 const POSTER = "name=Time+Poster&steamId=76561190000995201";
@@ -34,9 +32,8 @@ const top = async (page: Page, selector: string) =>
   (await page.locator(selector).boundingBox())!.y;
 
 /**
- * The banner is a sliver: one button high, never a second row. Measured on
- * the whole bar (#inhouse-plans), not the times inside it: the bar is what
- * stands between the title and the queue.
+ * The bar is a sliver: one button high, never a second row. Measured on the
+ * whole bar (#inhouse-plans), not the times inside it.
  */
 const BANNER_MAX_PX = 64;
 const bannerHeight = async (page: Page) =>
@@ -49,6 +46,15 @@ const overlaps = (a: Box, b: Box) =>
 // The card and the banner both name Play later; the card's region is exactly it.
 const theCard = (page: Page) => page.getByRole("region", { name: "Play later", exact: true });
 const theStrip = (page: Page) => page.getByRole("region", { name: "Play later times" });
+const openTab = (page: Page, name: "Queue" | RegExp) => openPageTab(page, "Inhouse", name);
+const LATER = /^Play later/;
+/** The bar is under the queue card, never above it. */
+const expectUnderQueue = async (page: Page) => {
+  await expect(page.getByRole("region", { name: "Inhouse queue" })).toBeVisible();
+  expect(await top(page, "#inhouse-plans")).toBeGreaterThan(
+    await top(page, 'section[aria-label="Inhouse queue"]'),
+  );
+};
 
 test("players post an inhouse time, say they're in on it through its link, and take it back", async ({
   page,
@@ -59,9 +65,13 @@ test("players post an inhouse time, say they're in on it through its link, and t
   const noErrors = trackPageErrors(page);
   await db.inhouseTimeRsvp.deleteMany();
 
-  // 1. Signed out: the card sits under the room, with a sign-in to post, and
-  //    nothing is open, so the top of the page has no strip.
+  // 1. Signed out, nothing open: no bar, just the line under the queue that
+  //    opens the tab, where the card has a sign-in to post.
   await page.goto("/inhouse");
+  await expect(theStrip(page)).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Queue" })).toHaveAttribute("aria-selected", "true");
+  await page.getByText("Can't play now?").getByRole("link", { name: "Post a time" }).click();
+  await expect(page.getByRole("tab", { name: LATER })).toHaveAttribute("aria-selected", "true");
   let card = theCard(page);
   await expect(card.getByRole("heading", { name: "Play later", level: 2 })).toBeVisible();
   await expect(card.getByText(/^Nobody has posted a time yet\./)).toBeVisible();
@@ -69,12 +79,10 @@ test("players post an inhouse time, say they're in on it through its link, and t
     "href",
     "/login?next=%2Finhouse%23play-later",
   );
-  expect(await top(page, "#play-later")).toBeGreaterThan(await top(page, "#live-room"));
-  await expect(theStrip(page)).toHaveCount(0);
 
   // 2. A player posts the time the box starts on; the line under it says
   //    which time that is before they press anything.
-  await signIn(page, POSTER, "/inhouse");
+  await signIn(page, POSTER, "/inhouse#play-later");
   card = theCard(page);
   await expect(card.getByLabel("Post a time")).toHaveValue(/^\d{2}:00$/);
   await expect(card.getByText(/^(Today|Tomorrow), .+ · in \d/)).toBeVisible();
@@ -107,12 +115,14 @@ test("players post an inhouse time, say they're in on it through its link, and t
   expect(ics.status()).toBe(200);
   expect(ics.headers()["content-type"]).toBe("text/calendar; charset=utf-8");
   expect(await ics.text()).toContain("BEGIN:VEVENT");
-  // The posted time now leads the page too: the thin banner above the room,
-  // with the time, its count, the poster's pressed "I'm in" and a link down
-  // to the card to post more. No faces and no countdown: those are the card's.
+  // The tab counts it, and the bar under the queue shows it too: the time,
+  // its count, the poster's pressed "I'm in" and a link to the tab to post
+  // more. No faces and no countdown: those are the card's.
+  await expect(page.getByRole("tab", { name: "Play later 1 plan" })).toBeVisible();
+  await openTab(page, "Queue");
   let strip = theStrip(page);
   await expect(strip.getByText("Play later", { exact: true })).toBeVisible();
-  expect(await top(page, "#play-later-next")).toBeLessThan(await top(page, "#live-room"));
+  await expectUnderQueue(page);
   await expect(strip.getByRole("listitem")).toHaveCount(1);
   await expect(strip.getByText("1 in", { exact: true })).toBeVisible();
   await expect(strip.getByRole("button", { name: "I'm in" })).toHaveAttribute(
@@ -128,6 +138,7 @@ test("players post an inhouse time, say they're in on it through its link, and t
   expect(await bannerHeight(page)).toBeLessThanOrEqual(BANNER_MAX_PX);
 
   // 3. Its link, copied from the row.
+  await strip.getByRole("link", { name: "Post a time" }).click();
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await row.getByRole("button", { name: "Copy link" }).click();
   await expect(
@@ -140,10 +151,9 @@ test("players post an inhouse time, say they're in on it through its link, and t
   const timeId = `#inhouse-time-${Date.parse(link.searchParams.get("at")!)}`;
 
   // 4. A second player opens it: it unfurls as the time with the league's
-  //    picture (the page's own is the night's), and the page keeps its one
-  //    layout: the banner leads with the time, picked out, the card stays
-  //    under the room with it outlined, and nobody is signed up until they
-  //    press "I'm in".
+  //    picture (the page's own is the night's), and the page opens on the
+  //    Play later tab with it outlined; nobody is signed up until they press
+  //    "I'm in".
   await page.context().clearCookies();
   await signIn(page, JOINER, `${link.pathname}${link.search}`);
   // The sign-in's redirect may percent-encode the colons; the time is the same.
@@ -164,16 +174,10 @@ test("players post an inhouse time, say they're in on it through its link, and t
   expect(
     new URL((await page.locator('meta[property="og:image"]').getAttribute("content"))!).pathname,
   ).toMatch(/^\/(opengraph-image\.png|brand\/ggd2l-europe-og\.png)$/);
-  expect(await top(page, "#play-later-next")).toBeLessThan(await top(page, "#live-room"));
-  expect(await top(page, "#play-later")).toBeGreaterThan(await top(page, "#live-room"));
+  await expect(page.getByRole("tab", { name: LATER })).toHaveAttribute("aria-selected", "true");
   const tileId = `inhouse-time-next-${Date.parse(link.searchParams.get("at")!)}`;
-  const linkedChip = theStrip(page)
-    .getByRole("listitem")
-    .filter({ has: page.locator(`#${tileId}`) });
-  await expect(linkedChip).toHaveAttribute("aria-current", "true");
-  await expect(linkedChip).toHaveClass(/border-accent/);
-  await expect(theStrip(page).getByText(/The time in that link is over/)).toHaveCount(0);
   card = theCard(page);
+  await expect(card.getByText(/The time in that link is over/)).toHaveCount(0);
   row = card.getByRole("listitem").filter({ has: page.locator(timeId) });
   await expect(row).toHaveClass(/border-accent/);
   const toggle = row.getByRole("button", { name: "I'm in" });
@@ -186,8 +190,6 @@ test("players post an inhouse time, say they're in on it through its link, and t
   await expect(row.getByRole("link", { name: "Time Joiner" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page, "/inhouse opened from a Play later link");
-  expect(await bannerHeight(page)).toBeLessThanOrEqual(BANNER_MAX_PX);
-  expect(await top(page, "#play-later")).toBeGreaterThan(await top(page, "#live-room"));
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // 5. They take it back on the card; the time stays while anyone is in.
@@ -197,14 +199,13 @@ test("players post an inhouse time, say they're in on it through its link, and t
   ).toBeVisible();
   await expect(row.getByText("1 in · 9 more for a game")).toBeVisible();
 
-  // 6. On /inhouse itself the banner leads, nothing picked out, and its
-  //    "I'm in" is the card's: the same toggle, described by the chip's own
-  //    time, and both agree.
+  // 6. On /inhouse itself the bar sits under the queue, and its "I'm in" is
+  //    the card's: the same toggle, described by the chip's own time, and
+  //    both agree.
   await page.goto("/inhouse");
   strip = theStrip(page);
-  expect(await top(page, "#play-later-next")).toBeLessThan(await top(page, "#live-room"));
+  await expectUnderQueue(page);
   const tile = strip.getByRole("listitem").filter({ has: page.locator(`#${tileId}`) });
-  expect(await tile.getAttribute("aria-current")).toBeNull();
   const stripToggle = tile.getByRole("button", { name: "I'm in" });
   await expect(stripToggle).toHaveAttribute("aria-pressed", "false");
   await expect(stripToggle).toHaveAttribute("aria-describedby", tileId);
@@ -212,6 +213,7 @@ test("players post an inhouse time, say they're in on it through its link, and t
   await expect(page.getByRole("status").filter({ hasText: /^You're in for / })).toBeVisible();
   await expect(stripToggle).toHaveAttribute("aria-pressed", "true");
   await expect(tile.getByText("2 in", { exact: true })).toBeVisible();
+  await openTab(page, LATER);
   card = theCard(page);
   row = card.getByRole("listitem").filter({ has: page.locator(timeId) });
   await expect(row.getByText("2 in · 8 more for a game")).toBeVisible();
@@ -231,7 +233,7 @@ test("players post an inhouse time, say they're in on it through its link, and t
   await db.inhouseTimeRsvp.createMany({
     data: later.map((startsAt) => ({ startsAt, userId: other.id })),
   });
-  await page.reload();
+  await page.goto("/inhouse");
   await expect(strip.getByRole("listitem")).toHaveCount(3);
   await expect(strip.getByRole("link", { name: "1 more" })).toHaveAttribute(
     "href",
@@ -239,36 +241,30 @@ test("players post an inhouse time, say they're in on it through its link, and t
   );
   await expect(tile).toBeVisible();
   //    Three chips stay one row, one button high, on a desktop and on a
-  //    phone, where they swipe inside the banner: the queue stays on the
-  //    first screen (the banner must not push it down).
+  //    phone, where they swipe inside the bar.
   expect(await bannerHeight(page)).toBeLessThanOrEqual(BANNER_MAX_PX);
   await page.setViewportSize({ width: 390, height: 844 });
   await expectNoHorizontalOverflow(page, "/inhouse with the Play later banner");
   expect(await bannerHeight(page)).toBeLessThanOrEqual(BANNER_MAX_PX);
-  expect(await top(page, "#live-room")).toBeLessThan(844 - 120);
   await page.setViewportSize({ width: 1280, height: 900 });
 
-  //    A link to the latest of the four, past the soonest three: the banner
-  //    shows it too, first and picked out, still one row.
+  //    A link to the latest of the four, past the soonest three, opens the
+  //    tab with it outlined.
   const latest = later[2].getTime();
   await page.goto(`/inhouse?at=${new Date(latest).toISOString().slice(0, 16)}Z`);
-  await expect(strip.getByRole("listitem")).toHaveCount(4);
-  const latestChip = strip.getByRole("listitem").first();
-  await expect(latestChip.locator(`#inhouse-time-next-${latest}`)).toHaveCount(1);
-  await expect(latestChip).toHaveAttribute("aria-current", "true");
-  await expect(strip.getByRole("link", { name: "Post a time" })).toBeVisible();
-  expect(await bannerHeight(page)).toBeLessThanOrEqual(BANNER_MAX_PX);
+  await expect(
+    theCard(page).getByRole("listitem").filter({ has: page.locator(`#inhouse-time-${latest}`) }),
+  ).toHaveClass(/border-accent/);
   await page.goto("/inhouse");
 
-  //    Signed out, the banner shows too, above the room, with a sign-in that
-  //    comes back to the time.
+  //    Signed out, the bar shows too, with a sign-in that comes back to the
+  //    time.
   const visitor = await context.browser()!.newContext({ baseURL });
   const guest = await visitor.newPage();
   const guestErrors = trackPageErrors(guest);
   await guest.goto("/inhouse");
   const guestStrip = theStrip(guest);
   await expect(guestStrip.getByRole("listitem")).toHaveCount(3);
-  expect(await top(guest, "#play-later-next")).toBeLessThan(await top(guest, "#live-room"));
   await expect(
     guestStrip.getByRole("link", { name: "I'm in" }).first(),
   ).toHaveAttribute("href", /^\/login\?next=%2Finhouse%3Fat%3D/);
@@ -286,28 +282,20 @@ test("players post an inhouse time, say they're in on it through its link, and t
   await expect(stripToggle).toHaveAttribute("aria-pressed", "false");
   await expect(tile.getByText("1 in", { exact: true })).toBeVisible();
 
-  // 7. The poster takes theirs back: the time is gone, the banner with it,
-  //    and on its link the banner says so in one thin line, once (the card
-  //    under the room doesn't repeat it).
-  await signIn(page, POSTER, "/inhouse");
+  // 7. The poster takes theirs back: the time is gone, the bar with it, and
+  //    on its link the card says so, once.
+  await signIn(page, POSTER, "/inhouse#play-later");
   card = theCard(page);
   row = card.getByRole("listitem").filter({ has: page.locator(timeId) });
   await row.getByRole("button", { name: "I'm in" }).click();
   await expect(card.getByText(/^Nobody has posted a time yet\./)).toBeVisible();
   await expect(theStrip(page)).toHaveCount(0);
   await page.goto(`${link.pathname}${link.search}`);
-  strip = theStrip(page);
-  await expect(strip.getByText("The time in that link is over, or everyone on it dropped out.")).toBeVisible();
-  await expect(strip.getByRole("link", { name: "See Play later below" })).toHaveAttribute(
-    "href",
-    "#play-later",
-  );
-  await expect(strip.getByRole("listitem")).toHaveCount(0);
+  await expect(
+    theCard(page).getByText("The time in that link is over, or everyone on it dropped out."),
+  ).toBeVisible();
   await expect(page.getByText(/The time in that link is over/)).toHaveCount(1);
-  expect(await top(page, "#play-later")).toBeGreaterThan(await top(page, "#live-room"));
-  expect(await bannerHeight(page)).toBeLessThanOrEqual(BANNER_MAX_PX);
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await bannerHeight(page)).toBeLessThanOrEqual(BANNER_MAX_PX);
   await expectNoHorizontalOverflow(page, "/inhouse opened from a Play later link that's over");
   await page.setViewportSize({ width: 1280, height: 900 });
   expect((await page.request.get(icsHref!)).status()).toBe(404);

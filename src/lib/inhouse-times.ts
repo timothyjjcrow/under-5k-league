@@ -238,54 +238,31 @@ export function inhouseTimeLinked(at: string | null | undefined): InhouseTimeLin
 }
 
 /**
- * What the thin banner above the live room shows (Tim, 2026-10-10: a sliver
- * with the time and "I'm in", so nobody scrolls past the queue to find a
- * time): the soonest open times, on now or ahead, at most
- * INHOUSE_TIMES_STRIP_SHOWN, and how many more the card under the room has.
- *
- * A time's link changes only this, never where the card sits: its time is
- * shown even when it isn't among the soonest, and leads the row (`linkedMs`,
- * picked out), since a phone shows one time before the swipe; a link to a
- * time that's over, or to nothing, puts one line in its place instead
- * (`gone`), with any open times after it. Null, so the top of the page
- * carries no empty box, only when no time is open and no link needs
- * answering.
+ * What the thin bar under the live room shows (Tim, 2026-10-10: a sliver
+ * with the time and "I'm in"; 2026-12-28: never above the queue): the
+ * soonest open times, on now or ahead, at most INHOUSE_TIMES_STRIP_SHOWN,
+ * and how many more the Play later tab has. Null while no time is open.
  *
  * Beside the inhouse night's chip (`night`) the bar shows at most
- * INHOUSE_TIMES_STRIP_SHOWN_BESIDE_NIGHT times in all, a link's own first,
- * and counts the rest, so the night's "I'm in" stays on a laptop's screen.
+ * INHOUSE_TIMES_STRIP_SHOWN_BESIDE_NIGHT times and counts the rest, so the
+ * night's "I'm in" stays on a laptop's screen.
  */
 export function inhouseTimesStrip<T extends { startsAtMs: number; phase: InhouseTimePhase }>(
   times: readonly T[],
-  input: { linked: InhouseTimeLinked; night?: boolean },
-): { shown: T[]; linkedMs: number | null; gone: boolean; more: number } | null {
+  input: { night?: boolean } = {},
+): { shown: T[]; more: number } | null {
   const open = times
     .filter((time) => time.phase === "upcoming" || time.phase === "on")
     .sort((a, b) => a.startsAtMs - b.startsAtMs);
-  const linked =
-    typeof input.linked === "number"
-      ? open.find((time) => time.startsAtMs === input.linked)
-      : undefined;
-  const gone = input.linked !== null && !linked;
-  // Beside a night, a gone link's line takes a time's place, so the night's
-  // chip still fits on a laptop's bar.
-  const cap = input.night
-    ? INHOUSE_TIMES_STRIP_SHOWN_BESIDE_NIGHT - (gone ? 1 : 0)
-    : INHOUSE_TIMES_STRIP_SHOWN;
-  const soonest = open.slice(0, cap);
-  const leading = linked ? [linked, ...soonest.filter((time) => time !== linked)] : soonest;
-  const shown = input.night ? leading.slice(0, cap) : leading;
-  if (shown.length === 0 && !gone) return null;
-  return {
-    shown,
-    linkedMs: linked ? linked.startsAtMs : null,
-    gone,
-    more: open.length - shown.length,
-  };
+  const shown = open.slice(
+    0,
+    input.night ? INHOUSE_TIMES_STRIP_SHOWN_BESIDE_NIGHT : INHOUSE_TIMES_STRIP_SHOWN,
+  );
+  return shown.length > 0 ? { shown, more: open.length - shown.length } : null;
 }
 
 /**
- * The banner's link down to the card: how many more times it has ("2
+ * The bar's link to the Play later tab: how many more times it has ("2
  * more"), else "Post a time" (the card's sign-in for a signed-out viewer),
  * else, for a player at the cap who can't post, "All times".
  */
@@ -295,25 +272,17 @@ export function inhouseTimesStripLinkText(input: { more: number; atCap: boolean 
 }
 
 /**
- * Whether the one bar at the top of /inhouse leads with the planned inhouse
- * night's chip (true) or with the Play later times (Tim, 2026-10-10: the
- * whole queue on the first screen, so the night rides the times' bar instead
- * of a card above the room). The earliest leads, so a phone, which shows one
- * chip before the swipe, shows the next thing to happen; a night that's on
- * leads any time. A link answers first: a time's (`?at=`, `linkedTime`)
- * leads with its time, or the line saying it's over, and the night's invite
- * (`?imin=1`, `invite`) leads with the night. `firstTimeMs` is the first
- * time the bar shows, null when it shows none.
+ * Whether the bar under the queue leads with the planned inhouse night's
+ * chip (true) or with the Play later times: the earliest leads, so a phone,
+ * which shows one chip before the swipe, shows the next thing to happen, and
+ * a night that's on leads any time. `firstTimeMs` is the first time the bar
+ * shows, null when it shows none.
  */
 export function inhousePlansNightFirst(input: {
   nightStartsAtMs: number;
   nightOn: boolean;
   firstTimeMs: number | null;
-  linkedTime: boolean;
-  invite: boolean;
 }): boolean {
-  if (input.invite) return true;
-  if (input.linkedTime) return false;
   return (
     input.nightOn || input.firstTimeMs == null || input.nightStartsAtMs <= input.firstTimeMs
   );

@@ -145,13 +145,13 @@ describe("DotaLobbyControls lifecycle (source)", () => {
 
   it("offers Release only through releaseOpen, so never a second press while one is pending", () => {
     expect(code.match(button("Release bot…"))?.[1]).toBe("releaseOpen");
-    expect(code).toMatch(/\{confirmRelease && releaseOpen\(view\) \? \(/);
+    expect(code).toMatch(/\{view && confirmRelease && releaseOpen\(view\) \? \(/);
   });
 
   // The predicate guarding the one <button> whose label is `name`.
   function button(name: string) {
     return new RegExp(
-      `\\{(\\w+)\\(view\\) \\? \\(\\s*<button(?:(?!</button>)[^])*>\\s*${name}\\s*</button>`,
+      `\\{view && (\\w+)\\(view\\) \\? \\(\\s*<button(?:(?!</button>)[^])*>\\s*${name}\\s*</button>`,
     );
   }
 });

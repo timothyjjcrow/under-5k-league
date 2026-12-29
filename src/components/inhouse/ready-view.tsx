@@ -33,15 +33,14 @@ export function ReadyView({
       {/* One short card: teams are locked, what to do, and (once the game is
           plausibly being played) the way out of it. */}
       <section
+        id={`stage-${lobby.id}`}
+        tabIndex={-1}
         aria-label="Teams are set"
-        className="rounded-2xl border border-accent/40 bg-gradient-to-br from-accent/10 via-surface to-surface p-4 sm:p-5"
+        className="scroll-mt-36 rounded-2xl border border-accent/40 bg-gradient-to-br from-accent/10 via-surface to-surface p-3.5 sm:p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
-              Draft complete
-            </p>
-            <h2 className="mt-1 font-display text-xl font-semibold sm:text-2xl">
+            <h2 className="font-display text-xl font-semibold sm:text-2xl">
               Teams are set!
             </h2>
             <p className="mt-1 max-w-xl text-sm text-muted">
@@ -50,7 +49,7 @@ export function ReadyView({
                 : "The teams are getting ready in Dota."}{" "}
               The result records itself from OpenDota.
             </p>
-            {setup && <a href={`#rosters-${lobby.id}`} className="mt-1 inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline xl:hidden">See both rosters ↓</a>}
+            {setup && <a href={`#rosters-${lobby.id}`} className="mt-1 inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline xl:hidden">See both teams ↓</a>}
           </div>
           {/* A game hosted by hand stays READY for its whole length, so once
               it is plausibly being played the way out of it lives here too. */}

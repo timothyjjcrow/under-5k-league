@@ -4,6 +4,7 @@ import {
   expectFullWidthScene,
   expectNoHorizontalOverflow,
   trackPageErrors,
+  openPageTab,
 } from "./helpers";
 
 function sampleFrame(canvas: Locator) {
@@ -125,15 +126,10 @@ for (const viewport of [
     await expect(
       page.getByRole("region", { name: "Inhouse queue" }),
     ).toBeInViewport({ ratio: 0.99 });
-    if (viewport.width >= 768) {
-      await page
-        .getByRole("navigation", { name: "Inhouse sections" })
-        .getByRole("link", { name: "Play later" })
-        .click();
-      await expect(page.locator("#play-later")).toBeInViewport();
-    } else {
-      // The small title bar leaves room for the queue. Test the actual
-      // handoff to sign-in here instead of looking for desktop shortcuts.
+    await openPageTab(page, "Inhouse", /^Play later/);
+    await expect(page.locator("#play-later")).toBeInViewport();
+    if (viewport.width < 768) {
+      await openPageTab(page, "Inhouse", "Queue");
       await page.getByRole("link", { name: "Sign in to queue" }).click();
       await expect(page).toHaveURL(/\/login\?next=/);
       await expectScenery(page, "inhouse", true);

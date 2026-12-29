@@ -69,7 +69,7 @@ test.describe("on the league's clock", () => {
     await expect(
       card.getByText(/Voting is for players signed up for .+, and you aren't signed up\./),
     ).toBeVisible();
-    await expect(card.getByRole("link", { name: "My account" })).toHaveAttribute("href", "/me");
+    await expect(card.getByRole("link", { name: "Sign up", exact: true })).toHaveAttribute("href", "/me");
     await expect(card.getByRole("table", { name: "Times you could play" })).toHaveCount(0);
 
     // 3. A rostered player (stage.ts pins this steamId) gets the grid.

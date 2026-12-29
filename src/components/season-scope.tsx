@@ -1,5 +1,6 @@
 import Link from "@/components/app-link";
 import type { ReactNode } from "react";
+import { SeasonSelect } from "@/components/stats-bar";
 import { getActiveSeason } from "@/lib/season";
 import { EmptyState, PageTitle, buttonClasses, LinkArrow } from "@/components/ui";
 import {
@@ -31,7 +32,7 @@ export function SeasonSwitcher({
   selectedId: string | null;
   /** The bare address shows every season (the Record book). */
   allSeasons?: boolean;
-  /** Drop the picker's own box, for a page that puts it in the tabs' row. */
+  /** One select, for the statistics pages' line of choices (stats-bar.tsx). */
   inline?: boolean;
 }) {
   if (!showSeasonSwitcher(seasons, { allSeasons, selectedId })) return null;
@@ -46,17 +47,17 @@ export function SeasonSwitcher({
       current: season.id === selectedId,
     })),
   ];
+  const name = `Choose a season for ${label}`;
+  if (inline) return <SeasonSelect label={name} options={options} />;
   return (
     <nav
-      aria-label={`Choose a season for ${label}`}
-      className={inline
-        ? "flex min-w-0 items-center gap-3"
-        : "flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface/55 px-4 py-3"}
+      aria-label={name}
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface/55 px-4 py-3"
     >
       <span className="text-xs font-semibold uppercase tracking-wide text-muted">
         Season
       </span>
-      <div className={inline ? "flex min-w-0 gap-2 overflow-x-auto" : "flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1"}>
+      <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
         {options.map((option) => (
           <Link
             key={option.key}

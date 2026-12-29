@@ -6,17 +6,20 @@
 // replaces nine separate boards that each showed three rows: the same players
 // nine times over, and no way to see one player's whole line.
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "@/components/app-link";
 import {
   Avatar,
   Card,
   LinkArrow,
   PlayerLink,
+  FoldChevron,
   RankBadge,
+  TeamCrest,
   textLink,
 } from "@/components/ui";
 import { HeroIcon } from "@/components/hero-icon";
+import { StatsBar, StatsSelect, StatsToggle } from "@/components/stats-bar";
 import type { Hero } from "@/lib/heroes";
 import { rankByCell } from "@/lib/leader-ranking";
 import type { LeaderCell, LeaderStat } from "@/lib/leader-table";
@@ -32,6 +35,8 @@ export type LeadersExplorerPlayer = {
   /** The player's team this season, when rostered. */
   team: string | null;
   isViewer: boolean;
+  /** A team's row: its crest and page stand in for the player's. */
+  crest?: { logoUrl: string | null };
   /** One per stat, in the stats' order; null where they have no value. */
   cells: (LeaderCell | null)[];
   heroes: { hero: Hero; games: number; wins: number }[];
@@ -51,20 +56,87 @@ const ROW_GRID =
 const FIELD =
   "h-11 min-w-0 rounded-lg border border-line bg-surface-2/50 px-3 text-sm text-fg outline-none focus:border-accent/60 sm:h-10";
 
+type Board = {
+  stats: LeaderStat[];
+  rows: LeadersExplorerPlayer[];
+};
+
+/**
+ * One line of choices over one list: players or teams, the stat, the season
+ * (`season`, the page's picker). `?view=teams` opens on the teams.
+ */
 export function LeadersExplorer({
-  stats,
   players,
+  teams,
+  initialView = "players",
   initialStat = 0,
   initialTeam = "",
   compareWith,
+  season,
 }: {
-  stats: LeaderStat[];
-  players: LeadersExplorerPlayer[];
-  /** Index into `stats` the page opens on (the `?stat=` link). */
+  players: Board;
+  /** Left out until a team has a counted game. */
+  teams?: Board;
+  initialView?: "players" | "teams";
+  /** Index into the opening view's stats (the `?stat=` link). */
   initialStat?: number;
   initialTeam?: string;
   /** The viewer's id when they have a career to compare; null otherwise. */
   compareWith: string | null;
+  season?: ReactNode;
+}) {
+  const [view, setView] = useState(teams ? initialView : "players");
+  const opened = view === initialView;
+  function show(next: "players" | "teams") {
+    setView(next);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("stat");
+    url.searchParams.delete("team");
+    if (next === "teams") url.searchParams.set("view", "teams");
+    else url.searchParams.delete("view");
+    window.history.replaceState(null, "", url);
+  }
+  const board = view === "teams" && teams ? teams : players;
+  return (
+    <LeaderList
+      key={view}
+      stats={board.stats}
+      players={board.rows}
+      noun={view === "teams" ? "team" : "player"}
+      initialStat={opened ? Math.min(initialStat, board.stats.length - 1) : 0}
+      initialTeam={opened ? initialTeam : ""}
+      compareWith={view === "teams" ? null : compareWith}
+      season={season}
+      toggle={teams ? (
+        <StatsToggle
+          label="Rank players or teams"
+          options={[{ key: "players", label: "Players" }, { key: "teams", label: "Teams" }] as const}
+          value={view}
+          onChange={show}
+        />
+      ) : null}
+    />
+  );
+}
+
+function LeaderList({
+  stats,
+  players,
+  noun,
+  initialStat,
+  initialTeam,
+  compareWith,
+  season,
+  toggle,
+}: {
+  stats: LeaderStat[];
+  players: LeadersExplorerPlayer[];
+  noun: "player" | "team";
+  initialStat: number;
+  initialTeam: string;
+  compareWith: string | null;
+  season: ReactNode;
+  toggle: ReactNode;
 }) {
   const [statIndex, setStatIndex] = useState(initialStat);
   const [team, setTeam] = useState(initialTeam);
@@ -74,20 +146,6 @@ export function LeadersExplorer({
   const [showAll, setShowAll] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const listId = useId();
-  // A phone scrolls the tiles sideways: keep the ranked one on screen (a
-  // `?stat=` link can open on a tile past the edge). Only the strip's own
-  // scroll moves, never the page.
-  const strip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const box = strip.current;
-    const tile = box?.children[statIndex] as HTMLElement | undefined;
-    if (!box || !tile) return;
-    const left = tile.offsetLeft - box.offsetLeft;
-    if (left < box.scrollLeft || left + tile.offsetWidth > box.scrollLeft + box.clientWidth) {
-      box.scrollLeft = Math.max(0, left - 8);
-    }
-  }, [statIndex]);
-
   // Every stat's ranking, once: the list's order, the tiles' leaders and each
   // player's place in the stats that aren't on screen.
   const rankings = useMemo(
@@ -175,89 +233,16 @@ export function LeadersExplorer({
       className="space-y-3"
       style={{ "--stat-cols": stats.length } as React.CSSProperties}
     >
-      <div className={cn("flex flex-wrap items-center justify-between gap-2 text-sm",
-        showAll && "max-xl:sticky max-xl:top-16 max-xl:z-20 max-xl:bg-bg max-xl:py-1")}>
-        <label className="flex min-w-0 flex-1 items-center gap-2 text-muted xl:hidden">
-          <span className="shrink-0">Rank by</span>
-          <select value={statIndex} onChange={e => pickRanking(Number(e.target.value), team)}
-            className={cn(FIELD, "w-full px-2 text-base sm:max-w-60 sm:text-sm")}>
-            {stats.map((s, i) => <option key={s.key} value={i}>{s.label}</option>)}
-          </select>
-        </label>
-        <span className="hidden text-muted xl:inline">{ranking.order.length} of {players.length} players ranked · {stat.title}</span>
-        {showAll && !filtering ? (
-          <button type="button" className={textLink("min-h-11 px-1 xl:hidden")}
-            onClick={() => {
-              setShowAll(false);
-              document.getElementById("rankings")?.scrollIntoView({ block: "start" });
-            }}>Top 10 ↑</button>
-        ) : null}
-        {viewer ? (
-          <button type="button" aria-pressed={mine}
-            className="min-h-11 rounded-lg border border-line bg-surface px-3 font-medium text-info hover:border-info aria-pressed:border-accent aria-pressed:text-accent sm:min-h-10"
-            onClick={() => {
-              setQuery("");
-              pickRanking(statIndex, "");
-              setOpenId(mine ? null : viewer.id);
-              setMine(!mine);
-            }}>
-            {mine ? "All players" : "My stats"}
-          </button>
-        ) : null}
-      </div>
-      {/* One tile per stat, naming its leader: the page's "who leads what",
-          and the control that ranks the list. A phone scrolls the strip
-          sideways (ten tiles in rows of three would be 300px); from sm they
-          wrap and stretch to fill each row. */}
-      <div className="overflow-hidden">
-        <div
-          ref={strip}
-          role="group"
-          aria-label="Rank players by"
-          className="flex gap-2 overflow-x-auto p-px pb-1.5 [scrollbar-width:thin] sm:flex-wrap sm:overflow-visible sm:pb-px"
-        >
-          {stats.map((option, index) => {
-            const leaders = rankings[index].order.filter(
-              ({ rank }) => rank === 1,
-            );
-            const lead = leaders[0]?.row;
-            const active = index === statIndex;
-            return (
-              <button
-                key={option.key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => pickRanking(index, team)}
-                className={cn(
-                  "min-w-0 shrink-0 basis-[6.75rem] rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent motion-reduce:transition-none sm:flex-[1_1_6.75rem]",
-                  active
-                    ? "border-accent/60 bg-surface-3 ring-1 ring-inset ring-accent/40"
-                    : "border-line bg-surface hover:border-muted/60 hover:bg-surface-2/70",
-                )}
-              >
-                <span
-                  className={cn(
-                    "block truncate text-[11px] font-semibold uppercase tracking-wide",
-                    active ? "text-accent" : "text-muted",
-                  )}
-                >
-                  {option.label}
-                </span>
-                <span className="block font-display text-xl font-semibold leading-tight tabular-nums text-fg">
-                  {lead?.cells[index]?.label ?? "–"}
-                </span>
-                <span className="block truncate text-xs text-muted">
-                  {leaders.length === 0
-                    ? "No one yet"
-                    : leaders.length === 1
-                      ? lead.name
-                      : `${leaders.length} tied`}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <StatsBar className={showAll && !filtering ? "max-xl:sticky max-xl:top-16 max-xl:z-20 max-xl:bg-bg max-xl:py-1" : undefined}>
+        {toggle}
+        <StatsSelect
+          label="Rank by"
+          value={String(statIndex)}
+          onChange={(value) => pickRanking(Number(value), team)}
+          options={stats.map((option, index) => ({ value: String(index), label: option.label }))}
+        />
+        {season}
+      </StatsBar>
 
       <Card className="overflow-clip">
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-line-soft px-4 py-3">
@@ -273,7 +258,19 @@ export function LeadersExplorer({
               {stat.minimum ? ` ${stat.minimum}.` : ""}
             </p>
           </div>
-          <div className="flex min-w-0 flex-1 basis-64 gap-2 sm:max-w-md">
+          <div className="flex min-w-0 flex-1 basis-64 gap-2 sm:max-w-lg">
+            {viewer ? (
+              <button type="button" aria-pressed={mine}
+                className="h-11 shrink-0 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-info hover:border-info aria-pressed:border-accent aria-pressed:text-accent sm:h-10"
+                onClick={() => {
+                  setQuery("");
+                  pickRanking(statIndex, "");
+                  setOpenId(mine ? null : viewer.id);
+                  setMine(!mine);
+                }}>
+                {mine ? `All ${noun}s` : noun === "team" ? "My team" : "My stats"}
+              </button>
+            ) : null}
             {teams.length > 1 ? (
               <select
                 aria-label="Team"
@@ -292,8 +289,8 @@ export function LeadersExplorer({
             <input
               ref={playerSearch}
               type="search"
-              aria-label="Find a player"
-              placeholder="Player name"
+              aria-label={`Find a ${noun}`}
+              placeholder={noun === "team" ? "Team name" : "Player name"}
               value={query}
               onChange={(event) => { setMine(false); setQuery(event.target.value); }}
               className={cn(FIELD, "flex-1 placeholder:text-muted max-[370px]:px-1")}
@@ -304,7 +301,7 @@ export function LeadersExplorer({
         {filtering ? (
           <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line-soft bg-surface-2/30 px-4 text-xs text-muted">
             <span role="status" className="py-2 tabular-nums">
-              {everyone.length} of {players.length} players · {ranked.length} ranked
+              {everyone.length} of {players.length} {noun}s · {ranked.length} ranked
             </span>
             <button
               type="button"
@@ -328,7 +325,7 @@ export function LeadersExplorer({
             "sticky top-16 z-10 hidden border-b border-line bg-surface-2 px-4 py-1 text-xs text-muted xl:grid",
           )}
         >
-          <span className="col-span-3 font-medium">Player</span>
+          <span className="col-span-3 font-medium">{noun === "team" ? "Team" : "Player"}</span>
           {stats.map((option, index) => (
             <button
               key={option.key}
@@ -352,8 +349,8 @@ export function LeadersExplorer({
         {everyone.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted">
             {filtering
-              ? "No player matches that selection."
-              : "No eligible players for this ranking yet."}
+              ? `No ${noun} matches that selection.`
+              : `No eligible ${noun}s for this ranking yet.`}
           </p>
         ) : (
           <ol
@@ -404,10 +401,64 @@ export function LeadersExplorer({
           >
             {showAll
               ? `Show top ${PREVIEW_COUNT} ↑`
-              : `Show all ${everyone.length} players ↓`}
+              : `Show all ${everyone.length} ${noun}s ↓`}
           </button>
         ) : null}
       </Card>
+      {/* Who leads what: one tile per stat, and each ranks the list. Folded,
+          so the list itself starts right under the choices. */}
+      <details className="group/leads rounded-xl border border-line-soft bg-surface/60">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-medium text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info/60 [&::-webkit-details-marker]:hidden">
+          Who leads each stat
+          <FoldChevron className="group-open/leads:rotate-180" />
+        </summary>
+        <div role="group" aria-label={`Rank ${noun}s by`}
+          className="grid grid-cols-2 gap-2 px-3 pb-3 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))]">
+          {stats.map((option, index) => {
+            const leaders = rankings[index].order.filter(
+              ({ rank }) => rank === 1,
+            );
+            const lead = leaders[0]?.row;
+            const active = index === statIndex;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  pickRanking(index, team);
+                  document.getElementById("rankings")?.scrollIntoView({ block: "start" });
+                }}
+                className={cn(
+                  "min-w-0 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent motion-reduce:transition-none",
+                  active
+                    ? "border-accent/60 bg-surface-3 ring-1 ring-inset ring-accent/40"
+                    : "border-line bg-surface hover:border-muted/60 hover:bg-surface-2/70",
+                )}
+              >
+                <span
+                  className={cn(
+                    "block truncate text-[11px] font-semibold uppercase tracking-wide",
+                    active ? "text-accent" : "text-muted",
+                  )}
+                >
+                  {option.label}
+                </span>
+                <span className="block font-display text-xl font-semibold leading-tight tabular-nums text-fg">
+                  {lead?.cells[index]?.label ?? "–"}
+                </span>
+                <span className="block truncate text-xs text-muted">
+                  {leaders.length === 0
+                    ? "No one yet"
+                    : leaders.length === 1
+                      ? lead.name
+                      : `${leaders.length} tied`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </details>
       <p className="text-xs leading-relaxed text-muted">
         From complete 5v5 box scores. Equal values share a place, and a dimmed
         figure is below its ranking&apos;s minimum, so it holds no place there.
@@ -478,10 +529,16 @@ function PlayerRow({
     >
       <div className={cn(ROW_GRID, "px-3 py-2 text-sm max-[28rem]:gap-x-1 max-[28rem]:pl-2 max-[28rem]:pr-1 sm:px-4")}>
         <PlaceMark rank={rank} />
-        <Avatar name={player.name} src={player.avatar} size={28} />
+        {player.crest
+          ? <TeamCrest name={player.name} seed={player.id} logoUrl={player.crest.logoUrl} size={28} />
+          : <Avatar name={player.name} src={player.avatar} size={28} />}
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-            {player.hasProfile ? (
+            {player.crest ? (
+              <Link href={`/teams/${player.id}`} className="min-w-6 font-semibold leading-snug hover:text-info [overflow-wrap:anywhere]">
+                {player.name}
+              </Link>
+            ) : player.hasProfile ? (
               <PlayerLink
                 userId={player.id}
                 className="min-w-6 font-semibold leading-snug [overflow-wrap:anywhere]"
@@ -495,10 +552,10 @@ function PlayerRow({
             )}
             {player.isViewer ? (
               <span className="rounded bg-info/15 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-info-soft">
-                You
+                {player.crest ? "Your team" : "You"}
               </span>
             ) : null}
-            <RankBadge rankTier={player.rankTier} />
+            {player.crest ? null : <RankBadge rankTier={player.rankTier} />}
           </div>
           {/* "Team · hint", one part per "·" segment: each part carries its
               dot in its own left padding and the line is pulled left by that
@@ -660,7 +717,11 @@ function PlayerRow({
                 ))}
               </ul>
             ) : null}
-            {player.hasProfile ? (
+            {player.crest ? (
+              <Link href={`/teams/${player.id}`} className={textLink("text-sm font-medium")}>
+                Team page <LinkArrow />
+              </Link>
+            ) : player.hasProfile ? (
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
                 <Link
                   href={

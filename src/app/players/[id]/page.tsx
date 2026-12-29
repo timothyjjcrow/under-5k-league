@@ -14,7 +14,8 @@ import {
   UnjoinedProfile,
 } from "@/components/profile-header";
 import { ProfileHeroPool, ProfileRecords } from "@/components/profile-heroes-records";
-import { ProfileOverview } from "@/components/profile-overview";
+import { ProfileForm, ProfileOverview } from "@/components/profile-overview";
+import { YouAndThem } from "@/components/you-and-them";
 import { ProfilePubScouting } from "@/components/profile-pub-scouting";
 import { profileMatch } from "@/lib/profile-match";
 import { profilePubs } from "@/lib/profile-pubs";
@@ -41,6 +42,7 @@ import {
   type PlayerGameLine,
 } from "@/lib/player-stats";
 import { profileGameFolds, profileGameRows } from "@/lib/profile-games";
+import { sharedRecord } from "@/lib/rivalries";
 import { recordWatchFor } from "@/lib/records";
 import { aboutText } from "@/lib/about-you";
 import {
@@ -341,6 +343,8 @@ export default async function PlayerProfilePage({
   const favorite = parseHeroList(activeReg?.favoriteHeroes).matched[0];
 
   const hasLeagueGames = gameRows.length > 0;
+  // The viewer's own games with and against them, from the same rows.
+  const shared = viewer && !isSelf ? sharedRecord(gameRows, viewer.id) : null;
   // What they wrote about themselves, shown once under the header. Signups
   // from before the form had one "About you" box keep two answers; they show
   // joined, never one dropped.
@@ -427,6 +431,27 @@ export default async function PlayerProfilePage({
         nowMs={nowMs}
         accountId={accountId}
         card={card}
+        form={hasLeagueGames ? (
+          <ProfileForm
+            hasSeasonGames={hasSeasonGames}
+            seasonSummary={seasonSummary}
+            careerSummary={careerSummary}
+            streakLabel={streakLabel}
+            team={
+              team
+                ? {
+                    rank: teamPlace?.place ?? 0,
+                    groupKey: teamPlace?.groupKey ?? null,
+                    row: teamRow,
+                    playoffTile,
+                  }
+                : null
+            }
+          />
+        ) : null}
+        together={shared && viewer ? (
+          <YouAndThem viewerId={viewer.id} player={user} record={shared} />
+        ) : null}
         signupAbout={signupAbout}
         tabs={hasLeagueGames ? <PlayerTabs playerId={id} active="overview" seasonId={selectedSeason?.seasonId} /> : null}
         follow={<FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />}
@@ -440,21 +465,6 @@ export default async function PlayerProfilePage({
       <div className="@container">
         <ProfileOverview
           hasLeagueGames={hasLeagueGames}
-          hasSeasonGames={hasSeasonGames}
-          seasonName={season?.name}
-          seasonSummary={seasonSummary}
-          careerSummary={careerSummary}
-          streakLabel={streakLabel}
-          team={
-            team
-              ? {
-                  rank: teamPlace?.place ?? 0,
-                  groupKey: teamPlace?.groupKey ?? null,
-                  row: teamRow,
-                  playoffTile,
-                }
-              : null
-          }
           featured={featured}
           inhouseUserId={!hasLeagueGames && inhouse ? user.id : null}
         >

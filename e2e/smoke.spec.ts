@@ -24,7 +24,7 @@ test("a new player can sign in and join the season", async ({ page }) => {
   await page.goto(
     `/api/auth/dev?name=${encodeURIComponent(name)}&steamId=${steamId}&redirect=/me`,
   );
-  await expect(page.getByRole("heading", { name: "My account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
   await page.getByLabel("Dota 2 MMR").fill("3500");
   await page.getByRole("button", { name: /Join the season|Update signup/ }).click();

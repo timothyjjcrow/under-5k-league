@@ -1,6 +1,5 @@
 import Link from "@/components/app-link";
-import { AnalysisDisclosure } from "@/components/analysis-disclosure";
-import { Badge, TeamCrest } from "@/components/ui";
+import { Badge, Card, CardBody, CardHeader, TeamCrest } from "@/components/ui";
 import type { PowerRankingRow } from "@/lib/power-rankings";
 import { cn } from "@/lib/utils";
 
@@ -12,9 +11,8 @@ export type PowerRankingTeam = {
 
 /**
  * The Elo power rankings on /teams: a second opinion beside the official
- * table, so it sits under the rosters, folded to one line. Only regular-season
- * games feed it, so once the regular season is over (`frozen`) it says so
- * instead of calling its last regular week "the latest".
+ * table, so it has its own tab after the rosters. Only regular-season games feed
+ * it, so once the regular season is over (`frozen`) it says so instead of calling its last regular week "the latest".
  */
 export function PowerRankingsCard({
   rows,
@@ -35,15 +33,17 @@ export function PowerRankingsCard({
   const hasMovement = rows.some((row) => row.prevRank > 0);
   const weekName = frozen ? "the final regular-season week" : "the latest week";
   return (
-    <AnalysisDisclosure
-      id="power-rankings"
-      title="Power rankings"
-      description={
+    <Card id="power-rankings" className="scroll-mt-24">
+      <CardHeader
+        headingLevel={2}
+        title="Power rankings"
+        subtitle={
         frozen
           ? `Frozen at the end of the regular season · ${leaderName} finished top on ${leader.rating}`
           : `Elo rating from regular-season games · ${leaderName} top on ${leader.rating}`
-      }
-    >
+        }
+      />
+      <CardBody className="space-y-4">
       <p className="text-xs leading-relaxed text-muted">
         Every regular-season game moves both teams&apos; rating, and beating a
         strong team moves it more. Forfeits and tiebreakers don&apos;t count.
@@ -190,6 +190,7 @@ export function PowerRankingsCard({
           Weekly movement shows once a second week has results.
         </p>
       )}
-    </AnalysisDisclosure>
+      </CardBody>
+    </Card>
   );
 }

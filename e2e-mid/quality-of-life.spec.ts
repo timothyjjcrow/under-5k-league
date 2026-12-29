@@ -278,7 +278,7 @@ test("profile saves optional details with clear dirty state", async ({
   const steamId = "76561190000991998";
   await page.goto(`/api/auth/dev?name=QoL+Player&steamId=${steamId}&redirect=/me`);
   await expect(
-    page.getByRole("heading", { name: "My account", level: 1 }),
+    page.getByRole("heading", { name: "Settings", level: 1 }),
   ).toBeVisible();
   // A signup needs a linked Discord, so link one the way the OAuth callback
   // stores it; the steps then show Discord done and the form opens.

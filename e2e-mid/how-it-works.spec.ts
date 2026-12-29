@@ -40,7 +40,7 @@ test("a shared match offers guest access while preserving the Steam return path"
     .toHaveAttribute("href", "/matches/fixture-1");
 });
 
-test("My account previews a match day without saving an absence", async ({ page }) => {
+test("Settings previews a match day without saving an absence", async ({ page }) => {
   // stage.ts assigns this captain a timed, scheduled fixture.
   const assertNoErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 320, height: 840 });

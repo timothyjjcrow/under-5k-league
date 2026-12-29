@@ -92,7 +92,7 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   over** (`practiceTime`); How it works and league search always do.
 - **The footer's page links show from `lg`:** a phone has the same pages in
   its bar and Explore.
-- **The account menu has My account (`/me`), My profile
+- **The account menu has Settings (`/me`), My profile
   (`/players/<id>`), Following (`/me/following`) and, where the league has a
   Twitch app, Stream a match.** My profile opens the
   public page captains scout. The layout passes the header
@@ -1873,7 +1873,7 @@ and skips all automatic TV events.
 
 ### My streaming studio
 
-Open **Stream a match** on TV, in the account menu or in My account → Streaming.
+Open **Stream a match** on TV, in the account menu or in Settings → Streaming.
 Sign in and connect Twitch once. A link from a match keeps that match
 selected through sign-in and Twitch authorization. The broadcaster supplies
 the video, audio, in-game camera and stream delay. Twitch delivers the video.

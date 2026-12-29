@@ -17,16 +17,12 @@ import { AuctionHistory } from "@/components/auction-history";
 import { SeasonAwards } from "@/components/season-awards";
 import {
   HISTORY_PHASE_LABEL as PHASE_LABEL,
-  seasonPhaseLabel,
 } from "@/lib/season-copy";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { wrappedPath } from "@/lib/wrapped";
 import { getPlayerGameFacts } from "@/lib/player-game-history";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
-import { getSeasonDraftStatus, getViewerFantasyEntered } from "@/lib/queries";
-import { fantasyListed } from "@/lib/site-nav";
-import { SEASON_STATUS } from "@/lib/constants";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import { buildBracketRounds, seedsFromFirstRound } from "@/lib/bracket-view";
 import { Bracket } from "@/components/bracket";
@@ -84,6 +80,19 @@ export async function generateMetadata({
     // The season's own picture (./opengraph-image.tsx).
     { pageImage: true },
   );
+}
+
+/** Where a running season lives: its own page would only repeat Schedule,
+ * Teams and Leaders. The response may already be streaming, and a redirect
+ * made in the browser drops the link's `#playoffs`, so name the view here. */
+async function runningSeasonHref(id: string) {
+  const season = await prisma.season.findUnique({
+    where: { id },
+    select: { isActive: true, status: true, _count: { select: { matches: true } } },
+  });
+  if (!season || isFinishedSeason(season)) return null;
+  return preseasonAction(season, season._count.matches)?.href ??
+    (season.status === "PLAYOFFS" ? "/schedule#playoff-bracket" : "/schedule");
 }
 
 /** An archived season, or the current one once its final is played. */
@@ -228,6 +237,8 @@ export default async function SeasonArchivePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const running = await runningSeasonHref(id);
+  if (running) redirect(running);
   // Request time, for telling a live series from one stopped partway.
   // eslint-disable-next-line react-hooks/purity
   const nowMs = Date.now();
@@ -256,30 +267,11 @@ export default async function SeasonArchivePage({
   ]);
   if (!season) notFound();
 
-  // The current season names its phase as the header and footer chips do,
-  // and links Fantasy by the menus' rule. Both reads are request-cached: the
-  // root layout already made them.
-  const draftStatus =
-    season.isActive && season.status === SEASON_STATUS.DRAFT
-      ? await getSeasonDraftStatus(season.id)
-      : null;
-  const fantasyLocked = season.fantasyLockedAt != null || gameCount > 0;
   const myTeam = viewer
     ? season.teams.find(t => t.members.some(m => m.userId === viewer.id))
     : undefined;
-  const showFantasy = season.isActive
-    ? fantasyListed({
-        phase: season.status,
-        draftStatus,
-        fantasyLocked,
-        fantasyEntered: fantasyLocked && viewer
-          ? await getViewerFantasyEntered(season.id, viewer.id)
-          : false,
-      })
-    : fantasyEntry !== null;
-
-  const preseason = preseasonAction(season, season.matches.length);
-  const showStandings = season.teams.length > 0 && !preseason;
+  const showFantasy = fantasyEntry !== null;
+  const showStandings = season.teams.length > 0;
   const teamName = new Map(season.teams.map((t) => [t.id, t.name]));
   const teamLogoUrl = new Map(season.teams.map((t) => [t.id, t.logoUrl]));
   const archiveField = projectPlayoffField(season.teams, season.matches, season);
@@ -331,9 +323,7 @@ export default async function SeasonArchivePage({
           // Which season this is, then where it stands in the header chip's
           // words, so a finished one stops reading as running.
           season.isActive
-            ? "Current season · " + (season.status === SEASON_STATUS.COMPLETE
-              ? "Season complete"
-              : seasonPhaseLabel(season.status, draftStatus))
+            ? "Current season · Season complete"
             : "Archived season · " + (PHASE_LABEL[season.status] ?? season.status)
         }
       />
@@ -376,29 +366,19 @@ export default async function SeasonArchivePage({
               Fantasy
             </Link>
           ) : null}
-          {preseason ? (
-            <Link href={preseason.href} className={buttonClasses("secondary", "sm")}>
-              {preseason.label} <LinkArrow />
-            </Link>
-          ) : (
-            <Link
-              href={`/pickem?season=${season.id}`}
-              className={buttonClasses("secondary", "sm")}
-            >
-              Pick&rsquo;em
-            </Link>
-          )}
+          <Link
+            href={`/pickem?season=${season.id}`}
+            className={buttonClasses("secondary", "sm")}
+          >
+            Pick&rsquo;em
+          </Link>
         </div>
       </div>
 
       {season.teams.length === 0 && season.matches.length === 0 ? (
         <EmptyState
-          title={preseason ? "Teams are forming" : "No competitive history on record"}
-          description={
-            season.isActive
-              ? "This season has not created teams or fixtures yet."
-              : "This archived season was closed before teams or fixtures were created. Its saved phase and configuration remain available to administrators."
-          }
+          title="No competitive history on record"
+          description="This archived season was closed before teams or fixtures were created. Its saved phase and configuration remain available to administrators."
         />
       ) : null}
 
@@ -428,13 +408,11 @@ export default async function SeasonArchivePage({
       {(() => {
         const sections = [
           showStandings ? { id: "standings", label: "Standings" } : null,
+          season.matches.length > 0 ? { id: "awards", label: "Awards" } : null,
           playoff.length > 0 ? { id: "playoffs", label: "Playoffs" } : null,
           tiebreakers.length > 0 ? { id: "tiebreakers", label: "Tiebreakers" } : null,
-          isFinishedSeason(season) && season.matches.length > 0
-            ? { id: "awards", label: "Awards" }
-            : null,
-          weeks.length > 0 ? { id: "results", label: "Results" } : null,
           season.teams.length > 0 ? { id: "rosters", label: "Rosters" } : null,
+          weeks.length > 0 ? { id: "results", label: "Results" } : null,
         ].filter((item): item is { id: string; label: string } => item !== null);
         return sections.length >= 3 ? (
           <SectionNav items={sections} label="Season sections" sticky openNested="marked" />
@@ -448,9 +426,7 @@ export default async function SeasonArchivePage({
             title={
               season.status === "COMPLETE"
                 ? "Final standings"
-                : season.isActive
-                  ? "Current standings"
-                  : "Standings at archive"
+                : "Standings at archive"
             }
           />
           <CardBody className="p-0">
@@ -472,6 +448,22 @@ export default async function SeasonArchivePage({
             />
           </CardBody>
         </Card>
+      ) : null}
+
+      {/* The season's numbers and awards live here, not on a separate recap
+          page: /recap redirects to this page. While a season runs, Leaders
+          has the running version. */}
+      {season.matches.length > 0 ? (
+        <div id="awards" className="scroll-mt-24 lg:scroll-mt-32">
+        <Suspense fallback={<CardSkeleton rows={4} />}>
+          <SeasonAwards
+            seasonId={season.id}
+            completedSeries={
+              season.matches.filter((m) => m.status === "COMPLETED").length
+            }
+          />
+        </Suspense>
+        </div>
       ) : null}
 
       {playoff.length > 0 ? (
@@ -517,106 +509,6 @@ export default async function SeasonArchivePage({
                 </Card>
               ))}
           </div>
-        </section>
-      ) : null}
-
-      {/* The season's numbers and awards live here, not on a separate recap
-          page: /recap redirects to this page. Only for a finished season;
-          mid-season the Leaders boards are the running version. */}
-      {isFinishedSeason(season) && season.matches.length > 0 ? (
-        <div id="awards" className="scroll-mt-24 lg:scroll-mt-32">
-        <Suspense fallback={<CardSkeleton rows={4} />}>
-          <SeasonAwards
-            seasonId={season.id}
-            completedSeries={
-              season.matches.filter((m) => m.status === "COMPLETED").length
-            }
-          />
-        </Suspense>
-        </div>
-      ) : null}
-
-      {weeks.length > 0 ? (
-        <section id="results" className="scroll-mt-24 lg:scroll-mt-32 space-y-4">
-          <SectionTitle>Regular season results</SectionTitle>
-          <WeekLinks seasonId={season.id} weeks={seasonWeeks(regular)} label="Weekly results and honors" />
-          <Card className="min-w-0 overflow-hidden">
-            <CardHeader
-              title="Head-to-head results"
-              subtitle="Choose a team for its scores by week, or read across its row with that team’s score first."
-            />
-            <CardBody className={cn("grid grid-cols-1 gap-4 p-2 sm:p-4", tableSections.length > 1 && tableSections.every(group => group.standings.length <= 6) && "xl:grid-cols-2")}>
-              {tableSections.map((section) => (
-                <div key={section.key ?? "table"} className="min-w-0">
-                  {section.title ? (
-                    <h3 className="pb-2 pt-1 text-xs font-semibold uppercase tracking-[0.15em] text-fg">
-                      {section.title}
-                    </h3>
-                  ) : null}
-                  <SeasonGrid
-                    teamIds={section.standings.map((row) => row.teamId)}
-                    {...(section.title ? { groupTitle: section.title } : {})}
-                    teamName={teamName}
-                    teamLogoUrl={teamLogoUrl}
-                    matches={regular}
-                    nowMs={nowMs}
-                  />
-                </div>
-              ))}
-            </CardBody>
-          </Card>
-          <details className="group rounded-xl border border-line-soft bg-surface">
-            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden sm:px-5">
-              <span>
-                All series by week{" "}
-                <span className="ml-2 font-mono text-xs font-normal tabular-nums text-muted">
-                  {regular.length}
-                </span>
-              </span>
-              <svg
-                aria-hidden
-                viewBox="0 0 16 16"
-                fill="none"
-                className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180"
-              >
-                <path
-                  d="m4 6 4 4 4-4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </summary>
-            <div className="grid grid-cols-1 items-start gap-4 border-t border-line-soft p-3 sm:p-4 lg:grid-cols-2">
-              {weeklyResults.map(({ week, matches, completed }) => (
-                <Card key={week} className="min-w-0 overflow-hidden">
-                  <CardHeader
-                    title={`Week ${week}`}
-                    action={
-                      <span className="text-xs text-muted">
-                        <span className="font-mono tabular-nums text-fg">
-                          {completed}/{matches.length}
-                        </span>{" "}
-                        final
-                      </span>
-                    }
-                  />
-                  <CardBody className="divide-y divide-line-soft p-0">
-                    {matches.map((m) => (
-                      <ResultRow
-                        key={m.id}
-                        match={m}
-                        teamName={teamName}
-                        teamLogoUrl={teamLogoUrl}
-                        nowMs={nowMs}
-                      />
-                    ))}
-                  </CardBody>
-                </Card>
-              ))}
-            </div>
-          </details>
         </section>
       ) : null}
 
@@ -716,6 +608,90 @@ export default async function SeasonArchivePage({
             })}
           />
           </AutoOpenDetails>
+        </section>
+      ) : null}
+
+      {weeks.length > 0 ? (
+        <section id="results" className="scroll-mt-24 lg:scroll-mt-32 space-y-4">
+          <SectionTitle>Regular season results</SectionTitle>
+          <WeekLinks seasonId={season.id} weeks={seasonWeeks(regular)} label="Weekly results and honors" />
+          <Card className="min-w-0 overflow-hidden">
+            <CardHeader
+              title="Head-to-head results"
+              subtitle="Choose a team for its scores by week, or read across its row with that team’s score first."
+            />
+            <CardBody className={cn("grid grid-cols-1 gap-4 p-2 sm:p-4", tableSections.length > 1 && tableSections.every(group => group.standings.length <= 6) && "xl:grid-cols-2")}>
+              {tableSections.map((section) => (
+                <div key={section.key ?? "table"} className="min-w-0">
+                  {section.title ? (
+                    <h3 className="pb-2 pt-1 text-xs font-semibold uppercase tracking-[0.15em] text-fg">
+                      {section.title}
+                    </h3>
+                  ) : null}
+                  <SeasonGrid
+                    teamIds={section.standings.map((row) => row.teamId)}
+                    {...(section.title ? { groupTitle: section.title } : {})}
+                    teamName={teamName}
+                    teamLogoUrl={teamLogoUrl}
+                    matches={regular}
+                    nowMs={nowMs}
+                  />
+                </div>
+              ))}
+            </CardBody>
+          </Card>
+          <details className="group rounded-xl border border-line-soft bg-surface">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden sm:px-5">
+              <span>
+                All series by week{" "}
+                <span className="ml-2 font-mono text-xs font-normal tabular-nums text-muted">
+                  {regular.length}
+                </span>
+              </span>
+              <svg
+                aria-hidden
+                viewBox="0 0 16 16"
+                fill="none"
+                className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180"
+              >
+                <path
+                  d="m4 6 4 4 4-4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </summary>
+            <div className="grid grid-cols-1 items-start gap-4 border-t border-line-soft p-3 sm:p-4 lg:grid-cols-2">
+              {weeklyResults.map(({ week, matches, completed }) => (
+                <Card key={week} className="min-w-0 overflow-hidden">
+                  <CardHeader
+                    title={`Week ${week}`}
+                    action={
+                      <span className="text-xs text-muted">
+                        <span className="font-mono tabular-nums text-fg">
+                          {completed}/{matches.length}
+                        </span>{" "}
+                        final
+                      </span>
+                    }
+                  />
+                  <CardBody className="divide-y divide-line-soft p-0">
+                    {matches.map((m) => (
+                      <ResultRow
+                        key={m.id}
+                        match={m}
+                        teamName={teamName}
+                        teamLogoUrl={teamLogoUrl}
+                        nowMs={nowMs}
+                      />
+                    ))}
+                  </CardBody>
+                </Card>
+              ))}
+            </div>
+          </details>
         </section>
       ) : null}
       <AuctionHistory seasonId={season.id} />

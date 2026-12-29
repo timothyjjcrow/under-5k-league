@@ -20,6 +20,17 @@ export function parseWeeklyNewsId(id: string) {
   return match ? { phase: match[1], week: Number(match[2]), seasonId: match[3] } : null;
 }
 
+/** A post's opening words for a list, without its headings, links and breaks. */
+export function newsPreview(body: string): string {
+  return body
+    .replace(/\r\n?/g, "\n")
+    .replace(/^##[^\n]*$/gm, "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+}
+
 // Klipy (unlike Giphy/Tenor) exposes no embeddable page URL: its pages sit
 // behind Cloudflare (403 to any server fetch) and its media is content-addressed
 // by hash, so a klipy.com/gifs/… link can't be resolved to a GIF. Its *direct*

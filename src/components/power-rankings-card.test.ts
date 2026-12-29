@@ -20,10 +20,11 @@ function render(frozen: boolean, list = rows) {
 }
 
 describe("PowerRankingsCard", () => {
-  it("starts folded to a one-line summary naming the leader", () => {
+  it("opens with a one-line summary naming the leader", () => {
     const html = render(false);
-    // No `open` attribute: the tag carries only its id and class.
-    expect(html).toMatch(/^<details id="power-rankings" class="[^"]*">/);
+    // Its own tab on /teams, so nothing is folded inside it.
+    expect(html).toMatch(/^<(div|section)[^>]* id="power-rankings"|^<(div|section) id="power-rankings"/);
+    expect(html).not.toContain("<details");
     expect(html).toContain("Power rankings");
     expect(html).toContain(
       "Elo rating from regular-season games · Radiant Raiders top on 1043",

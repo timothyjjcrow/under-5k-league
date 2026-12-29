@@ -239,7 +239,7 @@ function Answer({ view }: { view: RollCallView }) {
             <p className="mt-1 text-muted">
               Want to play?{" "}
               <Link href="/me" className={textLink()}>
-                Sign up on My account
+                Sign up for the season
               </Link>{" "}
               and answer here.
             </p>
@@ -309,9 +309,9 @@ function Answer({ view }: { view: RollCallView }) {
             </p>
           ) : null}
           <p className="text-xs leading-relaxed text-muted">
-            Can&apos;t commit to that? Withdraw your signup on{" "}
+            Can&apos;t commit to that? Withdraw your signup in{" "}
             <Link href="/me" className={textLink()}>
-              My account
+              Settings
             </Link>{" "}
             so a captain doesn&apos;t draft you.
           </p>

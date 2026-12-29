@@ -80,7 +80,7 @@ export type SignupChecklistCta = {
 export type SignupChecklistState = "done" | "current" | "locked" | "checking";
 
 export type SignupChecklistStep = {
-  key: "steam" | "discord" | "signup";
+  key: "steam" | "discord" | "signup" | "done";
   state: SignupChecklistState;
   label: string;
   detail: string;
@@ -200,18 +200,27 @@ export function signupChecklist(input: {
       ? {
           key: "signup",
           state: "current",
-          label: "Your signup",
-          detail: "Fill in the form below.",
+          label: "About you",
+          detail: "Your MMR and the positions you play. The rest is optional.",
           ctas: [],
         }
       : {
           key: "signup",
           state: "locked",
-          label: "Your signup",
+          label: "About you",
           detail: "Opens here once your Discord is done.",
           ctas: [],
         };
-  return [steam, discord, signup];
+  // The last step is the page itself once they've joined: this list goes and
+  // the card says they're in.
+  const done: SignupChecklistStep = {
+    key: "done",
+    state: "locked",
+    label: "Done",
+    detail: "You're in, and what comes next is listed here.",
+    ctas: [],
+  };
+  return [steam, discord, signup, done];
 }
 
 /** How it works' first step, saying what the rule asks for here. */

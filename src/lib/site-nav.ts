@@ -550,7 +550,7 @@ export function searchPages(
     pages.push({ href: "/draft/practice", label: "Practice auction" });
   }
   if (userId) {
-    pages.push({ href: "/me", label: join?.href === "/me" ? join.label : "My account" });
+    pages.push({ href: "/me", label: join?.href === "/me" ? join.label : "Settings" });
     pages.push(
       { href: `/players/${userId}`, label: "My profile" },
       { href: "/me/following", label: "Following" },

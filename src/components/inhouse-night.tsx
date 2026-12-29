@@ -316,7 +316,7 @@ function WhoIsIn({ players }: { players: InhouseNightRsvpPlayer[] }) {
  * /inhouse's one read of the night: the clock it was judged by, the night,
  * its phase, the viewer, the "I'm in" list, whether the viewer must link
  * Discord first, and whether they're in. Request-cached, so the chip in the
- * top bar and the card under Play later show the same night from one read.
+ * bar and the card in the Play later tab show the same night from one read.
  * Null while no night is set (or the last one is over).
  */
 export const loadInhouseNightView = cache(async () => {
@@ -334,10 +334,9 @@ export const loadInhouseNightView = cache(async () => {
 });
 
 /**
- * The night in /inhouse's top bar, beside the Play later times (Tim,
- * 2026-10-10: the whole queue on the first screen, so the night rides the
- * one bar instead of a card above the room). One chip, one button high and
- * one row: a link down to the night's card, its start on the viewer's clock
+ * The night in the bar under /inhouse's queue, beside the Play later times
+ * (Tim, 2026-10-10: the whole queue on the first screen). One chip, one
+ * button high and one row: a link to the night's card in the Play later tab, its start on the viewer's clock
  * (with its date past tomorrow: a night can be weeks off), the headcount,
  * and "I'm in" by the night's rule, or once it's on a jump to the queue. For
  * a player who must link Discord first it is "Link Discord", the words the
@@ -389,7 +388,7 @@ export function InhouseNightChip({
       />
       {on ? (
         <a href="#live-room" className={textLink("whitespace-nowrap px-1 text-sm font-medium")}>
-          Join<span className="sr-only"> the queue</span> <span aria-hidden>↓</span>
+          Join<span className="sr-only"> the queue</span> <span aria-hidden>↑</span>
         </a>
       ) : null}
       <InhouseNightRsvpControl
@@ -406,8 +405,8 @@ export function InhouseNightChip({
 }
 
 /**
- * The night's card on /inhouse while a night is set, under Play later (the
- * top bar's chip links down to it); nothing otherwise. Opened from the
+ * The night's card in /inhouse's Play later tab while a night is set (the
+ * bar's chip links to it); nothing otherwise. Opened from the
  * invite link (`invite`), it answers the invite once.
  */
 export async function InhouseNightCard({ invite = false }: { invite?: boolean } = {}) {

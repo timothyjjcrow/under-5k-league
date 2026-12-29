@@ -1,4 +1,4 @@
-import { INHOUSE, INHOUSE_STATUS } from "./constants";
+import { INHOUSE, INHOUSE_DUEL_STATUS, INHOUSE_STATUS } from "./constants";
 import {
   nextPickTeam,
   orderCaptains,
@@ -6,6 +6,7 @@ import {
   type CaptainCandidate,
   type CaptainMethod,
 } from "./inhouse";
+import { duelStageLabel } from "./inhouse-duel";
 
 // Pure wording and turn math for the inhouse room's stage views
 // (src/components/inhouse/*-view.tsx): what each stage says the viewer must
@@ -340,4 +341,83 @@ export function captainsChosenToast<
   return matches
     ? `${CAPTAIN_METHOD_LABEL[projected.method]} picked the captains: ${pair}.`
     : `Captains: ${pair}.`;
+}
+
+/**
+ * What the viewer's own game is doing, for the bar /inhouse shows on every
+ * tab but the room's: its step in a few words, the clock that step runs on,
+ * and whether it is waiting on them.
+ */
+export type InhouseGameStatus = {
+  /** The 5v5's lobby; null for a 1v1. */
+  lobbyId: string | null;
+  text: string;
+  /** The step's clock, when it has one. */
+  endsAtMs: number | null;
+  /** When the game started, for a running clock. */
+  startedAtMs: number | null;
+  urgent: boolean;
+};
+
+export function inhouseGameStatus(state: {
+  lobby: {
+    id: string;
+    status: string;
+    acceptEndsAt: number | null;
+    voteEndsAt: number | null;
+    pickEndsAt: number | null;
+    startedAt: number | null;
+    onClockCaptain: { name: string } | null;
+  } | null;
+  me: {
+    inLobby: boolean;
+    hasAccepted: boolean;
+    isOnClock: boolean;
+    myVote: { method: string | null } | null;
+  };
+  duel: {
+    me: { duelId: string | null; canAccept: boolean } | null;
+    games: readonly { id: string; status: string; acceptEndsAt: number | null }[];
+  };
+}): InhouseGameStatus | null {
+  const { lobby, me, duel } = state;
+  if (lobby && me.inLobby) {
+    const step = (
+      text: string,
+      endsAtMs: number | null,
+      urgent: boolean,
+      startedAtMs: number | null = null,
+    ): InhouseGameStatus => ({ lobbyId: lobby.id, text, endsAtMs, startedAtMs, urgent });
+    switch (lobby.status) {
+      case INHOUSE_STATUS.READY_CHECK:
+        return me.hasAccepted
+          ? step("You’re in, waiting for the others", lobby.acceptEndsAt, false)
+          : step("Match found: accept now", lobby.acceptEndsAt, true);
+      case INHOUSE_STATUS.CAPTAIN_VOTE:
+        return step("Captain vote", lobby.voteEndsAt, !me.myVote?.method);
+      case INHOUSE_STATUS.DRAFTING:
+        return me.isOnClock
+          ? step("Your pick", lobby.pickEndsAt, true)
+          : step(`${lobby.onClockCaptain?.name ?? "A captain"} is picking`, lobby.pickEndsAt, false);
+      case INHOUSE_STATUS.READY:
+        return step("Teams are set: get into the lobby", null, false);
+      case INHOUSE_STATUS.IN_PROGRESS:
+        return step("Game in progress", null, false, lobby.startedAt);
+      default:
+        return null;
+    }
+  }
+  const game = duel.me?.duelId
+    ? duel.games.find((g) => g.id === duel.me?.duelId)
+    : undefined;
+  // A 1v1 marked over leaves its player free, waiting only on its result.
+  if (!game || game.status === INHOUSE_DUEL_STATUS.AWAITING_RESULT) return null;
+  const accept = !!duel.me?.canAccept;
+  return {
+    lobbyId: null,
+    text: accept ? "1v1 found: accept now" : `Your 1v1: ${duelStageLabel(game.status)}`,
+    endsAtMs: accept ? game.acceptEndsAt : null,
+    startedAtMs: null,
+    urgent: accept,
+  };
 }
