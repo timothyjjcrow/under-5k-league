@@ -56,7 +56,7 @@ describe("side-game archive: both pages resolve ?season=", () => {
         "if (seasonParam === null) notFound()",
       );
       expect(src, `${name} resolves the season through the shared scope`).toMatch(
-        /const season = await resolveSeasonScope\(seasonParam\);/,
+        /const \{ season, waiting \} = await resolveSideGameSeason\(seasonParam, /,
       );
     });
 
@@ -119,14 +119,13 @@ describe("side-game archive: the season archive links to them", () => {
 
   it("/seasons/[id] keeps the Fantasy link whenever an archived season had managers", () => {
     // Fantasy is kept forever; an archived season's link only steps aside
-    // for a season nobody entered, which would open onto "Entries 0". The
-    // current season follows the menus' rule instead, so the link is there
-    // for the whole pick window, before anyone has entered.
+    // for a season nobody entered, which would open onto "Entries 0". (A
+    // running season's address opens Schedule, so this page is archives only.)
     expect(SEASON_ARCHIVE).toMatch(
       /fantasyRoster\.findFirst\(\{\s*where: \{ seasonId: id \}/,
     );
     expect(SEASON_ARCHIVE).toMatch(
-      /const showFantasy = season\.isActive\s*\?\s*fantasyListed\(\{[\s\S]*?\}\)\s*:\s*fantasyEntry !== null;/,
+      /const showFantasy = fantasyEntry !== null;/,
     );
     expect(SEASON_ARCHIVE).toMatch(
       /\{showFantasy \? \(\s*<Link\s*href=\{`\/fantasy\?season=/,

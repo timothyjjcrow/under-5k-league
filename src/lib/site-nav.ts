@@ -51,10 +51,6 @@ export type NavContent = {
   hasChampion: boolean;
   /** An approved highlight clip exists, in any season. */
   hasClips: boolean;
-  /** The active season's fantasy rosters are locked: its first game is in. */
-  fantasyLocked: boolean;
-  /** The viewer has a fantasy roster in the active season. */
-  fantasyEntered: boolean;
 };
 
 /** What decides which pages a visitor is offered right now. */
@@ -148,10 +144,12 @@ export function seasonStatsListed(
   return resultsPhase(state) && state.hasGames;
 }
 
-type FantasyNavState = Pick<
-  NavState,
-  "phase" | "draftStatus" | "fantasyLocked" | "fantasyEntered"
->;
+type FantasyNavState = Pick<NavState, "phase" | "draftStatus"> & {
+  /** The season's fantasy rosters are locked: its first game is in. */
+  fantasyLocked: boolean;
+  /** The viewer has a fantasy roster in the season. */
+  fantasyEntered: boolean;
+};
 
 /**
  * Fantasy's pick window: from the completed auction (it picks from the
@@ -167,11 +165,9 @@ export function fantasyPickWindowOpen(state: FantasyNavState): boolean {
 }
 
 /**
- * Fantasy is promoted while picks are open, and after the lock only to the
- * managers who entered, who have standings to follow. Everyone else used to
- * be sent all season to "Rosters are locked… Catch the next season!". The page
- * itself stays reachable by its address. Home's Fantasy tile and the current
- * season's page use this too.
+ * Home's Fantasy tile: while picks are open, and after the lock only for the
+ * managers who entered, who have standings to follow. The menus' one Side
+ * games entry lists both games all season (2026-12-28).
  */
 export function fantasyListed(state: FantasyNavState): boolean {
   if (fantasyPickWindowOpen(state)) return true;
@@ -243,8 +239,10 @@ const NAV_PAGES: readonly NavPage[] = [
   // captain's list. Listed while cover can be booked: once the auction has
   // sold the rosters, until the season is over.
   { href: "/standins", label: "Standins", group: "play", visible: standinsOpen },
-  { href: "/fantasy", label: "Fantasy", group: "play", visible: fantasyListed },
-  { href: "/pickem", label: "Pick'em", group: "play", visible: afterAuction },
+  // One entry for the two side games, which share a page (side-games-bar.tsx).
+  { href: "/pickem", label: "Side games", group: "play", only: "menu", visible: afterAuction },
+  { href: "/pickem", label: "Pick'em", group: "play", only: "search", visible: afterAuction },
+  { href: "/fantasy", label: "Fantasy", group: "play", only: "search", visible: afterAuction },
   { href: "/leaders", label: "Leaders", group: "league", only: "search", visible: seasonStatsListed },
   { href: "/meta", label: "Hero meta", group: "league", only: "search", visible: seasonStatsListed },
   { href: "/records", label: "Record book", group: "league", only: "search", visible: gamesOnRecord },
@@ -491,6 +489,7 @@ const STATS_PATHS = ["/leaders", "/meta", "/records", "/hall-of-fame", "/players
 /** The pages a menu entry stands for, so it reads as current on each tab. */
 export function menuEntryPaths(href: string): readonly string[] {
   if (href === "/leaders" || href === "/records") return STATS_PATHS;
+  if (href === "/pickem") return ["/pickem", "/fantasy"];
   if (href === "/watch") return ["/watch", "/highlights", "/overlay"];
   if (href === "/how-it-works") return ["/how-it-works", "/rules"];
   return [href];

@@ -12,7 +12,6 @@ import {
 import {
   exploreNav,
   fantasyListed,
-  fantasyPickWindowOpen,
   footerNav,
   headerStatus,
   joinSeasonCta,
@@ -36,8 +35,6 @@ const EMPTY: NavContent = {
   hasGames: false,
   hasChampion: false,
   hasClips: false,
-  fantasyLocked: false,
-  fantasyEntered: false,
 };
 /** A league with games, a champion and past seasons; fantasy picks open. */
 const FULL: NavContent = {
@@ -130,7 +127,7 @@ describe("site navigation", () => {
       "League",
     ]);
     expect(full.map((section) => section.links.map((l) => l.label))).toEqual([
-      ["Scrims", "Standins", "Fantasy", "Pick'em"],
+      ["Scrims", "Standins", "Side games"],
       ["League news", "Seasons & champions", "How it works & rules"],
     ]);
   });
@@ -193,10 +190,7 @@ describe("site navigation", () => {
   // During the live auction these three open onto "opens after the draft"
   // screens, so the menus wait for the whole auction, not just the phase.
   it("offers Schedule, Fantasy and Pick'em only once the auction is complete", () => {
-    const locked = ["/schedule", "/fantasy", "/pickem"];
-    // A manager who entered keeps Fantasy after the lock, so this holds for
-    // anyone who could be offered it.
-    const entrant = { fantasyEntered: true };
+    const locked = ["/schedule", "/pickem"];
     for (const draftStatus of [
       null,
       DRAFT_STATUS.NOT_STARTED,
@@ -204,7 +198,7 @@ describe("site navigation", () => {
       DRAFT_STATUS.PAUSED,
     ]) {
       const listed = everyHref(
-        state(SEASON_STATUS.DRAFT, draftStatus, entrant),
+        state(SEASON_STATUS.DRAFT, draftStatus),
       );
       for (const href of locked) expect(listed, href).not.toContain(href);
     }
@@ -213,11 +207,11 @@ describe("site navigation", () => {
     );
     for (const href of locked) expect(drafted).toContain(href);
     for (const phase of RESULTS_PHASES) {
-      const listed = everyHref(state(phase, null, entrant));
+      const listed = everyHref(state(phase, null));
       for (const href of locked) expect(listed, href).toContain(href);
     }
     for (const phase of [null, SEASON_STATUS.SIGNUPS]) {
-      const listed = everyHref(state(phase, DRAFT_STATUS.COMPLETE, entrant));
+      const listed = everyHref(state(phase, DRAFT_STATUS.COMPLETE));
       for (const href of locked) expect(listed, href).not.toContain(href);
     }
   });
@@ -290,38 +284,29 @@ describe("site navigation", () => {
     expect(home).not.toMatch(/href="\/meta"/);
   });
 
-  it("offers Fantasy while picks are open, then only to managers who entered", () => {
+  // One menu entry for the page both games share; search finds each by name.
+  it("lists Side games once in the menus from the auction on", () => {
     for (const s of allStates()) {
-      const listed = exploreHrefs(s).includes("/fantasy");
-      expect(listed).toBe(fantasyListed(s));
-      if (s.fantasyEntered) continue;
-      expect(listed).toBe(fantasyPickWindowOpen(s));
+      const menu = exploreNav(s).flatMap((section) => section.links);
+      expect(menu.filter((link) => link.label === "Side games").length)
+        .toBe(searchHrefs(s).includes("/fantasy") ? 1 : 0);
+      expect(menu.some((link) => link.href === "/fantasy")).toBe(false);
+      expect(searchHrefs(s).includes("/pickem")).toBe(searchHrefs(s).includes("/fantasy"));
     }
-    // Picks open from the completed auction until the first game locks them.
-    const window = [
-      state(SEASON_STATUS.DRAFT, DRAFT_STATUS.COMPLETE),
-      state(SEASON_STATUS.REGULAR_SEASON),
-      state(SEASON_STATUS.PLAYOFFS),
-    ];
-    for (const s of window) {
-      expect(fantasyPickWindowOpen(s)).toBe(true);
-      expect(fantasyPickWindowOpen({ ...s, fantasyLocked: true })).toBe(false);
+    expect(menuEntryPaths("/pickem")).toEqual(["/pickem", "/fantasy"]);
+  });
+
+  it("keeps Home's Fantasy tile while picks are open, then only for managers who entered", () => {
+    const tile = (phase: string, fantasyLocked: boolean, fantasyEntered: boolean) =>
+      fantasyListed({ phase, draftStatus: DRAFT_STATUS.COMPLETE, fantasyLocked, fantasyEntered });
+    for (const phase of [SEASON_STATUS.DRAFT, SEASON_STATUS.REGULAR_SEASON, SEASON_STATUS.PLAYOFFS]) {
+      expect(tile(phase, false, false)).toBe(true);
+      expect(tile(phase, true, false)).toBe(false);
+      expect(tile(phase, true, true)).toBe(true);
     }
-    // After the lock, and once the season is complete, only entrants.
-    for (const phase of RESULTS_PHASES) {
-      const locked = state(phase, null, { fantasyLocked: true });
-      expect(fantasyListed(locked)).toBe(false);
-      expect(fantasyListed({ ...locked, fantasyEntered: true })).toBe(true);
-    }
-    expect(fantasyListed(state(SEASON_STATUS.COMPLETE))).toBe(false);
-    // Entering never unlocks it before the auction is over.
-    expect(
-      fantasyListed(
-        state(SEASON_STATUS.DRAFT, DRAFT_STATUS.IN_PROGRESS, {
-          fantasyEntered: true,
-        }),
-      ),
-    ).toBe(false);
+    expect(tile(SEASON_STATUS.COMPLETE, false, false)).toBe(false);
+    expect(tile(SEASON_STATUS.COMPLETE, true, true)).toBe(true);
+    expect(tile(SEASON_STATUS.SIGNUPS, false, true)).toBe(false);
   });
 
   it("follows the season's own chapters in the primary row", () => {

@@ -45,7 +45,6 @@ describe("shared-shell query efficiency", () => {
   // existence reads behind the shared snapshot, never a count or a scan.
   it("decides which data pages to offer from cached existence reads", () => {
     expect(LAYOUT).toContain("getPublicLeagueContent(null)");
-    expect(LAYOUT).toContain("getPublicSeasonHasGames(season.id)");
     expect(LAYOUT).not.toMatch(/prisma\.game\./);
     expect(PUBLIC_NAVIGATION).toMatch(/prisma\.game\.findFirst\(\{/);
     expect(PUBLIC_NAVIGATION).not.toMatch(/prisma\.game\.(?:count|findMany)\(/);
@@ -53,7 +52,6 @@ describe("shared-shell query efficiency", () => {
 
   it("reads the viewer's fantasy entry with one unique-key lookup", () => {
     expect(LAYOUT).not.toMatch(/prisma\.fantasyRoster\./);
-    expect(LAYOUT).toContain("getViewerFantasyEntered(season.id, user.id)");
     expect(QUERIES.match(/prisma\.fantasyRoster\./g)).toHaveLength(1);
     expect(QUERIES).toMatch(
       /getViewerFantasyEntered = cache\([\s\S]*?prisma\.fantasyRoster\.findUnique\(\{\s*where: \{ seasonId_userId:/,
