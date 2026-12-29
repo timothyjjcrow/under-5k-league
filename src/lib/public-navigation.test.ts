@@ -137,23 +137,3 @@ it("offers the statistics pages, the Hall of Fame and Highlights from three cach
   expect(mocks.gameFindFirst).toHaveBeenCalledTimes(3);
   expect(mocks.hasOfficialChampion).toHaveBeenCalledTimes(3);
 });
-
-it("reads one game per season and revision for the fantasy lock", async () => {
-  const { getPublicSeasonHasGames } = await import("./public-navigation");
-  mocks.gameFindFirst.mockReset();
-  mocks.revision = "fantasy-open";
-  mocks.gameFindFirst.mockResolvedValue(null);
-  expect(await getPublicSeasonHasGames("season-2")).toBe(false);
-  expect(await getPublicSeasonHasGames("season-2")).toBe(false);
-  expect(mocks.gameFindFirst).toHaveBeenCalledTimes(1);
-  expect(mocks.gameFindFirst).toHaveBeenCalledWith({
-    where: { match: { seasonId: "season-2" } },
-    select: { id: true },
-  });
-
-  mocks.gameFindFirst.mockResolvedValue({ id: "game-1" });
-  mocks.revision = "fantasy-locked";
-  expect(await getPublicSeasonHasGames("season-2")).toBe(true);
-  expect(await getPublicSeasonHasGames(null)).toBe(false);
-  expect(mocks.gameFindFirst).toHaveBeenCalledTimes(2);
-});

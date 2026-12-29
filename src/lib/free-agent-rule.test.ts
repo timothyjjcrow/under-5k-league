@@ -326,7 +326,8 @@ describe("the sign form renders the control the copy names", () => {
     expect(page).toContain("loadFreeAgentBaselines(");
   });
   it("words each free agent's MMR like the team options, unknown as unknown", () => {
-    expect(page).toContain("{p.user.name} ({standinMmrLabel(p.mmr)})");
+    expect(page).toContain("{standinMmrLabel(player.mmr)} · {freeAgentSeatLabel(baseline)}");
+    expect(page).toContain("{standinMmrLabel(mmr)}");
     // Never the raw number: an unknown read "(0 MMR)" and 4500 lost its comma.
     expect(page).not.toContain("({p.mmr} MMR)");
   });

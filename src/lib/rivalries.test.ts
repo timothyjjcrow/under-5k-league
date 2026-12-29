@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CareerGame } from "./career-data";
 import { profileGameRows } from "./profile-games";
-import { comparePath, rivalDetail, rivalHeroes, rivalPath, rivalPeers, sharedGameCounts } from "./rivalries";
+import { comparePath, rivalDetail, rivalHeroes, rivalPath, rivalPeers, sharedGameCounts, sharedRecord } from "./rivalries";
 
 function fixture(id: string, matchId: string, phase: string, together: boolean, won: boolean, seasonId = "s1") {
   const players = Array.from({ length: 10 }, (_, i) => ({
@@ -66,5 +66,13 @@ describe("player relationships", () => {
     expect(rivalPath("b", "s 1", "a", "against")).toBe("/players/b/rivals?season=s+1&peer=a&side=against");
     expect(rivalPath("b", "s 1", null, "against")).toBe("/players/b/rivals?season=s+1");
     expect(comparePath("a", "b")).toBe("/players/compare?a=a&b=b");
+  });
+
+  it("tells the viewer their own record with and against the player on the page", () => {
+    // Player a's page, seen by b: two games on a's side (one won), three
+    // against, where a's win is b's loss.
+    expect(sharedRecord(games, "b")).toEqual({ with: { wins: 1, losses: 1 }, against: { wins: 1, losses: 2 } });
+    expect(sharedRecord(games, "a")).toBeNull();
+    expect(sharedRecord(games, "stranger")).toBeNull();
   });
 });

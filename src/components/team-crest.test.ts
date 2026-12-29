@@ -244,9 +244,9 @@ describe("TeamCrest", () => {
       join(__dirname, "../app/teams/page.tsx"),
       "utf8",
     );
-    // The index cards went three across on a desktop with a 56px crest.
+    // The index cards share the page with the rankings and the draft recap.
     const cardCrest = crestWithName(teamsPage, "name={t.name}");
-    expect(cardCrest).toContain("size={56}");
+    expect(cardCrest).toContain("size={48}");
     expect(cardCrest).toContain('imageFit="cover"');
     expect(teamsPage).toContain("md:grid-cols-2");
 

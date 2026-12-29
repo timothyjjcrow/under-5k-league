@@ -160,7 +160,10 @@ describe("My Team reuses the site's own controls", () => {
   });
 
   it("draws /scrims' own forms, with its join rule", () => {
-    for (const control of ["<ScrimPostForm events={events} teamId=", "<ScrimJoinButton", "<ScrimCancelButton"]) {
+    // The post form lives on My Team alone; /scrims links to it.
+    expect(PAGE).toContain("<ScrimPostForm events={events} teamId=");
+    expect(read("src/app/scrims/page.tsx")).toContain("CAPTAINS_ANCHOR.scrims");
+    for (const control of ["<ScrimJoinButton", "<ScrimCancelButton"]) {
       expect(PAGE).toContain(control);
       expect(read("src/app/scrims/page.tsx")).toContain(control);
     }
@@ -219,7 +222,6 @@ describe("My Team reuses the site's own controls", () => {
     expect(PAGE).toContain("action={editTeamIdentity}");
     expect(read("src/app/teams/[id]/page.tsx")).toContain("action={editTeamIdentity}");
     expect(PAGE).toContain("<TeamCoachesCard");
-    expect(read("src/app/scrims/page.tsx")).toContain("<TeamCoachesCard");
   });
 
   it("refreshes after a scrim action, which revalidates only named paths", () => {

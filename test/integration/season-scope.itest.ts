@@ -4,6 +4,7 @@ import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "@/lib/constants";
 import {
   loadSeasonChoices,
   resolveSeasonScope,
+  resolveSideGameSeason,
   seasonScopeMetadata,
 } from "@/lib/season-scope";
 import { makeTeam, makeUser } from "./factories";
@@ -87,6 +88,31 @@ describe("resolveSeasonScope", () => {
 
   it("is null only when the league has no seasons at all", async () => {
     expect(await resolveSeasonScope(undefined)).toBeNull();
+  });
+});
+
+describe("resolveSideGameSeason", () => {
+  async function lastAndNext(status: string) {
+    const last = await seasonAt("Last", 1);
+    const next = await seasonAt("Next", 2, { isActive: true, status });
+    const fan = await makeUser("Fan");
+    await prisma.fantasyRoster.create({ data: { seasonId: last.id, userId: fan.id } });
+    return { last, next };
+  }
+
+  it("shows last season's results until the new auction is over", async () => {
+    const { last, next } = await lastAndNext(SEASON_STATUS.SIGNUPS);
+    const scope = await resolveSideGameSeason(undefined, "fantasy");
+    expect([scope.season?.id, scope.waiting?.id]).toEqual([last.id, next.id]);
+    // Nobody predicted last season, so Pick'em has nothing older to show.
+    const picks = await resolveSideGameSeason(undefined, "predictions");
+    expect([picks.season?.id, picks.waiting]).toEqual([next.id, null]);
+  });
+
+  it("opens the running season once teams are drafted, and always a named one", async () => {
+    const { last, next } = await lastAndNext(SEASON_STATUS.REGULAR_SEASON);
+    expect((await resolveSideGameSeason(undefined, "fantasy")).season?.id).toBe(next.id);
+    expect(await resolveSideGameSeason(last.id, "fantasy")).toMatchObject({ season: { id: last.id }, waiting: null });
   });
 });
 

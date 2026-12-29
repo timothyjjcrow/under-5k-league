@@ -156,7 +156,7 @@ type FantasyNavState = Pick<NavState, "phase" | "draftStatus"> & {
  * drafted rosters) until rosters lock at the season's first imported game.
  * A completed season is read-only.
  */
-export function fantasyPickWindowOpen(state: FantasyNavState): boolean {
+function fantasyPickWindowOpen(state: FantasyNavState): boolean {
   return (
     afterAuction(state) &&
     state.phase !== SEASON_STATUS.COMPLETE &&
