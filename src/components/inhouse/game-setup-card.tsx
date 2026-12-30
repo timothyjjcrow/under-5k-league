@@ -26,7 +26,7 @@ import { sideMeta, type RoomLobby } from "@/components/inhouse/shared";
  *
  * - Bot answering: its panel is the path (its lobby name and password, and
  *   "Create Dota lobby" for captains). The by-hand steps, and the manual
- *   `start` control, fold under "Bot not working?"; a bot-launched game starts
+ *   `start` control, fold under "Set up by hand"; a bot-launched game starts
  *   the room's clock by itself.
  * - No bot (not set up, failing, or busy with the other game): the by-hand
  *   steps. Players never see a bot panel that can't help them; admins keep

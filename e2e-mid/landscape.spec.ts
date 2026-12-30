@@ -1,83 +1,9 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import {
   expectCarving,
-  expectFullWidthScene,
-  expectNoHorizontalOverflow,
   trackPageErrors,
   openPageTab,
 } from "./helpers";
-
-function sampleFrame(canvas: Locator) {
-  return canvas.evaluate((source: HTMLCanvasElement) => {
-    const sample = document.createElement("canvas");
-    sample.width = 240;
-    sample.height = 120;
-    sample
-      .getContext("2d")!
-      .drawImage(source, 0, 0, sample.width, sample.height);
-    return sample.toDataURL();
-  });
-}
-
-/** The painted lake behind the inhouse pages. */
-async function expectInhouse(page: Page, playing: boolean) {
-  const place = "inhouse";
-  const scene = page.locator(`[data-landscape="${place}"]`);
-  await expectFullWidthScene(page, scene);
-  await expect(scene).toHaveAttribute("data-playing", String(playing));
-  await expectNoHorizontalOverflow(page, place);
-  // A moving canvas can hide a missing background in a DOM-only check.
-  // Decode the image selected by CSS without hardcoding a painting's name.
-  const artwork = await scene.evaluate(async (layer) => {
-    const url =
-      getComputedStyle(layer).backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
-    if (!url) throw new Error("Missing scenery background");
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    return new URL(url).pathname;
-  });
-  expect(artwork.endsWith("-small.webp"), artwork).toBe(
-    page.viewportSize()!.width < 768,
-  );
-  // The canvas border box can span the page while padding and a mask
-  // confine its moving pixels to one side of a second, static crop.
-  const canvas = scene.locator("canvas");
-  if (page.viewportSize()!.width >= 1024) {
-    await expect(canvas).toHaveCSS("padding-left", "0px");
-    await expect(canvas).toHaveCSS("mask-image", "none");
-    await expect(canvas).toHaveCSS("background-image", "none");
-    const [backdrop, shade] = await scene.evaluate((layer) =>
-      ["::before", "::after"].map((pseudo) => getComputedStyle(layer, pseudo).backgroundImage),
-    );
-    expect(backdrop, `${place} must not repeat the artwork`).not.toContain(artwork);
-    expect(shade, `${place} needs contrast behind its controls`).toContain("gradient");
-  }
-  await expect
-    .poll(
-      () =>
-        canvas.evaluate((source: HTMLCanvasElement) => {
-          const rect = source.getBoundingClientRect();
-          const width = rect.width - parseFloat(getComputedStyle(source).paddingLeft);
-          return Math.abs((rect.height * source.width) / width - source.height);
-        }),
-      { message: `${place} motion must stay aligned with the painting` },
-    )
-    .toBeLessThanOrEqual(1);
-  if (playing) {
-    // Three distinct samples rule out a blank canvas followed by a still.
-    const frames = new Set<string>();
-    await expect
-      .poll(
-        async () => {
-          frames.add(await sampleFrame(canvas));
-          return frames.size;
-        },
-        { message: `${place} scenery should advance` },
-      )
-      .toBeGreaterThan(2);
-  }
-}
 
 // Check the toolbar on the actual match, team and player detail pages.
 async function expectDetailScene(
@@ -119,7 +45,7 @@ for (const viewport of [
       .getByRole("link", { name: /Play an inhouse/ })
       .click();
 
-    await expectInhouse(page, true);
+    await expectCarving(page, "inhouse", true);
     await expect(
       page.getByRole("region", { name: "Inhouse queue" }),
     ).toBeInViewport({ ratio: 0.99 });
@@ -129,7 +55,7 @@ for (const viewport of [
       await openPageTab(page, "Inhouse", "Queue");
       await page.getByRole("link", { name: "Sign in to queue" }).click();
       await expect(page).toHaveURL(/\/login\?next=/);
-      await expectInhouse(page, true);
+      await expectCarving(page, "lake", true);
       await expect(
         page.getByRole("link", { name: "View the lobby as a guest" }),
       ).toHaveAttribute("href", "/inhouse");
@@ -185,7 +111,7 @@ test("reduced motion starts paused on home, the series page and the queue", asyn
     .click();
   await expectDetailScene(page, "match", false);
   await page.goto("/inhouse");
-  await expectInhouse(page, false);
+  await expectCarving(page, "inhouse", false);
   noErrors();
 });
 
@@ -229,16 +155,11 @@ test("the queue, team sign-in and guide headers follow changes to reduced motion
   await page.setViewportSize({ width: 390, height: 760 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/inhouse");
-  await expectInhouse(page, true);
+  await expectCarving(page, "inhouse", true);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expectInhouse(page, false);
-  const surface = page.locator('[data-landscape="inhouse"] canvas');
-  const paused = await sampleFrame(surface);
+  await expectCarving(page, "inhouse", false);
   await page.reload();
-  await expectInhouse(page, false);
-  await expect
-    .poll(async () => (await sampleFrame(surface)) === paused)
-    .toBe(true);
+  await expectCarving(page, "inhouse", false);
   await page.goto("/login?next=/teams");
   await expectCarving(page, "teams", false);
   await expect(
@@ -250,32 +171,6 @@ test("the queue, team sign-in and guide headers follow changes to reduced motion
   await expectCarving(page, "history", true);
   await page.goto("/how-it-works");
   await expectCarving(page, "guide", true);
-  noErrors();
-});
-
-test("the inhouse lake stops offscreen and resumes on return", async ({ page }) => {
-  const noErrors = trackPageErrors(page);
-  await page.setViewportSize({ width: 390, height: 664 });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/inhouse/history");
-  await expectInhouse(page, true);
-
-  // Scroll past the artwork without changing the player's preference.
-  const canvas = page.locator('[data-landscape="inhouse"] canvas');
-  await page.evaluate(() =>
-    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
-  );
-  await expect(canvas).not.toBeInViewport();
-  await expect
-    .poll(async () => {
-      const before = await sampleFrame(canvas);
-      // A stationary frame should last through several normal painting cycles.
-      await page.waitForTimeout(250);
-      return before === (await sampleFrame(canvas));
-    })
-    .toBe(true);
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await expectInhouse(page, true);
   noErrors();
 });
 
@@ -343,7 +238,7 @@ test("detail headings and filtered sign-in links keep their scene at phone width
       .click({ trial: true });
   for (const path of ["/inhouse/history", "/inhouse/history/duels"]) {
     await page.goto(path);
-    await expectInhouse(page, false);
+    await expectCarving(page, "lake", false);
     await usable(path);
   }
   for (const [path, place] of [

@@ -1118,12 +1118,3 @@ export function inhouseTeamRoleNeeds(
     unset: members.filter((m) => parseRoles(m.roles).length === 0).length,
   };
 }
-
-/** Does a pool player list a position the team still needs (`open`)? */
-export function fillsRoleNeed(
-  open: readonly string[],
-  roles: string | null | undefined,
-): boolean {
-  if (open.length === 0) return false;
-  return parseRoles(roles).some((k) => open.includes(k));
-}

@@ -30,42 +30,8 @@ export async function untilHydrated(page: Page, target: Locator): Promise<void> 
   );
 }
 
-/** Check the visible edges too. An overflow-hidden card can clip a layer
- * whose own bounding box spans the viewport. */
-export async function expectFullWidthScene(page: Page, scene: Locator) {
-  await untilHydrated(page, scene);
-  await expect(
-    page.getByRole("button", {
-      name: /^(Play scenery|Pause scenery|View full artwork)$/,
-    }),
-  ).toHaveCount(0);
-  for (const layer of [scene, scene.locator("canvas")]) {
-    await expect(layer).toBeInViewport();
-    const inset = await layer.evaluate(
-      (element) =>
-        new Promise<number>((resolve) => {
-          const observer = new IntersectionObserver(([entry]) => {
-            observer.disconnect();
-            const width = document.documentElement.clientWidth;
-            const { boundingClientRect, intersectionRect } = entry;
-            resolve(
-              Math.max(
-                Math.abs(boundingClientRect.left),
-                Math.abs(width - boundingClientRect.right),
-                intersectionRect.left,
-                width - intersectionRect.right,
-              ),
-            );
-          });
-          observer.observe(element);
-        }),
-    );
-    expect(inset, `${layer} must reach both window edges`).toBeLessThanOrEqual(1);
-  }
-}
-
-/** A carved page: a lit still that reaches both edges, starts under the site
- * header and uses the right copy. The live flame over it needs a graphics
+/** A carved page: a lit still that reaches the window's edge, starts under the
+ * site header and uses the right copy. The live flame over it needs a graphics
  * card, so carving-motion.spec.ts covers that. */
 export async function expectCarving(
   page: Page,
@@ -94,8 +60,12 @@ export async function expectCarving(
     };
   });
   expect(artwork).toBe(stillFiles(place)[page.viewportSize()!.width < 768 ? "small" : "full"]);
-  expect(Math.abs(left)).toBeLessThanOrEqual(1);
+  // A phone's carving spans the page. A wide screen's stands beside the
+  // words and runs to the window's edge.
+  const width = page.viewportSize()!.width;
   expect(Math.abs(right)).toBeLessThanOrEqual(1);
+  expect(left).toBeGreaterThanOrEqual(-1);
+  expect(left).toBeLessThanOrEqual(width < 768 ? 1 : width / 2);
   expect(top).toBeGreaterThanOrEqual(0);
   expect(height).toBeGreaterThanOrEqual(atLeast);
   await expectNoHorizontalOverflow(page, place);

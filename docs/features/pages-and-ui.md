@@ -122,9 +122,13 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   set in it, lit by a flame. `carvings.ts` has one entry per place, and its
   comments say which pages each is for; the files are in `/brand/carved`.
   Sign-in shows the carving of the page it was opened from, and Season Wrapped
-  uses the stills. **Only the inhouse pages keep a painting**, the room's own
-  lake (`<Landscape>`, `src/components/landscape/`): Tim likes that room as it
-  is.
+  uses the stills. The inhouse queue has ten standing stones round an opal
+  pool; its history and its sign-in have the lake. They replaced the painted
+  lake on 2026-12-30.
+  - **The art stands beside the words, not under them** (2026-12-30). From
+    `md` it runs from just inside the page's columns to the window's edge
+    (`--carving-reach`), fading towards the text; on a phone it stands above
+    the title. The page's words lie on the plain page.
   - **The server sends a lit still; the movement is extra.** `firelight.ts`
     (WebGL) loads when the page is idle, draws over the still at 30 frames a
     second, and stops off screen and in a hidden tab. Reduced motion, data
@@ -148,13 +152,19 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
     run of light down the river and opal that wakes on opening. The sun and
     the lightning must stay soft (`carving.test.ts` caps how fast any of it
     changes), and mist must lie in flat sheets, never curl into rings.
-  - **Words on the wood bring their own dark** (`.shade`, or a `::before` of
-    their own). Check 4.5:1 with the art moving, at phone and desktop widths. A
-    team's wash goes under that shade (`-z-1`; `team-tint.test.ts`).
+  - **Words that reach onto the wood carry a shadow in the shape of their own
+    letters** (`.shade`), never a dark patch over the picture. Controls and
+    cards on it are solid: the queue's blocks and the inhouse tabs are dark
+    enough to read with the art moving behind them. Check 4.5:1 with the art
+    moving, at phone and desktop widths. A team's wash goes under that shade (`-z-1`; `team-tint.test.ts`).
   - **No people or faces in a carving,** nothing that strobes, and the same
     warm woods as the logo: Tim turned down every round that broke one of
     these.
   - Home alone has a moonlit night, on the sun and moon button (`sky.ts`).
+- **A link or button is as wide as its words** (2026-12-30). Never stretch one
+  across the page or stack full-width ones: put them in a wrapping row
+  (`flex flex-wrap gap-2`, `buttonClasses(…, "sm")`). A phone's one main
+  action, such as joining the queue or accepting a match, may fill its card.
 - **`/how-it-works` is the one-screen explainer** (`/features` redirects
   there); its rules are pure in `src/lib/how-it-works.ts` (tested). It prints
   the night through `seasonMatchNightLabel` (`match-night.ts`), never a
@@ -1481,10 +1491,11 @@ of averages.
   decide now, then the three methods beside the nominations from lg (slim
   rows on a phone, the hint left to screen readers while a card shows its
   pair). The draft: the turn, its clock, the snake and the last pick in one
-  banner, the pool first in the DOM, the teams beside it from lg. Set up: a
-  short "Teams are set!" card, then the setup card beside the rosters from
-  xl (its steps by its own width); the bot's panel leads with its status,
-  the seat count and the buttons, then the seat board ([inhouse](inhouse.md#game-setup)).
+  banner, the pool first in the DOM, the teams beside it from lg
+  and under it, side by side, below that. Set up: one card, "Teams are set!"
+  with the bot's status, seat count and buttons beside the rosters from lg,
+  each player's seat on their own row ([inhouse](inhouse.md#game-setup)). All
+  of these fit one screen ([inhouse](inhouse.md#the-room-client)).
   Play: one banner with "Game over" at its
   end and the result checks in one row, the rosters, then the lobby folded.
   Between games the viewer's last result is a card over the queue for ten

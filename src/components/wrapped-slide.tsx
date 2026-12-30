@@ -16,7 +16,7 @@ const scenes = {
   moment: ["carved/falls", "73%"],
   impact: ["carved/glacier", "70%"],
   pubs: ["carved/dunes", "62%"],
-  inhouse: ["landing", "68%"],
+  inhouse: ["carved/stones", "76%"],
   partners: ["carved/great-tree", "46%"],
   rivals: ["carved/two-lands", "50%"],
   honors: ["carved/cavern", "70%"],

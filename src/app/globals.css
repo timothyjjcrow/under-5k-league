@@ -209,15 +209,8 @@ body:has(.landscape-band) {
   border: 0;
   border-radius: 0;
 }
-/* Fade the picture and its moving layers together. The underlying page
-   colour continues below even when a narrow layout stacks the text. */
-.landscape-band > [data-landscape]::after {
-  background:
-    linear-gradient(180deg, transparent var(--landscape-fade, 68%), var(--color-bg)),
-    var(--veil, none);
-}
 .landscape-band > [aria-hidden][data-team-hue] {
-  /* The team colours fade with the painted scene. */
+  /* The team colours fade with the carving. */
   mask-image: linear-gradient(black 52%, transparent);
 }
 #main:has(

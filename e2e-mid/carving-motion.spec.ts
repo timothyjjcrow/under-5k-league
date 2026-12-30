@@ -70,7 +70,7 @@ test("every carving's own weather can be drawn", async ({ page }) => {
   const team = await page.locator('main a[href^="/teams/"]').first().getAttribute("href");
   await page.goto("/schedule");
   const match = await page.locator('main a[href^="/matches/"]').first().getAttribute("href");
-  for (const [place, url] of [["home", "/"], ["players", "/players"], ["team", team], ["match", match]]) {
+  for (const [place, url] of [["home", "/"], ["players", "/players"], ["team", team], ["match", match], ["inhouse", "/inhouse"], ["lake", "/inhouse/history"]]) {
     await page.goto(url!);
     await expect(page.locator(`[data-carving="${place}"]`)).toHaveCount(1);
     await page.waitForFunction(() => "carvingLit" in window, null, { timeout: 30_000 });

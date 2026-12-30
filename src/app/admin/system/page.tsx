@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardSkeleton,
   LinkArrow,
+  buttonClasses,
   textLink,
 } from "@/components/ui";
 import { DatabaseHealth } from "@/components/database-health";
@@ -38,7 +39,7 @@ export default async function AdminSystemPage() {
   if (ctx.gate !== "admin") return <AdminGateScreen gate={ctx.gate} path="/admin/system" />;
   const query = ctx.season ? `?season=${ctx.season.id}` : "";
   const { counts, since } = tvTotals();
-  const reportLink = textLink("inline-flex min-h-12 items-center justify-between rounded-lg border border-line bg-surface-2 px-3");
+  const reportLink = buttonClasses("secondary", "sm");
   return (
     <AdminFrame tab="system" counts={ctx.tabCounts} sections={ctx.sections}>
       {/* Evergreen: cron also owns offseason and inhouse maintenance, and an
@@ -84,7 +85,7 @@ export default async function AdminSystemPage() {
           subtitle="Counts for one season: signups, check-ins, standins and Discord reach, and the imported games worth a second look."
         />
         <CardBody>
-          <p className="grid gap-2 text-sm sm:grid-cols-2">
+          <p className="flex flex-wrap gap-2">
             <Link
               href={`/admin/data-quality${query}`}
               className={reportLink}
