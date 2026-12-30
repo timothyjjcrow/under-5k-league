@@ -196,7 +196,7 @@ describe("draftTurnText", () => {
       "You’re up next — 2 picks",
     );
     expect(draftTurnText({ kind: "next", picks: 1, wait: 2 })).toBe(
-      "You pick again in 2 picks — 1 pick",
+      "You pick again after 2 more picks — you get 1",
     );
     expect(draftTurnText(null)).toBeNull();
   });

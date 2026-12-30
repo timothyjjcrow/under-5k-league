@@ -58,8 +58,8 @@ export function ResultCard({
       className={cn(
         "rounded-[var(--radius)] border px-4 py-3 sm:px-5 sm:py-4",
         result.myTeamWon
-          ? "border-success/50 bg-success/10"
-          : "border-danger/40 bg-danger/10",
+          ? "border-success/50 bg-[color-mix(in_srgb,var(--color-success)_10%,var(--color-bg))]"
+          : "border-danger/40 bg-[color-mix(in_srgb,var(--color-danger)_10%,var(--color-bg))]",
       )}
     >
       {/* The headline on its own line on a phone, the buttons under it; one
@@ -194,11 +194,13 @@ export function ResultCard({
                     <li
                       key={p.userId}
                       className={cn(
-                        "flex min-w-0 items-baseline justify-between gap-2 px-2.5 py-1 text-sm",
+                        // The whole name on its own line on a phone, the grade and Elo
+                        // under it: side by side, most names were cut to five letters.
+                        "flex min-w-0 items-baseline justify-between gap-x-2 px-2.5 py-1 text-sm max-sm:flex-wrap",
                         p.userId === viewerId && "bg-accent/10",
                       )}
                     >
-                      <span className="min-w-0 truncate">
+                      <span className="min-w-0 truncate max-sm:basis-full">
                         {p.name}
                         {p.userId === mvp?.userId ? (
                           <span className="ml-1.5 text-[11px] font-semibold text-accent">
@@ -211,7 +213,7 @@ export function ResultCard({
                           letter={grades.byUser[p.userId].letter}
                           score={grades.byUser[p.userId].score}
                           early={grades.status === "early"}
-                          className="ml-auto"
+                          className="sm:ml-auto"
                         />
                       ) : null}
                       {p.eloDelta !== null ? (

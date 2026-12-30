@@ -39,8 +39,8 @@ describe("landscape first paint", () => {
         mmrHint: null,
       },
     }));
-    expect(guest).toContain('href="/brand/landing-small.webp"');
-    expect(guest).toContain('href="/brand/landing.webp"');
-    expect(member).not.toContain("/brand/landing");
+    expect(guest).toContain('href="/brand/carved/stones-small.webp"');
+    expect(guest).toContain('href="/brand/carved/stones.webp"');
+    expect(member).not.toContain("/brand/carved/");
   });
 });

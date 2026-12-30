@@ -179,10 +179,9 @@ export function draftTurnText(turn: DraftTurn): string | null {
       ? `You’re on the clock — pick ${turn.pick} of ${turn.of}`
       : "You’re on the clock";
   }
-  const picks = turn.picks === 1 ? "1 pick" : `${turn.picks} picks`;
   return turn.wait <= 1
-    ? `You’re up next — ${picks}`
-    : `You pick again in ${turn.wait} picks — ${picks}`;
+    ? `You’re up next — ${turn.picks === 1 ? "1 pick" : `${turn.picks} picks`}`
+    : `You pick again after ${turn.wait} more picks — you get ${turn.picks}`;
 }
 
 /**

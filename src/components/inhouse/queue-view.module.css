@@ -9,12 +9,26 @@
   --carving-height: calc(100% + 8.5rem);
   --carving-reach: 30rem;
   --carving-fade: 80%;
-  --carving-dawn: 7rem;
+  --carving-dawn: 11rem;
 }
-/* Ten names lie over the stones here, so the fire burns lower. */
+/* Ten names lie over the stones here, so the fire burns lower, and each
+   name sits on a solid block of its own. */
 .waiting [data-carving],
 .occupied [data-carving] {
-  filter: brightness(0.72);
+  filter: brightness(0.6);
+}
+.slots {
+  background: #0b0f17b8;
+}
+/* The next game's controls stand right over the pool. */
+.next {
+  background: #0b0f17e6;
+  border: 1px solid var(--color-line);
+  border-radius: 0.875rem;
+  padding: 0.75rem 1rem;
+}
+.mine {
+  background: color-mix(in srgb, var(--color-accent) 13%, var(--color-bg));
 }
 .empty {
   display: flex;
@@ -60,7 +74,7 @@
     --carving-top: -4.5rem;
     --carving-height: 15rem;
     --carving-fade: 60%;
-    --carving-dawn: 5rem;
+    --carving-dawn: 7rem;
   }
   .empty {
     --sky: clamp(5rem, 100svh - 31rem, 12rem);

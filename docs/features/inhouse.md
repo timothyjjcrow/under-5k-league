@@ -1702,8 +1702,9 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   draft (`useBannerOffscreen`, `top-16`); "Run it back →" with its dismissal in
   localStorage (`e2e/inhouse-storage.spec.ts` covers blocked storage);
   `router.refresh()` when a lobby ends or after a void; `shouldFocusStage`
-  scrolls a member's stage into view once per stage, to 128px (`scroll-mt-32`:
-  the header plus the room's own header row, which 96px left half hidden). `/inhouse/history` shows
+  scrolls a member's stage into view once per stage, under the header and the
+  room's steps (`scroll-mt-38`; `md:scroll-mt-52` clears the pinned title row
+  too). `/inhouse/history` shows
   `INHOUSE_HISTORY_PAGE_SIZE` games a page, under a "Night of" heading per
   evening on the reader's clock (`inhouseNight`: a night ends at 6 AM). `/inhouse` page order is in
   `docs/features/pages-and-ui.md`.

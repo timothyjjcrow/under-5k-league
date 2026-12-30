@@ -468,12 +468,12 @@ export function NextGameQueueCard({
     >
       <Carving place="inhouse" />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
+        <div className={cn(styles.intro, "min-w-0")}>
           <div className="flex flex-wrap items-center gap-2">
             <h2 id={titleId} className="font-semibold">
               Queue for the next game
             </h2>
-            <Badge tone="accent">{present} queued</Badge>
+            <span className="rounded-full bg-bg"><Badge tone="accent">{present} queued</Badge></span>
           </div>
           <p className="mt-1 max-w-xl text-sm text-muted">
             {state.liveGames >= state.maxLiveGames
@@ -481,7 +481,7 @@ export function NextGameQueueCard({
               : "This game is underway. Ten in the queue start another game alongside it."}
           </p>
         </div>
-        <div className="shrink-0">
+        <div className={cn("shrink-0", state.me.isLoggedIn && styles.next)}>
           <QueueControls
             me={state.me}
             pending={pending}
@@ -795,7 +795,7 @@ export function QueueView({
               </div>
             </div>
 
-            <div className="min-w-0 px-3 pb-2.5 pt-2 max-[22.5rem]:p-2 md:p-4">
+            <div className={cn(styles.slots, "min-w-0 px-3 pb-2.5 pt-2 max-[22.5rem]:p-2 md:p-4")}>
               {/* One line at every width: a second line here cost a phone
                   its first screen once wider type (Linux's DejaVu) wrapped
                   it. Below md, the average gives way first: it sits in a
@@ -848,7 +848,7 @@ export function QueueView({
                     return (
                       <li
                         key={`open-${i}`}
-                        className="flex min-h-8 items-center gap-1.5 rounded-lg border border-dashed border-line/70 bg-bg/55 px-1.5 md:min-h-12 md:gap-2 md:rounded-xl md:px-3 md:py-1"
+                        className="flex min-h-8 items-center gap-1.5 rounded-lg border border-dashed border-line bg-bg/90 px-1.5 md:min-h-12 md:gap-2 md:rounded-xl md:px-3 md:py-1"
                       >
                         <span
                           aria-hidden
@@ -870,8 +870,8 @@ export function QueueView({
                       className={cn(
                         "flex min-h-8 min-w-0 items-center gap-1.5 rounded-lg border px-1.5 max-[22.5rem]:gap-1 max-[22.5rem]:px-1 transition-colors md:min-h-12 md:gap-2 md:rounded-xl md:px-2.5 md:py-[3px]",
                         isMe
-                          ? "border-accent/50 bg-accent/10"
-                          : "border-line bg-surface-2/85",
+                          ? cn(styles.mine, "border-accent/60")
+                          : "border-line bg-bg",
                       )}
                     >
                       <Avatar
@@ -948,7 +948,7 @@ export function QueueView({
                     {overflow.map((q) => (
                       <li
                         key={q.userId}
-                        className="flex min-w-0 items-center gap-1.5 rounded-full border border-line bg-surface-2/40 py-1 pl-1 pr-2.5 text-xs"
+                        className="flex min-w-0 items-center gap-1.5 rounded-full border border-line bg-bg py-1 pl-1 pr-2.5 text-xs"
                       >
                         <Avatar name={q.name} src={q.avatar} size={20} />
                         <PlayerLink

@@ -252,7 +252,7 @@ export const carvings = {
     sky: true,
     pale: 0,
     loose: [["star", 1]],
-    air: { look: true, stars: "always", mist: 0.6, flies: [8, 0.4, 0.98] },
+    air: { look: true, stars: "always", flies: [8, 0.4, 0.98] },
   },
   // Signing in, and the inhouse games already played: an opal moon over a
   // dark lake.
@@ -268,7 +268,7 @@ export const carvings = {
     sky: true,
     pale: 0,
     loose: [["star", 1]],
-    air: { look: true, stars: "always", mist: 0.7, flies: [6, 0.4, 1] },
+    air: { look: true, stars: "always", flies: [6, 0.4, 1] },
   },
 } as const satisfies Record<string, CarvingArt>;
 

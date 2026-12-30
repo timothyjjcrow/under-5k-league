@@ -126,7 +126,7 @@ function DuelAcceptPanel({
                   pushToast("info", "1v1 declined");
                 }
               }}
-              className={buttonClasses("ghost", "md")}
+              className={buttonClasses("ghost", "md", "max-sm:w-full")}
             >
               Decline 1v1
             </button>

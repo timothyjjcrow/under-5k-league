@@ -134,6 +134,37 @@
     animation-range: 4rem 11rem;
   }
 }
+/* Inhouse's row pins almost at once, so it turns solid at once too: the
+   room's steps pass right behind it. */
+.inhouse-title.carved-strip {
+  animation-range: 0.5rem 1.75rem;
+}
+/* The row is as wide as the page's columns but the carving runs on to the
+   window's edge, so once pinned the row covers that too. */
+@supports (animation-timeline: scroll()) {
+  @media (width >= 48rem) {
+    .carved-strip::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset-block: 0;
+      left: calc(50% - 50cqi);
+      width: 100cqi;
+      background: var(--color-bg);
+      animation: carved-strip-edge linear both;
+      animation-timeline: scroll(root);
+      animation-range: 4rem 11rem;
+    }
+    .inhouse-title.carved-strip::before {
+      animation-range: 0.5rem 1.75rem;
+    }
+  }
+}
+@keyframes carved-strip-edge {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes carved-strip {
   to {
     background-color: var(--color-bg);

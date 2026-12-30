@@ -1486,10 +1486,11 @@ export function InhouseRoom({
         )
       ) : null}
 
-      {/* scroll-mt clears the 64px sticky header and the room's own header
-          row above the stage (see shouldFocusStage): at 96px that row stopped
-          half under the header on every stage change. */}
-      <div ref={stageRef} className="scroll-mt-32">
+      {/* scroll-mt clears the 64px sticky header and the room's own steps
+          above the stage (see shouldFocusStage), and from md the pinned title
+          row as well: less, and the steps stop half under it on every stage
+          change. */}
+      <div ref={stageRef} className="scroll-mt-38 md:scroll-mt-52">
         {lobby ? (
           stageView(lobby, me, true)
         ) : otherLobbies.length === 0 ? (

@@ -32,7 +32,7 @@ export function OtherGameFold({
       onToggle={(e) => setOpen(e.currentTarget.open)}
       data-jump-group={jumpGroup}
       aria-label={name}
-      className="group/game rounded-[var(--radius)] border border-line bg-surface/40"
+      className="group/game rounded-[var(--radius)] border border-line bg-[color-mix(in_srgb,var(--color-surface)_40%,var(--color-bg))]"
     >
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 [&::-webkit-details-marker]:hidden">
         <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-success" />
