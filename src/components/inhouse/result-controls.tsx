@@ -21,21 +21,20 @@ export function scanStatusText(scan: { live: boolean; minutesLeft: number }) {
  *
  * "Check now" only appears once the automatic scan's window opens
  * (inhouseScanStatus): before that the game can't be over, and each press is
- * a ten-player OpenDota scan that could only fail. `folded` (Set up) keeps
- * both behind one disclosure so they don't compete with getting into the
- * Dota lobby. Otherwise they sit in one row (the match-ID form opens under
+ * a ten-player OpenDota scan that could only fail. `open` (Set up) shows
+ * both plainly: they sit in the set-up card's own "Record result" fold there. Otherwise they sit in one row (the match-ID form opens under
  * it), so the card holding them stays a few lines high. Never worded "Game
  * over": that is the button that frees the ten (GameOverControl), and one
  * name per control. The "records itself" sentence is the card's own line.
  */
 export function ResultControls({
-  folded = false,
+  open = false,
   scan,
   pending,
   act,
   className,
 }: {
-  folded?: boolean;
+  open?: boolean;
   scan: { live: boolean; minutesLeft: number };
   pending: boolean;
   act: (body: Record<string, unknown>) => unknown;
@@ -101,19 +100,12 @@ export function ResultControls({
   const summaryClass =
     "inline-flex min-h-10 cursor-pointer list-none items-center rounded py-2 text-xs text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:min-h-8 [&::-webkit-details-marker]:hidden";
 
-  if (folded) {
+  if (open) {
     return (
-      <details className={cn("group text-left", className)}>
-        <summary className={summaryClass}>
-          Played already and no result yet? Record it
-          <FoldChevron className="ml-1.5 group-open:rotate-180" />
-        </summary>
-        <div className="mt-1 max-w-lg space-y-3">
-          <p className="text-xs text-muted">{scanStatusText(scan)}</p>
-          {checkNow}
-          {form}
-        </div>
-      </details>
+      <div className={cn("max-w-lg", className)}>
+        {checkNow}
+        {form}
+      </div>
     );
   }
   return (

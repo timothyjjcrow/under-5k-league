@@ -128,6 +128,18 @@ export function inhousePickOrder(
   }
 }
 
+/**
+ * Which pick fills each of a team's drafted slots, 1-based and in slot order:
+ * the draft's empty slots say "Pick 4" with it, so the snake reads off the
+ * two rosters themselves.
+ */
+export function teamPickNumbers(
+  order: readonly (1 | 2)[],
+  team: number,
+): number[] {
+  return order.flatMap((t, i) => (t === team ? [i + 1] : []));
+}
+
 /** How many picks in a row `team` makes from `start` in the order. */
 function runFrom(order: readonly (1 | 2)[], start: number, team: 1 | 2) {
   let end = start;

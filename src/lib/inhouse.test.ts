@@ -540,18 +540,18 @@ describe("inhouseViewerSideLine", () => {
     expect(line(1, "unassigned")).toEqual({
       side: "radiant",
       tone: "move",
-      text: "You're in the lobby but not on your side yet — take a Radiant slot. The bot moves anyone on the wrong side back to unassigned.",
+      text: "You're in the lobby but not on your side yet — take a Radiant slot.",
     });
   });
 
-  it("names the wrong side a player sits on, and what the bot does about it", () => {
+  it("names the wrong side a player sits on, in one line", () => {
     expect(line(1, "dire")).toEqual({
       side: "radiant",
       tone: "move",
-      text: "You're in the lobby but on Dire, not your side — take a Radiant slot. The bot moves anyone on the wrong side back to unassigned.",
+      text: "You're in the lobby but on Dire, not your side — take a Radiant slot.",
     });
     expect(line(2, "radiant")?.text).toBe(
-      "You're in the lobby but on Radiant, not your side — take a Dire slot. The bot moves anyone on the wrong side back to unassigned.",
+      "You're in the lobby but on Radiant, not your side — take a Dire slot.",
     );
   });
 

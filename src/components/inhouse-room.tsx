@@ -1490,7 +1490,11 @@ export function InhouseRoom({
           above the stage (see shouldFocusStage), and from md the pinned title
           row as well: less, and the steps stop half under it on every stage
           change. */}
-      <div ref={stageRef} className="scroll-mt-38 md:scroll-mt-52">
+      <div
+        ref={stageRef}
+        data-stage
+        className="scroll-mt-18 md:scroll-mt-36 tall:scroll-mt-38 md:tall:scroll-mt-52"
+      >
         {lobby ? (
           stageView(lobby, me, true)
         ) : otherLobbies.length === 0 ? (

@@ -579,6 +579,7 @@ function inhouseLobbyPlan(
     lobby.players
       .filter((p) => p.team === n)
       .map((p) => ({
+        userId: p.userId,
         name: p.user.name ?? "Player",
         side,
         steamId: playingSteamId(p.user),

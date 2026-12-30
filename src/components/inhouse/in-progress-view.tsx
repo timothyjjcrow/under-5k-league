@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { CopyChip } from "@/components/copy-chip";
-import { inhouseGameOverOpen, inhouseScanStatus } from "@/lib/inhouse";
+import {
+  inhouseGameOverOpen,
+  inhouseScanStatus,
+  inhouseVoiceChannel,
+} from "@/lib/inhouse";
 import { gameOverComingText } from "@/lib/inhouse-room-view";
 import type { InhouseState } from "@/lib/inhouse-service";
 import { ElapsedClock } from "@/components/inhouse/clocks";
@@ -48,16 +52,16 @@ export function InProgressView({
   });
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2 lg:space-y-3">
       {/* One card: the game, its clock and who started it, the way out of it
           ("Game over") on the right, and the result's checks in one row. */}
       <section
         id={`stage-${lobby.id}`}
         tabIndex={-1}
         aria-label="Game in progress"
-        className="scroll-mt-36 rounded-2xl border border-info/40 bg-info/10 p-4 sm:p-5"
+        className="scroll-mt-36 rounded-xl border border-info/40 bg-info/10 p-3 sm:p-4"
       >
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
           <div className="min-w-0">
             <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 font-display text-xl font-semibold sm:text-2xl">
               <span className="relative flex h-2.5 w-2.5">
@@ -83,13 +87,13 @@ export function InProgressView({
             {gameOverComing ? (
               <p className="mt-1 text-xs text-muted">{gameOverComing}</p>
             ) : null}
-            {matchId ? (
-              <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                Dota match
-                <CopyChip value={matchId} label="Dota match ID" />
-              </p>
-            ) : null}
           </div>
+          {matchId ? (
+            <p className="flex items-center gap-2 text-xs text-muted sm:ml-auto">
+              Dota match
+              <CopyChip value={matchId} label="Dota match ID" />
+            </p>
+          ) : null}
           <GameOverControl
             lobby={lobby}
             me={me}
@@ -100,7 +104,7 @@ export function InProgressView({
         </div>
         {me.canRecord ? (
           <ResultControls
-            className="mt-3 border-t border-info/20 pt-2"
+            className="mt-2 border-t border-info/20 pt-1.5"
             scan={scan}
             pending={pending}
             act={act}
@@ -110,7 +114,17 @@ export function InProgressView({
 
       {/* Mid-game the rosters matter more than the lobby's details, which
           fold under one line (the bot panel inside keeps reporting). */}
-      <MatchupGrid lobby={lobby} myTeam={me.myTeam} needs={false} />
+      <MatchupGrid
+        lobby={lobby}
+        myTeam={me.myTeam}
+        viewerId={me.userId}
+        needs={false}
+        voice={
+          me.inLobby || me.isAdmin
+            ? (team) => inhouseVoiceChannel(lobby.slot, team)
+            : undefined
+        }
+      />
       {me.inLobby || me.isAdmin ? (
         <GameSetupCard
           lobby={lobby}

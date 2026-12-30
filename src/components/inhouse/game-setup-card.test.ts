@@ -23,7 +23,7 @@ describe("GameSetupCard's side line (source)", () => {
     );
     // The panel (always mounted, even when hidden) reports the seat.
     expect(code).toMatch(
-      /<DotaLobbyControls[^>]*onViewerSeat=\{setViewerSeat\}[^>]*\/>/,
+      /<DotaLobbyControls\s[^]*?onViewerSeat=\{setViewerSeat\}/,
     );
     expect(code).toMatch(
       /<p className="min-w-0 break-words text-sm font-semibold text-fg">\s*\{sideLine\.text\}\s*<\/p>/,
@@ -34,11 +34,15 @@ describe("GameSetupCard's side line (source)", () => {
 
   it("names it for assistive tech and puts it under the heading, above the bot panel", () => {
     expect(code).toMatch(/\{sideLine \? \(\s*<div\s+role="status"\s+aria-label="Your side"/);
-    const heading = code.indexOf(">Get into the Dota lobby<");
+    // The heading is the stage's own (ready-view.tsx), above this card.
+    const stage = stripLineComments(
+      sourceFile("src/components/inhouse/ready-view.tsx").text,
+    );
+    const heading = stage.indexOf("Get into the Dota lobby");
     const line = code.indexOf('aria-label="Your side"');
     const panel = code.indexOf("<DotaLobbyControls");
     expect(heading).toBeGreaterThan(-1);
-    expect(line).toBeGreaterThan(heading);
+    expect(stage.indexOf("<GameSetupCard")).toBeGreaterThan(heading);
     expect(panel).toBeGreaterThan(line);
     // One line, one name.
     expect(code.match(/aria-label="Your side"/g)).toHaveLength(1);
@@ -58,16 +62,16 @@ describe("GameSetupCard's path while it asks the bot (source)", () => {
     expect(code).toMatch(
       /const path = inhouseSetupPath\(\{ bot, handHosted \}\);/,
     );
-    expect(code).toMatch(/const botFirst = path === "bot";/);
+    expect(code).toMatch(/const byHand = path === "hand";/);
   });
 
   it("shows no by-hand step while checking", () => {
-    const checking = code.indexOf('{path === "checking" ? (');
-    const bot = code.indexOf(") : botFirst ? (", checking);
+    const checking = code.indexOf('path === "checking" ? (');
+    const bot = code.indexOf(") : byHand ? (", checking);
     expect(checking).toBeGreaterThan(-1);
     expect(bot).toBeGreaterThan(checking);
     const branch = code.slice(checking, bot);
     expect(branch).toContain("Checking the lobby bot…");
-    expect(branch).not.toMatch(/\{lobbyStep\}|\{ticketStep\}|\{manualStart\}/);
+    expect(branch).not.toMatch(/handSteps|manualStart/);
   });
 });

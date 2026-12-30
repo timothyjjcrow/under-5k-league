@@ -1,13 +1,23 @@
 "use client";
 
-import { buttonClasses } from "@/components/ui";
+import { useState } from "react";
+import { buttonClasses, textLink } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { inhouseReadyInPlay, inhouseScanStatus } from "@/lib/inhouse";
+import { DISCORD_INVITE_URL } from "@/lib/constants";
+import type { DotaLobbyPlayerView } from "@/lib/dota-lobby";
+import {
+  inhouseReadyInPlay,
+  inhouseScanStatus,
+  inhouseVoiceChannel,
+} from "@/lib/inhouse";
 import type { InhouseState } from "@/lib/inhouse-service";
 import { GameOverControl } from "@/components/inhouse/game-over-control";
 import { GameSetupCard } from "@/components/inhouse/game-setup-card";
 import { MatchupGrid } from "@/components/inhouse/matchup-grid";
-import { ResultControls } from "@/components/inhouse/result-controls";
+import {
+  ResultControls,
+  scanStatusText,
+} from "@/components/inhouse/result-controls";
 import type { RoomGameOver, RoomLobby } from "@/components/inhouse/shared";
 
 export function ReadyView({
@@ -28,91 +38,127 @@ export function ReadyView({
 }) {
   const inPlay = inhouseReadyInPlay(lobby.status, lobby.scanOpensAt, serverNow);
   const setup = me.inLobby || me.isAdmin;
+  // Who sits where in the bot's lobby, shown on the rosters' own rows.
+  const [seats, setSeats] = useState<readonly DotaLobbyPlayerView[] | null>(null);
+  const rosters = (
+    <MatchupGrid
+      lobby={lobby}
+      myTeam={me.myTeam}
+      viewerId={me.userId}
+      seats={seats}
+      voice={
+        setup ? (team) => inhouseVoiceChannel(lobby.slot, team) : undefined
+      }
+    />
+  );
   return (
-    <div className="space-y-3">
-      {/* One short card: teams are locked, what to do, and (once the game is
-          plausibly being played) the way out of it. */}
-      <section
-        id={`stage-${lobby.id}`}
-        tabIndex={-1}
-        aria-label="Teams are set"
-        className="scroll-mt-36 rounded-2xl border border-accent/40 bg-gradient-to-br from-accent/10 via-surface to-surface p-3.5 sm:p-5"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-          <div className="min-w-0">
-            <h2 className="font-display text-xl font-semibold sm:text-2xl">
+    // The whole set-up on one screen (Tim, 2026-12-30): what to do and the
+    // bot on the left, the ten with their seats and voice channels on the
+    // right; on a phone one above the other. Everything read once or rarely
+    // pressed folds into one row, so nothing is a scroll away.
+    <section
+      id={`stage-${lobby.id}`}
+      tabIndex={-1}
+      aria-label="Teams are set"
+      className={cn(
+        "scroll-mt-36 space-y-2 rounded-xl border border-accent/40 bg-gradient-to-br from-accent/10 via-surface to-surface p-2.5 short:max-sm:space-y-1.5 short:max-sm:p-2 sm:p-4",
+        setup &&
+          "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:items-start lg:gap-4 lg:space-y-0",
+      )}
+    >
+      <div className="min-w-0 space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className={cn("min-w-0", setup && "flex flex-wrap items-baseline gap-x-2 sm:block")}>
+            <h2 className="font-display text-lg font-semibold leading-tight sm:text-xl">
               Teams are set!
             </h2>
-            <p className="mt-1 max-w-xl text-sm text-muted">
-              {me.inLobby
-                ? "Get into the Dota lobby and your team’s voice channel, then play."
-                : "The teams are getting ready in Dota."}{" "}
-              The result records itself from OpenDota.
-            </p>
-            {setup && <a href={`#rosters-${lobby.id}`} className="mt-1 inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline xl:hidden">See both teams ↓</a>}
+            {setup ? (
+              <h3 className="text-xs font-normal leading-4 text-muted">
+                Get into the Dota lobby
+              </h3>
+            ) : (
+              <p className="text-xs leading-4 text-muted">
+                The teams are getting ready in Dota. The result records itself
+                from OpenDota.
+              </p>
+            )}
           </div>
-          {/* A game hosted by hand stays READY for its whole length, so once
-              it is plausibly being played the way out of it lives here too. */}
-          {inPlay ? (
-            <GameOverControl
-              lobby={lobby}
-              me={me}
-              serverNow={serverNow}
-              pending={pending}
-              gameOver={gameOver}
-            />
+          {setup && DISCORD_INVITE_URL ? (
+            <a
+              href={DISCORD_INVITE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className={textLink("-my-1 inline-flex min-h-8 shrink-0 items-center text-xs")}
+            >
+              <span>
+                <span className="max-sm:hidden">League </span>Discord ↗
+              </span>
+            </a>
           ) : null}
         </div>
-        {me.canRecord ? (
-          <ResultControls
-            folded
-            className="mt-2 border-t border-accent/20 pt-1"
-            scan={inhouseScanStatus(lobby.scanOpensAt, serverNow)}
+        {/* A game hosted by hand stays READY for its whole length, so once
+            it is plausibly being played the way out of it lives here too. */}
+        {inPlay ? (
+          <GameOverControl
+            lobby={lobby}
+            me={me}
+            serverNow={serverNow}
             pending={pending}
-            act={act}
+            gameOver={gameOver}
           />
         ) : null}
-      </section>
-
-      {/* Setup comes straight after "Teams are set": getting ten people into
-          one Dota lobby is the next thing everyone has to do. From xl the
-          rosters sit beside it instead of under it. */}
-      <div
-        className={cn(
-          "grid grid-cols-1 items-start gap-3",
-          setup && "xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]",
-        )}
-      >
         {setup ? (
           <GameSetupCard
             lobby={lobby}
             me={me}
+            onSeats={setSeats}
             manualStart={
               me.canStart ? (
                 // Optional since results record from here too: it only starts
                 // the game clock for the room and the Discord board. No confirm
                 // — an early tap costs nothing.
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-3 sm:px-5">
-                  <button
-                    disabled={pending}
-                    onClick={() => act({ action: "start" })}
-                    className={buttonClasses("secondary", "md")}
-                  >
-                    Start the game clock
-                  </button>
-                  <p className="min-w-0 flex-1 text-xs text-muted">
-                    Optional: once everyone is in the lobby, this shows the game
-                    as live here and on Discord.
-                  </p>
-                </div>
+                <button
+                  disabled={pending}
+                  onClick={() => act({ action: "start" })}
+                  className={buttonClasses("secondary", "sm", "min-h-9 whitespace-nowrap px-2 text-xs")}
+                >
+                  Start the game clock
+                </button>
               ) : null
+            }
+            folds={
+              me.canRecord
+                ? [
+                    {
+                      key: "result",
+                      label: "Record result",
+                      short: "Result",
+                      body: (
+                        <div className="space-y-2">
+                          <p className="text-xs text-muted">
+                            Played already and no result yet? The result
+                            records itself from OpenDota; this is for one that
+                            hasn&apos;t.{" "}
+                            {scanStatusText(
+                              inhouseScanStatus(lobby.scanOpensAt, serverNow),
+                            )}
+                          </p>
+                          <ResultControls
+                            open
+                            scan={inhouseScanStatus(lobby.scanOpensAt, serverNow)}
+                            pending={pending}
+                            act={act}
+                          />
+                        </div>
+                      ),
+                    },
+                  ]
+                : []
             }
           />
         ) : null}
-        <div id={`rosters-${lobby.id}`} data-page-jump="Match rosters" className="min-w-0 scroll-mt-36">
-          <MatchupGrid lobby={lobby} rail={setup} myTeam={me.myTeam} />
-        </div>
       </div>
-    </div>
+      {rosters}
+    </section>
   );
 }

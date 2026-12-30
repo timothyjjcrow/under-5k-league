@@ -308,6 +308,7 @@ export function DuelGameCard({
               kind="duel"
               id={game.id}
               onAvailability={setAvailability}
+              compact={{ show: true, board: true, folds: [] }}
             />
           </div>
           {showPanel ? null : (

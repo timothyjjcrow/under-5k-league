@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "./menus.css";
 
+/* A window with height to spare: a phone without its browser's toolbars, a
+   laptop past its shortest. The live inhouse stages fit the short one and
+   breathe in this one. */
+@custom-variant tall (@media (min-height: 740px));
+@custom-variant short (@media (max-height: 739.98px));
+
 /* /teams as a compact list: chosen with List, or a phone's default until the
    reader picks a view (`auto`, src/components/roster-directory.tsx). CSS
    decides, so a phone's first paint is already the list. */
