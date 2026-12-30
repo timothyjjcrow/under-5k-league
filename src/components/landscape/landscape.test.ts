@@ -10,19 +10,15 @@ vi.mock("./scene", () => {
 });
 
 describe("landscape first paint", () => {
-  it.each([
-    ["home", "river-gates"],
-    ["grove", "grove"],
-    ["inhouse", "landing"],
-  ] as const)("matches %s image hints to the two responsive CSS backgrounds", (place, file) => {
-    const html = renderToStaticMarkup(createElement(Landscape, { place }));
+  it("matches the image hints to the two responsive CSS backgrounds", () => {
+    const html = renderToStaticMarkup(createElement(Landscape));
     const hints = html.match(/<link [^>]*rel="preload"[^>]*>/g) ?? [];
     expect(hints).toHaveLength(2);
     for (const [size, suffix, query] of [
       ["small", "-small", "(width &lt; 48rem)"],
       ["full", "", "(width &gt;= 48rem)"],
     ]) {
-      const url = `/brand/${file}${suffix}.webp`;
+      const url = `/brand/landing${suffix}.webp`;
       const hint = hints.find((tag) => tag.includes(`href="${url}"`));
       expect(hint).toContain('as="image"');
       expect(hint).toContain('fetchPriority="high"');

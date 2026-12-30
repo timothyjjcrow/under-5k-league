@@ -65,8 +65,7 @@ export default async function RulesPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <LandscapeHeader
-        scene="bells"
-        compact
+        scene="guide"
         title="Rules"
         subtitle={rules.basis}
         action={

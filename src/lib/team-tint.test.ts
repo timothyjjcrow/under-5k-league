@@ -221,6 +221,13 @@ describe("every wash on the site", () => {
     }
   });
 
+  it("has the words' own shade above it on a carving", () => {
+    const names = sourceFile("src/app/matches/[id]/scoreboard.module.css").text;
+    expect(names).toMatch(/\.name::before \{[^}]*radial-gradient\([^}]*#0b0f17eb/);
+    const team = sourceFile("src/app/teams/[id]/page.tsx").text;
+    expect(team).toContain("cn(styles.identity, carving.shade)");
+  });
+
   it("sits on a background the contrast sweep covers", () => {
     // A Card with no background override (bg-surface), an opaque bg-surface
     // box, or a hero banner. Anything lighter needs its own sweep first.
@@ -233,6 +240,14 @@ describe("every wash on the site", () => {
         return "a card surface";
       }
       if (classes.includes(HERO_BANNER)) return "a hero banner";
+      // A match's or a team's carving. The wash lies on the wood at z-index
+      // -1, under the dark shade the words bring, so no text sits on it.
+      if (
+        /\bstyles\.(?:stage|arena)\b/.test(classes) &&
+        /(?:^|\s)-z-1(?=\s|$)/.test(propValue(el.attributes.get("className")) ?? "")
+      ) {
+        return "a carving, under the words' own shade";
+      }
       return null;
     };
     for (const el of washes) {

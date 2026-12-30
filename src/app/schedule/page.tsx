@@ -1446,8 +1446,8 @@ export default async function SchedulePage({ searchParams }: { searchParams?: Pr
       {views.length > 1 ? (
         <ViewTabs tabs={views} initial={initialView} page>
           <WhatIfProvider data={whatIf}>
-            <div className="schedule-views z-20 bg-bg">
-              <ViewTabList label="Schedule views" wide />
+            <div className="schedule-views carved-strip z-20 bg-bg">
+              <ViewTabList label="Schedule views" wide className="bg-transparent" />
             </div>
             <ViewTabPanel tab="matches" className="scroll-mt-32 space-y-5">
               {matchesView}

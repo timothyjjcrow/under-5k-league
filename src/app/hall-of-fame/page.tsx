@@ -153,7 +153,7 @@ export default async function HallOfFamePage() {
     return (
       <div>
         <LandscapeHeader
-          scene="summit"
+          scene="history"
           tall
           title="Hall of Fame"
           subtitle="Career leaders across every season."
@@ -293,10 +293,9 @@ export default async function HallOfFamePage() {
   return (
     <div className="space-y-6">
       <LandscapeHeader
-        scene="summit"
+        scene="history"
         tall
         title="Hall of Fame"
-        compact
         subtitle="Career leaders across every season."
         action={
           <Link href="/seasons" className={textLink("text-sm")}>Every champion <LinkArrow /></Link>

@@ -39,7 +39,7 @@ export function replayPath(clips: boolean, scope: Scope = {}) {
 
 export function ReplayHeader({ clips = false, scope }: { clips?: boolean; scope: Scope }) {
   return <>
-    <LandscapeHeader scene="match" title={clips ? "Clips" : "Replays"} compact detail
+    <LandscapeHeader scene="match" title={clips ? "Clips" : "Replays"}
       subtitle={clips ? "Community highlights. Clips may reveal results." : "Watch league broadcasts or jump to a game or moment."} />
     <TvNav current={clips ? clipsPath : replaysPath} replays={replayPath(false, scope)} clips={replayPath(true, scope)}>
     <SpoilerToggle />

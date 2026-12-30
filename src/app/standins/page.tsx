@@ -246,8 +246,7 @@ export default async function StandinsPage({
   return (
     <div className="mx-auto max-w-3xl">
       <LandscapeHeader
-        scene="relay"
-        compact
+        scene="teams"
         title="Standins"
         subtitle="Play a game for a team that is short, or find someone for yours."
       />

@@ -132,8 +132,7 @@ export default async function MetaPage({
     : season.name + " · archived";
   const pageTitle = (
     <LandscapeHeader
-      scene="forge"
-      compact
+      scene="heroes"
       title="Hero meta"
       subtitle={seasonSubtitle + " · The heroes the league picks, and who plays them most"}
       action={

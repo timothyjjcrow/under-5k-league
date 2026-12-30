@@ -181,7 +181,6 @@ export default async function InhouseHistoryPage({
     <div className="space-y-6">
       <LandscapeHeader
         scene="inhouse"
-        detail
         title="Inhouse history"
         subtitle={
           filtered

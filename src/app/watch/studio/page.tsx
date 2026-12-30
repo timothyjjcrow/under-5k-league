@@ -57,7 +57,7 @@ export default async function Studio({ searchParams }: {
     }),
   ]);
   const header = (match?: string) => <>
-    <LandscapeHeader scene="match" compact detail title="Stream a match"
+    <LandscapeHeader scene="match" title="Stream a match"
       subtitle="Start your video on Twitch. Choose what to share on league TV here." />
     <StreamNav current="live" match={match} />
   </>;

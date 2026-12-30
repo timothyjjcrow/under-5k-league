@@ -112,8 +112,7 @@ export default async function SeasonsPage() {
   return (
     <div className="space-y-8">
       <LandscapeHeader
-        scene="heartwood"
-        compact
+        scene="history"
         title="Seasons & champions"
         subtitle="Every season the league has run, who won it, and who played."
         action={

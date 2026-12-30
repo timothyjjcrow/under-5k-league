@@ -1077,7 +1077,7 @@ export function InhouseRoom({
   if (!state) {
     // Guests always see the queue. Start its backdrop alongside the first
     // room poll. Signed-in players may instead be returning to a live lobby.
-    if (!viewerId) preloadLandscape("inhouse");
+    if (!viewerId) preloadLandscape();
     return disconnected || connectionUnavailable ? (
       <section
         role="alert"

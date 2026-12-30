@@ -1,11 +1,20 @@
 .stage {
-  --veil:
-    linear-gradient(0deg, #08111ef7, #08111ec9 23%, transparent 56%),
-    linear-gradient(90deg, #050e1e77, transparent 37% 68%, #050e1e77);
-  --landscape-fade: 64%;
-  background: var(--color-bg);
   padding-bottom: 1.25rem;
   container-type: inline-size;
+}
+/* The carving is the stage's neighbour: a query container may start its own
+   layer, and the art has to stay under the whole page. */
+.series {
+  position: relative;
+  /* Gone by the notes under the tabs, which are see-through. */
+  --carving-height: clamp(30rem, 47cqi, 36rem);
+  --carving-fade: 54%;
+}
+@media (width < 40rem) {
+  .series {
+    --carving-height: 25rem;
+    --carving-fade: 58%;
+  }
 }
 
 /* The toolbar's shade normally runs on under the first line below it. Here
@@ -126,8 +135,16 @@
   line-height: 1.2;
   text-shadow: 0 1px 5px #020711;
   text-wrap: balance;
+  position: relative;
   overflow-wrap: anywhere;
   text-underline-offset: 0.18em;
+}
+.name::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1.25rem -3rem;
+  background: radial-gradient(closest-side, #0b0f17eb 40%, #0b0f1700);
 }
 .victory {
   display: block;
@@ -292,23 +309,6 @@
   }
   .badges {
     grid-row: 2;
-  }
-  /* Keep the faces between the badges and crests, even if the tools
-     or the final's extra badges take more than one line. */
-  .stage [data-landscape] {
-    grid-row: 1 / 3;
-    bottom: calc(2rem - var(--guardians));
-    background-size: auto var(--guardians);
-    background-position: 50% 100%;
-    --landscape-fade: 74%;
-    --veil:
-      linear-gradient(var(--color-bg) calc(100% - var(--guardians)),
-        transparent calc(100% - var(--guardians) + 2.75rem)),
-      linear-gradient(0deg, var(--color-bg), transparent 46%);
-  }
-  .stage [data-landscape] canvas {
-    top: auto;
-    height: var(--guardians);
   }
   .badges > span {
     padding-inline: 0.5rem;

@@ -57,7 +57,7 @@ export default async function PlayersPage() {
   if (!season) {
     return (
       <div className="space-y-6">
-        <LandscapeHeader scene="ridge" compact title="Players" />
+        <LandscapeHeader scene="players" tall title="Players" />
         <EmptyState
           title="League offseason"
           description="There is no active player pool right now. Browse past rosters and careers, compare league players, or join an inhouse while the next season is organized."
@@ -242,8 +242,8 @@ export default async function PlayersPage() {
   return (
     <div className={styles.directory}>
       <LandscapeHeader
-        scene="ridge"
-        compact
+        scene="players"
+        tall
         title="Players"
         subtitle={poolSubtitle({
           seasonName: season.name,
@@ -286,7 +286,7 @@ export default async function PlayersPage() {
           </div>
         }
       />
-      {showSteamJoin ? <SteamSignInNote className="leading-snug" /> : null}
+      {showSteamJoin ? <SteamSignInNote className="leading-snug text-fg" /> : null}
 
       {/* The pool is the page: this page is named Players, and post-draft
           "who is still available" is the question that brings a captain

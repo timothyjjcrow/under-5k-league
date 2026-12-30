@@ -86,7 +86,7 @@ export default async function TeamsPage({
   if (!season) {
     return (
       <div className="space-y-6">
-        <LandscapeHeader scene="harbor" title="Teams" />
+        <LandscapeHeader scene="teams" title="Teams" />
         <EmptyState
           title="League offseason"
           description="There are no active rosters right now. Past teams, standings, and champions remain available in Seasons & champions."
@@ -136,7 +136,7 @@ export default async function TeamsPage({
   if (teams.length === 0) {
     return (
       <div className="space-y-6">
-        <LandscapeHeader scene="harbor" title="Teams" subtitle={season.name} />
+        <LandscapeHeader scene="teams" title="Teams" subtitle={season.name} />
         <EmptyState
           title="No teams yet"
           action={
@@ -309,7 +309,7 @@ export default async function TeamsPage({
   return (
     <div className="space-y-5">
       <LandscapeHeader
-        scene="harbor"
+        scene="teams"
         title="Teams"
         subtitle={`${season.name} · ${teams.length} teams · ${season.teamSize} players per roster`}
         action={

@@ -112,10 +112,49 @@ plus `src/components/home/*`, `e2e-mid/helpers.ts` (layout probes),
   assists per game with `PER_GAME_MIN_GAMES`, kill involvement, sustain, GPM,
   net worth, most games, report card. No wins or win-rate ranking (they rank
   the team's record). Layout: [Stats pages](#stats-pages-leaders-meta-records-hall-of-fame-seasonsid).
-- **Every page top is one slim strip** (`<LandscapeHeader compact>`,
-  2026-12-28): the page's name, one line under it and the page's own buttons,
-  over the art. Four keep a scene of their own: Home for a visitor, a
-  champion's page, sign-in, and the live draft room.
+- **Every page top is one strip** (`<LandscapeHeader scene>`, 2026-12-28): the
+  page's name, one line under it and the page's own buttons, over the art.
+  `tall` gives it more room (Players, How it works, Hall of Fame). Home for a
+  visitor, a champion's page, sign-in, a profile and the live draft room set
+  theirs themselves; the draft's is thin while a player is up for bids.
+- **Every page opens on a carved landscape** (`<Carving place>`,
+  `src/components/carving/`, 2026-12-29): wood from the league logo with opal
+  set in it, lit by a flame. `carvings.ts` has one entry per place, and its
+  comments say which pages each is for; the files are in `/brand/carved`.
+  Sign-in shows the carving of the page it was opened from, and Season Wrapped
+  uses the stills. **Only the inhouse pages keep a painting**, the room's own
+  lake (`<Landscape>`, `src/components/landscape/`): Tim likes that room as it
+  is.
+  - **The server sends a lit still; the movement is extra.** `firelight.ts`
+    (WebGL) loads when the page is idle, draws over the still at 30 frames a
+    second, and stops off screen and in a hidden tab. Reduced motion, data
+    saver, a slow connection, no graphics card or a device that can't keep up
+    (`createPacer`) all keep the still, so nothing may depend on the canvas.
+  - **It lies at `z-index: -1` in the page's own layer** and fades out under
+    the first cards. No wrapper between it and the page may start a stacking
+    context or paint a background, and the band clips its sides only.
+    `--carving-height` and `--carving-fade` set where it ends: it must be gone
+    by the first see-through card.
+  - **Each page has a few passing effects, never all of them** (`air` in
+    `carvings.ts`, timed in `weather.ts`). Home: a gentle sun by day, mist that
+    clears as it climbs, pearl stars and fireflies by moonlight. Schedule:
+    far-off lightning and stars. Match: fireflies on the living side, a gust
+    of leaves across the river. Team: mist. Players: stars and a gust of snow.
+    Teams: mist and fireflies. Draft: thin mist. History: stars and snow.
+    Pick'em and fantasy: stars and blown sand. Profile: fireflies and a gust
+    of leaves. Heroes: lightning. Guide: mist and fireflies. Most also follow
+    the reader's mouse or scroll. Tim
+    picked these; he turned down a torch on the pointer, light from a tap, a
+    run of light down the river and opal that wakes on opening. The sun and
+    the lightning must stay soft (`carving.test.ts` caps how fast any of it
+    changes), and mist must lie in flat sheets, never curl into rings.
+  - **Words on the wood bring their own dark** (`.shade`, or a `::before` of
+    their own). Check 4.5:1 with the art moving, at phone and desktop widths. A
+    team's wash goes under that shade (`-z-1`; `team-tint.test.ts`).
+  - **No people or faces in a carving,** nothing that strobes, and the same
+    warm woods as the logo: Tim turned down every round that broke one of
+    these.
+  - Home alone has a moonlit night, on the sun and moon button (`sky.ts`).
 - **`/how-it-works` is the one-screen explainer** (`/features` redirects
   there); its rules are pure in `src/lib/how-it-works.ts` (tested). It prints
   the night through `seasonMatchNightLabel` (`match-night.ts`), never a
@@ -440,7 +479,8 @@ image has changed. The rules are in `next.config.ts`, and
   4.5:1 on every hue over the page, a card surface and the hero banners'
   lightest corner (`team-tint.test.ts`). On `surface-2` the success and danger
   Badges have no headroom left, so the same test reads each wash's host and
-  refuses any other background.
+  refuses any other background. On a carving (a match, a team) the wash lies
+  on the wood instead, at `-z-1`, under the dark shade the words bring.
 - **A stripe (`teamStripe`) marks a box that belongs to one team:** the
   Matchup and Scouting side boxes, and a box-score side when the game recorded
   which team played it (`radiantTeamId`/`direTeamId`; an unknown side stays
@@ -613,7 +653,7 @@ image has changed. The rules are in `next.config.ts`, and
   them all via `homePageSource()` (`test/support/source-files.ts`), so moving
   code between files never escapes a guard. `Home()` fetches matches once;
   `SeasonView` computes the scenario report once for every consumer.
-- **A visitor gets the painting; a signed-in player gets what is theirs**
+- **A visitor gets the big carving; a signed-in player gets what is theirs**
   (`slim`, 2026-12-28). For a visitor the hero is identity plus one control
   slot. Signed in, outside COMPLETE, it is a short strip with the season's
   name, then their own cards (`aside`: the next match and what waits on them;

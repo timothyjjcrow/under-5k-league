@@ -25,7 +25,7 @@ test("draft room on a phone: pool first, working anchor, unclipped clock bar", a
   );
   await expect(page.getByText(/Available ·/)).toBeVisible();
 
-  const hall = page.locator('[data-landscape="draft"]');
+  const hall = page.locator('[data-carving="draft"]');
   await expectFullWidthScene(page, hall);
   await expect(hall).toHaveAttribute("data-playing", "true");
 

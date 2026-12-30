@@ -109,8 +109,7 @@ export default async function ScrimsPage({
     return (
       <div className="space-y-6">
         <LandscapeHeader
-          scene="mill"
-          compact
+          scene="match"
           title="Scrims"
           subtitle="Casual practice games between teams, kept separate from league competition."
         />
@@ -203,8 +202,7 @@ export default async function ScrimsPage({
   return (
     <div className="space-y-5">
       <LandscapeHeader
-        scene="mill"
-        compact
+        scene="match"
         title="Scrims"
         subtitle={`${season.name} · Practice games between league teams, kept out of standings and records.`}
       />

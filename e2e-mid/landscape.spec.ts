@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import type { LandscapeName } from "../src/components/landscape/scene";
+import { type CarvingName, stillFiles } from "../src/components/carving/carvings";
 import {
   expectFullWidthScene,
   expectNoHorizontalOverflow,
@@ -19,11 +19,9 @@ function sampleFrame(canvas: Locator) {
   });
 }
 
-async function expectScenery(
-  page: Page,
-  place: LandscapeName,
-  playing: boolean,
-) {
+/** The painted lake behind the inhouse pages. */
+async function expectInhouse(page: Page, playing: boolean) {
+  const place = "inhouse";
   const scene = page.locator(`[data-landscape="${place}"]`);
   await expectFullWidthScene(page, scene);
   await expect(scene).toHaveAttribute("data-playing", String(playing));
@@ -81,15 +79,46 @@ async function expectScenery(
   }
 }
 
-// The duel archive shares the match painting, but it has its own navigation.
+/** A carved page: a lit still that reaches both edges, starts under the site
+ * header and uses the right copy. The live flame over it needs a graphics
+ * card, so carving-motion.spec.ts covers that. */
+async function expectCarving(page: Page, place: CarvingName, playing: boolean) {
+  const scene = page.locator(`[data-carving="${place}"]`);
+  await expect(scene).toHaveCount(1);
+  // Streamed content waits in a hidden box until its place on the page is ready.
+  await expect(page.locator("main h1").first()).toBeVisible();
+  await expect(scene).toHaveAttribute("data-playing", String(playing));
+  const { artwork, left, right, top, height } = await scene.evaluate(async (layer) => {
+    const url = getComputedStyle(layer).backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
+    if (!url) throw new Error("Missing carving");
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const box = layer.getBoundingClientRect();
+    return {
+      artwork: new URL(url).pathname,
+      left: box.left,
+      right: document.documentElement.clientWidth - box.right,
+      top: box.top,
+      height: box.height,
+    };
+  });
+  expect(artwork).toBe(stillFiles(place)[page.viewportSize()!.width < 768 ? "small" : "full"]);
+  expect(Math.abs(left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(right)).toBeLessThanOrEqual(1);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(height).toBeGreaterThan(140);
+  await expectNoHorizontalOverflow(page, place);
+}
+
 // Check the toolbar on the actual match, team and player detail pages.
 async function expectDetailScene(
   page: Page,
-  place: "match" | "arena" | "grove",
+  place: "match" | "team" | "profile",
   playing: boolean,
 ) {
-  await expectScenery(page, place, playing);
-  const scene = page.locator(`[data-landscape="${place}"]`);
+  await expectCarving(page, place, playing);
+  const scene = page.locator(`[data-carving="${place}"]`);
   const tools = scene.locator("..").locator(".landscape-tools");
   await expect(tools.getByRole("button", { name: "Share", exact: true })).toBeVisible();
   const artwork = (await scene.boundingBox())!;
@@ -116,13 +145,13 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
-    await expectScenery(page, "home", true);
+    await expectCarving(page, "home", true);
     await page
       .locator("#season-overview")
       .getByRole("link", { name: /Play an inhouse/ })
       .click();
 
-    await expectScenery(page, "inhouse", true);
+    await expectInhouse(page, true);
     await expect(
       page.getByRole("region", { name: "Inhouse queue" }),
     ).toBeInViewport({ ratio: 0.99 });
@@ -132,14 +161,14 @@ for (const viewport of [
       await openPageTab(page, "Inhouse", "Queue");
       await page.getByRole("link", { name: "Sign in to queue" }).click();
       await expect(page).toHaveURL(/\/login\?next=/);
-      await expectScenery(page, "inhouse", true);
+      await expectInhouse(page, true);
       await expect(
         page.getByRole("link", { name: "View the lobby as a guest" }),
       ).toHaveAttribute("href", "/inhouse");
     }
 
     await page.goto("/schedule");
-    await expectScenery(page, "crossing", true);
+    await expectCarving(page, "schedule", true);
     const calendar = page.getByRole("button", { name: "Add to calendar" });
     await calendar.click();
     const apps = page.getByRole("list", { name: "Calendar apps" });
@@ -158,16 +187,13 @@ for (const viewport of [
     await expect(teams).toHaveCount(2);
     await teams.first().click();
     await expect(page).toHaveURL(/\/teams\//);
-    await expectDetailScene(page, "arena", true);
-    const identity = page.locator('[data-landscape="arena"]').locator("..");
-    const teamId = new URL(page.url()).pathname.split("/").pop()!;
-    const canvas = identity.locator("canvas");
-    await expect(canvas).toHaveAttribute("data-team-hue", teamId);
+    await expectDetailScene(page, "team", true);
+    const identity = page.locator('[data-carving="team"]').locator("..");
     // The strip is thin enough for the team's tabs to start on the first screen.
     await expect(page.getByRole("tablist", { name: "Team pages" })).toBeInViewport({ ratio: 1 });
     await identity.locator('a[href^="/players/"]').first().click();
     await expect(page).toHaveURL(/\/players\//);
-    await expectDetailScene(page, "grove", true);
+    await expectDetailScene(page, "profile", true);
     noErrors();
   });
 }
@@ -178,9 +204,9 @@ test("reduced motion starts paused on home, the series page and the queue", asyn
   const noErrors = trackPageErrors(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expectScenery(page, "home", false);
+  await expectCarving(page, "home", false);
   await page.getByRole("button", { name: "Show moonlight" }).click();
-  const moonlight = page.locator('[data-landscape="home"] > div');
+  const moonlight = page.locator("[data-moon]");
   await expect(moonlight).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "Show sunset" }).click();
   await expect(moonlight).toHaveCSS("opacity", "0");
@@ -191,7 +217,7 @@ test("reduced motion starts paused on home, the series page and the queue", asyn
     .click();
   await expectDetailScene(page, "match", false);
   await page.goto("/inhouse");
-  await expectScenery(page, "inhouse", false);
+  await expectInhouse(page, false);
   noErrors();
 });
 
@@ -202,13 +228,13 @@ test("the sky can be held across navigation and returned to automatic mode", asy
   await page.setViewportSize({ width: 320, height: 720 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expectScenery(page, "home", false);
+  await expectCarving(page, "home", false);
   await page.getByRole("button", { name: "Show moonlight" }).click();
   await page.goto("/teams");
-  await expectScenery(page, "harbor", false);
+  await expectCarving(page, "teams", false);
   await page.goto("/");
-  await expectScenery(page, "home", false);
-  await expect(page.locator('[data-landscape="home"] > div')).toHaveCSS(
+  await expectCarving(page, "home", false);
+  await expect(page.locator("[data-moon]")).toHaveCSS(
     "opacity",
     "1",
   );
@@ -221,53 +247,53 @@ test("the sky can be held across navigation and returned to automatic mode", asy
   await expect(
     page.getByRole("button", { name: "Show moonlight" }),
   ).toBeFocused();
-  await expect(page.locator('[data-landscape="home"] > div')).toHaveCSS(
+  await expect(page.locator("[data-moon]")).toHaveCSS(
     "opacity",
     "0",
   );
   noErrors();
 });
 
-test("team sign-in and guide headers follow changes to reduced motion", async ({
+test("the queue, team sign-in and guide headers follow changes to reduced motion", async ({
   page,
 }) => {
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 760 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/teams");
-  await expectScenery(page, "harbor", true);
+  await page.goto("/inhouse");
+  await expectInhouse(page, true);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expectScenery(page, "harbor", false);
-  const surface = page.locator('[data-landscape="harbor"] canvas');
+  await expectInhouse(page, false);
+  const surface = page.locator('[data-landscape="inhouse"] canvas');
   const paused = await sampleFrame(surface);
   await page.reload();
-  await expectScenery(page, "harbor", false);
+  await expectInhouse(page, false);
   await expect
     .poll(async () => (await sampleFrame(surface)) === paused)
     .toBe(true);
   await page.goto("/login?next=/teams");
-  await expectScenery(page, "harbor", false);
+  await expectCarving(page, "teams", false);
   await expect(
     page.getByRole("link", { name: "View teams as a guest" }),
   ).toHaveAttribute("href", "/teams");
   await page.goto("/hall-of-fame");
-  await expectScenery(page, "summit", false);
+  await expectCarving(page, "history", false);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expectScenery(page, "summit", true);
+  await expectCarving(page, "history", true);
   await page.goto("/how-it-works");
-  await expectScenery(page, "trail", true);
+  await expectCarving(page, "guide", true);
   noErrors();
 });
 
-test("scenery stops offscreen and resumes on return", async ({ page }) => {
+test("the inhouse lake stops offscreen and resumes on return", async ({ page }) => {
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 664 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/schedule");
-  await expectScenery(page, "crossing", true);
+  await page.goto("/inhouse/history");
+  await expectInhouse(page, true);
 
   // Scroll past the artwork without changing the player's preference.
-  const canvas = page.locator('[data-landscape="crossing"] canvas');
+  const canvas = page.locator('[data-landscape="inhouse"] canvas');
   await page.evaluate(() =>
     window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
   );
@@ -281,11 +307,11 @@ test("scenery stops offscreen and resumes on return", async ({ page }) => {
     })
     .toBe(true);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await expectScenery(page, "crossing", true);
+  await expectInhouse(page, true);
   noErrors();
 });
 
-test("the Players panorama follows a resize and keeps Compare reachable", async ({
+test("the Players carving follows a resize and keeps Compare reachable", async ({
   page,
 }) => {
   const noErrors = trackPageErrors(page);
@@ -293,20 +319,7 @@ test("the Players panorama follows a resize and keeps Compare reachable", async 
   await page.goto("/players");
   for (const width of [320, 768, 1024, 1920, 3440, 1440]) {
     await page.setViewportSize({ width, height: 780 });
-    await expectScenery(page, "ridge", true);
-    if (width === 3440) {
-      // Check what reaches the screen. Sampling the canvas alone misses
-      // CSS that covers the kites. (The strip crops out the mist, the only
-      // thing that moved on the left.)
-      const ridge = page.locator('[data-landscape="ridge"]');
-      const { y, height } = (await ridge.boundingBox())!;
-      const capture = () =>
-        page.screenshot({ clip: { x: width / 2, y, width: width / 2, height } });
-      const before = await capture();
-      await expect
-        .poll(async () => before.equals(await capture()), { message: "The kites should move" })
-        .toBe(false);
-    }
+    await expectCarving(page, "players", true);
     await page
       .locator('main header a[href="/players/compare"]')
       .click({ trial: true });
@@ -322,21 +335,23 @@ test("league page headings span the desktop with the correct artwork", async ({
   await page.setViewportSize({ width: 1440, height: 800 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   for (const [path, place] of [
-    ["/news", "beacon"],
-    ["/teams", "harbor"],
-    ["/login?next=/teams", "harbor"],
-    ["/records", "library"],
-    ["/leaders", "archive"],
-    ["/seasons", "heartwood"],
-    ["/meta", "forge"],
-    ["/fantasy", "isles"],
-    ["/pickem", "orchard"],
-    ["/rules", "bells"],
-    ["/scrims", "mill"],
-    ["/standins", "relay"],
+    ["/news", "guide"],
+    ["/teams", "teams"],
+    ["/login?next=/teams", "teams"],
+    ["/records", "history"],
+    ["/leaders", "history"],
+    ["/seasons", "history"],
+    ["/meta", "heroes"],
+    ["/fantasy", "games"],
+    ["/pickem", "games"],
+    ["/rules", "guide"],
+    ["/scrims", "match"],
+    ["/standins", "teams"],
+    ["/players/compare", "profile"],
+    ["/watch", "match"],
   ] as const) {
     await page.goto(path);
-    await expectScenery(page, place, true);
+    await expectCarving(page, place, true);
     await expect(page.locator("main h1")).toHaveCount(1);
   }
   noErrors();
@@ -349,28 +364,34 @@ test("detail headings and filtered sign-in links keep their scene at phone width
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const [path, place] of [
-    ["/inhouse/history", "inhouse"],
-    ["/inhouse/history/duels", "inhouse"],
-    ["/players/compare", "ridge"],
-    ["/login?next=%2Fschedule%3Fweek%3D2", "crossing"],
-    ["/login?next=%2Fplayers%2Fcompare", "ridge"],
-    ["/login?next=%2Fdraft", "draft"],
-    ["/login?next=%2Fpickem", "orchard"],
-    ["/login?next=%2Ffantasy", "isles"],
-    ["/login?next=%2Fstandins", "relay"],
-    ["/login?next=%2Fscrims", "mill"],
-  ] as const) {
-    await page.goto(path);
-    await expectScenery(page, place, false);
-    const action = page
+  const usable = (path: string) =>
+    page
       .locator(
         path.startsWith("/login")
           ? 'main a[href^="/api/auth/steam"]'
           : "main header a",
       )
-      .first();
-    await action.click({ trial: true });
+      .first()
+      .click({ trial: true });
+  for (const path of ["/inhouse/history", "/inhouse/history/duels"]) {
+    await page.goto(path);
+    await expectInhouse(page, false);
+    await usable(path);
+  }
+  for (const [path, place] of [
+    ["/players/compare", "profile"],
+    ["/login?next=%2Fplayers%2Fcompare", "profile"],
+    ["/login?next=%2Fdraft", "draft"],
+    ["/login?next=%2Fpickem", "games"],
+    ["/login?next=%2Ffantasy", "games"],
+    ["/login?next=%2Fstandins", "teams"],
+    ["/login?next=%2Fscrims", "match"],
+    ["/login?next=%2Fschedule%3Fweek%3D2", "schedule"],
+    ["/login?next=%2Fplayers", "players"],
+  ] as const) {
+    await page.goto(path);
+    await expectCarving(page, place, false);
+    await usable(path);
   }
   noErrors();
 });

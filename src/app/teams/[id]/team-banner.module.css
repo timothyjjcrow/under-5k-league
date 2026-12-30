@@ -1,49 +1,9 @@
+/* The canyon falls run behind the crest and on past the numbers under it. */
 .arena {
-  display: flex;
-  flex-direction: column;
-  /* Keep the solar disc below the action row, even on a small phone.
-     The canvas and the painting use the same content rectangle. */
-  --sky-inset: clamp(0px, 4.25rem - 3.45vw, 2.5rem);
-  min-height: calc(clamp(18rem, 28vw, 31rem) + var(--sky-inset));
-  background: var(--color-bg);
-  --landscape-fade: 79%;
   --color-muted: #c5d3e6;
   --color-info: #a8d6ff;
-  --roof: linear-gradient(var(--color-bg) var(--sky-inset), transparent calc(var(--sky-inset) + 1.5rem));
-  --veil:
-    var(--roof),
-    linear-gradient(
-      90deg,
-      #050b165c 0%,
-      #050f1a72 29%,
-      #081220db 41%,
-      #081120b3 47%,
-      transparent 59%
-    ),
-    linear-gradient(0deg, #050e1d44, transparent 21%);
-}
-
-.arena [data-landscape] {
-  padding-top: var(--sky-inset);
-  background-origin: content-box;
-  background-position: 70% 0%;
-}
-.arena [data-landscape] canvas {
-  top: var(--sky-inset);
-  height: calc(100% - var(--sky-inset));
-}
-.arena :global(.landscape-tools)::before {
-  inset-block-end: -1.5rem;
-  background: linear-gradient(#070e19ed, #070e19ab calc(100% - 2.5rem), transparent);
-}
-@media (width > 110rem) {
-  .arena {
-    min-height: max(31rem, 24vw);
-    --landscape-fade: 82%;
-  }
-  .arena [data-landscape] {
-    background-position: 70% 27%;
-  }
+  --carving-height: clamp(27rem, 42cqi, 44rem);
+  --carving-fade: 38%;
 }
 .identity {
   position: relative;
@@ -51,9 +11,10 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.75rem 1.5rem;
   align-items: center;
-  width: 49%;
-  margin-block: auto;
-  padding-block: 1rem 1.375rem;
+  width: fit-content;
+  max-width: min(100%, 48rem);
+  margin-top: clamp(4rem, 8.5cqi, 8.5rem);
+  padding-block: 0.5rem 1.25rem;
 }
 .crest {
   grid-row: span 2;
@@ -65,12 +26,12 @@
   box-shadow: 0 8px 24px #0005;
 }
 .identity h1 {
-  font-size: clamp(2.125rem, 3.3vw, 3rem);
+  font-size: clamp(1.625rem, 3vw, 2.5rem);
   line-height: 1.08;
 }
 .detail {
   display: grid;
-  gap: 0.875rem;
+  gap: 0.5rem;
 }
 .stats {
   display: flex;
@@ -122,12 +83,8 @@
   .stats dd {
     font-size: clamp(1.125rem, 2.8vw, 1.5rem);
   }
-  .arena {
-    --veil: var(--roof), linear-gradient(90deg, #081120bb, #081120db 50%, transparent 72%);
-  }
   .identity {
     gap: 0.875rem;
-    width: 60%;
   }
   .detail {
     grid-column: 1 / -1;
@@ -139,39 +96,13 @@
 
 @media (width < 40rem) {
   .arena {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    min-height: 0;
-    --arena-height: clamp(11.375rem, 49vw, 15rem);
-    --sky-inset: calc(100% - var(--arena-height));
-    --landscape-fade: 74%;
-    --veil:
-      var(--roof),
-      linear-gradient(
-        0deg,
-        var(--color-bg) 4%,
-        #0e17269c 17%,
-        transparent 35%
-      ),
-      linear-gradient(90deg, #081220be, transparent 36%);
-  }
-  .arena [data-landscape] {
-    /* Anchor the scene to the bottom of the tools' grid row so that
-       extra captain or archive actions can wrap without hiding the sun. */
-    grid-row: 1 / 2;
-    bottom: calc(0.5rem - var(--arena-height));
-    padding-top: 0;
-    background-size: auto var(--arena-height);
-    background-position: 99% 100%;
-  }
-  .arena [data-landscape] canvas {
-    top: auto;
-    height: var(--arena-height);
+    --carving-height: 23rem;
+    --carving-fade: 45%;
   }
   .identity {
     width: 100%;
-    padding-block: calc(var(--arena-height) * 0.74 - 0.25rem) 0.875rem;
+    margin-top: 3.5rem;
+    padding-block: 0.25rem 0.75rem;
     gap: 0.75rem;
   }
   .crest {
@@ -211,44 +142,5 @@
   }
   .form dd {
     min-height: 1.5625rem;
-  }
-}
-
-/* The team's strip: the arena behind its crest and name, thin enough for the
-   roster to start on the first screen. */
-.arena.arena {
-  display: flex;
-  min-height: 0;
-  --sky-inset: 0px;
-  --landscape-fade: 84%;
-  --veil:
-    linear-gradient(90deg, #081120f2, #081120c9 42%, #08112059 75%, #08112033),
-    linear-gradient(0deg, var(--color-bg), transparent 40%);
-}
-.arena.arena [data-landscape] {
-  inset: 0;
-  height: 100%;
-  background-size: cover;
-  background-position: 70% 22%;
-}
-.arena.arena [data-landscape] canvas {
-  top: 0;
-  height: 100%;
-}
-.arena.arena .identity {
-  width: 100%;
-  max-width: 48rem;
-  padding-block: 0.5rem 1.25rem;
-}
-.arena.arena .identity h1 {
-  margin-top: 0;
-  font-size: clamp(1.625rem, 3vw, 2.5rem);
-}
-.arena.arena .detail {
-  gap: 0.5rem;
-}
-@media (width < 40rem) {
-  .arena.arena .identity {
-    padding-block: 0.25rem 0.75rem;
   }
 }

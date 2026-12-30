@@ -122,6 +122,23 @@
     scroll-margin-top: 8rem;
   }
 }
+/* A row of tabs lying on a carving: clear while the art is behind it, solid by
+   the time it is pinned with the page moving under it. Browsers without
+   scroll-driven animation keep it solid throughout. */
+@supports (animation-timeline: scroll()) {
+  .carved-strip {
+    background-color: transparent;
+    backdrop-filter: none;
+    animation: carved-strip linear both;
+    animation-timeline: scroll(root);
+    animation-range: 4rem 11rem;
+  }
+}
+@keyframes carved-strip {
+  to {
+    background-color: var(--color-bg);
+  }
+}
 .league-toasts {
   bottom: calc(var(--mobile-dock-height) + 1rem);
 }
@@ -145,6 +162,9 @@ body {
    The canvas fills the padding box without moving links or form controls. */
 body:has(.landscape-band) {
   container-type: inline-size;
+  /* A carving lies at z-index -1. A query container keeps its background to
+     itself, so without its own layer the page colour would paint over it. */
+  isolation: isolate;
 }
 .landscape-band {
   margin-inline: calc(50% - 50cqi);
@@ -176,6 +196,10 @@ body:has(.landscape-band) {
    additional captain or archive links can take a second line. */
 .landscape-band:has(> .landscape-tools) {
   overflow: clip;
+}
+/* A carving runs on below its header, so only the sides are clipped. */
+.landscape-band:has(> [data-carving]) {
+  overflow: clip visible;
 }
 .landscape-tools {
   position: relative;

@@ -1,33 +1,31 @@
-/* The calendar flyout must clear both the artwork and the section rail.
-   Clip only the scene, and keep the header below the sticky site nav. */
+/* The page's name and calendar, low on the storm coast. The calendar flyout
+   must clear both the artwork and the section rail, so nothing is clipped. */
 .header {
   position: relative;
-  isolation: isolate;
-  background: var(--color-bg);
-  --landscape-fade: 82%;
   color: #fff;
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding-block: 1.375rem 0.875rem;
-  min-height: clamp(11rem, min(17vw, 33svh), 19rem);
-  --veil:
-    linear-gradient(
-      90deg,
-      #091724ad 0%,
-      #091724f2 20%,
-      #091724c9 39%,
-      transparent 55%
-    ),
-    linear-gradient(0deg, #07102399, transparent 38%);
-  --focal-point: 66% 46%;
+  flex-flow: row wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  padding-block: clamp(7rem, 11cqi, 11rem) 0.75rem;
+  --carving-height: clamp(23rem, 34cqi, 27rem);
+  --carving-fade: 30%;
 }
-.header:has(button[aria-expanded="true"]) {
+/* Raise the flyout's own row, never the header: that would lift the carving
+   over the fixtures with it. */
+.header:has(button[aria-expanded="true"]) .footer {
   z-index: 25;
 }
 .copy {
-  width: min(60%, 34rem);
+  flex: 0 1 auto;
+  max-width: 100%;
   overflow-wrap: anywhere;
+}
+.copy h1 {
+  font-size: clamp(1.625rem, 2.6vw, 2.25rem);
+  line-height: 1.12;
+  text-wrap: balance;
 }
 .season {
   color: #ffcf7f;
@@ -36,25 +34,23 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   line-height: 1.5;
-  margin-bottom: 0.25rem;
-}
-.copy h1 {
-  font-size: clamp(2rem, 2.9vw, 2.75rem);
-  line-height: 1.12;
-  text-wrap: balance;
 }
 .progress {
-  font-size: 0.9375rem;
-  margin-top: 0.35rem;
+  margin-top: 0.125rem;
+  font-size: 0.875rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+.slot {
+  color: #cedeee;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
 .footer {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
   gap: 0.875rem;
-  margin-top: 0.4rem;
   font-size: 0.875rem;
 }
 .footer > div {
@@ -71,100 +67,22 @@
   background: #172e48;
   border-color: var(--color-accent);
 }
-@media (width < 64rem) {
-  .header {
-    --veil:
-      linear-gradient(90deg, #091724fa 10%, #091724cc 43%, transparent 72%),
-      linear-gradient(0deg, #071023ab, transparent 50%);
-  }
-}
 @media (width < 40rem) {
   .header {
-    --focal-point: 68% 51%;
-    padding-block: clamp(5.75rem, 25vw, 8rem) 0;
-    --landscape-fade: 72%;
-    min-height: 8.5rem;
-    --veil:
-      linear-gradient(90deg, #08152455, #0815242b 26%, transparent 57%),
-      linear-gradient(0deg, #091724 6%, #091724d9 34%, transparent 54%);
-  }
-  .header [data-landscape] {
-    height: min(100%, clamp(9rem, 36vw, 13rem));
+    padding-block: 7rem 0.25rem;
+    --carving-height: 21rem;
+    --carving-fade: 48%;
   }
   .copy {
-    width: 100%;
-  }
-  .season {
-    max-width: 100%;
-    color: #ffdfa5;
-    text-shadow: 0 1px 4px #010a13;
-  }
-  .copy h1 {
-    margin-top: 0;
-    font-size: clamp(1.65rem, 7.6vw, 2.05rem);
-    text-shadow: 0 1px 6px #061323;
-  }
-  .progress {
-    font-size: 0.875rem;
+    flex-basis: 100%;
   }
   .footer {
     gap: 0.45rem;
-    margin-top: 0.55rem;
     font-size: 0.8125rem;
     line-height: 1.4;
-  }
-  .footer > div {
-    margin-left: auto;
   }
   .footer button[aria-expanded] {
     padding-inline: 0.65rem;
     background: #182a40;
-  }
-}
-
-/* The thin strip inside pages open with (landscape-header.module.css). */
-.header.header {
-  flex-flow: row wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem 1.5rem;
-  min-height: clamp(6rem, 8.5vw, 8.5rem);
-  padding-block: 0.75rem;
-  --landscape-fade: 88%;
-  --veil:
-    linear-gradient(90deg, #081120f2, #081120c4 38%, #0811203d 72%, #08112026),
-    linear-gradient(0deg, var(--color-bg), transparent 45%);
-}
-.header.header [data-landscape] {
-  height: 100%;
-}
-.header.header .copy {
-  width: auto;
-  flex: 1 1 18rem;
-}
-.header.header .season {
-  margin-bottom: 0;
-}
-.header.header h1 {
-  font-size: clamp(1.625rem, 2.6vw, 2.25rem);
-}
-.header.header .progress {
-  margin-top: 0.125rem;
-  font-size: 0.875rem;
-}
-.header.header .footer {
-  margin-top: 0;
-}
-.slot {
-  color: #cedeee;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  text-shadow: 0 1px 4px #061323;
-}
-@media (width < 40rem) {
-  .header.header {
-    min-height: 0;
-    padding-block: 0.625rem 0.25rem;
-    --veil: linear-gradient(#081120b3, #081120a6 60%, var(--color-bg));
   }
 }

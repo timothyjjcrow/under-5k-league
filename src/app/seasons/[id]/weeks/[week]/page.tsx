@@ -222,8 +222,7 @@ export default async function WeekWrapPage({
   return (
     <div className="space-y-4">
       <LandscapeHeader
-        scene="crossing"
-        detail
+        scene="history"
         title={`Week ${week} wrap`}
         subtitle={
           progress.done
@@ -231,7 +230,8 @@ export default async function WeekWrapPage({
             : `${season.name} · ${progress.final} of ${progress.total} series final so far`
         }
       />
-      <div className="space-y-2">
+      {/* On a phone these lie right on the opal, so they bring their own dark. */}
+      <div className="space-y-2 max-sm:-mx-4 max-sm:bg-[linear-gradient(transparent,#0b0f17cc_1rem,#0b0f17cc_calc(100%-0.5rem),transparent)] max-sm:px-4">
         <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
           {/* While a season runs, Schedule is its page; its own page is the
               archive's (src/app/seasons/page.tsx sends its card there too). */}

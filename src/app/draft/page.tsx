@@ -17,7 +17,8 @@ import {
   loadStartDraftPreflight,
 } from "@/lib/draft-room-admin";
 import { DraftRoom } from "@/components/draft-room";
-import { Landscape } from "@/components/landscape/landscape";
+import { Carving } from "@/components/carving/carving";
+import carving from "@/components/carving/carving.module.css";
 import { draftChannelReady } from "@/lib/draft-notifications";
 import { draftScoutWanted } from "@/lib/draft-scout";
 import { loadDraftScoutInfo } from "@/lib/draft-scout-service";
@@ -34,6 +35,7 @@ import {
   undoLastSaleAction,
   voidCurrentLotAction,
 } from "@/app/actions/admin-captains-draft";
+import { cn } from "@/lib/utils";
 import styles from "./draft.module.css";
 
 // The link preview names the page and the season.
@@ -53,9 +55,9 @@ function DraftHeader({
   // Until the auction starts the room is where people get ready for it.
   const prep = !onClock && status !== DRAFT_STATUS.COMPLETE;
   return (
-    <header className={`landscape-band ${styles.hall}`} data-clock={onClock || undefined}>
-      <Landscape place="draft" />
-      <div className={styles.title}>
+    <header className={cn("landscape-band", styles.hall)} data-clock={onClock || undefined}>
+      <Carving place="draft" />
+      <div className={cn(styles.title, carving.shade)}>
         {seasonName && <p title={seasonName}>{seasonName}</p>}
         <h1 className="font-display font-bold tracking-tight">
           {!seasonName ? "Draft" : prep ? "Draft prep" : "Draft room"}

@@ -30,7 +30,7 @@ export function PlayerPageHeader({ player, active, subtitle, seasonId, story, ta
 }) {
   return (
     <>
-      <LandscapeHeader scene="grove" detail title={player.name} subtitle={subtitle}
+      <LandscapeHeader scene="profile" title={player.name} subtitle={subtitle}
         action={story || children ? (
           <div className="flex flex-wrap items-start gap-2 [&_button]:min-h-11">
             {children}

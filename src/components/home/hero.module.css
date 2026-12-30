@@ -18,7 +18,6 @@
   --color-info: #9dceff;
 }
 .banner {
-  isolation: isolate;
   position: relative;
   display: grid;
   gap: 1rem;
@@ -26,19 +25,8 @@
   padding: var(--sky-height) var(--inset) 1rem;
   --controls-top: calc(var(--sky-height) - 0.4375rem);
   --controls-right: var(--inset);
-  --art-height: clamp(9.625rem, 47cqi, 19rem);
-  --focal-point: 65% 12%;
-  --veil:
-    linear-gradient(40deg, #06101ef0 4%, transparent 47%),
-    linear-gradient(
-      transparent 44%,
-      #07142633 55%,
-      #091223ae 74%,
-      var(--color-bg) 100%
-    );
-}
-.banner [data-landscape] {
-  height: var(--art-height);
+  --carving-height: calc(var(--sky-height) + 17rem);
+  --carving-fade: 45%;
 }
 .copy,
 .panel {
@@ -100,7 +88,6 @@
 }
 .rail {
   padding: 0.875rem var(--inset);
-  background: linear-gradient(var(--color-bg), #111b2b 52%, var(--color-bg));
 }
 
 @media (min-width: 40rem) {
@@ -111,17 +98,8 @@
 
 @media (min-width: 48rem) {
   .banner {
-    --art-height: min(100%, 47rem);
-    --focal-point: 79% 12%;
-    --veil:
-      linear-gradient(
-        90deg,
-        #060f1b91,
-        #09101f33 24%,
-        transparent 45% 70%,
-        #050a1555
-      ),
-      linear-gradient(0deg, var(--color-bg), #080e1b77 15%, transparent 46%);
+    --carving-height: max(38rem, 50cqi);
+    --carving-fade: 50%;
     --controls-top: 1.2rem;
     min-height: clamp(30rem, 39.5cqi, 44rem);
     padding-block: 4.8rem 2rem;
@@ -141,7 +119,7 @@
     z-index: -1;
     pointer-events: none;
     inset: -5rem -9rem -2rem -10rem;
-    background: #060e20c9;
+    background: #0b0f17d9;
     mask-image:
       linear-gradient(transparent, #000b 22%, black 47% 87%, transparent),
       linear-gradient(90deg, transparent, black 22% 77%, transparent);
@@ -172,14 +150,9 @@
 @media (48rem <= width < 82rem) {
   .banner {
     padding-block-start: clamp(10rem, 20cqi, 13rem);
-    --art-height: min(100%, clamp(21rem, 42cqi, 33rem));
-    --focal-point: 74% 10%;
   }
   .copy::before {
-    background: #060e20db;
-  }
-  .banner [data-landscape] {
-    mask-image: linear-gradient(black 67%, transparent);
+    background: #0b0f17e6;
   }
 }
 @media (min-width: 64rem) {
@@ -205,7 +178,15 @@
   }
 }
 @media (width < 48rem) {
-  /* Leave both towers visible. Leave room beside the badges for the sky switch. */
+  .copy::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    inset: 1rem calc(-1 * var(--inset)) -1rem;
+    background: linear-gradient(#0b0f1700, #0b0f17c7 2.5rem, #0b0f17d9 calc(100% - 1rem), #0b0f1700);
+  }
+  /* Leave room beside the badges for the sky switch. */
   .eyebrow {
     min-height: 2rem;
     padding-right: 3.25rem;
@@ -242,19 +223,23 @@
   }
 }
 
+/* Leave the row to Auto and the sun or moon while a reader holds the light. */
+@media (width < 48rem) {
+  .banner:has([data-held]) .eyebrow {
+    max-width: calc(100% - 7.5rem);
+  }
+}
+
 /* A signed-in player's Home: a strip of the painting under the season's
    name, then their own cards on the page's columns. */
 .hero[data-slim] .banner {
-  --art-height: 100%;
   --controls-top: 0.75rem;
-  --focal-point: 65% 22%;
-  --veil: linear-gradient(90deg, #060f1bd9, #09101f66 45%, transparent 75%), linear-gradient(transparent 55%, var(--color-bg));
+  --carving-height: clamp(18rem, 27cqi, 28rem);
+  --carving-fade: 25%;
+  --carving-at: 50% 12%;
   display: block;
   min-height: 0;
   padding-block: 1rem 0.75rem;
-}
-.hero[data-slim] .banner [data-landscape] {
-  mask-image: none;
 }
 .hero[data-slim] .copy {
   max-width: none;
@@ -279,6 +264,20 @@
   gap: 0.75rem;
   align-items: start;
   padding: 0.25rem var(--inset) 0.75rem;
+}
+/* The line about the season and its numbers lie straight on the valley. */
+.mine > p,
+.mine .stats {
+  position: relative;
+}
+.mine > p::before,
+.mine .stats::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: -1rem calc(-1 * var(--inset));
+  background: linear-gradient(#0b0f1700, #0b0f17b3 1.25rem calc(100% - 1.25rem), #0b0f1700);
 }
 @media (min-width: 40rem) {
   .hero[data-slim] .banner {

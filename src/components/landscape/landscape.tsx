@@ -1,157 +1,24 @@
 "use client";
 
-import {
-  type CSSProperties,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import { hashHue } from "@/lib/team-hues";
-import { preloadLandscape, type LandscapeName } from "./paintings";
+import { type CSSProperties, useEffect, useRef } from "react";
+import { artClock, rememberArtClock, useArtMotion } from "./motion";
+import { preloadLandscape } from "./paintings";
 import styles from "./landscape.module.css";
 
-const reduce = "(prefers-reduced-motion: reduce)";
+const place = "inhouse";
 
-function initialMotion() {
-  const connection = (
-    navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }
-  ).connection;
-  return (
-    !window.matchMedia(reduce).matches &&
-    !connection?.saveData &&
-    !/(^|-)2g$/.test(connection?.effectiveType ?? "")
-  );
-}
-
-function subscribe(refresh: () => void) {
-  const media = window.matchMedia(reduce);
-  media.addEventListener("change", refresh);
-  return () => media.removeEventListener("change", refresh);
-}
-
-const still = () => false;
-
-// Keep a player's lighting choice on the way back from another page.
-// Motion remains a separate, device-wide preference.
-type Sky = "cycle" | "sunset" | "moonlight";
-const skyKey = "ggd2l:sky";
-const defaultSky = (): Sky => "cycle";
-function readSky(): Sky {
-  try {
-    const choice = sessionStorage.getItem(skyKey);
-    if (choice === "sunset" || choice === "moonlight") return choice;
-  } catch {
-    // No storage in this tab.
-  }
-  return "cycle";
-}
-function watchSky(refresh: () => void) {
-  window.addEventListener(skyKey, refresh);
-  return () => window.removeEventListener(skyKey, refresh);
-}
-let chosenSky: Sky | undefined;
-const currentSky = () => chosenSky ?? readSky();
-function chooseSky(choice: Sky) {
-  chosenSky = choice;
-  try {
-    if (choice === "cycle") sessionStorage.removeItem(skyKey);
-    else sessionStorage.setItem(skyKey, choice);
-  } catch {
-    // Keep the setting for client-side navigation.
-  }
-  window.dispatchEvent(new Event(skyKey));
-}
-
-// Keep the same point in the scene when the player returns to this page.
-type Playhead = { time: number; light: number; sky: Sky };
-const clocks = new Map<LandscapeName, Playhead>();
-const playheadKey = (place: LandscapeName) => "ggd2l:scenery:" + place;
-
-function readClock(place: LandscapeName, sky: Sky): Playhead {
-  try {
-    const value = sessionStorage.getItem(playheadKey(place));
-    const saved = value && JSON.parse(value);
-    if (
-      saved &&
-      Number.isFinite(saved.time) &&
-      saved.time >= 0 &&
-      saved.time <= Number.MAX_SAFE_INTEGER / 1000 &&
-      Number.isFinite(saved.light) &&
-      saved.light >= 0 &&
-      saved.light <= 1 &&
-      (saved.sky === "sunset" ||
-        saved.sky === "moonlight" ||
-        saved.sky === "cycle")
-    )
-      return saved;
-  } catch {
-    // A new tab, unavailable storage or a damaged entry starts at the opening frame.
-  }
-  return {
-    time: 0,
-    light: place === "home" && sky === "moonlight" ? 1 : 0,
-    sky,
-  };
-}
-
-function moonlit(time: number) {
-  const hour = time % 512;
-  return hour >= 155 && hour < 432;
-}
-
-export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: string }) {
-  const playing = useSyncExternalStore(subscribe, initialMotion, still);
+/** The moonlit lake behind the inhouse room and its history. Every other page
+ * has a carving (carving.tsx). */
+export function Landscape() {
+  const playing = useArtMotion();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const twilight = useRef<HTMLDivElement>(null);
-
-  const skyControl = useRef<HTMLButtonElement>(null);
-  const sky = useSyncExternalStore(watchSky, currentSky, defaultSky);
-  const [afterDusk, setAfterDusk] = useState(false);
-  const cycling = place === "home" && sky === "cycle";
-  const night = place === "home" && (cycling ? afterDusk : sky === "moonlight");
   useEffect(() => {
     const surface = canvas.current;
     if (!surface) return;
     const pen = playing ? surface.getContext("2d") : null;
     let paintScene: typeof import("./scene").paintScene | undefined;
     let loading = false;
-    // Use the same seasonal colour as the crest, including on a team
-    // created after the layout's palette was published. Never sample a
-    // remote logo or read computed styles on each animation frame.
-    const teamHue = pen && teamId
-      ? Number(getComputedStyle(surface).getPropertyValue("--team-hue").trim() || hashHue(teamId))
-      : undefined;
-    const tint = twilight.current;
-    const clock = clocks.get(place) ?? readClock(place, sky);
-    clocks.set(place, clock);
-    // Persist only when leaving the painting. Hidden time never advances it.
-    function remember() {
-      try {
-        sessionStorage.setItem(playheadKey(place), JSON.stringify(clock));
-      } catch {
-        // In-memory clocks still work for the lifetime of this document.
-      }
-    }
-    function updateLight(dt: number, instant = false) {
-      if (place !== "home") return;
-      const dark = cycling ? moonlit(clock.time) : sky === "moonlight";
-      const changed = clock.sky !== sky;
-      clock.sky = sky;
-      if (dark !== night) setAfterDusk(dark);
-      const shift = dt / (cycling ? 20 : 1.6);
-      if (instant || (!pen && changed)) clock.light = dark ? 1 : 0;
-      else
-        clock.light = dark
-          ? Math.min(1, clock.light + shift)
-          : Math.max(0, clock.light - shift);
-      if (tint && tint.style.opacity !== String(clock.light)) {
-        tint.style.opacity = String(clock.light);
-      }
-    }
-    updateLight(0);
+    const clock = artClock(place);
     let disposed = false;
     let frame = 0;
     let previous = 0;
@@ -168,7 +35,7 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, surface.width, surface.height);
       pen.setTransform(scale, 0, 0, scale, offsetX, offsetY);
-      paintScene(pen, place, clock.time, clock.light, teamHue);
+      paintScene(pen, clock.time);
     }
 
     const resize = ([entry]: ResizeObserverEntry[]) => {
@@ -210,7 +77,6 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
       const dt = previous ? Math.min(2 * interval, stamp - previous) / 1000 : 0;
       previous = stamp;
       clock.time += dt;
-      updateLight(dt);
       draw();
     };
     const update = () => {
@@ -218,7 +84,7 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
       cancelAnimationFrame(frame);
       previous = 0;
       nextFrame = 0;
-      if (document.hidden) remember();
+      if (document.hidden) rememberArtClock(place);
       else if (pen && visible) {
         if (paintScene) frame = requestAnimationFrame(tick);
         else if (!loading) {
@@ -231,8 +97,7 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
               update(); // Recheck visibility and disposal after the download.
             },
             () => {
-              // Keep the still painting and manual sky controls usable offline.
-              if (!disposed) updateLight(0, true);
+              // Keep the still painting offline.
               loading = false;
             },
           );
@@ -246,6 +111,7 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
     const size = new ResizeObserver(resize);
     observer.observe(surface);
     size.observe(surface);
+    const remember = () => rememberArtClock(place);
     document.addEventListener("visibilitychange", update);
     window.addEventListener("pagehide", remember);
     return () => {
@@ -257,74 +123,24 @@ export function Landscape({ place, teamId }: { place: LandscapeName; teamId?: st
       observer.disconnect();
       document.removeEventListener("visibilitychange", update);
     };
-  }, [cycling, night, place, playing, sky, teamId]);
+  }, [playing]);
 
-  const artwork = preloadLandscape(place);
-  const lightLabel = night ? "Show sunset" : "Show moonlight";
+  const artwork = preloadLandscape();
   return (
-    <>
-      <div
-        aria-hidden="true"
-        className={styles.scene}
-        style={
-          {
-            "--full-painting": `url("${artwork.full}")`,
-            "--small-painting": `url("${artwork.small}")`,
-            "--anchor": artwork.position,
-          } as CSSProperties
-        }
-        data-landscape={place}
-        data-playing={playing}
-      >
-        {place === "home" && <div className={styles.twilight} ref={twilight} />}
-        <canvas key={playing ? "motion" : "still"} ref={canvas} data-team-hue={teamId} />
-      </div>
-      {place === "home" && (
-        <div className={styles.controls} role="group" aria-label="Scenery">
-          {!cycling && (
-            <button
-              type="button"
-              className={styles.auto}
-              title="Restore automatic day and night"
-              aria-label="Auto · restore the day and night cycle"
-              onClick={() => {
-                chooseSky("cycle");
-                skyControl.current?.focus({ preventScroll: true });
-              }}
-            >
-              Auto
-            </button>
-          )}
-          <button
-            type="button"
-            ref={skyControl}
-            title={lightLabel}
-            aria-label={lightLabel}
-            className={styles.button}
-            onClick={() => chooseSky(night ? "sunset" : "moonlight")}
-          >
-            <svg
-              aria-hidden
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            >
-              {night ? (
-                <>
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
-                </>
-              ) : (
-                <path d="M21 14.5A10 10 0 0 1 9.5 3 9.5 9.5 0 1 0 21 14.5Z" />
-              )}
-            </svg>
-          </button>
-        </div>
-      )}
-    </>
+    <div
+      aria-hidden="true"
+      className={styles.scene}
+      style={
+        {
+          "--full-painting": `url("${artwork.full}")`,
+          "--small-painting": `url("${artwork.small}")`,
+          "--anchor": artwork.position,
+        } as CSSProperties
+      }
+      data-landscape={place}
+      data-playing={playing}
+    >
+      <canvas key={playing ? "motion" : "still"} ref={canvas} />
+    </div>
   );
 }

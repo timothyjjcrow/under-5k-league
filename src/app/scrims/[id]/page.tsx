@@ -388,8 +388,7 @@ export default async function ScrimDetailPage({
   return (
     <div className="space-y-6">
       <LandscapeHeader
-        scene="mill"
-        detail
+        scene="match"
         title={title}
         subtitle={`${scrim.season.name} scrim · Best of ${scrim.bestOf} · practice only, outside league standings`}
         action={

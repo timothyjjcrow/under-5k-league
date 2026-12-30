@@ -48,7 +48,7 @@ export default async function CasterProfile({ params }: { params: Promise<{ id: 
   const thanked = !!c.stars?.length;
   const login = live?.login ?? (c._count.broadcasts ? c.login : null);
   return <div className="space-y-4">
-    <LandscapeHeader scene="match" title={c.user.name} compact subtitle="League caster"
+    <LandscapeHeader scene="match" title={c.user.name} subtitle="League caster"
       action={live ? <WatchLink href={tvPath(live.match.id, live.login)} className={buttonClasses("primary")}>Watch live</WatchLink> :
         <Avatar name={c.user.name} src={c.user.avatar} userId={id} size={64} />} />
     <TvNav current="/watch/casters" />
