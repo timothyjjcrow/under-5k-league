@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { type CarvingName, stillFiles } from "../src/components/carving/carvings";
 import {
+  expectCarving,
   expectFullWidthScene,
   expectNoHorizontalOverflow,
   trackPageErrors,
@@ -77,38 +77,6 @@ async function expectInhouse(page: Page, playing: boolean) {
       )
       .toBeGreaterThan(2);
   }
-}
-
-/** A carved page: a lit still that reaches both edges, starts under the site
- * header and uses the right copy. The live flame over it needs a graphics
- * card, so carving-motion.spec.ts covers that. */
-async function expectCarving(page: Page, place: CarvingName, playing: boolean) {
-  const scene = page.locator(`[data-carving="${place}"]`);
-  await expect(scene).toHaveCount(1);
-  // Streamed content waits in a hidden box until its place on the page is ready.
-  await expect(page.locator("main h1").first()).toBeVisible();
-  await expect(scene).toHaveAttribute("data-playing", String(playing));
-  const { artwork, left, right, top, height } = await scene.evaluate(async (layer) => {
-    const url = getComputedStyle(layer).backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
-    if (!url) throw new Error("Missing carving");
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const box = layer.getBoundingClientRect();
-    return {
-      artwork: new URL(url).pathname,
-      left: box.left,
-      right: document.documentElement.clientWidth - box.right,
-      top: box.top,
-      height: box.height,
-    };
-  });
-  expect(artwork).toBe(stillFiles(place)[page.viewportSize()!.width < 768 ? "small" : "full"]);
-  expect(Math.abs(left)).toBeLessThanOrEqual(1);
-  expect(Math.abs(right)).toBeLessThanOrEqual(1);
-  expect(top).toBeGreaterThanOrEqual(0);
-  expect(height).toBeGreaterThan(140);
-  await expectNoHorizontalOverflow(page, place);
 }
 
 // Check the toolbar on the actual match, team and player detail pages.

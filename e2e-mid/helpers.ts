@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { expect, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { type CarvingName, stillFiles } from "../src/components/carving/carvings";
 
 /**
  * Wait until React has hydrated `target` and the main thread is idle
@@ -61,6 +62,43 @@ export async function expectFullWidthScene(page: Page, scene: Locator) {
     );
     expect(inset, `${layer} must reach both window edges`).toBeLessThanOrEqual(1);
   }
+}
+
+/** A carved page: a lit still that reaches both edges, starts under the site
+ * header and uses the right copy. The live flame over it needs a graphics
+ * card, so carving-motion.spec.ts covers that. */
+export async function expectCarving(
+  page: Page,
+  place: CarvingName,
+  playing: boolean,
+  atLeast = 140,
+) {
+  const scene = page.locator(`[data-carving="${place}"]`);
+  await expect(scene).toHaveCount(1);
+  // Streamed content waits in a hidden box until its place on the page is ready.
+  await expect(page.locator("main h1").first()).toBeVisible();
+  await expect(scene).toHaveAttribute("data-playing", String(playing));
+  const { artwork, left, right, top, height } = await scene.evaluate(async (layer) => {
+    const url = getComputedStyle(layer).backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
+    if (!url) throw new Error("Missing carving");
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const box = layer.getBoundingClientRect();
+    return {
+      artwork: new URL(url).pathname,
+      left: box.left,
+      right: document.documentElement.clientWidth - box.right,
+      top: box.top,
+      height: box.height,
+    };
+  });
+  expect(artwork).toBe(stillFiles(place)[page.viewportSize()!.width < 768 ? "small" : "full"]);
+  expect(Math.abs(left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(right)).toBeLessThanOrEqual(1);
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(height).toBeGreaterThanOrEqual(atLeast);
+  await expectNoHorizontalOverflow(page, place);
 }
 
 /**
