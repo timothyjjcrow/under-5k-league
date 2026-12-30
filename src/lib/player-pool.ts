@@ -582,6 +582,21 @@ function matchesPoolStatus(
   }
 }
 
+/** Whether a search names this player: by site name or Discord name, any
+ *  part, any case, with or without the "@" people paste. A viewer who may not
+ *  see handles gets them blank, so their search can't find one either. */
+function poolNameMatches(
+  player: { name: string; discordName?: string },
+  query: string,
+): boolean {
+  const q = query.trim().toLowerCase();
+  const handle = q.replace(/^@\s*/, "");
+  return (
+    player.name.toLowerCase().includes(q) ||
+    (handle !== "" && !!player.discordName?.toLowerCase().includes(handle))
+  );
+}
+
 /** Whether one row passes the filter, leaving out `skip` (to count that
  *  facet's own options). `heroIds` is the query's heroes, computed once. */
 function poolRowMatches(
@@ -593,8 +608,7 @@ function poolRowMatches(
 ): boolean {
   const q = filter.query.trim().toLowerCase();
   if (skip !== "query" && q) {
-    const byName = row.name.toLowerCase().includes(q);
-    if (!byName && ![...heroIds].some((id) => facts.heroIds.has(id))) {
+    if (!poolNameMatches(row, q) && ![...heroIds].some((id) => facts.heroIds.has(id))) {
       return false;
     }
   }
@@ -865,16 +879,16 @@ export function poolParamsQuery(
 }
 
 /** A row the search kept for a hero rather than its name: which heroes, and
- *  where each comes from, for the hint under the name. Empty when the name
- *  matched or the query names no hero. */
+ *  where each comes from, for the hint under the name. Empty when the site or
+ *  Discord name matched or the query names no hero. */
 export function poolHeroMatches(
-  player: { name: string; favoriteHeroes: string },
+  player: { name: string; favoriteHeroes: string; discordName?: string },
   scout: PoolScout | undefined,
   query: string,
   heroes: readonly { id: number; name: string }[],
 ): { heroId: number; text: string }[] {
   const q = query.trim().toLowerCase();
-  if (!q || heroes.length === 0 || player.name.toLowerCase().includes(q)) {
+  if (!q || heroes.length === 0 || poolNameMatches(player, q)) {
     return [];
   }
   const favorites = new Set(

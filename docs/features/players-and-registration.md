@@ -434,7 +434,13 @@ Grid, filter and URL rules: `pages-and-ui.md`.
   from `canViewLeagueDirectoryContact` (it also gates the "On Discord"
   filter, which would otherwise hide everyone); profile:
   `canViewLeagueContact` (`src/lib/visibility.ts`). In the pool the handle
-  and the marker are in the row's scouting card.
+  is on the closed row beside the site name (`RowDiscord`, the light rows past
+  the first screen too), and the card holds the copy button and the "no
+  Discord" marker.
+- **The search finds a player by site name or Discord name**
+  (`poolNameMatches`: any part, any case, a pasted "@" is fine). It reads the
+  same blanked payload, so a viewer who can't see handles can't find one by
+  searching, and the box names Discord only for viewers who can.
 - **Capture pub stats where medals are captured:** login (`ensurePubStats`,
   missing-only so login never pays a recurring call), `/me` link and refresh,
   and the player data refreshes (`results-and-opendota.md`). Never overwrite on
