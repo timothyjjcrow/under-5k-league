@@ -1492,7 +1492,7 @@ of averages.
   rows on a phone, the hint left to screen readers while a card shows its
   pair). The draft: the turn, its clock, the snake and the last pick in one
   banner, the pool first in the DOM, the teams beside it from lg
-  and under it, side by side, below that. Set up: one card, "Teams are set!"
+  and over it, side by side, below that. Set up: one card, "Teams are set!"
   with the bot's status, seat count and buttons beside the rosters from lg,
   each player's seat on their own row ([inhouse](inhouse.md#game-setup)). All
   of these fit one screen ([inhouse](inhouse.md#the-room-client)).

@@ -1717,7 +1717,7 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
     id survives. On a phone a button shows its `short` word and keeps the
     full label as its name.
   - **The draft shows the pool and both teams together,** on a phone too:
-    the pool in two columns, the teams side by side under it. Each side's
+    the teams side by side, then the pool in two columns. Each side's
     empty slots carry the number of the pick that fills them
     (`teamPickNumbers`), which is the pick order on a phone; from `md` the
     strip of picks shows as well.

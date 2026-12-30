@@ -985,8 +985,8 @@ describe("lobby invites and the seat report", () => {
     expect((await (await inhouse(lobby.id, "status")).json()).inviteScope).toBeNull();
   });
 
-  it("gives the browser names, sides and seats, never a Steam id", async () => {
-    const { lobby, radiantCaptain, radiantPlayer, direCaptain, steamIds } =
+  it("gives the browser site ids, names, sides and seats, never a Steam id", async () => {
+    const { lobby, radiantCaptain, radiantPlayer, direCaptain, override, steamIds } =
       await inhouseGame();
     inviteBot({
       players: [
@@ -999,10 +999,10 @@ describe("lobby invites and the seat report", () => {
     as(radiantPlayer);
     const body = await (await inhouse(lobby.id, "status")).json();
     expect(body.players).toEqual([
-      { name: "Radiant Captain", side: "radiant", seat: "radiant", invite: "sent", self: false },
-      { name: "Radiant Player", side: "radiant", seat: "unassigned", invite: "sent", self: true },
-      { name: "Dire Captain", side: "dire", seat: "absent", invite: "offline", self: false },
-      { name: "Override Player", side: "dire", seat: "absent", invite: "failed", self: false },
+      { userId: radiantCaptain.id, name: "Radiant Captain", side: "radiant", seat: "radiant", invite: "sent", self: false },
+      { userId: radiantPlayer.id, name: "Radiant Player", side: "radiant", seat: "unassigned", invite: "sent", self: true },
+      { userId: direCaptain.id, name: "Dire Captain", side: "dire", seat: "absent", invite: "offline", self: false },
+      { userId: override.id, name: "Override Player", side: "dire", seat: "absent", invite: "failed", self: false },
     ]);
     // The status is the status alone.
     expect(body.status).toEqual({ state: "ready", lobbyId: "30007027938516500" });
