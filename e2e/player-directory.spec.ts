@@ -1,4 +1,6 @@
+import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
+import { E2E_DB_URL } from "../playwright.config";
 import { expectNoHorizontalOverflow, trackPageErrors, untilHydrated } from "../e2e-mid/helpers";
 
 // The signup fixture has 17 registrations. This exercises the short final
@@ -70,4 +72,45 @@ test("the compact row picker fits a narrow phone and opens beyond its trigger", 
   await expect(page.locator("select:open")).toHaveCount(0);
   await expect(jump).toBeFocused();
   await expectNoHorizontalOverflow(page, "dismissed row picker");
+});
+
+test("a Discord name shows on the closed row and finds the player, for members only", async ({ page }) => {
+  const db = new PrismaClient({ datasources: { db: { url: E2E_DB_URL } } });
+  const clean = trackPageErrors(page);
+  const handle = "zq_discord_only_77";
+  const { userId, user } = await db.registration.findFirstOrThrow({
+    where: { status: "ACTIVE", season: { isActive: true } },
+    include: { user: true },
+    orderBy: { mmr: "asc" },
+  });
+  await db.user.update({ where: { id: userId }, data: { discordName: handle } });
+  const rows = page.locator('li[id^="pool-row-"]');
+  const search = page.getByRole("searchbox");
+  try {
+    // A visitor can't see the handle, or learn whose it is by searching.
+    const publicPage = await page.request.get("/players");
+    expect(await publicPage.text()).not.toContain(handle);
+    await page.goto("/players");
+    await untilHydrated(page, search);
+    await search.fill(handle);
+    await expect(rows).toHaveCount(0);
+
+    await page.goto("/api/auth/dev?name=Admin&steamId=76561190000000001&admin=1&redirect=/players");
+    await expect(search).toHaveAccessibleName("Search players, Discord names or heroes");
+    await untilHydrated(page, search);
+    for (const query of [handle, `@${handle.toUpperCase()}`, user.name]) {
+      await search.fill(query);
+      await expect(page.locator(`#pool-row-${userId}`)).toContainText(`${user.name}Discord: @${handle}`);
+    }
+    await search.fill(handle);
+    await expect(rows).toHaveCount(1);
+    await expect(page.locator("[data-pool-card]")).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await expect(rows.first().getByText(`@${handle}`)).toBeVisible();
+    await expectNoHorizontalOverflow(page, "a Discord name on a phone's row");
+    clean();
+  } finally {
+    await db.user.update({ where: { id: userId }, data: { discordName: user.discordName } });
+    await db.$disconnect();
+  }
 });

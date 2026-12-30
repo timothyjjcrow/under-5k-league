@@ -6,16 +6,18 @@ import { PlayerPool } from "./player-pool";
 let params = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useSearchParams: () => params }));
 
-function directory(query = "", count = 30) {
+function directory(query = "", count = 30, over: { showContact?: boolean; discord?: boolean } = {}) {
   params = new URLSearchParams(query);
   const players = Array.from({ length: count }, (_, i) => ({
     userId: `user${i}`, name: `Participant ${i}`, avatar: null, mmr: 4000 - i,
     rankTier: null, roles: "1,2", favoriteHeroes: "", captainNote: "",
-    wantsCaptain: false, drafted: false, accountId: null, discordName: "",
+    wantsCaptain: false, drafted: false, accountId: null,
+    discordName: over.discord ? `handle_${i}` : "",
     discordVerified: false,
   }));
   return renderToStaticMarkup(createElement(PlayerPool, {
     seasonId: "test", players, showDraftStatus: false, now: 0, listTitle: "Players",
+    showContact: over.showContact,
   }));
 }
 
@@ -27,6 +29,19 @@ describe("player directory first response", () => {
     expect(html).toContain("3971 MMR");
     expect(html).toContain("Follow Participant 0");
     expect(html).not.toContain("Follow Participant 29");
+  });
+
+  it("puts every Discord name on its closed row, and nothing where there is none", () => {
+    const html = directory("", 30, { showContact: true, discord: true });
+    expect(html).not.toContain("data-pool-card");
+    // The light rows past the first screen carry it too, so nothing jumps.
+    expect(html.match(/data-pool-discord/g)).toHaveLength(30);
+    expect(html).toContain("handle_0");
+    expect(html).toContain("handle_29");
+    expect(html).toContain("Search players, Discord names or heroes");
+    const hidden = directory();
+    expect(hidden).not.toContain("data-pool-discord");
+    expect(hidden).toContain("Search players or heroes");
   });
 
   it("folds a long pool to its first 30 rows, never hiding a linked card", () => {

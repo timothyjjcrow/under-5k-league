@@ -263,6 +263,19 @@ describe("the /players filters (standins share the table)", () => {
     expect(names({ query: "Lion" }, new Set([26]))).toEqual(["Free", "Sub"]);
     expect(names({ query: "invoker" }, new Set([74]))).toEqual(["Drafted"]);
   });
+  it("a search finds a player by Discord name, with or without the @", () => {
+    const handle = rows.find((r) => r.name === "Free")!.discordName;
+    expect(handle).not.toBe("");
+    expect("Free".toLowerCase()).not.toContain(handle.toLowerCase());
+    expect(names({ query: handle.toUpperCase() })).toEqual(["Free"]);
+    expect(names({ query: ` @${handle.slice(0, -1)} ` })).toEqual(["Free"]);
+    // A lone "@" names nobody, and a hidden handle ("") never matches.
+    expect(names({ query: "@" })).toEqual([]);
+    const hidden = rows.map((r) => ({ ...r, discordName: "" }));
+    expect(
+      filterPoolPage(hidden, facts, { ...EMPTY_POOL_FILTER, query: handle }, new Set()),
+    ).toEqual([]);
+  });
   it("does not mutate the input", () => {
     const before = rows.map((p) => p.name);
     names({ status: "standin", roles: ["1"] });
@@ -498,6 +511,10 @@ describe("poolHeroMatches", () => {
   it("is empty when the name matched or no hero is named", () => {
     expect(poolHeroMatches(mk({ name: "Lionheart" }), undefined, "lion", [lion])).toEqual([]);
     expect(poolHeroMatches(mk({ name: "Zed" }), undefined, "zed", [])).toEqual([]);
+    // Found by Discord name: no hero hint either.
+    const byHandle = { name: "Zed", favoriteHeroes: "Lion" };
+    expect(poolHeroMatches(mk(byHandle), undefined, "lion", [lion])).toHaveLength(1);
+    expect(poolHeroMatches(mk({ ...byHandle, discordName: "lionheart" }), undefined, "lion", [lion])).toEqual([]);
   });
 });
 

@@ -375,6 +375,7 @@ export function PlayerPool({
           setPanelOpen(true);
         }}
         panelCount={panelCount}
+        showContact={showContact}
       />
 
       <FilterPanel
@@ -539,7 +540,10 @@ export function PlayerPool({
                   id={`pool-row-${p.userId}`}
                   className="flex min-h-14 items-center justify-between gap-3 px-3 text-sm even:bg-surface sm:min-h-20 lg:min-h-[46px]"
                 >
-                  <PlayerLink userId={p.userId} className="[overflow-wrap:anywhere]">{p.name}</PlayerLink>
+                  <span className={NAME_LINE}>
+                    <PlayerLink userId={p.userId} className="[overflow-wrap:anywhere]">{p.name}</PlayerLink>
+                    <RowDiscord name={p.discordName} />
+                  </span>
                   <span className="shrink-0 tabular-nums">{p.mmr > 0 ? `${p.mmr} MMR` : "—"}</span>
                 </li>
               ) : (
@@ -609,6 +613,7 @@ function Toolbar({
   panelOpen,
   onPanelOpen,
   panelCount,
+  showContact,
 }: {
   jump: ReactNode;
   savedCount: number;
@@ -623,6 +628,7 @@ function Toolbar({
   panelOpen: boolean;
   onPanelOpen: () => void;
   panelCount: number;
+  showContact: boolean;
 }) {
   const active = activeFilters(filter, gates);
   return (
@@ -640,8 +646,13 @@ function Toolbar({
                 update({ query: "" });
               }
             }}
-            placeholder={savedCount ? "Name or hero…" : "Search players or heroes…"}
-            aria-label="Search players or heroes"
+            placeholder={
+              // Name Discord only where handles are shown, and so searched.
+              showContact
+                ? "Name, Discord or hero…"
+                : savedCount ? "Name or hero…" : "Search players or heroes…"
+            }
+            aria-label={showContact ? "Search players, Discord names or heroes" : "Search players or heroes"}
             className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-9 text-base outline-none placeholder-shown:pr-1 focus:border-accent/60 max-sm:placeholder:text-[13px] max-[430px]:pl-2 sm:text-[15px] [&::-webkit-search-cancel-button]:hidden"
           />
           <svg
@@ -1271,6 +1282,25 @@ function poolColumns(cols: { inhouse: boolean; pubs: boolean; favorites: boolean
 const ROW_GRID =
   "grid grid-cols-[1.75rem_minmax(0,1fr)_auto_auto_auto] gap-x-2 gap-y-1.5 pl-2.5 pr-1 max-[360px]:gap-x-1 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] sm:px-2.5 lg:[grid-template-columns:var(--pool-columns)] lg:gap-x-3 lg:gap-y-1 lg:px-3";
 
+/** A row's name with the Discord name beside it, or under it when the column
+ *  is too narrow for both. */
+const NAME_LINE = "flex min-w-0 flex-wrap items-baseline gap-x-2";
+
+/** The Discord name on the row itself, so a captain can match a chat name to
+ *  a player without opening cards. Plain text: the card has the copy button.
+ *  Blank for a player with none and for a viewer who may not see them (the
+ *  card says "no Discord" only to viewers who may). */
+function RowDiscord({ name }: { name: string }) {
+  if (!name) return null;
+  return (
+    <span data-pool-discord className="min-w-0 text-xs text-muted [overflow-wrap:anywhere]">
+      <span className="sr-only">Discord: </span>
+      <span aria-hidden>@</span>
+      {name.replace(/^@/, "")}
+    </span>
+  );
+}
+
 function PoolRow({
   saved,
   player: p,
@@ -1351,12 +1381,15 @@ function PoolRow({
           <span aria-hidden>
             <Avatar userId={p.userId} name={p.name} src={p.avatar} size={28} className="ring-1 ring-white/10" />
           </span>
-          <PlayerLink
-            userId={p.userId}
-            className="block text-sm font-semibold [overflow-wrap:anywhere] before:absolute before:inset-y-0 before:left-0 before:w-7"
-          >
-            {p.name}
-          </PlayerLink>
+          <span className={NAME_LINE}>
+            <PlayerLink
+              userId={p.userId}
+              className="text-sm font-semibold [overflow-wrap:anywhere] before:absolute before:inset-y-0 before:left-0 before:w-7"
+            >
+              {p.name}
+            </PlayerLink>
+            <RowDiscord name={p.discordName} />
+          </span>
         </span>
         {heroHits.length > 0 ? (
           <span className="row-start-2 mt-1 block min-w-0 text-xs text-accent [overflow-wrap:anywhere] max-lg:col-span-full lg:col-start-2">
