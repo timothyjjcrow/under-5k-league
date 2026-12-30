@@ -1,16 +1,12 @@
-/* Let the grove span both grid columns behind the name and season card. */
+/* The great tree stands behind the name and the season card, and on into the
+   numbers under them. */
 .cover {
   position: relative;
-  isolation: isolate;
-  background: var(--color-bg);
   --color-muted: #d2dfed;
   --color-info: #a3d5ff;
   --color-accent: #ffcd76;
-  --veil: linear-gradient(90deg, #061223ed 7%, #081322ce 38%, transparent 66%);
-}
-
-.cover [data-landscape] {
-  background-position: 69% 52%;
+  --carving-height: clamp(24rem, 36cqi, 38rem);
+  --carving-fade: 40%;
 }
 
 .banner {
@@ -68,21 +64,13 @@
   margin-top: 0.25rem;
 }
 
-/* Let the bridge cross above the stats, even when a player has enough
-   honors or a long enough name to change the height of the summary. */
+/* The boughs cross above the stats, even when a player has enough honors or
+   a long enough name to change the height of the summary. */
 @media (width >= 64rem) {
-  .cover:has(.withCard) {
-    --bridge-height: clamp(12rem, 16vw, 15rem);
-    --landscape-fade: 58%;
-  }
-  .cover:has(.withCard) [data-landscape] {
-    height: min(100%, var(--bridge-height));
-    background-position: 69% 61%;
-  }
   .withCard {
     grid-template-columns: minmax(0, 1fr) 54%;
     gap: 1.5rem;
-    padding-top: calc(var(--bridge-height) - 8rem);
+    padding-top: clamp(4rem, 8cqi, 7rem);
   }
   .withCard .tabs {
     grid-area: 2 / 1 / auto / -1;
@@ -106,34 +94,16 @@
   }
 }
 
-@media (40rem <= width < 64rem) {
-  /* The card stacks below the name, so keep the bridge near the top. */
-  .cover [data-landscape] {
-    max-height: 20rem;
-    mask-image: linear-gradient(black 64%, transparent);
-  }
-}
-
 @media (width < 40rem) {
   .cover {
-    --waterline: 7.5rem;
-    --landscape-fade: 72%;
-    --veil:
-      linear-gradient(0deg, #081322 1%, #08132288 10%, transparent 23%),
-      linear-gradient(90deg, #081322b8, #08132240 40%, transparent 66%);
-  }
-
-  .cover [data-landscape] {
-    /* Keep the bridge above the name even when long handles, titles or
-       the player's own signup link add rows. */
-    height: var(--waterline);
-    background-position: 74% 85%;
+    --carving-height: 22rem;
+    --carving-fade: 45%;
   }
 
   .banner {
     min-height: 0;
     justify-content: end;
-    padding-block: calc(var(--waterline) - 5rem) 1rem;
+    padding-block: 3.5rem 1rem;
   }
 
   .banner:has(.signature) {

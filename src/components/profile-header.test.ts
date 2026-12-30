@@ -82,7 +82,7 @@ describe("player profile identity panel", () => {
     expect(render({})).not.toContain('href="/meta/');
   });
 
-  it("spans the profile with one decorative grove and keeps unjoined accounts private", () => {
+  it("spans the profile with one decorative carving and keeps unjoined accounts private", () => {
     const unjoined = renderToStaticMarkup(createElement(UnjoinedProfile, {
       user: props.user, isSelf: false, poolListed: false,
     }));
@@ -90,7 +90,7 @@ describe("player profile identity panel", () => {
     expect(withCard).toContain("player-season-card");
     for (const html of [render({}), withCard, unjoined]) {
       expect(html).toContain("landscape-band");
-      expect(html.match(/data-landscape="grove"/g)).toHaveLength(1);
+      expect(html.match(/data-carving="profile"/g)).toHaveLength(1);
       expect(html).not.toMatch(/Play scenery|Pause scenery|View full artwork/);
     }
     expect(unjoined).not.toContain("private-handle");

@@ -167,8 +167,7 @@ export default async function PickemPage({
     return (
       <div className="space-y-6">
         <LandscapeHeader
-          scene="orchard"
-          compact
+          scene="games"
           title="Side games"
           subtitle={`${season.name}${readOnly ? " · archived" : ""}`}
         />
@@ -246,8 +245,7 @@ export default async function PickemPage({
   return (
     <div className="space-y-5">
       <LandscapeHeader
-        scene="orchard"
-        compact
+        scene="games"
         title="Side games"
         subtitle={`${season.name}${readOnly ? " · archived" : ""} · call every match, top the oracle board`}
         action={

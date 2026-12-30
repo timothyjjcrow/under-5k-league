@@ -174,8 +174,7 @@ export default async function LeadersPage({
     return (
       <div className="space-y-6">
         <LandscapeHeader
-          scene="archive"
-          compact
+          scene="history"
           title="Leaders"
           subtitle={season.isActive ? season.name : `${season.name} · archived`}
           action={titleAction}
@@ -426,8 +425,7 @@ export default async function LeadersPage({
           open the page, live on each week's own page (2026-12-28); the list
           of them stays under the rankings for #weekly-honors links. */}
       <LandscapeHeader
-        scene="archive"
-        compact
+        scene="history"
         title="Leaders"
         subtitle={`${season.name}${season.isActive ? "" : " · archived"} · Player and team rankings`}
         action={hasHonors ? (

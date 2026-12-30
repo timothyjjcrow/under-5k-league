@@ -87,8 +87,7 @@ export default async function NewsPage({ searchParams }: { searchParams: Promise
     <div className="mx-auto max-w-3xl space-y-4">
       <NewsHashLink />
       <LandscapeHeader
-        scene="beacon"
-        compact
+        scene="guide"
         title="League news"
         subtitle="The weekly newsletter and admin announcements"
       />

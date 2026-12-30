@@ -6,20 +6,21 @@ import { heroById, heroPortrait } from "@/lib/heroes";
 import { wrappedColors, type WrappedSlide, type WrappedStory } from "@/lib/wrapped";
 import styles from "./wrapped-slide.module.css";
 
-// The focal point of each league painting stays in view as the frame narrows.
-// Only the visible chapter requests a painting, always from this deployment.
+// The league's carved landscapes, and the inhouse room's own lake. The focal
+// point of each stays in view as the frame narrows. Only the visible chapter
+// requests a picture, always from this deployment.
 const scenes = {
-  intro: ["sunwing", "78%"],
-  record: ["starfall", "74%"],
-  heroes: ["forge", "70%"],
-  moment: ["isles", "71%"],
-  impact: ["beacon", "62%"],
-  pubs: ["harbor", "73%"],
-  inhouse: ["arena", "61%"],
-  partners: ["grove", "68%"],
-  rivals: ["fire-ring", "68%"],
-  honors: ["summit", "69%"],
-  final: ["sunfall", "48%"],
+  intro: ["carved/valley", "74%"],
+  record: ["carved/coast", "72%"],
+  heroes: ["carved/volcano", "68%"],
+  moment: ["carved/falls", "73%"],
+  impact: ["carved/glacier", "70%"],
+  pubs: ["carved/dunes", "62%"],
+  inhouse: ["landing", "68%"],
+  partners: ["carved/great-tree", "46%"],
+  rivals: ["carved/two-lands", "50%"],
+  honors: ["carved/cavern", "70%"],
+  final: ["carved/northern-lights", "66%"],
 } as const;
 
 // Draw a proportion only when the displayed mark explicitly gives both

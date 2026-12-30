@@ -57,7 +57,7 @@ describe("Season Wrapped slide art", () => {
     const assets = new Set<string>();
     for (const kind of Object.keys(wrappedColors) as WrappedSlide["kind"][]) {
       const html = render({ kind, slug: kind });
-      const asset = html.match(/\/brand\/[\w-]+-small\.webp/)?.[0];
+      const asset = html.match(/\/brand\/[\w/-]+-small\.webp/)?.[0];
       expect(asset).toBeDefined();
       const preload = html.match(/<link [^>]+>/)?.[0];
       expect(preload).toContain('rel="preload"');

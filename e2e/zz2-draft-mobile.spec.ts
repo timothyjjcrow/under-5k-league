@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import {
-  expectFullWidthScene,
+  expectCarving,
   expectNoHorizontalOverflow,
   trackPageErrors,
   untilHydrated,
@@ -25,9 +25,10 @@ test("draft room on a phone: pool first, working anchor, unclipped clock bar", a
   );
   await expect(page.getByText(/Available ·/)).toBeVisible();
 
-  const hall = page.locator('[data-landscape="draft"]');
-  await expectFullWidthScene(page, hall);
-  await expect(hall).toHaveAttribute("data-playing", "true");
+  // A strip while a player is up for bids: it ends above the controls.
+  await expectCarving(page, "draft", true, 72);
+  const hall = (await page.locator('[data-carving="draft"]').boundingBox())!;
+  expect(hall.height).toBeLessThanOrEqual(120);
 
   // Pool-first: on a phone the pool card must sit ABOVE the team cards. The
   // cards are located by their labelled section, not by a "max $" line: that

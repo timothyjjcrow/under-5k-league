@@ -114,8 +114,7 @@ export default async function HeroGamesPage({
   const header = (
     <>
       <LandscapeHeader
-        scene="forge"
-        detail
+        scene="heroes"
         title={hero.name}
         subtitle={`${season.isActive ? season.name : `${season.name} · archived`} · Every league game on ${hero.name} and the items players finished with`}
         action={

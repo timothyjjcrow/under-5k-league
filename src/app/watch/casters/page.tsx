@@ -51,7 +51,7 @@ export default async function Casters({ searchParams }: { searchParams: Promise<
     return "/watch/casters" + (params.size ? "?" + params : "");
   }
   return <div className="space-y-4">
-    <LandscapeHeader scene="match" title="Casters" compact detail
+    <LandscapeHeader scene="match" title="Casters"
       subtitle="Find channels, upcoming casts and replays. Follow a channel to see it first." />
     <TvNav current="/watch/casters" />
     <div className="flex flex-wrap items-center justify-between gap-3">

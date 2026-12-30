@@ -188,8 +188,8 @@ export default async function HowItWorksPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <LandscapeHeader
-        scene="trail"
-        guide
+        scene="guide"
+        tall
         eyebrow={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
             {season && <span className="text-muted [overflow-wrap:anywhere]">{season.name}</span>}

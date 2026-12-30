@@ -76,7 +76,7 @@ describe("match page captain tools order and anchors", () => {
     // first <details> inside a target, which unfolded the lobby steps and
     // the "Result didn't show up?" import form on every Captain tools jump.
     expect(PAGE).toMatch(
-      /<SectionNav\s+items=\{sectionItems\}\s+label="Match sections"\s+openNested="marked"\s*\/>/,
+      /<SectionNav\s+items=\{sectionItems\}\s+label="Match sections"\s+openNested="marked"\s+bare\s*\/>/,
     );
     // The clip form further down is marked on purpose: its links ask for it.
     for (const file of ["captain-tools.tsx", "reschedule.tsx", "standins.tsx", "report-result.tsx"]) {

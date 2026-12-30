@@ -14,7 +14,7 @@ export default async function StreamGraphics({ searchParams }: {
 }) {
   const [fixtures, params] = await Promise.all([getOverlayFixtures(), searchParams]);
   return <div className="space-y-4">
-    <LandscapeHeader scene="match" compact detail title="Stream a match"
+    <LandscapeHeader scene="match" title="Stream a match"
       subtitle="League artwork and scoreboards for your stream. No Twitch link needed." />
     <StreamNav current="graphics" />
     <GraphicsHub fixtures={fixtures} general={params.general === "1"} initial={params.match} />

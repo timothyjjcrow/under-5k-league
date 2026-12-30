@@ -58,7 +58,8 @@ import {
 } from "@/lib/player-stats";
 import { heroPagePath } from "@/lib/heroes";
 import { HeroIcon } from "@/components/hero-icon";
-import { Landscape } from "@/components/landscape/landscape";
+import { Carving } from "@/components/carving/carving";
+import carving from "@/components/carving/carving.module.css";
 import styles from "./team-banner.module.css";
 import { rosterHero } from "../team-directory";
 import { comparisonPath, teamProgress } from "../compare-data";
@@ -506,11 +507,11 @@ export default async function TeamPage({
     <div className="space-y-5">
       <div>
         <div>
-          <div className={cn(styles.arena, "landscape-band relative isolate bg-surface")}>
-            <Landscape place="arena" teamId={team.id} />
+          <div className={cn(styles.arena, "landscape-band relative")}>
+            <Carving place="team" />
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0"
+              className="pointer-events-none absolute inset-0 -z-1"
               {...teamTint(team.id, "to right")}
             />
             <div className="landscape-tools">
@@ -557,7 +558,7 @@ export default async function TeamPage({
                 ) : null}
               </span>
             </div>
-            <div className={styles.identity}>
+            <div className={cn(styles.identity, carving.shade)}>
               <div
                 className={styles.crest}
                 data-team-hue={team.id}
@@ -742,7 +743,7 @@ export default async function TeamPage({
 
       <SectionHashReveal ids={sectionIds} openNested="marked" />
       <ViewTabs key={team.id} tabs={tabs} page>
-        <div className="sticky top-16 z-20 border-b border-line bg-bg/95 backdrop-blur max-sm:[&_button]:px-1 max-sm:[&_button]:text-sm">
+        <div className="carved-strip sticky top-16 z-20 border-b border-line bg-bg/95 backdrop-blur max-sm:[&_button]:px-1 max-sm:[&_button]:text-sm">
           <ViewTabList label="Team pages" wide className="border-0 bg-transparent" />
         </div>
         <ViewTabPanel tab="overview">

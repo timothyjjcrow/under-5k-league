@@ -52,7 +52,7 @@ export default async function WatchPage({
   }));
   return (
     <div className="space-y-3 [&>.landscape-band]:min-h-28 sm:[&>.landscape-band]:min-h-36" data-tv-cursor={coverage ? streamListingCursor(coverage) : undefined}>
-      <LandscapeHeader scene="match" detail compact title={title} subtitle={guide.seasonName ?? undefined} />
+      <LandscapeHeader scene="match" title={title} subtitle={guide.seasonName ?? undefined} />
       <WatchBoard
         streams={[...matches, ...players]}
         follows={Object.fromEntries(creators.map(c => [c.label,

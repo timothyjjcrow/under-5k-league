@@ -1,7 +1,7 @@
 import Link from "@/components/app-link";
 import type { ReactNode } from "react";
 import { SectionNav } from "@/components/section-nav";
-import { Landscape } from "@/components/landscape/landscape";
+import { Carving } from "@/components/carving/carving";
 import styles from "./hero.module.css";
 import { Badge, LinkArrow, TeamCrest, textLink } from "@/components/ui";
 import type { SessionUser } from "@/lib/auth";
@@ -146,12 +146,12 @@ export function Hero({
   return (
     <section
       id={phase === "REGULAR_SEASON" ? "season-overview" : undefined}
-      className={cn(styles.hero, "scroll-mt-32 bg-bg")}
+      className={cn(styles.hero, "scroll-mt-32")}
       data-phase={phase}
       data-slim={slim || undefined}
     >
       <div className={styles.banner}>
-        <Landscape place="home" />
+        <Carving place="home" />
         <div className={styles.copy}>
           <div
             className={cn(

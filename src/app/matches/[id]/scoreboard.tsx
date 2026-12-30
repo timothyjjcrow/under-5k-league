@@ -1,5 +1,5 @@
 import { SiteResult } from "@/components/tv-spoilers";
-import { Landscape } from "@/components/landscape/landscape";
+import { Carving } from "@/components/carving/carving";
 import styles from "./scoreboard.module.css";
 import Link from "@/components/app-link";
 import { prisma } from "@/lib/prisma";
@@ -131,24 +131,24 @@ export async function MatchScoreboard({
     : null;
 
   return (
-    <div id="series-score" className="scroll-mt-24">
+    <div id="series-score" className={cn(styles.series, "scroll-mt-24")}>
+      <Carving place="match" />
       <div
         className={cn(
           styles.stage,
-          "landscape-band relative isolate overflow-hidden bg-surface",
+          "landscape-band relative overflow-hidden",
         )}
       >
-        <Landscape place="match" />
         {/* Each half washed faintly in its team's colour, clearing before the
-          score in the middle. */}
+          score in the middle. It lies on the wood, under the names' shade. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 w-1/2"
+          className="pointer-events-none absolute inset-y-0 left-0 -z-1 w-1/2"
           {...teamTint(match.homeTeamId, "to right")}
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 right-0 w-1/2"
+          className="pointer-events-none absolute inset-y-0 right-0 -z-1 w-1/2"
           {...teamTint(match.awayTeamId, "to left")}
         />
         {/* Each side glows with its team's own color identity (home left, away right). */}

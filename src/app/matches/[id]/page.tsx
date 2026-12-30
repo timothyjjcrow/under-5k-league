@@ -341,11 +341,14 @@ export default async function MatchDetailPage({
       {/* Keep the report reachable even on a phone where it starts closed.
           Played matches have their own game chips and box-score controls. */}
       {sectionItems.length >= 3 ? (
-        <SectionNav
-          items={sectionItems}
-          label="Match sections"
-          openNested="marked"
-        />
+        <div className="border-b border-line-soft">
+          <SectionNav
+            items={sectionItems}
+            label="Match sections"
+            openNested="marked"
+            bare
+          />
+        </div>
       ) : null}
 
       {!match.season.isActive ? (

@@ -1,0 +1,119 @@
+/* A carving lies under the page itself, not inside its header, so it can run
+   on behind the first cards and dissolve into the page. Pages set how tall it
+   is (--carving-height), where it starts to go (--carving-fade) and, for an
+   unusual shape, which part to keep (--carving-at). */
+.scene {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: calc(50% - 50cqi);
+  width: 100cqi;
+  height: var(--carving-height, clamp(29rem, 45cqi, 46rem));
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--full) var(--carving-at, var(--at)) / cover no-repeat;
+  mask-image: linear-gradient(#000 var(--carving-fade, 52%), transparent 98%);
+}
+.scene > canvas,
+.moon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The live picture grows out of the still under it. */
+.scene > canvas {
+  opacity: 0;
+  transition: opacity 1.4s ease-in-out;
+}
+.scene > canvas[data-lit] {
+  opacity: 1;
+}
+/* Moonlight for the still picture. The live one has its own. */
+.moon {
+  opacity: 0;
+  background: #27488f;
+  mix-blend-mode: color;
+}
+/* Phones get the small still. Match SMALL_CARVING in carvings.ts. */
+@media (width < 48rem) {
+  .scene {
+    height: var(--carving-height, 24rem);
+    background-image: var(--small);
+    background-position: var(--carving-at, var(--small-at));
+  }
+}
+
+/* The firelight falls away behind words set straight on the wood. */
+.shade {
+  position: relative;
+}
+.shade::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: var(--shade-inset, -3.5rem -7rem -3rem -9rem);
+  background: radial-gradient(closest-side, #0b0f17f2 48%, #0b0f17b3 72%, #0b0f1700);
+}
+@media (width < 40rem) {
+  .shade::before {
+    inset: var(--shade-inset, -2.25rem -1rem -1.5rem);
+    background: linear-gradient(#0b0f1700, #0b0f17d9 2rem calc(100% - 1.25rem), #0b0f1700);
+  }
+}
+
+.controls {
+  position: absolute;
+  z-index: 2;
+  top: var(--controls-top, 0.75rem);
+  right: var(--controls-right, 0.75rem);
+  display: flex;
+  gap: 0.4rem;
+}
+.button {
+  display: grid;
+  place-items: center;
+  --target: 2.625rem;
+  width: var(--target);
+  height: var(--target);
+  flex-shrink: 0;
+  cursor: pointer;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(6 14 28 / 82%);
+  border: 1px solid rgb(220 237 255 / 28%);
+  box-shadow: 0 2px 8px #020a2033;
+}
+.button:hover,
+.button:focus-visible {
+  background: #111e32;
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+@media (pointer: coarse), (width < 40rem) {
+  .button {
+    --target: 2.75rem;
+  }
+}
+.controls button:focus-visible {
+  outline: 2px solid #ffd088;
+  outline-offset: 2px;
+}
+.auto {
+  position: absolute;
+  right: calc(100% + 0.4rem);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 0.8rem;
+  min-height: 2.75rem;
+  color: white;
+  background: rgb(6 14 28 / 85%);
+  border: 1px solid #dce5ff52;
+  border-radius: 2rem;
+}
+.auto:is(:hover, :focus-visible) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}

@@ -177,8 +177,7 @@ export default async function RecordsPage({
   return (
     <div className="space-y-6">
       <LandscapeHeader
-        scene="library"
-        compact
+        scene="history"
         title="Record book"
         subtitle={selectedSeason
           ? `The best single-game performances of ${selectedSeason.name}.`

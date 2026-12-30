@@ -189,8 +189,7 @@ export default async function FantasyPage({
     return (
       <div className="space-y-6">
         <LandscapeHeader
-          scene="isles"
-          compact
+          scene="games"
           title="Side games"
           subtitle={`${season.name}${readOnly ? " · archived" : ""}`}
         />
@@ -217,7 +216,7 @@ export default async function FantasyPage({
   if (!readOnly && !phaseOpen && season.status !== "COMPLETE") {
     return (
       <div className="space-y-6">
-        <LandscapeHeader scene="isles" compact title="Side games" subtitle={season.name} />
+        <LandscapeHeader scene="games" title="Side games" subtitle={season.name} />
         {bar(isFinal ? "No standings" : "Opens after the draft")}
         <EmptyState
           action={<SeasonBrowseLink seasonId={season.id} />}
@@ -388,8 +387,7 @@ export default async function FantasyPage({
   return (
     <div className="space-y-4">
       <LandscapeHeader
-        scene="isles"
-        compact
+        scene="games"
         title="Side games"
         subtitle={`${season.name}${readOnly ? " · archived" : ""}${status ? `. ${status}` : ""}`}
         action={

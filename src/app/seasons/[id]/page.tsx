@@ -316,8 +316,7 @@ export default async function SeasonArchivePage({
   return (
     <div className="space-y-5">
       <LandscapeHeader
-        scene="heartwood"
-        detail
+        scene="history"
         title={season.name}
         subtitle={
           // Which season this is, then where it stands in the header chip's

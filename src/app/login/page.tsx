@@ -3,7 +3,8 @@ import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
-import type { LandscapeName } from "@/components/landscape/scene";
+import { Carving } from "@/components/carving/carving";
+import type { CarvingName } from "@/components/carving/carvings";
 import { safeReturnPath } from "@/lib/return-path";
 import { getActiveSeason } from "@/lib/season";
 import { SEASON_STATUS } from "@/lib/constants";
@@ -24,22 +25,18 @@ const LOGIN_ERRORS: Record<string, string> = {
 };
 const GENERIC_LOGIN_ERROR = "Sign-in didn't go through. Please try again.";
 
-// Only public guest links participate. Keep filters and fragments intact
-// for the return journey without using them to select the painting.
-function signInScenery(guest?: string): LandscapeName {
-  const path = guest?.split(/[?#]/)[0];
-  if (!path) return "match";
+// The landscape of the page they came from. Only public guest links take
+// part, without their filters or fragments; anything else gets a match's.
+function signInScenery(guest?: string): CarvingName | "inhouse" {
+  const path = guest?.split(/[?#]/)[0] ?? "";
   if (path === "/inhouse") return "inhouse";
-  if (path === "/teams") return "harbor";
-  if (path.startsWith("/teams/")) return "arena";
-  if (path === "/scrims" || path.startsWith("/scrims/")) return "mill";
-  if (path === "/players/compare" || path === "/players") return "ridge";
-  if (path === "/standins") return "relay";
-  if (path === "/fantasy") return "isles";
-  if (path.startsWith("/players/")) return "grove";
+  if (path === "/schedule") return "schedule";
+  if (path.startsWith("/teams/")) return "team";
+  if (path === "/teams" || path === "/standins") return "teams";
+  if (path === "/players") return "players";
+  if (path.startsWith("/players/")) return "profile";
   if (path === "/draft") return "draft";
-  if (path === "/schedule") return "crossing";
-  if (path === "/pickem") return "orchard";
+  if (path === "/fantasy" || path === "/pickem") return "games";
   return "match";
 }
 
@@ -93,8 +90,8 @@ export default async function LoginPage({
 
   return (
     <div>
-      <div className="landscape-band relative isolate h-[clamp(9.5rem,21vw,19rem)] [--veil:linear-gradient(transparent_55%,var(--color-bg)_100%)]">
-        <Landscape place={scene} />
+      <div className="landscape-band relative isolate h-[clamp(9.5rem,21vw,19rem)] [--carving-height:100%] [--carving-fade:55%] [--veil:linear-gradient(transparent_55%,var(--color-bg)_100%)]">
+        {scene === "inhouse" ? <Landscape /> : <Carving place={scene} />}
       </div>
       <Card className="mx-auto -mt-8 max-w-md shadow-xl shadow-black/20">
         <CardBody className="space-y-5 text-center">

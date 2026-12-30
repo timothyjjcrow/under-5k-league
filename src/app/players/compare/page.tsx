@@ -279,8 +279,7 @@ export default async function ComparePage({
   return (
     <div className="space-y-3.5">
       <LandscapeHeader
-        scene="ridge"
-        detail
+        scene="profile"
         title="Compare players"
         action={season ? (
           <ContextBackLink href="/players" className={textLink("text-sm")}>

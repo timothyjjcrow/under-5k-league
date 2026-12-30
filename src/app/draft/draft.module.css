@@ -1,20 +1,17 @@
+/* The cavern runs on behind the room's first card. */
 .hall {
   position: relative;
-  isolation: isolate;
-  min-height: clamp(10rem, 16vw, 18rem);
-  margin-bottom: 1rem;
-  padding-block: 1rem;
   display: flex;
-  align-items: center;
-  background: var(--color-bg);
-  --landscape-fade: 72%;
+  align-items: flex-end;
+  padding-block: clamp(5rem, 9cqi, 9rem) 0.75rem;
+  --carving-height: clamp(19rem, 30cqi, 26rem);
+  --carving-fade: 34%;
   color: white;
-  --veil: linear-gradient(90deg, #0b1220ad, #0b1220df 35%, transparent 57%);
 }
 
 .title {
-  width: 38%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .title p {
@@ -33,35 +30,15 @@
   line-height: 1.15;
 }
 
-/* A short, stable strip throughout bidding, including pauses. Apply it as
-   soon as the first live poll arrives, even before the layout refreshes. */
-.hall:is([data-clock], :has(+ [data-live-auction])) {
-  min-height: clamp(5rem, 14svh, 9rem);
-  --landscape-fade: 82%;
-  padding-block: 0.625rem;
-  margin-bottom: 0.75rem;
-  --veil: linear-gradient(90deg, #0b1220c9, #0b1220d9 30%, transparent 58%);
-}
-
 @media (width < 40rem) {
   .hall {
-    min-height: 8rem;
+    padding-block: 5.5rem 0.5rem;
+    --carving-height: 18rem;
+    --carving-fade: 44%;
   }
-  .hall:not([data-clock], :has(+ [data-live-auction])) {
-    min-height: 9rem;
-    padding-top: 3.875rem;
-  }
-  .hall:is([data-clock], :has(+ [data-live-auction])) {
-    min-height: 4.5rem;
-    padding-block: 0.375rem;
-    margin-bottom: 0.5rem;
-  }
-  .hall,
-  .hall:is([data-clock], :has(+ [data-live-auction])) {
-    --veil: linear-gradient(90deg, #0b1220fa, #0b1220e6 44%, transparent 67%);
-  }
+  /* The dark behind the words spans the page, so it shows no side edge. */
   .title {
-    width: 52%;
+    flex: 1;
   }
   .title p {
     font-size: 0.75rem;
@@ -72,15 +49,32 @@
   }
 }
 
-@media (width < 22rem) {
-  .title p {
-    letter-spacing: 0;
+/* A short, stable strip throughout bidding, including pauses, so the lot
+   stays high on the page. Apply it as soon as the first live poll arrives,
+   even before the layout refreshes. */
+.hall:is([data-clock], :has(+ [data-live-auction])) {
+  align-items: center;
+  /* The picture ends with the strip, clear of the controls and the lot. */
+  --carving-height: clamp(7rem, 19svh, 12rem);
+  --carving-fade: 60%;
+  min-height: clamp(5rem, 14svh, 9rem);
+  padding-block: 0.625rem;
+  margin-bottom: 0.75rem;
+}
+
+@media (width < 40rem) {
+  .hall:is([data-clock], :has(+ [data-live-auction])) {
+    --carving-height: 6rem;
+    min-height: 4.5rem;
+    padding-block: 0.375rem;
+    margin-bottom: 0.5rem;
   }
 }
 
 /* In landscape on a phone, keep as much room as possible for the lot. */
 @media (height < 30rem) {
   .hall:is([data-clock], :has(+ [data-live-auction])) {
+    --carving-height: 4.5rem;
     min-height: 3rem;
     margin-bottom: 0.5rem;
     padding-block: 0.25rem;

@@ -1,7 +1,8 @@
 import { SiteResult } from "@/components/tv-spoilers";
 import Link from "@/components/app-link";
 import { LiveWatchLink } from "./live-watch-link";
-import { Landscape } from "@/components/landscape/landscape";
+import { Carving } from "@/components/carving/carving";
+import carving from "@/components/carving/carving.module.css";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { PlayerSeasonCard } from "@/components/player-season-card";
 import { ProfileCareerLinks } from "@/components/profile-career-links";
@@ -136,7 +137,7 @@ export function ProfileHeader({
   return (
     <div>
       <div className={cn("landscape-band", styles.cover)}>
-        <Landscape place="grove" />
+        <Carving place="profile" />
         <div className="landscape-tools">
           <SourceBackLink />
           {poolListed ? (
@@ -160,7 +161,7 @@ export function ProfileHeader({
             {signatureHero && !card.heroes.some((h) => h.heroId === signatureHero.hero.id) ? (
               <SignatureHero {...signatureHero} />
             ) : null}
-            <div className={styles.identity}>
+            <div className={cn(styles.identity, carving.shade)}>
               <Avatar
                 name={user.name}
                 src={user.avatar}
@@ -504,7 +505,7 @@ export function UnjoinedProfile({
   return (
     <div className="space-y-6">
       <div className={cn("landscape-band", styles.cover)}>
-        <Landscape place="grove" />
+        <Carving place="profile" />
         {poolListed ? (
           <div className="landscape-tools">
             <ContextBackLink href="/players" className={textLink("text-sm")}>
@@ -513,7 +514,7 @@ export function UnjoinedProfile({
           </div>
         ) : null}
         <div className={styles.banner}>
-          <div className={styles.identity}>
+          <div className={cn(styles.identity, carving.shade)}>
             <Avatar
               name={user.name}
               src={user.avatar}
