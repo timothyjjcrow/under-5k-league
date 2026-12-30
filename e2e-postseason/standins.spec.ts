@@ -128,7 +128,7 @@ test("a player knocked out of playoffs can volunteer, be booked and check in for
   await expect(
     page.locator(`a[href="/teams/${eliminatedId}"]`).filter({ hasText: "Your team" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: /Standins page/ }).click();
+  await page.getByRole("link", { name: /Open the Standins page/ }).click();
   const bookedGame = page.locator(`#my-standin-${semifinal.id}`);
   await untilHydrated(page, bookedGame);
   await expect(bookedGame).toContainText(semifinal.homeTeam.name);
