@@ -48,7 +48,8 @@ export function RoomStages({
           className={cn(
             // A continuous track distinguishes these steps from the section
             // links above. Keep the same 12px above each label at every size.
-            "relative min-w-0 pt-3 text-center text-[10px] font-medium sm:text-xs",
+            // The carving runs behind them, so each label brings its own dark edge.
+            "relative min-w-0 pt-3 text-center text-[10px] font-medium [text-shadow:0_0_3px_var(--color-bg),0_1px_2px_var(--color-bg),0_0_10px_var(--color-bg)] sm:text-xs",
             "before:absolute before:-inset-x-1 before:top-1 before:h-px before:bg-line first:before:left-1/2 last:before:right-1/2",
             i === current ? "text-accent" : "text-muted",
           )}
