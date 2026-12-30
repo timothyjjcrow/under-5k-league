@@ -6,22 +6,22 @@
    layer, and the art has to stay under the whole page. */
 .series {
   position: relative;
-  /* Gone by the notes under the tabs, which are see-through. */
-  --carving-height: clamp(30rem, 47cqi, 36rem);
-  --carving-fade: 54%;
+  /* Two sides, so the river runs down the middle and the art spans the page. */
+  --carving-reach: 50cqi;
+  --carving-side: linear-gradient(#000, #000);
+  --carving-height: clamp(28rem, 37cqi, 36rem);
+  --carving-fade: 74%;
 }
 @media (width < 40rem) {
   .series {
-    --carving-height: 25rem;
-    --carving-fade: 58%;
+    --carving-height: 18.5rem;
+    --carving-fade: 70%;
   }
 }
 
-/* The toolbar's shade normally runs on under the first line below it. Here
-   that line is the labels, and it dimmed them. */
+/* The toolbar's shade stops at the labels under it. */
 .stage > :global(.landscape-tools)::before {
-  bottom: -0.35rem;
-  background: linear-gradient(#070e19ed, #070e19b8 60%, transparent);
+  bottom: 0;
 }
 
 .badges {

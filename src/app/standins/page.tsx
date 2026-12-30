@@ -262,7 +262,7 @@ export default async function StandinsPage({
           { key: "need", label: "We need someone", hash: "team-cover", mark: mark(teamSeats, "to cover") },
         ]}
       >
-      <ViewTabList wide label="Standins" className="mb-5" />
+      <ViewTabList wide label="Standins" className="mb-5 bg-transparent" />
       <ViewTabPanel tab="play" className="space-y-6">
         {acceptNeed ? (
           <StandinAcceptCard
@@ -343,8 +343,8 @@ export default async function StandinsPage({
         )}
         {board.length === 0 && !acceptNeed && !myTeam && (
           <div className="flex flex-wrap gap-2">
-            <Link href="/schedule" className={buttonClasses("secondary", "sm", "min-h-11 flex-auto")}>Check the schedule</Link>
-            <Link href="/inhouse" className={buttonClasses("secondary", "sm", "min-h-11 flex-auto")}>Play an inhouse</Link>
+            <Link href="/schedule" className={buttonClasses("secondary", "sm")}>Check the schedule</Link>
+            <Link href="/inhouse" className={buttonClasses("secondary", "sm")}>Play an inhouse</Link>
           </div>
         )}
         </section>

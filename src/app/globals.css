@@ -219,8 +219,8 @@ body:has(.landscape-band) {
   position: absolute;
   z-index: -1;
   pointer-events: none;
-  inset: 0 calc(50% - 50vw) -2.25rem;
-  background: linear-gradient(#070e19ed, #070e19b8 calc(100% - 2.75rem), transparent);
+  inset: 0 calc(50% - 50vw) -0.75rem;
+  background: linear-gradient(#070e19a6, #070e194d 55%, transparent);
 }
 .landscape-tools > span:last-child {
   display: flex;

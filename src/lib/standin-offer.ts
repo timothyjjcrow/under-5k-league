@@ -303,13 +303,13 @@ export function standinHomeLine(
           ? ` ${others === 1 ? "1 more game needs" : `${others} more games need`} a standin.`
           : ""
       }`,
-      cta: "Open the Standins page",
+      cta: "Standins page",
     };
   }
   if (games === 0) {
     return {
       text: "No game needs a standin right now. One shows on the Standins page as soon as a team is a player down.",
-      cta: "Open the Standins page",
+      cta: "Standins page",
     };
   }
   return {

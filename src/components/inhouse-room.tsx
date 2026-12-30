@@ -51,7 +51,7 @@ import {
 } from "@/lib/room-poll";
 import { INHOUSE_ROOM_STATUS_COPY, roomStatus } from "@/lib/room-status";
 import { RoomStatusLine } from "@/components/room-status-line";
-import { preloadLandscape } from "@/components/landscape/paintings";
+import { preloadCarving } from "@/components/carving/carvings";
 import { ResultCard } from "@/components/inhouse/result-card";
 import { nextClockOffset } from "@/lib/countdown";
 import {
@@ -1077,7 +1077,7 @@ export function InhouseRoom({
   if (!state) {
     // Guests always see the queue. Start its backdrop alongside the first
     // room poll. Signed-in players may instead be returning to a live lobby.
-    if (!viewerId) preloadLandscape();
+    if (!viewerId) preloadCarving("inhouse");
     return disconnected || connectionUnavailable ? (
       <section
         role="alert"

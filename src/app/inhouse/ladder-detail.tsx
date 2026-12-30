@@ -163,7 +163,7 @@ export function LadderDetail({ row, rank, duel, viewer, progress, locate, dismis
           <Link href={history} className={buttonClasses("accent","md","grow")}>{duel ? "1v1 results" : "All 5v5 games"} →</Link>
           <Link href={`/players/${row.userId}`} className={buttonClasses("secondary","md","grow")}>Player profile</Link>
           {viewer && viewer !== row.userId && (
-            <Link href={history + "&mine=1"} className={buttonClasses("ghost","md","w-full text-info")}>Games we both played</Link>
+            <Link href={history + "&mine=1"} className={buttonClasses("ghost","md","grow text-info")}>Games we both played</Link>
           )}
           <div className="flex w-full flex-wrap items-center justify-between gap-x-3">
             <span className="text-xs text-muted">Link to this player on the ladder</span>

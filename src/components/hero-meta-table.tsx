@@ -334,9 +334,9 @@ export function HeroMetaTable({ rows, seasonId, season }: {
         </p>
       ) : null}
       {foldable ? (
-        <div className="border-t border-line-soft p-2">
+        <div className="flex justify-center border-t border-line-soft p-2">
           <button type="button" onClick={toggleAll} aria-expanded={showAll}
-            className={buttonClasses("secondary", "sm", "min-h-11 w-full")}>
+            className={buttonClasses("secondary", "sm", "min-h-10")}>
             {showAll ? `Show the first ${TOP_HEROES}` : `Show all ${rows.length} heroes`}
           </button>
         </div>

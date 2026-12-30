@@ -1,6 +1,6 @@
 "use client";
 
-import { Landscape } from "@/components/landscape/landscape";
+import { Carving } from "@/components/carving/carving";
 import styles from "./queue-view.module.css";
 import { Fragment, useId } from "react";
 import {
@@ -464,9 +464,9 @@ export function NextGameQueueCard({
   return (
     <section
       aria-labelledby={titleId}
-      className={cn(styles.waiting, "landscape-band relative isolate bg-bg py-4")}
+      className={cn(styles.waiting, "landscape-band relative py-4")}
     >
-      <Landscape />
+      <Carving place="inhouse" />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -607,9 +607,9 @@ export function QueueView({
         // label beside its toggles.
         <section
           aria-label={nextGame ? "Next-game queue" : "Inhouse queue"}
-          className={cn(styles.occupied, "landscape-band relative isolate bg-bg")}
+          className={cn(styles.occupied, "landscape-band relative")}
         >
-          <Landscape />
+          <Carving place="inhouse" />
           <div className="grid md:grid-cols-[1fr_1.35fr] lg:grid-cols-[0.85fr_1.35fr]">
             <div className="relative overflow-hidden px-3 pt-2.5 max-[22.5rem]:px-2 max-[22.5rem]:pt-2 md:border-r md:border-line md:p-5 lg:py-4">
               <div
@@ -795,7 +795,7 @@ export function QueueView({
               </div>
             </div>
 
-            <div className="min-w-0 px-3 pb-2.5 pt-2 max-[22.5rem]:p-2 md:bg-bg/45 md:p-4">
+            <div className="min-w-0 px-3 pb-2.5 pt-2 max-[22.5rem]:p-2 md:p-4">
               {/* One line at every width: a second line here cost a phone
                   its first screen once wider type (Linux's DejaVu) wrapped
                   it. Below md, the average gives way first: it sits in a
@@ -848,7 +848,7 @@ export function QueueView({
                     return (
                       <li
                         key={`open-${i}`}
-                        className="flex min-h-8 items-center gap-1.5 rounded-lg border border-dashed border-line/70 px-1.5 md:min-h-12 md:gap-2 md:rounded-xl md:px-3 md:py-1"
+                        className="flex min-h-8 items-center gap-1.5 rounded-lg border border-dashed border-line/70 bg-bg/55 px-1.5 md:min-h-12 md:gap-2 md:rounded-xl md:px-3 md:py-1"
                       >
                         <span
                           aria-hidden
@@ -1104,9 +1104,9 @@ function EmptyQueueCard({
   return (
     <section
       aria-label={nextGame ? "Next-game queue" : "Inhouse queue"}
-      className={cn(styles.empty, "landscape-band relative isolate bg-bg py-4 sm:py-6 lg:py-8")}
+      className={cn(styles.empty, "landscape-band relative py-4 sm:py-6 lg:py-8")}
     >
-      <Landscape />
+      <Carving place="inhouse" />
       <div className={styles.welcome}>
         <div className={styles.intro}>
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent max-md:hidden">

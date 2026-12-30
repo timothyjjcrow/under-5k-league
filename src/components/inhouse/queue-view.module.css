@@ -1,19 +1,22 @@
+/* The standing stones rise behind the room: from the top of the page, past its
+   tabs and steps, down to the end of the queue. That costs the queue no
+   height, and the whole of it still fits the first screen. */
 .empty,
 .waiting,
 .occupied {
-  --color-muted: #d6e2f1;
-  /* Continue the stage row's background into the sky, stopping above the
-     moon. The shared bottom fade meets the same colour below the queue. */
-  --veil:
-    linear-gradient(var(--color-bg), transparent min(2rem, 12%)),
-    var(--queue-shade);
+  --color-muted: #d3dae4;
+  --carving-top: -6.5rem;
+  --carving-height: calc(100% + 8.5rem);
+  --carving-reach: 30rem;
+  --carving-fade: 80%;
+  --carving-dawn: 7rem;
+}
+/* Ten names lie over the stones here, so the fire burns lower. */
+.waiting [data-carving],
+.occupied [data-carving] {
+  filter: brightness(0.72);
 }
 .empty {
-  /* Keep the lanterns and their reflections above the fade. */
-  --landscape-fade: 84%;
-  --queue-shade:
-    linear-gradient(90deg, #061322d9, #081524cb 25%, transparent 62%),
-    linear-gradient(transparent 45%, #08152840 74%, #081428ab);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -25,21 +28,21 @@
   gap: 1.25rem;
 }
 .intro {
-  text-shadow: 0 2px 5px #020912;
+  text-shadow: 0 1px 3px #0b0f17, 0 0 10px #0b0f17e6;
 }
 .entry {
   align-self: flex-start;
 }
+/* The controls stand under the words, clear of the stones. */
 .preferences {
   display: grid;
   align-items: center;
   gap: 1rem;
-  grid-template-columns: minmax(16rem, 1fr) minmax(17rem, 1.15fr);
-  background: #081524e8;
-  border: 1px solid #91bee450;
-  box-shadow: 0 8px 20px #020a161a;
+  grid-template-columns: minmax(15rem, 1fr) minmax(12rem, auto);
+  background: #0b0f17d9;
+  border: 1px solid var(--color-line);
   border-radius: 0.875rem;
-  padding: 0.875rem 1rem;
+  padding: 0.75rem 1rem;
 }
 .preferences > div,
 .preferences [role="group"] {
@@ -47,78 +50,26 @@
 }
 .preferences > div + div {
   padding-left: 1rem;
-  border-left: 1px solid #91bee450;
+  border-left: 1px solid var(--color-line);
 }
-.preferences [aria-pressed="true"],
-.occupied [aria-pressed="true"] {
-  color: #dafffb;
-  background: #0b494d;
-  box-shadow: inset 0 0 0 1px #66dbcd;
-}
-.preferences [aria-pressed="true"]:hover,
-.occupied [aria-pressed="true"]:hover {
-  background: #126265;
-}
-.occupied {
-  --queue-shade:
-    linear-gradient(90deg, #091526c9, #081222a8 45%, #081423c9),
-    linear-gradient(transparent, #081422d6);
-}
-.waiting {
-  --queue-shade: linear-gradient(90deg, #081423f5, #081423bd 62%, #081423eb);
-}
-/* Keep the moon and tower visible above Join, even when the picker is open. */
-@media (min-width: 68rem) {
-  .empty {
-    --focal-point: 67% 19%;
+/* Reserve the sky only where there is room for it. */
+@media (width < 48rem) {
+  .empty,
+  .waiting,
+  .occupied {
+    --carving-top: -4.5rem;
+    --carving-height: 15rem;
+    --carving-fade: 60%;
+    --carving-dawn: 5rem;
   }
-  .welcome:has(.preferences) {
-    flex-direction: row;
-    align-items: flex-end;
-    justify-content: space-between;
-  }
-  .entry:has(.preferences) {
-    align-self: auto;
-    flex: 0 0 min(61%, 41rem);
-  }
-}
-@media (min-width: 48rem) and (max-width: 67.999rem) {
-  .empty {
-    --queue-shade:
-      radial-gradient(
-        ellipse 85% 75% at left 74%,
-        #061322 22%,
-        #061322ad 67%,
-        transparent
-      ),
-      linear-gradient(transparent 15%, #08152854 60%, #081428d0);
-  }
-  .empty:has(.preferences) {
-    min-height: 23rem;
-  }
-  .entry:has(.preferences) {
-    align-self: stretch;
-  }
-}
-/* Reserve the sky only where there is room for it. Keep small text over
-   the solid footer even on phones with the browser chrome visible. */
-@media (max-width: 47.999rem) {
   .empty {
     --sky: clamp(5rem, 100svh - 31rem, 12rem);
-    --landscape-fade: 74%;
-    --queue-shade: linear-gradient(
-      transparent calc(var(--sky) - 4.5rem),
-      #081322a8 var(--sky),
-      var(--color-bg) calc(var(--sky) + 4rem)
-    );
+    --carving-height: calc(var(--sky) + 8.5rem);
     min-height: 0;
     padding-top: var(--sky);
   }
   .empty:has(.preferences) {
     --sky: clamp(2.5rem, 100svh - 39rem, 10rem);
-  }
-  .empty [data-landscape] {
-    height: calc(var(--sky) + 4rem);
   }
   .welcome {
     gap: 0.875rem;
@@ -131,7 +82,6 @@
     padding: 0;
     border: 0;
     background: none;
-    box-shadow: none;
   }
   .preferences > div + div {
     margin-top: 0.875rem;
@@ -141,12 +91,6 @@
   .entry a,
   .preferences > div + div > button {
     width: min(100%, 24rem);
-  }
-  .occupied,
-  .waiting {
-    --queue-shade:
-      linear-gradient(90deg, #081423df, #0814239d 60%, #081423c9),
-      linear-gradient(transparent, #081422ee 62%, #081422);
   }
 }
 /* On the narrowest phones, give the five position controls enough room

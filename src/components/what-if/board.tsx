@@ -137,7 +137,7 @@ export default function WhatIfBoard({ data, query, view: tab, onChange, onClose 
             <div className="min-w-0 space-y-3">
               <SimOutlook field={view.field} baseline={view.baseline} report={view.report} teams={input.teams}
                 focus={focus} onTeam={onTeam} matches={view.matches} />
-              <Button type="button" variant="secondary" className="w-full" onClick={() => openView("bracket")}>
+              <Button type="button" variant="secondary" onClick={() => openView("bracket")}>
                 See the bracket with these scores
               </Button>
             </div>

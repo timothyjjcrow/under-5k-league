@@ -258,7 +258,7 @@ export default async function ScrimsPage({
           { key: "results", label: "Results", hash: "history", owns: ["team-stats", "stats"] },
         ]}
       >
-      <ViewTabList wide label="Scrims" />
+      <ViewTabList wide label="Scrims" className="bg-transparent" />
       <ViewTabPanel tab="open" className="space-y-5">
       {/* Someone on a team gets their team's scrims first (on a phone the
           explainer filled the first screen); everyone else the explainer. */}

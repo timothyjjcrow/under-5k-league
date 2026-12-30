@@ -42,61 +42,29 @@
 /* A carved landscape: the title sits low on the wood and the page's first
    cards start where it dissolves. */
 .carved {
+  justify-content: flex-start;
+  gap: 0.5rem 2rem;
   padding-block: clamp(4.5rem, 7.5cqi, 7.5rem) 0.5rem;
-  --carving-height: clamp(17rem, 25cqi, 22rem);
-  --carving-fade: 34%;
+  --carving-height: clamp(19rem, 27cqi, 27rem);
 }
 .carved[data-tall] {
   padding-top: clamp(7rem, 11cqi, 11rem);
-  --carving-height: clamp(21rem, 30cqi, 25rem);
-  --carving-fade: 30%;
+  --carving-height: clamp(22rem, 32cqi, 31rem);
 }
 @media (width < 40rem) {
   .carved {
-    padding-block: 4.75rem 0.25rem;
-    --carving-height: 17rem;
-    --carving-fade: 44%;
+    padding-block: 8.75rem 0.25rem;
+    --carving-height: 13.5rem;
+    --carving-fade: 58%;
   }
   .carved[data-tall] {
-    padding-top: 7rem;
-    --carving-height: 21rem;
-    --carving-fade: 48%;
+    padding-top: 9.5rem;
+    --carving-height: 14.5rem;
   }
   .words {
     flex-basis: 100%;
   }
   .words p {
     font-size: 0.875rem;
-  }
-}
-
-/* The inhouse lake, as a thin strip over the inhouse history. */
-.lake {
-  isolation: isolate;
-  align-items: center;
-  min-height: clamp(6rem, 8.5vw, 8.5rem);
-  padding-block: 0.875rem;
-  background: var(--color-bg);
-  text-shadow: 0 1px 6px #01091e;
-  --color-info: #abd5ff;
-  --landscape-fade: 88%;
-  --veil:
-    linear-gradient(90deg, #081120f2, #081120c4 38%, #0811203d 72%, #08112026),
-    linear-gradient(0deg, var(--color-bg), transparent 45%);
-}
-@media (width >= 40rem) {
-  .lake [data-landscape] {
-    container: landscape-frame / size;
-    background-position: 68% 14%;
-  }
-}
-@media (width < 40rem) {
-  .lake {
-    min-height: 4.75rem;
-    padding-block: 0.625rem;
-    --veil: linear-gradient(#081120b3, #081120a6 60%, var(--color-bg));
-  }
-  .lake [data-landscape] {
-    background-position: 65% 12%;
   }
 }

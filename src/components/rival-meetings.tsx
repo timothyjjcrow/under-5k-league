@@ -242,7 +242,7 @@ function Comparison({ player, detail, seasonId, initialSide }: Props) {
               {visible.slice(0, limit).map(game => <Game key={game.gameId} game={game} player={player.name} peer={peer.name} />)}
             </ol>
             {visible.length > limit && (
-              <button type="button" className={buttonClasses("secondary", "md", "min-h-11 w-full")}
+              <button type="button" className={buttonClasses("secondary", "md", "mx-auto flex w-fit")}
                 onClick={event => {
                   setLimit(limit + preview);
                   if (!event.detail) requestAnimationFrame(() => list.current?.children[limit]?.querySelector("a")?.focus());

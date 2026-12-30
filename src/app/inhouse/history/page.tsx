@@ -180,7 +180,7 @@ export default async function InhouseHistoryPage({
   return (
     <div className="space-y-6">
       <LandscapeHeader
-        scene="inhouse"
+        scene="lake"
         title="Inhouse history"
         subtitle={
           filtered

@@ -344,7 +344,7 @@ export async function MyNextMatch({
         {notes}
         <Link
           href="/schedule#fixtures"
-          className={buttonClasses("secondary", "sm", "w-full")}
+          className={buttonClasses("secondary", "sm")}
         >
           See this week&apos;s schedule <LinkArrow />
         </Link>
@@ -421,27 +421,28 @@ export async function MyNextMatch({
     const standinGames = board ? board.count : null;
     const copy = idleCopy(volunteered ? "standin-list" : idle, onlyFinalLeft, standinGames, offered, due?.id);
     const idleCard = (
-      <Card className="p-4 text-sm">
-        <div className="font-medium">{copy.title}</div>
-        <p className="mt-1 text-muted">
-          {offerCover && !volunteered
-            ? "You can still play as a standin for a team in the playoffs."
-            : copy.text}
-        </p>
-        {offerCover ? (
-          <Link
-            href="/me#playoff-standins"
-            className={buttonClasses(volunteered ? "secondary" : "primary", "sm", "mt-3 w-full")}
-          >
-            {volunteered ? "Manage standin availability" : "Join the standin pool"} <LinkArrow />
+      <Card className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 text-sm">
+        <div className="min-w-0 flex-[1_1_16rem]">
+          <div className="font-medium">{copy.title}</div>
+          <p className="mt-0.5 text-muted">
+            {offerCover && !volunteered
+              ? "You can still play as a standin for a team in the playoffs."
+              : copy.text}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {offerCover ? (
+            <Link
+              href="/me#playoff-standins"
+              className={buttonClasses(volunteered ? "secondary" : "primary", "sm")}
+            >
+              {volunteered ? "Standin availability" : "Join the standin pool"}
+            </Link>
+          ) : null}
+          <Link href={copy.href} className={buttonClasses("secondary", "sm")}>
+            {copy.cta} <LinkArrow />
           </Link>
-        ) : null}
-        <Link
-          href={copy.href}
-          className={buttonClasses("secondary", "sm", "mt-3 w-full")}
-        >
-          {copy.cta} <LinkArrow />
-        </Link>
+        </div>
       </Card>
     );
     // The card's own row says it, with the way to report it.
