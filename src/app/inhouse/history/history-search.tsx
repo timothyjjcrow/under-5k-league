@@ -49,29 +49,8 @@ export function HistorySearch({
             href={ladderReturnHref(filters, duels)}>Back to ladder</Link>
         </div>
       ) : null}
-        {pages > 1 ? (
-          <form action={path} className="flex items-center justify-end gap-2 text-sm">
-            {filters.player && <input type="hidden" name="player" value={filters.player} />}
-            {filters.monthly && <input type="hidden" name="ladder" value="month" />}
-            {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
-            {filters.mine ? <input type="hidden" name="mine" value="1" /> : null}
-            <label className="flex items-center gap-2 text-muted">
-              Page
-              <input
-                key={page}
-                type="number"
-                name="page"
-                min={1}
-                max={pages}
-                defaultValue={page}
-                className={`${control} w-20`}
-              />
-              of {pages}
-            </label>
-            <button className={buttonClasses("secondary", "sm", "min-h-11")}>Go</button>
-          </form>
-        ) : null}
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-4">
+      {/* One solid panel: the page's carving runs behind this row. */}
+      <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-2 lg:flex-row lg:items-center lg:gap-4">
         <form
           key={historyHref(path, filters)}
           action={path}
@@ -103,6 +82,28 @@ export function HistorySearch({
             </Link>
           ) : null}
         </form>
+        {pages > 1 ? (
+          <form action={path} className="flex items-center justify-end gap-2 text-sm">
+            {filters.player && <input type="hidden" name="player" value={filters.player} />}
+            {filters.monthly && <input type="hidden" name="ladder" value="month" />}
+            {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
+            {filters.mine ? <input type="hidden" name="mine" value="1" /> : null}
+            <label className="flex items-center gap-2 text-muted">
+              Page
+              <input
+                key={page}
+                type="number"
+                name="page"
+                min={1}
+                max={pages}
+                defaultValue={page}
+                className={`${control} w-20`}
+              />
+              of {pages}
+            </label>
+            <button className={buttonClasses("secondary", "sm", "min-h-11")}>Go</button>
+          </form>
+        ) : null}
       </div>
       {decided.length ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-3 py-2.5">

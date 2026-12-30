@@ -51,7 +51,7 @@ import {
 } from "@/lib/room-poll";
 import { INHOUSE_ROOM_STATUS_COPY, roomStatus } from "@/lib/room-status";
 import { RoomStatusLine } from "@/components/room-status-line";
-import { preloadLandscape } from "@/components/landscape/paintings";
+import { preloadCarving } from "@/components/carving/carvings";
 import { ResultCard } from "@/components/inhouse/result-card";
 import { nextClockOffset } from "@/lib/countdown";
 import {
@@ -1077,7 +1077,7 @@ export function InhouseRoom({
   if (!state) {
     // Guests always see the queue. Start its backdrop alongside the first
     // room poll. Signed-in players may instead be returning to a live lobby.
-    if (!viewerId) preloadLandscape();
+    if (!viewerId) preloadCarving("inhouse");
     return disconnected || connectionUnavailable ? (
       <section
         role="alert"
@@ -1486,10 +1486,15 @@ export function InhouseRoom({
         )
       ) : null}
 
-      {/* scroll-mt clears the 64px sticky header and the room's own header
-          row above the stage (see shouldFocusStage): at 96px that row stopped
-          half under the header on every stage change. */}
-      <div ref={stageRef} className="scroll-mt-32">
+      {/* scroll-mt clears the 64px sticky header and the room's own steps
+          above the stage (see shouldFocusStage), and from md the pinned title
+          row as well: less, and the steps stop half under it on every stage
+          change. */}
+      <div
+        ref={stageRef}
+        data-stage
+        className="scroll-mt-18 md:scroll-mt-36 tall:scroll-mt-38 md:tall:scroll-mt-52"
+      >
         {lobby ? (
           stageView(lobby, me, true)
         ) : otherLobbies.length === 0 ? (

@@ -10,6 +10,7 @@ import {
   draftedToast,
   inhouseGameStatus,
   inhousePickOrder,
+  teamPickNumbers,
   inhouseSetupPath,
   lastDraftPick,
   projectedCaptains,
@@ -196,7 +197,7 @@ describe("draftTurnText", () => {
       "You’re up next — 2 picks",
     );
     expect(draftTurnText({ kind: "next", picks: 1, wait: 2 })).toBe(
-      "You pick again in 2 picks — 1 pick",
+      "You pick again after 2 more picks — you get 1",
     );
     expect(draftTurnText(null)).toBeNull();
   });
@@ -458,5 +459,13 @@ describe("inhouseGameStatus", () => {
     expect(of(duel("ACCEPTING", true))).toMatchObject({ text: "1v1 found: accept now", endsAtMs: 50, urgent: true });
     expect(of(duel("READY"))).toMatchObject({ text: expect.stringMatching(/^Your 1v1: /), urgent: false });
     expect(of(duel("AWAITING_RESULT"))).toBeNull();
+  });
+});
+
+describe("teamPickNumbers", () => {
+  it("names the pick that fills each side's slots, covering the snake once", () => {
+    const order = inhousePickOrder(5, 2);
+    expect(teamPickNumbers(order, 2)).toEqual([1, 4, 5, 8]);
+    expect(teamPickNumbers(order, 1)).toEqual([2, 3, 6, 7]);
   });
 });

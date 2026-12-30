@@ -14,9 +14,33 @@ export function rosterOf(team: LobbyTeam): Player[] {
  * every position is covered, plus how many haven't set positions (so an
  * unknown never reads as a gap). Quiet while nobody on the side has set any.
  */
-export function TeamRoleNeeds({ members }: { members: readonly Player[] }) {
+export function TeamRoleNeeds({
+  members,
+  inline = false,
+  onlyOpen = false,
+}: {
+  members: readonly Player[];
+  /** One short line inside a side's own header, always the same height. */
+  inline?: boolean;
+  /** With `inline`: say nothing once every position is covered. */
+  onlyOpen?: boolean;
+}) {
   const { open, unset } = inhouseTeamRoleNeeds(members);
   const known = members.length - unset;
+  if (inline && onlyOpen && open.length === 0) return null;
+  if (inline)
+    return (
+      <p className="h-4 min-w-0 truncate text-[11px] leading-4 text-muted">
+        {members.length === 0 || known === 0 ? null : open.length > 0 ? (
+          <>
+            <span className="font-medium text-accent">Needs</span> Pos{" "}
+            {open.join(", ")}
+          </>
+        ) : (
+          <span className="text-success">Every position covered</span>
+        )}
+      </p>
+    );
   if (members.length === 0 || known === 0) return null;
   const names = open.map((k) => {
     const role = DOTA_ROLES.find((r) => r.key === k);

@@ -585,7 +585,7 @@ completion, and the real no-active-season offseason.
    is what makes the private game available to OpenDota for that scan.
    When the lobby bot answers, its panel (`DotaLobbyControls` over
    `POST /api/dota-lobby`) is the path instead and the by-hand steps fold
-   under "Bot not working?": a captain creates the bot's lobby, the bot
+   under "Set up by hand": a captain creates the bot's lobby, the bot
    invites the ten in Dota once it is ready, and the panel shows who is in
    the lobby, with the name and password as the fallback
    ([DOTA-LOBBY-BOT.md](DOTA-LOBBY-BOT.md#lobby-invites)).

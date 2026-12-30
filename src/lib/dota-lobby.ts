@@ -392,6 +392,8 @@ export type DotaLobbyBotPlayer = {
  * same playing Steam ids, as the bot spec's sides. Server only.
  */
 export type LobbyRosterEntry = {
+  /** Set for an in-house game: the room puts the seat on that player's row. */
+  userId?: string;
   name: string;
   side: LobbySide;
   steamId: string;
@@ -401,6 +403,8 @@ export type LobbyRosterEntry = {
 
 /** The browser's row for one rostered player. It never carries a Steam id. */
 export type DotaLobbyPlayerView = {
+  /** The player's id on this site, for an in-house game. */
+  userId?: string;
   name: string;
   side: LobbySide;
   seat: LobbySeat;
@@ -534,6 +538,7 @@ export function lobbyPlayerViews(
   return roster.map((entry) => {
     const bot = byId.get(entry.steamId)!;
     return {
+      ...(entry.userId ? { userId: entry.userId } : {}),
       name: entry.name,
       side: entry.side,
       seat: bot.seat,
@@ -593,6 +598,14 @@ export function selfInviteOpen(view: InviteControlsView): boolean {
   );
 }
 
+/** The same, in the few words a one-screen setup row has room for. */
+const ABSENT_SHORT = {
+  none: "Not invited yet",
+  sent: "Invite sent",
+  offline: "Dota closed",
+  failed: "Invite failed",
+} satisfies Record<LobbyInvite, string>;
+
 const ABSENT_ROW = {
   none: () => "Not invited yet",
   sent: () => "Invite sent",
@@ -618,27 +631,30 @@ export const DOTA_SIDE = { radiant: "Radiant", dire: "Dire" } as const satisfies
  */
 export function lobbyPlayerRow(
   player: Pick<DotaLobbyPlayerView, "side" | "seat" | "invite" | "self">,
-): { text: string; settled: boolean; tone: LobbySeatTone } {
+): { text: string; short: string; settled: boolean; tone: LobbySeatTone } {
   const own = DOTA_SIDE[player.side];
   switch (player.seat) {
     case "radiant":
     case "dire":
       return player.seat === player.side
-        ? { text: `On ${own}`, settled: true, tone: "seated" }
+        ? { text: `On ${own}`, short: "Seated", settled: true, tone: "seated" }
         : {
             text: `On ${DOTA_SIDE[player.seat]}: belongs on ${own}`,
+            short: `Wrong side: go ${own}`,
             settled: false,
             tone: "move",
           };
     case "unassigned":
       return {
         text: `In the lobby: needs a ${own} slot`,
+        short: `Needs a ${own} slot`,
         settled: false,
         tone: "move",
       };
     case "absent":
       return {
         text: ABSENT_ROW[player.invite](player.self),
+        short: ABSENT_SHORT[player.invite],
         settled: false,
         tone: player.invite === "failed" ? "failed" : "waiting",
       };

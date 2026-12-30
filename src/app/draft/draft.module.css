@@ -4,8 +4,7 @@
   display: flex;
   align-items: flex-end;
   padding-block: clamp(5rem, 9cqi, 9rem) 0.75rem;
-  --carving-height: clamp(19rem, 30cqi, 26rem);
-  --carving-fade: 34%;
+  --carving-height: clamp(20rem, 29cqi, 28rem);
   color: white;
 }
 
@@ -32,9 +31,9 @@
 
 @media (width < 40rem) {
   .hall {
-    padding-block: 5.5rem 0.5rem;
-    --carving-height: 18rem;
-    --carving-fade: 44%;
+    padding-block: 9rem 0.5rem;
+    --carving-height: 14rem;
+    --carving-fade: 58%;
   }
   /* The dark behind the words spans the page, so it shows no side edge. */
   .title {

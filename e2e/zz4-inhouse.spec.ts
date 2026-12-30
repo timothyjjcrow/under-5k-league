@@ -471,9 +471,12 @@ test("full lobby lifecycle: accept → vote → draft → ready → in progress"
 
   // Results record from Set up too, so Start is optional: the screen says the
   // result records itself and offers the manual paths behind one disclosure.
+  await page.getByRole("button", { name: "Record result" }).click();
   await expect(
-    page.getByText("Played already and no result yet? Record it"),
+    page.getByText(/Played already and no result yet\?/),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Record result" }).click();
+  await expect(page.getByText(/Played already and no result yet\?/)).toBeHidden();
 
   // The observer (a captain) starts the game clock from the UI.
   await page.getByRole("button", { name: "Start the game clock" }).click();

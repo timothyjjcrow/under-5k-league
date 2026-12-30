@@ -81,13 +81,14 @@ describe("DotaLobbyControls invite controls (source)", () => {
     expect(code).toMatch(
       /const players =\s*view\?\.enabled && lobbyListVisible\(state\) && view\.players\?\.length/,
     );
-    expect(code).toMatch(/\{players \? \(/);
+    // A card with its own rosters shows the seats there instead (`compact`).
+    expect(code).toMatch(/\{players && \(!compact \|\| compact\.board\) \? \(/);
     // The invite copy is for a ready lobby with no release pending (it names
     // the invite buttons, which a pending release hides), folded under "How
     // to join" so it never pushes the board and the buttons down; Dota
     // starting the game has its own line.
     expect(code).toMatch(
-      /state === "ready" && releasing \? null : state === "ready" \? \([^]*?<details[^]*?How to join[^]*?The bot invites everyone/,
+      /state === "ready" && \(releasing \|\| compact\) \? null : state === "ready" \? \([^]*?<details[^]*?How to join/,
     );
     // The board: two columns by the side each player belongs on, each row
     // worded and toned by the tested helper.
@@ -260,7 +261,7 @@ describe("DotaLobbyControls seats (source)", () => {
     );
     // Right above the buttons, so "All ten seated" sits beside Start.
     const summaryAt = code.indexOf("{seatSummary ? (");
-    const buttonsAt = code.indexOf('<div className="flex flex-wrap gap-2">');
+    const buttonsAt = code.indexOf('<div className="flex flex-wrap gap-1.5 empty:hidden');
     expect(summaryAt).toBeGreaterThan(-1);
     expect(buttonsAt).toBeGreaterThan(summaryAt);
     expect(code.slice(summaryAt, buttonsAt)).not.toMatch(/<button/);

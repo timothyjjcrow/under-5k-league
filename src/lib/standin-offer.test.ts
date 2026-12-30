@@ -467,7 +467,7 @@ describe("board window and copy", () => {
 
   it("words Home's line by how many games need someone", () => {
     expect(standinHomeLine(0).text).toMatch(/^No game needs a standin/);
-    expect(standinHomeLine(0).cta).toBe("Open the Standins page");
+    expect(standinHomeLine(0).cta).toBe("Standins page");
     expect(standinHomeLine(1)).toEqual({
       text: "1 game needs a standin. Say you can play, and that team's captain picks from everyone who did.",
       cta: "See the game",
@@ -481,7 +481,7 @@ describe("board window and copy", () => {
     expect(standinHomeLine(1, [raccoons])).toEqual({
       title: "You said you can play",
       text: "You're on the list for Raccoons vs Straits. The captain picks. Check the match page for confirmation.",
-      cta: "Open the Standins page",
+      cta: "Standins page",
     });
     expect(standinHomeLine(3, [raccoons]).text).toMatch(
       /Raccoons vs Straits\..* 2 more games need a standin\.$/,

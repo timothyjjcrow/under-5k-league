@@ -25,8 +25,8 @@
   padding: var(--sky-height) var(--inset) 1rem;
   --controls-top: calc(var(--sky-height) - 0.4375rem);
   --controls-right: var(--inset);
-  --carving-height: calc(var(--sky-height) + 17rem);
-  --carving-fade: 45%;
+  --carving-height: calc(var(--sky-height) + 5.5rem);
+  --carving-fade: 62%;
 }
 .copy,
 .panel {
@@ -63,15 +63,6 @@
     padding-top: 0;
   }
 }
-.actions:not(:empty) {
-  background: linear-gradient(130deg, #142034ee, #0a1424f7 80%);
-  border: 1px solid #c7dffe35;
-  border-radius: 1rem;
-  padding: 0.875rem;
-  box-shadow:
-    inset 0 1px 0 #ecf7ff0d,
-    0 10px 32px #02081540;
-}
 .actions > div {
   row-gap: 0.75rem;
 }
@@ -98,32 +89,18 @@
 
 @media (min-width: 48rem) {
   .banner {
-    --carving-height: max(38rem, 50cqi);
-    --carving-fade: 50%;
+    --carving-height: clamp(30rem, 41cqi, 42rem);
+    --carving-reach: 34rem;
+    --carving-fade: 78%;
     --controls-top: 1.2rem;
-    min-height: clamp(30rem, 39.5cqi, 44rem);
-    padding-block: 4.8rem 2rem;
-    grid-template-columns: minmax(0, 1fr) minmax(19rem, 34%);
-    align-items: end;
-    gap: 2rem;
+    min-height: clamp(27rem, 35cqi, 39rem);
+    padding-block: 3.5rem 1.5rem;
+    align-content: end;
+    gap: 1.25rem;
   }
   .copy {
     max-width: min(100%, 27rem);
     padding-block: 0.25rem;
-  }
-  /* The shade follows the actual block, including long season names and
-     signup copy. Keep the bridge, river and towers outside it bright. */
-  .copy::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    pointer-events: none;
-    inset: -5rem -9rem -2rem -10rem;
-    background: #0b0f17d9;
-    mask-image:
-      linear-gradient(transparent, #000b 22%, black 47% 87%, transparent),
-      linear-gradient(90deg, transparent, black 22% 77%, transparent);
-    mask-composite: intersect;
   }
   .eyebrow > span {
     padding: 0.3rem 0.7rem;
@@ -135,24 +112,13 @@
   }
   .panel {
     position: relative;
-    align-self: end;
   }
-  .actions:not(:empty) {
-    padding: 1rem 1.125rem;
-    background: linear-gradient(135deg, #101d31ed, #091222f7);
-    backdrop-filter: blur(12px);
+  .actions {
+    max-width: 27rem;
   }
   .panel:not(.actions) > :not(:empty) {
     border-radius: var(--radius);
     background-color: #0c1524eb;
-  }
-}
-@media (48rem <= width < 82rem) {
-  .banner {
-    padding-block-start: clamp(10rem, 20cqi, 13rem);
-  }
-  .copy::before {
-    background: #0b0f17e6;
   }
 }
 @media (min-width: 64rem) {
@@ -178,14 +144,6 @@
   }
 }
 @media (width < 48rem) {
-  .copy::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    pointer-events: none;
-    inset: 1rem calc(-1 * var(--inset)) -1rem;
-    background: linear-gradient(#0b0f1700, #0b0f17c7 2.5rem, #0b0f17d9 calc(100% - 1rem), #0b0f1700);
-  }
   /* Leave room beside the badges for the sky switch. */
   .eyebrow {
     min-height: 2rem;
@@ -200,10 +158,7 @@
 
 /* Make the two primary actions reachable when space is tight, while
    leaving the usual full-width stack available for longer labels. */
-@media (width < 23rem), (48rem <= width < 60rem) {
-  .hero[data-phase="REGULAR_SEASON"] .actions {
-    padding: 0.75rem;
-  }
+@media (width < 23rem) {
   .hero[data-phase="REGULAR_SEASON"] .actions > div > a {
     font-size: 0.8125rem;
     padding-inline: 0.35rem;
@@ -234,19 +189,15 @@
    name, then their own cards on the page's columns. */
 .hero[data-slim] .banner {
   --controls-top: 0.75rem;
-  --carving-height: clamp(18rem, 27cqi, 28rem);
-  --carving-fade: 25%;
-  --carving-at: 50% 12%;
+  --carving-height: clamp(12rem, 29cqi, 28rem);
+  --carving-fade: 62%;
   display: block;
   min-height: 0;
-  padding-block: 1rem 0.75rem;
+  padding-block: 5.5rem 0.75rem;
 }
 .hero[data-slim] .copy {
   max-width: none;
   padding-block: 0;
-}
-.hero[data-slim] .copy::before {
-  content: none;
 }
 .hero[data-slim] .eyebrow {
   min-height: 0;
@@ -265,23 +216,9 @@
   align-items: start;
   padding: 0.25rem var(--inset) 0.75rem;
 }
-/* The line about the season and its numbers lie straight on the valley. */
-.mine > p,
-.mine .stats {
-  position: relative;
-}
-.mine > p::before,
-.mine .stats::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  inset: -1rem calc(-1 * var(--inset));
-  background: linear-gradient(#0b0f1700, #0b0f17b3 1.25rem calc(100% - 1.25rem), #0b0f1700);
-}
 @media (min-width: 40rem) {
   .hero[data-slim] .banner {
-    padding-block: 1.75rem 1.25rem;
+    padding-block: clamp(4rem, 8cqi, 8rem) 1rem;
   }
 }
 @media (min-width: 60rem) {

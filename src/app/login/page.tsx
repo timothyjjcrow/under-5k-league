@@ -1,4 +1,3 @@
-import { Landscape } from "@/components/landscape/landscape";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import Link from "@/components/app-link";
 import { redirect } from "next/navigation";
@@ -90,8 +89,8 @@ export default async function LoginPage({
 
   return (
     <div>
-      <div className="landscape-band relative isolate h-[clamp(9.5rem,21vw,19rem)] [--carving-height:100%] [--carving-fade:55%] [--veil:linear-gradient(transparent_55%,var(--color-bg)_100%)]">
-        {scene === "inhouse" ? <Landscape /> : <Carving place={scene} />}
+      <div className="landscape-band relative h-[clamp(9.5rem,21vw,19rem)] [--carving-height:calc(100%+4rem)]">
+        <Carving place={scene === "inhouse" ? "lake" : scene} />
       </div>
       <Card className="mx-auto -mt-8 max-w-md shadow-xl shadow-black/20">
         <CardBody className="space-y-5 text-center">

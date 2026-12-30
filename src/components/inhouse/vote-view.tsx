@@ -75,7 +75,7 @@ export function VoteView({
       : "you haven’t voted";
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2 lg:space-y-3">
       {/* Compact fixed bar while the vote clock is scrolled away. top-16
           matches the 64px header (see useBannerOffscreen). */}
       {offscreen ? (
@@ -104,21 +104,21 @@ export function VoteView({
         </button>
       ) : null}
 
+      {/* The whole vote on one screen (Tim, 2026-12-30): the question and its
+          clock in one short card, then the three methods and all ten names,
+          with nothing to scroll to on a phone or in a laptop's window. */}
       <section
         id={`stage-${lobby.id}`}
         tabIndex={-1}
         aria-label="Captain vote"
-        className="scroll-mt-36 rounded-2xl border border-accent/40 bg-gradient-to-br from-accent/10 to-surface p-4 sm:p-5"
+        className="scroll-mt-36 rounded-xl border border-accent/40 bg-gradient-to-br from-accent/10 to-surface px-3 py-2 sm:px-4 sm:py-3"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">
-              Captain vote
-            </p>
-            <h2 className="font-display text-xl font-semibold sm:text-2xl">
+            <h2 className="font-display text-lg font-semibold leading-tight sm:text-xl">
               Choose your captains
             </h2>
-            <p role="status" className="mt-1 text-xs text-muted tabular-nums [overflow-wrap:anywhere]">
+            <p role="status" className="mt-0.5 truncate text-xs text-muted tabular-nums">
               {vote.votedCount}/{vote.voterCount} voted · {myLine}
             </p>
           </div>
@@ -129,9 +129,10 @@ export function VoteView({
             offsetMs={offset}
             urgentAt={5}
             label={(s) => `${s} seconds left to vote`}
+            className="px-2.5 py-1 text-2xl sm:px-3 sm:text-3xl"
           />
         </div>
-        <p className="mt-2 text-sm text-fg [overflow-wrap:anywhere]">
+        <p className="mt-1.5 text-xs text-fg [overflow-wrap:anywhere] sm:text-sm">
           {voteProjectionText(projection)}
         </p>
       </section>
@@ -139,7 +140,7 @@ export function VoteView({
       {/* The three methods beside the nominations from lg, so the whole
           vote fits one screen; three across above them on a phone, so the
           names to tap start on its first screen. */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-2 lg:gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-start">
         <div className="grid grid-cols-3 gap-2 lg:grid-cols-1">
           <MethodCard
             label={CAPTAIN_METHOD_LABEL.VOTE}
@@ -189,15 +190,15 @@ export function VoteView({
           role="group"
           tabIndex={-1}
           aria-label="Captain nominations"
-          className="min-w-0 scroll-mt-32 rounded-2xl border border-line bg-surface/80 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="min-w-0 scroll-mt-32 rounded-xl border border-line bg-surface/80 outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5 text-sm">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-sm">
             <span className="font-semibold">Nominate a captain</span>
             <span className="text-xs text-muted">
               {me.canVote ? "Select a player to vote" : "Spectating"}
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-1.5 p-2 sm:p-2.5">
+          <div className="grid grid-cols-2 gap-1.5 p-2">
             {vote.candidates.map((c) => {
               const picked = myNominee === c.userId && myMethod === "VOTE";
               // The label replaces the button's contents for a screen reader;
@@ -217,7 +218,7 @@ export function VoteView({
                     act({ action: "vote", method: "VOTE", nomineeId: c.userId })
                   }
                   className={cn(
-                    "flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-sm transition-colors sm:px-2.5",
+                    "flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-2 py-0.5 tall:py-1.5 text-left text-sm transition-colors sm:px-2.5",
                     me.canVote ? "hover:border-accent/50" : "cursor-default",
                     picked
                       ? "border-accent bg-accent/15"
@@ -232,7 +233,8 @@ export function VoteView({
                     <RoleBadges
                       roles={c.roles}
                       ranked={c.rolesRanked}
-                      className="mt-0.5"
+                      className="mt-0.5 flex-nowrap gap-0.5"
+                      pillClassName="h-4 min-w-4 px-0.5"
                     />
                     {rolesText ? (
                       <span id={rolesId} className="sr-only">

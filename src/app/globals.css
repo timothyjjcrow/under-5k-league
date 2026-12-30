@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "./menus.css";
 
+/* A window with height to spare: a phone without its browser's toolbars, a
+   laptop past its shortest. The live inhouse stages fit the short one and
+   breathe in this one. */
+@custom-variant tall (@media (min-height: 740px));
+@custom-variant short (@media (max-height: 739.98px));
+
 /* /teams as a compact list: chosen with List, or a phone's default until the
    reader picks a view (`auto`, src/components/roster-directory.tsx). CSS
    decides, so a phone's first paint is already the list. */
@@ -134,6 +140,37 @@
     animation-range: 4rem 11rem;
   }
 }
+/* Inhouse's row pins almost at once, so it turns solid at once too: the
+   room's steps pass right behind it. */
+.inhouse-title.carved-strip {
+  animation-range: 0.5rem 1.75rem;
+}
+/* The row is as wide as the page's columns but the carving runs on to the
+   window's edge, so once pinned the row covers that too. */
+@supports (animation-timeline: scroll()) {
+  @media (width >= 48rem) {
+    .carved-strip::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset-block: 0;
+      left: calc(50% - 50cqi);
+      width: 100cqi;
+      background: var(--color-bg);
+      animation: carved-strip-edge linear both;
+      animation-timeline: scroll(root);
+      animation-range: 4rem 11rem;
+    }
+    .inhouse-title.carved-strip::before {
+      animation-range: 0.5rem 1.75rem;
+    }
+  }
+}
+@keyframes carved-strip-edge {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes carved-strip {
   to {
     background-color: var(--color-bg);
@@ -172,15 +209,8 @@ body:has(.landscape-band) {
   border: 0;
   border-radius: 0;
 }
-/* Fade the picture and its moving layers together. The underlying page
-   colour continues below even when a narrow layout stacks the text. */
-.landscape-band > [data-landscape]::after {
-  background:
-    linear-gradient(180deg, transparent var(--landscape-fade, 68%), var(--color-bg)),
-    var(--veil, none);
-}
 .landscape-band > [aria-hidden][data-team-hue] {
-  /* The team colours fade with the painted scene. */
+  /* The team colours fade with the carving. */
   mask-image: linear-gradient(black 52%, transparent);
 }
 #main:has(
@@ -219,8 +249,8 @@ body:has(.landscape-band) {
   position: absolute;
   z-index: -1;
   pointer-events: none;
-  inset: 0 calc(50% - 50vw) -2.25rem;
-  background: linear-gradient(#070e19ed, #070e19b8 calc(100% - 2.75rem), transparent);
+  inset: 0 calc(50% - 50vw) -0.75rem;
+  background: linear-gradient(#070e19a6, #070e194d 55%, transparent);
 }
 .landscape-tools > span:last-child {
   display: flex;

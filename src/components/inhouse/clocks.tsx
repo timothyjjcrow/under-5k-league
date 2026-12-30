@@ -24,6 +24,7 @@ export function SecondsClock({
   label,
   prominent = false,
   clockRef,
+  className,
 }: {
   endsAtMs: number | null;
   offsetMs: number;
@@ -31,6 +32,7 @@ export function SecondsClock({
   label: (seconds: number) => string;
   prominent?: boolean;
   clockRef?: (node: HTMLDivElement | null) => void;
+  className?: string;
 }) {
   const seconds = useSecondsLeft(endsAtMs, offsetMs);
   return (
@@ -45,6 +47,7 @@ export function SecondsClock({
           ? "rounded-xl border border-current/20 bg-bg/40 px-4 py-3 text-3xl sm:text-4xl"
           : "text-xl",
         seconds <= urgentAt ? "text-danger" : "text-accent",
+        className,
       )}
     >
       {seconds}s

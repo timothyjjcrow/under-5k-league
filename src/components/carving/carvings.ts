@@ -239,6 +239,37 @@ export const carvings = {
     loose: [["oak", 2, 0.05, 0.35]],
     air: { look: true, mist: 0.7, flies: [8, 0, 1] },
   },
+  // Inhouse: ten standing stones, one for each player, around an opal pool.
+  inhouse: {
+    file: "stones",
+    at: "50% 34%",
+    smallAt: "76% 50%",
+    fires: [[0.67, 0.36, 0.38, 1.9], [0.42, 0.55, 0.36, 1.4]],
+    smallFires: [[0.67, 0.36, 0.34, 1.9], [0.5, 0.55, 0.32, 1.4]],
+    pace: 0.5,
+    across,
+    ember: 0,
+    sky: true,
+    pale: 0,
+    loose: [["star", 1]],
+    air: { look: true, stars: "always", flies: [8, 0.4, 0.98] },
+  },
+  // Signing in, and the inhouse games already played: an opal moon over a
+  // dark lake.
+  lake: {
+    file: "lake",
+    at: "50% 30%",
+    smallAt: "80% 50%",
+    fires: [[0.64, 0.4, 0.38, 1.9], [0.9, 0.72, 0.34, 1.6]],
+    smallFires: [[0.64, 0.4, 0.34, 1.9], [0.8, 0.72, 0.32, 1.6]],
+    pace: 0.35,
+    across,
+    ember: 0.4,
+    sky: true,
+    pale: 0,
+    loose: [["star", 1]],
+    air: { look: true, stars: "always", flies: [6, 0.4, 1] },
+  },
 } as const satisfies Record<string, CarvingArt>;
 
 export type CarvingName = keyof typeof carvings;

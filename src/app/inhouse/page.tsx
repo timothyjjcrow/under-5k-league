@@ -309,7 +309,7 @@ export default async function InhousePage({
             phone with Safari's toolbars showing (390x664) and in a laptop's
             browser window (1280x690, 1366x657). The title row sticks on
             larger screens, under the site header and any game bar. */}
-        <div className="inhouse-title border-b border-line-soft bg-bg/95 md:sticky md:top-[calc(4rem+var(--inhouse-clock))] md:z-[12] md:flex md:items-end md:gap-6 md:backdrop-blur">
+        <div className="inhouse-title carved-strip border-b border-line-soft bg-bg/95 md:sticky md:top-[calc(4rem+var(--inhouse-clock))] md:z-[12] md:flex md:items-end md:gap-6 md:backdrop-blur">
           <PageTitle
             className="border-b-0 md:contents md:[&>div]:order-2"
             compact

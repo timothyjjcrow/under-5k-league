@@ -73,7 +73,7 @@ export async function StandinGamesCallout({
       </p>
       <Link
         href="/standins"
-        className={buttonClasses("accent", "md", "w-full")}
+        className={buttonClasses("accent", "md", "w-fit")}
       >
         Play as a standin <LinkArrow />
       </Link>

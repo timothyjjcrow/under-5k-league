@@ -261,7 +261,7 @@ test("a player away from the tab gets a desktop alert when their match is found"
   for (const ctx of others) {
     expect((await act(ctx, { action: "accept", lobbyId: liveGame })).ok).toBe(true);
   }
-  await expect(page.getByText("Captain vote").first()).toBeVisible({
+  await expect(page.getByRole("region", { name: "Captain vote" })).toBeVisible({
     timeout: 20_000,
   });
   expect((await shown(page)).length).toBe(2);

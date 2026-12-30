@@ -46,7 +46,7 @@ export function PendingResultsView({
   if (results.length === 0) return null;
   if (folded) {
     return (
-      <details className="rounded-[var(--radius)] border border-line bg-surface/40">
+      <details className="rounded-[var(--radius)] border border-line bg-[color-mix(in_srgb,var(--color-surface)_40%,var(--color-bg))]">
         <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 text-sm text-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
           <span className="font-medium text-fg">
             {results.length === 1
@@ -97,7 +97,7 @@ function PendingResultCard({
   return (
     <section
       aria-label={`Game #${result.code}, result on the way`}
-      className="rounded-[var(--radius)] border border-info/40 bg-info/10 px-4 py-3"
+      className="rounded-[var(--radius)] border border-info/40 bg-[color-mix(in_srgb,var(--color-info)_10%,var(--color-bg))] px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">

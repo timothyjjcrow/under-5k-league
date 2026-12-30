@@ -618,6 +618,24 @@ describe("lobbyPlayerRow", () => {
     },
   } as const satisfies Record<LobbySeat, Record<LobbyInvite, string>>;
 
+  const every = (short: string) => ({
+    none: short,
+    sent: short,
+    offline: short,
+    failed: short,
+  });
+  const SHORT: Record<LobbySeat, Record<LobbyInvite, string>> = {
+    radiant: every("Seated"),
+    dire: every("Wrong side: go Radiant"),
+    unassigned: every("Needs a Radiant slot"),
+    absent: {
+      none: "Not invited yet",
+      sent: "Invite sent",
+      offline: "Dota closed",
+      failed: "Invite failed",
+    },
+  };
+
   it("words every seat and invite against the player's own side", () => {
     for (const [seat, invites] of Object.entries(RADIANT_PLAYER))
       for (const [invite, text] of Object.entries(invites)) {
@@ -627,8 +645,11 @@ describe("lobbyPlayerRow", () => {
           invite: invite as LobbyInvite,
           self: false,
         });
+        // The rosters' second line: short enough for half a phone's width.
+        expect(result.short.length, `${seat}/${invite}`).toBeLessThanOrEqual(22);
         expect(result, `${seat}/${invite}`).toEqual({
           text,
+          short: SHORT[seat as LobbySeat][invite as LobbyInvite],
           settled: seat === "radiant",
           // The board's colour: seated, someone in the lobby who has to
           // move, an invite still out, or one that didn't send.
@@ -649,11 +670,13 @@ describe("lobbyPlayerRow", () => {
       lobbyPlayerRow({ side: "dire", seat, invite: "none", self: false });
     expect(dire("dire")).toEqual({
       text: "On Dire",
+      short: "Seated",
       settled: true,
       tone: "seated",
     });
     expect(dire("radiant")).toEqual({
       text: "On Radiant: belongs on Dire",
+      short: "Wrong side: go Dire",
       settled: false,
       tone: "move",
     });

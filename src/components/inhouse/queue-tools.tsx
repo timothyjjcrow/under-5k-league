@@ -43,7 +43,7 @@ export function QueueTools({
   return (
     <section
       aria-label="Queue tools"
-      className="overflow-hidden rounded-xl border border-line bg-surface/60"
+      className="overflow-hidden rounded-xl border border-line bg-[color-mix(in_srgb,var(--color-surface)_60%,var(--color-bg))]"
     >
       <div
         className={cn(

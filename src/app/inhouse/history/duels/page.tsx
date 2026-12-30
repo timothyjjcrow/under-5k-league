@@ -54,7 +54,7 @@ export default async function DuelHistoryPage({
   return (
     <div className="space-y-5">
       <LandscapeHeader
-        scene="inhouse"
+        scene="lake"
         title="Inhouse history"
         subtitle={`${total} ${filtered ? "matching " : ""}duel${total === 1 ? "" : "s"} · Newest first`}
         action={

@@ -5,8 +5,8 @@
   --color-muted: #d2dfed;
   --color-info: #a3d5ff;
   --color-accent: #ffcd76;
-  --carving-height: clamp(24rem, 36cqi, 38rem);
-  --carving-fade: 40%;
+  --carving-height: clamp(23rem, 34cqi, 35rem);
+  --carving-reach: 32rem;
 }
 
 .banner {
@@ -96,14 +96,14 @@
 
 @media (width < 40rem) {
   .cover {
-    --carving-height: 22rem;
-    --carving-fade: 45%;
+    --carving-height: 17rem;
+    --carving-fade: 62%;
   }
 
   .banner {
     min-height: 0;
     justify-content: end;
-    padding-block: 3.5rem 1rem;
+    padding-block: 6.5rem 1rem;
   }
 
   .banner:has(.signature) {

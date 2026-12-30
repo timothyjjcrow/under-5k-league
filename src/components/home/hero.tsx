@@ -127,7 +127,7 @@ export function Hero({
   const control =
     aside ??
     (action ? (
-      <HeroActions compact={phase === "REGULAR_SEASON"}>{action}</HeroActions>
+      <HeroActions>{action}</HeroActions>
     ) : null);
   const league = meta ? (
     <div
@@ -228,21 +228,11 @@ export function Hero({
   );
 }
 
-function HeroActions({
-  children,
-  compact,
-}: {
-  children: ReactNode;
-  compact: boolean;
-}) {
+/** The phase's buttons side by side, each as wide as its words. On a phone
+ * they share the row. Lines of text under them take their own. */
+function HeroActions({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-2 text-sm [&>a]:w-full [&>a]:px-3 [&>a]:font-semibold [&>a]:shadow-sm",
-        compact &&
-          "flex-row flex-wrap [&>a]:h-11 [&>a]:flex-auto [&>a]:w-auto [&>a]:px-2 [&>a]:text-sm [&>a>span[aria-hidden]]:hidden",
-      )}
-    >
+    <div className="flex flex-wrap items-center gap-2 text-sm [&>:not(a)]:basis-full [&>a]:h-11 [&>a]:flex-auto [&>a]:px-3 [&>a]:text-sm [&>a]:font-semibold [&>a]:shadow-sm sm:[&>a]:flex-none sm:[&>a]:px-5 [&>a>span[aria-hidden]]:hidden">
       {children}
     </div>
   );

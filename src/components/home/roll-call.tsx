@@ -297,7 +297,7 @@ function Answer({ view }: { view: RollCallView }) {
             </p>
           ) : null}
           <ActionForm action={answerRollCallAction} hidden={{ night: view.night }}>
-            <SubmitButton variant="accent" size="lg" className="w-full">
+            <SubmitButton variant="accent" size="lg">
               <span aria-hidden>✋</span> I&apos;m in, lock me in
             </SubmitButton>
           </ActionForm>

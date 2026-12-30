@@ -110,10 +110,7 @@ export function DuelSection({
           title="1v1 mid"
           subtitle={DUEL_CARD_INTRO}
           action={
-            <div className="flex flex-wrap items-center gap-2">
-              {waiting.length > 0 && <Badge tone="accent">{count.format(duel.queue.present)} present</Badge>}
-              <a href="#inhouse-1v1" className="inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline">1v1 standings →</a>
-            </div>
+            <a href="#inhouse-1v1" className="inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline">1v1 standings →</a>
           }
         />
         <CardBody className="space-y-4">
@@ -216,9 +213,12 @@ export function DuelSection({
 
           {waiting.length > 0 ? (
             <div className="min-w-0">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Waiting for a 1v1
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Waiting for a 1v1
+                </h3>
+                <Badge tone="accent">{count.format(duel.queue.present)} present</Badge>
+              </div>
               <ul className="mt-2 space-y-3">
                 {waiting.map((p) => (
                   <li key={p.userId} className="flex min-w-0 items-center gap-2 text-sm">

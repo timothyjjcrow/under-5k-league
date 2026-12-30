@@ -126,7 +126,7 @@ function DuelAcceptPanel({
                   pushToast("info", "1v1 declined");
                 }
               }}
-              className={buttonClasses("ghost", "md")}
+              className={buttonClasses("ghost", "md", "max-sm:w-full")}
             >
               Decline 1v1
             </button>
@@ -308,6 +308,7 @@ export function DuelGameCard({
               kind="duel"
               id={game.id}
               onAvailability={setAvailability}
+              compact={{ show: true, board: true, folds: [] }}
             />
           </div>
           {showPanel ? null : (

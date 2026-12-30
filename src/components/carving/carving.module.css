@@ -1,18 +1,33 @@
-/* A carving lies under the page itself, not inside its header, so it can run
-   on behind the first cards and dissolve into the page. Pages set how tall it
-   is (--carving-height), where it starts to go (--carving-fade) and, for an
-   unusual shape, which part to keep (--carving-at). */
+/* A carving lies under the page itself, not inside its header. On a wide
+   screen it stands beside the words, from just inside the page's columns to
+   the window's edge, so the whole landscape shows and the words lie on the
+   plain page. On a phone it stands above them. Pages set how tall it is
+   (--carving-height), where it starts to go (--carving-fade), how gently it
+   begins (--carving-dawn) and, for an unusual shape, which part to keep
+   (--carving-at). */
 .scene {
   position: absolute;
   z-index: -1;
-  top: 0;
+  top: var(--carving-top, 0);
   left: calc(50% - 50cqi);
   width: 100cqi;
   height: var(--carving-height, clamp(29rem, 45cqi, 46rem));
   overflow: hidden;
   pointer-events: none;
   background: var(--full) var(--carving-at, var(--at)) / cover no-repeat;
-  mask-image: linear-gradient(#000 var(--carving-fade, 52%), transparent 98%);
+  --rows: linear-gradient(transparent, #000 var(--carving-dawn, 0px) var(--carving-fade, 72%), transparent 99%);
+  mask-image: var(--rows);
+}
+@media (width >= 48rem) {
+  .scene {
+    left: auto;
+    right: calc(50% - 50cqi);
+    width: min(100cqi, 50cqi + var(--carving-reach, 24rem));
+    mask-image:
+      var(--rows),
+      var(--carving-side, linear-gradient(90deg, transparent, #0002 10%, #0007 24%, #000d 38%, #000 50%));
+    mask-composite: intersect;
+  }
 }
 .scene > canvas,
 .moon {
@@ -44,23 +59,15 @@
   }
 }
 
-/* The firelight falls away behind words set straight on the wood. */
+/* Words that reach onto the wood carry a shadow the shape of their own
+   letters. Nothing dark is laid over the picture. */
 .shade {
   position: relative;
-}
-.shade::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  inset: var(--shade-inset, -3.5rem -7rem -3rem -9rem);
-  background: radial-gradient(closest-side, #0b0f17f2 48%, #0b0f17b3 72%, #0b0f1700);
-}
-@media (width < 40rem) {
-  .shade::before {
-    inset: var(--shade-inset, -2.25rem -1rem -1.5rem);
-    background: linear-gradient(#0b0f1700, #0b0f17d9 2rem calc(100% - 1.25rem), #0b0f1700);
-  }
+  text-shadow:
+    0 0 2px #0b0f17,
+    0 1px 3px #0b0f17,
+    0 0 10px #0b0f17e6,
+    0 0 22px #0b0f17b3;
 }
 
 .controls {

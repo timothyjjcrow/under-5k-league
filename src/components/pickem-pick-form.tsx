@@ -130,7 +130,7 @@ export function PickemPickForm({
         <SidePair home={label(home)} away={label(away)} />
         <Link
           href={signInHref}
-          className={buttonClasses("secondary", "sm", "w-full")}
+          className={buttonClasses("secondary", "sm", "mx-auto flex w-fit")}
         >
           Sign in with Steam to pick
           <span className="sr-only">

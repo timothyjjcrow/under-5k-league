@@ -355,21 +355,19 @@ export function inhouseViewerSideLine(input: {
     return null;
   const side: LobbySide = team.isRadiant ? "radiant" : "dire";
   const own = DOTA_SIDE[side];
-  const moved =
-    "The bot moves anyone on the wrong side back to unassigned.";
   if (seat === side)
     return { side, tone: "seated", text: `You're ${own} — you're in a ${own} slot.` };
   if (seat === "radiant" || seat === "dire")
     return {
       side,
       tone: "move",
-      text: `You're in the lobby but on ${DOTA_SIDE[seat]}, not your side — take a ${own} slot. ${moved}`,
+      text: `You're in the lobby but on ${DOTA_SIDE[seat]}, not your side — take a ${own} slot.`,
     };
   if (seat === "unassigned")
     return {
       side,
       tone: "move",
-      text: `You're in the lobby but not on your side yet — take a ${own} slot. ${moved}`,
+      text: `You're in the lobby but not on your side yet — take a ${own} slot.`,
     };
   return { side, tone: "join", text: `You're ${own} — take any ${own} slot.` };
 }
@@ -1119,13 +1117,4 @@ export function inhouseTeamRoleNeeds(
     open: uncoveredRoles(members),
     unset: members.filter((m) => parseRoles(m.roles).length === 0).length,
   };
-}
-
-/** Does a pool player list a position the team still needs (`open`)? */
-export function fillsRoleNeed(
-  open: readonly string[],
-  roles: string | null | undefined,
-): boolean {
-  if (open.length === 0) return false;
-  return parseRoles(roles).some((k) => open.includes(k));
 }

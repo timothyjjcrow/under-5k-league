@@ -1026,8 +1026,9 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
     fail.
 - **`GameSetupCard` shows ONE path once teams lock.** If the lobby bot answers
   (`DotaLobbyControls` `onAvailability` is "on"), its panel is the path and
-  the by-hand steps plus the optional "Start the game clock" fold under "Bot
-  not working?". Players never see a bot panel that can't help; admins keep
+  the by-hand steps plus the optional "Start the game clock" fold under "Set
+  up by hand". Otherwise the by-hand lobby name, password and ticket are the
+  card, and how to use them folds under "How to set it up". Players never see a bot panel that can't help; admins keep
   its status line. Until the panel's first read answers, players see one
   "Checking the lobby bot…" line (`inhouseSetupPath`), never the by-hand
   steps: shown meanwhile, they flashed "create a lobby, set the ticket" at
@@ -1106,6 +1107,15 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
     gets a Start prompt. No seat list (an older bot, a reply that didn't
     parse) shows no count, never "0 of 10". Start still shows without one,
     and the bot still refuses it (`ROSTER`) until the sides are right.
+  - **On the set-up screen the rosters are the seat board** (2026-12-30).
+    The panel hands its seat list up (`onSeats`; each row carries `userId`
+    and a `short` line) and `MatchupGrid` prints each player's seat on their
+    own row, with the side's count and its voice channel in the heading. The
+    ten used to be listed twice, once in the panel and once in the rosters.
+    The panel itself is `compact` there: status, count, buttons, name and
+    password, then one row of folds ("How to join", "Set up by hand", "Record
+    result", "More bot buttons"). `compact.board` keeps the panel's own
+    board where no rosters sit beside it (the 1v1 card).
   - **The seat board and the panel's order** (2026-11-09). On a phone a
     captain scrolled two screens to reach Start (1,786px down, under the
     flat seat list and three paragraphs of help), and a player on the wrong
@@ -1225,14 +1235,11 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   answer); on loopback it is the bot's own word. `resolveDotaLobby` and the
   release select only the spec's fields, never whole user rows.
 - **Under way, the card folds** (`GameSetupCard collapsed`, the Play
-  screen): its body sits under one "Lobby and voice channels" line, after
-  the rosters, since the ten are in the game. The side line stays outside it
+  screen): its body sits under one "Lobby and bot" line, after the rosters,
+  since the ten are in the game. The side line stays outside it
   (it only shows there while the bot still reports seats), and a closed
   `<details>` keeps its children mounted, so the bot panel inside keeps
-  reading the bot and marking the game started or over. Its steps lay out by
-  the card's own width (`@container`: stacked, then the lobby beside the
-  ticket with voice under both, then three across), because from xl the Set
-  up screen puts the card beside the rosters. Lobby names, passwords and the
+  reading the bot and marking the game started or over. Lobby names, passwords and the
   ticket copy through one `CopyChip` (`src/components/copy-chip.tsx`), in
   the by-hand steps and the bot panel alike.
 - **By-hand values are per game:** `inhouseHandLobbyName(slot)`
@@ -1698,12 +1705,33 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   carry is unknown and shows nothing, never zero; no box score, no MVP. The
   room's recent-results read carries `boxScore` and the players' names for
   it: a handful of rows, only inside the window.
+- **Each live stage fits one screen** (Tim, 2026-12-30: "consolidated into
+  one page that easily you can see everything that's going on"). A captain or
+  player on the vote, the draft or set-up sees all of it without scrolling
+  at 390x664, 390x844, 1366x657 and 1440x900, once the stage has scrolled
+  itself into view. An admin's extra row and a guest's sign-in line may run
+  a few pixels over on the shortest phone. To keep it so:
+  - **Things read once or rarely pressed go in the stage's one `FoldRow`**
+    (`src/components/fold-row.tsx`), never in a card of their own. Closed
+    bodies stay mounted: the bot panel keeps reading and a half-typed match
+    id survives. On a phone a button shows its `short` word and keeps the
+    full label as its name.
+  - **The draft shows the pool and both teams together,** on a phone too:
+    the teams side by side, then the pool in two columns. Each side's
+    empty slots carry the number of the pick that fills them
+    (`teamPickNumbers`), which is the pick order on a phone; from `md` the
+    strip of picks shows as well.
+  - **Rows grow only in a `tall` window** (`tall` and `short` in
+    `globals.css`, split at 740px of height). Size for the short one first.
+  - The stages after the queue are plain dark, with no carving.
 - **Other surfaces:** a compact fixed clock bar in the ready check, vote and
   draft (`useBannerOffscreen`, `top-16`); "Run it back →" with its dismissal in
   localStorage (`e2e/inhouse-storage.spec.ts` covers blocked storage);
   `router.refresh()` when a lobby ends or after a void; `shouldFocusStage`
-  scrolls a member's stage into view once per stage, to 128px (`scroll-mt-32`:
-  the header plus the room's own header row, which 96px left half hidden). `/inhouse/history` shows
+  scrolls a member's stage into view once per stage, under the header and the
+  room's steps (`scroll-mt-38`; `md:scroll-mt-52` clears the pinned title row
+  too). In a `short` window it lands closer to the top (`scroll-mt-18`,
+  `md:scroll-mt-36`), since the stage needs the room. `/inhouse/history` shows
   `INHOUSE_HISTORY_PAGE_SIZE` games a page, under a "Night of" heading per
   evening on the reader's clock (`inhouseNight`: a night ends at 6 AM). `/inhouse` page order is in
   `docs/features/pages-and-ui.md`.
