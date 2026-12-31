@@ -29,6 +29,7 @@ import { impactPointsRule } from "@/lib/fantasy";
 import {
   HONOR_WEEK_STATE,
   isNoPerformanceHonorWeek,
+  missingGamesNote,
 } from "@/lib/honors-readiness";
 import { cn } from "@/lib/utils";
 import {
@@ -236,7 +237,8 @@ export default async function LeadersPage({
     .filter((row) => row.state === HONOR_WEEK_STATE.READY)
     .map((row) => ({
       week: row.week,
-      honors: weeklyHonors(row.games, teamOf),
+      honors: weeklyHonors(row.games, teamOf, row.unrecordedWins),
+      note: missingGamesNote(row),
     }));
 
   const heroOf = (heroId: number) => heroById(heroId);
@@ -288,7 +290,7 @@ export default async function LeadersPage({
     honorsByWeek.length > 0 ||
     inProgressWeeks.length > 0 ||
     awaitingBoxScoreWeeks.length > 0;
-  const honorWeek = ({ week, honors }: (typeof honorsByWeek)[number]) =>
+  const honorWeek = ({ week, honors, note }: (typeof honorsByWeek)[number]) =>
     !honors.player && !honors.team ? (
       <p key={week} className="px-4 py-2.5 text-sm text-muted">
         Week {week} is final with no played games, so no performance awards
@@ -352,6 +354,7 @@ export default async function LeadersPage({
             </span>
           </span>
         ) : null}
+        {note ? <p className="w-full text-xs text-muted lg:col-span-3">{note}</p> : null}
       </div>
     );
   // Newest first. The latest weeks stay open; a long season's older ones
@@ -373,8 +376,9 @@ export default async function LeadersPage({
             </summary>
             <p className="pb-2 text-xs leading-relaxed text-muted">
               {`Impact points: ${impactPointsRule()}. `}
-              Official after every regular match is final and every played
-              series has a complete attributed 5v5 box score.
+              Official once every regular match that week is final and every
+              game played has its box score. If one never arrives, the awards
+              come a week later without it.
             </p>
           </details>
         }

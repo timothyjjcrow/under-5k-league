@@ -10,6 +10,7 @@ import { decodeGamePlayers } from "./player-stats";
 import { heroMeta, metaLines, toMetaGame, type HeroMetaRow } from "./hero-meta";
 import { finishedItemIds } from "./player-items";
 import { itemOrUnknown } from "./items";
+import { matchRoundLabel, type RoundLabelMatch } from "./schedule";
 
 export type HeroPageTeam = { id: string; name: string };
 
@@ -22,7 +23,8 @@ export type HeroPageGame = {
   durationSecs: number;
   radiantWin: boolean;
   players: string;
-  week: number;
+  /** The fixture's phase, week and bracket slot, which name its round. */
+  match: RoundLabelMatch;
   homeTeam: HeroPageTeam;
   awayTeam: HeroPageTeam;
 };
@@ -32,7 +34,8 @@ export type HeroGameRow = {
   matchId: string;
   startTime: number;
   durationSecs: number;
-  week: number;
+  /** "Week 3", "Semifinal", "Grand final". */
+  round: string;
   won: boolean;
   kills: number;
   deaths: number;
@@ -105,6 +108,8 @@ export function heroPageView(
   heroId: number,
   games: readonly HeroPageGame[],
   knownHeroIds: ReadonlySet<number>,
+  /** The season's bracket depth (playoffTotalRounds); 0 reads "Playoffs". */
+  playoffRounds = 0,
 ): HeroPageView {
   const counted = games
     .map((game) => ({ game, lines: metaLines(decodeGamePlayers(game.players), knownHeroIds) }))
@@ -121,7 +126,7 @@ export function heroPageView(
       matchId: game.matchId,
       startTime: game.startTime,
       durationSecs: game.durationSecs,
-      week: game.week,
+      round: matchRoundLabel(game.match, playoffRounds),
       won: line.isRadiant === game.radiantWin,
       kills: line.kills,
       deaths: line.deaths,

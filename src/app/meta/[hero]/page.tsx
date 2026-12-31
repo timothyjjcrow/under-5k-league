@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { prisma } from "@/lib/prisma";
 import { getSeasonHeroGames } from "@/lib/cached-queries";
+import { loadPlayoffRoundsBySeason } from "@/lib/playoff-rounds";
 import { heroPageView, type HeroGameRow, type HeroItemTally } from "@/lib/hero-games";
 import { HEROES, heroBySlug, heroSlug, type Hero } from "@/lib/heroes";
 import { itemOrUnknown } from "@/lib/items";
@@ -91,11 +92,17 @@ export default async function HeroGamesPage({
   }
 
   const archivedId = season.isActive ? undefined : season.id;
-  const [games, seasonChoices] = await Promise.all([
+  const [games, seasonChoices, playoffRounds] = await Promise.all([
     getSeasonHeroGames(season.id),
     loadSeasonChoices("games", season.id),
+    loadPlayoffRoundsBySeason([season.id]),
   ]);
-  const view = heroPageView(hero.id, games, new Set(HEROES.map((row) => row.id)));
+  const view = heroPageView(
+    hero.id,
+    games,
+    new Set(HEROES.map((row) => row.id)),
+    playoffRounds.get(season.id),
+  );
   const userIds = [
     ...new Set(view.rows.flatMap((row) => (row.userId ? [row.userId] : []))),
   ];
@@ -399,7 +406,7 @@ function GameRow({
           </span>
         ) : null}
         <span className="text-muted">
-          {`Week ${row.week}`}
+          {row.round}
           {row.startTime > 0 ? (
             <>
               {" · "}

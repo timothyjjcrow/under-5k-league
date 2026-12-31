@@ -949,14 +949,14 @@ async function WeeklyHonorsLine({
   teamName: Map<string, string>;
   teamLogoUrl: Map<string, string | null>;
 }) {
-  const latest = (await getSeasonHonorReadiness(seasonId)).find(
+  const latest = (await getSeasonHonorReadiness(seasonId, undefined, { settle: true })).find(
     (row) => row.state === HONOR_WEEK_STATE.READY && row.games.length > 0,
   );
   if (!latest) return null;
   const teamOf = new Map(
     teams.flatMap((t) => t.members.map((m) => [m.userId, t.id] as const)),
   );
-  const honors = weeklyHonors(latest.games, teamOf);
+  const honors = weeklyHonors(latest.games, teamOf, latest.unrecordedWins);
   const potw = honors.player
     ? await prisma.user.findUnique({
         where: { id: honors.player.userId },

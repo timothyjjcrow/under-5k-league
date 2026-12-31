@@ -30,6 +30,8 @@ export type HonorReadinessMatchInput = {
   homeScore: number;
   awayScore: number;
   forfeit: boolean;
+  /** When the result went final; needed only to settle a week (settledAtMs). */
+  completedAt?: Date | null;
   games: HonorReadinessGameInput[];
 };
 
@@ -47,8 +49,8 @@ export const HONOR_ISSUE_TEXT: Record<HonorReadinessIssue, string> = {
   MATCH_NOT_FINAL: "The series has no final score yet.",
   GAME_COUNT_MISMATCH: "The number of imported games doesn't match the final score.",
   INVALID_BOX_SCORE: "A game doesn't have ten valid player lines.",
-  UNATTRIBUTED_PLAYER: "Someone in a game isn't linked to a league player.",
-  DUPLICATE_PLAYER: "A game doesn't show ten different league players.",
+  UNATTRIBUTED_PLAYER: "A league player in a game isn't credited to a team.",
+  DUPLICATE_PLAYER: "A game lists the same league player twice.",
   SIDE_TEAM_MISMATCH: "A player is credited to the other team, or a side has no team.",
   RESULT_MISMATCH: "The imported games don't add up to the final score.",
 };
@@ -61,7 +63,22 @@ export type HonorWeekReadiness = {
   blockers: { matchId: string; issues: HonorReadinessIssue[] }[];
   /** Safe, attributed games. Empty until the whole week is publishable. */
   games: HonorsGame[];
+  /** Played games with no box score, in a week settled without them. */
+  missingGames: number;
+  /** Wins those games gave each team, from the final scores (weeklyHonors). */
+  unrecordedWins: [teamId: string, wins: number][];
 };
+
+/** How long a final week waits for a missing box score before it settles. */
+export const HONORS_SETTLE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** "One game has no box score, so its players' points aren't counted." or null. */
+export function missingGamesNote(row: Pick<HonorWeekReadiness, "missingGames">): string | null {
+  if (row.missingGames === 0) return null;
+  return row.missingGames === 1
+    ? "One game has no box score, so its players' points aren't counted."
+    : `${row.missingGames} games have no box score, so their players' points aren't counted.`;
+}
 
 /** A final slate with no played evidence (normally all unplayed forfeits). */
 export function isNoPerformanceHonorWeek(
@@ -84,9 +101,8 @@ function validateGame(
   // but registered player) is imported "for attribution only": a userId and
   // no teamId (results-and-opendota.md). For honors they count for the side
   // they played on, which is the team credit a booked standin already gets.
-  // Requiring a stored teamId meant one such line held the whole week (Season
-  // 1's week 5). A line with no league player (no userId) or credited to the
-  // other team still holds the week: that keeps Season 1's weeks 1 and 3 held.
+  // Requiring a stored teamId meant one such line held the whole week. A line
+  // credited to the other team still holds it.
   const sideTeamId = (isRadiant: boolean) =>
     isRadiant ? game.radiantTeamId : game.direTeamId;
   const players = trustedGamePlayers(decoded).map((player) =>
@@ -99,13 +115,12 @@ function validateGame(
   }
 
   const issues = new Set<HonorReadinessIssue>();
-  const attributed = players.every((player) => player.userId && player.teamId);
-  if (!attributed) issues.add("UNATTRIBUTED_PLAYER");
-
-  const userIds = players.flatMap((player) =>
-    player.userId ? [player.userId] : [],
-  );
-  if (userIds.length !== 10 || new Set(userIds).size !== 10) {
+  // Someone who never signed in on the site (a last-minute fill-in) has no
+  // league account to award, so their line can't win anything and doesn't hold
+  // the week for the other nine. A league player with no side team still does.
+  const league = players.filter((player) => player.userId);
+  if (league.some((player) => !player.teamId)) issues.add("UNATTRIBUTED_PLAYER");
+  if (new Set(league.map((player) => player.userId)).size !== league.length) {
     issues.add("DUPLICATE_PLAYER");
   }
 
@@ -119,7 +134,7 @@ function validateGame(
   ) {
     issues.add("SIDE_TEAM_MISMATCH");
   } else if (
-    players.some(
+    league.some(
       (player) =>
         player.teamId !==
         (player.isRadiant ? game.radiantTeamId : game.direTeamId),
@@ -143,6 +158,7 @@ function validateGame(
 function evaluateWeek(
   week: number,
   matches: HonorReadinessMatchInput[],
+  settledAtMs: number | null,
 ): HonorWeekReadiness {
   if (matches.some((match) => match.status !== MATCH_STATUS.COMPLETED)) {
     return {
@@ -151,19 +167,31 @@ function evaluateWeek(
       issues: ["MATCH_NOT_FINAL"],
       blockers: [],
       games: [],
+      missingGames: 0,
+      unrecordedWins: [],
     };
   }
+
+  // Some box scores never arrive (a private lobby OpenDota can't see). A week
+  // after the last result, a series short of games stops holding the others.
+  const settled = settledAtMs !== null && matches.every((match) =>
+    match.completedAt != null &&
+    settledAtMs - match.completedAt.getTime() > HONORS_SETTLE_MS,
+  );
+  let missingGames = 0;
+  const unrecordedWins = new Map<string, number>();
 
   const blockers: HonorWeekReadiness["blockers"] = [];
   const games: HonorsGame[] = [];
   for (const match of matches) {
     const issues = new Set<HonorReadinessIssue>();
     const expectedGames = match.homeScore + match.awayScore;
+    const short = settled && !match.forfeit && match.games.length < expectedGames;
     // A forfeit may correctly have fewer (including zero) Game rows than its
     // ruled score, but it cannot contain more played games than that score.
     // A played series must have a non-zero final and exactly that many rows.
     if (
-      (!match.forfeit &&
+      (!match.forfeit && !short &&
         (expectedGames === 0 || match.games.length !== expectedGames)) ||
       (match.forfeit && match.games.length > expectedGames)
     ) {
@@ -182,12 +210,21 @@ function evaluateWeek(
         );
       }
     }
+    const unrecorded = [
+      [match.homeTeamId, match.homeScore - (winnerCounts.get(match.homeTeamId) ?? 0)],
+      [match.awayTeamId, match.awayScore - (winnerCounts.get(match.awayTeamId) ?? 0)],
+    ] as const;
     if (
       !match.forfeit &&
-      ((winnerCounts.get(match.homeTeamId) ?? 0) !== match.homeScore ||
-        (winnerCounts.get(match.awayTeamId) ?? 0) !== match.awayScore)
+      unrecorded.some(([, wins]) => (short ? wins < 0 : wins !== 0))
     ) {
       issues.add("RESULT_MISMATCH");
+    }
+    if (short) {
+      missingGames += expectedGames - match.games.length;
+      for (const [teamId, wins] of unrecorded) {
+        if (wins > 0) unrecordedWins.set(teamId, (unrecordedWins.get(teamId) ?? 0) + wins);
+      }
     }
     if (issues.size > 0) blockers.push({ matchId: match.id, issues: [...issues] });
   }
@@ -199,18 +236,32 @@ function evaluateWeek(
       issues: [...new Set(blockers.flatMap((row) => row.issues))],
       blockers,
       games: [],
+      missingGames: 0,
+      unrecordedWins: [],
     };
   }
-  return { week, state: HONOR_WEEK_STATE.READY, issues: [], blockers: [], games };
+  return {
+    week,
+    state: HONOR_WEEK_STATE.READY,
+    issues: [],
+    blockers: [],
+    games,
+    missingGames,
+    unrecordedWins: [...unrecordedWins],
+  };
 }
 
 /**
  * Pure publication gate for weekly honors. Callers may safely pass a season's
  * whole schedule: postseason matches are ignored here, so a playoff fixture
  * reusing week 1 can never hold or contaminate regular-week awards.
+ *
+ * `settledAtMs` (the current time) lets a week settle without box scores that
+ * never came. Only site pages pass it: an announcement never uses partial data.
  */
 export function evaluateHonorWeeks(
   matches: HonorReadinessMatchInput[],
+  settledAtMs: number | null = null,
 ): HonorWeekReadiness[] {
   const byWeek = new Map<number, HonorReadinessMatchInput[]>();
   for (const match of matches) {
@@ -221,5 +272,5 @@ export function evaluateHonorWeeks(
   }
   return [...byWeek.entries()]
     .sort(([left], [right]) => right - left)
-    .map(([week, rows]) => evaluateWeek(week, rows));
+    .map(([week, rows]) => evaluateWeek(week, rows, settledAtMs));
 }

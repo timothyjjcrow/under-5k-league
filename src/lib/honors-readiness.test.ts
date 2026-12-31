@@ -3,9 +3,12 @@ import {
   evaluateHonorWeeks,
   HONOR_ISSUE_TEXT,
   HONOR_WEEK_STATE,
+  HONORS_SETTLE_MS,
+  missingGamesNote,
   isNoPerformanceHonorWeek,
   type HonorReadinessMatchInput,
 } from "./honors-readiness";
+import { weeklyHonors } from "./honors";
 
 function players(home: string, away: string) {
   return JSON.stringify([
@@ -109,9 +112,6 @@ describe("evaluateHonorWeeks", () => {
         index === 9 ? { ...line, userId: "home-0" } : line,
       ),
       raw.map((line, index) =>
-        index === 9 ? { ...line, userId: null } : line,
-      ),
-      raw.map((line, index) =>
         index === 0 ? { ...line, teamId: "away" } : line,
       ),
     ];
@@ -142,6 +142,56 @@ describe("evaluateHonorWeeks", () => {
     expect(
       readiness.games[0].players.find((player) => player.userId === "fill-in"),
     ).toMatchObject({ teamId: "away" });
+  });
+
+  it("publishes the week when a fill-in has no league account, and never awards them", () => {
+    const base = match();
+    const raw = JSON.parse(base.games[0].players) as Record<string, unknown>[];
+    const outsider = raw.map((line, index) =>
+      index === 0 ? { ...line, userId: null, teamId: null, kills: 40, deaths: 0 } : line,
+    );
+    const [readiness] = evaluateHonorWeeks([
+      match({ games: [{ ...base.games[0], players: JSON.stringify(outsider) }] }),
+    ]);
+    expect(readiness).toMatchObject({ state: HONOR_WEEK_STATE.READY, issues: [], blockers: [] });
+    const honors = weeklyHonors(readiness.games, new Map());
+    expect(honors.player?.userId).toBe("home-1");
+    expect(honors.team).toMatchObject({ teamId: "home", gameWins: 1 });
+  });
+
+  describe("a series short of a box score", () => {
+    const done = new Date("2026-12-01T00:00:00Z");
+    const short = (overrides: Partial<HonorReadinessMatchInput> = {}) =>
+      match({ homeScore: 2, completedAt: done, ...overrides });
+    const later = done.getTime() + HONORS_SETTLE_MS + 1;
+
+    it("holds the week until it settles, and always when nobody asks to settle", () => {
+      for (const at of [undefined, null, later - 1]) {
+        expect(evaluateHonorWeeks([short()], at)[0]).toMatchObject({
+          state: HONOR_WEEK_STATE.AWAITING_BOX_SCORES, issues: expect.arrayContaining(["GAME_COUNT_MISMATCH"]),
+        });
+      }
+    });
+
+    it("settles a week later, counting the missing game's win but nobody's points", () => {
+      const [row] = evaluateHonorWeeks([short()], later);
+      expect(row).toMatchObject({
+        state: HONOR_WEEK_STATE.READY, missingGames: 1, unrecordedWins: [["home", 1]],
+      });
+      expect(missingGamesNote(row)).toMatch(/^One game has no box score/);
+      const counted = weeklyHonors(row.games, new Map(), row.unrecordedWins);
+      const recorded = weeklyHonors(row.games, new Map());
+      expect(counted.team).toEqual({ ...recorded.team, gameWins: 2 });
+      expect(counted.player).toEqual(recorded.player);
+    });
+
+    it("still holds a week whose games contradict the score, or that isn't old in full", () => {
+      const wrong = short({ homeScore: 0, awayScore: 2 });
+      expect(evaluateHonorWeeks([wrong], later)[0].issues).toEqual(["RESULT_MISMATCH"]);
+      const fresh = match({ id: "match-2", completedAt: new Date(later) });
+      expect(evaluateHonorWeeks([short(), fresh], later)[0].state)
+        .toBe(HONOR_WEEK_STATE.AWAITING_BOX_SCORES);
+    });
   });
 
   it("rejects score/game winner mismatches", () => {

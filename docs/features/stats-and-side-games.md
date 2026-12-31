@@ -43,13 +43,24 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   released but registered player: "attribution only" in
   results-and-opendota.md) **counts for the side they played on**, the credit
   a booked standin already gets; the stored box score is unchanged. Requiring
-  a stored `teamId` held Season 1's week 5. A line with no league user, or
-  credited to the other team, still holds the week (a player with no league
-  account keeps Season 1's weeks 1 and 3 held), and /leaders names every held
+  a stored `teamId` held Season 1's week 5. **A line with no league user** (a
+  fill-in who never signed in on the site) doesn't hold the week either: it
+  can't win an award, and the other nine count. A line credited to the other
+  team still holds the week, and /leaders names every held
   week, not only the newest. `blockers` names each series holding the week
   and what is wrong in it (`HONOR_ISSUE_TEXT`): the "Weekly honors on hold"
   card on `/admin/data-quality` lists them with a link to each match's Admin
   tools, and /leaders links an admin there.
+- **A missing box score stops holding a week after 7 days**
+  (`HONORS_SETTLE_MS`), on site pages only (`settle` in
+  `getSeasonHonorReadiness`): the awards use the games there are, the missing
+  game's win still counts from the final score (`unrecordedWins`), and the page
+  says a game is missing (`missingGamesNote`). Discord, news and notifications
+  never pass `settle`.
+- **A week's first honors post is at most 7 days late**
+  (`HONORS_FIRST_POST_MAX_AGE_MS`): an older week that only now became ready
+  fills in on the site and its marker is suppressed as `late`. Corrections
+  still post.
 - **/leaders reads the readiness through the public cache**
   (`getPublicSeasonHonorReadiness`, `cached-queries.ts`: the result revision
   and the "games" tag), so a view doesn't re-read the season's box scores

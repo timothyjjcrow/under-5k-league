@@ -78,7 +78,8 @@ function heroGames(
     const home = byTeam.get(match.homeTeamId), away = byTeam.get(match.awayTeamId);
     if (home === undefined || away === undefined) return [];
     return [{
-      id, matchId, startTime, durationSecs, radiantWin, players, week: match.week,
+      id, matchId, startTime, durationSecs, radiantWin, players,
+      match: { phase: match.phase, week: match.week, bracketSlot: match.bracketSlot },
       homeTeam: { id: match.homeTeamId, name: home },
       awayTeam: { id: match.awayTeamId, name: away },
     }];
@@ -236,6 +237,6 @@ export async function getSeasonHeroGames(seasonId: string) {
  * sits in a nested Suspense where a cached wrapper has hung before.
  */
 export const getPublicSeasonHonorReadiness = createPublicSnapshot(
-  "honor-readiness-v2",
-  async (seasonId) => (seasonId ? getSeasonHonorReadiness(seasonId) : []),
+  "honor-readiness-v3",
+  async (seasonId) => (seasonId ? getSeasonHonorReadiness(seasonId, undefined, { settle: true }) : []),
 );

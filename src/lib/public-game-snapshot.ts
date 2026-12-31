@@ -27,7 +27,7 @@ export const getPublicGameSnapshot = createPublicSnapshot("public-game-snapshot-
 export function fetchPublicMatchContext(seasonId: string | null) {
   return prisma.match.findMany({
     where: { ...(seasonId === null ? {} : { seasonId }), games: { some: {} } },
-    select: { id: true, seasonId: true, week: true, phase: true, homeTeamId: true, awayTeamId: true },
+    select: { id: true, seasonId: true, week: true, phase: true, bracketSlot: true, homeTeamId: true, awayTeamId: true },
   });
 }
 export function fetchPublicTeamNames(seasonId: string | null) {
@@ -38,5 +38,5 @@ export function fetchPublicTeamNames(seasonId: string | null) {
 }
 export type PublicMatchContext = Awaited<ReturnType<typeof fetchPublicMatchContext>>;
 export type PublicTeamNames = Awaited<ReturnType<typeof fetchPublicTeamNames>>;
-export const getPublicMatchContext = createPublicSnapshot("public-game-context-v1", fetchPublicMatchContext);
+export const getPublicMatchContext = createPublicSnapshot("public-game-context-v2", fetchPublicMatchContext);
 export const getPublicTeamNames = createPublicSnapshot("public-game-team-names-v1", fetchPublicTeamNames);

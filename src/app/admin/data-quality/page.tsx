@@ -159,7 +159,7 @@ export default async function DataQualityPage({
  */
 async function HeldHonors({ seasonId }: { seasonId: string | null }) {
   if (!seasonId) return null;
-  const held = (await getSeasonHonorReadiness(seasonId))
+  const held = (await getSeasonHonorReadiness(seasonId, undefined, { settle: true }))
     .filter((row) => row.state === HONOR_WEEK_STATE.AWAITING_BOX_SCORES)
     .sort((a, b) => a.week - b.week);
   if (held.length === 0) return null;
