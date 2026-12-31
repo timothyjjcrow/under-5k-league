@@ -344,7 +344,9 @@ Tested in `test/integration/player-data-refresh.itest.ts`.
 - **Run last, and only when idle.** Only the automation worker passes
   `runResultSync({ refreshPlayerData: true })`, and the refresh skips whenever
   the league, inhouse or draft step is watching: it shares OpenDota's budget
-  with result sync. It claims `playerDataRefreshAt` (`claimThrottle`) only
+  with result sync. Players waiting in the 5v5 queue with no game on don't
+  hold it (`onlyQueued`): a place there lasts four hours, and a steady queue
+  kept the US refresh off for 20 hours on 2026-12-31. It claims `playerDataRefreshAt` (`claimThrottle`) only
   after those checks and with time left, so a busy run leaves the claim.
 - **Small and stalest first.** Steam names and avatars (batched, only changed
   rows written, no-op without `STEAM_API_KEY`), then

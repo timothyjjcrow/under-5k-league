@@ -330,11 +330,11 @@ const SELECT_ACCOUNT = {
 
 /**
  * The automation worker's low-priority step, run after result sync and only
- * when result sync isn't watching a live match or lobby. About once an hour
- * it refreshes Steam names and avatars, the few stalest accounts' medal and
- * scouting stats, and report-card stats for a few older stored games. It
- * stops at the first call OpenDota refuses and waits longer before the next
- * pass. While an auction is live or paused it leaves medals and names alone
+ * when result sync isn't watching a live match or lobby (players waiting in
+ * the inhouse queue don't hold it). About once an hour it refreshes Steam
+ * names and avatars, the few stalest accounts' medal and scouting stats, and
+ * report-card stats and stories for a few older games. It stops at the first
+ * call OpenDota refuses and waits longer before the next pass. While an auction is live or paused it leaves medals and names alone
  * (captains are reading them in the room), like the admin button.
  */
 export async function refreshPlayerDataAutomatically(

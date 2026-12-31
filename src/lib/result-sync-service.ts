@@ -515,6 +515,8 @@ async function syncDueMatches(
 type InhouseSyncOutcome = {
   recorded: boolean;
   watch: boolean;
+  /** `watch` is only for players waiting in the 5v5 queue: no game is on. */
+  onlyQueued?: boolean;
   deadlineReached?: boolean;
   notificationFailed?: boolean;
 };
@@ -542,6 +544,7 @@ async function syncInhouse(
     ...games,
     recorded: games.recorded || duels.recorded,
     watch: games.watch || duels.watch,
+    onlyQueued: !!games.onlyQueued && !duels.watch,
     ...(games.deadlineReached || duels.deadlineReached
       ? { deadlineReached: true }
       : {}),
@@ -782,6 +785,7 @@ async function syncInhouseLobbies(
   return {
     recorded,
     watch: !!stillActive || present > 0 || announcementsPending,
+    onlyQueued: present > 0 && !stillActive && !announcementsPending,
     ...(notificationFailed ? { notificationFailed: true } : {}),
     ...(!canStartWork(options) ? { deadlineReached: true } : {}),
   };
@@ -1272,7 +1276,7 @@ export async function runResultSync(
   ]);
 
   let league = { imported: 0, watch: false };
-  let inhouse = { recorded: false, watch: false };
+  let inhouse: InhouseSyncOutcome = { recorded: false, watch: false };
   let draft = { advanced: false, watch: false };
   if (leagueResult.status === "fulfilled") {
     league = leagueResult.value;
@@ -1547,12 +1551,14 @@ export async function runResultSync(
   // Lowest priority, last: the hourly player data refresh (medals, scouting
   // stats, Steam names, report-card backfill). It shares OpenDota's budget
   // with result sync, so it waits while result sync is watching a match or
-  // lobby. It throttles and times itself: not running, running short or
+  // lobby. Players waiting in the queue don't hold it: a place there lasts
+  // four hours, so a steady queue once kept it off for most of a day. It
+  // throttles and times itself: not running, running short or
   // backing off after a rate limit is normal, never a skipped step. Only an
   // unexpected failure is reported.
   if (
     options.refreshPlayerData &&
-    !(league.watch || inhouse.watch || draft.watch)
+    !(league.watch || (inhouse.watch && !inhouse.onlyQueued) || draft.watch)
   ) {
     try {
       await refreshPlayerDataAutomatically(options);
