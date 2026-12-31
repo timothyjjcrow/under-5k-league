@@ -26,9 +26,10 @@ describe("/leaders per-game rankings", () => {
     );
     for (const key of ["killsPerGame", "assistsPerGame"]) {
       expect(cell(key), key).toContain(
-        "ranked: summary.games >= PER_GAME_MIN_GAMES,",
+        "ranked: summary.games >= minGames,",
       );
     }
+    expect(TABLE).toContain("{ minGames = PER_GAME_MIN_GAMES }");
     // The following floor is for the other averages only.
     expect(cell("kda")).toContain("ranked: summary.games >= rateFloor,");
   });

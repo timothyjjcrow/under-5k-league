@@ -7,6 +7,7 @@
 // the 60s TTL bounds out-of-band changes such as player names. Shared promises
 // collapse concurrent cold reads. Scheduler preflight can explicitly bypass
 // both the cache and older in-flight work before deciding the worker may sleep.
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { INHOUSE_STATUS } from "./constants";
 import {
@@ -109,6 +110,8 @@ export type InhouseMonthLadder = InhouseMonthBoard & {
   endMs: number;
   /** "September 2026", on the league's clock. */
   label: string;
+  /** "2026-09", for addresses (`?ladder=month&month=2026-09`). */
+  key: string;
 };
 let monthCache: {
   at: number;
@@ -124,6 +127,16 @@ let monthInFlight: {
   promise: Promise<InhouseMonthLadder>;
 } | null = null;
 let monthGeneration = 0;
+
+const monthLobbySelect = {
+  id: true,
+  winnerTeam: true,
+  completedAt: true,
+  eloDeltas: true,
+  players: {
+    select: { userId: true, team: true, user: { select: { name: true, avatar: true } } },
+  },
+} satisfies Prisma.InhouseLobbySelect;
 
 export async function loadInhouseMonthLadder(
   nowMs: number = Date.now(),
@@ -156,7 +169,7 @@ export async function loadInhouseMonthLadder(
   if (monthInFlight && sameKey(monthInFlight)) return monthInFlight.promise;
 
   const readGeneration = ++monthGeneration;
-  const promise = readMonth(startMs, endMs, window.label);
+  const promise = readMonth(startMs, endMs, window);
   monthInFlight = { cursor, startMs, endMs, promise };
   try {
     const value = await promise;
@@ -172,32 +185,76 @@ export async function loadInhouseMonthLadder(
 async function readMonth(
   startMs: number,
   endMs: number,
-  label: string,
+  { label, key }: { label: string; key: string },
 ): Promise<InhouseMonthLadder> {
   const rows = await prisma.inhouseLobby.findMany({
     where: {
       status: INHOUSE_STATUS.COMPLETED,
       completedAt: { gte: new Date(startMs), lt: new Date(endMs) },
     },
-    select: {
-      id: true,
-      winnerTeam: true,
-      completedAt: true,
-      eloDeltas: true,
-      players: {
-        select: {
-          userId: true,
-          team: true,
-          user: { select: { name: true, avatar: true } },
-        },
-      },
-    },
+    select: monthLobbySelect,
   });
   const board = summarizeInhouseMonth(rows.map(toMonthLobby), {
     startMs,
     endMs,
   });
-  return { ...board, startMs, endMs, label };
+  return { ...board, startMs, endMs, label, key };
+}
+
+// ---------- The months before this one ----------
+
+/**
+ * Every finished month's board, newest first. Its first ranked player is that
+ * month's champion. Nothing is stored: a void or a corrected result moves the
+ * board it belongs to, like the career ladder. One memo for all of them, on
+ * the same result cursor; the month still running is never here, so the 1st
+ * crowns someone on its own.
+ */
+let pastCache: { at: number; cursor: string | null; untilMs: number; value: InhouseMonthLadder[] } | null = null;
+let pastInFlight: { cursor: string | null; untilMs: number; promise: Promise<InhouseMonthLadder[]> } | null = null;
+/** Only names and avatars can change without the cursor moving. */
+const PAST_TTL_MS = 10 * 60_000;
+
+export async function loadPastInhouseMonths(
+  nowMs: number = Date.now(),
+  /** The league clock by default; tests pass a zone (or null for UTC). */
+  timeZone?: string | null,
+): Promise<InhouseMonthLadder[]> {
+  const untilMs = leagueMonthWindow(nowMs, timeZone).start.getTime();
+  const cursor = await getSetting(SETTING_KEYS.RESULT_CHANGED_AT);
+  if (pastCache && pastCache.cursor === cursor && pastCache.untilMs === untilMs &&
+      nowMs >= pastCache.at && nowMs - pastCache.at < PAST_TTL_MS) return pastCache.value;
+  if (pastInFlight?.cursor === cursor && pastInFlight.untilMs === untilMs) return pastInFlight.promise;
+  const promise = readPastMonths(untilMs, timeZone);
+  const mine = { cursor, untilMs, promise };
+  pastInFlight = mine;
+  try {
+    const value = await promise;
+    if (pastInFlight === mine) pastCache = { at: nowMs, cursor, untilMs, value };
+    return value;
+  } finally {
+    if (pastInFlight === mine) pastInFlight = null;
+  }
+}
+
+async function readPastMonths(untilMs: number, timeZone?: string | null): Promise<InhouseMonthLadder[]> {
+  const rows = await prisma.inhouseLobby.findMany({
+    where: { status: INHOUSE_STATUS.COMPLETED, completedAt: { lt: new Date(untilMs) } },
+    orderBy: [{ completedAt: "asc" }, { id: "asc" }],
+    select: monthLobbySelect,
+  });
+  const months: InhouseMonthLadder[] = [];
+  const lobbies = rows.map(toMonthLobby);
+  for (let i = 0; i < lobbies.length;) {
+    const { start, end, label, key } = leagueMonthWindow(rows[i].completedAt!.getTime(), timeZone);
+    const [startMs, endMs] = [start.getTime(), end.getTime()];
+    let to = i;
+    while (to < rows.length && rows[to].completedAt!.getTime() < endMs) to++;
+    const board = summarizeInhouseMonth(lobbies.slice(i, to), { startMs, endMs });
+    if (board.games) months.unshift({ ...board, startMs, endMs, label, key });
+    i = to;
+  }
+  return months;
 }
 
 /** Test seam — the memo otherwise leaks state across integration tests. */
@@ -208,4 +265,6 @@ export function resetInhouseLadderCache(): void {
   monthCache = null;
   monthInFlight = null;
   monthGeneration += 1;
+  pastCache = null;
+  pastInFlight = null;
 }

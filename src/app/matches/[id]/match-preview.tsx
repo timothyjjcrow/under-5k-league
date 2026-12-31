@@ -275,6 +275,7 @@ export async function MatchPreview({
       <RecordWatch lines={recordWatch} names={recordWatchNames} />
 
       <ScoutingReport
+        seasonId={match.seasonId}
         sides={sides.map((s) => ({
           teamId: s.teamId,
           name: s.name,

@@ -92,6 +92,6 @@ describe("private game review", () => {
     })));
     expect(html.match(/data-coach-game=/g)).toHaveLength(50);
     expect(html).not.toContain('data-coach-game="game-0"');
-    expect(render([])).toContain("No league games in this selection.");
+    expect(render([])).toContain("No games in this selection.");
   });
 });

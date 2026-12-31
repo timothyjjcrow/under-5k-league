@@ -45,7 +45,7 @@ function game(id: string, overrides: Partial<HeroPageGame> = {}): HeroPageGame {
     durationSecs: 2_400,
     radiantWin: true,
     players: boxScore(),
-    week: 1,
+    match: { phase: "REGULAR", week: 1, bracketSlot: null },
     homeTeam: HOME,
     awayTeam: AWAY,
     ...overrides,
@@ -60,6 +60,14 @@ describe("heroPageView", () => {
       game("a", { startTime: 2_000 }),
     ], KNOWN);
     expect(view.rows.map((row) => row.gameId)).toEqual(["c", "a", "b"]);
+  });
+
+  it("names each game's round, not its week number, in the playoffs", () => {
+    const playoff = (id: string, phase: string, bracketSlot: string) =>
+      game(id, { match: { phase, week: 7, bracketSlot } });
+    const games = [game("a"), playoff("b", "PLAYOFF", "R0M0"), playoff("c", "FINAL", "R1M0")];
+    expect(heroPageView(1, games, KNOWN, 2).rows.map((row) => row.round))
+      .toEqual(["Week 1", "Semifinal", "Grand final"]);
   });
 
   it("reads the player's line, result, team and opponent", () => {

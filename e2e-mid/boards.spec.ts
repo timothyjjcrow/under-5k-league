@@ -42,7 +42,7 @@ test("leaders opens on one ranking any stat can sort, with the weekly awards und
   await unlock.click();
   await expect(page.getByText(/Impact points: \+2 per kill/)).toBeVisible();
   await expect(
-    page.getByText(/Official after every regular match is final/),
+    page.getByText(/Official once every regular match that week is final/),
   ).toBeVisible();
 
   // One line of choices sits over the list. No team-record rankings: kills

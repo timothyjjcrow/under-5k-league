@@ -62,7 +62,7 @@ function fixtures({ userId, enabled }: NotificationContext, seasonId: string, te
     },
     orderBy: [{ scheduledAt: "asc" }, { id: "asc" }], take: 48,
     select: {
-      id: true, status: true, scheduledAt: true, scheduleRevision: true, phase: true,
+      id: true, status: true, scheduledAt: true, scheduleRevision: true, kickoffChangedAt: true, phase: true,
       bestOf: true, createdAt: true, homeTeam: side, awayTeam: side,
       standins: {
         select: {
@@ -238,12 +238,13 @@ export async function matchNotices(ctx: NotificationContext): Promise<Notice[]> 
     if (enabled("scheduleChange") && scheduled && scheduleRevision > 0 && (time == null || time > now)) {
       const accepted = match.reschedules.find(r => r.status === "ACCEPTED");
       const lock = accepted?.proposedTime.getTime() === time ? accepted?.lockedAt : null;
-      // An admin change (including clearing a kickoff) bumps the revision
-      // without recording a change date. Never show creation as the edit time.
+      const changed = match.kickoffChangedAt ?? lock;
+      // A move from before kickoffChangedAt existed has no date of its own.
+      // Never show creation as the edit time.
       notices.push({
-        key: `scheduleChange:${revision}`, kind: "scheduleChange", at: (lock ?? match.createdAt).getTime(),
+        key: `scheduleChange:${revision}`, kind: "scheduleChange", at: (changed ?? match.createdAt).getTime(),
         title: time == null ? "Match time to be confirmed" : "Match time updated",
-        detail, href, time, undated: !lock,
+        detail, href, time, undated: !changed,
       });
     }
     if (playing && checkin && time != null && time >= now) {

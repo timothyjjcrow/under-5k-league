@@ -6,7 +6,7 @@ import {
   choosePhoneAlerts, listPhones, nextPhoneAlertAt, phoneAlertPublicKey, removePhone,
   savePhone, sendDuePhoneAlerts, sendFirstPhoneAlert,
 } from "@/lib/phone-alert-service";
-import { MAX_PHONES } from "@/lib/phone-alerts";
+import { MAX_PHONES, type PhoneMessage } from "@/lib/phone-alerts";
 import { prisma } from "@/lib/prisma";
 import { makeCaptain, makePlayer, makeSeason, raceAll, resetDb } from "./factories";
 
@@ -15,7 +15,7 @@ import { makeCaptain, makePlayer, makeSeason, raceAll, resetDb } from "./factori
 
 const HOUR = 3_600_000;
 const phones = new Map<string, { ecdh: ECDH; auth: Buffer; owner: string }>();
-let got: { owner: string; title: string; body: string; url: string; acceptBy?: number }[] = [];
+let got: ({ owner: string } & PhoneMessage)[] = [];
 let answer = 201;
 
 function open(sealedBody: Uint8Array, { ecdh, auth }: { ecdh: ECDH; auth: Buffer }) {
@@ -98,7 +98,7 @@ describe("a player's phones", () => {
     expect(await removePhone(phone.id, outsider.id)).toBe(false);
     // The next account to sign in on it starts from the usual choices.
     const moved = await savePhone(outsider.id, phone.target, "Android phone");
-    expect(moved).toMatchObject({ id: phone.id, matchFound: true, matches: true, following: false });
+    expect(moved).toMatchObject({ id: phone.id, matchFound: true, matches: true, results: false, following: false });
     expect(await listPhones(player.id)).toEqual([]);
   });
   it("make room for a new one by dropping the oldest", async () => {
@@ -181,6 +181,125 @@ describe("the worker's sweep", () => {
     expect(await nextPhoneAlertAt(Date.now())).toBeNull();
     await phoneFor(home.user.id, { matches: false });
     expect(await nextPhoneAlertAt(Date.now())).toBeNull();
+  });
+});
+
+describe("news", () => {
+  // Written before its transaction commits, so it is only read once settled.
+  const settled = () => new Date(Date.now() - 15_000);
+
+  it("asks for a check-in with the buttons an Android phone can answer on", async () => {
+    const { home, away, match } = await league();
+    await phoneFor(home.user.id);
+    const m = await match(24 * HOUR - 60_000);
+    await prisma.standinAssignment.create({ data: {
+      matchId: m.id, teamId: away.team.id, standinUserId: (await makePlayer(m.seasonId, "Sub", 3000)).id,
+    } });
+    await sendDuePhoneAlerts();
+    expect(got).toEqual([expect.objectContaining({
+      checkin: { matchId: m.id, revision: 0, userId: home.user.id, canDecline: true },
+    })]);
+  });
+
+  it("tells both teams a series moved, once, and asks who still has to answer", async () => {
+    const { home, player, outsider, match } = await league();
+    for (const id of [home.user.id, player.id, outsider.id]) await phoneFor(id);
+    const m = await match(72 * HOUR);
+    await prisma.match.update({ where: { id: m.id }, data: { scheduleRevision: 1, kickoffChangedAt: new Date() } });
+    await prisma.matchAvailability.create({ data: {
+      matchId: m.id, userId: player.id, status: "IN", scheduleRevision: 1,
+    } });
+    // Too fresh: the pass waits for it to settle, and says when.
+    await sendDuePhoneAlerts();
+    expect(got).toEqual([]);
+    const next = await nextPhoneAlertAt(Date.now());
+    expect(next! - Date.now()).toBeGreaterThan(0);
+    expect(next! - Date.now()).toBeLessThanOrEqual(10_000);
+
+    await prisma.match.update({ where: { id: m.id }, data: { kickoffChangedAt: settled() } });
+    expect(await nextPhoneAlertAt(Date.now())).toBeLessThanOrEqual(Date.now());
+    await raceAll([sendDuePhoneAlerts, sendDuePhoneAlerts]);
+    await sendDuePhoneAlerts();
+    expect(got.map((g) => g.owner).sort()).toEqual([home.user.id, player.id].sort());
+    const of = (id: string) => got.find((g) => g.owner === id)!;
+    expect(of(home.user.id)).toMatchObject({
+      title: "Your series has a new time", when: m.scheduledAt!.getTime(), url: `/matches/${m.id}`,
+      checkin: { matchId: m.id, revision: 1, userId: home.user.id, canDecline: true },
+    });
+    expect(of(player.id).checkin).toBeUndefined();
+  });
+
+  it("sends one alert when a whole season moves, about the next series", async () => {
+    const { home, match } = await league();
+    await phoneFor(home.user.id);
+    const [later, next] = [await match(240 * HOUR), await match(72 * HOUR)];
+    await prisma.match.updateMany({ data: { scheduleRevision: 1, kickoffChangedAt: settled() } });
+    await sendDuePhoneAlerts();
+    expect(got).toHaveLength(1);
+    expect(got[0].url).toBe(`/matches/${next.id}`);
+    expect(got[0].url).not.toContain(later.id);
+    expect(got[0].body).toContain("1 more of your series moved too");
+  });
+
+  it("tells a standin they're booked, without a button that would free the seat", async () => {
+    const { home, player, outsider, match } = await league();
+    await phoneFor(outsider.id);
+    await phoneFor(home.user.id);
+    const m = await match(5 * HOUR);
+    const booking = await prisma.standinAssignment.create({ data: {
+      matchId: m.id, teamId: home.team.id, standinUserId: outsider.id, replacingUserId: player.id,
+      createdAt: settled(),
+    } });
+    await sendDuePhoneAlerts();
+    expect(got).toEqual([expect.objectContaining({
+      owner: outsider.id, title: "You're standing in for Home's Team", when: m.scheduledAt!.getTime(),
+      checkin: { matchId: m.id, revision: 0, userId: outsider.id, canDecline: false },
+    })]);
+    // Taken off again before the pass: nothing to tell.
+    got = [];
+    await prisma.followReceipt.deleteMany();
+    await prisma.setting.deleteMany({ where: { key: "phoneAlertScanAt" } });
+    await prisma.standinAssignment.delete({ where: { id: booking.id } });
+    await sendDuePhoneAlerts();
+    expect(got).toEqual([]);
+  });
+
+  it("sends a result only to phones that asked, from their own side", async () => {
+    const { home, away, player, match } = await league();
+    await phoneFor(home.user.id, { results: true });
+    await phoneFor(away.user.id, { results: true, matches: false });
+    await phoneFor(player.id);
+    const m = await match(-2 * HOUR);
+    const forfeit = await match(-3 * HOUR);
+    await prisma.match.update({ where: { id: forfeit.id }, data: {
+      status: "COMPLETED", forfeit: true, homeScore: 2, completedAt: settled(),
+    } });
+    await prisma.match.update({ where: { id: m.id }, data: {
+      status: "COMPLETED", homeScore: 2, awayScore: 0, completedAt: settled(),
+    } });
+    await sendDuePhoneAlerts();
+    expect(Object.fromEntries(got.map((g) => [g.owner, g.title]))).toEqual({
+      [home.user.id]: "You won 2\u20130", [away.user.id]: "You lost 0\u20132",
+    });
+  });
+
+  it("sends an inhouse result with the Elo it moved, even between seasons", async () => {
+    const season = await makeSeason({ status: SEASON_STATUS.COMPLETE, isActive: false });
+    const [won, lost] = [await makePlayer(season.id, "W", 3000), await makePlayer(season.id, "L", 3000)];
+    await phoneFor(won.id, { results: true });
+    await phoneFor(lost.id);
+    const lobby = await prisma.inhouseLobby.create({ data: {
+      status: INHOUSE_STATUS.COMPLETED, winnerTeam: 1, completedAt: settled(),
+      eloDeltas: JSON.stringify({ [won.id]: 16, [lost.id]: -16 }),
+      players: { create: [
+        { userId: won.id, mmr: 3000, team: 1 }, { userId: lost.id, mmr: 3000, team: 2 },
+      ] },
+    } });
+    await sendDuePhoneAlerts();
+    expect(got).toEqual([expect.objectContaining({
+      owner: won.id, title: "You won your inhouse", body: "+16 Elo",
+      url: `/inhouse/history?game=${lobby.id}#result-${lobby.id}`,
+    })]);
   });
 });
 

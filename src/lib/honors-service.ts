@@ -99,6 +99,18 @@ async function weekOracleLine(
   }
 }
 
+/** Past this long after a week's last result, its awards never post for the first time. */
+export const HONORS_FIRST_POST_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function weekIsOldNews(seasonId: string, week: number): Promise<boolean> {
+  const { _max } = await prisma.match.aggregate({
+    where: { seasonId, week, phase: MATCH_PHASE.REGULAR },
+    _max: { completedAt: true },
+  });
+  return _max.completedAt != null &&
+    Date.now() - _max.completedAt.getTime() > HONORS_FIRST_POST_MAX_AGE_MS;
+}
+
 async function readyWeek(seasonId: string, week: number) {
   const readiness = (await getSeasonHonorReadiness(seasonId, week)).find(
     (candidate) => candidate.week === week,
@@ -215,11 +227,18 @@ export async function maybeAnnounceWeekHonors(
   // Test seam: result repair owns this marker even if it lands after the
   // honors worker claimed the old slate but before a terminal suppression.
   await raceHook("honors.maybeAnnounceWeekHonors.afterClaim");
-  if (!webhookConfigured) {
+  // An old week that only now became ready (a late import, a relaxed rule) is
+  // for the site: its first post would read as news weeks after the games.
+  const silent = !webhookConfigured
+    ? "no-webhook"
+    : claim.mode === "initial" && (await weekIsOldNews(seasonId, week))
+      ? "late"
+      : null;
+  if (silent) {
     await prisma.setting.updateMany({
       where: { key: marker, value: claim.value },
       data: {
-        value: `suppressed:honors:${claim.mode}:no-webhook:${new Date().toISOString()}`,
+        value: `suppressed:honors:${claim.mode}:${silent}:${new Date().toISOString()}`,
       },
     });
     return;

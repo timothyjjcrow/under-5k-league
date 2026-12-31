@@ -227,7 +227,10 @@ function gameNotes(issue: Issue, slate: Series[], name: TeamName): string {
   // Only the same fully attributed regular week as the official week wrap
   // gets a player highlight. Never fall back to an imported Steam persona.
   const [ready] = evaluateHonorWeeks(slate);
-  const best = ready && bestGameOfWeek(ready.games);
+  // "The best of the week" needs every line's player: a fill-in with no league
+  // account doesn't hold the awards, but might have had the better game.
+  const everyoneKnown = ready?.games.every((game) => game.players.every((player) => player.userId));
+  const best = everyoneKnown ? bestGameOfWeek(ready.games) : null;
   if (best) {
     const player = issue.playerNames?.get(best.userId);
     const hero = best.heroId && heroById(best.heroId);

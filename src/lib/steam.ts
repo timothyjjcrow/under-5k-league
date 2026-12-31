@@ -16,6 +16,16 @@ export function placeholderPersona(steamId: string): string {
   return `Player ${steamId.slice(-5)}`;
 }
 
+// Letters, digits, punctuation and symbols a font can draw. Private-use,
+// format and unassigned characters show as an empty box or nothing, and the
+// two excluded here are drawn blank (the Hangul filler and the empty Braille cell).
+const READABLE = /(?![\u115f\u1160\u3164\uffa0\u2800])[\p{L}\p{N}\p{P}\p{S}]/u;
+
+/** A Steam name people can read and click, else the placeholder. */
+export function readablePersona(name: unknown, steamId: string): string {
+  return typeof name === "string" && READABLE.test(name) ? name : placeholderPersona(steamId);
+}
+
 export function steamProfileUrl(steamId: string): string {
   return `https://steamcommunity.com/profiles/${steamId}`;
 }
@@ -194,7 +204,7 @@ export async function fetchSteamProfile(
     const p = data?.response?.players?.[0];
     if (!p) return null;
     return {
-      name: p.personaname || placeholderPersona(steamId),
+      name: readablePersona(p.personaname, steamId),
       avatar: p.avatarfull || null,
       profileUrl: p.profileurl || steamProfileUrl(steamId),
     };
@@ -227,7 +237,7 @@ export async function fetchSteamProfiles(
       const data = await res.json();
       for (const p of data?.response?.players ?? []) {
         out.set(String(p.steamid), {
-          name: p.personaname || placeholderPersona(String(p.steamid)),
+          name: readablePersona(p.personaname, String(p.steamid)),
           avatar: p.avatarfull || null,
           profileUrl: p.profileurl || null,
         });

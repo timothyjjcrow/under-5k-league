@@ -62,7 +62,7 @@ test.describe("on an Android phone", () => {
     await expect(box).toContainText("On for this phone");
     const follows = box.getByRole("checkbox", { name: "Someone you follow plays or goes live" });
     await expect(box.getByRole("checkbox", { name: "Inhouse match found" })).toBeChecked();
-    await expect(box.getByRole("checkbox", { name: "Check-in and kickoff" })).toBeChecked();
+    await expect(box.getByRole("checkbox", { name: "Your matches" })).toBeChecked();
     await expect(follows).not.toBeChecked();
     expect(await phones()).toHaveLength(1);
     await expectNoHorizontalOverflow(page, "phone alerts turned on");

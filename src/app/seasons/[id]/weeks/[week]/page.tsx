@@ -34,7 +34,7 @@ import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { cn } from "@/lib/utils";
 import { heroById } from "@/lib/heroes";
 import { weeklyHonors } from "@/lib/honors";
-import { HONOR_WEEK_STATE } from "@/lib/honors-readiness";
+import { HONOR_WEEK_STATE, missingGamesNote } from "@/lib/honors-readiness";
 import { weekOracles } from "@/lib/pickem";
 import { projectPlayoffField } from "@/lib/playoff-field";
 import { prisma } from "@/lib/prisma";
@@ -162,7 +162,7 @@ export default async function WeekWrapPage({
   const viewerTeamId = viewer ? teamOf.get(viewer.id) : undefined;
   const readiness = readinessRows.find((row) => row.week === week) ?? null;
   const ready = readiness?.state === HONOR_WEEK_STATE.READY;
-  const honors = ready && readiness ? weeklyHonors(readiness.games, teamOf) : null;
+  const honors = ready && readiness ? weeklyHonors(readiness.games, teamOf, readiness.unrecordedWins) : null;
   const best = ready && readiness ? bestGameOfWeek(readiness.games) : null;
   const oracles = progress.done ? weekOracles(predictions, slate) : [];
   const nameIds = [
@@ -344,6 +344,9 @@ export default async function WeekWrapPage({
                       : "Awards are waiting for complete, valid 5v5 box scores from every played series."}
                 </p>
               )}
+              {readiness && missingGamesNote(readiness) ? (
+                <p className="text-xs text-muted">{missingGamesNote(readiness)}</p>
+              ) : null}
               {oracles.length > 0 ? (
                 <p>
                   <span aria-hidden>🔮 </span>

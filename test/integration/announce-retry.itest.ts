@@ -4,6 +4,7 @@ import { MATCH_PHASE, MATCH_STATUS, SEASON_STATUS } from "@/lib/constants";
 import { AUTOMATION_GATE_HARD_HORIZON_MS } from "@/lib/automation-gate-constants";
 import { announceSeriesResultOnce } from "@/lib/match-import";
 import {
+  HONORS_FIRST_POST_MAX_AGE_MS,
   markWeekHonorsStale,
   maybeAnnounceWeekHonors,
 } from "@/lib/honors-service";
@@ -963,6 +964,22 @@ describe("weekly-honors announcement retry", () => {
         where: { key: `honorsAnnounced:${season.id}:1` },
       }),
     ).toMatchObject({ value: expect.stringMatching(/^sent:honors:v2:/) });
+  });
+
+  it("never makes a first post about a week that only became ready long after its games", async () => {
+    const { season, match } = await setupCompletedWeek();
+    await prisma.match.update({
+      where: { id: match.id },
+      data: { completedAt: new Date(Date.now() - HONORS_FIRST_POST_MAX_AGE_MS - 1) },
+    });
+
+    await maybeAnnounceWeekHonors(season.id, 1);
+    await maybeAnnounceWeekHonors(season.id, 1);
+
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(
+      await prisma.setting.findUnique({ where: { key: `honorsAnnounced:${season.id}:1` } }),
+    ).toMatchObject({ value: expect.stringMatching(/^suppressed:honors:initial:late:/) });
   });
 
   it("does not discover honors from an untouched historical completion", async () => {

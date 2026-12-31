@@ -492,6 +492,7 @@ async function retimeToOption(
     data: {
       scheduledAt: time,
       scheduleRevision: { increment: 1 },
+      kickoffChangedAt: lockedAt,
       autoSyncedAt: null,
       autoSyncAttempts: 0,
     },

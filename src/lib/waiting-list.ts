@@ -6,6 +6,7 @@
 import { captainTodoHref, type CaptainTodo } from "./captain-todos";
 import { CAPTAINS_ANCHOR, captainsHref } from "./captains";
 import { WEEK_REMINDER } from "./constants";
+import type { PlayoffGame } from "./bracket-pickem";
 import { MATCH_ANCHOR, matchAnchorPath } from "./match-anchors";
 
 export type WaitingKind =
@@ -16,7 +17,8 @@ export type WaitingKind =
   | "standin-request"
   | "uncovered"
   | "team-checkins"
-  | "picks";
+  | "picks"
+  | "playoff-games";
 
 /** The list's order: the viewer's own seat first, side games last. */
 const ORDER: readonly WaitingKind[] = [
@@ -28,6 +30,7 @@ const ORDER: readonly WaitingKind[] = [
   "uncovered",
   "team-checkins",
   "picks",
+  "playoff-games",
 ];
 
 export type WaitingRow = {
@@ -151,6 +154,25 @@ export function picksRow(input: {
     href: `/pickem#pick-${encodeURIComponent(first.id)}`,
     cta: "Pick",
   };
+}
+
+/** The playoff five and the bracket, for someone who plays side games. */
+export function playoffGameRows(input: {
+  /** The ones they haven't entered (openPlayoffGames). */
+  games: readonly PlayoffGame[];
+  /** The first playoff kickoff, epoch ms. */
+  lockMs: number | null;
+}): WaitingRow[] {
+  return input.games.map((game) => ({
+    key: `playoff-games:${game}`,
+    kind: "playoff-games",
+    matchId: null,
+    title: game === "BRACKET" ? "Call the playoff bracket" : "Pick your playoff five",
+    detail: "Locks at the first playoff series",
+    times: input.lockMs === null ? [] : [input.lockMs],
+    href: game === "BRACKET" ? "/pickem?view=bracket" : "/fantasy?view=playoffs",
+    cta: game === "BRACKET" ? "Call it" : "Pick",
+  }));
 }
 
 /** Reading order: by kind, then the soonest time, then a stable key. */

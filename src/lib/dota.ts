@@ -172,6 +172,11 @@ export type OpenDotaPlayer = {
   /** Seconds spent dead. */
   life_state_dead?: number | null;
   firstblood_claimed?: number | null;
+  /** Kill streaks by length, from three up. */
+  kill_streaks?: Record<string, number> | null;
+  /** 1 bottom, 2 mid, 3 top. */
+  lane?: number | null;
+  is_roaming?: boolean | null;
   /** Multi-kills by size ({"2": 3, "3": 1} = three double kills, one triple). */
   multi_kills?: Record<string, number> | null;
   // End-of-game items (ids, 0 for an empty slot), on every payload, parsed
@@ -204,6 +209,12 @@ export type OpenDotaMatch = {
   lobby_type?: number;
   /** Set once OpenDota has parsed the replay; null or absent before. */
   version?: number | null;
+  // Read through buildGameStory (game-story.ts). The draft is on every
+  // payload; the other three only after the replay is parsed.
+  picks_bans?: unknown;
+  radiant_gold_adv?: unknown;
+  objectives?: unknown;
+  first_blood_time?: number | null;
   players: OpenDotaPlayer[];
 };
 

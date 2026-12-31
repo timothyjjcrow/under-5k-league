@@ -81,7 +81,7 @@ type Slot = Pick<SimBracketRow, "slot" | "round" | "roundLabel" | "label"> & {
 /** The opening pairings come from the official schedule or projected seeds.
  * Beyond round one, track both sides independently so a played series can
  * already populate its half of the next round while the other half waits. */
-function draw(size: number, double: boolean, reset: boolean): Slot[] {
+export function bracketDraw(size: number, double: boolean, reset: boolean): Slot[] {
   if (double) {
     return DOUBLE_BRACKET.map(({ code, round, label, from }) => {
       const index = DOUBLE_BRACKET.filter((s) => s.round === round).findIndex((s) => s.code === code);
@@ -189,7 +189,7 @@ export function simulateBracket(
   let championId: string | null = null;
   let forcedReset = false;
   let seen = 0;
-  for (const slot of draw(size, double, reset)) {
+  for (const slot of bracketDraw(size, double, reset)) {
     if (slot.code === "RESET" && !forcedReset) continue;
     const match = scheduled[slot.round]?.slots[slot.index] ?? null;
     if (match) {

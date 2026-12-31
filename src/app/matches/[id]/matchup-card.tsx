@@ -50,7 +50,7 @@ type Player = {
 };
 
 /** The five expected to play: each standin sits in the seat they cover. */
-function lineup(side: MatchupSide, regByUser: Map<string, { roles: string }>): Player[] {
+export function matchLineup(side: Pick<MatchupSide, "roster" | "subs">, regByUser: Map<string, { roles: string }>): Player[] {
   const covering = new Map(side.subs.flatMap((sub) => sub.replaced ? [[sub.replaced.id, sub] as const] : []));
   const standin = (sub: MatchPageMatch["standins"][number], roles: string): Player => ({
     userId: sub.standin.id,
@@ -118,7 +118,7 @@ export function MatchupCard({
   /** The two teams' season numbers (TaleOfTheTape). */
   children?: ReactNode;
 }) {
-  const [home, away] = sides.map((s) => lineupByPosition(lineup(s, regByUser)));
+  const [home, away] = sides.map((s) => lineupByPosition(matchLineup(s, regByUser)));
   const rows = Array.from({ length: Math.max(home.length, away.length) }, (_, i) => {
     const position = home[i]?.position ?? away[i]?.position ?? null;
     return {

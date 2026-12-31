@@ -21,6 +21,8 @@ import {
   GradeChip,
   GradeStatusNote,
 } from "@/components/inhouse-grade";
+import { GameStoryPanel } from "@/components/game-story";
+import type { GameStory } from "@/lib/game-story";
 import { parseEloDeltas } from "@/lib/inhouse-stats";
 import { cn, formatNetWorth } from "@/lib/utils";
 
@@ -30,6 +32,7 @@ export function InhouseBoxScore({
   avatarMap,
   eloDeltas,
   roster = [],
+  story,
 }: {
   lobby: {
     id: string;
@@ -49,6 +52,8 @@ export function InhouseBoxScore({
     team: number | null;
     user: { name: string; avatar: string | null };
   }[];
+  /** The game's draft and gold graph, once OpenDota has them. */
+  story?: GameStory;
 }) {
   const deltas = parseEloDeltas(eloDeltas);
   const radiantWin =
@@ -118,6 +123,15 @@ export function InhouseBoxScore({
           deltas={deltas}
         />
       )}
+      {story ? (
+        <GameStoryPanel
+          className="md:col-span-2"
+          story={story}
+          sides={{ radiant: "Radiant", dire: "Dire" }}
+          players={new Map(players.map((p) => [p.heroId, p.name ?? "Unknown"]))}
+          radiantWin={radiantWin}
+        />
+      ) : null}
       {graded ? (
         <p className="text-[11px] text-muted md:col-span-2">
           {gradeRuleShort()}

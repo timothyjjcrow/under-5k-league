@@ -6,7 +6,7 @@
 //
 // It only reads two public JSON files and writes one source file; review the
 // diff before committing it.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const BASE = "https://api.opendota.com/api/constants";
@@ -35,6 +35,15 @@ function kindOf(key, item) {
   return "item";
 }
 
+// What the file already knows. OpenDota drops an item's tier (and sometimes the
+// item) once a patch retires it, but box scores from before the patch still
+// hold its id: a retired neutral must not turn into a shop item in their builds.
+const known = new Map(
+  [...readFileSync(OUT, "utf8").matchAll(/\{ id: (\d+), img: ("[^"]*"), name: ("(?:[^"\\]|\\.)*"), kind: "(\w+)" \}/g)].map(
+    ([, id, img, name, kind]) => [Number(id), { id: Number(id), img: JSON.parse(img), name: JSON.parse(name), kind }],
+  ),
+);
+
 const [items, ids] = await Promise.all([json("items"), json("item_ids")]);
 const rows = [];
 for (const [rawId, key] of Object.entries(ids)) {
@@ -45,8 +54,11 @@ for (const [rawId, key] of Object.entries(ids)) {
   const img = /\/items\/([a-z0-9_]+)\.png/.exec(item.img ?? "")?.[1];
   if (!img) continue;
   const name = typeof item.dname === "string" && item.dname.trim() ? item.dname.trim() : titleCase(key);
-  rows.push({ id, img, name, kind: kindOf(key, item) });
+  const kind = kindOf(key, item);
+  rows.push({ id, img, name, kind: kind === "item" && known.get(id)?.kind === "neutral" ? "neutral" : kind });
 }
+const listed = new Set(rows.map((row) => row.id));
+for (const row of known.values()) if (!listed.has(row.id)) rows.push(row);
 rows.sort((a, b) => a.id - b.id);
 
 const lines = rows.map(

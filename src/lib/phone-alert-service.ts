@@ -8,15 +8,18 @@
 import type { Prisma } from "@prisma/client";
 import { LEAGUE_CONFIG } from "./league-config";
 import { loadSidePlayerIds } from "./availability-service";
-import { MATCH_STATUS, SEASON_STATUS } from "./constants";
+import { INHOUSE_DUEL_STATUS, INHOUSE_STATUS, MATCH_STATUS, SEASON_STATUS } from "./constants";
 import { discordMutationsAllowed } from "./discord-mutation-policy";
 import { claimFollowDelivery } from "./follow-delivery";
 import { loadFollowEvents } from "./follow-events";
 import { matchingFollowRules, type FollowEvent } from "./follow-types";
-import { matchResultsOpen } from "./league-lifecycle";
+import { parseInhouseBox } from "./inhouse-box";
+import { parseEloDeltas } from "./inhouse-stats";
+import { matchCheckinOpen, matchResultsOpen } from "./league-lifecycle";
 import {
-  MATCH_MOMENTS, matchAlertText, matchMoments, MAX_PHONES, PHONE_ALERT_GRACE_MS,
-  type MatchMoment, type PhoneAlertChoices, type PhoneAlertOption, type PhoneMessage,
+  FIRST_CHOICES, inhouseResultText, MATCH_MOMENTS, matchAlertText, matchMoments, MAX_PHONES,
+  PHONE_ALERT_GRACE_MS, seriesResultText, timeChangedText,
+  type MatchMoment, type PhoneAlertChoices, type PhoneAlertOption, type PhoneCheckin, type PhoneMessage,
 } from "./phone-alerts";
 import { prisma } from "./prisma";
 import { isUniqueViolation } from "./prisma-errors";
@@ -29,6 +32,12 @@ const PASS_MS = 5_000;
 const AT_ONCE = 8;
 /** Follows checked per pass look back this far for a stream going live. */
 const LIVE_WINDOW_MS = 20 * 60_000;
+/**
+ * News (a new time, a booking, a result) waits this long after its own
+ * timestamp. That is written before its transaction commits, so a pass
+ * reading meanwhile can't move the scan time past news it couldn't see.
+ */
+const NEWS_SETTLE_MS = 10_000;
 
 /**
  * Only production reaches real phones, by the rule Discord posts follow. The
@@ -85,7 +94,7 @@ export async function phoneAlertPublicKey(): Promise<string> {
 // A player's phones
 
 const phoneView = {
-  id: true, label: true, createdAt: true, matchFound: true, matches: true, following: true,
+  id: true, label: true, createdAt: true, matchFound: true, matches: true, results: true, following: true,
 } satisfies Prisma.PhoneAlertSelect;
 export type PhoneView = Prisma.PhoneAlertGetPayload<{ select: typeof phoneView }>;
 
@@ -97,7 +106,7 @@ export function listPhones(userId: string): Promise<PhoneView[]> {
 
 /** Sign a phone up, or move it to this account with the usual choices. */
 export async function savePhone(userId: string, target: PushTarget, label: string): Promise<PhoneView> {
-  const fresh = { userId, ...target, label, matchFound: true, matches: true, following: false, createdAt: new Date() };
+  const fresh = { userId, ...target, label, ...FIRST_CHOICES, createdAt: new Date() };
   const phone = await prisma.phoneAlert.upsert({
     where: { endpoint: target.endpoint }, create: fresh, update: fresh, select: phoneView,
   });
@@ -175,28 +184,89 @@ export async function sendMatchFound(userIds: readonly string[], acceptBy: Date 
 }
 
 // ---------------------------------------------------------------------------
-// The worker's sweep: check-in, kickoff and follows
+// The worker's sweep: check-in, kickoff, news and follows
 
 const fixture = {
   id: true, seasonId: true, phase: true, scheduledAt: true, scheduleRevision: true,
   homeTeamId: true, awayTeamId: true,
   homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } },
-  season: { select: { status: true } },
+  status: true, season: { select: { status: true, draft: { select: { status: true } } } },
 } satisfies Prisma.MatchSelect;
 
-/** What is due and what is next. Null while no phone asked for either. */
+type Fixture = Prisma.MatchGetPayload<{ select: typeof fixture }>;
+
+/** News of the last while, by who asked for it: some may not be due yet. */
+async function loadNews(since: number, now: number, wanted: { matches: string[]; results: string[] }) {
+  const after = { gt: new Date(since - NEWS_SETTLE_MS), lte: new Date(now) };
+  const open = {
+    season: { isActive: true }, status: MATCH_STATUS.SCHEDULED, forfeit: false,
+    homeTeam: { withdrawn: false }, awayTeam: { withdrawn: false },
+  };
+  const played = { in: wanted.results };
+  const [moved, booked, series, inhouses, duels] = await Promise.all([
+    wanted.matches.length ? prisma.match.findMany({
+      where: { ...open, kickoffChangedAt: after },
+      orderBy: [{ scheduledAt: "asc" }, { id: "asc" }], select: { ...fixture, kickoffChangedAt: true },
+    }) : [],
+    wanted.matches.length ? prisma.standinAssignment.findMany({
+      where: { createdAt: after, standinUserId: { in: wanted.matches }, match: open },
+      orderBy: { id: "asc" },
+      select: { id: true, createdAt: true, teamId: true, standinUserId: true, match: { select: fixture } },
+    }) : [],
+    wanted.results.length ? prisma.match.findMany({
+      where: { season: { isActive: true }, status: MATCH_STATUS.COMPLETED, forfeit: false, completedAt: after },
+      orderBy: { id: "asc" }, select: { ...fixture, homeScore: true, awayScore: true, completedAt: true },
+    }) : [],
+    wanted.results.length ? prisma.inhouseLobby.findMany({
+      where: {
+        status: INHOUSE_STATUS.COMPLETED, winnerTeam: { not: null }, completedAt: after,
+        players: { some: { userId: played } },
+      },
+      orderBy: { id: "asc" },
+      select: {
+        id: true, completedAt: true, winnerTeam: true, boxScore: true, eloDeltas: true,
+        players: { where: { userId: played, team: { not: null } }, select: { userId: true, team: true } },
+      },
+    }) : [],
+    wanted.results.length ? prisma.inhouseDuel.findMany({
+      where: {
+        status: INHOUSE_DUEL_STATUS.COMPLETED, winnerTeam: { not: null }, completedAt: after,
+        OR: [{ radiantUserId: played }, { direUserId: played }],
+      },
+      orderBy: { id: "asc" },
+      select: { id: true, completedAt: true, winnerTeam: true, radiantUserId: true, direUserId: true },
+    }) : [],
+  ]);
+  let next: number | null = null;
+  const due = <T,>(rows: T[], at: (row: T) => Date | null) => rows.filter((row) => {
+    const ready = at(row)!.getTime() + NEWS_SETTLE_MS;
+    if (ready <= now) return true;
+    next = Math.min(next ?? Infinity, ready);
+    return false;
+  });
+  const news = {
+    moved: due(moved, (m) => m.kickoffChangedAt), booked: due(booked, (b) => b.createdAt),
+    series: due(series, (m) => m.completedAt), inhouses: due(inhouses, (l) => l.completedAt),
+    duels: due(duels, (d) => d.completedAt),
+  };
+  return { news, count: Object.values(news).reduce((n, rows) => n + rows.length, 0), next: next as number | null };
+}
+type News = Awaited<ReturnType<typeof loadNews>>["news"];
+
+/** What is due and what is next. Null while no phone asked for any of it. */
 async function plan(now: number) {
   if (!phoneAlertsAllowed()) return null;
   const phones = await prisma.phoneAlert.findMany({
-    where: { OR: [{ matches: true }, { following: true }] },
-    select: { userId: true, matches: true, following: true },
+    where: { OR: [{ matches: true }, { results: true }, { following: true }] },
+    select: { userId: true, matches: true, results: true, following: true },
   });
   if (!phones.length) return null;
   const forMatches = new Set(phones.filter((p) => p.matches).map((p) => p.userId));
   const forFollows = new Set(phones.filter((p) => p.following).map((p) => p.userId));
   const previous = Date.parse(await getSetting(SETTING_KEYS.PHONE_ALERT_SCAN_AT) ?? "");
   const since = Math.max(now - PHONE_ALERT_GRACE_MS, previous <= now ? previous : 0);
-  const [matches, rules] = await Promise.all([
+  const forResults = [...new Set(phones.filter((p) => p.results).map((p) => p.userId))];
+  const [matches, rules, { news, count, next: newsAt }] = await Promise.all([
     prisma.match.findMany({
       where: {
         season: { isActive: true, status: { in: [SEASON_STATUS.REGULAR_SEASON, SEASON_STATUS.PLAYOFFS] } },
@@ -214,50 +284,173 @@ async function plan(now: number) {
         OR: [{ categories: { contains: "start" } }, { categories: { contains: "live" } }],
       },
     }) : [],
+    loadNews(since, now, { matches: [...forMatches], results: forResults }),
   ]);
   const wants = (moment: MatchMoment) => moment === "start"
     ? rules.some((r) => r.categories.split(",").includes("start"))
     : forMatches.size > 0;
   const open = matches.filter((m) => matchResultsOpen(m.season.status, m.phase));
-  return { ...matchMoments(open, since, now, wants), since, rules, forMatches };
+  const { due, next } = matchMoments(open, since, now, wants);
+  return {
+    due, news, since, rules, forMatches, forResults: new Set(forResults),
+    /** Something to send now. */
+    ready: due.length + count > 0,
+    next: next === null || newsAt === null ? next ?? newsAt : Math.min(next, newsAt),
+  };
 }
 
 /** For the automation gate: now while something is due, else the next moment. */
 export async function nextPhoneAlertAt(now: number): Promise<number | null> {
   const batch = await plan(now);
-  return batch?.due.length ? now : batch?.next ?? null;
+  return batch?.ready ? now : batch?.next ?? null;
 }
 
 type Job = { userId: string; key: string; option: PhoneAlertOption; send: Send };
 
-async function matchJobs(
-  { match, moment }: { match: Prisma.MatchGetPayload<{ select: typeof fixture }>; moment: "checkin" | "kickoff" },
-  wanted: ReadonlySet<string>, now: number,
-): Promise<Job[]> {
-  const [home, away, answers] = await Promise.all([
+const pairing = (m: Fixture) => `${m.homeTeam.name} vs ${m.awayTeam.name}`;
+const matchUrl = (m: Fixture) => `/matches/${encodeURIComponent(m.id)}`;
+const matchTag = (m: Fixture) => `match-${m.id}`;
+/** Worth reading until the series starts, or for a day while it has no time. */
+const untilKickoff = (m: Fixture, now: number) =>
+  Math.max(60, Math.floor(((m.scheduledAt?.getTime() ?? now + 24 * 3_600_000) - now) / 1000));
+
+/** Who plays each side, who of them stands in, and who has answered. */
+async function lineup(match: Fixture, now: number) {
+  const [home, away, answers, standins] = await Promise.all([
     loadSidePlayerIds(prisma, match, match.homeTeamId),
     loadSidePlayerIds(prisma, match, match.awayTeamId),
     prisma.matchAvailability.findMany({
       where: { matchId: match.id, scheduleRevision: match.scheduleRevision },
       select: { userId: true, status: true },
     }),
+    prisma.standinAssignment.findMany({ where: { matchId: match.id }, select: { standinUserId: true } }),
   ]);
   const answer = new Map(answers.map((a) => [a.userId, a.status]));
+  const covering = new Set(standins.map((s) => s.standinUserId));
+  const open = matchCheckinOpen(match.season.status, match.season.draft?.status, match.status, match.scheduledAt, now);
+  return {
+    home, away, answer, players: [...new Set([...home, ...away])].sort(),
+    /** The buttons for someone who still has to answer. */
+    checkin: (userId: string): PhoneCheckin | undefined => open && !answer.has(userId)
+      ? { matchId: match.id, revision: match.scheduleRevision, userId, canDecline: !covering.has(userId) }
+      : undefined,
+  };
+}
+
+async function matchJobs(
+  { match, moment }: { match: Fixture; moment: "checkin" | "kickoff" },
+  wanted: ReadonlySet<string>, now: number,
+): Promise<Job[]> {
+  const { players, answer, checkin } = await lineup(match, now);
   const msToKickoff = match.scheduledAt!.getTime() - now;
-  return [...new Set([...home, ...away])].filter((id) => wanted.has(id)).sort().flatMap((userId) => {
+  return players.filter((id) => wanted.has(id)).flatMap((userId) => {
     const text = matchAlertText({
       moment, msToKickoff, answer: answer.get(userId) ?? null,
-      pairing: `${match.homeTeam.name} vs ${match.awayTeam.name}`,
+      pairing: pairing(match),
     });
     return text ? [{
       userId, option: "matches" as const, key: `push:${moment}:${match.id}:${match.scheduleRevision}`,
       send: {
-        ...text, url: `/matches/${encodeURIComponent(match.id)}`, tag: `match-${match.id}`,
-        // Worth reading until the series starts, and no later.
-        ttlSeconds: Math.max(60, msToKickoff / 1000), urgent: moment === "kickoff",
+        ...text, url: matchUrl(match), tag: matchTag(match), checkin: checkin(userId),
+        ttlSeconds: untilKickoff(match, now), urgent: moment === "kickoff",
       },
     }] : [];
   });
+}
+
+const RESULT_TTL_SECONDS = 12 * 3600;
+
+async function newsJobs(
+  news: News, forMatches: ReadonlySet<string>, forResults: ReadonlySet<string>, now: number,
+): Promise<Job[]> {
+  const jobs: Job[] = [];
+  // Moving a whole week, or adding a night off, moves many series at once.
+  // Each player hears once, about their next one, with a count of the rest.
+  const moved = await Promise.all(news.moved.map(async (match) => ({ match, ...await lineup(match, now) })));
+  const byPlayer = new Map<string, typeof moved>();
+  for (const row of moved) for (const id of row.players) {
+    if (forMatches.has(id)) byPlayer.set(id, [...byPlayer.get(id) ?? [], row]);
+  }
+  for (const [userId, mine] of byPlayer) {
+    const timed = mine.filter((r) => r.match.scheduledAt && r.match.scheduledAt.getTime() > now);
+    const row = timed[0] ?? mine.find((r) => !r.match.scheduledAt);
+    // Moved into the past: that is an admin tidying up, not news.
+    if (!row) continue;
+    const { match } = row;
+    const checkin = row.checkin(userId);
+    jobs.push({
+      userId, option: "matches", key: `push:moved:${match.id}:${match.scheduleRevision}`,
+      send: {
+        ...timeChangedText({
+          pairing: pairing(match), hasTime: !!match.scheduledAt, more: mine.length - 1, askCheckin: !!checkin,
+        }),
+        when: match.scheduledAt?.getTime(), url: matchUrl(match), tag: matchTag(match), checkin,
+        ttlSeconds: untilKickoff(match, now), urgent: true,
+      },
+    });
+  }
+  for (const { id, match, teamId, standinUserId } of news.booked) {
+    if (match.scheduledAt && match.scheduledAt.getTime() <= now) continue;
+    const { players, checkin } = await lineup(match, now);
+    if (!players.includes(standinUserId)) continue;
+    const [side, opponent] = teamId === match.homeTeamId
+      ? [match.homeTeam, match.awayTeam] : [match.awayTeam, match.homeTeam];
+    jobs.push({
+      userId: standinUserId, option: "matches", key: `push:booked:${id}`,
+      send: {
+        title: `You're standing in for ${side.name}`, body: `Against ${opponent.name}.`,
+        when: match.scheduledAt?.getTime(), url: matchUrl(match), tag: matchTag(match),
+        checkin: checkin(standinUserId), ttlSeconds: untilKickoff(match, now), urgent: true,
+      },
+    });
+  }
+  for (const match of news.series) {
+    const { home, players } = await lineup(match, now);
+    for (const userId of players.filter((id) => forResults.has(id))) {
+      const isHome = home.has(userId);
+      jobs.push({
+        userId, option: "results", key: `push:result:${match.id}`,
+        send: {
+          ...seriesResultText({
+            mine: isHome ? match.homeScore : match.awayScore, theirs: isHome ? match.awayScore : match.homeScore,
+            opponent: (isHome ? match.awayTeam : match.homeTeam).name,
+          }),
+          url: matchUrl(match), tag: matchTag(match), ttlSeconds: RESULT_TTL_SECONDS,
+        },
+      });
+    }
+  }
+  for (const lobby of news.inhouses) {
+    const lines = parseInhouseBox(lobby.boxScore);
+    const deltas = parseEloDeltas(lobby.eloDeltas);
+    for (const { userId, team } of lobby.players) {
+      const grade = lines.find((line) => line.userId === userId)?.grade;
+      jobs.push({
+        userId, option: "results", key: `push:inhouse:${lobby.id}`,
+        send: {
+          ...inhouseResultText({
+            won: team === lobby.winnerTeam, duel: false, elo: deltas[userId] ?? null,
+            grade: grade ? { letter: grade.letter, score: grade.score, mvp: grade.awards.includes("mvp") } : null,
+          }),
+          url: `/inhouse/history?game=${encodeURIComponent(lobby.id)}#result-${encodeURIComponent(lobby.id)}`,
+          tag: "inhouse-result",
+          ttlSeconds: RESULT_TTL_SECONDS,
+        },
+      });
+    }
+  }
+  for (const duel of news.duels) {
+    for (const [team, userId] of [[1, duel.radiantUserId], [2, duel.direUserId]] as const) {
+      if (forResults.has(userId)) jobs.push({
+        userId, option: "results", key: `push:duel:${duel.id}`,
+        send: {
+          ...inhouseResultText({ won: team === duel.winnerTeam, duel: true, grade: null, elo: null }),
+          url: "/inhouse/history/duels", tag: "inhouse-result", ttlSeconds: RESULT_TTL_SECONDS,
+        },
+      });
+    }
+  }
+  return jobs;
 }
 
 function followJobs(events: readonly FollowEvent[], rules: Prisma.FollowRuleGetPayload<object>[]): Job[] {
@@ -291,6 +484,7 @@ export async function sendDuePhoneAlerts(
   for (const { match, moment } of batch.due) {
     if (moment !== "start") jobs.push(...await matchJobs({ match, moment }, batch.forMatches, now));
   }
+  jobs.push(...await newsJobs(batch.news, batch.forMatches, batch.forResults, now));
   const wantsLive = batch.rules.some((r) => r.categories.split(",").includes("live"));
   const events = [
     ...batch.due.some((d) => d.moment === "start") ? await loadFollowEvents(now, batch.since, ["start"]) : [],
@@ -306,5 +500,5 @@ export async function sendDuePhoneAlerts(
     await sendTo(phones, job.send, signal);
   }
   // Only once everything due was handled; a pass cut short looks again.
-  if (batch.due.length) await setSetting(SETTING_KEYS.PHONE_ALERT_SCAN_AT, new Date(now).toISOString());
+  if (batch.ready) await setSetting(SETTING_KEYS.PHONE_ALERT_SCAN_AT, new Date(now).toISOString());
 }

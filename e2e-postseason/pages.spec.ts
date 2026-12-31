@@ -616,6 +616,14 @@ test("complete-season public pages agree on the champion and recap", async ({
       exact: true,
     }),
   ).toHaveAttribute("href", seasonPage);
+  // The same five on Leaders and on the season's page, final once it's over.
+  for (const path of ["/leaders", seasonPage]) {
+    await page.goto(path);
+    const five = page.locator("#season-team");
+    await expect(five.getByRole("heading", { name: "Team of the Season", exact: true })).toBeVisible();
+    await expect(five.getByRole("heading", { name: "Best draft buys", exact: true })).toBeVisible();
+    await expect(five.getByText("Hard Support", { exact: true })).toBeVisible();
+  }
 
   await page.goto("/fantasy");
   await expect(

@@ -6,6 +6,7 @@ import {
   loadInhouseLadder,
   loadInhouseLadderSummary,
   loadInhouseMonthLadder,
+  loadPastInhouseMonths,
   resetInhouseLadderCache,
 } from "@/lib/inhouse-ladder";
 import {
@@ -267,6 +268,37 @@ describe("loadInhouseMonthLadder — this month's board", () => {
     } finally {
       scan.mockRestore();
     }
+  });
+
+  it("crowns each finished month, newest first, and follows a voided game", async () => {
+    const a = await makeUser("Champ A");
+    const b = await makeUser("Champ B");
+    await setSetting(SETTING_KEYS.RESULT_CHANGED_AT, "one");
+    const day = (month: string, d: number) => new Date(`2026-${month}-${String(d).padStart(2, "0")}T20:00:00Z`);
+    for (const d of [2, 3, 4]) await seedMonthLobby([[a.id, 1], [b.id, 2]], 1, day("07", d));
+    const august = [];
+    for (const d of [2, 3, 4, 5]) august.push(await seedMonthLobby([[a.id, 1], [b.id, 2]], d < 4 ? 1 : 2, day("08", d)));
+    await seedMonthLobby([[a.id, 1], [b.id, 2]], 2, day("08", 6));
+    // Still August 31st in Los Angeles, and this month: neither moves a crown.
+    await seedMonthLobby([[a.id, 1], [b.id, 2]], 2, new Date("2026-09-01T03:00:00Z"));
+    await seedMonthLobby([[a.id, 1], [b.id, 2]], 1, day("09", 3));
+
+    const [months, again] = await Promise.all([loadPastInhouseMonths(NOW, ZONE), loadPastInhouseMonths(NOW, ZONE)]);
+    expect(again).toBe(months);
+    expect(months.map((m) => [m.key, m.label, m.games, m.ranked[0].userId])).toEqual([
+      ["2026-08", "August 2026", 6, b.id], ["2026-07", "July 2026", 3, a.id],
+    ]);
+
+    // An admin voids two of B's August wins: A is August's champion again.
+    await prisma.inhouseLobby.updateMany({
+      where: { id: { in: august.slice(2).map((l) => l.id) } }, data: { status: INHOUSE_STATUS.CANCELLED },
+    });
+    await setSetting(SETTING_KEYS.RESULT_CHANGED_AT, "two");
+    const after = await loadPastInhouseMonths(NOW, ZONE);
+    expect(after[0]).toMatchObject({ key: "2026-08", games: 4 });
+    // October: September is finished, but nobody played three games in it.
+    const october = await loadPastInhouseMonths(Date.parse("2026-10-02T12:00:00Z"), ZONE);
+    expect(october[0]).toMatchObject({ key: "2026-09", games: 1, ranked: [] });
   });
 
   it("serves the memo until the cursor moves, and rolls over on the 1st", async () => {

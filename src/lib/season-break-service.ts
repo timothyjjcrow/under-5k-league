@@ -209,6 +209,7 @@ export async function changeSeasonBreak(input: {
             data: {
               scheduledAt: move.to,
               scheduleRevision: { increment: 1 },
+              kickoffChangedAt: new Date(),
               autoSyncedAt: null,
               autoSyncAttempts: 0,
             },

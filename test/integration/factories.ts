@@ -112,6 +112,8 @@ export async function resetDb() {
   // cascade; clear them first so lease/backlog state cannot cross test cases.
   await prisma.leagueAnnouncement.deleteMany();
   await prisma.automationRunState.deleteMany();
+  await prisma.gameStory.deleteMany();
+  await prisma.playoffEntry.deleteMany();
   await prisma.inhouseLobbyPlayer.deleteMany();
   await prisma.inhouseLobby.deleteMany();
   await prisma.inhouseQueueEntry.deleteMany();

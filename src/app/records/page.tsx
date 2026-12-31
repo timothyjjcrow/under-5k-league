@@ -2,7 +2,7 @@ import { LandscapeHeader } from "@/components/landscape/landscape-header";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
-import { getRecordBookView } from "@/lib/cached-queries";
+import { getMomentRecords, getRecordBookView } from "@/lib/cached-queries";
 import {
   formatGameDuration,
   type GameRecord,
@@ -75,14 +75,19 @@ export default async function RecordsPage({
   if (seasonParam && !selectedSeason) notFound();
   // The scope's book, cached small per result revision (cached-queries.ts):
   // read only once the season is known, so a made-up id never fills an entry.
-  const view = await getRecordBookView(selectedSeason?.id ?? null);
+  const [view, moments] = await Promise.all([
+    getRecordBookView(selectedSeason?.id ?? null),
+    getMomentRecords(selectedSeason?.id ?? null),
+  ]);
   const { book, ladders } = view;
   // Every mark on a ladder names its player, not only the record's holder.
   const userIds = [
     ...new Set(
       ladders.players.flatMap((ladder) =>
         ladder.entries.map((record) => record.userId),
-      ),
+      ).concat(moments.rows.flatMap((row) =>
+        row.marks.flatMap((mark) => mark.userId ?? []),
+      )),
     ),
   ];
   const users = userIds.length
@@ -91,7 +96,7 @@ export default async function RecordsPage({
   const userOf = new Map(users.map((user) => [user.id, user]));
   const seasonName = new Map(seasons.map((season) => [season.id, season.name]));
   const activeId = seasons.find((season) => season.isActive)?.id;
-  const matchupOf = new Map(view.matchups.map(({ matchId, home, away }) => [
+  const matchupOf = new Map([...view.matchups, ...moments.matchups].map(({ matchId, home, away }) => [
     matchId,
     { home, away },
   ]));
@@ -118,11 +123,14 @@ export default async function RecordsPage({
   const playerRecords = [...book.players].sort((a, b) => orderOf(a.key) - orderOf(b.key));
   // Each record's row: the record first, then the marks behind it (the
   // ladder's first entry IS the record: records.test.ts pins that).
-  const playerMark = (record: PlayerRecord): RecordListMark => {
+  const heldBy = (
+    record: { userId: string; heroId: number; matchId: string; gameId?: string; seasonId: string },
+    value: string,
+  ): RecordListMark => {
     const holder = userOf.get(record.userId);
     const hero = heroById(record.heroId);
     return {
-      value: playerValue(record),
+      value,
       matchId: record.matchId,
       gameId: record.gameId,
       player: {
@@ -137,6 +145,7 @@ export default async function RecordsPage({
       season: seasonLabel(record.seasonId),
     };
   };
+  const playerMark = (record: PlayerRecord) => heldBy(record, playerValue(record));
   const gameMark = (record: GameRecord): RecordListMark => ({
     value: gameValue(record),
     matchId: record.matchId,
@@ -158,6 +167,19 @@ export default async function RecordsPage({
     title: record.title,
     emoji: record.emoji,
     marks: (gameLadder.get(record.key) ?? [record]).map(gameMark),
+  }));
+  const momentRows: RecordListRow[] = moments.rows.map(({ marks, ...row }) => ({
+    ...row,
+    marks: marks.map((mark) => {
+      const { userId, heroId } = mark;
+      return userId && heroId ? heldBy({ ...mark, userId, heroId }, mark.value) : {
+        value: mark.value,
+        matchId: mark.matchId,
+        gameId: mark.gameId,
+        game: matchupOf.get(mark.matchId) ?? { home: null, away: null },
+        season: seasonLabel(mark.seasonId),
+      };
+    }),
   }));
   const categoryCount = playerRecords.length + book.games.length;
   const { extendedGames, eligibleGames } = view;
@@ -209,6 +231,7 @@ export default async function RecordsPage({
             tabs={[
               ...(playerRecords.length ? [{ key: "players", label: "Players", hash: "player-records" }] : []),
               ...(gameRows.length ? [{ key: "matches", label: "Matches", hash: "match-records" }] : []),
+              ...(momentRows.length ? [{ key: "moments", label: "Big moments", hash: "big-moments" }] : []),
             ]}
           >
             <StatsBar className="mb-3">
@@ -229,6 +252,17 @@ export default async function RecordsPage({
                   <h2 className="sr-only">Match records</h2>
                   <RecordList rows={gameRows} />
                 </Card>
+              </ViewTabPanel>
+            ) : null}
+            {momentRows.length > 0 ? (
+              <ViewTabPanel tab="moments">
+                <Card id="big-moments" className="scroll-mt-24 overflow-hidden">
+                  <h2 className="sr-only">Big moments</h2>
+                  <RecordList rows={momentRows} />
+                </Card>
+                <p className="mt-3 text-xs text-muted">
+                  {`From the ${number.format(moments.games)} ${moments.games === 1 ? "game" : "games"} OpenDota has read the replay of. More fill in over the next few days.`}
+                </p>
               </ViewTabPanel>
             ) : null}
           </ViewTabs>

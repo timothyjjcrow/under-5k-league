@@ -4,6 +4,10 @@ import { prisma } from "./prisma";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
 import { parseRoles } from "./roles";
 import type { CoachGame } from "./coach-types";
+import { INHOUSE_COACH, inhouseCoachAppearances } from "./coach-inhouse";
+import { INHOUSE_STATUS } from "./constants";
+import { loadGameStories } from "./game-story-service";
+import { inhousePlayedAt } from "./inhouse-history";
 
 type Registration = { userId: string; roles: string; mmr: number };
 type GameRow = Pick<Game, "id" | "matchId" | "dotaMatchId" | "players" | "durationSecs" |
@@ -56,13 +60,22 @@ export function coachAppearances(game: GameRow, registrations: Map<string, Regis
 export async function loadCoach(userId: string, seasonId?: string) {
   const personal = await fetchGamesForPlayers([userId]);
   const matches = [...new Set(personal.map(game => game.matchId))];
-  if (!matches.length) return null;
-  const seasons = await prisma.season.findMany({
-    where: { matches: { some: { id: { in: matches } } } },
-    select: { id: true, name: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-  });
+  const [league, inhouse] = await Promise.all([
+    matches.length ? prisma.season.findMany({
+      where: { matches: { some: { id: { in: matches } } } },
+      select: { id: true, name: true }, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    }) : [],
+    prisma.inhouseLobby.findFirst({
+      where: { status: INHOUSE_STATUS.COMPLETED, boxScore: { contains: `"userId":${JSON.stringify(userId)}` } },
+      select: { id: true },
+    }),
+  ]);
+  // Inhouse games sit in the season list, last: league and inhouse are never
+  // compared with each other.
+  const seasons = inhouse ? [...league, INHOUSE_COACH] : league;
   const selected = seasonId ? seasons.find(s => s.id === seasonId) : seasons[0];
   if (!selected) return null;
+  if (selected === INHOUSE_COACH) return { seasons, selected, ...await loadInhouseCoach(userId) };
   const scope = { seasonId: selected.id };
   // Peer identities and rating snapshots never leave the server. Query one
   // season, keeping archived seasons and unrelated competitions separate.
@@ -94,4 +107,30 @@ export async function loadCoach(userId: string, seasonId?: string) {
     }
   }
   return { seasons, selected, mine, peers };
+}
+
+/** The newest finished inhouse games a review reads, everyone's. */
+const INHOUSE_GAMES = 400;
+
+async function loadInhouseCoach(userId: string) {
+  const rows = await prisma.inhouseLobby.findMany({
+    where: { status: INHOUSE_STATUS.COMPLETED, boxScore: { not: "[]" } },
+    select: {
+      id: true, winnerTeam: true, radiantTeam: true, durationSecs: true, boxScore: true, dotaMatchId: true,
+      radiantScore: true, direScore: true, matchStartTime: true, startedAt: true, createdAt: true,
+      players: { select: { userId: true, mmr: true } },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: INHOUSE_GAMES,
+  });
+  const stories = await loadGameStories(rows.map((row) => row.dotaMatchId));
+  const mine: CoachGame[] = [], peers: CoachGame[] = [];
+  for (const row of rows) {
+    const lobby = { ...row, startTime: Math.floor(inhousePlayedAt(row).getTime() / 1000) };
+    for (const game of inhouseCoachAppearances(lobby, stories.get(row.dotaMatchId ?? "") ?? null)) {
+      (game.userId === userId ? mine : peers).push(game);
+    }
+  }
+  mine.sort((a, b) => b.startTime - a.startTime || a.id.localeCompare(b.id));
+  return { mine, peers };
 }

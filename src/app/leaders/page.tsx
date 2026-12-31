@@ -4,6 +4,7 @@ import Link from "@/components/app-link";
 import type { Metadata } from "next";
 import { heroById } from "@/lib/heroes";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import {
   loadSeasonChoices,
   resolveSeasonScope,
@@ -29,12 +30,14 @@ import { impactPointsRule } from "@/lib/fantasy";
 import {
   HONOR_WEEK_STATE,
   isNoPerformanceHonorWeek,
+  missingGamesNote,
 } from "@/lib/honors-readiness";
 import { cn } from "@/lib/utils";
 import {
   TAP_SAFE,
   buttonClasses,
   Card,
+  CardSkeleton,
   CardBody,
   CardHeader,
   EmptyState,
@@ -47,12 +50,16 @@ import {
 import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { singleSearchParam } from "@/lib/search-params";
 import { leaderIdentity } from "@/lib/leader-ranking";
+import { shareMetadata } from "@/lib/share-metadata";
+import { SeasonTeamCard } from "@/components/season-team-card";
+import { InhouseLeaders } from "./inhouse";
 
 type LeadersSearchParams = {
   season?: string | string[];
   stat?: string | string[];
   team?: string | string[];
   view?: string | string[];
+  games?: string | string[];
 };
 
 /** Weeks of honors shown before the older ones fold away. */
@@ -63,7 +70,11 @@ export async function generateMetadata({
 }: {
   searchParams: Promise<LeadersSearchParams>;
 }): Promise<Metadata> {
-  return seasonScopeMetadata((await searchParams).season, {
+  const { season, games } = await searchParams;
+  if (singleSearchParam(games) === "inhouse") {
+    return shareMetadata("Inhouse leaders", `${LEAGUE_CONFIG.name} inhouse rankings: grades, KDA, farm and more across every inhouse game.`, "/leaders?games=inhouse");
+  }
+  return seasonScopeMetadata(season, {
     path: "/leaders",
     title: "Leaders",
     description: `${LEAGUE_CONFIG.name} season leaders, player and team rankings, and weekly awards.`,
@@ -86,6 +97,9 @@ export default async function LeadersPage({
   searchParams: Promise<LeadersSearchParams>;
 }) {
   const query = await searchParams;
+  if (singleSearchParam(query.games) === "inhouse") {
+    return <InhouseLeaders stat={singleSearchParam(query.stat)} />;
+  }
   const seasonParam = singleSearchParam(query.season);
   if (seasonParam === null) notFound();
   // ?season=<id> shows an archived season's boards; with no season running
@@ -142,6 +156,7 @@ export default async function LeadersPage({
     <StatsNav
       active="leaders"
       seasonId={season.isActive ? undefined : season.id}
+      games={{ path: "/leaders", show: "league" }}
     />
   );
   const seasonPicker = (
@@ -236,7 +251,8 @@ export default async function LeadersPage({
     .filter((row) => row.state === HONOR_WEEK_STATE.READY)
     .map((row) => ({
       week: row.week,
-      honors: weeklyHonors(row.games, teamOf),
+      honors: weeklyHonors(row.games, teamOf, row.unrecordedWins),
+      note: missingGamesNote(row),
     }));
 
   const heroOf = (heroId: number) => heroById(heroId);
@@ -288,7 +304,7 @@ export default async function LeadersPage({
     honorsByWeek.length > 0 ||
     inProgressWeeks.length > 0 ||
     awaitingBoxScoreWeeks.length > 0;
-  const honorWeek = ({ week, honors }: (typeof honorsByWeek)[number]) =>
+  const honorWeek = ({ week, honors, note }: (typeof honorsByWeek)[number]) =>
     !honors.player && !honors.team ? (
       <p key={week} className="px-4 py-2.5 text-sm text-muted">
         Week {week} is final with no played games, so no performance awards
@@ -352,6 +368,7 @@ export default async function LeadersPage({
             </span>
           </span>
         ) : null}
+        {note ? <p className="w-full text-xs text-muted lg:col-span-3">{note}</p> : null}
       </div>
     );
   // Newest first. The latest weeks stay open; a long season's older ones
@@ -373,8 +390,9 @@ export default async function LeadersPage({
             </summary>
             <p className="pb-2 text-xs leading-relaxed text-muted">
               {`Impact points: ${impactPointsRule()}. `}
-              Official after every regular match is final and every played
-              series has a complete attributed 5v5 box score.
+              Official once every regular match that week is final and every
+              game played has its box score. If one never arrives, the awards
+              come a week later without it.
             </p>
           </details>
         }
@@ -456,6 +474,9 @@ export default async function LeadersPage({
           compareWith={viewer && userMap.has(viewer.id) ? viewer.id : null}
         />
       </section>
+      <Suspense fallback={<CardSkeleton rows={3} />}>
+        <SeasonTeamCard seasonId={season.id} final={!season.isActive || season.status === "COMPLETE"} />
+      </Suspense>
       {honorsCard}
       <StatsDataFootnote {...dataIssues} />
     </div>

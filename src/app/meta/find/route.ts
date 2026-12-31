@@ -15,7 +15,7 @@ export function GET(request: NextRequest) {
   };
   return NextResponse.redirect(
     new URL(
-      heroSearchDestination(read("q") ?? "", read("season")),
+      heroSearchDestination(read("q") ?? "", read("season"), read("games") === "inhouse"),
       publicOrigin(request),
     ),
   );

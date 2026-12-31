@@ -9,6 +9,8 @@
 // FIXTURE_FORMAT='{"v":1,...}' stores a season-builder layout and builds it.
 import { prisma } from "@/lib/prisma";
 import { SEASON_STATUS } from "@/lib/constants";
+import { seedInhouseGames } from "./fixture-inhouse";
+import { fixtureStory } from "./fixture-story";
 import { assertExpectedFixtureDatabase } from "@/lib/fixture-database";
 import { matchNightForWeek } from "@/lib/schedule";
 import {
@@ -289,15 +291,16 @@ async function main() {
             });
           }
         }
+        const durationSecs = 1500 + ((gi * 97) % 1800);
         await prisma.game.create({
           data: {
             matchId: m.id,
-            dotaMatchId: String(dotaId++),
+            dotaMatchId: String(dotaId),
             radiantWin: homeWon,
             radiantTeamId: m.homeTeamId,
             direTeamId: m.awayTeamId,
             winnerTeamId: winner,
-            durationSecs: 1500 + ((gi * 97) % 1800),
+            durationSecs,
             startTime:
               Math.floor(
                 matchNightForWeek(firstNight, m.week).getTime() / 1000,
@@ -308,12 +311,25 @@ async function main() {
             players: JSON.stringify(lines),
           },
         });
+        // Games from before full stats have no replay either.
+        if (!legacy) {
+          await prisma.gameStory.create({
+            data: {
+              dotaMatchId: String(dotaId),
+              data: JSON.stringify(fixtureStory(lines, homeWon, durationSecs, gi)),
+              parsed: true,
+            },
+          });
+        }
+        dotaId++;
       }
     }
     return done.length;
   };
   const seededMatches = await seedBoxScores();
   console.log("Rosters + " + seededMatches + " matches of box scores seeded.");
+
+  await seedInhouseGames(Number(process.env.INHOUSE_GAMES ?? 0));
 
   if (regularMode) {
     const anyUser = roster.get(teams[2].id)![1];

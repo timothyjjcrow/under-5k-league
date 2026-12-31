@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { rebuildGameParticipants } from "./game-participants";
 import type { ImportIdentity } from "./import-lineups";
+import { saveFetchedGameStory } from "./game-story-service";
 import {
   fetchOpenDotaMatch,
   fetchRecentMatchIds,
@@ -1347,6 +1348,9 @@ export async function importGameForMatch(
   // sync can import several games in a loop; if a later iteration or
   // post-commit effect fails, earlier imports must still wake/rebuild the gate.
   invalidateAutomationGateBestEffort();
+
+  // The payload in hand also tells the draft and the gold graph.
+  await saveFetchedGameStory(od);
 
   // External effects are deliberately post-commit: OpenDota data and the
   // series projection are durable even if Discord or bracket reconciliation

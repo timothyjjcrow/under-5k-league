@@ -1456,9 +1456,25 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   `createdAt` or `updatedAt`. Players under `MONTH_MIN_GAMES` (3) are listed
   after the ranked block, unranked. `loadInhouseMonthLadder` keys its memo on
   the result cursor AND the month window, so a new month never serves the old.
+- **Each finished month has a champion:** the first ranked player on that
+  month's board (`loadPastInhouseMonths`), so 3 games and most wins. Nothing is
+  stored: a void or correction can move an old crown, as it moves the career
+  ladder. `/inhouse?ladder=month&month=2026-11` is a past board, "Monthly
+  champions" lists them, and the profile's Inhouse card names the months a
+  player won. An unknown month shows the current one.
 - **The monthly board sums stored `eloDeltas`;** a player's net Elo is null if
   any of their games has no stamp. A later void of an earlier game recomputes
   the career ladder but not those stamps.
+
+### Who you win and lose with
+
+The Inhouse card on a profile names up to three people in each of four lists:
+wins most with, loses most with, beats most, loses most to (`inhousePeers`).
+A pair needs 5 games (`PEER_MIN_GAMES`), and the order is wins minus losses,
+so 14W 4L comes before 5W 0L. Every finished game with a winner counts, box
+score or not. The league version is `/players/[id]/rivals`; the two are never
+added together. The Stats pages' inhouse side is in
+[stats-and-side-games](stats-and-side-games.md#inhouse-games-in-stats).
 
 ## The room (client)
 

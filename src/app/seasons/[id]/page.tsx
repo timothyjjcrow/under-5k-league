@@ -14,6 +14,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ChampionBanner } from "@/components/champion-banner";
 import { AuctionHistory } from "@/components/auction-history";
+import { SeasonTeamCard } from "@/components/season-team-card";
 import { SeasonAwards } from "@/components/season-awards";
 import {
   HISTORY_PHASE_LABEL as PHASE_LABEL,
@@ -462,6 +463,11 @@ export default async function SeasonArchivePage({
             }
           />
         </Suspense>
+        <div className="mt-4 empty:hidden">
+          <Suspense fallback={<CardSkeleton rows={3} />}>
+            <SeasonTeamCard seasonId={season.id} final={!season.isActive || season.status === "COMPLETE"} />
+          </Suspense>
+        </div>
         </div>
       ) : null}
 

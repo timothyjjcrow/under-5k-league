@@ -123,11 +123,14 @@ export function LadderTable({
   rankedCount,
   meId,
   mode,
+  past,
 }: {
   rows: RecordRow[];
   rankedCount: number;
   meId: string | null;
   mode: "all" | "month" | "duel";
+  /** A finished month's board. */
+  past?: { key: string; label: string };
 }) {
   const [detail, setDetail] = useState<string | null>(null);
   const interactive = useInteractive();
@@ -196,7 +199,7 @@ export function LadderTable({
   const month = mode === "month";
   const duel = mode === "duel";
   const label = month
-    ? "this month’s ladder"
+    ? past ? `the ${past.label} ladder` : "this month’s ladder"
     : duel
       ? "the 1v1 ladder"
       : "the all-time ladder";
@@ -404,7 +407,7 @@ export function LadderTable({
                 </th>
                 <th scope="col">
                   {month ? (
-                    <span aria-label="Elo change this month">Elo ±</span>
+                    <span aria-label={`Elo change ${past ? "in " + past.label : "this month"}`}>Elo ±</span>
                   ) : duel ? (
                     "Rating"
                   ) : (
@@ -612,7 +615,8 @@ export function LadderTable({
           rank={selected.rank}
           duel={duel}
           viewer={meId}
-          progress={ladderProgress(selected.row, selected.rank, rows, rankedCount)}
+          past={past}
+          progress={past ? "Final standings" : ladderProgress(selected.row, selected.rank, rows, rankedCount)}
           locate={query || filtering || order !== "rank" ? () => locate(selected.row.userId) : undefined}
           dismiss={() => setDetail(null)}
         />

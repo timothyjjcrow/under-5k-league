@@ -2538,7 +2538,7 @@ export async function setWeekNight(
               status: MATCH_STATUS.SCHEDULED,
               scheduledAt: match.scheduledAt,
             },
-            data: { scheduledAt, scheduleRevision: { increment: 1 }, autoSyncedAt: null, autoSyncAttempts: 0 },
+            data: { scheduledAt, scheduleRevision: { increment: 1 }, kickoffChangedAt: new Date(), autoSyncedAt: null, autoSyncAttempts: 0 },
           });
           if (updated.count !== 1) throw new ScheduleMatchChangedError();
           // A nudge queued for the old kickoff must not post about it.
@@ -2939,7 +2939,7 @@ export async function setMatchTime(
             status: MATCH_STATUS.SCHEDULED,
             scheduledAt: before.scheduledAt,
           },
-          data: { scheduledAt, scheduleRevision: { increment: 1 }, autoSyncedAt: null, autoSyncAttempts: 0 },
+          data: { scheduledAt, scheduleRevision: { increment: 1 }, kickoffChangedAt: new Date(), autoSyncedAt: null, autoSyncAttempts: 0 },
         });
         if (updated.count !== 1) throw new ScheduleMatchChangedError();
         // A nudge queued for the old kickoff must not post about it.

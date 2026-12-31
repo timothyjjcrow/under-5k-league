@@ -94,12 +94,13 @@ function RatingHistory({ points }: { points: number[] }) {
   );
 }
 
-export function LadderDetail({ row, rank, duel, viewer, progress, locate, dismiss }: {
+export function LadderDetail({ row, rank, duel, viewer, progress, past, locate, dismiss }: {
   row: Entry;
   rank: number | null;
   duel: boolean;
   viewer: string | null;
   progress: string;
+  past?: { key: string; label: string };
   locate?: () => void;
   dismiss: () => void;
 }) {
@@ -110,7 +111,7 @@ export function LadderDetail({ row, rank, duel, viewer, progress, locate, dismis
     return () => dialog.close();
   }, []);
   const career = "rating" in row;
-  const history = `/inhouse/history${duel ? "/duels" : ""}?player=${encodeURIComponent(row.userId)}${career ? "" : "&ladder=month"}`;
+  const history = `/inhouse/history${duel ? "/duels" : ""}?player=${encodeURIComponent(row.userId)}${career ? "" : "&ladder=month" + (past ? "&month=" + past.key : "")}`;
   const stats = [
     ["Record", `${row.wins}W · ${row.losses}L`],
     ["Win rate", `${Math.round(row.winRate * 100)}%`],
@@ -127,7 +128,7 @@ export function LadderDetail({ row, rank, duel, viewer, progress, locate, dismis
       <div className="flex items-center gap-3 border-b border-line bg-surface-2/60 p-4">
         <Avatar name={row.name} src={row.avatar} size={44} />
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-accent">{duel ? "1v1 mid" : career ? "5v5 · All time" : "5v5 · This month"} · <span className="whitespace-nowrap">{rank ? "Rank #" + rank : "Unranked"}</span></p>
+          <p className="text-xs font-medium text-accent">{duel ? "1v1 mid" : career ? "5v5 · All time" : `5v5 · ${past?.label ?? "This month"}`} · <span className="whitespace-nowrap">{rank ? "Rank #" + rank : "Unranked"}</span></p>
           <p className="font-display text-2xl font-semibold [overflow-wrap:anywhere]">{row.name}</p>
         </div>
         <button type="button" onClick={dismiss} className={buttonClasses("secondary","sm","min-h-11")}>Close</button>
@@ -167,7 +168,7 @@ export function LadderDetail({ row, rank, duel, viewer, progress, locate, dismis
           )}
           <div className="flex w-full flex-wrap items-center justify-between gap-x-3">
             <span className="text-xs text-muted">Link to this player on the ladder</span>
-            <CopyPostLink path={ladderReturnHref({ player: row.userId, monthly: !career, q: "", mine: false }, duel)} title={row.name + " on the ladder"} />
+            <CopyPostLink path={ladderReturnHref({ player: row.userId, monthly: !career, month: past?.key, q: "", mine: false }, duel)} title={row.name + " on the ladder"} />
           </div>
         </div>
       </div>

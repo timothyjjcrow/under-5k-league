@@ -109,6 +109,7 @@ model User {
   rescheduleProposals    RescheduleRequest[]
   rescheduleVotes        RescheduleVote[]
   fantasyRosters         FantasyRoster[]
+  playoffEntries         PlayoffEntry[]
   fantasyPickedBy        FantasyPick[]
   predictions            Prediction[]
   newsPosts              NewsPost[]
@@ -245,6 +246,7 @@ model Season {
   teamMembers    TeamMember[]
   bids           Bid[]
   fantasyRosters FantasyRoster[]
+  playoffEntries PlayoffEntry[]
   scrims         Scrim[]
   importSuppressions ImportSuppression[]
   importCandidates   ImportCandidate[]
@@ -514,6 +516,9 @@ model Match {
   awayTeamId       String
   scheduledAt      DateTime?
   scheduleRevision Int @default(0)
+  // When scheduleRevision last moved, written by the same update. Null on a
+  // kickoff nobody moved since the column was added. Phone alerts read it.
+  kickoffChangedAt DateTime?
   logisticsRevision Int @default(0)
   lineups          MatchLineup[]
   status           String    @default("SCHEDULED") // SCHEDULED | LIVE | COMPLETED
@@ -740,6 +745,20 @@ model Game {
   @@index([matchId])
 }
 
+// How a game went: its draft, gold lead, objectives and big moments, built from
+// OpenDota's payload (src/lib/game-story.ts). Keyed by the Dota match alone so
+// league and inhouse games share it, and holding heroes and sides, never people.
+// A row for a voided game is never read.
+model GameStory {
+  dotaMatchId String    @id
+  data        String // JSON; "{}" when OpenDota had nothing to tell
+  parsed      Boolean   @default(false) // the replay is in, so it's complete
+  checks      Int       @default(1)
+  nextCheckAt DateTime? // when to look for the replay again; null = settled
+
+  @@index([nextCheckAt])
+}
+
 // A casual, team-vs-team availability post. Scrims belong to a Season so they
 // can reuse that season's Valve league ticket, but their results never share
 // the league Match/Game projection.
@@ -963,6 +982,26 @@ model FantasyPick {
   player User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([rosterId, userId])
+}
+
+// The two games that close at the first playoff series, one row per person and
+// game: a fantasy five from the teams in the bracket (picks = JSON user ids) or
+// the whole bracket called (picks = JSON winners by series). Read through
+// bracket-pickem.ts, which drops anything the current draw can't hold.
+model PlayoffEntry {
+  id        String   @id @default(cuid())
+  seasonId  String
+  userId    String
+  game      String // FIVE | BRACKET
+  picks     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  season Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([seasonId, userId, game])
+  @@index([userId])
 }
 
 // Pick'em: one predicted winner per user per match. Locks at the match's
@@ -1826,6 +1865,7 @@ model PhoneAlert {
   matchFound Boolean  @default(true)
   matches    Boolean  @default(true)
   following  Boolean  @default(false)
+  results    Boolean  @default(false)
   createdAt  DateTime @default(now())
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

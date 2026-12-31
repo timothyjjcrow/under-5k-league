@@ -1,3 +1,6 @@
+import { loadGameStories } from "./game-story-service";
+import { momentRecords } from "./moment-records";
+import { bestDraftBuys, teamOfTheSeason } from "./season-team";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
 import { cache } from "react";
 import { prisma } from "./prisma";
@@ -78,7 +81,8 @@ function heroGames(
     const home = byTeam.get(match.homeTeamId), away = byTeam.get(match.awayTeamId);
     if (home === undefined || away === undefined) return [];
     return [{
-      id, matchId, startTime, durationSecs, radiantWin, players, week: match.week,
+      id, matchId, startTime, durationSecs, radiantWin, players,
+      match: { phase: match.phase, week: match.week, bracketSlot: match.bracketSlot },
       homeTeam: { id: match.homeTeamId, name: home },
       awayTeam: { id: match.awayTeamId, name: away },
     }];
@@ -167,6 +171,56 @@ export async function fetchRecordBookView(seasonId: string | null) {
 }
 export const getRecordBookView = createPublicSnapshot("record-book-view-v3", fetchRecordBookView);
 
+/** The Record book's "Big moments" tab for one scope, with the names of the
+ *  matches its marks came from. */
+export async function fetchMomentRecords(seasonId: string | null) {
+  const [games, stories] = await Promise.all([
+    prisma.game.findMany({
+      ...(seasonId === null ? {} : { where: { match: { seasonId } } }),
+      select: {
+        id: true, matchId: true, dotaMatchId: true, radiantWin: true, startTime: true, players: true,
+        match: { select: { seasonId: true, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } } },
+      },
+    }),
+    prisma.gameStory.findMany({ where: { parsed: true }, select: { dotaMatchId: true, data: true } }),
+  ]);
+  const storyOf = new Map(stories.map((s) => [s.dotaMatchId, s.data]));
+  const view = momentRecords(games.flatMap(({ match, dotaMatchId, ...game }) => {
+    const story = storyOf.get(dotaMatchId);
+    return story ? [{ ...game, seasonId: match.seasonId, story }] : [];
+  }));
+  const used = new Set(view.rows.flatMap((row) => row.marks.map((mark) => mark.matchId)));
+  const matchups = new Map(games.filter((g) => used.has(g.matchId)).map((g) =>
+    [g.matchId, { matchId: g.matchId, home: g.match.homeTeam.name, away: g.match.awayTeam.name }]));
+  return { ...view, matchups: [...matchups.values()] };
+}
+export const getMomentRecords = createPublicSnapshot("moment-records-v1", fetchMomentRecords);
+
+/** The Team of the Season and the best draft buys of one season. */
+export async function fetchSeasonTeam(seasonId: string | null) {
+  if (seasonId === null) return { team: [], buys: [] };
+  const [games, registrations, bought] = await Promise.all([
+    prisma.game.findMany({
+      where: { match: { seasonId } }, select: { dotaMatchId: true, radiantWin: true, players: true },
+    }),
+    prisma.registration.findMany({ where: { seasonId }, select: { userId: true, roles: true } }),
+    prisma.teamMember.findMany({
+      where: { seasonId, isCaptain: false, price: { gt: 0 } }, select: { userId: true, price: true },
+    }),
+  ]);
+  const stories = await loadGameStories(games.map((game) => game.dotaMatchId));
+  const played = games.map((game) => ({
+    radiantWin: game.radiantWin,
+    lines: trustedGamePlayers(decodeGamePlayers(game.players)),
+    story: stories.get(game.dotaMatchId ?? "") ?? null,
+  }));
+  return {
+    team: teamOfTheSeason(played, new Map(registrations.map((row) => [row.userId, row.roles]))),
+    buys: bestDraftBuys(played, bought),
+  };
+}
+export const getSeasonTeam = createPublicSnapshot("season-team-v1", fetchSeasonTeam);
+
 /** The Hall of Fame's and /players' career inputs: appearances folded per
  *  match, player and team (match outcomes and champions are read fresh by the
  *  page and folded in with careersFromFacts), and the game boards' counts. */
@@ -236,6 +290,6 @@ export async function getSeasonHeroGames(seasonId: string) {
  * sits in a nested Suspense where a cached wrapper has hung before.
  */
 export const getPublicSeasonHonorReadiness = createPublicSnapshot(
-  "honor-readiness-v2",
-  async (seasonId) => (seasonId ? getSeasonHonorReadiness(seasonId) : []),
+  "honor-readiness-v3",
+  async (seasonId) => (seasonId ? getSeasonHonorReadiness(seasonId, undefined, { settle: true }) : []),
 );

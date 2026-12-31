@@ -19,6 +19,8 @@ export type CoachGame = {
   id: string;
   matchId: string;
   dotaMatchId: string;
+  /** The game's page when it isn't a league match (an inhouse result). */
+  href?: string;
   startTime: number;
   durationSecs: number;
   userId: string;

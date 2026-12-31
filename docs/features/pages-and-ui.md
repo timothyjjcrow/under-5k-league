@@ -1358,7 +1358,7 @@ the filter rules are pure in `src/lib/player-pool.ts`
 ### My performance coach (`/me/coach`)
 
 The My coach tab of your account pages, and your own profile, open a private
-review of your league games. Choose a season, position, hero and the most recent 5, 10, 20 or 50
+review of your league or inhouse games. Choose a season (or "Inhouse games"), position, hero and the most recent 5, 10, 20 or 50
 appearances. The report pairs practice prompts and trends with expandable
 game details. A drill links straight to its game evidence and, when available,
 a contrasting example. Each game links to the box score and OpenDota. There are no
@@ -1381,6 +1381,14 @@ across all ten participants. No parse jobs, background replay scans or
 raw event logs are required. The coach checks saved observations against
 the scorecard and known game duration. Missing or invalid data stays out
 of averages.
+
+"Inhouse games" is the last choice in the season list, once you have played
+one with a box score (`coach-inhouse.ts`). It compares only with other
+inhouse games, the latest 400. An inhouse records no position, so yours is
+worked out from farm (cores and supports) and the lane the replay saw
+(`inhousePositions`); with no lane, or two teammates landing on one position,
+it stays unknown. Ratings are the MMR you queued with. Its replays are read
+by the grading job, so there is no button to check one.
 
 ## The inhouse page (`/inhouse`)
 

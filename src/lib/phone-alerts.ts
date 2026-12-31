@@ -2,12 +2,18 @@
 // client-safe; the sending is phone-alert-service.ts.
 
 export const PHONE_ALERT_OPTIONS = [
-  ["matchFound", "Inhouse match found"],
-  ["matches", "Check-in and kickoff"],
-  ["following", "Someone you follow plays or goes live"],
+  ["matchFound", "Inhouse match found", null],
+  ["matches", "Your matches", "Check-in, kickoff, a new time, or a standin booking"],
+  ["results", "Your results", "The score, and your grade and Elo after an inhouse"],
+  ["following", "Someone you follow plays or goes live", null],
 ] as const;
 export type PhoneAlertOption = (typeof PHONE_ALERT_OPTIONS)[number][0];
 export type PhoneAlertChoices = Record<PhoneAlertOption, boolean>;
+
+/** What a phone starts with. Results and follows are for whoever wants more. */
+export const FIRST_CHOICES: PhoneAlertChoices = {
+  matchFound: true, matches: true, results: false, following: false,
+};
 
 export const isPhoneAlertOption = (value: unknown): value is PhoneAlertOption =>
   PHONE_ALERT_OPTIONS.some(([key]) => key === value);
@@ -26,6 +32,21 @@ export type PhoneMessage = {
   tag: string;
   /** A clock is running until then: the phone works out the seconds left. */
   acceptBy?: number;
+  /** A kickoff, which the phone adds to the text on its own clock. */
+  when?: number;
+  /**
+   * An unanswered check-in: Android shows buttons that answer it on the spot
+   * (POST /api/checkin). An iPhone has none, and a tap opens the match.
+   */
+  checkin?: PhoneCheckin;
+};
+export type PhoneCheckin = {
+  matchId: string;
+  revision: number;
+  /** Whose answer it is, so the next person to sign in can't give it. */
+  userId: string;
+  /** No for a standin: that frees their seat, which the page confirms first. */
+  canDecline: boolean;
 };
 
 const HOUR = 3_600_000;
@@ -77,6 +98,44 @@ export function matchAlertText(input: {
   return {
     title: msToKickoff > 50 * 60_000 ? "Your series starts in an hour" : "Your series starts soon",
     body: answer === null ? `${pairing}. You haven't checked in yet.` : pairing,
+  };
+}
+
+/** A kickoff that moved. `more` counts their other series that moved with it. */
+export function timeChangedText(input: {
+  pairing: string; hasTime: boolean; more: number; askCheckin: boolean;
+}): Pick<PhoneMessage, "title" | "body"> {
+  const { pairing, hasTime, more, askCheckin } = input;
+  const others = more > 0 ? ` ${more} more of your series moved too.` : "";
+  return hasTime
+    ? { title: "Your series has a new time", body: `${pairing}.${others}${askCheckin ? " Can you play?" : ""}` }
+    : { title: "Your series has no time for now", body: `${pairing}. We'll tell you when it's set.${others}` };
+}
+
+/** A finished series, from one player's side. */
+export function seriesResultText(input: {
+  mine: number; theirs: number; opponent: string;
+}): Pick<PhoneMessage, "title" | "body"> {
+  const { mine, theirs, opponent } = input;
+  const said = mine > theirs ? "You won" : mine < theirs ? "You lost" : "You drew";
+  return { title: `${said} ${mine}\u2013${theirs}`, body: `Against ${opponent}. See how everyone played.` };
+}
+
+/** A finished inhouse. A grade or Elo that isn't known is left out. */
+export function inhouseResultText(input: {
+  won: boolean; duel: boolean;
+  grade: { letter: string; score: number; mvp: boolean } | null;
+  elo: number | null;
+}): Pick<PhoneMessage, "title" | "body"> {
+  const { won, duel, grade, elo } = input;
+  const parts = [
+    grade ? `Grade ${grade.letter} (${Math.round(grade.score)})` : null,
+    grade?.mvp ? "MVP" : null,
+    elo !== null ? `${elo < 0 ? "\u2212" : "+"}${Math.abs(Math.round(elo))} Elo` : null,
+  ].filter(Boolean);
+  return {
+    title: `You ${won ? "won" : "lost"} your ${duel ? "1v1" : "inhouse"}`,
+    body: parts.length ? parts.join(" \u00b7 ") : "Tap for the result.",
   };
 }
 

@@ -30,6 +30,8 @@ export type WeeklyHonors = {
 export function weeklyHonors(
   games: HonorsGame[],
   teamOf: Map<string, string>,
+  /** Wins from games with no box score (HonorWeekReadiness.unrecordedWins). */
+  unrecordedWins: readonly (readonly [teamId: string, wins: number])[] = [],
 ): WeeklyHonors {
   const playerPoints = new Map<
     string,
@@ -41,7 +43,7 @@ export function weeklyHonors(
     }
   >();
   const teamPoints = new Map<string, number>();
-  const teamWins = new Map<string, number>();
+  const teamWins = new Map<string, number>(unrecordedWins);
 
   for (const g of games) {
     const winningTeams = new Set<string>();

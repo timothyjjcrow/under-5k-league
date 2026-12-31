@@ -69,7 +69,7 @@ async function convert(
       where: { ...untouched, id: move.id },
       data: {
         week: move.week, scheduledAt: move.scheduledAt, scheduleRevision: { increment: 1 },
-        autoSyncedAt: null, autoSyncAttempts: 0,
+        kickoffChangedAt: new Date(), autoSyncedAt: null, autoSyncAttempts: 0,
       },
     });
     if (changed.count !== 1) throw new UserFacingError(STALE);

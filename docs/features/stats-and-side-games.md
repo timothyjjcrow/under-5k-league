@@ -43,13 +43,24 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   released but registered player: "attribution only" in
   results-and-opendota.md) **counts for the side they played on**, the credit
   a booked standin already gets; the stored box score is unchanged. Requiring
-  a stored `teamId` held Season 1's week 5. A line with no league user, or
-  credited to the other team, still holds the week (a player with no league
-  account keeps Season 1's weeks 1 and 3 held), and /leaders names every held
+  a stored `teamId` held Season 1's week 5. **A line with no league user** (a
+  fill-in who never signed in on the site) doesn't hold the week either: it
+  can't win an award, and the other nine count. A line credited to the other
+  team still holds the week, and /leaders names every held
   week, not only the newest. `blockers` names each series holding the week
   and what is wrong in it (`HONOR_ISSUE_TEXT`): the "Weekly honors on hold"
   card on `/admin/data-quality` lists them with a link to each match's Admin
   tools, and /leaders links an admin there.
+- **A missing box score stops holding a week after 7 days**
+  (`HONORS_SETTLE_MS`), on site pages only (`settle` in
+  `getSeasonHonorReadiness`): the awards use the games there are, the missing
+  game's win still counts from the final score (`unrecordedWins`), and the page
+  says a game is missing (`missingGamesNote`). Discord, news and notifications
+  never pass `settle`.
+- **A week's first honors post is at most 7 days late**
+  (`HONORS_FIRST_POST_MAX_AGE_MS`): an older week that only now became ready
+  fills in on the site and its marker is suppressed as `late`. Corrections
+  still post.
 - **/leaders reads the readiness through the public cache**
   (`getPublicSeasonHonorReadiness`, `cached-queries.ts`: the result revision
   and the "games" tag), so a view doesn't re-read the season's box scores
@@ -134,6 +145,20 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   per-game average and the same flat `PER_GAME_MIN_GAMES` and tiebreaks
   (more games, then id) as the /leaders boards, and are skipped until someone
   qualifies, so the recap always crowns who those boards put first.
+- **Team of the Season and Best draft buys** (`season-team.ts`, tested;
+  `SeasonTeamCard`) sit under the rankings on `/leaders` ("so far" while the
+  season runs) and under the awards on `/seasons/[id]`. Both rank by the
+  MVP's number and its floor.
+- **Positions come from lanes, never the signup** (`playedPositions`): the
+  richest hero of each lane at ten minutes is its core, the rest are
+  supports. A side that doesn't read as one of each names nobody (21 of the
+  last 24 US sides did on 2026-12-31), and a player stands where they mostly
+  played. Only a player with no stored lanes falls back on the signup, and
+  only when it named one position: two in three name several.
+- **A draft buy is places, not points per dollar,** which would always name
+  the $1 players: the place by impact per game against the place by price,
+  among bought players over the floor. Captains and later signings paid
+  nothing, so they aren't in it. Equal prices share a place.
 
 ## Hall of Fame
 
@@ -177,6 +202,12 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   bloodiest, biggest stomp, closest (20+ kills), most kills in defeat.
 - **Never add "Most deaths"**: the book doesn't name anyone for their worst
   game. **Unreported is not a record**: 0-0 or 0-duration games never qualify.
+- **Big moments is its own tab** (`moment-records.ts`, `getMomentRecords`):
+  multi-kills (every rampage, up to 20), kill streaks, first blood, wards,
+  stacks and the biggest comeback, from the games whose replay has been read
+  ([game stories](results-and-opendota.md#game-stories-drafts-gold-graphs-moments)).
+  They stay out of `leagueRecords`: stories arrive days late and in any order,
+  so a "new record" post or a watched mark would be wrong.
 - **The first achiever keeps a tie**, so every reader orders games with
   `compareRecordChronology` (start time, unknown last, then id); the page says
   so.
@@ -311,7 +342,31 @@ match preview) and `season-schedule-playoffs.md` (the standings chip).
   picked, and Enter opens the best match.
   Without scripts the form GETs `/meta/find`, which redirects to the best
   match (`heroSearchDestination`).
-- **League games only.** Inhouse games aren't on the hero pages.
+- **League and inhouse games never mix.** The page counts one or the other;
+  see [Inhouse games in Stats](#inhouse-games-in-stats). The inhouse side has
+  no builds card: an inhouse box score keeps no items.
+
+## Inhouse games in Stats
+
+Leaders, Hero meta and each hero's page have a **League / Inhouse** switch
+(`StatsGamesSwitch`, drawn by `StatsNav`). `?games=inhouse` is the inhouse
+side; without it, every address reads league games as before.
+
+- **Nothing adds the two together.** Season awards, the MVP race, records and
+  honors stay league only. Record book and Compare have no inhouse side.
+- **All time, not by season:** inhouse games belong to none, so there is no
+  season picker and averages need 5 games (`INHOUSE_STATS_MIN_GAMES`).
+- **Finished 5v5 games with a complete box score count**, by the league's own
+  box-score rules (`inhouseStatGame`). 1v1s and results entered without a box
+  score don't.
+- **Grade replaces impact points** as the first ranking: the average of the
+  grades people saw after each game, never a second formula. Games from before
+  grades have none.
+- **The switch waits for the first inhouse box score**
+  (`getPublicLeagueContent().hasInhouse`).
+- **Reads are one saved answer per page** (`inhouse-stats-pages-service.ts`),
+  redone when any result changes. The rules are pure, in
+  `inhouse-stats-pages.ts`.
 
 ## Power rankings
 
@@ -421,6 +476,39 @@ match preview) and `season-schedule-playoffs.md` (the standings chip).
   (`calledItCount`, null over "0 of 0"). A save revalidates `/pickem`, `/` and
   the match page. `PickemDeadlineRefresh` re-renders at the next deadline; the
   server render stays the authority on what is open.
+
+## Playoff five and bracket Pick'em
+
+Two games that open with the bracket and close at the first playoff series.
+Pure rules in `bracket-pickem.ts`, saves and reads in
+`playoff-games-service.ts`, one `PlayoffEntry` row per person and game.
+
+- **Both close together** (`playoffGamesOpen`): at the first playoff kickoff,
+  or once any series is LIVE or COMPLETED. There is no stamped lock. A save
+  claims the season and EVERY playoff series still open
+  (`claimOpenPredictionMatch`) in one Serializable transaction. Seam
+  `playoffGames.save.afterLockRead`.
+- **A bracket already under way never opens them.** A season whose first
+  series is played shows neither game.
+- **Playoff five** (`/fantasy?view=playoffs`): players on the teams in the
+  bracket, the season's prices and cap worked out over that pool, impact
+  points from PLAYOFF and FINAL games only. The season's five is untouched.
+  It leads `/fantasy` while it is open.
+- **Bracket** (`/pickem?view=bracket`): a winner for every series, saved only
+  when complete. The series come from the simulator's own draw
+  (`bracketDraw`), single or double elimination. 1 point for an opening
+  series, 2 for each later one, 4 for the champion. The grand final reset
+  isn't a series: the grand final is graded by the champion, and waits for
+  the reset when one is owed. A pick that can't be in its series is dropped
+  on save and on read (`fillBracket`), so a rebuilt bracket never scores
+  picks for a team that isn't there.
+- **`/pickem` opens on the matches,** since reminders link one of them by
+  `#pick-<id>`; a line there points at the bracket until you have called it.
+- **Entries are private until the lock** (`loadPlayoffEntries` returns only
+  the viewer's own; others see a count).
+- **"Waiting on you" lists the ones left** only for people who already play a
+  side game. No alert and no post of its own: the playoffs-are-set post
+  carries one line.
 
 ## Scrims
 

@@ -62,7 +62,8 @@ export function shiftMatchNight(
 
 /**
  * The calendar month holding `nowMs` on the league's clock, as a half-open
- * [start, end) pair of instants plus a display label ("September 2026").
+ * [start, end) pair of instants plus a display label ("September 2026") and a
+ * key for addresses ("2026-09").
  *
  * A monthly board must turn over at midnight on the 1st where the league
  * plays, not where the server runs: on a UTC host a Pacific league's October
@@ -73,7 +74,7 @@ export function shiftMatchNight(
 export function leagueMonthWindow(
   nowMs: number,
   timeZone: string | null = SCHEDULE_TIME_ZONE,
-): { start: Date; end: Date; label: string } {
+): { start: Date; end: Date; label: string; key: string } {
   const formatter = timeZone ? timeFormatter(timeZone) : null;
   // The wall-clock reading, carried in a UTC Date so its fields are the local
   // year and month whatever the host's own zone is.
@@ -92,6 +93,7 @@ export function leagueMonthWindow(
       year: "numeric",
       timeZone: "UTC",
     }).format(new Date(Date.UTC(year, month, 1))),
+    key: `${year}-${String(month + 1).padStart(2, "0")}`,
   };
 }
 

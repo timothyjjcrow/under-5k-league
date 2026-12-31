@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { steamReturnToMatches, verifySteamCallback } from "./steam";
+import { readablePersona, steamReturnToMatches, verifySteamCallback } from "./steam";
 
 const CALLBACK = "https://league.example.com/api/auth/steam/callback";
 
@@ -65,6 +65,20 @@ function validAssertion(steamId = STEAM_ID) {
     "openid.sig": "signed-value",
   });
 }
+
+describe("readablePersona", () => {
+  const id = "76561198000012345";
+  it("keeps any name with something to read in it", () => {
+    for (const name of ["Wish", "冰淇淋", "кандидат", "<Null>", "...", "\ue06b Rada", "★", "🔥"]) {
+      expect(readablePersona(name, id)).toBe(name);
+    }
+  });
+  it("uses the placeholder for a name nobody can see", () => {
+    for (const name of ["", "   ", "\ue06b", "\u200b\u200d", "\u3164", "\u2800", null, undefined]) {
+      expect(readablePersona(name, id)).toBe("Player 12345");
+    }
+  });
+});
 
 describe("verifySteamCallback canonical assertion", () => {
   afterEach(() => vi.unstubAllGlobals());

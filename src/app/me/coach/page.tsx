@@ -11,6 +11,7 @@ import { heroById } from "@/lib/heroes";
 import { analyzeCoach, type CoachMetric } from "@/lib/coach-analysis";
 import type { CoachGame } from "@/lib/coach-types";
 import { loadCoach } from "@/lib/coach-data";
+import { INHOUSE_COACH } from "@/lib/coach-inhouse";
 import { ReplayCheck } from "./check";
 
 export const metadata = {
@@ -38,7 +39,7 @@ function FiltersForm({ value, seasons, heroes }: {
     <Card className="p-4">
       <form method="get" action="/me/coach" data-coach-filters
         className="grid grid-cols-2 items-end gap-3 text-sm text-muted md:grid-cols-4 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-        <label className="min-w-0">Season
+        <label className="min-w-0">Games from
           <select name="season" defaultValue={value.season} className={select}>
             {seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
@@ -59,7 +60,7 @@ function FiltersForm({ value, seasons, heroes }: {
             {heroes.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
           </select>
         </label>
-        <label className="min-w-0">Games
+        <label className="min-w-0">How many
           <select name="games" defaultValue={value.games} className={select}>
             {limits.map(n => <option value={n} key={n}>Last {n}</option>)}
           </select>
@@ -71,6 +72,7 @@ function FiltersForm({ value, seasons, heroes }: {
 }
 
 function EmptySelection({ filters, games }: { filters: Filters; games: CoachGame[] }) {
+  const where = filters.season === INHOUSE_COACH.id ? "in an inhouse game" : "this season";
   const { hero, role, season } = filters;
   const byHero = games.filter(g => hero === "all" || Number(hero) === g.heroId);
   const byRole = games.filter(g => role === "all" || role === String(g.position ?? "unknown"));
@@ -81,9 +83,9 @@ function EmptySelection({ filters, games }: { filters: Filters; games: CoachGame
     <Card className="space-y-2 p-4" data-coach-empty>
       <h3 className="font-semibold">No games match these filters</h3>
       <p className="text-sm text-muted">
-        {!byHero.length ? "You haven’t played this hero this season."
-          : !byRole.length ? "You have no games in this position this season."
-            : "You haven’t played this hero in this position this season."}
+        {!byHero.length ? `You haven’t played this hero ${where}.`
+          : !byRole.length ? `You haven’t played this position ${where}.`
+            : `You haven’t played this hero in this position ${where}.`}
       </p>
       <div className="flex flex-wrap gap-x-4">
         {role !== "all" && byHero.length > 0 && (
@@ -187,12 +189,12 @@ export default async function CoachPage({ searchParams }: {
   if (!data && season) notFound();
   const masthead = (
     <AccountHeader active="coach" title="My coach"
-      subtitle="Review your league games and find something to practice. Only you see this." />
+      subtitle="Review your league or inhouse games and find something to practice. Only you see this." />
   );
   if (!data) return (
     <div className="space-y-5">{masthead}
       <Card className="space-y-2 p-5">
-        <h2 className="font-semibold">Waiting for your first league game</h2>
+        <h2 className="font-semibold">Waiting for your first game</h2>
         <p className="text-sm text-muted">Your review starts when a complete scorecard includes your player account.</p>
         <Link href="/me#profile-dota" className={link}>Check my Dota account →</Link>
       </Card>
@@ -253,8 +255,10 @@ export default async function CoachPage({ searchParams }: {
             <details className="text-sm text-muted">
               <summary className="w-fit cursor-pointer py-1 font-medium text-info">How comparisons work</summary>
               <div className="mt-2 max-w-prose space-y-2 leading-relaxed">
-                <p>We use your recorded position, then the confirmed lineup at game time, then a single signup role. Ratings come from the game, lineup or that season’s registration.</p>
-                <p>Each average needs three of your readings plus 20 appearances from at least five other players in that position this season. Both teams can contribute readings in a game. We look within 400 MMR of your median, then 800 if needed. Hero and game filters apply to your games only.</p>
+                {data.selected === INHOUSE_COACH
+                  ? <p>Inhouse games don’t record positions, so we work yours out from your lane and farm once OpenDota has read the replay. Ratings are the MMR you queued with. Only inhouse games are compared.</p>
+                  : <p>We use your recorded position, then the confirmed lineup at game time, then a single signup role. Ratings come from the game, lineup or that season’s registration.</p>}
+                <p>Each average needs three of your readings plus 20 appearances from at least five other players in that position{data.selected === INHOUSE_COACH ? "" : " this season"}. Both teams can contribute readings in a game. We look within 400 MMR of your median, then 800 if needed. Hero and game filters apply to your games only.</p>
                 <p>Open a stat to review your latest game with that reading. Compare jumps to the game where it differed most, when available.</p>
                 <p>Trends compare equal halves with at least three readings each. An odd middle game drops out of the trend. Missing stats never count as zero. Use the prompts to review decisions in context.</p>
               </div>

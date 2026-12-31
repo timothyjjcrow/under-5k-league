@@ -1,5 +1,8 @@
 import type { Match } from "@prisma/client";
 import { loadCaptainCheckins, loadCaptainTodoRows } from "./captains-service";
+import { playoffGamesLock, playoffGamesOpen } from "./bracket-pickem";
+import { MATCH_PHASE, SEASON_STATUS } from "./constants";
+import { openPlayoffGames } from "./playoff-games-service";
 import { postAuctionWorkOpen } from "./league-lifecycle";
 import { matchNotices } from "./notification-matches";
 import type { NotificationKind } from "./notification-types";
@@ -12,6 +15,7 @@ import {
   matchIdOfHref,
   orderWaiting,
   picksRow,
+  playoffGameRows,
   teamCheckinsRow,
   type WaitingMatch,
   type WaitingRow,
@@ -118,6 +122,17 @@ export async function loadWaitingRows({
     });
     const row = picksRow({ due });
     if (row) rows.push(row);
+  }
+  if (season.status === SEASON_STATUS.PLAYOFFS) {
+    const bracket = matches.filter((m) => m.phase === MATCH_PHASE.PLAYOFF || m.phase === MATCH_PHASE.FINAL);
+    const plays = picks.length > 0 || (playoffGamesOpen(bracket, new Date(nowMs)) &&
+      (await prisma.fantasyRoster.count({ where: { seasonId: season.id, userId: viewerId } })) > 0);
+    if (plays) {
+      rows.push(...playoffGameRows({
+        games: await openPlayoffGames(season.id, viewerId, bracket, new Date(nowMs)),
+        lockMs: playoffGamesLock(bracket),
+      }));
+    }
   }
   return orderWaiting(rows);
 }
