@@ -96,9 +96,13 @@ function mainPosition(row: Tally, roles: string | null | undefined): string | nu
 /**
  * The best player at each position, from the season MVP's minimum of games
  * (half of what anyone has played). A position nobody qualifies for is left
- * out, and each player stands only where they mostly played.
+ * out, and each player stands only where they mostly played. Nobody is named
+ * until half the games have lanes: before that most positions come from
+ * signups, which drops everyone who named several, and the best with them.
  */
 export function teamOfTheSeason(games: readonly SeasonTeamGame[], rolesOf: ReadonlyMap<string, string>): SeasonTeamPlayer[] {
+  const laned = games.filter((game) => playedPositions(game.story).size > 0).length;
+  if (laned * 2 < games.length) return [];
   const rows = tallies(games);
   const floor = mvpGamesFloor(Math.max(0, ...rows.map((row) => row.games)));
   const ranked = rows.filter((row) => row.games >= floor).sort(best)

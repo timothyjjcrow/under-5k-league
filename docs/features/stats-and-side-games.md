@@ -155,6 +155,10 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   last 24 US sides did on 2026-12-31), and a player stands where they mostly
   played. Only a player with no stored lanes falls back on the signup, and
   only when it named one position: two in three name several.
+- **No team until half the season's games have lanes.** Past games get theirs
+  a few an hour, and until then the signup fallback names whoever listed one
+  position and drops the best players, who mostly listed several. Best draft
+  buys needs no lanes, so it shows from the start.
 - **A draft buy is places, not points per dollar,** which would always name
   the $1 players: the place by impact per game against the place by price,
   among bought players over the floor. Captains and later signings paid

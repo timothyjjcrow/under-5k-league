@@ -43,9 +43,20 @@ describe("teamOfTheSeason", () => {
     expect(teamOfTheSeason([...three, cameo], none).find((row) => row.position === "1")?.userId).toBe("u1");
   });
   it("falls back on a signup that named one position, never on one that named several", () => {
-    const bare = [game([9, 5, 1, 1, 1, 1, 1, 1, 1, 1], { story: null })];
-    expect(teamOfTheSeason(bare, new Map([["u1", "2,3"], ["u2", "2"]]))).toMatchObject([{ userId: "u2", position: "2" }]);
+    // Radiant can't be settled, so its players have only their signups.
+    const direOnly = { heroes: lanes.map((h) => (h.heroId === 3 ? { ...h, lane: 1 } : h)) };
+    const half = [game([90, 50, 1, 1, 1, 1, 1, 1, 1, 1], { story: direOnly })];
+    const mid = (roles: [string, string][]) => teamOfTheSeason(half, new Map(roles)).find((row) => row.position === "2")?.userId;
+    expect(mid([["u1", "2,3"], ["u2", "2"]])).toBe("u2");
+    expect(mid([["u1", "2"], ["u2", "2"]])).toBe("u1");
+    expect(mid([["u1", "2,3"]])).toBe("u7");
     expect(teamOfTheSeason([], none)).toEqual([]);
+  });
+  it("names nobody until half the games have lanes", () => {
+    const even = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1], bare = game(even, { story: null });
+    const signups = new Map([["u1", "1"], ["u2", "2"]]);
+    expect(teamOfTheSeason([game(even), bare, bare], signups)).toEqual([]);
+    expect(teamOfTheSeason([game(even), bare], signups)).toHaveLength(5);
   });
 });
 
