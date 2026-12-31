@@ -31,7 +31,7 @@ import {
 } from "@/lib/player-data-refresh";
 import { runResultSync } from "@/lib/result-sync-service";
 import { SETTING_KEYS, getSetting, setSetting } from "@/lib/settings";
-import { DRAFT_STATUS, MATCH_PHASE, SEASON_STATUS } from "@/lib/constants";
+import { DRAFT_STATUS, INHOUSE_STATUS, MATCH_PHASE, SEASON_STATUS } from "@/lib/constants";
 import { PUB_SCOUT_MARKER, type PubStats } from "@/lib/pub-stats";
 import { summarizePubMatches } from "@/lib/pub-scout";
 import { makePlayer, makeSeason, makeTeam, makeUser } from "./factories";
@@ -363,10 +363,26 @@ describe("the worker runs the refresh last, and only when result sync is idle", 
     expect(rank).not.toHaveBeenCalled();
   });
 
-  it("waits while result sync is watching a filling inhouse queue", async () => {
+  it("runs while players wait in the inhouse queue", async () => {
+    // Their places last hours: a queue that never empties must not hold it.
     const queued = await makeUser("Queued");
     await prisma.inhouseQueueEntry.create({
       data: { userId: queued.id, mmr: 3000, lastSeenAt: new Date() },
+    });
+
+    const out = await runResultSync({ refreshPlayerData: true });
+
+    expect(out.watch).toBe(true);
+    expect(rank).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while an inhouse game is on, with players queued behind it", async () => {
+    const queued = await makeUser("Queued");
+    await prisma.inhouseQueueEntry.create({
+      data: { userId: queued.id, mmr: 3000, lastSeenAt: new Date() },
+    });
+    const lobby = await prisma.inhouseLobby.create({
+      data: { status: INHOUSE_STATUS.IN_PROGRESS, startedAt: new Date() },
     });
 
     const out = await runResultSync({ refreshPlayerData: true });
@@ -376,11 +392,26 @@ describe("the worker runs the refresh last, and only when result sync is idle", 
     // Not claimed, so the next idle run can take it.
     expect(await getSetting(SETTING_KEYS.PLAYER_DATA_REFRESH_AT)).toBeNull();
 
-    await prisma.inhouseQueueEntry.deleteMany();
+    await prisma.inhouseLobby.delete({ where: { id: lobby.id } });
     const idle = await runResultSync({ refreshPlayerData: true });
     expect(idle.issues).toEqual([]);
     expect(idle.skipped).toEqual([]);
     expect(rank).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits while a 1v1 is open, with players queued", async () => {
+    const queued = await makeUser("Queued");
+    await prisma.inhouseQueueEntry.create({
+      data: { userId: queued.id, mmr: 3000, lastSeenAt: new Date() },
+    });
+    const duellist = await makeUser("Duellist");
+    await prisma.inhouseDuelQueueEntry.create({
+      data: { userId: duellist.id, expiresAt: new Date(Date.now() + 600_000) },
+    });
+
+    await runResultSync({ refreshPlayerData: true });
+
+    expect(rank).not.toHaveBeenCalled();
   });
 
   it("a refused OpenDota call is not a degraded run", async () => {
