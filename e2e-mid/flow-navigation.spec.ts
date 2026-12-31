@@ -70,6 +70,9 @@ test("phone dock opens league tools in one tap and keeps feedback clear", async 
   await expectNoHorizontalOverflow(page, "mobile dock and More");
   // Global team navigation should not pretend a content row was clicked.
   await page.goto("/teams?view=flow-check");
+  // The directory drops a view it doesn't know from the address once it
+  // hydrates, and that rewrite cancels a navigation already under way.
+  await expect(page).toHaveURL(/\/teams$/);
   await dock.getByRole("link", { name: "My Team", exact: true }).click();
   await expect(page).toHaveURL(/\/my-team$/);
   await expect(page.locator("#main a[data-context-back]")).toHaveCount(0);
