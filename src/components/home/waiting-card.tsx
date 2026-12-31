@@ -115,7 +115,9 @@ export function WaitingCheckin({
   children: ReactNode;
 }) {
   return (
-    <div data-checkin>
+    <div data-checkin className="@container">
+      <div className="@min-[34rem]:flex @min-[34rem]:items-center @min-[34rem]:gap-5">
+      <div className="min-w-0 flex-1">
       <p className="font-semibold leading-snug">
         <Link href={href} className={cn(TAP_SAFE, "hover:text-info")}>
           {title}
@@ -125,8 +127,10 @@ export function WaitingCheckin({
         {detail}
       </div>
       {note}
-      <div className="mt-2.5 grid grid-cols-2 gap-2 [&_button]:w-full [&_button]:px-2 [&_form]:min-w-0">
+      </div>
+      <div className="mt-2.5 grid grid-cols-2 gap-2 [&_button]:w-full [&_button]:px-2 [&_form]:min-w-0 @min-[34rem]:mt-0 @min-[34rem]:flex @min-[34rem]:shrink-0 @min-[34rem]:[&_button]:px-5">
         {children}
+      </div>
       </div>
     </div>
   );

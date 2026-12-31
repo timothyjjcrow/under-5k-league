@@ -63,6 +63,9 @@ export function SlateBrowser({
       default: return selected.id === "group-" + m.group;
     }
   }
+  // An odd tile out takes the whole row: its two sides stay centred in it.
+  const last = selected.count % 2 === 1 && selected.count > 1
+    ? ordered.findLast(({ m }) => visible(m))?.m.id : null;
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -142,7 +145,8 @@ export function SlateBrowser({
           <li
             key={m.id}
             hidden={!visible(m)}
-            className={cn("relative min-w-0 [&>div]:h-full", follows(m) && "[&>div]:border-accent/60")}
+            className={cn("relative min-w-0 [&>div]:h-full",
+              m.id === last && "@2xl:col-span-2", m.id === last && selected.count % 3 === 0 && "@4xl:col-span-1", follows(m) && "[&>div]:border-accent/60")}
           >
             {children[i]}
             {follows(m) && <span className="pointer-events-none absolute right-2.5 top-1 text-base text-accent">

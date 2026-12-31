@@ -94,14 +94,14 @@ export function ScheduleEditor({ viewerId, saved, now }: { viewerId: string; sav
         <PlayTimeEditor value={value} today={today} onChange={next => { change(next); updateMessage(""); }} />
       </fieldset>
       {playable && <SeriesPreview hours={value} />}
-      <Card className="space-y-3 p-4">
+      <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4">
         {latest ? <HoursConflict base={base} draft={value} latest={latest} dirty={dirty} choose={choice => {
           setBase(latest);
           change(choice ?? emptyPlayTimes(LEAGUE_CONFIG.timeZone));
           setLatest(null);
           updateMessage(JSON.stringify(choice) === JSON.stringify(latest.times)
             ? "Showing the latest save." : "Review your hours, then save to share the changes.");
-        }} /> : <p className="text-sm text-muted">
+        }} /> : <p className="min-w-0 flex-1 basis-64 text-sm text-muted">
           {!base.revision ? "Sharing is off until you save your hours."
             : base.times && hasCurrentPlayTimes(base.times, now) ? "Saved hours are included in suggestions."
               : "You have no upcoming hours. Add a day to rejoin suggestions or delete your schedule."}
@@ -116,7 +116,7 @@ export function ScheduleEditor({ viewerId, saved, now }: { viewerId: string; sav
           {!!base.revision && <Button type="button" variant="danger" disabled={pending}
             data-hours-clear onClick={() => save(true)}>Delete and stop sharing</Button>}
         </div>}
-        <p role="status" data-hours-message className="text-sm text-accent">
+        <p role="status" data-hours-message className="basis-full text-sm text-accent empty:hidden">
           {message || (!parsed ? "Resolve the invalid ranges before saving." : dirty && !playable
             ? "Add a time when you can play or stop sharing." : "")}
         </p>

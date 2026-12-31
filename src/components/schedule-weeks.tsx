@@ -21,6 +21,7 @@ import type { CastListing } from "@/lib/cast-planning";
 import { useHideResults, useSpoilers } from "./tv-spoilers";
 import { useSearchParams } from "next/navigation";
 import { Badge, Button, LinkArrow, TeamCrest, textLink } from "@/components/ui";
+import { Matchup, SeriesScore, matchupResult } from "@/components/matchup";
 import { useFollows } from "@/components/follows";
 import { useInteractive } from "@/components/use-interactive";
 import { LocalTime, useLocalTimeText } from "@/components/local-time";
@@ -735,22 +736,12 @@ export function ScheduleWeeks({
                     {/* A filtered bye week has nothing to count: "0 of 0"
                         only buried the one word that matters. */}
                     {total ? (
-                      <span
-                        className={cn(
-                          "block font-mono text-sm tabular-nums",
-                          completed === total ? "text-success" : "text-fg",
-                        )}
-                      >
-                        {completed}
-                        <span className="text-muted"> of {total}</span>
+                      <span className="text-sm tabular-nums">
+                        <span className={completed === total ? "text-success" : "text-fg"}>{completed}</span>
+                        {" "}of {total}
+                        <span className={headingOnly ? "sr-only" : undefined}> played</span>
                       </span>
-                    ) : null}
-                    {/* "Final" is the grand final's word alone — a round
-                        header reading "Grand final · 0 / 1 FINAL" said it twice
-                        and meant two different things. */}
-                    <span className={headingOnly ? "sr-only" : "mt-0.5 block text-xs uppercase tracking-wider"}>
-                      {total ? "Played" : "Bye"}
-                    </span>
+                    ) : "Bye"}
                   </span>
                 </h3>
                 {headingOnly ? null : collapsed ? (
@@ -761,13 +752,11 @@ export function ScheduleWeeks({
                       {w.matches.length > 0 ? (
                         <ul
                           aria-label={`${w.label ?? `Week ${w.week}`} results`}
-                          // Lines go two and three across with the week's
-                          // width, like its cards: six one-line results in
-                          // a 1,200px column were mostly empty row.
+                          // Two across at most: a line holds both logos,
+                          // both names and the score.
                           className={cn(
                             "grid grid-cols-1 gap-px bg-line-soft",
                             w.matches.length > 1 && "@2xl:grid-cols-2",
-                            threeAcross(w.matches.length) && "@5xl:grid-cols-3",
                           )}
                         >
                           {w.matches.map((m) => (
@@ -783,7 +772,7 @@ export function ScheduleWeeks({
                               {showsCastPlan(m, period === "cast") && <CastPlanLink match={m} compact />}
                             </li>
                           ))}
-                          <GridFillers count={w.matches.length} as="li" />
+                          <GridFillers count={w.matches.length} as="li" lines />
                         </ul>
                       ) : null}
                       {byeRow}
@@ -806,6 +795,7 @@ export function ScheduleWeeks({
                           mine={isViewerSeries(m, viewerTeamId)}
                           showWhen={sharedTs == null}
                           asking={period === "cast"}
+                          levelTop={w.matches.some((other) => hasTopLine(other, isViewerSeries(other, viewerTeamId)))}
                         />
                       ))}
                       <GridFillers count={w.matches.length} />
@@ -849,12 +839,15 @@ const threeAcross = (count: number) => count > 2 && count !== 4;
 function GridFillers({
   count,
   as: Tag = "div",
+  lines = false,
 }: {
   count: number;
   as?: "div" | "li";
+  /** A closed round's result lines, never more than two across. */
+  lines?: boolean;
 }) {
   const two = count > 1 ? count % 2 : 0;
-  const three = threeAcross(count) ? (3 - (count % 3)) % 3 : 0;
+  const three = lines ? two : threeAcross(count) ? (3 - (count % 3)) % 3 : 0;
   return Array.from({ length: Math.max(two, three) }, (_, i) => (
     <Tag
       key={i}
@@ -1050,46 +1043,44 @@ function ResultLine({
 }) {
   const scored = !hideScore && (m.done || m.live || m.unfinished);
   const outcome = !hideScore && teamSelected && m.done ? (m.homeWin ? "Win" : m.awayWin ? "Loss" : "Draw") : null;
-  const name = (winner: boolean) =>
-    !hideScore && m.done ? (winner ? "font-semibold text-fg" : "text-muted") : "text-fg";
   return (
     <Link
       href={`/matches/${m.id}`}
       prefetch={false}
       className={cn(
-        "grid min-h-11 min-w-0 flex-1 basis-56 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 px-4 py-2 text-sm transition-colors hover:bg-surface-2/60 sm:px-5",
+        "block min-w-0 flex-1 basis-56 px-3 py-2 transition-colors hover:bg-surface-2/60 sm:px-5",
         mine && "bg-accent/[0.05] shadow-[inset_2px_0_0_var(--color-accent)]",
       )}
     >
-      <span
-        className={cn("text-right [overflow-wrap:anywhere]", name(m.homeWin))}
-      >
-        {m.playoffLabel ? <span className="block text-xs font-normal text-muted">{m.playoffLabel}</span> : null}
-        {mine ? <span className="sr-only">Your match: </span> : null}
-        {m.homeName}
-      </span>{" "}
-      <span
-        className={cn(
-          "whitespace-nowrap text-center font-mono tabular-nums",
-          scored && "min-w-11 rounded-md bg-surface-2 px-1.5 py-1 font-semibold",
-          m.live ? "text-danger-soft" : m.done ? "text-fg" : "text-muted",
-        )}
+      {m.playoffLabel ? <span className="mb-1 block text-center text-xs text-muted">{m.playoffLabel}</span> : null}
+      {mine ? <span className="sr-only">Your match: </span> : null}
+      <Matchup
+        layout="line"
+        home={{ id: m.homeTeamId, name: m.homeName, logoUrl: m.homeLogoUrl }}
+        away={{ id: m.awayTeamId, name: m.awayName, logoUrl: m.awayLogoUrl }}
+        result={!hideScore && m.done ? matchupResult(m) : null}
       >
         {outcome && (
-          <span className={cn("block font-sans text-xs", m.homeWin ? "text-success" : m.awayWin ? "text-danger-soft" : "text-accent")}>
+          <span className={cn("text-xs", m.homeWin ? "text-success" : m.awayWin ? "text-danger-soft" : "text-accent")}>
             {outcome}
           </span>
         )}
-        {m.live ? <span className="block font-sans text-xs">Live</span> : null}
-        {m.unfinished ? <span className="block font-sans text-xs">Unfinished</span> : null}
-        {scored ? `${m.homeScore}–${m.awayScore}` : "vs"}
+        {m.live ? <span className="text-xs font-semibold text-danger-soft">Live</span> : null}
+        {m.unfinished ? <span className="text-xs text-accent">Unfinished</span> : null}
+        {scored ? (
+          <SeriesScore
+            home={m.homeScore}
+            away={m.awayScore}
+            result={m.done ? matchupResult(m) : null}
+            live={m.live}
+            className="text-xl"
+          />
+        ) : (
+          <span className="text-sm text-muted">vs</span>
+        )}
         {!hideScore && m.done && m.forfeit ? (
-          <span
-            aria-hidden
-            title="Forfeit: this score was ruled, not played"
-            className="ml-1 font-sans text-xs font-semibold text-muted"
-          >
-            F
+          <span title="Forfeit: this score was ruled, not played" className="text-xs text-muted">
+            Forfeit
           </span>
         ) : null}
         {!scored && showWhen && m.whenTs != null && m.whenFull ? (
@@ -1097,16 +1088,10 @@ function ResultLine({
             ts={m.whenTs}
             variant="short"
             initial={m.whenShort ?? m.whenFull}
-            className="block font-sans text-[11px] text-muted"
+            className="text-xs text-muted"
           />
         ) : null}
-      </span>{" "}
-      <span className={cn("[overflow-wrap:anywhere]", name(m.awayWin))}>
-        {m.awayName}
-        {!hideScore && m.done && m.forfeit ? (
-          <span className="sr-only"> (forfeit)</span>
-        ) : null}
-      </span>
+      </Matchup>
     </Link>
   );
 }
@@ -1119,26 +1104,19 @@ function RsvpBadge({ side }: { side: RsvpSide }) {
       role="img"
       aria-label={spoken}
       title={spoken}
-      // Hidden on phones — the row needs the width for team names; the
-      // same RSVP detail lives one tap away on the match page.
       className={cn(
-        "hidden whitespace-nowrap font-mono text-[11px] tabular-nums sm:inline",
+        "mt-1 block text-xs leading-snug tabular-nums",
         side.confirmed >= side.expected && side.out === 0
           ? "text-success"
           : side.out > 0
-            ? "text-danger"
-            : "text-accent",
+            ? "text-danger-soft"
+            : "text-muted",
       )}
     >
       <span aria-hidden>
-        {side.confirmed}/{side.expected} in
+        {side.confirmed} of {side.expected} in
+        {side.out > 0 ? ` · ${side.out} out` : null}
       </span>
-      {side.out > 0 ? (
-        <span aria-hidden className="text-danger">
-          {" "}
-          ✗{side.out}
-        </span>
-      ) : null}
     </span>
   );
 }
@@ -1214,12 +1192,18 @@ function WatchCastLink({ match: m }: { match: MatchView }) {
   );
 }
 
+/** The card says something above its teams: yours, its round, its group. */
+function hasTopLine(m: MatchView, mine: boolean) {
+  return mine || !!m.isFinalPhase || !!m.playoffLabel || !!m.groupLabel;
+}
+
 function MatchRow({
   match: m,
   hideScore,
   mine,
   showWhen,
   asking,
+  levelTop,
 }: {
   match: MatchView;
   hideScore: boolean;
@@ -1229,6 +1213,8 @@ function MatchRow({
   showWhen: boolean;
   /** The page is filtered to matches without a streamer. */
   asking: boolean;
+  /** Another card of the round has a top line: hold its place in this one. */
+  levelTop: boolean;
 }) {
   const fullTime = useLocalTimeText(m.whenTs ?? 0, "full", m.whenFull ?? "");
   const status = m.done
@@ -1246,64 +1232,76 @@ function MatchRow({
             : m.whenTs != null
               ? "Upcoming"
               : "Time TBD";
-  // Live is danger-soft, the token for danger TEXT on a danger tint
-  // (globals.css): plain danger at this 12px size sits at the AA line on
+  // The status sits under the score it describes. Live is danger-soft, the
+  // token for danger TEXT on a danger tint (globals.css): plain danger at this 12px size sits at the AA line on
   // the live card's tint and under it once the card is hovered.
   const statusColor = m.live
     ? "text-danger-soft"
     : m.done
-      ? "text-success"
+      ? "text-muted"
       : m.awaitingResult || m.unfinished || m.whenTs == null
         ? "text-accent"
         : "text-info";
-  const sides = [
-    {
-      id: m.homeTeamId,
-      name: m.homeName,
-      logoUrl: m.homeLogoUrl,
-      rank: m.homeRank,
-      score: m.homeScore,
-      winner: m.homeWin,
-      rsvp: m.rsvp?.home,
-      paths: m.playoffPaths?.home,
-      settled: m.playoffSettled?.home,
-    },
-    {
-      id: m.awayTeamId,
-      name: m.awayName,
-      logoUrl: m.awayLogoUrl,
-      rank: m.awayRank,
-      score: m.awayScore,
-      winner: m.awayWin,
-      rsvp: m.rsvp?.away,
-      paths: m.playoffPaths?.away,
-      settled: m.playoffSettled?.away,
-    },
-  ];
-  // An ordinary upcoming fixture needs no status line: "UPCOMING" on every
-  // card of every week was the list's default state said thirty times. The
-  // label shows for anything a reader should notice (live, final, awaited,
-  // no time yet) and always stays in the card's accessible name.
+  const side = (at: "home" | "away") => {
+    const home = at === "home";
+    const rank = home ? m.homeRank : m.awayRank;
+    const rsvp = home ? m.rsvp?.home : m.rsvp?.away;
+    const settled = home ? m.playoffSettled?.home : m.playoffSettled?.away;
+    const paths = home ? m.playoffPaths?.home : m.playoffPaths?.away;
+    return (
+      <>
+        {!m.done && rank != null ? (
+          <span
+            className="mt-0.5 block text-xs tabular-nums text-muted"
+            title={`Current ${m.groupLabel ?? "league"} rank`}
+          >
+            <span className="sr-only">Current rank </span>#{rank}
+            {m.groupLabel ? ` in ${m.groupLabel}` : null}
+          </span>
+        ) : null}
+        {rsvp ? <RsvpBadge side={rsvp} /> : null}
+        {!hideScore && settled ? (
+          <span
+            className={cn(
+              "mt-1 block text-xs font-medium leading-snug",
+              settled.tone === "success"
+                ? "text-success"
+                : settled.tone === "accent"
+                  ? "text-accent"
+                  : "text-muted",
+            )}
+          >
+            {settled.text}
+          </span>
+        ) : !hideScore && paths && paths.length > 0 ? (
+          <dl className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-0.5 text-xs leading-snug">
+            {paths.map((path) => (
+              <div key={path.key} className="min-w-0">
+                <dt className="inline font-medium text-accent">{path.label}</dt>{" "}
+                <dd className="inline text-muted [overflow-wrap:anywhere]">{path.description}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </>
+    );
+  };
+  const scored = !hideScore && (m.done || m.live || m.unfinished);
+  // An ordinary upcoming fixture needs no status: "UPCOMING" on every card of
+  // every week was the list's default state said thirty times. Anything a
+  // reader should notice (live, final, awaited, no time yet) shows, and the
+  // status always stays in the card's accessible name.
   const showStatus = status !== "Upcoming";
-  const showTop =
-    showStatus || mine || m.isFinalPhase || !!m.playoffLabel || !!m.groupLabel || m.forfeit;
+  const showTop = hasTopLine(m, mine);
   // The kickoff is the card's own only when the week's header can't state
   // one for everybody (a moved series, a single filtered fixture).
-  const ownWhen = showWhen && m.whenFull != null && m.whenTs != null;
-  const kickoffUnset = !m.done && m.whenTs == null;
-  const showFoot =
-    ownWhen ||
-    kickoffUnset ||
-    !!m.reschedulePending ||
-    !!m.reportResult ||
-    showsCastPlan(m, asking) ||
-    !!m.liveStream;
+  const ownWhen = !m.done && showWhen && m.whenFull != null && m.whenTs != null;
   // The whole card opens the match page: its one link stretches an overlay
   // (::after) across the card, so every tap on the card lands there, and
   // screen readers hear one short, match-specific link per card instead of
   // two team links and an anonymous "details" (team pages stay a tap away
-  // from the standings and the match page). The link shows as an arrow
-  // beside the teams; "Match page" is its spoken name. A control with its
+  // from the standings and the match page). The link shows as the
+  // foot's "Box score" or "Match details"; "Match page" is its spoken name. A control with its
   // own label, like the reschedule chip, sits above the overlay (relative
   // z-10).
   return (
@@ -1320,12 +1318,40 @@ function MatchRow({
       )}
     >
       {showTop ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-2.5 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 pt-2.5 text-xs sm:px-5">
           {mine ? (
-            <span className="text-xs font-semibold uppercase tracking-[0.12em] text-accent">
-              Your match
-            </span>
+            <span className="font-semibold text-accent">Your match</span>
           ) : null}
+          {m.isFinalPhase ? (
+            <Badge tone="accent" className="ml-auto">
+              {m.playoffLabel ?? "Grand final"}
+            </Badge>
+          ) : m.playoffLabel || m.groupLabel ? (
+            <span className="ml-auto text-muted">{m.playoffLabel ?? m.groupLabel}</span>
+          ) : null}
+        </div>
+      ) : levelTop ? (
+        <div aria-hidden className="hidden pt-2.5 text-xs @2xl:block">&nbsp;</div>
+      ) : null}
+      <div className="flex min-w-0 flex-1 px-3 py-4 sm:px-5">
+        <Matchup
+          home={{ id: m.homeTeamId, name: m.homeName, logoUrl: m.homeLogoUrl }}
+          away={{ id: m.awayTeamId, name: m.awayName, logoUrl: m.awayLogoUrl }}
+          result={!hideScore && m.done ? matchupResult(m) : null}
+          homeNote={side("home")}
+          awayNote={side("away")}
+        >
+          {scored ? (
+            <SeriesScore
+              home={m.homeScore}
+              away={m.awayScore}
+              result={m.done ? matchupResult(m) : null}
+              live={m.live}
+              className="text-3xl"
+            />
+          ) : (
+            <span className="font-display text-xl text-muted">vs</span>
+          )}
           {showStatus ? (
             <span
               role={m.live ? "img" : undefined}
@@ -1336,176 +1362,62 @@ function MatchRow({
               }
               title={
                 !hideScore && m.forfeit
-                  ? "Forfeit — this score was ruled, not played"
+                  ? "Ruled result: this score was awarded, not played"
                   : undefined
               }
-              className={cn(
-                "inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.12em]",
-                statusColor,
-              )}
+              className={cn("mt-1 max-w-24 text-xs font-medium leading-snug", statusColor)}
             >
-              <span
-                aria-hidden
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full bg-current",
-                  m.live && "animate-pulse motion-reduce:animate-none",
-                )}
-              />
+              {m.live ? (
+                <span
+                  aria-hidden
+                  className="mr-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-current align-middle motion-reduce:animate-none"
+                />
+              ) : null}
               {status}
             </span>
           ) : null}
-          {m.isFinalPhase ? (
-            <Badge tone="accent" className="ml-auto">
-              {m.playoffLabel ?? "Grand final"}
-            </Badge>
-          ) : m.playoffLabel ? (
-            <span className="ml-auto text-xs font-medium text-muted">{m.playoffLabel}</span>
+          {ownWhen ? (
+            <LocalTime
+              ts={m.whenTs!}
+              variant="short"
+              initial={m.whenShort ?? m.whenFull!}
+              className="mt-1 max-w-24 text-xs leading-snug text-muted"
+            />
           ) : null}
-          {m.groupLabel ? (
-            <span className="ml-auto rounded-md bg-surface-2 px-2 py-0.5 text-xs font-medium text-muted">{m.groupLabel}</span>
-          ) : null}
-          {!hideScore && m.forfeit ? (
-            <span
-              className={cn("text-xs text-muted", !m.groupLabel && "ml-auto")}
-            >
-              Ruled result
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-      <div className="flex min-w-0 flex-1 items-center">
-        <div className="min-w-0 flex-1 space-y-1 py-2 pl-2 sm:pl-4">
-          {sides.map((side) => (
-            <div
-              key={side.id}
-              className={cn(
-                "flex min-w-0 items-start gap-2.5 rounded-lg border border-transparent px-1.5 py-1",
-                !hideScore && m.done && side.winner && "border-success/10 bg-success/[0.05]",
-              )}
-            >
-              {!m.done && side.rank != null ? (
-                <span
-                  className="min-w-5 shrink-0 pt-1.5 text-center text-xs font-semibold tabular-nums text-muted"
-                  title={`Current ${m.groupLabel ?? "league"} rank`}
-                >
-                  <span className="sr-only">Current rank </span>#{side.rank}
-                </span>
-              ) : null}
-              <TeamCrest
-                name={side.name}
-                seed={side.id}
-                logoUrl={side.logoUrl}
-                size={32}
-                className="rounded-lg"
-              />
-              <div className="min-w-0 flex-1">
-                <span
-                  className={cn(
-                    "flex min-h-7 min-w-0 items-center py-0.5 text-[15px] leading-tight [overflow-wrap:anywhere]",
-                    !hideScore && m.done
-                      ? side.winner
-                        ? "font-semibold text-fg"
-                        : "text-muted"
-                      : "font-semibold text-fg",
-                  )}
-                >
-                  {side.name}
-                </span>
-                {!hideScore && side.settled ? (
-                  <p
-                    className={cn(
-                      "pb-0.5 text-xs font-medium leading-snug",
-                      side.settled.tone === "success"
-                        ? "text-success"
-                        : side.settled.tone === "accent"
-                          ? "text-accent"
-                          : "text-muted",
-                    )}
-                  >
-                    {side.settled.text}
-                  </p>
-                ) : !hideScore && side.paths && side.paths.length > 0 ? (
-                  // The outcomes flow as one wrapping line of pairs instead
-                  // of a row each: three rows per side made a two-team card
-                  // about 350px tall on a phone.
-                  <dl className="flex flex-wrap gap-x-3 gap-y-0.5 pb-0.5 text-xs leading-snug">
-                    {side.paths.map((path) => (
-                      <div key={path.key} className="flex min-w-0 gap-1">
-                        <dt className="shrink-0 font-medium text-accent">
-                          {path.label}
-                        </dt>
-                        <dd className="min-w-0 text-muted [overflow-wrap:anywhere]">
-                          {path.description}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : null}
-              </div>
-              {side.rsvp ? <RsvpBadge side={side.rsvp} /> : null}
-              {!hideScore && (m.done || m.live || m.unfinished) ? (
-                <span
-                  className={cn(
-                    "ml-1 w-7 shrink-0 text-center font-display text-2xl tabular-nums",
-                    m.live
-                      ? "text-danger"
-                      : m.done && side.winner
-                        ? "text-fg"
-                        : "text-muted",
-                  )}
-                >
-                  {side.score}
-                </span>
-              ) : null}
-            </div>
-          ))}
-        </div>
+        </Matchup>
+      </div>
+      {/* Every card has this row, so a round's cards line up. */}
+      <div className="flex min-h-11 flex-wrap items-center gap-x-3 border-t border-line-soft px-4 text-xs sm:px-5">
+        {/* First for a keyboard and a screen reader, last on the row. */}
         <Link
           href={`/matches/${m.id}`}
           prefetch={false}
-          className="flex w-10 shrink-0 items-center justify-center self-stretch text-sm text-muted focus-visible:outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-info/60"
+          title={ownWhen ? fullTime : undefined}
+          className="order-last ml-auto inline-flex min-h-11 items-center text-info focus-visible:outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-info/60"
         >
           <span className="sr-only">
             Match page: {m.homeName} vs {m.awayName}
           </span>
-          <span aria-hidden>→</span>
+          <span aria-hidden>{m.done && !m.forfeit ? "Box score →" : "Match details →"}</span>
         </Link>
-      </div>
-      {showFoot ? (
-        <div className="flex flex-wrap items-center gap-x-2 border-t border-line-soft px-4 sm:px-5">
-          <span
-            className="mr-auto flex min-h-9 items-center text-[11px] text-muted"
-            title={m.whenTs != null ? fullTime : undefined}
+        {m.reschedulePending ? (
+          <RescheduleChip matchId={m.id} pending={m.reschedulePending} />
+        ) : null}
+        {m.reportResult ? (
+          <Link
+            href={matchAnchorPath(m.id, MATCH_ANCHOR.report)}
+            className="relative z-10 inline-flex min-h-11 shrink-0 items-center rounded px-1 font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
           >
-            {ownWhen ? (
-              <LocalTime
-                ts={m.whenTs!}
-                variant="short"
-                initial={m.whenShort ?? m.whenFull!}
-              />
-            ) : kickoffUnset ? (
-              <span className="text-accent">Kickoff not set</span>
-            ) : null}
-          </span>
-          {m.reschedulePending ? (
-            <RescheduleChip matchId={m.id} pending={m.reschedulePending} />
-          ) : null}
-          {m.reportResult ? (
-            <Link
-              href={matchAnchorPath(m.id, MATCH_ANCHOR.report)}
-              className="relative z-10 inline-flex min-h-11 shrink-0 items-center rounded px-1 text-xs font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
-            >
-              Report result
-              <span className="sr-only">
-                : {m.homeName} vs {m.awayName}
-              </span>
-              <span aria-hidden>&nbsp;→</span>
-            </Link>
-          ) : null}
-          {showsCastPlan(m, asking) && <CastPlanLink match={m} />}
-          {m.liveStream && <WatchCastLink match={m} />}
-        </div>
-      ) : null}
+            Report result
+            <span className="sr-only">
+              : {m.homeName} vs {m.awayName}
+            </span>
+            <span aria-hidden>&nbsp;→</span>
+          </Link>
+        ) : null}
+        {showsCastPlan(m, asking) && <CastPlanLink match={m} />}
+        {m.liveStream && <WatchCastLink match={m} />}
+      </div>
       {m.standins.length > 0 ? (
         <div className="space-y-1 border-t border-line-soft px-4 py-2 sm:px-5">
           {m.standins.map((line) => (
@@ -1526,7 +1438,7 @@ function MatchRow({
 }
 
 /**
- * The ⏳ pending-reschedule chip. Its tooltip carries the proposed time, which
+ * The pending-reschedule link. Its tooltip carries the proposed time, which
  * must read in the viewer's timezone — the hook reformats the epoch client-side
  * (attributes can't hold a <LocalTime> element).
  */
@@ -1552,9 +1464,9 @@ function RescheduleChip({
       prefetch={false}
       aria-label={`Time change proposed — ${label}. Open the match page to answer the ready check.`}
       title={`Time change proposed: ${label}`}
-      className="relative z-10 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-xs text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
+      className="relative z-10 inline-flex min-h-11 shrink-0 items-center rounded text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info/60"
     >
-      <span aria-hidden>⏳</span>
+      Time change proposed
     </Link>
   );
 }

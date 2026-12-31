@@ -123,7 +123,7 @@ function Section({
   return (
     <section id={sectionId(title)} className="min-w-0 scroll-mt-44 space-y-3 sm:scroll-mt-32">
       <SectionTitle>{title}</SectionTitle>
-      <StatStrip>{figures}</StatStrip>
+      <StatStrip spread>{figures}</StatStrip>
       {children}
       <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">
         {notes.map((note) => (

@@ -124,7 +124,7 @@ test("leaders opens on one ranking any stat can sort, with the weekly awards und
 // Home shows the latest official honors as one open line. There is no
 // disclosure to open and no caveats: /leaders explains a week still in
 // progress or waiting on box scores.
-test("homepage shows the latest weekly honors as one open line", async ({
+test("homepage shows the latest weekly honors in one open card", async ({
   page,
 }) => {
   const assertNoErrors = trackPageErrors(page);
@@ -138,9 +138,9 @@ test("homepage shows the latest weekly honors as one open line", async ({
   });
   await expect(heading).toBeVisible();
   const line = heading.locator("xpath=ancestor::section[1]");
-  await expect(line).toContainText("Player of the Week:");
-  await expect(line).toContainText(/\(best game \d+\/\d+\/\d+ on .+\)/);
-  await expect(line).toContainText("Team of the Week:");
+  await expect(line).toContainText("Player of the Week");
+  await expect(line).toContainText(/Best game \d+\/\d+\/\d+ on .+/);
+  await expect(line).toContainText("Team of the Week");
   await expect(line).not.toContainText(/impact points|still in progress/i);
   await expect(
     line.getByRole("link", { name: "All honors" }),

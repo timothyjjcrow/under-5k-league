@@ -95,14 +95,15 @@ export async function LeagueNews({ className, playingSeasonId }: {
         headingLevel={2}
         prominent
         title="League news"
-        subtitle="The weekly newsletter and admin announcements"
         action={
           <Link href="/news" className={textLink("text-sm")}>
             All news <LinkArrow />
           </Link>
         }
       />
-      <CardBody className="space-y-4">
+      {/* Posts sit side by side and share the card's width, however many there
+          are, so the card is wide and short rather than a tall column. */}
+      <CardBody className="grid gap-x-8 gap-y-5 [grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr))]">
         {posts.map((p) => {
           // Render the GIF below the clamped text, not inside it — a block embed
           // inside a -webkit-line-clamp box breaks the clamp. Capped shorter than
@@ -123,7 +124,7 @@ export async function LeagueNews({ className, playingSeasonId }: {
                     "min-w-0 font-semibold",
                     weekly
                       ? "order-last w-full font-display text-xl leading-snug text-balance [overflow-wrap:anywhere]"
-                      : "truncate text-sm",
+                      : "order-last w-full text-base leading-snug [overflow-wrap:anywhere]",
                   )}
                 >
                   <Link
@@ -143,7 +144,7 @@ export async function LeagueNews({ className, playingSeasonId }: {
               </div>
               <p className={cn(
                 "mt-1 whitespace-pre-wrap text-sm text-muted",
-                weekly ? "line-clamp-3 leading-relaxed" : "line-clamp-2",
+                "line-clamp-3 leading-relaxed",
               )}>
                 <LinkifiedText
                   text={weekly ? p.body.replace(/^##[^\n]*\n\s*/, "").split(/\r?\n\r?\n/, 1)[0] : p.body}

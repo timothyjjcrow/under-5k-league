@@ -43,7 +43,7 @@ export function ViewerActions({ listing, viewerId, live = false, expanded = fals
   const fields = { viewerId, matchId, scheduledAt };
   const interest = (!live || watching) && (
     <ActionForm action={setCastInterest} hidden={{ ...fields, intent: watching ? "remove" : "interested" }}>
-      <SubmitButton size="sm" className="min-h-11 sm:min-h-9" variant={watching ? "secondary" : "primary"}
+      <SubmitButton size="sm" className="min-h-11 sm:min-h-9" variant={watching ? "secondary" : expanded ? "primary" : "accent"}
         aria-pressed={watching} confirm={reminder || liveReminder
           ? "Remove your interest and cancel your viewing alerts for this series?" : undefined}>
         {watching ? "Remove interest" : open ? "Ask for a stream" : "I’m interested"}

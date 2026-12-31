@@ -500,7 +500,7 @@ export async function MyNextMatch({
               <span aria-hidden className="flex shrink-0 -space-x-1.5">
                 {[homeTeam, awayTeam].map(team => team && (
                   <TeamCrest key={team.id} seed={team.id} name={team.name}
-                    logoUrl={team.logoUrl} size={30} className="ring-2 ring-surface" />
+                    logoUrl={team.logoUrl} size={36} className="ring-2 ring-surface" />
                 ))}
               </span>
               <span className="min-w-0 text-[0.9375rem]">

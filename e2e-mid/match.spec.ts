@@ -120,9 +120,7 @@ test("captains can report an open series and get a clear correction handoff once
   // relying on within-week insertion order (or hard-coding a generated id).
   const checkIn = page.getByRole("button", { name: "✓ I'm in" });
   await expect(checkIn).toBeVisible();
-  const checkInBanner = checkIn.locator(
-    'xpath=ancestor::div[.//a[normalize-space()="details →"]][1]',
-  );
+  const checkInBanner = page.locator("[data-checkin]").filter({ has: checkIn });
   const openHref = await checkInBanner
     .getByRole("link", { name: "details →" })
     .getAttribute("href");

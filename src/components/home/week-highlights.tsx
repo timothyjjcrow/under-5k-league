@@ -3,6 +3,7 @@
 // and hands the verdicts down, so neither adds a query to the hottest page.
 
 import Link from "@/components/app-link";
+import { Matchup, SeriesScore } from "@/components/matchup";
 import { LinkArrow, textLink } from "@/components/ui";
 import { upsetDetail, type SeriesUpset } from "@/lib/upsets";
 
@@ -38,16 +39,17 @@ export function recentResultSpoken(
 }
 
 /**
- * The latest week's biggest upset (`biggestUpset`) as one open line beside
- * the weekly honors: "Week 5 upset · The Couriers beat Roshan's Revenge 2–0,
- * from 6 points behind going into the week". SeasonView renders it only when
- * that week had one.
+ * The latest week's biggest upset (`biggestUpset`) beside the weekly honors:
+ * the two teams and the score, then why it was one ("The Couriers beat
+ * Roshan's Revenge 2–0, from 6 points behind going into the week").
+ * SeasonView renders it only when that week had one.
  */
 export function WeekHighlights({
   label,
   match,
   upset,
   teamName,
+  teamLogoUrl,
 }: {
   /** The round as the schedule names it: "Week 5", "Semifinal". */
   label: string;
@@ -55,6 +57,7 @@ export function WeekHighlights({
     seasonId?: string; phase?: string; week?: number };
   upset: SeriesUpset;
   teamName: Map<string, string>;
+  teamLogoUrl?: Map<string, string | null>;
 }) {
   const gallery = match.seasonId && match.phase && match.week !== undefined ? new URLSearchParams({
     season: match.seasonId, phase: match.phase, week: String(match.week), reel: "1",
@@ -63,33 +66,43 @@ export function WeekHighlights({
     upset.winnerId === match.homeTeamId
       ? [match.homeScore, match.awayScore]
       : [match.awayScore, match.homeScore];
+  const side = (id: string) => ({
+    id, name: teamName.get(id) ?? "?", logoUrl: teamLogoUrl?.get(id),
+  });
   return (
     <section
       aria-labelledby="home-week-upset"
-      className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-2 rounded-[var(--radius)] border border-line bg-surface/60 px-4 py-3 text-sm"
+      className="flex min-w-0 flex-col rounded-[var(--radius)] border border-line bg-surface text-sm"
     >
-      <h2 id="home-week-upset" className="text-sm font-semibold">
-        {label} upset
-      </h2>
-      <p className="min-w-0 [overflow-wrap:anywhere]">
-        <span className="font-medium">
-          {teamName.get(upset.winnerId) ?? "?"}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line-soft px-4 py-3">
+        <h2 id="home-week-upset" className="text-lg font-semibold">
+          {label} upset
+        </h2>
+        <span className="flex flex-wrap gap-x-4 gap-y-2">
+          <Link href={`/matches/${match.id}`} className={textLink("text-sm")}>
+            Match details <LinkArrow />
+          </Link>
+          {gallery && (
+            <Link href={"/highlights?" + gallery + "#weekly-reel"} className={textLink("text-sm")}>
+              Week’s clips <LinkArrow />
+            </Link>
+          )}
         </span>
-        {" beat "}
-        <span className="font-medium">
-          {teamName.get(upset.loserId) ?? "?"}
-        </span>
-        {` ${won}–${lost}`}
-        <span className="text-muted">{`, ${upsetDetail(upset)}`}</span>
-      </p>
-      <Link href={`/matches/${match.id}`} className={textLink("text-sm")}>
-        Match details <LinkArrow />
-      </Link>
-      {gallery && (
-        <Link href={"/highlights?" + gallery + "#weekly-reel"} className={textLink("inline-flex min-h-11 items-center text-sm")}>
-          Week’s clips <LinkArrow />
-        </Link>
-      )}
+      </div>
+      <div className="flex flex-1 flex-col justify-center gap-3 p-4">
+        {/* The sentence below says the same to a screen reader. */}
+        <div aria-hidden>
+          <Matchup layout="line" home={side(upset.winnerId)} away={side(upset.loserId)} result="home">
+            <SeriesScore home={won} away={lost} result="home" className="text-2xl" />
+          </Matchup>
+        </div>
+        <p className="text-center text-xs text-muted [overflow-wrap:anywhere]">
+          <span className="sr-only">
+            {`${teamName.get(upset.winnerId) ?? "?"} beat ${teamName.get(upset.loserId) ?? "?"} ${won}–${lost}, `}
+          </span>
+          {upsetDetail(upset)}
+        </p>
+      </div>
     </section>
   );
 }
