@@ -148,6 +148,7 @@ export default async function MatchDetailPage({
     highlights?.clips.length ? "clips" : highlights?.canSubmit ? "submit a clip" : null,
     planned ? `${planned} ${planned === 1 ? "caster" : "casters"} planned` : plans[id] ? "cast this match" : null,
     match._count?.broadcasts ? "replays" : null,
+    match.status !== "COMPLETED" ? "caster sheet" : null,
     match.season.isActive ? "stream graphics" : null,
   ].filter(Boolean);
   const resultPending =
@@ -473,6 +474,11 @@ export default async function MatchDetailPage({
             {viewer && alert && (alert.enabled || !live) && (
               <MatchLiveAlert alert={alert} viewerId={viewer.id} />
             )}
+            {match.status !== "COMPLETED" ? (
+              <Link href={`/matches/${id}/cast`} className={textLink("inline-flex min-h-11 items-center px-2 text-sm")}>
+                Caster sheet: talking points, key heroes and draft habits →
+              </Link>
+            ) : null}
             {live || requested ? null : streamPanel}
             {/* Only the static match links are public. The private source stays in Studio. */}
             {match.season.isActive ? (

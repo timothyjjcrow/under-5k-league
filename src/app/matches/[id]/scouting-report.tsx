@@ -24,20 +24,24 @@ import {
   TeamCrest,
   FoldChevron,
 } from "@/components/ui";
+import { DraftHabits, loadTeamGames } from "./draft-habits";
 
 /**
  * The pre-match dossier: each player's comfort heroes and the team's heroes to
  * ban, from every box score the league has ever stored (both teams visible to
  * everyone; it's all public data). A hero shows only with SCOUT_MIN_GAMES
  * games behind it: at this league's size one game is noise. A player with no
- * such hero shows their stored pub heroes instead, labelled as pubs.
+ * such hero shows their stored pub heroes instead, labelled as pubs. Under
+ * them, what the team bans and picks first this season (`DraftHabits`).
  *
  * Starts folded on phones, where it was about 1,000px, and opens by itself
  * on a wide screen or when the Scouting jump lands on it.
  */
 export async function ScoutingReport({
+  seasonId,
   sides,
 }: {
+  seasonId: string;
   sides: {
     teamId: string;
     name: string;
@@ -53,7 +57,10 @@ export async function ScoutingReport({
 }) {
   // Uncached on purpose — see fetchAllGamesForScouting in cached-queries.ts:
   // the unstable_cache wrapper hangs inside this nested Suspense boundary.
-  const allGames = await fetchGamesForScouting(sides.flatMap((side) => side.roster.map((player) => player.userId)));
+  const [allGames, teamGames] = await Promise.all([
+    fetchGamesForScouting(sides.flatMap((side) => side.roster.map((player) => player.userId))),
+    loadTeamGames(seasonId, sides[0].teamId, sides[1].teamId),
+  ]);
   const scoutGames: ScoutGame[] = allGames.map((g) => ({
     radiantWin: g.radiantWin,
     durationSecs: g.durationSecs,
@@ -117,7 +124,7 @@ export async function ScoutingReport({
               Scouting report
             </h2>
             <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
-              Heroes played twice or more in league games
+              Heroes they play, what they ban and what they pick first
             </p>
           </div>
           <FoldChevron className="mt-0.5 text-muted group-open/scouting:rotate-180" />
@@ -153,6 +160,7 @@ export async function ScoutingReport({
                   <ComfortPicks players={d.comfort} />
                 </div>
               )}
+              <div className="mt-3 empty:hidden"><DraftHabits teamId={d.teamId} games={teamGames} /></div>
               <RoleGaps coverage={d.coverage} />
             </div>
           ))}

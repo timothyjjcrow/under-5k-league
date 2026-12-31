@@ -445,6 +445,15 @@ Tested in `test/integration/player-data-refresh.itest.ts`.
   `"{}"`; a refusal stores nothing and stops the pass.
 - **Lanes compare the richest hero on each side at 10:00**, roamers left out,
   and under 300 gold is "Even". It never says a lane was "won".
+- **Draft habits** (`draft-habits.ts`, `<DraftHabits>`): what each team bans,
+  picks in its first two, and has banned against it, this season, from two
+  times up. On the match preview's Scouting report and the caster sheet.
+- **The caster sheet** (`/matches/[id]/cast`) puts one unfinished match on one
+  page. Its talking points (`castStorylines`) are true sentences from stored
+  results, each only when it is worth saying: past meetings, runs of two or
+  more, old teammates now facing each other, 5k comebacks, rampages. It shows
+  nothing the match page or a profile doesn't, so it is public. Linked from
+  Watch and stream on the match page and from the stream studio.
 - **Drawn by `<GameStoryPanel>`** (`src/components/game-story.tsx`) under the
   players on match pages and in inhouse results. A game without a story shows
   nothing in its place. Hidden scores hide it with the box scores.

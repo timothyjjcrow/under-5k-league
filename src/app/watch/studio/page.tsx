@@ -144,11 +144,14 @@ export default async function Studio({ searchParams }: {
   rows.sort((a, b) => Number(b.open) - Number(a.open) || rank(b) - rank(a) ||
     (b.listing?.interested ?? 0) - (a.listing?.interested ?? 0));
   const pinned = requestedRow ?? next ?? (!current && rows[0]?.open ? rows[0] : null);
-  const matchGraphics = (matchId: string) => (
+  const matchGraphics = (matchId: string) => <>
+    <Link href={`/matches/${matchId}/cast`} className={textLink("inline-flex min-h-11 items-center text-sm")}>
+      Caster sheet for this match
+    </Link>
     <Link href={"/overlay?match=" + encodeURIComponent(matchId)} className={textLink("inline-flex min-h-11 items-center text-sm")}>
       OBS graphics for this match
     </Link>
-  );
+  </>;
   const spectatorPath = tvPath(current?.id ?? null, channel.login);
   const showLink = listed && <>
     <WatchLink className={buttonClasses("primary", "sm")} href={spectatorPath}>Watch my stream</WatchLink>

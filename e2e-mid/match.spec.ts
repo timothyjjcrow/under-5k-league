@@ -112,6 +112,18 @@ test("an unplayed match page renders the preview with the scouting report", asyn
     page.getByRole("heading", { name: "Captain tools", exact: true }),
   ).toHaveCount(0);
   await expectNoHorizontalOverflow(page, "mobile match center preview");
+  await expect(scouting.getByRole("region", { name: "Draft habits" })).toHaveCount(2);
+
+  // The caster sheet: the same match on one page for whoever covers it.
+  const matchPath = new URL(page.url()).pathname;
+  await page.locator("#match-watch > summary").click();
+  await page.getByRole("link", { name: /^Caster sheet/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${matchPath}/cast$`));
+  await expect(page.getByRole("heading", { name: "Talking points" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Draft habits" })).toHaveCount(2);
+  await expectNoHorizontalOverflow(page, "caster sheet");
+  await page.getByRole("link", { name: "← Match page" }).click();
+  await expect(page).toHaveURL(new RegExp(`${matchPath}$`));
 
   assertNoErrors();
 });
