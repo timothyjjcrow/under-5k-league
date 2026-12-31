@@ -378,7 +378,8 @@ Details and reasons are in [pages-and-ui](docs/features/pages-and-ui.md).
   room snapshot, the board memo, the rate-limit buckets) stays in module
   scope.
 - **Only the bearer-authenticated worker runs scheduled work.** Public pages and
-  anonymous polls never advance state, call OpenDota or edit Discord; a
+  anonymous polls never advance state, call OpenDota or edit Discord (the
+  one exception: `/api/live` asks Valve for live scores, shared and unsaved); a
   signed-in room poll runs maintenance only when it wins a `claimThrottle`,
   and only when its snapshot shows work due (`inhouseRoomDue`, the draft
   room's `draftRoomDue`). `GET /api/sync` is a read-only snapshot, never a

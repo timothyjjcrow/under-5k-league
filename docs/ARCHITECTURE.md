@@ -830,6 +830,7 @@ one status read per 2 seconds; the browser gets names, sides, seats, invite
 results and the bot's releasing and game-over flags, never a Steam ID, and a
 read showing Dota's postgame marks the game over (`endInhouseGameFromBot`);
 `/api/dota-lobby/recovery` — the admin-only bot recovery check;
+`/api/live` — public, read-only GET of the league series being played, by match id (`live-game-service.ts`; one shared answer per process, Valve asked at most every 30 seconds while a page asks);
 `/api/sync` — public, read-only GET snapshot for `<ResultSyncPing>` (`watch` +
 result cursor; no POST/mutation path); `/api/overlay/[id]/[rev]` — public,
 read-only GET of one fixture's overlay data, its version (the result cursor and

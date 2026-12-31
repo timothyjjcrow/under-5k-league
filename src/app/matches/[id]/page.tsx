@@ -2,6 +2,8 @@ import { SiteResult, SiteSpoilerToggle } from "@/components/tv-spoilers";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import { liveGameWindow } from "@/lib/live-game";
+import { peekLiveGames } from "@/lib/live-game-service";
 import { signInHref } from "@/lib/sign-in";
 import { canPlanCast, getCastPlans, getMatchLiveAlert } from "@/lib/cast-planning";
 import { CastPlans, MatchLiveAlert } from "@/components/cast-plans";
@@ -18,6 +20,7 @@ import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { MATCH_ANCHOR } from "@/lib/match-anchors";
 import { MoreMenu } from "@/components/more-menu";
 import { AdminMatchTools } from "@/components/admin-match-tools";
+import { LiveGameCard } from "@/components/live-game";
 import { MatchStreamPanel } from "@/components/match-streams";
 import { TeamRoomLinks } from "@/components/team-room-links";
 import Link from "@/components/app-link";
@@ -155,6 +158,10 @@ export default async function MatchDetailPage({
     match.status !== "COMPLETED" &&
     match.scheduledAt != null &&
     match.scheduledAt.getTime() < renderedAt;
+  // Valve lists games played on the season's ticket, so without one there is
+  // nothing to ask about.
+  const liveScores = match.season.isActive && match.status !== "COMPLETED" && !!match.season.dotaLeagueId &&
+    !!match.scheduledAt && liveGameWindow(match.scheduledAt.getTime()).closesAt > renderedAt;
   const sectionItems = [
     ...(hasPreview
       ? [
@@ -288,6 +295,16 @@ export default async function MatchDetailPage({
       {/* The broadcast itself leads. Everything else about watching or
           covering the match is in the Watch and stream fold below. */}
       {live || (coverage && requested) ? streamPanel : null}
+      {liveScores ? (
+        <LiveGameCard
+          matchId={match.id}
+          kickoffMs={match.scheduledAt!.getTime()}
+          initial={peekLiveGames(renderedAt)[match.id] ?? null}
+          home={match.homeTeam.name}
+          away={match.awayTeam.name}
+          gameNumber={match.bestOf > 1 && games.length < match.bestOf ? games.length + 1 : null}
+        />
+      ) : null}
 
       {/* Between games, being ready for the next one is the only thing a
           player has to do here, so it sits right under the scoreboard, not

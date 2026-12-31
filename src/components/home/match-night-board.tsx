@@ -1,6 +1,7 @@
 import type { Match } from "@prisma/client";
 import type { ReactNode } from "react";
 import Link from "@/components/app-link";
+import { LiveGameLine } from "@/components/live-game";
 import { LocalTime } from "@/components/local-time";
 import { Matchup, SeriesScore } from "@/components/matchup";
 import { PickemDeadlineRefresh } from "@/components/pickem-deadline-refresh";
@@ -14,6 +15,8 @@ import {
   orderBoard,
   type BoardState,
 } from "@/lib/match-night-board";
+import type { LiveGame } from "@/lib/live-game";
+import { peekLiveGames } from "@/lib/live-game-service";
 import type { MatchStream } from "@/lib/match-stream";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { standinHubPath, standinOfferPath } from "@/lib/standin-offer";
@@ -34,6 +37,7 @@ type Row = {
   away: Side;
   streams: MatchStream[];
   needs: StandinBoardSummaryNeed[];
+  live: LiveGame | null;
 };
 
 /**
@@ -41,9 +45,10 @@ type Row = {
  * before the first kickoff until the last result (`matchNight`): each with
  * its score, its stream, who hosts and whether it still needs a standin.
  *
- * Nothing here polls. The site's one heartbeat (`ResultSyncPing`, every 30
- * seconds on a match night) re-renders the page when a result or a stream
- * changes, so scores move by themselves. A kickoff changes nothing it can
+ * The site's one heartbeat (`ResultSyncPing`, every 30 seconds on a match
+ * night) re-renders the page when a result or a stream changes, so scores move
+ * by themselves. Only the kills and clock of a game in progress are polled
+ * here (`LiveGameLine`), one request for every row. A kickoff changes nothing it can
  * see, so the next one re-renders the page on a timer.
  */
 export function MatchNightBoard({
@@ -73,6 +78,7 @@ export function MatchNightBoard({
   pick: (match: Match) => ReactNode;
   upsets: ReadonlyMap<string, SeriesUpset>;
 }) {
+  const playing = peekLiveGames(nowMs);
   const rows = orderBoard(
     matches.map((match): Row => {
       const live = streams.filter((s) => s.match.id === match.id);
@@ -85,6 +91,7 @@ export function MatchNightBoard({
         away: side(match.awayTeamId),
         streams: live,
         needs: needs.filter((n) => n.matchId === match.id),
+        live: playing[match.id] ?? null,
       };
     }),
   );
@@ -167,7 +174,7 @@ function BoardRow({
   stake: (matchId: string, teamId: string) => ReactNode;
   pick: (match: Match) => ReactNode;
 }) {
-  const { match: m, state, mine, home, away, streams } = row;
+  const { match: m, state, mine, home, away, streams, live } = row;
   const kickoff = m.scheduledAt!;
   const time = (
     <LocalTime ts={kickoff.getTime()} variant="time" initial={formatLeagueMatchTime(kickoff, "time")} />
@@ -263,6 +270,13 @@ function BoardRow({
         {game ? <SiteResult>Game {game} · </SiteResult> : null}
         {home.name} hosts · backup {away.name}
       </p>
+      <LiveGameLine
+        matchId={m.id}
+        kickoffMs={kickoff.getTime()}
+        initial={live}
+        home={home.name}
+        away={away.name}
+      />
       {picking ? <div className="mt-auto pt-2">{picking}</div> : null}
     </li>
   );
