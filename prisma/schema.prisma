@@ -109,6 +109,7 @@ model User {
   rescheduleProposals    RescheduleRequest[]
   rescheduleVotes        RescheduleVote[]
   fantasyRosters         FantasyRoster[]
+  playoffEntries         PlayoffEntry[]
   fantasyPickedBy        FantasyPick[]
   predictions            Prediction[]
   newsPosts              NewsPost[]
@@ -245,6 +246,7 @@ model Season {
   teamMembers    TeamMember[]
   bids           Bid[]
   fantasyRosters FantasyRoster[]
+  playoffEntries PlayoffEntry[]
   scrims         Scrim[]
   importSuppressions ImportSuppression[]
   importCandidates   ImportCandidate[]
@@ -980,6 +982,26 @@ model FantasyPick {
   player User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([rosterId, userId])
+}
+
+// The two games that close at the first playoff series, one row per person and
+// game: a fantasy five from the teams in the bracket (picks = JSON user ids) or
+// the whole bracket called (picks = JSON winners by series). Read through
+// bracket-pickem.ts, which drops anything the current draw can't hold.
+model PlayoffEntry {
+  id        String   @id @default(cuid())
+  seasonId  String
+  userId    String
+  game      String // FIVE | BRACKET
+  picks     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  season Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([seasonId, userId, game])
+  @@index([userId])
 }
 
 // Pick'em: one predicted winner per user per match. Locks at the match's

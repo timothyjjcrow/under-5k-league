@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseFivePicks } from "@/lib/bracket-pickem";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -36,6 +37,7 @@ async function readSeasonArchive(
     standinRequests,
     predictions,
     fantasyRosters,
+    playoffEntries,
     reschedules,
     rescheduleVotes,
     adminActions,
@@ -82,6 +84,7 @@ async function readSeasonArchive(
       where: { seasonId },
       include: { picks: true },
     }),
+    tx.playoffEntry.findMany({ where: { seasonId }, orderBy: { id: "asc" } }),
     tx.rescheduleRequest.findMany({ where: { match: { seasonId } } }),
     tx.rescheduleVote.findMany({ where: { request: { match: { seasonId } } }, orderBy: { id: "asc" } }),
     // Relationless by design: audit history survives a season deletion.
@@ -157,6 +160,10 @@ async function readSeasonArchive(
   for (const row of fantasyRosters) {
     userIds.add(row.userId);
     for (const pick of row.picks) userIds.add(pick.userId);
+  }
+  for (const row of playoffEntries) {
+    userIds.add(row.userId);
+    for (const id of parseFivePicks(row.picks)) userIds.add(id);
   }
   for (const row of reschedules) userIds.add(row.proposedById);
   for (const row of rescheduleVotes) userIds.add(row.userId);
@@ -234,6 +241,7 @@ async function readSeasonArchive(
     standinRequests,
     predictions,
     fantasyRosters,
+    playoffEntries,
     reschedules,
     rescheduleVotes,
     settings,
@@ -334,6 +342,7 @@ export async function GET(req: NextRequest) {
       rescheduleVotes: archive.rescheduleVotes.length,
       predictions: archive.predictions.length,
       fantasyRosters: archive.fantasyRosters.length,
+      playoffEntries: archive.playoffEntries.length,
       settings: archive.settings.length,
       adminActions: archive.adminActions.length,
       importSuppressions: archive.importSuppressions.length,

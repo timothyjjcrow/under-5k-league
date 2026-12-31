@@ -50,10 +50,10 @@ describe("side-game archive: both pages resolve ?season=", () => {
   ] as const) {
     it(`${name} accepts a season param and resolves it through the shared scope`, () => {
       expect(src, `${name} takes searchParams`).toMatch(
-        /type \w+SearchParams = \{ season\?: string \| string\[\] \}/,
+        /type \w+SearchParams = \{ season\?: string \| string\[\]; view\?: string \| string\[\] \}/,
       );
       expect(src, `${name} rejects a repeated season key`).toContain(
-        "if (seasonParam === null) notFound()",
+        "if (seasonParam === null || viewParam === null) notFound()",
       );
       expect(src, `${name} resolves the season through the shared scope`).toMatch(
         /const \{ season, waiting \} = await resolveSideGameSeason\(seasonParam, /,

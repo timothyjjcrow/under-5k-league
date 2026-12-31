@@ -113,6 +113,7 @@ export async function resetDb() {
   await prisma.leagueAnnouncement.deleteMany();
   await prisma.automationRunState.deleteMany();
   await prisma.gameStory.deleteMany();
+  await prisma.playoffEntry.deleteMany();
   await prisma.inhouseLobbyPlayer.deleteMany();
   await prisma.inhouseLobby.deleteMany();
   await prisma.inhouseQueueEntry.deleteMany();

@@ -664,7 +664,7 @@ export function playoffsStartedMessage(
       return `• ${side(p.home, p.homeSeed)} vs ${side(p.away, p.awaySeed)}${when}`;
     })
     .join("\n");
-  return `🏁 **${seasonName} playoffs are set!**\n${lines}\nBracket: <${seasonBracketUrl(seasonId)}>`;
+  return `🏁 **${seasonName} playoffs are set!**\n${lines}\n🔮 Call the whole bracket and pick a playoff five before the first series: <${resolveSiteUrl()}/pickem?view=bracket>\nBracket: <${seasonBracketUrl(seasonId)}>`;
 }
 
 /**

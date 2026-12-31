@@ -32,6 +32,10 @@ import { FANTASY } from "@/lib/constants";
 import { saveFantasyRoster } from "@/app/actions/fantasy";
 import { ActionForm } from "@/components/action-form";
 import { FantasyPicker } from "@/components/fantasy-picker";
+import { LinkSwitch } from "@/components/link-switch";
+import { PLAYOFF_GAME, playoffGamesOpen } from "@/lib/bracket-pickem";
+import { loadPlayoffMatches } from "@/lib/playoff-games-service";
+import { PlayoffFive } from "./playoff-five";
 import { LeaderBoard, type LeaderBoardRow } from "@/components/leader-board";
 import {
   Avatar,
@@ -49,7 +53,10 @@ import { postAuctionWorkOpen } from "@/lib/league-lifecycle";
 import { singleSearchParam } from "@/lib/search-params";
 import { parseRoles } from "@/lib/roles";
 
-type FantasySearchParams = { season?: string | string[] };
+/** Phases with a bracket to have picked from. */
+const PLAYOFF_SEASON = new Set(["PLAYOFFS", "COMPLETE"]);
+
+type FantasySearchParams = { season?: string | string[]; view?: string | string[] };
 
 /** The bonus names the scoring card below uses ("economy" is Farm there). */
 const BONUS_NAME: Record<FantasyImpact, string> = {
@@ -127,8 +134,10 @@ export default async function FantasyPage({
 }: {
   searchParams: Promise<FantasySearchParams>;
 }) {
-  const seasonParam = singleSearchParam((await searchParams).season);
-  if (seasonParam === null) notFound();
+  const query = await searchParams;
+  const seasonParam = singleSearchParam(query.season);
+  const viewParam = singleSearchParam(query.view);
+  if (seasonParam === null || viewParam === null) notFound();
   // ?season=<id> shows an archived season's fantasy league. FantasyRoster
   // rows outlive archival (they cascade only on season DELETE), so without
   // this every past season's fantasy champion became unreachable the instant
@@ -246,6 +255,40 @@ export default async function FantasyPage({
     roles: rolesByUser.get(m.userId) ?? [],
     released: false,
   }));
+  // The playoffs have a five of their own. It leads while it is open, when
+  // the season's game has nothing left to do but be read.
+  const playoffMatches = PLAYOFF_SEASON.has(season.status) ? await loadPlayoffMatches(season.id) : [];
+  const playoffsOpen = !readOnly && season.status === "PLAYOFFS" && playoffGamesOpen(playoffMatches);
+  const hasPlayoffFives = playoffsOpen || (playoffMatches.length > 0 &&
+    (await prisma.playoffEntry.count({ where: { seasonId: season.id, game: PLAYOFF_GAME.FIVE } })) > 0);
+  const showPlayoffs = hasPlayoffFives && (viewParam ? viewParam === "playoffs" : playoffsOpen);
+  const viewHref = (view: string) => `/fantasy?${new URLSearchParams({ ...(readOnly ? { season: season.id } : {}), view })}`;
+  const views = hasPlayoffFives ? (
+    <LinkSwitch label="Which fantasy" current={showPlayoffs ? "playoffs" : "season"} options={[
+      { key: "season", label: "Season", href: viewHref("season") },
+      { key: "playoffs", label: "Playoffs", href: viewHref("playoffs") },
+    ]} />
+  ) : null;
+  if (showPlayoffs) {
+    const inBracket = new Set(playoffMatches.flatMap((match) => [match.homeTeamId, match.awayTeamId]));
+    const pool = members.filter((member) => inBracket.has(member.teamId));
+    const prices = fantasyPrices(new Map(pool.map((member) => [member.userId, mmrByUser.get(member.userId) ?? 0])));
+    return (
+      <div className="space-y-4">
+        <LandscapeHeader scene="games" title="Side games"
+          subtitle={`${season.name}${readOnly ? " · archived" : ""} · playoff five`}
+          action={<Badge tone={playoffsOpen ? "success" : "accent"}>{playoffsOpen ? "Picks open" : readOnly || season.status === "COMPLETE" ? "Final standings" : "Live scoring"}</Badge>} />
+        {bar(playoffsOpen ? "Pick your playoff five" : "Playoff standings")}
+        {views}
+        <PlayoffFive season={season} matches={playoffMatches} viewerId={viewer?.id ?? null} pool={pool.map((member) => ({
+          userId: member.userId, name: member.user.name, avatar: member.user.avatar, rankTier: member.user.rankTier,
+          mmr: prices.get(member.userId) ?? 0, mmrEstimated: !mmrByUser.get(member.userId) && !!prices.get(member.userId),
+          teamName: member.team.name, isCaptain: member.isCaptain, roles: rolesByUser.get(member.userId) ?? [], released: false,
+        }))} />
+        <ScoringGuide />
+      </div>
+    );
+  }
   const cap = fantasyCap([...priceByUser.values()]);
   // `readOnly` folds into `locked`, which is the ONE branch that decides
   // whether the picker renders. That makes the archived view structurally
@@ -402,6 +445,7 @@ export default async function FantasyPage({
       />
 
       {bar(fantasyScoreLine({ locked, entered: !!myRoster, mine: locked && myStanding ? myStanding : null }))}
+      {views}
 
       <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-[13px] max-sm:[&_ul:has(>:nth-child(4))]:justify-between max-sm:[&_ul]:gap-x-4">
         <SectionNav label="Fantasy sections" openNested="marked" items={[

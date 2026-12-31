@@ -390,6 +390,7 @@ describe("GET /api/admin/season-export", () => {
       rescheduleVotes: 0,
       predictions: 1,
       fantasyRosters: 1,
+      playoffEntries: 0,
       settings: 2,
       adminActions: 1,
       importSuppressions: 1,

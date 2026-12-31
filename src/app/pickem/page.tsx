@@ -26,6 +26,9 @@ import {
 } from "@/lib/pickem";
 import { formByTeam } from "@/lib/team-matches";
 import { SectionNav } from "@/components/section-nav";
+import { LinkSwitch } from "@/components/link-switch";
+import { bracketSeries, PLAYOFF_GAME, playoffGamesOpen } from "@/lib/bracket-pickem";
+import { BracketGame } from "./bracket-game";
 import { CrowdBoard } from "./crowd-board";
 import { crowdResults } from "./crowd-summary";
 import { NextPick, OracleBoard, PickHistory } from "./pick-tools";
@@ -73,7 +76,7 @@ function PickDeadline({ at }: { at: Date | null }) {
   );
 }
 
-type PickemSearchParams = { season?: string | string[] };
+type PickemSearchParams = { season?: string | string[]; view?: string | string[] };
 
 /** The mark on each row of "Your picks". */
 const PICK_MARK: Record<
@@ -111,8 +114,10 @@ export default async function PickemPage({
 }: {
   searchParams: Promise<PickemSearchParams>;
 }) {
-  const seasonParam = singleSearchParam((await searchParams).season);
-  if (seasonParam === null) notFound();
+  const query = await searchParams;
+  const seasonParam = singleSearchParam(query.season);
+  const viewParam = singleSearchParam(query.view);
+  if (seasonParam === null || viewParam === null) notFound();
   // ?season=<id> shows an archived season's oracle board. Prediction rows
   // hang off Match and outlive archival, so without this the season's oracle
   // champion became unreachable the moment season N+1 was created. With no
@@ -191,6 +196,29 @@ export default async function PickemPage({
 
   const teamName = new Map(teams.map((t) => [t.id, t.name]));
   const teamLogoUrl = new Map(teams.map((t) => [t.id, t.logoUrl]));
+  // The whole-bracket game closes at the first playoff series. The matches
+  // stay the bare address: reminders link one of them by its #pick-<id>.
+  const bracketMatches = matches.filter((match) => match.phase === "PLAYOFF" || match.phase === "FINAL");
+  const bracketOpen = canPlay && season.status === "PLAYOFFS" && playoffGamesOpen(bracketMatches) && bracketSeries(bracketMatches) !== null;
+  const bracketEntries = bracketMatches.length === 0 ? [] : await prisma.playoffEntry.findMany({
+    where: { seasonId: season.id, game: PLAYOFF_GAME.BRACKET }, select: { userId: true },
+  });
+  const hasBracket = bracketOpen || bracketEntries.length > 0;
+  const showBracket = hasBracket && viewParam === "bracket";
+  const seasonQuery = readOnly ? { season: season.id } : undefined;
+  const matchesHref = `/pickem${seasonQuery ? `?${new URLSearchParams(seasonQuery)}` : ""}`;
+  const bracketHref = `/pickem?${new URLSearchParams({ ...seasonQuery, view: "bracket" })}`;
+  const views = hasBracket ? (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <LinkSwitch label="Which Pick'em" current={showBracket ? "bracket" : "matches"} options={[
+        { key: "matches", label: "Matches", href: matchesHref },
+        { key: "bracket", label: "Bracket", href: bracketHref },
+      ]} />
+      {bracketOpen && !showBracket && !bracketEntries.some((entry) => entry.userId === viewer?.id) ? (
+        <p className="text-sm text-muted">New for the playoffs: <Link href={bracketHref} className={textLink()}>call the whole bracket</Link> before the first series.</p>
+      ) : null}
+    </div>
+  ) : null;
   // Playoff rows keep counting weeks; name them by their round instead.
   const playoffRounds = playoffTotalRounds(matches);
   const roundLabel = (m: (typeof matches)[number]) =>
@@ -226,6 +254,19 @@ export default async function PickemPage({
   const history = viewer
     ? pickHistory([...lockedForReview, ...graded, ...voided], myPicks)
     : [];
+  if (showBracket) {
+    return (
+      <div className="space-y-5">
+        <LandscapeHeader scene="games" title="Side games"
+          subtitle={`${season.name}${readOnly ? " · archived" : ""} · the whole bracket`}
+          action={<Badge tone={bracketOpen ? "success" : "accent"}>{bracketOpen ? "Picks open" : readOnly || season.status === "COMPLETE" ? "Final standings" : "Picks locked"}</Badge>} />
+        {bar(bracketOpen ? "Call the bracket" : "Bracket standings")}
+        {views}
+        <BracketGame season={season} matches={bracketMatches} viewerId={viewer?.id ?? null}
+          teams={Object.fromEntries(teams.map((team) => [team.id, { name: team.name, logoUrl: team.logoUrl }]))} />
+      </div>
+    );
+  }
   const sections = [
     ...(open.length ? [{ id: "upcoming", label: "Upcoming" }] : []),
     ...(standings.length ? [{ id: "oracle", label: "Oracle board" }] : []),
@@ -265,6 +306,7 @@ export default async function PickemPage({
         }
       />
       {bar(pickemScoreLine({ signedIn: !!viewer, open: open.length, unpicked: unpicked.length, mine: mine ?? null }))}
+      {views}
 
       {sections.length > 1 && (
         <div className="sticky top-16 z-20 bg-bg/95 backdrop-blur max-sm:[&_a]:px-1 max-sm:[&_a]:text-xs max-sm:[&_ul]:justify-between">

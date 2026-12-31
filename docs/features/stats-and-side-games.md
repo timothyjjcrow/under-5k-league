@@ -463,6 +463,39 @@ side; without it, every address reads league games as before.
   the match page. `PickemDeadlineRefresh` re-renders at the next deadline; the
   server render stays the authority on what is open.
 
+## Playoff five and bracket Pick'em
+
+Two games that open with the bracket and close at the first playoff series.
+Pure rules in `bracket-pickem.ts`, saves and reads in
+`playoff-games-service.ts`, one `PlayoffEntry` row per person and game.
+
+- **Both close together** (`playoffGamesOpen`): at the first playoff kickoff,
+  or once any series is LIVE or COMPLETED. There is no stamped lock. A save
+  claims the season and EVERY playoff series still open
+  (`claimOpenPredictionMatch`) in one Serializable transaction. Seam
+  `playoffGames.save.afterLockRead`.
+- **A bracket already under way never opens them.** A season whose first
+  series is played shows neither game.
+- **Playoff five** (`/fantasy?view=playoffs`): players on the teams in the
+  bracket, the season's prices and cap worked out over that pool, impact
+  points from PLAYOFF and FINAL games only. The season's five is untouched.
+  It leads `/fantasy` while it is open.
+- **Bracket** (`/pickem?view=bracket`): a winner for every series, saved only
+  when complete. The series come from the simulator's own draw
+  (`bracketDraw`), single or double elimination. 1 point for an opening
+  series, 2 for each later one, 4 for the champion. The grand final reset
+  isn't a series: the grand final is graded by the champion, and waits for
+  the reset when one is owed. A pick that can't be in its series is dropped
+  on save and on read (`fillBracket`), so a rebuilt bracket never scores
+  picks for a team that isn't there.
+- **`/pickem` opens on the matches,** since reminders link one of them by
+  `#pick-<id>`; a line there points at the bracket until you have called it.
+- **Entries are private until the lock** (`loadPlayoffEntries` returns only
+  the viewer's own; others see a count).
+- **"Waiting on you" lists the ones left** only for people who already play a
+  side game. No alert and no post of its own: the playoffs-are-set post
+  carries one line.
+
 ## Scrims
 
 Captains post an OPEN time, another captain claims it (SCHEDULED), and the

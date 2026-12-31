@@ -68,6 +68,7 @@ export function FantasyPicker({
   cap,
   initial,
   saveVerb,
+  playoffs = false,
 }: {
   candidates: FantasyCandidate[];
   slots: number;
@@ -75,6 +76,8 @@ export function FantasyPicker({
   initial: string[];
   /** The button reads "Save fantasy five" or "Update fantasy five". */
   saveVerb: "Save" | "Update";
+  /** The playoff five: only playoff games score. */
+  playoffs?: boolean;
 }) {
   const pending = useContext(PendingContext);
   const [picked, setPicked] = useState<Set<string>>(new Set(initial));
@@ -142,7 +145,7 @@ export function FantasyPicker({
           <h3 className="font-display text-lg font-semibold">Your five</h3>
           <a href="#fantasy-pool" className="inline-flex min-h-9 items-center text-sm font-medium text-info hover:underline">Find players ↓</a>
         </div>
-        <p className="mt-1 text-xs text-muted">Choose five drafted players{cap > 0 ? " within the MMR cap" : ""}. Each earns impact points in every league game they play.</p>
+        <p className="mt-1 text-xs text-muted">Choose five {playoffs ? "players from the teams in the bracket" : "drafted players"}{cap > 0 ? " within the MMR cap" : ""}. Each earns impact points in every {playoffs ? "playoff" : "league"} game they play.</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
           {Array.from({ length: slots }, (_, index) => {
             const c = chosen[index];
@@ -255,7 +258,7 @@ export function FantasyPicker({
           <SubmitButton variant="accent" disabled={!canSave} className="shrink-0">
             <span>
               {saveVerb}
-              <span className="sr-only sm:not-sr-only"> fantasy five</span>
+              <span className="sr-only sm:not-sr-only">{playoffs ? " playoff five" : " fantasy five"}</span>
             </span>
           </SubmitButton>
         </div>
