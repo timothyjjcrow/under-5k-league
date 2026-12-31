@@ -93,7 +93,8 @@ function Replay({ replay }: { replay: CoachReplay }) {
 
 function Game({ game, refresh }: { game: CoachGame; refresh: Props["refresh"] }) {
   const hero = heroById(game.heroId);
-  const checkable = canCheckReplay(game.dotaMatchId, game.durationSecs);
+  // Inhouse replays are fetched on their own; the button checks league games.
+  const checkable = !game.href && canCheckReplay(game.dotaMatchId, game.durationSecs);
   const started = new Date(game.startTime * 1000);
   const involved = game.kills + game.assists;
   const participation = game.teamKills && game.teamKills >= involved
@@ -132,7 +133,7 @@ function Game({ game, refresh }: { game: CoachGame; refresh: Props["refresh"] })
           <div className="flex flex-wrap items-center gap-x-4 border-y border-line-soft">
             {matchId && <span className="text-xs tabular-nums text-muted">Match {matchId}</span>}
             <Link data-coach-box="" className={link}
-              href={"/matches/" + encodeURIComponent(game.matchId) + "#game-" + encodeURIComponent(game.id)}>
+              href={game.href ?? "/matches/" + encodeURIComponent(game.matchId) + "#game-" + encodeURIComponent(game.id)}>
               Box score <LinkArrow />
             </Link>
             {matchId && (
@@ -147,7 +148,9 @@ function Game({ game, refresh }: { game: CoachGame; refresh: Props["refresh"] })
           {game.replay ? <Replay replay={game.replay} /> : (
             <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 p-3">
               <p className="min-w-0 flex-1 basis-52 text-sm text-muted">
-                No replay stats saved for this game. {checkable
+                No replay stats saved for this game. {game.href
+                  ? "Inhouse games have them once OpenDota has read the replay."
+                  : checkable
                   ? "OpenDota may still be processing it or the replay may be unavailable."
                   : "This scorecard has an invalid match ID or duration. OpenDota cannot be checked."}
               </p>
@@ -173,7 +176,7 @@ export function CoachGames({ games, refresh }: Props) {
         <ol className="divide-y divide-line-soft">
           {recent.map(game => <Game key={game.id} game={game} refresh={refresh} />)}
         </ol>
-      ) : <CardBody className="text-sm text-muted">No league games in this selection.</CardBody>}
+      ) : <CardBody className="text-sm text-muted">No games in this selection.</CardBody>}
     </Card>
   );
 }

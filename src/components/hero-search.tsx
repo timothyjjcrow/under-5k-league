@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import Link from "@/components/app-link";
 import { useRouter } from "next/navigation";
-import { heroPagePath, searchHeroes } from "@/lib/heroes";
+import { heroPagePath, inhouseHeroPath, searchHeroes, type Hero } from "@/lib/heroes";
 import { HeroIcon } from "@/components/hero-icon";
 import { buttonClasses } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -16,11 +16,14 @@ import { cn } from "@/lib/utils";
  */
 export function HeroSearch({
   seasonId,
+  inhouse = false,
   className,
   onFilter,
 }: {
   /** An archived season's id, kept on the hero page the search opens. */
   seasonId?: string;
+  /** Opens the hero's inhouse games instead of its league ones. */
+  inhouse?: boolean;
   className?: string;
   /** The table under the box narrows as they type, so no list opens over it;
    *  Enter still opens the best match's page. */
@@ -33,6 +36,7 @@ export function HeroSearch({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const matches = searchHeroes(query);
+  const pathOf = (hero: Hero) => inhouse ? inhouseHeroPath(hero) : heroPagePath(hero, seasonId);
   const showList = !onFilter && open && query.trim().length > 0;
 
   return (
@@ -46,7 +50,7 @@ export function HeroSearch({
       onSubmit={(event) => {
         event.preventDefault();
         const best = matches[0];
-        if (best) router.push(heroPagePath(best, seasonId));
+        if (best) router.push(pathOf(best));
         else setOpen(true);
       }}
       onBlur={(event) => {
@@ -89,6 +93,7 @@ export function HeroSearch({
         Find a hero
       </label>
       {seasonId ? <input type="hidden" name="season" value={seasonId} /> : null}
+      {inhouse ? <input type="hidden" name="games" value="inhouse" /> : null}
       <div className="flex gap-2">
         <input
           ref={input}
@@ -124,7 +129,7 @@ export function HeroSearch({
               {matches.map((hero) => (
                 <li key={hero.id}>
                   <Link
-                    href={heroPagePath(hero, seasonId)}
+                    href={pathOf(hero)}
                     prefetch={false}
                     onClick={() => setOpen(false)}
                     className="league-menu-item flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm text-fg hover:bg-surface-2 focus-visible:bg-accent/15 focus-visible:text-accent focus-visible:outline-offset-[-2px] sm:min-h-10"

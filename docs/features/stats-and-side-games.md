@@ -328,7 +328,31 @@ match preview) and `season-schedule-playoffs.md` (the standings chip).
   picked, and Enter opens the best match.
   Without scripts the form GETs `/meta/find`, which redirects to the best
   match (`heroSearchDestination`).
-- **League games only.** Inhouse games aren't on the hero pages.
+- **League and inhouse games never mix.** The page counts one or the other;
+  see [Inhouse games in Stats](#inhouse-games-in-stats). The inhouse side has
+  no builds card: an inhouse box score keeps no items.
+
+## Inhouse games in Stats
+
+Leaders, Hero meta and each hero's page have a **League / Inhouse** switch
+(`StatsGamesSwitch`, drawn by `StatsNav`). `?games=inhouse` is the inhouse
+side; without it, every address reads league games as before.
+
+- **Nothing adds the two together.** Season awards, the MVP race, records and
+  honors stay league only. Record book and Compare have no inhouse side.
+- **All time, not by season:** inhouse games belong to none, so there is no
+  season picker and averages need 5 games (`INHOUSE_STATS_MIN_GAMES`).
+- **Finished 5v5 games with a complete box score count**, by the league's own
+  box-score rules (`inhouseStatGame`). 1v1s and results entered without a box
+  score don't.
+- **Grade replaces impact points** as the first ranking: the average of the
+  grades people saw after each game, never a second formula. Games from before
+  grades have none.
+- **The switch waits for the first inhouse box score**
+  (`getPublicLeagueContent().hasInhouse`).
+- **Reads are one saved answer per page** (`inhouse-stats-pages-service.ts`),
+  redone when any result changes. The rules are pure, in
+  `inhouse-stats-pages.ts`.
 
 ## Power rankings
 

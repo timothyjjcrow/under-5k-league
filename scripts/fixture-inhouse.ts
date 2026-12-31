@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { HEROES } from "@/lib/heroes";
 import type { InhouseBoxPlayer } from "@/lib/inhouse-box";
+import { gradeGame } from "@/lib/player-grades";
 import { fixtureStory } from "./fixture-story";
 
 /**
@@ -33,6 +34,11 @@ export async function seedInhouseGames(count: number) {
         heroHealing: i % 5 === 4 ? between(1_000, 12_000) : 0,
       };
     });
+    const grades = gradeGame(box, {
+      radiantWin: winnerTeam === 1, durationSecs,
+      mmrByUser: new Map(roster.map((user) => [user.id, 4_500 - users.indexOf(user) * 90])), baseline: [],
+    });
+    box.forEach((line, i) => { line.grade = grades[i]; });
     const at = new Date(Date.now() - ((count - g) / count) * 100 * 86_400_000);
     const dotaMatchId = String(8_980_000_000 + g);
     await prisma.inhouseLobby.create({

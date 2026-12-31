@@ -35,7 +35,9 @@ export const LEADER_STAT_KEYS = [
   "report",
 ] as const;
 
-export type LeaderStatKey = (typeof LEADER_STAT_KEYS)[number];
+type LeagueStatKey = (typeof LEADER_STAT_KEYS)[number];
+/** "grade" is the inhouse table's own column (inhouse-stats-pages.ts). */
+export type LeaderStatKey = LeagueStatKey | "grade";
 
 export type LeaderStat = {
   key: LeaderStatKey;
@@ -103,11 +105,15 @@ export function mvpGamesFloor(maxGames: number): number {
  * The floor of the average boards that follow the season: PER_GAME_MIN_GAMES,
  * capped at the most-played count so they fill in from week one.
  */
-export function rateGamesFloor(maxGames: number): number {
-  return Math.min(PER_GAME_MIN_GAMES, Math.max(1, maxGames));
+export function rateGamesFloor(maxGames: number, minGames = PER_GAME_MIN_GAMES): number {
+  return Math.min(minGames, Math.max(1, maxGames));
 }
 
-export function buildLeaderTable(games: readonly LeaderGame[]): LeaderTable {
+export function buildLeaderTable(
+  games: readonly LeaderGame[],
+  /** The averages' floor; an all-time table asks for more than a season's. */
+  { minGames = PER_GAME_MIN_GAMES }: { minGames?: number } = {},
+): LeaderTable {
   const linesByUser = new Map<string, PlayerGameLine[]>();
   const rawByUser = new Map<string, PlayerStat[]>();
   // Summed per-game impact points in whole tenths (fantasyPoints is rounded
@@ -146,7 +152,7 @@ export function buildLeaderTable(games: readonly LeaderGame[]): LeaderTable {
     summary: summarizePlayerGames(lines),
   }));
   const maxGames = Math.max(1, ...summaries.map((row) => row.summary.games));
-  const rateFloor = rateGamesFloor(maxGames);
+  const rateFloor = rateGamesFloor(maxGames, minGames);
   const mvpFloor = mvpGamesFloor(maxGames);
   const participation = killParticipationByPlayer([...games]);
 
@@ -181,7 +187,7 @@ export function buildLeaderTable(games: readonly LeaderGame[]): LeaderTable {
       label: summary.avgKills.toFixed(1),
       hint: `${plural(summary.kills, "kill")} in ${plural(summary.games, "game")}`,
       sample: summary.games,
-      ranked: summary.games >= PER_GAME_MIN_GAMES,
+      ranked: summary.games >= minGames,
     });
     put("assistsPerGame", {
       value: summary.avgAssists,
@@ -189,7 +195,7 @@ export function buildLeaderTable(games: readonly LeaderGame[]): LeaderTable {
       label: summary.avgAssists.toFixed(1),
       hint: `${plural(summary.assists, "assist")} in ${plural(summary.games, "game")}`,
       sample: summary.games,
-      ranked: summary.games >= PER_GAME_MIN_GAMES,
+      ranked: summary.games >= minGames,
     });
     put("games", {
       value: summary.games,
@@ -272,7 +278,7 @@ export function buildLeaderTable(games: readonly LeaderGame[]): LeaderTable {
   });
 
   const games_ = (count: number) => plural(count, "game");
-  const catalogue: Record<LeaderStatKey, LeaderStat> = {
+  const catalogue: Record<LeagueStatKey, LeaderStat> = {
     impact: {
       key: "impact",
       label: "Impact",
@@ -296,7 +302,7 @@ export function buildLeaderTable(games: readonly LeaderGame[]): LeaderTable {
       title: "Kills per game",
       description: "Enemy heroes taken down, averaged over games played.",
       unit: "kills / game",
-      minimum: `Min ${games_(PER_GAME_MIN_GAMES)}`,
+      minimum: `Min ${games_(minGames)}`,
     },
     assistsPerGame: {
       key: "assistsPerGame",
@@ -304,7 +310,7 @@ export function buildLeaderTable(games: readonly LeaderGame[]): LeaderTable {
       title: "Assists per game",
       description: "Kills set up for teammates, averaged over games played.",
       unit: "assists / game",
-      minimum: `Min ${games_(PER_GAME_MIN_GAMES)}`,
+      minimum: `Min ${games_(minGames)}`,
     },
     participation: {
       key: "participation",

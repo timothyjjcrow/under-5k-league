@@ -1466,6 +1466,16 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   any of their games has no stamp. A later void of an earlier game recomputes
   the career ladder but not those stamps.
 
+### Who you win and lose with
+
+The Inhouse card on a profile names up to three people in each of four lists:
+wins most with, loses most with, beats most, loses most to (`inhousePeers`).
+A pair needs 5 games (`PEER_MIN_GAMES`), and the order is wins minus losses,
+so 14W 4L comes before 5W 0L. Every finished game with a winner counts, box
+score or not. The league version is `/players/[id]/rivals`; the two are never
+added together. The Stats pages' inhouse side is in
+[stats-and-side-games](stats-and-side-games.md#inhouse-games-in-stats).
+
 ## The room (client)
 
 - **The room long-polls; cadence comes only from pure `inhouseLongPoll`,

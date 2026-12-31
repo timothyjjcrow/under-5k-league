@@ -5,6 +5,7 @@ import { getPublicLeagueContent } from "@/lib/public-navigation";
 import { getActiveSeason } from "@/lib/season";
 import { seasonStatsListed } from "@/lib/site-nav";
 import { PageTabs } from "@/components/page-tabs";
+import { StatsGamesSwitch, type StatsGames } from "@/components/stats-games-switch";
 import { LinkArrow, textLink } from "@/components/ui";
 
 export type StatsSection = "leaders" | "meta" | "records" | "careers" | "compare";
@@ -33,14 +34,18 @@ export async function StatsNav({
   active,
   seasonId,
   season: seasonPicker,
+  games,
 }: {
   active: StatsSection;
   /** Keep a selected season when moving between the season-scoped boards. */
   seasonId?: string;
   /** The page's <SeasonSwitcher inline>; it may render nothing. */
   season?: ReactNode;
+  /** A page with an Inhouse side: its address and the side it is showing.
+   *  The switch waits for the first inhouse box score. */
+  games?: { path: string; show: StatsGames };
 }) {
-  const [{ hasGames, hasChampion }, season] = await Promise.all([
+  const [{ hasGames, hasChampion, hasInhouse }, season] = await Promise.all([
     getPublicLeagueContent(null),
     getActiveSeason(),
   ]);
@@ -48,13 +53,13 @@ export async function StatsNav({
   const seasonBoards =
     seasonId !== undefined ||
     seasonStatsListed({ phase: season?.status ?? null, hasGames });
-  const query = seasonId
+  const query = games?.show === "inhouse" ? "?games=inhouse" : seasonId
     ? `?${new URLSearchParams({ season: seasonId }).toString()}`
     : "";
   const tabs = [
     { key: "leaders", href: `/leaders${query}`, label: "Leaders", shown: seasonBoards },
     { key: "meta", href: `/meta${query}`, label: "Heroes", shown: seasonBoards },
-    { key: "records", href: `/records${query}`, label: "Records", shown: true },
+    { key: "records", href: games?.show === "inhouse" ? "/records" : `/records${query}`, label: "Records", shown: true },
     // The all-time boards repeat Leaders until a season has a champion.
     { key: "careers", href: "/hall-of-fame", label: "Careers", shown: hasChampion },
     { key: "compare", href: "/players/compare", label: "Compare", shown: true },
@@ -64,7 +69,12 @@ export async function StatsNav({
 
   return (
     <PageTabs label="Statistics" tabs={tabs} active={active}>
-      {seasonPicker}
+      {games && (hasInhouse || games.show === "inhouse") ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <StatsGamesSwitch path={games.path} games={games.show} />
+          {seasonPicker}
+        </div>
+      ) : seasonPicker}
     </PageTabs>
   );
 }

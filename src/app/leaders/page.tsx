@@ -48,12 +48,15 @@ import {
 import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { singleSearchParam } from "@/lib/search-params";
 import { leaderIdentity } from "@/lib/leader-ranking";
+import { shareMetadata } from "@/lib/share-metadata";
+import { InhouseLeaders } from "./inhouse";
 
 type LeadersSearchParams = {
   season?: string | string[];
   stat?: string | string[];
   team?: string | string[];
   view?: string | string[];
+  games?: string | string[];
 };
 
 /** Weeks of honors shown before the older ones fold away. */
@@ -64,7 +67,11 @@ export async function generateMetadata({
 }: {
   searchParams: Promise<LeadersSearchParams>;
 }): Promise<Metadata> {
-  return seasonScopeMetadata((await searchParams).season, {
+  const { season, games } = await searchParams;
+  if (singleSearchParam(games) === "inhouse") {
+    return shareMetadata("Inhouse leaders", `${LEAGUE_CONFIG.name} inhouse rankings: grades, KDA, farm and more across every inhouse game.`, "/leaders?games=inhouse");
+  }
+  return seasonScopeMetadata(season, {
     path: "/leaders",
     title: "Leaders",
     description: `${LEAGUE_CONFIG.name} season leaders, player and team rankings, and weekly awards.`,
@@ -87,6 +94,9 @@ export default async function LeadersPage({
   searchParams: Promise<LeadersSearchParams>;
 }) {
   const query = await searchParams;
+  if (singleSearchParam(query.games) === "inhouse") {
+    return <InhouseLeaders stat={singleSearchParam(query.stat)} />;
+  }
   const seasonParam = singleSearchParam(query.season);
   if (seasonParam === null) notFound();
   // ?season=<id> shows an archived season's boards; with no season running
@@ -143,6 +153,7 @@ export default async function LeadersPage({
     <StatsNav
       active="leaders"
       seasonId={season.isActive ? undefined : season.id}
+      games={{ path: "/leaders", show: "league" }}
     />
   );
   const seasonPicker = (

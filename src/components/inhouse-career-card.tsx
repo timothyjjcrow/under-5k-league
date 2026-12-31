@@ -10,6 +10,7 @@ import {
   FormStrip,
   HeroIcon,
   KDA,
+  PlayerLink,
   textLink,
 } from "@/components/ui";
 import { GradeChip } from "@/components/inhouse-grade";
@@ -19,6 +20,7 @@ import { parseInhouseBox } from "@/lib/inhouse-box";
 import { inhousePlayedAt } from "@/lib/inhouse-history";
 import { loadInhouseLadder, loadPastInhouseMonths } from "@/lib/inhouse-ladder";
 import { PROVISIONAL_GAMES } from "@/lib/inhouse-stats";
+import { inhousePeers, PEER_MIN_GAMES, type InhousePeer } from "@/lib/inhouse-stats-pages";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { prisma } from "@/lib/prisma";
 
@@ -40,7 +42,7 @@ export function InhouseCareerCard({ userId }: { userId: string }) {
 // other up. Rank comes from the FULL ladder (Elo accumulates globally); the
 // recent-game rows come from a separate small query with box scores.
 async function InhouseCareer({ userId }: { userId: string }) {
-  const [ladder, months, recent] = await Promise.all([
+  const [ladder, months, recent, played] = await Promise.all([
     loadInhouseLadder(),
     loadPastInhouseMonths(),
     prisma.inhouseLobby.findMany({
@@ -63,6 +65,16 @@ async function InhouseCareer({ userId }: { userId: string }) {
         players: { select: { userId: true, team: true } },
       },
     }),
+    prisma.inhouseLobby.findMany({
+      where: {
+        status: INHOUSE_STATUS.COMPLETED,
+        players: { some: { userId } },
+      },
+      select: {
+        winnerTeam: true,
+        players: { select: { userId: true, team: true } },
+      },
+    }),
   ]);
   if (recent.length === 0) return null;
 
@@ -71,6 +83,18 @@ async function InhouseCareer({ userId }: { userId: string }) {
   );
   if (!me) return null;
   const rank = ladder.ranked.findIndex((r) => r.userId === userId);
+
+  const peers = inhousePeers(userId, played);
+  const peerGroups = ([
+    ["Wins most with", peers.bestWith],
+    ["Loses most with", peers.worstWith],
+    ["Beats most", peers.beats],
+    ["Loses most to", peers.losesTo],
+  ] as [string, InhousePeer[]][]).filter(([, rows]) => rows.length > 0);
+  const nameOf = new Map((peerGroups.length === 0 ? [] : await prisma.user.findMany({
+    where: { id: { in: peerGroups.flatMap(([, rows]) => rows.map((row) => row.userId)) } },
+    select: { id: true, name: true },
+  })).map((user) => [user.id, user.name]));
 
   const crowns = months.filter((m) => m.ranked[0]?.userId === userId);
   const games = recent.map((l) => {
@@ -178,6 +202,30 @@ async function InhouseCareer({ userId }: { userId: string }) {
             );
           })}
         </div>
+        {peerGroups.length > 0 ? (
+          <section aria-label="Inhouse teammates and opponents" className="space-y-3 border-t border-line/60 pt-4">
+            <div className="grid gap-x-6 gap-y-4 [grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr))]">
+              {peerGroups.map(([label, rows]) => (
+                <div key={label} className="min-w-0">
+                  <h3 className="text-xs font-medium text-muted">{label}</h3>
+                  <ul className="mt-1 space-y-1">
+                    {rows.map((row) => (
+                      <li key={row.userId} className="flex min-w-0 items-center justify-between gap-3 text-sm">
+                        <PlayerLink userId={row.userId} className="min-w-6 truncate py-1.5 font-medium">
+                          {nameOf.get(row.userId) ?? "Former player"}
+                        </PlayerLink>
+                        <span className="shrink-0 tabular-nums text-muted">{`${row.wins}W ${row.losses}L`}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted">
+              {`The biggest gaps between wins and losses, from ${PEER_MIN_GAMES} games together or against each other.`}
+            </p>
+          </section>
+        ) : null}
       </CardBody>
     </Card>
   );

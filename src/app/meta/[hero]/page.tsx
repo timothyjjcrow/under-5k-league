@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { getSeasonHeroGames } from "@/lib/cached-queries";
 import { loadPlayoffRoundsBySeason } from "@/lib/playoff-rounds";
 import { heroPageView, type HeroGameRow, type HeroItemTally } from "@/lib/hero-games";
-import { HEROES, heroBySlug, heroSlug, type Hero } from "@/lib/heroes";
+import { HEROES, heroBySlug, heroSlug, inhouseHeroPath, type Hero } from "@/lib/heroes";
 import { itemOrUnknown } from "@/lib/items";
 import { finishedItemIds } from "@/lib/player-items";
 import { formatLeagueMatchTime } from "@/lib/match-time";
@@ -18,6 +18,8 @@ import {
   seasonScopeMetadata,
 } from "@/lib/season-scope";
 import { singleSearchParam } from "@/lib/search-params";
+import { shareMetadata } from "@/lib/share-metadata";
+import { InhouseHeroPage } from "./inhouse";
 import { NoSeasonYet, SeasonSwitcher } from "@/components/season-scope";
 import { StatsNav } from "@/components/stats-nav";
 import { HeroSearch } from "@/components/hero-search";
@@ -43,7 +45,7 @@ import {
 } from "@/components/ui";
 
 type HeroPageParams = { hero: string };
-type HeroSearchParams = { season?: string | string[] };
+type HeroSearchParams = { season?: string | string[]; games?: string | string[] };
 
 /** How many of the most-built items and neutral items the page lists. */
 const TOP_ITEMS = 12;
@@ -60,7 +62,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const hero = heroBySlug((await params).hero);
   if (!hero) notFound();
-  return seasonScopeMetadata((await searchParams).season, {
+  const { season, games } = await searchParams;
+  if (singleSearchParam(games) === "inhouse") {
+    return shareMetadata(`${hero.name} in inhouse games`, `Every ${LEAGUE_CONFIG.name} inhouse game on ${hero.name}: who played it and how it went.`, inhouseHeroPath(hero));
+  }
+  return seasonScopeMetadata(season, {
     path: `/meta/${heroSlug(hero)}`,
     title: `${hero.name} games and builds`,
     description: `Every ${LEAGUE_CONFIG.name} game on ${hero.name} this season: who played it, how it went and the items they finished with.`,
@@ -80,7 +86,9 @@ export default async function HeroGamesPage({
 }) {
   const hero = heroBySlug((await params).hero);
   if (!hero) notFound();
-  const seasonParam = singleSearchParam((await searchParams).season);
+  const query = await searchParams;
+  if (singleSearchParam(query.games) === "inhouse") return <InhouseHeroPage hero={hero} />;
+  const seasonParam = singleSearchParam(query.season);
   if (seasonParam === null) notFound();
   const season = await resolveSeasonScope(seasonParam);
   if (!season) {
@@ -133,6 +141,7 @@ export default async function HeroGamesPage({
       <StatsNav
         active="meta"
         seasonId={archivedId}
+        games={{ path: `/meta/${heroSlug(hero)}`, show: "league" }}
         season={
           <SeasonSwitcher
             inline

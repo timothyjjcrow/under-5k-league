@@ -43,15 +43,21 @@ import {
 import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats-nav";
 import { HeroSearch } from "@/components/hero-search";
 import { singleSearchParam } from "@/lib/search-params";
+import { shareMetadata } from "@/lib/share-metadata";
+import { InhouseHeroMeta } from "./inhouse";
 
-type MetaSearchParams = { season?: string | string[] };
+type MetaSearchParams = { season?: string | string[]; games?: string | string[] };
 
 export async function generateMetadata({
   searchParams,
 }: {
   searchParams: Promise<MetaSearchParams>;
 }): Promise<Metadata> {
-  return seasonScopeMetadata((await searchParams).season, {
+  const { season, games } = await searchParams;
+  if (singleSearchParam(games) === "inhouse") {
+    return shareMetadata("Inhouse heroes", `The heroes ${LEAGUE_CONFIG.name} players pick and win with in inhouse games.`, "/meta?games=inhouse");
+  }
+  return seasonScopeMetadata(season, {
     path: "/meta",
     title: "Hero meta",
     description:
@@ -71,7 +77,9 @@ export default async function MetaPage({
 }: {
   searchParams: Promise<MetaSearchParams>;
 }) {
-  const seasonParam = singleSearchParam((await searchParams).season);
+  const query = await searchParams;
+  if (singleSearchParam(query.games) === "inhouse") return <InhouseHeroMeta />;
+  const seasonParam = singleSearchParam(query.season);
   if (seasonParam === null) notFound();
   // ?season=<id> shows an archived season; with no season running the page
   // opens on the most recent one (resolveSeasonScope).
@@ -148,7 +156,7 @@ export default async function MetaPage({
     />
   );
   const archivedId = season.isActive ? undefined : season.id;
-  const statsNav = <StatsNav active="meta" seasonId={archivedId} />;
+  const statsNav = <StatsNav active="meta" seasonId={archivedId} games={{ path: "/meta", show: "league" }} />;
   const seasonPicker = (
     <SeasonSwitcher
       inline

@@ -4,7 +4,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "@/components/app-link";
 import { META_WIN_RATE_MIN_PICKS } from "@/lib/hero-meta";
-import { heroPagePath, HEROES, searchHeroes, type Hero } from "@/lib/heroes";
+import { heroPagePath, inhouseHeroPath, HEROES, searchHeroes, type Hero } from "@/lib/heroes";
 import { HeroSearch } from "@/components/hero-search";
 import { StatsBar, StatsSelect, StatsToggle } from "@/components/stats-bar";
 import { buttonClasses, HeroIcon, PlayerLink, textLink } from "@/components/ui";
@@ -125,12 +125,14 @@ const TOP_HEROES = 20;
  * so Back returns to the same list). The search box narrows every picked hero
  * as they type and links a match nobody has picked.
  */
-export function HeroMetaTable({ rows, seasonId, season }: {
+export function HeroMetaTable({ rows, seasonId, season, inhouse = false }: {
   rows: HeroMetaTableRow[];
   /** The page's season picker: the last choice on the line above the table. */
   season?: ReactNode;
   /** An archived season's id, kept on the pages the search opens. */
   seasonId?: string;
+  /** The inhouse table: all time, and its links stay on that side. */
+  inhouse?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const params = useSearchParams();
@@ -188,14 +190,14 @@ export function HeroMetaTable({ rows, seasonId, season }: {
       </StatsBar>
     <div id="hero-statistics" data-page-jump="Hero statistics" className="@container scroll-mt-20 rounded-[var(--radius)] border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-        <HeroSearch seasonId={seasonId} onFilter={setQuery} className="w-full sm:w-64" />
+        <HeroSearch seasonId={seasonId} inhouse={inhouse} onFilter={setQuery} className="w-full sm:w-64" />
         <p className="text-xs text-muted" role="status">
           {typed ? `${matching.length} of ${rows.length} picked heroes match.` : performance ? "KDA combines all picks. Kills, deaths and assists are per game." : `Win rate rankings require ${META_WIN_RATE_MIN_PICKS}+ picks.`}
         </p>
       </div>
       <table className="w-full table-fixed text-sm">
         <caption className="sr-only">
-          Hero {performance ? "performance" : "results"} this season. Choose a column heading to sort, then again to reverse.
+          Hero {performance ? "performance" : "results"} {inhouse ? "in inhouse games" : "this season"}. Choose a column heading to sort, then again to reverse.
         </caption>
         {/* Widths live on the cols (see StandingsTable): the phone keeps
             hero, picks and win %, with the record and top player folded
@@ -328,7 +330,7 @@ export function HeroMetaTable({ rows, seasonId, season }: {
             : <>Not picked yet: {unpicked.slice(0, 8).map((hero, index) => (
               <Fragment key={hero.id}>
                 {index ? ", " : ""}
-                <Link href={heroPagePath(hero, seasonId)} className={textLink("whitespace-nowrap")}>{hero.name}</Link>
+                <Link href={inhouse ? inhouseHeroPath(hero) : heroPagePath(hero, seasonId)} className={textLink("whitespace-nowrap")}>{hero.name}</Link>
               </Fragment>
             ))}</>}
         </p>

@@ -223,6 +223,11 @@ export function heroPagePath(hero: Hero, seasonId?: string): string {
   return `/meta/${heroSlug(hero)}${query}`;
 }
 
+/** The hero's inhouse games: the same page, the other side of the switch. */
+export function inhouseHeroPath(hero: Hero): string {
+  return `/meta/${heroSlug(hero)}?games=inhouse`;
+}
+
 const BY_SLUG = new Map<string, Hero>(HEROES.map((h) => [heroSlug(h), h]));
 
 /** The hero a hero-page address names, or null for an unknown one. */
@@ -235,8 +240,9 @@ export function heroBySlug(slug: string): Hero | null {
  * (/meta/find): the best match's page, else back to Hero meta. Both keep an
  * archived season.
  */
-export function heroSearchDestination(query: string, seasonId?: string): string {
+export function heroSearchDestination(query: string, seasonId?: string, inhouse = false): string {
   const best = searchHeroes(query, 1)[0];
+  if (inhouse) return best ? inhouseHeroPath(best) : "/meta?games=inhouse";
   if (best) return heroPagePath(best, seasonId);
   return seasonId ? `/meta?${new URLSearchParams({ season: seasonId })}` : "/meta";
 }

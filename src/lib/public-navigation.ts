@@ -1,4 +1,4 @@
-import { AUTO_SYNC, MATCH_STATUS } from "./constants";
+import { AUTO_SYNC, INHOUSE_STATUS, MATCH_STATUS } from "./constants";
 import { hasOfficialChampion } from "./official-champion";
 import { prisma } from "./prisma";
 import { createPublicSnapshot } from "./public-cache";
@@ -42,7 +42,8 @@ export const getPublicHasLiveMatch = createPublicSnapshot(
 // What the league has on record, which decides whether the statistics pages
 // and the Hall of Fame are offered at all: any imported league game, and an
 // official champion. Whether an approved clip exists decides the Highlights link
-// the same way (a review reaches the menu at the 60-second expiry). League-wide, so the callers pass null and share one
+// the same way (a review reaches the menu at the 60-second expiry), and an
+// inhouse box score decides the Stats pages' League / Inhouse switch. League-wide, so the callers pass null and share one
 // entry. Imports, game removals and crowning all stamp the public game
 // revision this is keyed by; the snapshot's 60-second expiry covers the rest.
 // The champion test is hasOfficialChampion, the one the Hall of Fame itself
@@ -50,13 +51,17 @@ export const getPublicHasLiveMatch = createPublicSnapshot(
 // that only says "No champion yet" (a crowned season whose saved final
 // disagrees with it is an admin repair state, and does not count).
 export const getPublicLeagueContent = createPublicSnapshot(
-  "public-navigation-content-v3",
+  "public-navigation-content-v4",
   async () => {
-    const [game, hasChampion, clip] = await Promise.all([
+    const [game, hasChampion, clip, inhouse] = await Promise.all([
       prisma.game.findFirst({ select: { id: true } }),
       hasOfficialChampion(),
       prisma.highlight.findFirst({ where: { status: "APPROVED" }, select: { id: true } }),
+      prisma.inhouseLobby.findFirst({
+        where: { status: INHOUSE_STATUS.COMPLETED, boxScore: { not: "[]" } },
+        select: { id: true },
+      }),
     ]);
-    return { hasGames: game !== null, hasChampion, hasClips: clip !== null };
+    return { hasGames: game !== null, hasChampion, hasClips: clip !== null, hasInhouse: inhouse !== null };
   },
 );
