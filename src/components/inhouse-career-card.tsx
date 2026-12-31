@@ -17,7 +17,7 @@ import { INHOUSE_STATUS } from "@/lib/constants";
 import { heroById } from "@/lib/heroes";
 import { parseInhouseBox } from "@/lib/inhouse-box";
 import { inhousePlayedAt } from "@/lib/inhouse-history";
-import { loadInhouseLadder } from "@/lib/inhouse-ladder";
+import { loadInhouseLadder, loadPastInhouseMonths } from "@/lib/inhouse-ladder";
 import { PROVISIONAL_GAMES } from "@/lib/inhouse-stats";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { prisma } from "@/lib/prisma";
@@ -40,8 +40,9 @@ export function InhouseCareerCard({ userId }: { userId: string }) {
 // other up. Rank comes from the FULL ladder (Elo accumulates globally); the
 // recent-game rows come from a separate small query with box scores.
 async function InhouseCareer({ userId }: { userId: string }) {
-  const [ladder, recent] = await Promise.all([
+  const [ladder, months, recent] = await Promise.all([
     loadInhouseLadder(),
+    loadPastInhouseMonths(),
     prisma.inhouseLobby.findMany({
       where: {
         status: INHOUSE_STATUS.COMPLETED,
@@ -71,6 +72,7 @@ async function InhouseCareer({ userId }: { userId: string }) {
   if (!me) return null;
   const rank = ladder.ranked.findIndex((r) => r.userId === userId);
 
+  const crowns = months.filter((m) => m.ranked[0]?.userId === userId);
   const games = recent.map((l) => {
     const mine = l.players.find((p) => p.userId === userId);
     const line = parseInhouseBox(l.boxScore).find((b) => b.userId === userId);
@@ -117,6 +119,12 @@ async function InhouseCareer({ userId }: { userId: string }) {
             </Badge>
           ) : null}
         </div>
+        {crowns.length > 0 && (
+          <p className="text-sm text-accent">
+            Inhouse champion · {crowns.slice(0, 3).map((m) => m.label).join(", ")}
+            {crowns.length > 3 ? ` and ${crowns.length - 3} more` : ""}
+          </p>
+        )}
         <div className="divide-y divide-line/60 border-t border-line/60">
           {games.map(({ lobby, line, won, playedAt }) => {
             const hero = line ? heroById(line.heroId) : null;

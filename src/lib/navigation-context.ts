@@ -16,9 +16,9 @@ const readingKeys: Record<string, string[]> = {
   "/records": ["season"],
   "/teams": ["q", "group", "view", "following", "sort", "compare", "against", "compareWeek"],
   "/schedule": ["team", "weeks", "week", "slate", "rounds", "matchup", "fixtures", "standings"],
-  "/inhouse": ["ladder", "rankPlayer", "duelist", "rankSort", "rankPage", "duelSort", "duelPage"],
-  "/inhouse/history": ["player", "page", "q", "mine", "game", "ladder"],
-  "/inhouse/history/duels": ["player", "page", "q", "mine", "ladder"],
+  "/inhouse": ["ladder", "month", "rankPlayer", "duelist", "rankSort", "rankPage", "duelSort", "duelPage"],
+  "/inhouse/history": ["player", "page", "q", "mine", "game", "ladder", "month"],
+  "/inhouse/history/duels": ["player", "page", "q", "mine", "ladder", "month"],
 };
 
 export function readingPath({ pathname, search, hash }: Pick<URL,"pathname"|"search"|"hash">) {

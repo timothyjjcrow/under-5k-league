@@ -6,7 +6,7 @@ import { choosePhoneAlert, turnOffPhoneAlerts, turnOnPhoneAlerts } from "@/app/a
 import { pushToast } from "@/components/toaster";
 import { Button, Card } from "@/components/ui";
 import {
-  PHONE_ALERT_OPTIONS, phoneKind, type PhoneAlertChoices, type PhoneKind,
+  FIRST_CHOICES, PHONE_ALERT_OPTIONS, phoneKind, type PhoneAlertChoices, type PhoneKind,
 } from "@/lib/phone-alerts";
 
 const LOST = "Couldn't confirm that. Check your connection and try again.";
@@ -99,7 +99,7 @@ export function PhoneAlerts({ appName, publicKey, thisPhone, others }: {
     }
     return turnOnPhoneAlerts(await subscribe(publicKey));
   }, () => {
-    setChoices({ matchFound: true, matches: true, following: false });
+    setChoices(FIRST_CHOICES);
     setDropped(false);
     pushToast("success", "Alerts are on for this phone.");
   });
@@ -126,10 +126,14 @@ export function PhoneAlerts({ appName, publicKey, thisPhone, others }: {
       {kind === "ready" && on ? (
         <fieldset disabled={pending} className="min-w-0 px-4 py-1">
           <legend className="sr-only">What reaches this phone</legend>
-          {PHONE_ALERT_OPTIONS.map(([option, label]) => (
+          {PHONE_ALERT_OPTIONS.map(([option, label, detail]) => (
             <label key={option} className="flex min-h-11 cursor-pointer items-center justify-between gap-4 py-2 text-sm">
-              {label}
-              <input type="checkbox" checked={choices[option]} className="size-5 shrink-0 accent-brand"
+              <span className="min-w-0">
+                <span id={`phone-${option}`}>{label}</span>
+                {detail && <span id={`phone-${option}-detail`} className="block text-xs text-muted">{detail}</span>}
+              </span>
+              <input type="checkbox" checked={choices[option]} aria-labelledby={`phone-${option}`}
+                aria-describedby={detail ? `phone-${option}-detail` : undefined} className="size-5 shrink-0 accent-brand"
                 onChange={(e) => {
                   const next = e.target.checked;
                   act(() => choosePhoneAlert(option, next), () => setChoices({ ...choices, [option]: next }));
@@ -140,8 +144,9 @@ export function PhoneAlerts({ appName, publicKey, thisPhone, others }: {
       ) : (
         <div className="space-y-2 px-4 py-3 text-sm text-muted">
           <p>
-            A notification on your phone when your inhouse match is found, a day and an hour before your
-            series, and if you like when someone you follow plays. No Discord needed.
+            A notification on your phone when your inhouse match is found, before your series, when its time
+            changes and when you&rsquo;re booked as a standin. Results and people you follow too, if you like.
+            No Discord needed.
           </p>
           {kind === "computer" && <p>Open this page on your phone to turn them on.</p>}
           {kind === "iphone-browser" && (

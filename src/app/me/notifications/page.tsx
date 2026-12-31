@@ -92,7 +92,7 @@ export default async function Notifications() {
         <h2 id="alert-settings" className="font-display text-xl font-semibold">Alert settings</h2>
         <p className="mt-1 text-sm text-muted">Choose what appears in your bell and this list, on every device. Discord is separate.</p>
         <PhoneAlerts key={`${user.id}:${phone?.id}`} appName={LEAGUE_CONFIG.name} publicKey={publicKey}
-          thisPhone={phone && { matchFound: phone.matchFound, matches: phone.matches, following: phone.following }}
+          thisPhone={phone && { matchFound: phone.matchFound, matches: phone.matches, results: phone.results, following: phone.following }}
           others={phones.filter(p => p !== phone).map(p => ({
             id: p.id, label: p.label,
             added: p.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: LEAGUE_CONFIG.timeZone }),

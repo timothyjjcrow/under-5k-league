@@ -1600,7 +1600,8 @@ export async function loadAutomationGateSnapshot(
     }),
     season ? nextCastReminderAt(nowMs) : null,
     season ? nextFollowAlertAt(nowMs) : null,
-    season ? nextPhoneAlertAt(nowMs) : null,
+    // Not only in a season: an inhouse result is news in any week.
+    nextPhoneAlertAt(nowMs),
   ]);
 
   const settings = Object.fromEntries(

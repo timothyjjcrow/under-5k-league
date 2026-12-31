@@ -514,6 +514,9 @@ model Match {
   awayTeamId       String
   scheduledAt      DateTime?
   scheduleRevision Int @default(0)
+  // When scheduleRevision last moved, written by the same update. Null on a
+  // kickoff nobody moved since the column was added. Phone alerts read it.
+  kickoffChangedAt DateTime?
   logisticsRevision Int @default(0)
   lineups          MatchLineup[]
   status           String    @default("SCHEDULED") // SCHEDULED | LIVE | COMPLETED
@@ -1840,6 +1843,7 @@ model PhoneAlert {
   matchFound Boolean  @default(true)
   matches    Boolean  @default(true)
   following  Boolean  @default(false)
+  results    Boolean  @default(false)
   createdAt  DateTime @default(now())
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 

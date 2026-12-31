@@ -850,6 +850,8 @@ deploy marker) that a release reads to confirm what is live;
 planned inhouse night as a one-event .ics download (404 when none);
 `/api/calendar/inhouse-time?at=` — a Play later time as a one-event .ics
 download (404 once nobody is in on it or it's over);
+`/api/checkin` — POST, same-origin JSON: the check-in buttons on an Android
+phone alert ([phone-alerts](features/phone-alerts.md));
 `/api/reschedule?match=<id>` — read-only,
 viewer-tailored GET of a match's open reschedule ready check (the card's 15s
 poll; `private, no-store`, 240/min/IP);

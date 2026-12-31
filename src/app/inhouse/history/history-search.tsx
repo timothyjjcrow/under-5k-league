@@ -60,6 +60,7 @@ export function HistorySearch({
         >
           {filters.player && <input type="hidden" name="player" value={filters.player} />}
           {filters.monthly && <input type="hidden" name="ladder" value="month" />}
+          {filters.month && <input type="hidden" name="month" value={filters.month} />}
           <input
             type="search"
             name="q"
@@ -86,6 +87,7 @@ export function HistorySearch({
           <form action={path} className="flex items-center justify-end gap-2 text-sm">
             {filters.player && <input type="hidden" name="player" value={filters.player} />}
             {filters.monthly && <input type="hidden" name="ladder" value="month" />}
+          {filters.month && <input type="hidden" name="month" value={filters.month} />}
             {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
             {filters.mine ? <input type="hidden" name="mine" value="1" /> : null}
             <label className="flex items-center gap-2 text-muted">

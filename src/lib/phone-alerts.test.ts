@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { matchAlertText, matchMoments, phoneKind, phoneLabel } from "./phone-alerts";
+import { sourceFiles } from "../../test/support/source-files";
+import {
+  inhouseResultText, matchAlertText, matchMoments, phoneKind, phoneLabel, seriesResultText, timeChangedText,
+} from "./phone-alerts";
 
 const HOUR = 3_600_000;
 const KICKOFF = Date.UTC(2026, 11, 28, 20);
@@ -41,6 +44,25 @@ describe("matchAlertText", () => {
   });
 });
 
+describe("news", () => {
+  it("says a series moved, how many others did, and asks only who still has to answer", () => {
+    const text = (over: Partial<Parameters<typeof timeChangedText>[0]> = {}) =>
+      timeChangedText({ pairing: "A vs B", hasTime: true, more: 0, askCheckin: false, ...over });
+    expect(text()).toEqual({ title: "Your series has a new time", body: "A vs B." });
+    expect(text({ more: 2, askCheckin: true }).body).toBe("A vs B. 2 more of your series moved too. Can you play?");
+    expect(text({ hasTime: false }).title).toBe("Your series has no time for now");
+  });
+  it("gives a result from the player's side, and leaves out what isn't known", () => {
+    expect(seriesResultText({ mine: 1, theirs: 1, opponent: "B" }).title).toBe("You drew 1\u20131");
+    const grade = { letter: "A", score: 78.4, mvp: true };
+    expect(inhouseResultText({ won: true, duel: false, grade, elo: 14.6 }))
+      .toEqual({ title: "You won your inhouse", body: "Grade A (78) \u00b7 MVP \u00b7 +15 Elo" });
+    expect(inhouseResultText({ won: false, duel: false, grade: null, elo: -12 }).body).toBe("\u221212 Elo");
+    expect(inhouseResultText({ won: false, duel: true, grade: null, elo: null }))
+      .toEqual({ title: "You lost your 1v1", body: "Tap for the result." });
+  });
+});
+
 describe("phoneKind", () => {
   const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1";
   const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15";
@@ -60,5 +82,15 @@ describe("phoneKind", () => {
   });
   it("names the phone by what it is", () => {
     expect([phoneLabel(IPHONE), phoneLabel(MAC), phoneLabel(ANDROID)]).toEqual(["iPhone", "iPad", "Android phone"]);
+  });
+});
+
+describe("a new kickoff is always news", () => {
+  it("writes kickoffChangedAt wherever a new time bumps the schedule revision", () => {
+    const bumps = sourceFiles(["src/lib/**/*.ts", "src/app/actions/**/*.ts"], 100)
+      .flatMap(({ path, text }) => [...text.matchAll(/scheduleRevision: \{ increment: 1 \}/g)]
+        .map((hit) => ({ path, near: text.slice(hit.index, hit.index + 160) })));
+    expect(bumps.length).toBeGreaterThanOrEqual(5);
+    for (const { path, near } of bumps) expect(near, path).toContain("kickoffChangedAt");
   });
 });

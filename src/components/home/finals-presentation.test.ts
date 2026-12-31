@@ -46,7 +46,7 @@ function fixture(
     homeTeamId: "home",
     awayTeamId: "away",
     scheduledAt: kickoff,
-    scheduleRevision: 0,
+    kickoffChangedAt: null, scheduleRevision: 0,
     logisticsRevision: 0,
     status,
     homeScore: status === "COMPLETED" ? 2 : 0,

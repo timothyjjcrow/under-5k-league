@@ -1,16 +1,17 @@
 # Phone alerts
 
 Notifications on a player's phone without Discord (Web Push; DECISIONS.md,
-2026-12-28): inhouse match found, check-in and kickoff, and people they
-follow. Off until a player turns a phone on, one phone at a time. Discord
+2026-12-28): inhouse match found, a player's own matches (check-in, kickoff, a
+new time, a standin booking), results, and people they follow. Off until a player turns a phone on, one phone at a time. Discord
 stays the main way to reach people and posts exactly what it did.
 
 Rules and wording: `src/lib/phone-alerts.ts` (pure). Who is sent what:
 `phone-alert-service.ts`. Encryption and the push services: `web-push.ts`.
 The box on Alerts: `src/app/me/notifications/phone-alerts.tsx` over
 `src/app/actions/phone-alerts.ts`. What the phone runs: `public/sw.js`. Model:
-`PhoneAlert`. Tests: the three `.test.ts` files beside them,
-`test/integration/phone-alerts.itest.ts` (decrypts what is sent) and
+`PhoneAlert`. Tests: the `.test.ts` files beside them (`phone-worker.test.ts`
+runs `sw.js`), `test/integration/phone-alerts.itest.ts` (decrypts what is
+sent), `test/integration/checkin-route.itest.ts` and
 `e2e-mid/zz-phone-alerts.spec.ts`.
 
 ## Turning a phone on
@@ -29,8 +30,8 @@ The box on Alerts: `src/app/me/notifications/phone-alerts.tsx` over
   through the real push service; if that fails the phone isn't kept and the
   player is told.
 - **A phone belongs to one account,** the last that turned it on
-  (`endpoint` is unique), with the usual choices again: match found and
-  matches on, follows off. The `ggd2l_phone` cookie only says which row this
+  (`endpoint` is unique), with the usual choices again (`FIRST_CHOICES`):
+  match found and matches on, results and follows off. The `ggd2l_phone` cookie only says which row this
   browser is; every read and write also checks the account. Signing out
   removes the row (`forgetThisPhone`), so a phone passed on stops ringing.
 - **At most `MAX_PHONES` (5) an account,** the oldest making room. The box
@@ -54,8 +55,35 @@ The box on Alerts: `src/app/me/notifications/phone-alerts.tsx` over
   key (`claimFollowDelivery`), with the kickoff's `scheduleRevision` in it so
   a moved series alerts again. A claim comes before its send: a phone may
   miss one, never get two.
+- **News is a new time, a standin booking or a result,** read from the row's
+  own clock: `Match.kickoffChangedAt` (written by every update that bumps
+  `scheduleRevision` with a new kickoff; keep it that way),
+  `StandinAssignment.createdAt` and the three `completedAt`s. It waits
+  `NEWS_SETTLE_MS` (10 s) first: those clocks are read before their
+  transaction commits, and a pass in between would step past them.
+- **One alert when many series move.** A night off or a moved week moves
+  several: each player hears about their next one, with a count of the rest.
+  A series moved into the past is an admin tidying up and says nothing.
 - **A time moved to less than an hour away has no kickoff alert.** Its moment
-  is already past, and the captains agreed it minutes ago.
+  is already past, and the new-time alert has just said it.
+- **Results are asked for, never on by default,** and forfeits have none. A
+  series says the score from that player's side; an inhouse gives their grade,
+  MVP and stored Elo change, leaving out what isn't known. They work between
+  seasons, because inhouse does.
+
+## Answering a check-in from the alert
+
+- **Any alert about a match the player hasn't answered carries `checkin`,** and
+  Android shows "I'm in" and "Can't play" under it. An iPhone shows no buttons
+  on a web notification, so there a tap opens the match, as it always did.
+- **`POST /api/checkin` saves it through `answerCheckin`**
+  (`checkin-service.ts`), the same service as the site's own buttons, with the
+  same captain ping. A service worker can't call a server action. It is
+  same-origin JSON only, for the kickoff in the alert (`revision`) and only for
+  the account it was sent to.
+- **A standin has no "Can't play" button.** It gives their seat back, which the
+  site asks them to confirm, and an alert can't ask.
+- **The phone says what was saved,** or that it wasn't, in the same place.
 
 ## Running it
 
@@ -76,6 +104,6 @@ The box on Alerts: `src/app/me/notifications/phone-alerts.tsx` over
   the service having a bad moment and changes nothing.
 - **Only production sends** (`phoneAlertsAllowed`: the Discord rule, plus an
   https site address). A local server signs a phone up and sends nothing.
-- **`public/sw.js` must never handle `fetch`.** It shows notifications and
-  opens their page; a worker that answered page loads could serve an old
+- **`public/sw.js` must never handle `fetch`.** It shows notifications, opens
+  their page and posts an answer; a worker that answered page loads could serve an old
   release.

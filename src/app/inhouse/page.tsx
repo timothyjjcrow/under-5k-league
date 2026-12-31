@@ -27,6 +27,7 @@ import { loadInhouseJoinEligibility } from "@/lib/inhouse-join-eligibility";
 import {
   loadInhouseLadderSummary,
   loadInhouseMonthLadder,
+  loadPastInhouseMonths,
   type InhouseMonthLadder,
 } from "@/lib/inhouse-ladder";
 import { LEAGUE_CONFIG } from "@/lib/league-config";
@@ -36,6 +37,8 @@ import { RecentResult } from "./recent-result";
 import { loadGameStories } from "@/lib/game-story-service";
 import { InhouseRoom } from "@/components/inhouse-room";
 import { DuelLadderCard } from "./duel-ladder-card";
+import { monthParam } from "./history/history-filters";
+import { MonthlyChampions } from "./monthly-champions";
 import { InhouseBansCard } from "./bans-card";
 import { InhouseBusyCard } from "./busy-card";
 import {
@@ -181,6 +184,7 @@ export default async function InhousePage({
 }: {
   searchParams: Promise<{
     ladder?: string | string[];
+    month?: string | string[];
     imin?: string | string[];
     at?: string | string[];
     rankPlayer?: string | string[];
@@ -372,7 +376,7 @@ export default async function InhousePage({
             {hasGames ? (
               <Suspense fallback={<CardSkeleton rows={6} />}>
                 {ladderView === "month" ? (
-                  <MonthLadderCard meId={user?.id ?? null} />
+                  <MonthLadderCard meId={user?.id ?? null} pastKey={monthParam(params.month)} />
                 ) : (
                   <LadderCard meId={user?.id ?? null} />
                 )}
@@ -385,6 +389,11 @@ export default async function InhousePage({
               </p>
             )}
           </section>
+          {hasGames ? (
+            <Suspense fallback={null}>
+              <MonthlyChampions />
+            </Suspense>
+          ) : null}
           {/* The 1v1 board stands on its own: 1v1s can be played before any
               5v5 has been. */}
           <DuelLadder meId={user?.id ?? null} />
@@ -1024,7 +1033,7 @@ type LadderView = "all" | "month";
  * URL, and the hash brings a full-page load back to the ladder instead of the
  * top of the room.
  */
-function LadderViewSwitch({ view }: { view: LadderView }) {
+function LadderViewSwitch({ view }: { view: LadderView | null }) {
   const items: { key: LadderView; href: string; label: string }[] = [
     { key: "all", href: "/inhouse#inhouse-ladder", label: "All time" },
     {
@@ -1065,8 +1074,10 @@ function LadderViewSwitch({ view }: { view: LadderView }) {
  * `completedAt` and the Elo figure is the SUM of swings each game already
  * stamped, so no career data is loaded for this view either.
  */
-async function MonthLadderCard({ meId }: { meId: string | null }) {
-  const month = await loadInhouseMonthLadder();
+async function MonthLadderCard({ meId, pastKey }: { meId: string | null; pastKey?: string }) {
+  // A finished month by its address. One that isn't there is the current one.
+  const past = pastKey ? (await loadPastInhouseMonths()).find((m) => m.key === pastKey) : undefined;
+  const month = past ?? await loadInhouseMonthLadder();
   const players = month.ranked.length + month.unranked.length;
   return (
     <Card className="overflow-clip">
@@ -1081,14 +1092,14 @@ async function MonthLadderCard({ meId }: { meId: string | null }) {
               {month.label} · {players} {players === 1 ? "player" : "players"} ·{" "}
               {month.ranked.length} ranked ·{" "}
               <span className="text-accent">
-                {month.games} {month.games === 1 ? "game" : "games"} this month
+                {month.games} {month.games === 1 ? "game" : "games"}{past ? "" : " this month"}
               </span>
             </>
           ) : (
             month.label
           )
         }
-        action={<LadderViewSwitch view="month" />}
+        action={<LadderViewSwitch view={past ? null : "month"} />}
       />
       <CardBody className="p-0">
         {players === 0 ? (
@@ -1099,8 +1110,8 @@ async function MonthLadderCard({ meId }: { meId: string | null }) {
           </p>
         ) : (
           <>
-            <YourMonth month={month} meId={meId} />
-            <MonthBoard month={month} meId={meId} />
+            <YourMonth month={month} meId={meId} past={!!past} />
+            <MonthBoard month={month} meId={meId} past={!!past} />
           </>
         )}
       </CardBody>
@@ -1137,9 +1148,11 @@ function EloNet({ net, dim = false }: { net: number | null; dim?: boolean }) {
 function YourMonth({
   month,
   meId,
+  past,
 }: {
   month: InhouseMonthLadder;
   meId: string | null;
+  past: boolean;
 }) {
   if (!meId) return null;
   const idx = month.ranked.findIndex((r) => r.userId === meId);
@@ -1147,6 +1160,7 @@ function YourMonth({
     idx >= 0
       ? month.ranked[idx]
       : month.unranked.find((r) => r.userId === meId);
+  if (!me && past) return null;
   if (!me) {
     return (
       <p className="border-b border-line bg-accent/5 px-4 py-3 text-sm text-muted sm:px-5">
@@ -1183,8 +1197,8 @@ function YourMonth({
         }
         hint={`${Math.round(me.winRate * 100)}%`}
       />
-      <StatCell label="Elo this month" value={<EloNet net={me.eloNet} />} />
-      {toRank > 0 ? (
+      <StatCell label={past ? "Elo change" : "Elo this month"} value={<EloNet net={me.eloNet} />} />
+      {toRank > 0 && !past ? (
         <Badge tone="neutral" className="self-center">
           {toRank} more {toRank === 1 ? "game" : "games"} to rank this month
         </Badge>
@@ -1196,23 +1210,26 @@ function YourMonth({
 function MonthBoard({
   month,
   meId,
+  past,
 }: {
   month: InhouseMonthLadder;
   meId: string | null;
+  past: boolean;
 }) {
   const rows = [...month.ranked, ...month.unranked];
   const legend = [
-    `Ranked by wins, then win rate, once a player has ${MONTH_MIN_GAMES} games this month. Players below that threshold have no rank.`,
+    `Ranked by wins, then win rate, once a player has ${MONTH_MIN_GAMES} games${past ? "" : " this month"}. Players below that threshold have no rank.`,
     "Elo ± adds up the swing each game recorded when it finished.",
     rows.some((r) => r.eloNet == null)
       ? "A dash there means one of their games has no swing recorded."
       : null,
-    `The month runs on ${LEAGUE_CONFIG.matchSchedule.timezone} time and starts fresh on the 1st.`,
+    past ? null : `The month runs on ${LEAGUE_CONFIG.matchSchedule.timezone} time and starts fresh on the 1st.`,
   ].filter(Boolean);
   return (
     <>
       <LadderTable
         mode="month"
+        past={past ? { key: month.key, label: month.label } : undefined}
         rows={rows}
         rankedCount={month.ranked.length}
         meId={meId}

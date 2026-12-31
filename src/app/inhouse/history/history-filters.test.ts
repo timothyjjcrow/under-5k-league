@@ -7,6 +7,10 @@ describe("inhouse history search", () => {
   it("links back to the original monthly or duel board without passing arbitrary destinations", () => {
     const filters = historyFilters({ player: "a&b", ladder: "month" }, false);
     expect(historyHref("/inhouse/history", filters, 2)).toBe("/inhouse/history?player=a%26b&ladder=month&page=2");
+    const past = historyFilters({ player: "a&b", ladder: "month", month: "2026-11" }, false);
+    expect(historyHref("/inhouse/history", past)).toBe("/inhouse/history?player=a%26b&ladder=month&month=2026-11");
+    expect(ladderReturnHref(past, false)).toBe("/inhouse?ladder=month&month=2026-11&rankPlayer=a%26b#inhouse-ladder-row");
+    expect(historyFilters({ player: "a", ladder: "month", month: "nov" }, false).month).toBeUndefined();
     expect(ladderReturnHref(filters, false)).toBe("/inhouse?ladder=month&rankPlayer=a%26b#inhouse-ladder-row");
     expect(ladderReturnHref(filters, true)).toBe("/inhouse?duelist=a%26b#inhouse-1v1-row");
   });
