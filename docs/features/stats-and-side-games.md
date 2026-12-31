@@ -145,6 +145,20 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   per-game average and the same flat `PER_GAME_MIN_GAMES` and tiebreaks
   (more games, then id) as the /leaders boards, and are skipped until someone
   qualifies, so the recap always crowns who those boards put first.
+- **Team of the Season and Best draft buys** (`season-team.ts`, tested;
+  `SeasonTeamCard`) sit under the rankings on `/leaders` ("so far" while the
+  season runs) and under the awards on `/seasons/[id]`. Both rank by the
+  MVP's number and its floor.
+- **Positions come from lanes, never the signup** (`playedPositions`): the
+  richest hero of each lane at ten minutes is its core, the rest are
+  supports. A side that doesn't read as one of each names nobody (21 of the
+  last 24 US sides did on 2026-12-31), and a player stands where they mostly
+  played. Only a player with no stored lanes falls back on the signup, and
+  only when it named one position: two in three name several.
+- **A draft buy is places, not points per dollar,** which would always name
+  the $1 players: the place by impact per game against the place by price,
+  among bought players over the floor. Captains and later signings paid
+  nothing, so they aren't in it. Equal prices share a place.
 
 ## Hall of Fame
 

@@ -4,6 +4,7 @@ import Link from "@/components/app-link";
 import type { Metadata } from "next";
 import { heroById } from "@/lib/heroes";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import {
   loadSeasonChoices,
   resolveSeasonScope,
@@ -36,6 +37,7 @@ import {
   TAP_SAFE,
   buttonClasses,
   Card,
+  CardSkeleton,
   CardBody,
   CardHeader,
   EmptyState,
@@ -49,6 +51,7 @@ import { StatsDataFootnote, StatsDataNotice, StatsNav } from "@/components/stats
 import { singleSearchParam } from "@/lib/search-params";
 import { leaderIdentity } from "@/lib/leader-ranking";
 import { shareMetadata } from "@/lib/share-metadata";
+import { SeasonTeamCard } from "@/components/season-team-card";
 import { InhouseLeaders } from "./inhouse";
 
 type LeadersSearchParams = {
@@ -471,6 +474,9 @@ export default async function LeadersPage({
           compareWith={viewer && userMap.has(viewer.id) ? viewer.id : null}
         />
       </section>
+      <Suspense fallback={<CardSkeleton rows={3} />}>
+        <SeasonTeamCard seasonId={season.id} final={!season.isActive || season.status === "COMPLETE"} />
+      </Suspense>
       {honorsCard}
       <StatsDataFootnote {...dataIssues} />
     </div>

@@ -1,4 +1,6 @@
+import { loadGameStories } from "./game-story-service";
 import { momentRecords } from "./moment-records";
+import { bestDraftBuys, teamOfTheSeason } from "./season-team";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
 import { cache } from "react";
 import { prisma } from "./prisma";
@@ -193,6 +195,31 @@ export async function fetchMomentRecords(seasonId: string | null) {
   return { ...view, matchups: [...matchups.values()] };
 }
 export const getMomentRecords = createPublicSnapshot("moment-records-v1", fetchMomentRecords);
+
+/** The Team of the Season and the best draft buys of one season. */
+export async function fetchSeasonTeam(seasonId: string | null) {
+  if (seasonId === null) return { team: [], buys: [] };
+  const [games, registrations, bought] = await Promise.all([
+    prisma.game.findMany({
+      where: { match: { seasonId } }, select: { dotaMatchId: true, radiantWin: true, players: true },
+    }),
+    prisma.registration.findMany({ where: { seasonId }, select: { userId: true, roles: true } }),
+    prisma.teamMember.findMany({
+      where: { seasonId, isCaptain: false, price: { gt: 0 } }, select: { userId: true, price: true },
+    }),
+  ]);
+  const stories = await loadGameStories(games.map((game) => game.dotaMatchId));
+  const played = games.map((game) => ({
+    radiantWin: game.radiantWin,
+    lines: trustedGamePlayers(decodeGamePlayers(game.players)),
+    story: stories.get(game.dotaMatchId ?? "") ?? null,
+  }));
+  return {
+    team: teamOfTheSeason(played, new Map(registrations.map((row) => [row.userId, row.roles]))),
+    buys: bestDraftBuys(played, bought),
+  };
+}
+export const getSeasonTeam = createPublicSnapshot("season-team-v1", fetchSeasonTeam);
 
 /** The Hall of Fame's and /players' career inputs: appearances folded per
  *  match, player and team (match outcomes and champions are read fresh by the
