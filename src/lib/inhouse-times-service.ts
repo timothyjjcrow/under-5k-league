@@ -43,9 +43,10 @@ import {
  * Tries for an "I'm in" that loses a serialization race: a double tap, two
  * players posting one time, or a player's two "I'm in"s at the cap. Each
  * loser waits out the winner's commit before trying again
- * (`retrySerializable`); three tries ran out inside one slow commit.
+ * (`retrySerializable`). Six tries wait 155–310 ms in all, and a commit held
+ * up for longer than that outlasted them on CI; nine wait at least 530 ms.
  */
-const RSVP_ATTEMPTS = 6;
+const RSVP_ATTEMPTS = 9;
 
 /** More rows than the list can plausibly hold (every player in on the cap); a bound, not a page. */
 const READ_LIMIT = 500;
