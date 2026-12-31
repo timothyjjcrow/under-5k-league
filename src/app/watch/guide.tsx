@@ -10,6 +10,7 @@ import Link from "@/components/app-link";
 import { ViewerActions } from "@/components/viewer-actions";
 import { WatchLink } from "@/components/watch-link";
 import { LocalTime } from "@/components/local-time";
+import { Matchup } from "@/components/matchup";
 import { Button, Card, LinkArrow, SectionTitle, TeamCrest, buttonClasses, textLink } from "@/components/ui";
 import type { CastListing } from "@/lib/cast-planning";
 import { streamKindLabel } from "@/lib/match-stream";
@@ -152,33 +153,29 @@ export function Fixtures({ fixtures, plans, liveIds, viewerId, enabled, teamOrde
           </>}
         </Card>
       )}
-      {current.rows.length > 0 && <Card className="divide-y divide-line-soft overflow-hidden">
+      {current.rows.length > 0 && <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr))]">
         {rows.slice(0, limit).map(({ home, away, scheduledAt, scheduledLabel, round, id, bestOf }) => {
           const plan = plans[id]?.scheduledAt === scheduledAt ? plans[id] : undefined;
           const live = liveIds.has(id);
           const needs = !live && plan && !hasPrimary(plan);
           return (
             <article key={id} aria-label={home.name + " vs " + away.name} id={"tv-plan-" + id}
-              className="scroll-mt-28 space-y-1 px-3 py-3 hover:bg-surface-2 sm:px-4">
-              <Link href={`/matches/${id}` + (liveIds.has(id) ? "#streams" : "")} className="block space-y-2 py-2">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
-                  <LocalTime ts={Date.parse(scheduledAt)} variant="full" initial={scheduledLabel} />
-                  {teamOrder.matches.has(id) && <span className="text-accent">★ Pinned</span>}
+              className="flex min-w-0 scroll-mt-28 flex-col overflow-hidden rounded-[var(--radius)] border border-line-soft bg-surface transition-colors has-[>a:hover]:border-info/50">
+              <Link href={`/matches/${id}` + (liveIds.has(id) ? "#streams" : "")}
+                className="flex flex-1 flex-col gap-3 px-3 pb-4 pt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-info/60 sm:px-4">
+                <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted">
                   <span>{round} · Bo{bestOf}</span>
-                </div>
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm font-semibold [overflow-wrap:anywhere]">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <TeamCrest name={home.name} seed={home.id} logoUrl={home.logoUrl} size={32} />{home.name}
-                  </span>
-                  <span className="text-xs uppercase text-muted">vs</span>
-                  <span className="flex min-w-0 items-center justify-end gap-2 text-right">
-                    {away.name}<TeamCrest name={away.name} seed={away.id} logoUrl={away.logoUrl} size={32} />
-                  </span>
-                </div>
+                  {teamOrder.matches.has(id) && <span className="text-accent">★ Pinned</span>}
+                </span>
+                <Matchup home={home} away={away}>
+                  <span className="font-display text-xl text-muted">vs</span>
+                  <LocalTime ts={Date.parse(scheduledAt)} variant="full" initial={scheduledLabel}
+                    className="mt-1 max-w-28 text-balance text-xs leading-snug text-fg" />
+                </Matchup>
               </Link>
               {plan ? (
                 <div data-tv-plan={id} data-tv-requested={needs && plan.interested ? id : undefined}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted [overflow-wrap:anywhere]">
+                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-soft bg-surface-2/40 px-3 py-1.5 text-xs text-muted [overflow-wrap:anywhere] sm:px-4">
                   <div className="min-w-0">
                     <p>
                       {live ? "Live coverage started" : !needs
@@ -199,7 +196,7 @@ export function Fixtures({ fixtures, plans, liveIds, viewerId, enabled, teamOrde
                     returnTo={"/watch?tab=upcoming&match=" + encodeURIComponent(id) + "#tv-plan-" + encodeURIComponent(id)} />
                 </div>
               ) : enabled && (
-                <div className="flex flex-wrap items-center justify-between gap-x-4 text-xs text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-line-soft bg-surface-2/40 px-3 text-xs text-muted sm:px-4">
                   <span>No verified broadcast</span>
                   <Link href={"/watch/studio?match=" + encodeURIComponent(id)} className={textLink("inline-flex min-h-11 items-center")}>
                     Stream this match →
@@ -209,7 +206,7 @@ export function Fixtures({ fixtures, plans, liveIds, viewerId, enabled, teamOrde
             </article>
           );
         })}
-      </Card>}
+      </div>}
       {current.rows.length > limit && (
         <Button variant="secondary" size="sm" onClick={() => setLimit(limit + PAGE_SIZE)}>
           Show {Math.min(PAGE_SIZE, current.rows.length - limit)} more

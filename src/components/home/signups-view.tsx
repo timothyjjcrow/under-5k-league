@@ -252,47 +252,47 @@ function SignupsAside({
   return (
     <div className="rounded-[var(--radius)] border border-line bg-surface/70 p-4 backdrop-blur-sm sm:p-5">
       {owed && draftAt ? (
-        <>
-          <p className="font-display text-lg font-semibold">
-            {stale ? "The draft time changed" : "You're in"}
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            <span aria-hidden>🗓️</span> Draft night{" "}
-            <strong className="font-medium text-fg">
-              <LocalTime
-                ts={draftAt.getTime()}
-                variant="full"
-                initial={formatLeagueMatchTime(draftAt, "full")}
+        // The words and the button share a row wherever both fit: across the
+        // full panel the button used to be a bar 1,200px long.
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-72">
+            <p className="font-display text-lg font-semibold">
+              {stale ? "The draft time changed" : "You're in"}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              <span aria-hidden>🗓️</span> Draft night{" "}
+              <strong className="font-medium text-fg">
+                <LocalTime
+                  ts={draftAt.getTime()}
+                  variant="full"
+                  initial={formatLeagueMatchTime(draftAt, "full")}
+                />
+              </strong>
+              <Countdown
+                targetMs={draftAt.getTime()}
+                eventLabel="Draft"
+                passedLabel={DRAFT_PASSED_LABEL}
               />
-            </strong>
-            <Countdown
-              targetMs={draftAt.getTime()}
-              eventLabel="Draft"
-              passedLabel={DRAFT_PASSED_LABEL}
-            />
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            {stale
-              ? "Confirm the new time so the admins know you can still make it."
-              : "Confirm you’ve seen the time and still plan to play this season."}
-          </p>
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {stale
+                ? "Confirm the new time so the admins know you can still make it."
+                : "Confirm you’ve seen the time and still plan to play this season."}
+            </p>
+          </div>
           <ActionForm
             action={confirmDraftReadiness}
-            className="mt-3"
             hidden={{
               expectedActiveSeasonId: season.id,
               draftRevision: String(season.draftRevision),
               draftAtTs: String(draftAt.getTime()),
             }}
           >
-            <SubmitButton
-              variant={stale ? "accent" : "primary"}
-              className="w-full"
-            >
+            <SubmitButton variant={stale ? "accent" : "primary"}>
               {stale ? "Confirm updated draft time" : "Confirm I’m ready for draft"}
             </SubmitButton>
           </ActionForm>
-        </>
+        </div>
       ) : (
         <>
           <p className="font-display text-lg font-semibold">You&apos;re in</p>

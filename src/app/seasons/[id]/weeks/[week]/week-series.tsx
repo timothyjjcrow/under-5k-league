@@ -6,7 +6,7 @@ import { MATCH_STATUS } from "@/lib/constants";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { profileMatchState } from "@/lib/profile-match";
 import { seriesUpset, type UpsetContext, type UpsetMatch } from "@/lib/upsets";
-import { TeamCrest } from "@/components/ui";
+import { Matchup, SeriesScore } from "@/components/matchup";
 import { cn } from "@/lib/utils";
 
 // A wrap can be opened before kickoff, during a series, or years later.
@@ -17,76 +17,72 @@ export function WeekSeries({
   nowMs,
   upsets,
   viewerTeamId,
+  wide = false,
 }: {
   matches: UpsetMatch[];
   teams: ReadonlyMap<string, { name: string; logoUrl?: string | null }>;
   viewerTeamId?: string;
   nowMs: number;
   upsets: UpsetContext;
+  /** The card has the page's full width: two series across. */
+  wide?: boolean;
 }) {
-  function side(id: string, home: boolean, winner: string | null) {
-    const team = teams.get(id);
-    const name = team?.name ?? "?";
-    return (
-      <span className={cn(
-        "flex min-w-0 items-center gap-2",
-        home ? "flex-row-reverse text-right" : "text-left",
-        winner === id ? "font-semibold text-success" : winner ? "text-muted" : undefined,
-      )}>
-        <TeamCrest name={name} seed={id} logoUrl={team?.logoUrl} size={24}
-          className="hidden rounded-md min-[460px]:grid" />
-        <span>
-          {name}
-          {viewerTeamId === id && (
-            <span className="block text-xs font-medium text-accent">Your team</span>
-          )}
-        </span>
-      </span>
-    );
-  }
+  const side = (id: string) => ({
+    id, name: teams.get(id)?.name ?? "?", logoUrl: teams.get(id)?.logoUrl,
+  });
+  const note = (id: string) => viewerTeamId === id ? (
+    <span className="block text-xs font-medium text-accent">Your team</span>
+  ) : null;
   return (
-    <ul className="divide-y divide-line-soft">
+    <ul className={cn("grid grid-cols-1 gap-px bg-line-soft", wide && "lg:grid-cols-2")}>
       {matches.map((m) => {
         const state = profileMatchState(m, nowMs);
         const final = m.status === MATCH_STATUS.COMPLETED;
         const live = state === "Live now";
         const scored = final || live || state === "Unfinished";
         const upset = seriesUpset(m, upsets);
+        const result = !final ? null
+          : m.winnerTeamId === m.homeTeamId ? "home" as const
+          : m.winnerTeamId === m.awayTeamId ? "away" as const : "draw" as const;
         return (
           <li key={m.id} className={cn(
+            "bg-surface",
+            wide && "lg:last:odd:col-span-2",
             (m.homeTeamId === viewerTeamId || m.awayTeamId === viewerTeamId) &&
-              "bg-accent/[0.07] shadow-[inset_3px_0_var(--color-accent)]",
+              "bg-linear-to-b from-accent/[0.07] to-accent/[0.07] shadow-[inset_3px_0_var(--color-accent)]",
           )}>
             <Link
               href={`/matches/${m.id}`}
               prefetch={false}
-              className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm transition-colors [overflow-wrap:anywhere] hover:bg-surface-2/50 sm:px-4"
+              className="flex h-full min-h-14 flex-col justify-center gap-1 px-3 py-2.5 text-sm transition-colors hover:bg-surface-2/50 sm:px-4"
             >
-              <SiteResult fallback={<>
-                {side(m.homeTeamId, true, null)}
-                <span className="text-center text-muted">vs</span>
-                {side(m.awayTeamId, false, null)}
-              </>}>
-                {side(m.homeTeamId, true, m.winnerTeamId)}
-                <span className="flex min-w-12 flex-col items-center gap-0.5 rounded-lg border border-line-soft bg-bg/65 px-1 py-1 tabular-nums">
-                  <span className={cn(scored ? "font-display text-lg font-semibold leading-tight" : "text-muted")}>
-                    {scored ? `${m.homeScore}–${m.awayScore}` : "vs"}
-                  </span>
-                  {final ? (
-                    <span className="text-xs text-muted">
+              <SiteResult fallback={
+                <Matchup layout="line" home={side(m.homeTeamId)} away={side(m.awayTeamId)}
+                  homeNote={note(m.homeTeamId)} awayNote={note(m.awayTeamId)}>
+                  <span className="text-muted">vs</span>
+                </Matchup>
+              }>
+                <Matchup layout="line" home={side(m.homeTeamId)} away={side(m.awayTeamId)} result={result}
+                  homeNote={note(m.homeTeamId)} awayNote={note(m.awayTeamId)}>
+                  {scored ? (
+                    <SeriesScore home={m.homeScore} away={m.awayScore} result={result} live={live} className="text-xl" />
+                  ) : (
+                    <span className="text-muted">vs</span>
+                  )}
+                  {final && (upset || m.forfeit) ? (
+                    <span className="mt-0.5 text-xs text-muted">
                       {upset ? (
                         <>
                           <UpsetChip upset={upset} />
                           <span className="sr-only">Upset</span>
                         </>
-                      ) : m.forfeit ? "Ruling" : "Final"}
+                      ) : "Ruling"}
                     </span>
                   ) : null}
-                </span>
-                {side(m.awayTeamId, false, m.winnerTeamId)}
+                </Matchup>
               </SiteResult>
               {!final ? (
-                <span className="col-span-full flex flex-wrap items-center justify-center gap-x-2 text-xs text-muted">
+                <span className="flex flex-wrap items-center justify-center gap-x-2 text-xs text-muted">
                   {state !== "Next series" ? (
                     <span className={cn(live && "font-semibold text-danger-soft", state === "Unfinished" && "text-accent")}>
                       {state}

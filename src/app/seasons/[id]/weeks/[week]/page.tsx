@@ -397,7 +397,9 @@ export default async function WeekWrapPage({
         action={`All week ${week} clips`}
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
+      {/* Two group tables fill the width side by side; stacked, they ran
+          twice as tall as the week beside them. */}
+      <div className={cn("grid grid-cols-1 gap-6 lg:items-start", !grouped && "lg:grid-cols-2")}>
         <Card id="standings" className="min-w-0 scroll-mt-32 overflow-hidden">
           <CardHeader
             headingLevel={2}
@@ -412,7 +414,7 @@ export default async function WeekWrapPage({
           />
           <CardBody className="p-0">
             {grouped ? (
-              <div className="divide-y divide-line">
+              <div className="grid grid-cols-1 divide-y divide-line lg:grid-cols-2 lg:divide-x lg:divide-y-0">
                 {tables.map((table) => (
                   <section
                     key={table.key ?? "table"}
@@ -443,7 +445,7 @@ export default async function WeekWrapPage({
           />
           <CardBody className={upNext.length ? "p-0" : undefined}>
             {upNext.length ? (
-              <WeekSeries viewerTeamId={viewerTeamId} matches={upNext} teams={team} nowMs={nowMs} upsets={upsets} />
+              <WeekSeries viewerTeamId={viewerTeamId} matches={upNext} teams={team} nowMs={nowMs} upsets={upsets} wide={grouped} />
             ) : (
               <EmptyState
                 title={`Week ${week} is the last regular week`}

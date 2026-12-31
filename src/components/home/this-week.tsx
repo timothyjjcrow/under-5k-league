@@ -6,13 +6,13 @@ import { Countdown } from "@/components/countdown";
 import { KickoffCountdown } from "@/components/kickoff-countdown";
 import { LocalTime } from "@/components/local-time";
 import { PickemTray } from "@/components/pickem-pick-form";
+import { Matchup, SeriesScore } from "@/components/matchup";
 import { PlayoffOutlook, slateStakeLine } from "@/components/playoff-outlook";
 import {
   Card,
   CardBody,
   CardHeader,
   LinkArrow,
-  TeamCrest,
   textLink,
 } from "@/components/ui";
 import {
@@ -288,6 +288,26 @@ export async function ThisWeek({
   if (slate.length === 0) return inWeeks(null);
 
   if (focus.length > 1) {
+    const ours = (m: Match) =>
+      !!viewerTeamId && (m.homeTeamId === viewerTeamId || m.awayTeamId === viewerTeamId);
+    const marked = focus.some((m) => ours(m) || m.status === "LIVE");
+    /** Under a side's name: what the series means for it, then its check-ins. */
+    const tileNote = (m: Match, teamId: string) => {
+      const c = checkins(m.id, teamId);
+      const record = table?.find((row) => row.teamId === teamId);
+      return (
+        <>
+          <StakeLine stake={slateStakeLine(report?.teams.get(teamId), m.id)} />
+          {c ? (
+            <span className="mt-0.5 block"><CheckinCount checkins={c} /></span>
+          ) : m.status !== "LIVE" && record?.played ? (
+            <span className="mt-0.5 block text-xs tabular-nums text-muted">
+              {record.points} {record.points === 1 ? "pt" : "pts"}
+            </span>
+          ) : null}
+        </>
+      );
+    };
     const rows = (
           <SlateBrowser
             teams={teams.map(team => pickSide(team.id)).sort((a, b) => a.name.localeCompare(b.name, "en"))}
@@ -305,10 +325,7 @@ export async function ThisWeek({
             {focus.map((m) => {
               const pick = pickFor(m);
               const live = m.status === "LIVE";
-              const mine =
-                !!viewerTeamId &&
-                (m.homeTeamId === viewerTeamId ||
-                  m.awayTeamId === viewerTeamId);
+              const mine = ours(m);
               // The week is in the card's title; a playoff or tiebreaker row
               // names its own round, since a slate can hold two.
               const round =
@@ -349,10 +366,15 @@ export async function ThisWeek({
                   ))}
                   <Link
                     href={`/matches/${m.id}`}
-                    className="group/match relative block flex-1 rounded-xl py-2.5 pl-3 pr-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                    className="group/match relative block flex-1 rounded-xl px-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
                   >
-                    {mine || live || round || ownTime || group ? (
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-muted">
+                    {marked || round || ownTime || group ? (
+                      <div className={cn(
+                        // An unmarked tile keeps the row, so the logos of
+                        // tiles side by side stay level.
+                        !(mine || live || round || ownTime || group) && "hidden @2xl:flex",
+                        "mb-2 flex min-h-[1.1rem] flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-muted",
+                      )}>
                         <span className="flex flex-wrap items-center gap-x-2">
                           {mine ? (
                             <span className="font-semibold uppercase tracking-wider text-accent">
@@ -388,74 +410,38 @@ export async function ThisWeek({
                         ) : null}
                       </div>
                     ) : null}
-                    {[m.homeTeamId, m.awayTeamId].map((teamId) => {
-                      const c = checkins(m.id, teamId);
-                      const record = table?.find(
-                        (row) => row.teamId === teamId,
-                      );
-                      const stake = slateStakeLine(
-                        report?.teams.get(teamId),
-                        m.id,
-                      );
-                      return (
-                        <div
-                          key={teamId}
-                          className="flex min-w-0 items-center gap-2 py-1"
-                        >
-                          <TeamCrest
-                            name={teamName.get(teamId) ?? "?"}
-                            seed={teamId}
-                            logoUrl={teamLogoUrl.get(teamId)}
-                            size={32}
-                            className="shrink-0 rounded-md"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-semibold leading-snug [overflow-wrap:anywhere]">
-                              {teamName.get(teamId) ?? "?"}
-                            </span>
-                            <StakeLine stake={stake} />
-                          </span>
-                          {!live && !c && record?.played ? (
-                            <span className="shrink-0 text-xs tabular-nums text-muted">
-                              {record.points}{" "}
-                              {record.points === 1 ? "pt" : "pts"}
-                            </span>
-                          ) : null}
-                          {c ? <CheckinCount checkins={c} /> : null}
-                          {live ? (
-                            <SiteResult>
-                              <span
-                                aria-hidden
-                                className="w-7 shrink-0 rounded bg-surface-2 text-center font-display text-base leading-6 tabular-nums text-fg"
-                              >
-                                {teamId === m.homeTeamId
-                                  ? m.homeScore
-                                  : m.awayScore}
-                              </span>
-                            </SiteResult>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                    <span className="sr-only">Match details and check-in</span>
-                    <span
-                      aria-hidden
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted group-hover/match:text-info"
-                    >
-                      →
-                    </span>
-                  </Link>
-                  {pick ? (
-                    <PickemTray
-                      control={pick}
-                      matchId={m.id}
-                      roundLabel={matchRoundLabel(m, playoffRounds)}
+                    <Matchup
+                      layout="compact"
                       home={pickSide(m.homeTeamId)}
                       away={pickSide(m.awayTeamId)}
-                      locksAt={m.scheduledAt?.getTime() ?? null}
-                      layout="inline"
-                      className="border-t border-line-soft px-3 py-2"
-                    />
+                      homeNote={tileNote(m, m.homeTeamId)}
+                      awayNote={tileNote(m, m.awayTeamId)}
+                    >
+                      {live ? (
+                        <SiteResult fallback={<span className="font-display text-lg text-muted">vs</span>}>
+                          <span aria-hidden>
+                            <SeriesScore home={m.homeScore} away={m.awayScore} result={null} live className="text-2xl" />
+                          </span>
+                        </SiteResult>
+                      ) : (
+                        <span className="font-display text-lg text-muted">vs</span>
+                      )}
+                    </Matchup>
+                    <span className="sr-only">Match details and check-in</span>
+                  </Link>
+                  {pick ? (
+                    <div className="relative border-t border-line-soft px-3 py-2">
+                      <PickemTray
+                        control={pick}
+                        matchId={m.id}
+                        roundLabel={matchRoundLabel(m, playoffRounds)}
+                        home={pickSide(m.homeTeamId)}
+                        away={pickSide(m.awayTeamId)}
+                        locksAt={m.scheduledAt?.getTime() ?? null}
+                        layout="inline"
+                        className="mx-auto max-w-lg"
+                      />
+                    </div>
                   ) : null}
                 </div>
               );
@@ -495,6 +481,41 @@ export async function ThisWeek({
   // home left and away right, around the big kickoff clock.
   const m = focus[0];
   const pick = pickFor(m);
+  const sideTeam = (id: string) => ({
+    id, name: teamName.get(id) ?? "?", logoUrl: teamLogoUrl.get(id),
+  });
+  // Under each name: who has checked in, then what the series means for it.
+  const sideNote = (teamId: string) => {
+    const c = checkins(m.id, teamId);
+    const scenario = report?.teams.get(teamId);
+    return (
+      <>
+        {c ? (
+          <span
+            role="img"
+            aria-label={checkinsLabel(c)}
+            title={checkinsLabel(c)}
+            className={cn("mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs tabular-nums", checkinsTone(c))}
+          >
+            <span aria-hidden className="flex gap-0.5">
+              {Array.from({ length: Math.min(c.size, 10) }, (_, index) => (
+                <i
+                  key={index}
+                  className={cn("h-1.5 w-1.5 rounded-full", index < c.confirmed ? "bg-success" : "bg-line")}
+                />
+              ))}
+            </span>
+            <span aria-hidden>{c.confirmed} of {c.size} in</span>
+          </span>
+        ) : null}
+        {scenario && scenario.nextMatchId === m.id ? (
+          <div className="mt-1.5">
+            <PlayoffOutlook scenario={scenario} teamNames={teamName} matchId={m.id} compact />
+          </div>
+        ) : null}
+      </>
+    );
+  };
   const faceOff = (
         <div
           className={cn(
@@ -523,131 +544,21 @@ export async function ThisWeek({
                 <span>Kickoff time not set</span>
               )}
             </div>
-            <div className="my-4 flex-1 space-y-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-x-6 sm:space-y-0">
-              {[m.homeTeamId, m.awayTeamId].map((teamId, sideIndex) => {
-                const c = checkins(m.id, teamId);
-                const scenario = report?.teams.get(teamId);
-                // The outlook sits UNDER the row, not inside the name's
-                // column: in there the ~110px Win/Draw/Loss block made the
-                // crest and check-in count centre on the whole block,
-                // beside "Win Qualify" instead of the team name.
-                const outlook =
-                  scenario && scenario.nextMatchId === m.id ? scenario : null;
-                // The away side mirrors the home side.
-                const mirrored = sideIndex === 1;
-                const row = (
-                  <div key={teamId} className="min-w-0">
-                    <div
-                      className={cn(
-                        "flex min-w-0 items-center gap-2 sm:gap-3",
-                        mirrored && "sm:flex-row-reverse sm:text-right",
-                      )}
-                    >
-                      <TeamCrest
-                        name={teamName.get(teamId) ?? "?"}
-                        seed={teamId}
-                        logoUrl={teamLogoUrl.get(teamId)}
-                        size={40}
-                        className="shrink-0 rounded-lg"
-                      />
-                      <p className="min-w-0 flex-1 font-semibold leading-snug [overflow-wrap:anywhere] sm:text-base">
-                        {teamName.get(teamId) ?? "?"}
-                      </p>
-                      {c ? (
-                        <span
-                          role="img"
-                          aria-label={checkinsLabel(c)}
-                          className={cn(
-                            "shrink-0 text-xs tabular-nums",
-                            checkinsTone(c),
-                          )}
-                          title={checkinsLabel(c)}
-                        >
-                          <span
-                            aria-hidden
-                            className={cn(
-                              "flex flex-col items-end gap-1",
-                              mirrored && "sm:items-start",
-                            )}
-                          >
-                            <span className="flex gap-0.5">
-                              {Array.from(
-                                { length: Math.min(c.size, 10) },
-                                (_, index) => (
-                                  <i
-                                    key={index}
-                                    className={cn(
-                                      "h-1.5 w-1.5 rounded-full",
-                                      index < c.confirmed
-                                        ? "bg-success"
-                                        : "bg-line",
-                                    )}
-                                  />
-                                ),
-                              )}
-                            </span>
-                            <span>
-                              {c.confirmed}/{c.size}
-                            </span>
-                          </span>
-                        </span>
-                      ) : null}
-                      {m.status === "LIVE" ? (
-                        <SiteResult>
-                          <span
-                            aria-hidden
-                            // From sm the score sits between the sides.
-                            className="ml-1 font-display text-3xl tabular-nums text-fg sm:hidden"
-                          >
-                            {teamId === m.homeTeamId ? m.homeScore : m.awayScore}
-                          </span>
-                        </SiteResult>
-                      ) : null}
-                    </div>
-                    {outlook ? (
-                      // Indented by the crest plus the gap, so it lines
-                      // up under the team name (mirrored for the away side).
-                      <div
-                        className={cn(
-                          "mt-1 pl-12 sm:pl-[3.25rem]",
-                          mirrored &&
-                            "sm:flex sm:justify-end sm:pl-0 sm:pr-[3.25rem]",
-                        )}
-                      >
-                        <PlayoffOutlook
-                          scenario={outlook}
-                          teamNames={teamName}
-                          matchId={m.id}
-                          compact
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                );
-                return sideIndex === 0 ? (
-                  <Fragment key={teamId}>
-                    {row}
-                    <span
-                      aria-hidden
-                      className="hidden text-center font-display text-2xl tabular-nums text-muted sm:block"
-                    >
-                      {m.status === "LIVE" ? (
-                        <SiteResult fallback="vs">
-                          <span className="text-fg">
-                            {m.homeScore}
-                            <span className="mx-1.5 text-muted">–</span>
-                            {m.awayScore}
-                          </span>
-                        </SiteResult>
-                      ) : (
-                        "vs"
-                      )}
-                    </span>
-                  </Fragment>
+            <div className="my-5 flex-1">
+              <Matchup
+                home={sideTeam(m.homeTeamId)}
+                away={sideTeam(m.awayTeamId)}
+                homeNote={sideNote(m.homeTeamId)}
+                awayNote={sideNote(m.awayTeamId)}
+              >
+                {m.status === "LIVE" ? (
+                  <SiteResult fallback={<span className="font-display text-2xl text-muted">vs</span>}>
+                    <SeriesScore home={m.homeScore} away={m.awayScore} result={null} live className="text-4xl" />
+                  </SiteResult>
                 ) : (
-                  row
-                );
-              })}
+                  <span aria-hidden className="font-display text-2xl text-muted">vs</span>
+                )}
+              </Matchup>
             </div>
             {m.status !== "LIVE" && m.scheduledAt ? (
               <KickoffCountdown

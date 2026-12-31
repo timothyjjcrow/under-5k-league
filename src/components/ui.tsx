@@ -1019,15 +1019,25 @@ export function Stat({
  */
 export function StatStrip({
   children,
+  spread = false,
   className,
 }: {
   children: React.ReactNode;
+  /**
+   * Even columns across the whole band, two at least on a phone. Without it
+   * the cells keep their own width and a wide band leaves its right half
+   * empty.
+   */
+  spread?: boolean;
   className?: string;
 }) {
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center gap-x-6 gap-y-3 rounded-[var(--radius)] border border-line bg-surface/60 px-4 py-3 sm:px-5",
+        "gap-x-6 gap-y-3 rounded-[var(--radius)] border border-line bg-surface/60 px-4 py-3 sm:px-5",
+        spread
+          ? "grid items-start [grid-template-columns:repeat(auto-fit,minmax(min(8rem,100%),1fr))]"
+          : "flex flex-wrap items-center",
         className,
       )}
     >

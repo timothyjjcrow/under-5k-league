@@ -182,7 +182,10 @@
 
 body {
   background:
-    radial-gradient(1100px 520px at 50% -240px, #17233a 0%, transparent 62%),
+    /* Drawn once. The page is one screen tall to the browser, so a repeating
+       glow drew its cut-off top edge as a faint line on every screen down. */
+    radial-gradient(1100px 520px at 50% -240px, #17233a 0%, transparent 62%)
+      no-repeat,
     var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);

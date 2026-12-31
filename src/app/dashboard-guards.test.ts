@@ -120,7 +120,7 @@ describe("dashboard: where the viewer stands", () => {
       .toContain("playoffPathLines(scenario, scenario.nextMatchId ?? undefined)");
     // The rail keeps a team card for the playoffs only.
     expect(page).not.toContain("myStakeCard");
-    expect(page.match(/title="Your team"/g)).toHaveLength(1);
+    expect(page.match(/id="home-your-team"/g)).toHaveLength(1);
     expect(page).toContain("function PlayoffTeamCard(");
   });
 

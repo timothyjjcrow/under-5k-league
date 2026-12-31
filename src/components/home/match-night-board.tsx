@@ -2,9 +2,10 @@ import type { Match } from "@prisma/client";
 import type { ReactNode } from "react";
 import Link from "@/components/app-link";
 import { LocalTime } from "@/components/local-time";
+import { Matchup, SeriesScore } from "@/components/matchup";
 import { PickemDeadlineRefresh } from "@/components/pickem-deadline-refresh";
 import { SiteResult } from "@/components/tv-spoilers";
-import { LinkArrow, TeamCrest, textLink } from "@/components/ui";
+import { LinkArrow, textLink } from "@/components/ui";
 import { WatchLink } from "@/components/watch-link";
 import {
   boardShown,
@@ -172,11 +173,11 @@ function BoardRow({
     <LocalTime ts={kickoff.getTime()} variant="time" initial={formatLeagueMatchTime(kickoff, "time")} />
   );
   const yours = mine ? <span className="font-semibold text-accent">Your match</span> : null;
+  const vs = <span className="font-display text-lg text-muted">vs</span>;
   if (state === "final") {
     const winner = [home, away].find((side) => side.id === m.winnerTeamId)?.name ?? null;
-    const name = (side: Side) => (
-      <span className={cn("[overflow-wrap:anywhere]", m.winnerTeamId === side.id && "font-semibold")}>{side.name}</span>
-    );
+    const result = m.winnerTeamId === home.id ? "home" as const
+      : m.winnerTeamId === away.id ? "away" as const : "draw" as const;
     return (
       <li className="flex min-w-0 flex-wrap items-center gap-x-3 bg-surface px-4 py-2 text-sm" data-board-state={state}>
         <span className="flex shrink-0 flex-wrap gap-x-2 text-xs text-muted">
@@ -185,15 +186,13 @@ function BoardRow({
           {round}
           {upset ? <SiteResult><UpsetChip upset={upset} /></SiteResult> : null}
         </span>
-        <span className="order-last min-w-0 basis-full pb-1 @md:order-none @md:flex-1 @md:basis-0 @md:pb-0">
-          {name(home)}{" "}
-          <SiteResult fallback={<span className="text-muted">vs</span>}>
-            <span className="whitespace-nowrap font-display text-base tabular-nums text-accent">
-              {m.homeScore} – {m.awayScore}
-            </span>
-          </SiteResult>{" "}
-          {name(away)}
-        </span>
+        <div className="order-last min-w-0 basis-full pb-1 @md:order-none @md:flex-1 @md:basis-0 @md:pb-0">
+          <SiteResult fallback={<Matchup layout="line" home={home} away={away}>{vs}</Matchup>}>
+            <Matchup layout="line" home={home} away={away} result={result}>
+              <SeriesScore home={m.homeScore} away={m.awayScore} result={result} className="text-xl" />
+            </Matchup>
+          </SiteResult>
+        </div>
         <Link href={`/matches/${m.id}`} className={textLink("ml-auto text-sm")}>
           {m.forfeit ? "Match page" : "Box score"}
           <span className="sr-only"> for {home.name} vs {away.name}</span> <LinkArrow />
@@ -210,6 +209,12 @@ function BoardRow({
   const ours = needs.find((need) => need.teamId === viewerTeamId);
   const game = currentGame(m, state);
   const picking = pick(m);
+  const note = (side: Side) => (
+    <>
+      {stake(m.id, side.id)}
+      {state === "soon" ? <span className="mt-0.5 block">{checkin(m.id, side.id)}</span> : null}
+    </>
+  );
   return (
     <li
       data-board-state={state}
@@ -241,26 +246,17 @@ function BoardRow({
       </div>
       <Link
         href={`/matches/${m.id}`}
-        className="-mx-2 block rounded-lg px-2 py-1 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+        className="-mx-2 my-1 block rounded-lg px-2 py-2 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
       >
-        {[{ side: home, score: m.homeScore }, { side: away, score: m.awayScore }].map(({ side, score }) => (
-          <span key={side.id} className="flex min-w-0 items-center gap-3 py-1">
-            <TeamCrest name={side.name} seed={side.id} logoUrl={side.logoUrl} size={28} className="shrink-0 rounded-md" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-medium leading-snug [overflow-wrap:anywhere]">{side.name}</span>
-              {stake(m.id, side.id)}
-            </span>
-            {state === "live" ? (
-              <SiteResult>
-                <span aria-hidden className="w-7 shrink-0 text-center font-display text-2xl leading-7 tabular-nums">
-                  {score}
-                </span>
-              </SiteResult>
-            ) : state === "soon" ? (
-              checkin(m.id, side.id)
-            ) : null}
-          </span>
-        ))}
+        <Matchup layout="compact" home={home} away={away} homeNote={note(home)} awayNote={note(away)}>
+          {state === "live" ? (
+            <SiteResult fallback={vs}>
+              <span aria-hidden>
+                <SeriesScore home={m.homeScore} away={m.awayScore} result={null} live className="text-3xl" />
+              </span>
+            </SiteResult>
+          ) : vs}
+        </Matchup>
         <span className="sr-only">Match details and check-in</span>
       </Link>
       <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">

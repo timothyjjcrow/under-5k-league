@@ -83,7 +83,9 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   1)` against `(week)`, no arrows until a week of results is behind it; in a
   group season `weekWrapTables` over `standingsSections` gives each group its
   own table, places and arrows, each waiting for its own results), and
-  next week's fixtures. Under the season's own URL (`weekWrapPath`), so an old
+  next week's fixtures. Results and fixtures are `Matchup` lines, crests
+  included; in a group season the two tables stand side by side at full width
+  and the next week goes two across under them. Under the season's own URL (`weekWrapPath`), so an old
   link opens its week after the handoff; an unknown week is a 404.
 - **Linked from where a week ends:** each finished week on /schedule, the
   week label on /leaders' honors, Home's honors line, and the Discord honors

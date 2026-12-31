@@ -3,7 +3,7 @@ import { openFixtures } from "@/app/my-team/fixture-order";
 import { FixtureSwitcher } from "@/app/my-team/fixture-switcher";
 import { loadMatch } from "@/app/matches/[id]/load";
 import Link from "@/components/app-link";
-import { CardSkeleton, LinkArrow, textLink } from "@/components/ui";
+import { CardSkeleton, EmptyState, LinkArrow, textLink } from "@/components/ui";
 import type { SessionUser } from "@/lib/auth";
 import { MATCH_STATUS, STANDIN_REQUEST_STATUS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
@@ -49,7 +49,14 @@ export async function TeamCover({
       <Link href={`/matches/${closed.id}`} className={textLink()}>Review the match <LinkArrow /></Link>
     </p>
   ) : null;
-  if (fixtures.length === 0) return finished;
+  if (fixtures.length === 0) {
+    return finished ?? (
+      <EmptyState
+        title="No matches left to cover"
+        description={`${team.name} has no open match this season, so there is no seat to fill.`}
+      />
+    );
+  }
   const ids = fixtures.map((m) => m.id);
   const [needs, activity] = await Promise.all([
     loadSideNeeds(season, ids),

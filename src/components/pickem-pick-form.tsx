@@ -72,7 +72,7 @@ function SidePair({
  * broken, on the phone a Discord reminder link usually opens.
  *
  * `compact` drops the crests for fixture cards that already show them large
- * right above the buttons.
+ * right above the buttons, and keeps the two side by side at every width.
  *
  * `inline` is one line for a compact fixture row (Home's This week): the two
  * buttons side by side at every width, each a small crest and the name in
@@ -179,7 +179,7 @@ export function PickemPickForm({
         <legend className="sr-only">
           Pick the winner, {roundLabel}: {home.name} versus {away.name}
         </legend>
-        <SidePair home={side(home)} away={side(away)} inline={inline} />
+        <SidePair home={side(home)} away={side(away)} inline={inline || compact} />
       </fieldset>
     </ActionForm>
   );
@@ -290,26 +290,28 @@ export function PickemTray({
     );
   }
   return (
-    <div className={cn("min-w-0", className)}>
-      <p className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-muted">
-        <span className="font-medium uppercase tracking-wider">
+    // The buttons stop at a readable width beside their label: each used to
+    // run half the page.
+    <div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-2", className)}>
+      <p className="text-xs text-muted">
+        <span className="block text-sm font-medium text-fg">
           <span aria-hidden>🔮 </span>Pick&apos;em
         </span>
-        <span>
-          {control.pickedTeamId
-            ? "You can change it until kickoff"
-            : "Call the winner before kickoff"}
-        </span>
+        {control.pickedTeamId
+          ? "You can change it until kickoff"
+          : "Call the winner before kickoff"}
       </p>
-      <PickemPickForm
-        matchId={matchId}
-        roundLabel={roundLabel}
-        home={home}
-        away={away}
-        pickedTeamId={control.pickedTeamId}
-        locksAt={locksAt}
-        compact
-      />
+      <div className="min-w-0 max-w-lg flex-1 basis-[min(27rem,100%)]">
+        <PickemPickForm
+          matchId={matchId}
+          roundLabel={roundLabel}
+          home={home}
+          away={away}
+          pickedTeamId={control.pickedTeamId}
+          locksAt={locksAt}
+          compact
+        />
+      </div>
     </div>
   );
 }

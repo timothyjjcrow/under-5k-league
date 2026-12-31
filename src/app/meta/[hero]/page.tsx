@@ -167,11 +167,13 @@ export default async function HeroGamesPage({
   return (
     <div className="space-y-6">
       {header}
-      <StatStrip>
-        <span aria-hidden="true" className="flex shrink-0">
-          <HeroIcon hero={hero} size={40} className="rounded-lg" />
-        </span>
-        <StatCell label="Games" value={meta.picks} />
+      <StatStrip spread>
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="flex shrink-0">
+            <HeroIcon hero={hero} size={40} className="rounded-lg" />
+          </span>
+          <StatCell label="Games" value={meta.picks} />
+        </div>
         <StatCell label="Record" value={`${meta.wins}–${meta.losses}`} />
         <StatCell
           label="Win %"

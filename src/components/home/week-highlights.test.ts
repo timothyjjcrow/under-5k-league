@@ -119,7 +119,12 @@ describe("WeekHighlights", () => {
     const html = render({});
     expect(html).toMatch(/^<section aria-labelledby="home-week-upset"/);
     expect(html).toContain('<h2 id="home-week-upset"');
-    expect(html).toMatch(/<p class="min-w-0 \[overflow-wrap:anywhere\]">/);
+    // Both names, in the picture and in the sentence, break anywhere.
+    for (const [, classes] of html.matchAll(/<(?:p|span) class="([^"]*)"[^>]*>(?:<[^>]*>)*The Couriers/g)) {
+      expect(classes).toContain("[overflow-wrap:anywhere]");
+    }
+    // The picture is for the eye: a screen reader hears the sentence only.
+    expect(html).toMatch(/<div aria-hidden="true">.*Couriers.*<p /);
   });
 
   it("puts a home winner's score first too, and names playoff seeds", () => {

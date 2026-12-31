@@ -69,10 +69,9 @@ export function CheckinBanner({
   coverHref?: string;
   /**
    * `strip` (the default, and byte-for-byte what /schedule and /matches/[id]
-   * already render) is a wide low-profile bar. `panel` stacks into a narrow
-   * column with full-width buttons — for the dashboard hero, where this is the
-   * one thing on the page the player is actually meant to do, and where a
-   * horizontal bar would have to crush either the copy or the buttons.
+   * already render) is a wide low-profile bar. `panel` is the dashboard
+   * hero's and /me's: the match beside its two buttons where there is room,
+   * the buttons under it in a phone's column.
    */
   variant?: "strip" | "panel";
 }) {
@@ -89,7 +88,7 @@ export function CheckinBanner({
       data-checkin
       className={cn(
         panel
-          ? "rounded-xl border px-3.5 py-3 text-sm"
+          ? "@container/panel rounded-xl border px-3.5 py-3 text-sm sm:px-4"
           : "flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3.5 text-sm sm:px-5",
         "bg-linear-to-br to-surface",
         myRsvp === "IN" ? "border-success/40 from-success/10"
@@ -107,9 +106,13 @@ export function CheckinBanner({
           <PageSymbol href="/schedule" />
         </span>
       )}
+      {/* The panel is one row where it has the width for it, the two answers
+          at their own size on the right; in a phone's column they share the
+          width under the match. */}
+      <div className={panel ? "mt-2 @min-[34rem]/panel:flex @min-[34rem]/panel:items-center @min-[34rem]/panel:gap-5" : "contents"}>
       {/* min-w keeps the copy readable — when space runs out the buttons wrap
           to their own row instead of crushing the text. */}
-      <div className={panel ? "@container mt-2 min-w-0" : "@container min-w-[min(14rem,100%)] flex-1"}>
+      <div className={panel ? "@container min-w-0 flex-1" : "@container min-w-[min(14rem,100%)] flex-1"}>
         <div className="font-semibold leading-snug [overflow-wrap:anywhere]">
           {heading}
         </div>
@@ -172,7 +175,7 @@ export function CheckinBanner({
             ? // px-2: two columns in a phone's hero leave each button ~137px,
               // and at the default px-4 "✗ Can't make it" broke onto two
               // lines beside a one-line "✓ I'm in".
-              "mt-3 grid grid-cols-2 gap-2 [&_button]:w-full [&_button]:px-2 [&_form]:min-w-0"
+              "mt-3 grid grid-cols-2 gap-2 [&_button]:w-full [&_button]:px-2 [&_form]:min-w-0 @min-[34rem]/panel:mt-0 @min-[34rem]/panel:flex @min-[34rem]/panel:shrink-0 @min-[34rem]/panel:[&_button]:px-5"
             : cn(
                 "grid w-full min-w-0 gap-2 sm:flex sm:w-auto sm:shrink-0 max-sm:[&_button]:h-11 max-sm:[&_button]:w-full max-sm:[&_button]:px-2",
                 remainingGames ? "grid-cols-1" : "grid-cols-2",
@@ -187,6 +190,7 @@ export function CheckinBanner({
           standinTeamName={side?.role === "standin" ? side.teamName : null}
           size={panel ? "md" : "sm"}
         />
+      </div>
       </div>
       {side ? (
         <SideSummary

@@ -82,7 +82,7 @@ function Hours({ label, ranges, change }: { label: string; ranges: TimeRange[]; 
             onClick={() => change(ranges.filter((_, n) => i !== n))}>×</Button>
         </div>
       ))}
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start">
+      <div className={cn("flex flex-wrap items-center gap-2", !ranges.length && "justify-end")}>
         {!ranges.length && <span className="text-sm text-muted">Unavailable</span>}
         {add && <Button {...secondary} data-time-add="" aria-label={"Add hours for " + label}
           onClick={() => change([...ranges, add].sort((a, b) => a.start - b.start))}>
@@ -220,14 +220,15 @@ export function PlayTimeEditor({ value, onChange, today }: Props) {
               onClick={() => replaceWeek(applyHours(week, weekend, [evening], true))}>Weekends</Button>
           </div>
         </div>
-        <div className="divide-y divide-line-soft">
+        {/* A tile per day, as many across as fit: as full-width rows the
+            controls sat at the left of an empty line. */}
+        <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr))]">
           {[...workdays, ...weekend].map(i => (
-            <fieldset key={i} data-time-day={i} className="min-w-0 py-1.5">
+            <fieldset key={i} data-time-day={i} className="min-w-0 rounded-lg border border-line-soft bg-surface-2/30 px-3 py-2">
               <legend className="sr-only">{days[i]}</legend>
-              {/* An empty day keeps to one line on a phone; hours need the width. */}
-              <div className={cn("grid min-w-0 items-start gap-2 sm:grid-cols-[7rem_minmax(0,1fr)]",
-                !week[i].length && "grid-cols-[6rem_minmax(0,1fr)]")}>
-                <span aria-hidden className={cn("font-medium sm:pt-2", !week[i].length && "pt-2")}>{days[i]}</span>
+              {/* An empty day keeps to one line; hours need the tile's width. */}
+              <div className={cn("grid min-w-0 gap-2", !week[i].length && "grid-cols-[6rem_minmax(0,1fr)] items-center")}>
+                <span aria-hidden className="font-medium">{days[i]}</span>
                 <div className="min-w-0 space-y-2">
                   <Hours label={days[i]} ranges={week[i]} change={ranges => replaceWeek(week.map((r, n) => n === i ? ranges : r))} />
                   {!!week[i].length && <CopyDay day={i} week={week} apply={replaceWeek} />}

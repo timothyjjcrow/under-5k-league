@@ -255,7 +255,7 @@ function AutomationRunnerDetails({
   const emptyTime = state === undefined ? "Unavailable" : "Never";
   return (
     <div className="space-y-5">
-      <StatStrip>
+      <StatStrip spread>
         <StatCell
           label="Last attempt"
           value={

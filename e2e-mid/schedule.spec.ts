@@ -188,7 +188,7 @@ test("player check-in and captain reschedule stay synchronized end to end", asyn
   ).toHaveCount(1);
   // The banner counts the player's own side, on phones too; the names
   // behind that count are for captains, so a player sees none.
-  await expect(page.getByText(/^1 of 5 in\b/)).toBeVisible();
+  await expect(page.getByText(/^1 of 5 in · 4 no reply$/)).toBeVisible();
   await expect(page.getByText("No reply", { exact: true })).toHaveCount(0);
   await expectNoHorizontalOverflow(page, "/schedule participant check-in");
 

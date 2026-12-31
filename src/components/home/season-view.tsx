@@ -26,6 +26,7 @@ import {
 import { SteamSignInNote } from "@/components/steam-sign-in";
 import { TiebreakerNotice } from "@/components/tiebreaker-notice";
 import {
+  Avatar,
   Badge,
   Card,
   CardBody,
@@ -36,6 +37,7 @@ import {
   PlayerLink,
   Skeleton,
   TAP_SAFE,
+  TeamCrest,
   buttonClasses,
   textLink,
 } from "@/components/ui";
@@ -737,7 +739,7 @@ export async function SeasonView({
   const myPlayoffCard =
     myTeam && myPlayoffStatus ? (
       <PlayoffTeamCard
-        team={myTeam}
+        team={{ id: myTeam.id, name: myTeam.name, logoUrl: myTeam.logoUrl }}
         status={myPlayoffStatus}
         seed={bracketSeedNames.get(myTeam.id) ?? null}
         teamName={teamName}
@@ -887,7 +889,11 @@ export async function SeasonView({
         // The week and the table answer the same visit, side by side.
         <div className="grid min-w-0 grid-cols-1 items-start gap-5 min-[1160px]:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
           <div className="min-w-0">{slate}</div>
-          {tableOrBracket}
+          {/* The side games end the short column instead of adding a row. */}
+          <div className="min-w-0 space-y-5">
+            {tableOrBracket}
+            {sideGames}
+          </div>
         </div>
       ) : (
         <>
@@ -896,8 +902,10 @@ export async function SeasonView({
         </>
       )}
       {myPlayoffCard}
-      {sideGames}
-      <div className="grid items-start gap-5 empty:hidden [grid-template-columns:repeat(auto-fit,minmax(min(23rem,100%),1fr))]">
+      {season.status === "REGULAR_SEASON" ? null : sideGames}
+      {/* The two short cards share a row at one height. The news is taller, so
+          it has its own row: beside them it left an empty column. */}
+      <div className="grid gap-5 empty:hidden [grid-template-columns:repeat(auto-fit,minmax(min(23rem,100%),1fr))]">
         <SiteResult>
           {weekUpset ? (
             <WeekHighlights
@@ -905,6 +913,7 @@ export async function SeasonView({
               match={weekUpset.match}
               upset={weekUpset.upset}
               teamName={teamName}
+              teamLogoUrl={teamLogoUrl}
             />
           ) : null}
           <Suspense fallback={null}>
@@ -912,11 +921,12 @@ export async function SeasonView({
               seasonId={season.id}
               teams={teams}
               teamName={teamName}
+              teamLogoUrl={teamLogoUrl}
             />
           </Suspense>
         </SiteResult>
-        {rail}
       </div>
+      {rail}
     </div>
   );
 }
@@ -932,10 +942,12 @@ async function WeeklyHonorsLine({
   seasonId,
   teams,
   teamName,
+  teamLogoUrl,
 }: {
   seasonId: string;
   teams: SeasonSnapshot["teams"];
   teamName: Map<string, string>;
+  teamLogoUrl: Map<string, string | null>;
 }) {
   const latest = (await getSeasonHonorReadiness(seasonId)).find(
     (row) => row.state === HONOR_WEEK_STATE.READY && row.games.length > 0,
@@ -948,7 +960,7 @@ async function WeeklyHonorsLine({
   const potw = honors.player
     ? await prisma.user.findUnique({
         where: { id: honors.player.userId },
-        select: { id: true, name: true },
+        select: { id: true, name: true, avatar: true },
       })
     : null;
   if (!potw && !honors.team) return null;
@@ -960,61 +972,72 @@ async function WeeklyHonorsLine({
   return (
     <section
       aria-labelledby="home-weekly-honors"
-      className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-2 rounded-[var(--radius)] border border-line bg-linear-to-br from-accent/5 to-surface px-4 py-3 text-sm"
+      className="flex min-w-0 flex-col rounded-[var(--radius)] border border-line bg-surface text-sm"
     >
-      <h2
-        id="home-weekly-honors"
-        className="w-full font-display text-xl font-semibold text-accent"
-      >
-        Week {latest.week} honors
-      </h2>
-      {potw ? (
-        <p className="w-full min-w-0 [overflow-wrap:anywhere]">
-          <span aria-hidden>⭐ </span>
-          <span className="text-muted">Player of the Week:</span>{" "}
-          <PlayerLink userId={potw.id} className="font-medium">
-            {potw.name}
-          </PlayerLink>
-          {best ? (
-            <span className="text-muted">
-              {" "}
-              (best game {best.kills}/{best.deaths}/{best.assists} on {bestHero}
-              )
-            </span>
-          ) : null}
-        </p>
-      ) : null}
-      {honors.team ? (
-        <p className="w-full min-w-0 [overflow-wrap:anywhere]">
-          <span aria-hidden>🛡️ </span>
-          <span className="text-muted">Team of the Week:</span>{" "}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line-soft px-4 py-3">
+        <h2 id="home-weekly-honors" className="text-lg font-semibold">
+          Week {latest.week} honors
+        </h2>
+        {/* The week's whole story (results, honors, the table, what's next). */}
+        <span className="flex flex-wrap gap-x-4 gap-y-2">
           <Link
-            href={`/teams/${honors.team.teamId}`}
-            className={cn(TAP_SAFE, "font-medium hover:text-info")}
+            href={weekWrapPath(seasonId, latest.week)}
+            className={textLink("text-sm")}
           >
-            {teamName.get(honors.team.teamId) ?? "?"}
+            Week {latest.week} wrap <LinkArrow />
           </Link>
-        </p>
-      ) : null}
-      {/* The week's whole story (results, honors, the table, what's next). */}
-      <Link
-        href={weekWrapPath(seasonId, latest.week)}
-        className={textLink("text-sm")}
-      >
-        Week {latest.week} wrap <LinkArrow />
-      </Link>
-      <Link href="/leaders#weekly-honors" className={textLink("text-sm")}>
-        All honors <LinkArrow />
-      </Link>
+          <Link href="/leaders#weekly-honors" className={textLink("text-sm")}>
+            All honors <LinkArrow />
+          </Link>
+        </span>
+      </div>
+      <div className="grid flex-1 items-center gap-x-6 gap-y-4 p-4 [grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))]">
+        {potw ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <Avatar name={potw.name} src={potw.avatar} size={48} className="shrink-0 rounded-xl" />
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <p className="text-xs text-accent">Player of the Week</p>
+              <PlayerLink userId={potw.id} className="text-base font-semibold">
+                {potw.name}
+              </PlayerLink>
+              {best ? (
+                <p className="text-xs text-muted">
+                  Best game {best.kills}/{best.deaths}/{best.assists} on {bestHero}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        {honors.team ? (
+          <div className="flex min-w-0 items-center gap-3">
+            <TeamCrest
+              name={teamName.get(honors.team.teamId) ?? "?"}
+              seed={honors.team.teamId}
+              logoUrl={teamLogoUrl.get(honors.team.teamId)}
+              size={48}
+            />
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <p className="text-xs text-accent">Team of the Week</p>
+              <Link
+                href={`/teams/${honors.team.teamId}`}
+                className={cn(TAP_SAFE, "text-base font-semibold hover:text-info")}
+              >
+                {teamName.get(honors.team.teamId) ?? "?"}
+              </Link>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }
 
 /**
- * Home's "Your team" card in the playoffs: the seed and where the team stands
- * in the bracket, in the words /teams and the team page use ("Semifinal vs
- * X", "Out in the quarterfinal (lost 1–2 to Y)"), instead of regular-season
- * rank and points, which decide nothing any more.
+ * The viewer's own team in the playoffs, as one row: its logo and seed, where
+ * it stands in the bracket in the words /teams and the team page use
+ * ("Semifinal vs X", "Out in the quarterfinal (lost 1–2 to Y)"), and the way
+ * to its page. Not regular-season rank and points, which decide nothing any
+ * more.
  */
 function PlayoffTeamCard({
   team,
@@ -1022,49 +1045,45 @@ function PlayoffTeamCard({
   seed,
   teamName,
 }: {
-  team: { id: string; name: string };
+  team: { id: string; name: string; logoUrl?: string | null };
   status: TeamPlayoffStatus;
   /** "3", or "A2" in a group-stage season (`bracketSeedLabels`). */
   seed: string | null;
   teamName: Map<string, string>;
 }) {
-  const line = (
-    <>
-      {seed != null ? (
-        <p className="text-xs uppercase text-muted">
-          Seed {/^\d+$/.test(seed) ? `#${seed}` : seed}
-        </p>
-      ) : null}
-      <PlayoffStatusLine
-        status={status}
-        teamName={teamName}
-        className="mt-1 text-sm"
-      />
-    </>
-  );
   return (
-    <Card tone="feature" className="min-w-0">
-      <CardHeader headingLevel={2} title="Your team" subtitle={team.name} />
-      <CardBody className="space-y-3">
+    <section
+      aria-labelledby="home-your-team"
+      className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 rounded-[var(--radius)] border border-line border-l-2 border-l-accent bg-surface px-4 py-3"
+    >
+      <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+        <TeamCrest name={team.name} seed={team.id} logoUrl={team.logoUrl} size={44} />
+        <div className="min-w-0">
+          <h2 id="home-your-team" className="text-xs text-muted">Your team</h2>
+          <p className="font-display text-xl font-semibold leading-tight [overflow-wrap:anywhere]">
+            {team.name}
+          </p>
+        </div>
+      </div>
+      <div className="min-w-0 flex-1 basis-60">
+        {seed != null ? (
+          <p className="text-xs text-muted">
+            Seed {/^\d+$/.test(seed) ? `#${seed}` : seed}
+          </p>
+        ) : null}
+        <PlayoffStatusLine status={status} teamName={teamName} className="text-sm" />
+      </div>
+      <div className="flex flex-wrap gap-2">
         {status.kind === "playing" ? (
-          // The series being played (or next) opens its match page.
-          <Link
-            href={`/matches/${status.matchId}`}
-            className="block rounded-lg border border-accent/30 bg-accent/5 p-3 transition-colors hover:border-accent/50"
-          >
-            {line}
+          <Link href={`/matches/${status.matchId}`} className={buttonClasses("accent", "sm")}>
+            Match page <LinkArrow />
           </Link>
-        ) : (
-          <div>{line}</div>
-        )}
-        <Link
-          href={`/teams/${team.id}`}
-          className={textLink("inline-block text-sm font-medium")}
-        >
+        ) : null}
+        <Link href={`/teams/${team.id}`} className={buttonClasses("secondary", "sm")}>
           Team page <LinkArrow />
         </Link>
-      </CardBody>
-    </Card>
+      </div>
+    </section>
   );
 }
 

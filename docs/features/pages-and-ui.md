@@ -401,8 +401,11 @@ image has changed. The rules are in `next.config.ts`, and
   `EmptyState inline` (one left-aligned line, about 56px, for an empty list
   inside a card whose header already names it; wins over `compact`);
   `CheckinBanner variant` (`strip` on `/schedule` and the match page, `panel`
-  stacked for a narrow column); `StatStrip`/`StatCell` (the one-line summary
-  band under a page title); `PageTitle compact` with `nav` (one short row:
+  one row, the match on the left and two buttons of ordinary size on the
+  right, with the buttons under it in a container narrower than 34rem);
+  `StatStrip`/`StatCell` (the one-line summary band under a page title;
+  `spread` gives a strip that spans the page even columns, or its figures
+  huddle at the left of an empty bar); `PageTitle compact` with `nav` (one short row:
   the title, a `SectionNav bare` from md and the action on the title's rule,
   no subtitle, no margin; /inhouse, whose first screen is the queue), plus
   `slim` (below sm a 20px title in a 32px row, for /inhouse's phone first
@@ -411,6 +414,23 @@ image has changed. The rules are in `next.config.ts`, and
   wear `crestInk` by default, not behind a prop, because an opt-in would leave
   white initials at about 2:1 on every yellow crest that didn't pass it. A
   contrast fix belongs at every call site.
+- **Who plays whom is `Matchup`** (`src/components/matchup.tsx`): home on the
+  left, away on the right, and the score or "vs" on the page's centre line,
+  so the eye reads one column down any list. `card` is a crest over each name
+  (/schedule's cards, TV), `compact` the same at 40px (Home's rows), `line`
+  one row with the crests beside the score (finished rounds, the week wrap,
+  tonight's finals). `SeriesScore` prints the winner's figure in gold and
+  dims the loser's; `matchupResult` names the winner. Pass `result` only when
+  the viewer may see the score: with scores hidden it stays null, or the
+  dimmed crest gives the winner away.
+- **Fill the row or shrink the box; never cram the left of a wide one.** A
+  card across the page puts its words left and its controls right, a list of
+  short things is tiles (`auto-fit`), and an ordinary button never spans the
+  page (`w-full` is for phones and narrow columns).
+- **The page's glow is drawn once** (`no-repeat` on `body` in `globals.css`).
+  `body` is one screen tall to the browser, so a repeating gradient drew its
+  cut-off edge as a faint line across every screen further down
+  (`matchup.test.ts`).
 - **The display face (`font-display`) is self-hosted Oswald**
   (`src/app/fonts/oswald.ts`, the files beside it; the licence is the link
   pictures' `src/lib/og-fonts/OFL.txt`, since the release classifier reads a
@@ -750,8 +770,10 @@ image has changed. The rules are in `next.config.ts`, and
   be false when `myMatchNight` would show; tested): on most days of the week
   nothing can show and the read never runs.
 - **The regular season pairs the Week card with the table from 1160px**
-  (`season-view.tsx`), then the side games, the upset and honors lines and
-  the news in one auto-fit band. The playoffs stay one column, because the
+  (`season-view.tsx`), with the side games under the table, where the
+  shorter column left a hole. Then the upset and honors cards share a row at
+  one height, and the news has a full-width row of its own, its posts side by
+  side. The playoffs stay one column, because the
   two-sided bracket needs the full width: the round in progress, then the
   bracket, which is Home's only list of playoff results.
 - **While a season is playing, Home's League news leaves out posts older than
@@ -831,8 +853,9 @@ image has changed. The rules are in `next.config.ts`, and
   - **"Kicked off 8:00 PM" is not "Live".** A series is LIVE only once its
     first game is in or a verified stream shows it; the board never claims
     more than that. "Game 2" hides with the scores, since it gives one away.
-- **Its open games are a list of compact rows** once the slate has two or more
-  series (`this-week.tsx`): both sides, each with its standin-aware check-in
+- **Its open games are compact tiles** once the slate has two or more
+  series (`this-week.tsx`), two across where they fit and the odd one out
+  over both columns: both sides as a `Matchup`, each with its standin-aware check-in
   count ("3/5 in", shared `matchNightRoster`, as on `/schedule`) and one
   stake line (`slateStakeLine`: "Win to qualify", "Eliminated"; nothing for
   the default "Playoff spot still open"), then the pick on one line
@@ -860,7 +883,8 @@ image has changed. The rules are in `next.config.ts`, and
   leaves Upcoming streams, even before kickoff. A separate row links up to
   three live Dota 2 players to their TV channels, with the full list on TV.
 - **The Your team card is the playoffs' only** (`PlayoffTeamCard`: the seed
-  and where the team stands in the bracket), in the auto-fit band.
+  and where the team stands in the bracket): one short row, crest and name,
+  then the seed and next series, then two small buttons.
 - **`WeeklyHonorsLine`** renders only official honors (the readiness rows
   Discord and `/leaders` use; `honorBestGame` picks the game), else nothing;
   the in-progress caveats live on `/leaders`.
@@ -868,10 +892,11 @@ image has changed. The rules are in `next.config.ts`, and
   whose series was an upset carries an amber "Upset" chip (`UpsetChip`,
   `aria-hidden`, the reason on hover), and its spoken sentence opens
   "Upset:" yet still ends "won the series · Match details"
-  (`recentResultSpoken`). `WeekHighlights` (`week-highlights.tsx`) is one
-  line beside the honors line, never inside it: the latest week's biggest
-  upset ("Week 5 upset · X beat Y 2–0, from 6 points behind going into the
-  week"), else nothing. Both judge the matches Home already loaded and add
+  (`recentResultSpoken`). `WeekHighlights` (`week-highlights.tsx`) is a
+  card beside the honors card, never inside it: the latest week's biggest
+  upset as a `Matchup` line, winner first, over why it was one ("from 6
+  points behind going into the week"), else nothing. A screen reader hears it
+  as one sentence. Both judge the matches Home already loaded and add
   no query; `week-highlights.test.ts` pins the wiring.
 - **`AdminStrip` (admins only) repeats `/admin`'s next step word for word**
   plus the Needs attention count (`adminHomeLine`). Feed `adminNextStep` and
@@ -1020,8 +1045,13 @@ the league is already draftable and many visitors have joined. Write for both.
   shared kickoff prints once in its header (`sharedKickoffTs`) and a card
   shows a time only when its own differs. The check-in counts show once
   somebody has answered or inside eight days of kickoff
-  (`checkinCountsShown`). The card's one link is an arrow whose spoken name
-  is "Match page: A vs B".
+  (`checkinCountsShown`). The card's one link covers it, reads
+  "Match details →" or "Box score →" at the foot, and is spoken as "Match
+  page: A vs B".
+- **A round's cards line up** (`levelTop`, `hasTopLine`): when one card in a
+  week carries a line above its crests, the others keep its place, so every
+  crest, name and score sits on one level. A closed round is a `Matchup` line
+  per series, crests included.
 - **Weeks after the league's focus week start closed** (`weekStartsCollapsed`
   with `openThrough`), one line per series like a finished week, with the
   reader's line marked. Five open weeks of identical cards put the page at

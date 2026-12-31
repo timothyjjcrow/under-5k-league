@@ -60,6 +60,8 @@ function render(match: Partial<MatchView>) {
 const articles = (html: string) =>
   [...html.matchAll(/<article[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
 
+/** The words a reader sees, tags dropped. */
+const words = (html: string) => html.replace(/<[^>]+>/g, " ");
 const hrefs = (html: string) =>
   [...html.matchAll(/<a[^>]*href="([^"]+)"/g)].map((m) => m[1]);
 
@@ -68,7 +70,8 @@ describe("ScheduleWeeks match cards", () => {
     const html = render({});
     // No team-page links compete with the match for the card's taps.
     expect(hrefs(html)).toEqual(["/matches/m1"]);
-    // "Match page" is the link's spoken name; the card shows an arrow.
+    // "Match page" is the link's spoken name; the card's foot shows where a
+    // tap goes.
     expect(html).toContain(
       '<span class="sr-only">Match page: Radiant Raiders vs Dire Wolves</span>',
     );
@@ -76,9 +79,10 @@ describe("ScheduleWeeks match cards", () => {
     // The link's ::after overlay covers the positioned card.
     expect(html).toMatch(/<article[^>]*class="relative /);
     expect(html).toMatch(
-      /<a class="[^"]*after:absolute after:inset-0[^"]*" href="\/matches\/m1"/,
+      /<a [^>]*class="[^"]*after:absolute after:inset-0[^"]*" href="\/matches\/m1"/,
     );
-    expect(html).not.toContain("details →");
+    expect(html).toContain('<span aria-hidden="true">Match details →</span>');
+    expect(render({ done: true, homeScore: 2, homeWin: true })).toContain('<span aria-hidden="true">Box score →</span>');
   });
 
   // The live tint was a second background COLOUR, which tailwind-merge
@@ -410,7 +414,7 @@ describe("ScheduleWeeks filters", () => {
     const html = show("team=away");
     expect(html).toContain('aria-label="0 wins, 0 draws, 2 losses"');
     expect(html).toContain("Listed first in every matchup");
-    expect(html).toMatch(/Week 1 results.*Dire Wolves.*Loss.*0–2.*Radiant Raiders/);
+    expect(words(html)).toMatch(/Dire Wolves.*Loss.*0\s*–\s*2.*Radiant Raiders/);
     expect(articles(show("team=away&week=1"))).toEqual(["Dire Wolves vs Radiant Raiders · Final score"]);
     const live = show("team=away&week=live", [
       weekOf([{
@@ -419,7 +423,7 @@ describe("ScheduleWeeks filters", () => {
       }]),
     ]);
     expect(live).toContain('aria-label="Live — series at 0–1"');
-    expect(live).toMatch(/#5.*Dire Wolves.*5 of 5 confirmed.*#2.*Radiant Raiders.*3 of 5 confirmed/);
+    expect(live).toMatch(/Dire Wolves.*#5.*5 of 5 confirmed.*Radiant Raiders.*#2.*3 of 5 confirmed/);
     expect(articles(show("week=1"))).toEqual(["Radiant Raiders vs Dire Wolves · Final score"]);
   });
 

@@ -6,12 +6,13 @@ import Link from "@/components/app-link";
 import { Countdown } from "@/components/countdown";
 import { LocalTime } from "@/components/local-time";
 import { SiteResult } from "@/components/tv-spoilers";
-import { Card, CardBody, CardHeader, LinkArrow, TeamCrest, textLink } from "@/components/ui";
+import { Card, CardBody, CardHeader, LinkArrow, textLink } from "@/components/ui";
 import type { WeekSeriesState } from "@/lib/home-slate";
 import type { SeriesUpset } from "@/lib/upsets";
 import { weekWrapPath } from "@/lib/week-wrap";
 import { cn } from "@/lib/utils";
 import { LiveChip } from "./live-chip";
+import { Matchup, SeriesScore } from "@/components/matchup";
 import { UpsetChip, recentResultSpoken } from "./week-highlights";
 
 type Kickoff = { ts: number; text: string };
@@ -148,7 +149,7 @@ export function WeekCard({
         {shown.series.length > 0 ? (
           <ul aria-label={`Week ${shown.week} series`} className={cn("grid gap-3", onNight && "border-t border-line-soft p-3 sm:p-4", shown.series.length > 1 && "@2xl:grid-cols-2")}>
             {shown.series.map((series) => (
-              <li key={series.id} className="min-w-0">
+              <li key={series.id} className="min-w-0 @2xl:last:odd:col-span-2">
                 <SeriesRow series={series} teams={teams} ownTime={!shown.kickoff} />
               </li>
             ))}
@@ -167,9 +168,13 @@ export function WeekCard({
 
 const STATE_LABEL = { final: null, unfinished: "Unfinished", late: "Awaiting result", open: null, live: null } as const;
 
-/** A scoreboard row: each side on one line with its score. */
+/** One series as a tile: the two sides either side of the score. */
 function SeriesRow({ series: m, teams, ownTime }: { series: WeekSeries; teams: Teams; ownTime: boolean }) {
   const name = (id: string) => teams[id]?.name ?? "?";
+  const side = (id: string) => ({ id, name: name(id), logoUrl: teams[id]?.logoUrl });
+  const result = m.state !== "final" ? null
+    : m.winnerId === m.homeId ? "home" as const : m.winnerId === m.awayId ? "away" as const : "draw" as const;
+  const vs = <span className="font-display text-lg text-muted">vs</span>;
   const scored = m.state === "final" || m.state === "live" || m.state === "unfinished";
   const label = m.state === "final" && m.forfeit ? "Forfeit" : STATE_LABEL[m.state];
   const top = label || m.state === "live" || (ownTime && m.state === "open") || m.upset;
@@ -177,12 +182,12 @@ function SeriesRow({ series: m, teams, ownTime }: { series: WeekSeries; teams: T
     <Link
       href={`/matches/${m.id}`}
       className={cn(
-        "flex h-full min-w-0 flex-col justify-center rounded-xl border bg-surface-2/40 px-3 py-2 text-sm transition-colors hover:border-info/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
+        "flex h-full min-w-0 flex-col justify-center rounded-xl border bg-surface-2/40 px-3 py-3 text-sm transition-colors hover:border-info/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60",
         m.state === "live" ? "border-danger/45" : "border-line",
       )}
     >
       {top ? (
-        <span className="mb-0.5 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+        <span className="mb-2 flex min-h-5 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs text-muted">
           {m.state === "live" ? <LiveChip home={m.homeScore} away={m.awayScore} /> : null}
           {m.state === "final" ? <SiteResult>{label}</SiteResult> : label}
           {ownTime && m.state === "open" ? (
@@ -191,23 +196,15 @@ function SeriesRow({ series: m, teams, ownTime }: { series: WeekSeries; teams: T
           {m.upset ? <SiteResult><UpsetChip upset={m.upset} /></SiteResult> : null}
         </span>
       ) : null}
-      {[{ id: m.homeId, score: m.homeScore }, { id: m.awayId, score: m.awayScore }].map((side) => {
-        const won = m.winnerId === side.id;
-        return (
-          <span key={side.id} className="flex min-w-0 items-center gap-2 py-0.5">
-            <TeamCrest name={name(side.id)} seed={side.id} logoUrl={teams[side.id]?.logoUrl} size={24} className="shrink-0 rounded-md" />
-            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name(side.id)}</span>
-            {scored ? (
-              <SiteResult>
-                <span className={cn("w-7 shrink-0 rounded text-center font-display text-base leading-6 tabular-nums",
-                  won ? "bg-success/15 text-success" : "bg-surface-2 text-muted")}>
-                  {side.score}
-                </span>
-              </SiteResult>
-            ) : null}
-          </span>
-        );
-      })}
+      {scored ? (
+        <SiteResult fallback={<Matchup layout="compact" home={side(m.homeId)} away={side(m.awayId)}>{vs}</Matchup>}>
+          <Matchup layout="compact" home={side(m.homeId)} away={side(m.awayId)} result={result}>
+            <SeriesScore home={m.homeScore} away={m.awayScore} result={result} live={m.state === "live"} className="text-2xl" />
+          </Matchup>
+        </SiteResult>
+      ) : (
+        <Matchup layout="compact" home={side(m.homeId)} away={side(m.awayId)}>{vs}</Matchup>
+      )}
       <span className="sr-only">
         {m.state === "final" ? (
           <SiteResult fallback="Match details">

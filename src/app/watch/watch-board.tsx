@@ -290,12 +290,13 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
         <>
         {/* Off air, TV opens on what to watch: the next planned stream, else
             the latest replay. */}
-        <Card data-tv-next className="space-y-3 bg-gradient-to-br from-surface-2 to-bg p-5">
-          <p role="status" className="text-sm text-muted">No live streams right now</p>
+        <Card data-tv-next className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:px-5">
+          <div className="min-w-0 flex-1 basis-72 space-y-1">
+          <p role="status" className="text-xs text-muted">No live streams right now</p>
           {next ? (
             <div className="space-y-1 text-sm">
               <p className="font-medium text-accent">Next planned broadcast</p>
-              <h2 className="font-display text-2xl font-semibold">{next.home.name} vs {next.away.name}</h2>
+              <h2 className="font-display text-xl font-semibold">{next.home.name} vs {next.away.name}</h2>
               <p className="text-muted">
                 <LocalTime ts={Date.parse(next.scheduledAt)} variant="full"
                   initial={next.scheduledLabel} />
@@ -308,12 +309,12 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
           ) : replay ? (
             <div className="space-y-1 text-sm">
               <p className="font-medium text-accent">Latest replay</p>
-              <h2 className="font-display text-2xl font-semibold">{replay.title}</h2>
+              <h2 className="font-display text-xl font-semibold">{replay.title}</h2>
               <p className="text-muted">Cast by {replay.caster}</p>
             </div>
           ) : (
             <>
-              <h2 className="font-display text-2xl font-semibold">Nothing planned yet</h2>
+              <h2 className="font-display text-xl font-semibold">Nothing planned yet</h2>
               <p className="max-w-2xl text-sm text-muted">
                 {guide.fixtures.length > 0
                   ? "Pick a game below to ask for a stream, or catch up on past games."
@@ -321,6 +322,7 @@ export function WatchBoard({ streams, context, requested, match, view, enabled,
               </p>
             </>
           )}
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             {replay && <Link className={next ? quick : buttonClasses("accent", "sm", "min-h-11")} href={replay.path}>
               {next ? <>Latest replay · {replay.title} <LinkArrow /></> : <>Watch the replay <LinkArrow /></>}
