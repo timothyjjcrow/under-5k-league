@@ -124,7 +124,8 @@ describe("all-history query efficiency", () => {
     const page = read("records/page.tsx");
     const found = page.indexOf("if (seasonParam && !selectedSeason) notFound();");
     expect(found).toBeGreaterThan(-1);
-    expect(page.indexOf("await getRecordBookView(selectedSeason?.id ?? null)")).toBeGreaterThan(found);
+    expect(page.indexOf("getRecordBookView(selectedSeason?.id ?? null)")).toBeGreaterThan(found);
     expect(page.match(/getRecordBookView\(/g)).toHaveLength(1);
+    expect(page.indexOf("getMomentRecords(selectedSeason?.id ?? null)")).toBeGreaterThan(found);
   });
 });

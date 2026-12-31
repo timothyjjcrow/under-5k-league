@@ -9,6 +9,9 @@ import {
   TeamCrest,
   textLink,
 } from "@/components/ui";
+import { GameStoryPanel } from "@/components/game-story";
+import type { GameStory } from "@/lib/game-story";
+import { loadGameStories } from "@/lib/game-story-service";
 import { ViewTabList, ViewTabPanel, ViewTabs, type ViewTab } from "@/components/view-tabs";
 import { boxScoreLabel, seriesPlayers, teamNetWorth } from "./match-summary";
 import { BoxScoreOrder, type SortStats } from "./box-score-order";
@@ -33,6 +36,7 @@ export async function MatchGames({
   ticketMissing: boolean;
   viewer: MatchViewer;
 }) {
+  const stories = await loadGameStories(games.map((g) => g.dotaMatchId));
   const userIds = [
     ...new Set(
       games.flatMap((g) => g.parsed.map((p) => p.userId).filter(Boolean)),
@@ -74,6 +78,7 @@ export async function MatchGames({
     <GamePanel
       key={g.id}
       game={g}
+      story={stories.get(g.dotaMatchId)}
       label={tabs[i].label}
       teamName={(id) => (id ? teamById.get(id)?.name : undefined)}
       userName={userName}
@@ -159,6 +164,7 @@ function SeriesTotals({
 /** One game: its result line, the gold split and both sides' players. */
 function GamePanel({
   game: g,
+  story,
   label,
   teamName,
   userName,
@@ -166,6 +172,8 @@ function GamePanel({
   admin,
 }: {
   game: MatchPageGame;
+  /** Its draft and gold graph, once OpenDota has them. */
+  story?: GameStory;
   label: string;
   /** One of this match's two teams, by id. */
   teamName: (id: string | null) => string | undefined;
@@ -244,6 +252,17 @@ function GamePanel({
           ))}
         </div>
       </BoxScoreOrder>
+      {story ? (
+        <GameStoryPanel
+          story={story}
+          sides={{ radiant: radiant.name, dire: dire.name }}
+          players={new Map(g.parsed.map((p) => [
+            p.heroId,
+            (p.userId ? userName.get(p.userId) : null) ?? p.personaname ?? "Unknown",
+          ]))}
+          radiantWin={g.radiantWin}
+        />
+      ) : null}
       {admin ? <GameIdentityEditor gameId={g.id} /> : null}
     </div>
   );

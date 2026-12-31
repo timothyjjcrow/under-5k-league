@@ -740,6 +740,20 @@ model Game {
   @@index([matchId])
 }
 
+// How a game went: its draft, gold lead, objectives and big moments, built from
+// OpenDota's payload (src/lib/game-story.ts). Keyed by the Dota match alone so
+// league and inhouse games share it, and holding heroes and sides, never people.
+// A row for a voided game is never read.
+model GameStory {
+  dotaMatchId String    @id
+  data        String // JSON; "{}" when OpenDota had nothing to tell
+  parsed      Boolean   @default(false) // the replay is in, so it's complete
+  checks      Int       @default(1)
+  nextCheckAt DateTime? // when to look for the replay again; null = settled
+
+  @@index([nextCheckAt])
+}
+
 // A casual, team-vs-team availability post. Scrims belong to a Season so they
 // can reuse that season's Valve league ticket, but their results never share
 // the league Match/Game projection.

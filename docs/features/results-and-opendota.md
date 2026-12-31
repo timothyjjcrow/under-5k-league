@@ -425,6 +425,30 @@ Tested in `test/integration/player-data-refresh.itest.ts`.
   (`PLAYER_DATA_REFRESH_GAMES`, 3 a run) and the manual refresh each do a
   few, so games imported before items were stored fill in over a few days.
 
+## Game stories (drafts, gold graphs, moments)
+
+- **`GameStory` holds how a game went**: bans and picks in order, Radiant's
+  gold lead each minute, objectives, each hero's multi-kills, streak, wards and
+  gold at ten minutes, and first blood (`buildGameStory`, `game-story.ts`). It
+  is keyed by the Dota match alone, so league and inhouse games share it, and
+  names heroes and sides, never people: pages find the player through the
+  game's own box score, so an identity repair is right here too.
+- **Three writers, one rule** (`game-story-service.ts`): the league import and
+  the inhouse re-grade keep the payload they already fetched
+  (`saveFetchedGameStory`, best-effort, after the commit), and the hourly pass
+  fetches the ones still missing (`fillGameStories`, 6 a pass, league first,
+  newest first). A parsed story replaces anything; an unparsed answer only
+  starts a row or books the next look, so a late one never loses a graph.
+- **The draft is there before the replay is.** An unparsed game is looked at
+  again after 30 minutes, 3 hours and a day, then left with its draft. A game
+  over two weeks old isn't: Valve has deleted its replay. A 404 settles as
+  `"{}"`; a refusal stores nothing and stops the pass.
+- **Lanes compare the richest hero on each side at 10:00**, roamers left out,
+  and under 300 gold is "Even". It never says a lane was "won".
+- **Drawn by `<GameStoryPanel>`** (`src/components/game-story.tsx`) under the
+  players on match pages and in inhouse results. A game without a story shows
+  nothing in its place. Hidden scores hide it with the box scores.
+
 ## Player questionnaire
 
 - **Fields.** `Registration.roles` (comma-separated keys, `src/lib/roles.ts`),

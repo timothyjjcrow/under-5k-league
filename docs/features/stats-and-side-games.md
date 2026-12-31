@@ -188,6 +188,12 @@ league news. Rules are pure and tested in `src/lib/` (`fantasy.ts`,
   bloodiest, biggest stomp, closest (20+ kills), most kills in defeat.
 - **Never add "Most deaths"**: the book doesn't name anyone for their worst
   game. **Unreported is not a record**: 0-0 or 0-duration games never qualify.
+- **Big moments is its own tab** (`moment-records.ts`, `getMomentRecords`):
+  multi-kills (every rampage, up to 20), kill streaks, first blood, wards,
+  stacks and the biggest comeback, from the games whose replay has been read
+  ([game stories](results-and-opendota.md#game-stories-drafts-gold-graphs-moments)).
+  They stay out of `leagueRecords`: stories arrive days late and in any order,
+  so a "new record" post or a watched mark would be wrong.
 - **The first achiever keeps a tie**, so every reader orders games with
   `compareRecordChronology` (start time, unknown last, then id); the page says
   so.

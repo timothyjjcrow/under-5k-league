@@ -22,6 +22,7 @@ import {
 import { failedLobbyReason } from "@/lib/inhouse-end-reason";
 import { inhouseLobbyCode } from "@/lib/inhouse";
 import { voidInhouseResult } from "@/app/actions/inhouse-admin";
+import { loadGameStories } from "@/lib/game-story-service";
 import { InhouseBoxScore } from "@/components/inhouse-box-score";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { LocalTime } from "@/components/local-time";
@@ -98,6 +99,9 @@ export default async function InhouseHistoryPage({
           select: HISTORY_RESULT_SELECT,
         })
       : null);
+  const story = expanded?.dotaMatchId
+    ? (await loadGameStories([expanded.dotaMatchId])).get(expanded.dotaMatchId)
+    : undefined;
   const linkedOutsidePage = !!expanded && !inPage;
   const displayedLobbies = linkedOutsidePage
     ? [expanded!, ...lobbies]
@@ -423,6 +427,7 @@ export default async function InhouseHistoryPage({
                             avatarMap={avatarMap}
                             eloDeltas={lobby.eloDeltas}
                             roster={roster}
+                            story={story}
                           />
                         </div>
                       ) : null}

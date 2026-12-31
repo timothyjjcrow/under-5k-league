@@ -54,6 +54,16 @@ test("a completed match page renders the box score with an MVP chip", async ({
   await page.goto(`${matchUrl}#${side}`);
   await expect(page.locator(`#${side}`)).toBeInViewport();
   await expect(gameTabs.getByRole("tab", { name: /^Game 2/ })).toHaveAttribute("aria-selected", "true");
+  // How the game went: the gold lead reads out under the finger, and the
+  // draft lists both teams' five picks in order.
+  const box = page.locator(new URL(page.url()).hash).locator("xpath=ancestor-or-self::*[starts-with(@id,'game-')][1]");
+  const graph = box.getByRole("img", { name: /^Gold lead over \d+ minutes\./ });
+  await graph.scrollIntoViewIfNeeded();
+  await graph.hover();
+  await expect(box.getByText(/^\d+:00$/).first()).toBeVisible();
+  await expect(box.getByRole("list", { name: "Picks, in order" })).toHaveCount(2);
+  await expect(box.getByRole("list", { name: "Picks, in order" }).first().getByRole("listitem")).toHaveCount(5);
+  await expect(box.getByRole("heading", { name: "Big moments" })).toBeVisible();
   await openPageTab(page, "Games", "Totals");
   await expect(page.locator("#series-totals")).toBeVisible();
   await page.locator('summary[aria-label="More for this match"]').click();

@@ -20,6 +20,7 @@ import {
   parseInhouseBox,
   type InhouseBoxPlayer,
 } from "./inhouse-box";
+import { saveFetchedGameStory } from "./game-story-service";
 import { gradeInhouseResult } from "./inhouse-grade-service";
 import {
   INHOUSE_REGRADE_PREFIX,
@@ -203,6 +204,8 @@ export async function regradeDueInhouseGame(
   if (!canStartOpenDotaFetch(options)) return "idle";
 
   const od = await fetchOpenDotaMatch(marker.dotaMatchId, options);
+  // The same answer carries the game's draft and gold graph.
+  if (od && String(od.match_id) === marker.dotaMatchId) await saveFetchedGameStory(od, nowMs);
   const lines =
     od && String(od.match_id) === marker.dotaMatchId
       ? withParsedStats(box, od)

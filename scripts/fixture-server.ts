@@ -14,7 +14,7 @@
 // seeder). Add `-- --no-seed` to serve what is already there, or `-- --dry-run`
 // to print the target database, folder and commands without running them.
 // Seeder knobs pass through: PLAYERS/CAPTAINS (signups) and FIXTURE_TEAMS (the
-// others). Sign in with /api/auth/dev (?admin=1 for an admin); ALLOW_DEV_LOGIN
+// others, which also take INHOUSE_GAMES=60 for inhouse history). Sign in with /api/auth/dev (?admin=1 for an admin); ALLOW_DEV_LOGIN
 // is set for these servers only.
 //
 // Safety: the database path is fixed here, never read from the environment,

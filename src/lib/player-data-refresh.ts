@@ -6,6 +6,7 @@
 // never overwrite stored data with a failed fetch, and re-assert the linked
 // Dota account in every write.
 
+import { fillGameStories } from "./game-story-service";
 import { prisma } from "./prisma";
 import { fetchPubStats, fetchRankTier } from "./dota";
 import {
@@ -279,6 +280,8 @@ const PLAYER_DATA_REFRESH_INTERVAL_SECONDS = 55 * 60;
 export const PLAYER_DATA_REFRESH_ACCOUNTS = 4;
 /** Older stored games given report-card stats per pass: 1 call each. */
 const PLAYER_DATA_REFRESH_GAMES = 3;
+/** Recorded games given their draft and gold graph per pass: 1 call each. */
+const PLAYER_DATA_REFRESH_STORIES = 6;
 /**
  * After OpenDota refuses a call (a rate limit or an outage) the next pass
  * waits this much longer than usual. The same budget carries live result
@@ -302,6 +305,8 @@ export type AutomaticPlayerDataRefresh = {
   steamProfiles: number;
   accounts: number;
   games: number;
+  /** Games whose draft or gold graph came in (fillGameStories). */
+  stories: number;
   /** OpenDota refused a call, so the next pass was pushed back. */
   backedOff: boolean;
 };
@@ -340,6 +345,7 @@ export async function refreshPlayerDataAutomatically(
     steamProfiles: 0,
     accounts: 0,
     games: 0,
+    stories: 0,
     backedOff: false,
   };
   // Not enough time for even one account: leave the pass unclaimed so the
@@ -493,6 +499,16 @@ export async function refreshPlayerDataAutomatically(
     games = enriched.enriched;
     if (enriched.stoppedOnFailure) refused = true;
   }
+  let stories = 0;
+  if (!refused && timeLeft(options, GAME_START_BUDGET_MS)) {
+    const filled = await fillGameStories(PLAYER_DATA_REFRESH_STORIES, {
+      deadlineMs,
+      signal: options.signal,
+      minStartMs: GAME_START_BUDGET_MS,
+    });
+    stories = filled.saved;
+    if (filled.stoppedOnFailure) refused = true;
+  }
 
   if (refused) {
     // A later timestamp keeps claimThrottle refusing until it has aged a
@@ -502,5 +518,5 @@ export async function refreshPlayerDataAutomatically(
       new Date(nowMs + PLAYER_DATA_REFRESH_BACKOFF_MS).toISOString(),
     );
   }
-  return { ran: true, steamProfiles, accounts, games, backedOff: refused };
+  return { ran: true, steamProfiles, accounts, games, stories, backedOff: refused };
 }

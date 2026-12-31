@@ -1,3 +1,4 @@
+import { momentRecords } from "./moment-records";
 import { decodeGamePlayers, trustedGamePlayers } from "./player-stats";
 import { cache } from "react";
 import { prisma } from "./prisma";
@@ -167,6 +168,31 @@ export async function fetchRecordBookView(seasonId: string | null) {
   return recordBookView(await fetchAllGamesForRecords(), seasonId);
 }
 export const getRecordBookView = createPublicSnapshot("record-book-view-v3", fetchRecordBookView);
+
+/** The Record book's "Big moments" tab for one scope, with the names of the
+ *  matches its marks came from. */
+export async function fetchMomentRecords(seasonId: string | null) {
+  const [games, stories] = await Promise.all([
+    prisma.game.findMany({
+      ...(seasonId === null ? {} : { where: { match: { seasonId } } }),
+      select: {
+        id: true, matchId: true, dotaMatchId: true, radiantWin: true, startTime: true, players: true,
+        match: { select: { seasonId: true, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } } },
+      },
+    }),
+    prisma.gameStory.findMany({ where: { parsed: true }, select: { dotaMatchId: true, data: true } }),
+  ]);
+  const storyOf = new Map(stories.map((s) => [s.dotaMatchId, s.data]));
+  const view = momentRecords(games.flatMap(({ match, dotaMatchId, ...game }) => {
+    const story = storyOf.get(dotaMatchId);
+    return story ? [{ ...game, seasonId: match.seasonId, story }] : [];
+  }));
+  const used = new Set(view.rows.flatMap((row) => row.marks.map((mark) => mark.matchId)));
+  const matchups = new Map(games.filter((g) => used.has(g.matchId)).map((g) =>
+    [g.matchId, { matchId: g.matchId, home: g.match.homeTeam.name, away: g.match.awayTeam.name }]));
+  return { ...view, matchups: [...matchups.values()] };
+}
+export const getMomentRecords = createPublicSnapshot("moment-records-v1", fetchMomentRecords);
 
 /** The Hall of Fame's and /players' career inputs: appearances folded per
  *  match, player and team (match outcomes and champions are read fresh by the

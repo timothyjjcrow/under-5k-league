@@ -33,6 +33,7 @@ import { LEAGUE_CONFIG } from "@/lib/league-config";
 import { singleSearchParam } from "@/lib/search-params";
 import { inhousePlayedAt } from "@/lib/inhouse-history";
 import { RecentResult } from "./recent-result";
+import { loadGameStories } from "@/lib/game-story-service";
 import { InhouseRoom } from "@/components/inhouse-room";
 import { DuelLadderCard } from "./duel-ladder-card";
 import { InhouseBansCard } from "./bans-card";
@@ -582,6 +583,7 @@ async function RecentResults() {
     );
   }
 
+  const stories = await loadGameStories(results.map((r) => r.lobby.dotaMatchId));
   const avatarIds = [
     ...new Set(
       results.flatMap((r) =>
@@ -614,6 +616,7 @@ async function RecentResults() {
           players={r.players}
           avatarMap={avatarMap}
           eloDeltas={r.eloDeltas}
+          story={r.lobby.dotaMatchId ? stories.get(r.lobby.dotaMatchId) : undefined}
         />
       ))}
     </div>
