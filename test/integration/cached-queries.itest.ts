@@ -206,7 +206,7 @@ describe("cached-queries data-equivalence", () => {
         id: true, matchId: true, startTime: true, durationSecs: true, radiantWin: true, players: true,
         match: {
           select: {
-            week: true,
+            week: true, phase: true, bracketSlot: true,
             homeTeam: { select: { id: true, name: true } },
             awayTeam: { select: { id: true, name: true } },
           },
@@ -214,7 +214,8 @@ describe("cached-queries data-equivalence", () => {
       },
     });
     const expected = inline.map(({ match, ...game }) => ({
-      ...game, week: match.week, homeTeam: match.homeTeam, awayTeam: match.awayTeam,
+      ...game, homeTeam: match.homeTeam, awayTeam: match.awayTeam,
+      match: { week: match.week, phase: match.phase, bracketSlot: match.bracketSlot },
     }));
     const heroGames = await fetchSeasonHeroGames(a.season.id);
     expect(sortById(heroGames, "id")).toEqual(sortById(expected, "id"));
