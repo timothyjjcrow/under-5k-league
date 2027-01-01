@@ -19,7 +19,7 @@ export function OtherGameFold({
 }: {
   name: string;
   code: string;
-  text: string;
+  text: ReactNode;
   jumpGroup?: string;
   /** Open for an admin with no game of their own: they came to run it. */
   defaultOpen?: boolean;

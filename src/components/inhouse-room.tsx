@@ -109,6 +109,7 @@ import {
 } from "@/lib/inhouse-room-view";
 import { InhouseAdminTools } from "@/components/inhouse/admin-tools";
 import { DuelSection } from "@/components/inhouse/duel-section";
+import { LiveInhouseText } from "@/components/inhouse/live-score";
 import { OtherGameFold } from "@/components/inhouse/other-game-fold";
 import { duelStake } from "@/lib/inhouse-duel";
 
@@ -1285,7 +1286,12 @@ export function InhouseRoom({
         key={l.id}
         name={label ?? (lobby ? inhouseGameLabel(l.slot) : "Live game")}
         code={inhouseLobbyCode(l.id)}
-        text={`is ${lobby ? "also " : ""}live · ${roomStageLabel(l.status)}`}
+        text={
+          <>
+            {`is ${lobby ? "also " : ""}live · ${roomStageLabel(l.status)}`}
+            <LiveInhouseText id={l.id} playing={l.status === "IN_PROGRESS"} />
+          </>
+        }
         jumpGroup={label ?? (lobby ? inhouseGameLabel(l.slot) : undefined)}
         defaultOpen={!lobby && state.me.isAdmin}
       >

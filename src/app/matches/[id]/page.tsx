@@ -299,7 +299,7 @@ export default async function MatchDetailPage({
         <LiveGameCard
           matchId={match.id}
           kickoffMs={match.scheduledAt!.getTime()}
-          initial={peekLiveGames(renderedAt)[match.id] ?? null}
+          initial={peekLiveGames(renderedAt).games[match.id] ?? null}
           home={match.homeTeam.name}
           away={match.awayTeam.name}
           gameNumber={match.bestOf > 1 && games.length < match.bestOf ? games.length + 1 : null}

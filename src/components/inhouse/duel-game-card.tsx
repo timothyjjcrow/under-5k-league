@@ -14,6 +14,7 @@ import { INHOUSE_DUEL_STATUS } from "@/lib/constants";
 import { formatLeagueMatchTime } from "@/lib/match-time";
 import { DUEL_BOT_OFF_NOTE, duelStageLabel, type DuelGameView } from "@/lib/inhouse-duel";
 import { cn } from "@/lib/utils";
+import { LiveDuelLine } from "@/components/inhouse/live-score";
 import { sideMeta } from "@/components/inhouse/shared";
 
 /** "12:05" — minutes and seconds left on a 1v1 clock. */
@@ -285,6 +286,12 @@ export function DuelGameCard({
           </p>
         </div>
       </div>
+
+      <LiveDuelLine
+        id={game.id}
+        playing={game.status === INHOUSE_DUEL_STATUS.PLAYING}
+        players={iAmRadiant ? [game.radiant, game.dire] : [game.dire, game.radiant]}
+      />
 
       {accepting ? (
         <DuelAcceptPanel

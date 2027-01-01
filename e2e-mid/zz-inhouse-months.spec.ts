@@ -44,7 +44,8 @@ test("a finished inhouse month names its champion", async ({ page }) => {
     await expect(page.locator("#inhouse-ladder")).toContainText(champion.name);
     await expect(page.locator("#inhouse-ladder")).toContainText("3 games");
     await page.goto(`/players/${champion.id}`);
-    await expect(page.getByText(/^Inhouse champion · \w+ \d{4}$/)).toBeVisible();
+    // Only what shows: a streamed page holds a hidden copy until it swaps in.
+    await expect(page.getByText(/^Inhouse champion · \w+ \d{4}$/).filter({ visible: true })).toHaveCount(1);
     noErrors();
   } finally {
     await db.inhouseLobby.deleteMany({ where: { id: { startsWith: prefix } } });
