@@ -469,3 +469,32 @@ Tested in `test/integration/player-data-refresh.itest.ts`.
 - **Never drop half an old answer.** New text goes to `captainNote` and clears
   `statement`; an unchanged submit leaves an old two-part row alone; every
   surface shows old rows joined via `aboutText` (`src/lib/about-you.ts`).
+
+## Live scores
+
+`live-game.ts` (pure, tested), `live-game-service.ts`
+(`test/integration/live-games.itest.ts`), `GET /api/live`,
+`src/components/live-game.tsx` (`e2e-mid/live-scores.spec.ts`).
+
+- **Valve's `GetLiveLeagueGames`, not OpenDota,** whose `/live` never lists
+  our games. It lists any lobby on a league ticket, spectators or not, so a
+  series needs the season's `dotaLeagueId`; a lobby hosted without the ticket
+  shows nothing. It also lists inhouse games and 1v1s (seen on 2026-12-31),
+  which no page shows yet.
+- **The one outside call a public read may start.** Every reader shares one
+  answer kept on `globalThis` in the process (Rule P): Valve is asked at most
+  once every `LIVE_GAME_REFRESH_MS`, only while a page asks, and only when a
+  series is inside its hours (`liveGameWindow`). Nothing is written, so it
+  needs no worker step and no gate wake. Don't copy this for anything that
+  changes league state or spends OpenDota's budget.
+- **It never decides a result.** Scores and series status still come only from
+  the import.
+- **A game belongs to a series when three known players sit on each side**
+  (`homeIsRadiant`): roster and booked standins, by Dota account.
+- **Gold is always old** (`LIVE_GOLD_DELAY_SECONDS`): Dota hides the enemy's
+  gold, and a player can open the page mid-game. Items, positions, Roshan's
+  timer and anyone's net worth never leave the server.
+- **Unreachable isn't over.** After a failed read the last score stands for
+  `LIVE_GAME_STALE_MS`, then goes. An answer without the game clears it.
+- **One loop per page** however many series it lists, stopped by a hidden tab
+  and by the end of the series' hours. "Hide results" hides all of it.
