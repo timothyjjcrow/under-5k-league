@@ -130,7 +130,6 @@ export default async function PlayerProfilePage({
           poolListed={!!season}
           accountId={effectiveDotaAccountId(user)}
           pubScout={pubs.record}
-          checkedLabel={pubs.checkedLabel}
           nowMs={nowMs}
           liveMmr={liveMmr}
         />

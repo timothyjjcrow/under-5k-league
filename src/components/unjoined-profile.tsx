@@ -45,7 +45,6 @@ export function UnjoinedProfile({
   poolListed,
   accountId,
   pubScout,
-  checkedLabel,
   nowMs,
   liveMmr,
 }: {
@@ -62,8 +61,6 @@ export function UnjoinedProfile({
   poolListed: boolean;
   accountId: number | null;
   pubScout: PoolPub | null;
-  /** How long ago that snapshot was taken ("3d ago"). */
-  checkedLabel: string | null;
   nowMs: number;
   liveMmr?: React.ReactNode;
 }) {
@@ -120,7 +117,6 @@ export function UnjoinedProfile({
           {pubScout && pubHasWindow(pubScout) ? (
             <span className="tabular-nums" title={pubTitle(pubScout, nowMs)}>
               {pubToken(pubScout, nowMs)}
-              {checkedLabel ? `, checked ${checkedLabel}` : null}
             </span>
           ) : null}
         </div>

@@ -1,5 +1,5 @@
 // Who the moderators are (Tim, 2027-01-01). An admin adds and removes them
-// on /admin/system, per site. The grant is User.moderatorAt, which
+// on /admin/people, per site. The grant is User.moderatorAt, which
 // getSessionUser reads with the rest of the row, so a removal takes effect
 // on that person's next request.
 

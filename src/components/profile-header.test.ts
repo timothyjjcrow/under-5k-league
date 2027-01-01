@@ -24,9 +24,9 @@ const props: ComponentProps<typeof ProfileHeader> = {
 
 const newcomer: ComponentProps<typeof UnjoinedProfile> = {
   user: { ...props.user, profileUrl: "https://steamcommunity.com/id/aster", rankTier: 54, fhUnavailable: null },
-  isSelf: false, poolListed: false, accountId: 4242, nowMs: 0, checkedLabel: "2d ago",
+  isSelf: false, poolListed: false, accountId: 4242, nowMs: 3 * 86_400_000,
   pubScout: {
-    recentWins: 54, recentLosses: 46, lastPlayedAt: null, checkedAt: null, topHeroes: [], scout: null,
+    recentWins: 54, recentLosses: 46, lastPlayedAt: null, checkedAt: 86_400_000, topHeroes: [], scout: null,
   },
 };
 
@@ -114,7 +114,8 @@ describe("player profile identity panel", () => {
     expect(html).toContain('href="https://www.dotabuff.com/players/4242"');
     expect(html).toContain('href="https://www.opendota.com/players/4242"');
     expect(html).toContain("Legend 4");
-    expect(html).toContain("checked 2d ago");
+    // Said once: the record already carries its date.
+    expect(html).toContain(">Pubs 54% in last 100 · checked 2d ago<");
     // Unknown match-data privacy says nothing; private data says so.
     expect(html).not.toContain("match data is private");
     const hidden = renderToStaticMarkup(createElement(UnjoinedProfile, {

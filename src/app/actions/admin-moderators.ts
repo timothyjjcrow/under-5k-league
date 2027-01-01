@@ -1,6 +1,6 @@
 "use server";
 
-// Adding and removing moderators, from /admin/system. Admins only: a
+// Adding and removing moderators, from /admin/people. Admins only: a
 // moderator can't make another (staff-permissions.ts).
 
 import type { ActionResult } from "@/lib/action-result";

@@ -18,7 +18,7 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/auth", () => ({
   requireUser: vi.fn(),
   // Staff actions ask requireStaff; here it is the same mock as requireAdmin.
-  get requireStaff() { return this.requireAdmin; },
+  get requireStaff(): unknown { return (this as unknown as { requireAdmin: unknown }).requireAdmin; },
   requireAdmin: vi.fn(),
   getSessionUser: vi.fn(async () => null),
 }));
