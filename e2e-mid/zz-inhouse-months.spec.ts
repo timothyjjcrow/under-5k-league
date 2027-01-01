@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { expect, test } from "@playwright/test";
+import { leagueMonthWindow } from "../src/lib/schedule";
 import { MID_DB_URL } from "../playwright.midseason.config";
 import { expectNoHorizontalOverflow, trackPageErrors } from "./helpers";
 
@@ -19,9 +20,10 @@ test("a finished inhouse month names its champion", async ({ page }) => {
   const prefix = `months-${randomUUID()}`;
   const [champion, rival] = await Promise.all(["Captain Kunkka", "Late Lancer"].map((name, i) =>
     db.user.create({ data: { steamId: `${prefix}-${i}`, name } })));
-  // The middle of last month, so no time zone moves it.
-  const now = new Date();
-  const day = (n: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 12 + n, 20));
+  // The middle of last month on the league's clock: for some hours around the
+  // 1st, UTC and the league are in different months.
+  const monthStart = leagueMonthWindow(Date.now()).start.getTime();
+  const day = (n: number) => new Date(monthStart - (16 - n) * 86_400_000);
   const noErrors = trackPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   try {
