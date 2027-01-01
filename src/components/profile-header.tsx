@@ -5,6 +5,7 @@ import { Carving } from "@/components/carving/carving";
 import carving from "@/components/carving/carving.module.css";
 import { ContextBackLink, SourceBackLink } from "@/components/context-back-link";
 import { PlayerSeasonCard } from "@/components/player-season-card";
+import { OutboundLinks } from "@/components/unjoined-profile";
 import { ProfileCareerLinks } from "@/components/profile-career-links";
 import { playerGamesPath, type ProfileCareerScope } from "@/lib/career-links";
 import { ShareButton } from "@/components/share-button";
@@ -74,6 +75,7 @@ export function ProfileHeader({
   form,
   together,
   signupAbout,
+  liveMmr,
   follow,
   tabs,
 }: {
@@ -128,6 +130,8 @@ export function ProfileHeader({
   together?: React.ReactNode;
   /** What they wrote about themselves on the signup. */
   signupAbout: string | null;
+  /** The number their inhouses use (ProfileLiveMmr). */
+  liveMmr?: React.ReactNode;
 }) {
   const positions = parseRoles(signup?.roles);
   const roles = DOTA_ROLES.filter(({ key }) => positions.includes(key));
@@ -297,36 +301,7 @@ export function ProfileHeader({
                   Match broadcasts →
                 </Link>
               )}
-              {user.profileUrl ? (
-                <a
-                  href={user.profileUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={textLink()}
-                >
-                  Steam ↗
-                </a>
-              ) : null}
-              {accountId ? (
-                <>
-                  <a
-                    href={`https://www.dotabuff.com/players/${accountId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={textLink()}
-                  >
-                    Dotabuff ↗
-                  </a>
-                  <a
-                    href={`https://www.opendota.com/players/${accountId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={textLink()}
-                  >
-                    OpenDota ↗
-                  </a>
-                </>
-              ) : null}
+              <OutboundLinks profileUrl={user.profileUrl} accountId={accountId} />
               {canSeeLeagueContact ? (
                 <DiscordTag
                   name={user.discordName}
@@ -375,6 +350,7 @@ export function ProfileHeader({
                 )}
               </p>
             ) : null}
+            {liveMmr}
           </div>
         ) : null}
       </div>
@@ -487,65 +463,6 @@ function LatestGames({ games, href }: { games: RecentGame[]; href: string }) {
           })}
         </div>
       </SiteResult>
-    </div>
-  );
-}
-
-/** The whole profile of an account that has joined nothing yet. */
-export function UnjoinedProfile({
-  user,
-  isSelf,
-  poolListed,
-}: {
-  user: { name: string; avatar: string | null; role: string };
-  isSelf: boolean;
-  /** As ProfileHeader's: no back link to a pool the menus hide. */
-  poolListed: boolean;
-}) {
-  return (
-    <div className="space-y-6">
-      <div className={cn("landscape-band", styles.cover)}>
-        <Carving place="profile" />
-        {poolListed ? (
-          <div className="landscape-tools">
-            <ContextBackLink href="/players" className={textLink("text-sm")}>
-              ← All players
-            </ContextBackLink>
-          </div>
-        ) : null}
-        <div className={styles.banner}>
-          <div className={cn(styles.identity, carving.shade)}>
-            <Avatar
-              name={user.name}
-              src={user.avatar}
-              size={72}
-              className="rounded-xl bg-surface-2 font-display text-2xl font-bold text-fg ring-1 ring-white/25 max-sm:h-14! max-sm:w-14!"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="font-display text-3xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
-                  {user.name}
-                </h1>
-                {user.role === "ADMIN" ? (
-                  <Badge tone="accent">Admin</Badge>
-                ) : null}
-              </div>
-              <p className="mt-1 text-sm text-muted">
-                Hasn&apos;t joined a season yet
-              </p>
-              {isSelf ? (
-                <p className="mt-2.5 text-sm text-muted">
-                  Your profile fills in once you sign up for a season or play an
-                  inhouse.{" "}
-                  <Link href="/me" className={textLink()}>
-                    Open Settings <LinkArrow />
-                  </Link>
-                </p>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

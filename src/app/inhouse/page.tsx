@@ -221,7 +221,7 @@ export default async function InhousePage({
     if (action === "join") redirect(INHOUSE_QUEUE_INVITE_PATH);
   }
 
-  // The player's fixed MMR, if any (an admin's inhouse MMR, else their most
+  // The player's fixed MMR, if any (an admin's live MMR, else their most
   // recent league signup's: the join panel shows it instead of an MMR
   // field), and the medal so the join panel can explain the MMR check for
   // everyone else (the server clamps implausible typed values to the medal

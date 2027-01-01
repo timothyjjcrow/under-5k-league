@@ -1,7 +1,8 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ProfileHeader, UnjoinedProfile } from "./profile-header";
+import { ProfileHeader } from "./profile-header";
+import { UnjoinedProfile } from "./unjoined-profile";
 import { ProfileMatchHistory } from "./profile-match-history";
 import { profileCareerScope } from "@/lib/career-links";
 import { seasonHistoryView } from "@/lib/profile-history";
@@ -18,6 +19,14 @@ const props: ComponentProps<typeof ProfileHeader> = {
   card: {
     season: null, role: null, team: null, stoodInFor: null, rankTier: null,
     mmr: null, heroes: [], grade: null, titles: [], mvps: 0, records: 0,
+  },
+};
+
+const newcomer: ComponentProps<typeof UnjoinedProfile> = {
+  user: { ...props.user, profileUrl: "https://steamcommunity.com/id/aster", rankTier: 54, fhUnavailable: null },
+  isSelf: false, poolListed: false, accountId: 4242, nowMs: 0, checkedLabel: "2d ago",
+  pubScout: {
+    recentWins: 54, recentLosses: 46, lastPlayedAt: null, checkedAt: null, topHeroes: [], scout: null,
   },
 };
 
@@ -64,7 +73,7 @@ describe("player profile identity panel", () => {
 
   it.each([true, false])("shows the player pool link on both profiles only when listed (poolListed=%s)", (poolListed) => {
     const unjoined = renderToStaticMarkup(createElement(UnjoinedProfile, {
-      user: props.user, isSelf: false, poolListed,
+      ...newcomer, poolListed,
     }));
     for (const html of [render({ poolListed }), unjoined]) {
       expect(html.match(/href="\/players"/g) ?? []).toHaveLength(poolListed ? 1 : 0);
@@ -82,9 +91,9 @@ describe("player profile identity panel", () => {
     expect(render({})).not.toContain('href="/meta/');
   });
 
-  it("spans the profile with one decorative carving and keeps unjoined accounts private", () => {
+  it("spans the profile with one decorative carving and keeps a new account's Discord private", () => {
     const unjoined = renderToStaticMarkup(createElement(UnjoinedProfile, {
-      user: props.user, isSelf: false, poolListed: false,
+      ...newcomer,
     }));
     const withCard = render({ card: { ...props.card, mmr: 2500 } });
     expect(withCard).toContain("player-season-card");
@@ -96,6 +105,22 @@ describe("player profile identity panel", () => {
     expect(unjoined).not.toContain("private-handle");
     expect(unjoined).not.toContain("player-season-card");
     expect(unjoined).not.toContain('href="/meta/');
+  });
+
+  it("shows someone new everything to look them up by, from their first sign-in", () => {
+    const html = renderToStaticMarkup(createElement(UnjoinedProfile, newcomer));
+    expect(html).toContain("Hasn&#x27;t joined a season yet");
+    expect(html).toContain('href="https://steamcommunity.com/id/aster"');
+    expect(html).toContain('href="https://www.dotabuff.com/players/4242"');
+    expect(html).toContain('href="https://www.opendota.com/players/4242"');
+    expect(html).toContain("Legend 4");
+    expect(html).toContain("checked 2d ago");
+    // Unknown match-data privacy says nothing; private data says so.
+    expect(html).not.toContain("match data is private");
+    const hidden = renderToStaticMarkup(createElement(UnjoinedProfile, {
+      ...newcomer, user: { ...newcomer.user, fhUnavailable: true },
+    }));
+    expect(hidden).toContain("Their Dota match data is private");
   });
 
   it("names signup positions and links played games to the individual box score", () => {

@@ -1,4 +1,4 @@
-// An admin's inhouse MMR and medal for any player, signed up for the league
+// An admin's live MMR and medal for any player, signed up for the league
 // or not (Tim, 2026-10-17): the save and /admin/inhouse-players' reads. The
 // form's rules and words are in inhouse-rating.ts; joinQueue uses the MMR
 // (inhouseFixedMmr) and the cap judges the medal.
@@ -39,7 +39,7 @@ export type InhouseRatingSaveResult =
   | { ok: false; error: string };
 
 /**
- * Save an admin's inhouse MMR and medal for one player. No signup is needed:
+ * Save an admin's live MMR and medal for one player. No signup is needed:
  * the MMR lives on the player (`User.inhouseMmr`), and the medal is the
  * site-wide one the league editor (setPlayerRank) also corrects, so a manual
  * medal shows on every page and survives OpenDota refreshes.
@@ -317,4 +317,9 @@ async function loadRows(ids: string[]): Promise<InhouseRatingRow[]> {
       },
     ];
   });
+}
+
+/** One player's live MMR facts, for their profile. Null: no such player. */
+export async function loadLiveMmrRow(userId: string): Promise<InhouseRatingRow | null> {
+  return (await loadRows([userId]))[0] ?? null;
 }

@@ -479,7 +479,7 @@ describe("the inhouse queue", () => {
     ).toMatchObject({ mmr: 5420 });
   });
 
-  it("an admin's inhouse MMR beats the approval's at the queue", async () => {
+  it("an admin's live MMR beats the approval's at the queue", async () => {
     const player = await overTheLine();
     await approvedFor(player, 5420);
     await prisma.user.update({ where: { id: player.id }, data: { inhouseMmr: 4900 } });

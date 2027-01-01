@@ -34,7 +34,7 @@ type RowBan = { endsAt: Date | null; reason: string };
 const MMR_FORMAT = new Intl.NumberFormat("en-US");
 
 /**
- * An admin's inhouse MMR and medal for any player, signed up for the league
+ * An admin's live MMR and medal for any player, signed up for the league
  * or not (Tim, 2026-10-17), on the Inhouse tab. Every inhouse join uses the
  * MMR set here, over a league signup's and anything typed; the medal is the
  * site-wide one. Find a player by name, Steam ID or profile link, or pick
@@ -67,7 +67,7 @@ export async function InhousePlayersSection({ search }: { search: string | null 
             headingLevel={2}
             title="Inhouse players"
             subtitleBelow
-            subtitle="Set anyone's inhouse MMR and medal, or ban them from inhouse games. The MMR set here is used over their signup's and anything they type."
+            subtitle="Set anyone's live MMR and medal, or ban them from inhouse games. The live MMR is used for inhouses only; the league keeps their signup MMR."
             action={
               <Link href="/inhouse" className={buttonClasses("secondary", "sm")}>
                 Inhouse room

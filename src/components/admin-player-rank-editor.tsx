@@ -38,7 +38,7 @@ export function AdminPlayerRankEditor({
         <p className="text-sm font-medium text-fg">{name}</p>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="min-w-0 space-y-1 text-xs text-muted">
-            <span>Season MMR</span>
+            <span>Signup MMR</span>
             <input
               name="mmr" type="number" min={0} max={12000} step={1} required
               defaultValue={mmr} readOnly={mmrLocked}
@@ -64,7 +64,8 @@ export function AdminPlayerRankEditor({
           </label>
         </div>
         <p className="text-xs text-muted">
-          MMR applies to this season. The medal appears across the site.
+          The signup MMR is for league games this season; inhouses use the live
+          MMR once one is set. The medal appears across the site.
           {mode === "manual"
             ? " Manual medals stay in place when OpenDota refreshes."
             : rankTierManual

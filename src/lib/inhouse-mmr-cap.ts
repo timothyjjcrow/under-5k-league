@@ -29,13 +29,13 @@ export type InhouseSmurfFacts = {
 
 /**
  * Where the MMR a queue join stores came from (joinQueue's trust chain): an
- * admin's inhouse MMR for the player, as set; else the newest league
+ * admin's live MMR for the player, as set; else the newest league
  * signup's, as stored; else the number typed; else, for a blank join, the
  * player's last inhouse game's.
  */
 export type InhouseMmrSource = "admin" | "signup" | "typed" | "last-game";
 
-/** The highest inhouse MMR an admin can set, the league editor's limit too. */
+/** The highest live MMR an admin can set, the league editor's limit too. */
 export const INHOUSE_ADMIN_MMR_MAX = 12000;
 
 /**
@@ -56,9 +56,9 @@ export function adminInhouseMmr(value: number | null | undefined): number | null
 export type InhouseFixedMmr = { mmr: number; source: "admin" | "signup" };
 
 /**
- * The MMR a queue join uses as it stands, whatever is typed: the inhouse MMR
+ * The MMR a queue join uses as it stands, whatever is typed: the live MMR
  * an admin set for the player (Tim, 2026-10-17: admins edit any player's
- * inhouse MMR, signup or not), else the MMR an admin approved them at over
+ * live MMR, signup or not), else the MMR an admin approved them at over
  * the medal limit (medal-approval.ts; Tim, 2026-11-21), else the newest
  * league signup's. None is clamped to the medal: each is a deliberate number
  * (an admin's call, or a signup clamped at its own save or set by an admin),
@@ -151,7 +151,7 @@ function inhouseCapRefusal({
   const at = MMR_FORMAT.format(mmr);
   switch (source) {
     case "admin":
-      return `${cap}: an admin set your inhouse MMR to ${at}.`;
+      return `${cap}: your live MMR is set to ${at}.`;
     case "signup":
       return `${cap}: your league signup has you at ${at} MMR.`;
     case "typed":

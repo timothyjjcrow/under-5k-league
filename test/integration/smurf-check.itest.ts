@@ -437,7 +437,7 @@ describe("the inhouse queue", () => {
     expect(await duelMmrRefusal(duelist.id)).toBeNull();
   });
 
-  it("lets in an approved player at the approved number, and one an admin set an inhouse MMR for", async () => {
+  it("lets in an approved player at the approved number, and one an admin set a live MMR for", async () => {
     const approved = await flagged("Approved");
     const row = await askAsSmurf(approved);
     await approveAs(row.id, 4100);

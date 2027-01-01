@@ -114,7 +114,7 @@ export function AdminMedalApprovals({ rows }: { rows: MedalApprovalAdminRow[] })
         </p>
         <p>
           The suggested MMR starts at the medal floor or the player’s ranked lobby level.
-          Your number applies to new signups and inhouse joins unless an inhouse MMR takes priority.
+          Your number applies to new signups and inhouse joins unless a live MMR takes priority.
           Only admins can change it. A current signup keeps its MMR.
         </p>
       </details>

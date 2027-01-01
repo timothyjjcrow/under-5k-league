@@ -55,7 +55,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
     label: "Inhouse",
     path: "/admin/inhouse",
     subtitle:
-      "The inhouse night, every player's inhouse MMR, medal and bans, and inhouse on Discord.",
+      "The inhouse night, every player's live MMR, medal and bans, and inhouse on Discord.",
   },
   {
     id: "discord",

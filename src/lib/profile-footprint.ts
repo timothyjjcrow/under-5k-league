@@ -10,10 +10,10 @@ import { getRosterHistory } from "./player-roster-history";
  *
  * Signing in with Steam creates an account, and pick'em, fantasy and inhouse
  * boards link every account's /players page. An account that has joined none
- * of the above gets a minimal, noindex profile (name, avatar, "Hasn't joined a
- * season yet") rather than a page that reads like a season signup, with a
- * medal, pub numbers and outbound links. Metadata and the page share this
- * read within a request; the roster and game reads are the page's own
+ * of the above gets a short, noindex profile (name, "Hasn't joined a season
+ * yet", medal, outbound links, live MMR and pubs: UnjoinedProfile) rather
+ * than a page that reads like a season signup. Metadata and the page share
+ * this read within a request; the roster and game reads are the page's own
  * cached reads.
  */
 export const hasJoinedLeague = cache(async (userId: string): Promise<boolean> => {

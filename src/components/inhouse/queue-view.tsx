@@ -249,7 +249,7 @@ function QueueAction({
  * Which MMR a viewer with a fixed MMR joins at (an admin's, else their league
  * signup's), shown under its Join button. `phoneCell` is the filled card's
  * phone context cell: two short lines ("4,350 MMR", then "from your signup"
- * or "set by an admin") beside the positions, the same words for a screen
+ * or "your live MMR") beside the positions, the same words for a screen
  * reader.
  */
 function FixedMmrNote({
@@ -275,7 +275,7 @@ function FixedMmrNote({
         <span className={cn(phoneCell && "max-md:sr-only")}>,</span>
       </span>{" "}
       {fixedMmr.source === "admin" ? (
-        <span className={cn(phoneCell && "max-md:text-[11px]")}>set by an admin</span>
+        <span className={cn(phoneCell && "max-md:text-[11px]")}>your live MMR</span>
       ) : (
         <span className={cn(phoneCell && "max-md:text-[11px]")}>
           from your <span className={cn(phoneCell && "max-md:hidden")}>league </span>

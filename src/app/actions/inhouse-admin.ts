@@ -2,7 +2,7 @@
 
 // Thin auth/parse/toast wrappers for the inhouse admin controls that live
 // outside the room's own API: voiding a result (`voidLastResult`), an
-// admin's inhouse MMR and medal for a player (`saveInhouseRating`), and
+// admin's live MMR and medal for a player (`saveInhouseRating`), and
 // inhouse bans (`banInhousePlayer`, `liftInhouseBan`, the Discord role). The
 // reasoning (the guarded claims, the room publish, the AdminAction record of
 // a void, the correction announcement) lives in the services; what belongs
@@ -85,7 +85,7 @@ export async function voidArchivedDuel(
 }
 
 /**
- * Set a player's inhouse MMR and medal from /admin/inhouse-players: any
+ * Set a player's live MMR and medal from /admin/inhouse-players: any
  * player, signed up for the league or not (Tim, 2026-10-17). The MMR is used
  * by every queue join over their signup's and anything they type; the medal
  * is the site-wide one.

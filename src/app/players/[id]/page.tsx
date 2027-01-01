@@ -9,14 +9,14 @@ import { getHighlights } from "@/lib/highlights";
 import { PlayerActivityBand } from "@/components/player-highlights";
 import { loadDuelActivity, loadInhouseActivity, signupActivity } from "@/lib/player-activity";
 import { PlayerSeasons } from "@/components/player-seasons";
-import {
-  ProfileHeader,
-  UnjoinedProfile,
-} from "@/components/profile-header";
+import { ProfileHeader } from "@/components/profile-header";
+import { UnjoinedProfile } from "@/components/unjoined-profile";
 import { ProfileHeroPool, ProfileRecords } from "@/components/profile-heroes-records";
 import { ProfileForm, ProfileOverview } from "@/components/profile-overview";
 import { YouAndThem } from "@/components/you-and-them";
 import { ProfilePubScouting } from "@/components/profile-pub-scouting";
+import { ProfileLiveMmr } from "@/components/profile-live-mmr";
+import { loadLiveMmrRow } from "@/lib/inhouse-rating-service";
 import { profileMatch } from "@/lib/profile-match";
 import { profilePubs } from "@/lib/profile-pubs";
 import { movedPlayerSections, profileCareerScope } from "@/lib/career-links";
@@ -49,6 +49,7 @@ import {
   MATCH_PHASE,
   MATCH_STATUS,
   REGISTRATION_STATUS,
+  ROLE,
 } from "@/lib/constants";
 import { seriesOpponent } from "@/lib/profile-history";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
@@ -69,8 +70,8 @@ export async function generateMetadata({
   // arrives with a 200 and Next's noindex tag (its documented streaming
   // behaviour).
   if (!player) notFound();
-  // An account that only signed in: a plain, unindexed page, no medal or
-  // hero highlights (see UnjoinedProfile).
+  // An account that only signed in: an unindexed page whose preview names no
+  // medal or heroes (the page itself shows them, see UnjoinedProfile).
   if (!player.joined) {
     return {
       ...shareMetadata(
@@ -96,20 +97,39 @@ export default async function PlayerProfilePage({
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) notFound();
 
-  const [season, viewer, joined] = await Promise.all([
+  const [season, viewer, joined, liveRow] = await Promise.all([
     getActiveSeason(),
     getSessionUser(),
     hasJoinedLeague(id),
+    loadLiveMmrRow(id),
   ]);
   const isSelf = viewer?.id === id;
+  const liveMmr = liveRow ? (
+    <ProfileLiveMmr row={liveRow} canEdit={viewer?.role === ROLE.ADMIN} />
+  ) : null;
   // Signing in once creates an account, and pick'em, fantasy and inhouse
-  // boards link to it. Until they join something the league records, the page
-  // is their name and avatar only: no season subtitle (it read as a signup),
-  // medal, pub numbers or outbound links. The sign-in medal fetch stays; the
-  // inhouse queue uses it to sanity-check typed MMR.
+  // boards link to it, the inhouse queue above all: the others in it look a
+  // newcomer up before the first game (Tim, 2027-01-01). So their links,
+  // medal and pub record, all stored at the sign-in, show at once. The page
+  // never reads as a season signup: it says they haven't joined one.
   if (!joined) {
+    // eslint-disable-next-line react-hooks/purity -- async server component
+    const nowMs = Date.now();
+    const pubs = profilePubs(user, true, nowMs);
     return (
-      <UnjoinedProfile user={user} isSelf={isSelf} poolListed={!!season} />
+      <div className="space-y-5">
+        <UnjoinedProfile
+          user={user}
+          isSelf={isSelf}
+          poolListed={!!season}
+          accountId={effectiveDotaAccountId(user)}
+          pubScout={pubs.record}
+          checkedLabel={pubs.checkedLabel}
+          nowMs={nowMs}
+          liveMmr={liveMmr}
+        />
+        <PubReport pubs={pubs} rankTier={user.rankTier} />
+      </div>
     );
   }
 
@@ -206,7 +226,11 @@ export default async function PlayerProfilePage({
   // One clock for every recency label.
   // eslint-disable-next-line react-hooks/purity -- async server component
   const nowMs = Date.now();
-  const pubs = profilePubs(user, !!activeReg, nowMs);
+  // A player who only plays inhouses has no signup to show their pubs, and
+  // the next ten to meet them still look them up. Someone who withdrew or was
+  // removed, or whose seasons are past, keeps them hidden.
+  const inhouseOnly = !registration && rosterHistory.length === 0 && games.length === 0;
+  const pubs = profilePubs(user, !!activeReg || inhouseOnly, nowMs);
 
   // Seasons card: every season they played in, were rostered in, or stood in
   // for, with the champion resolved the same way every public page does. The
@@ -456,6 +480,7 @@ export default async function PlayerProfilePage({
           <YouAndThem viewerId={viewer.id} player={user} record={shared} />
         ) : null}
         signupAbout={signupAbout}
+        liveMmr={liveMmr}
         tabs={hasLeagueGames ? <PlayerTabs playerId={id} active="overview" seasonId={selectedSeason?.seasonId} /> : null}
         follow={<FollowLink userId={viewer?.id} kind="player" subjectId={id} label={user.name} />}
       />
@@ -493,30 +518,50 @@ export default async function PlayerProfilePage({
       />
 
       {hasLeagueGames ? null : <>
-        {pubs.scout ? (
-          <div className="@container">
-            <ProfilePubScouting
-              scout={pubs.scout}
-              context={{
-                roles: activeReg?.roles,
-                signupMmr: activeReg?.mmr,
-                rankTier: user.rankTier,
-                league: LEAGUE_CONFIG.region,
-              }}
-              checkedLabel={pubs.checkedLabel}
-            />
-          </div>
-        ) : null}
-        <ProfileHeroPool
-          leagueHeroes={leagueHeroes}
-          selfPickedHeroes={activeReg?.favoriteHeroes}
-          pubHeroes={pubs.allTimeHeroes}
-          recentPubHeroes={pubs.recentHeroes}
-          recentPubLabel={pubs.recentLabel}
-          pubCheckedLabel={pubs.checkedLabel}
-        />
+        <PubReport pubs={pubs} rankTier={user.rankTier} signup={activeReg} leagueHeroes={leagueHeroes} />
         <PlayerSeasons rows={seasonRows} teamLogos={teamLogos} />
       </>}
     </div>
+  );
+}
+
+/** What their pubs say: the scouting report, then their hero pool. */
+function PubReport({
+  pubs,
+  rankTier,
+  signup = null,
+  leagueHeroes = [],
+}: {
+  pubs: ReturnType<typeof profilePubs>;
+  rankTier: number | null;
+  /** Their ACTIVE signup this season, if any. */
+  signup?: { roles: string; mmr: number; favoriteHeroes: string } | null;
+  leagueHeroes?: React.ComponentProps<typeof ProfileHeroPool>["leagueHeroes"];
+}) {
+  return (
+    <>
+      {pubs.scout ? (
+        <div className="@container">
+          <ProfilePubScouting
+            scout={pubs.scout}
+            context={{
+              roles: signup?.roles,
+              signupMmr: signup?.mmr,
+              rankTier,
+              league: LEAGUE_CONFIG.region,
+            }}
+            checkedLabel={pubs.checkedLabel}
+          />
+        </div>
+      ) : null}
+      <ProfileHeroPool
+        leagueHeroes={leagueHeroes}
+        selfPickedHeroes={signup?.favoriteHeroes}
+        pubHeroes={pubs.allTimeHeroes}
+        recentPubHeroes={pubs.recentHeroes}
+        recentPubLabel={pubs.recentLabel}
+        pubCheckedLabel={pubs.checkedLabel}
+      />
+    </>
   );
 }

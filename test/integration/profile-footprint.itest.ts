@@ -7,6 +7,8 @@ import {
   SEASON_STATUS,
 } from "@/lib/constants";
 import { hasJoinedLeague } from "@/lib/profile-footprint";
+import { liveMmrView } from "@/lib/inhouse-rating";
+import { loadLiveMmrRow } from "@/lib/inhouse-rating-service";
 import { makeSeason, makeTeam, makeUser } from "./factories";
 
 // A Steam sign-in alone creates an account whose /players page every pick'em,
@@ -91,5 +93,26 @@ describe("hasJoinedLeague", () => {
     });
     expect(await hasJoinedLeague(cancelledOnly.id)).toBe(false);
     expect(await hasJoinedLeague(completed.id)).toBe(true);
+  });
+});
+
+// The profile's live MMR, for someone who has only queued and for a player
+// whose live MMR moved off their signup's.
+describe("loadLiveMmrRow", () => {
+  it("reads a newcomer's queued number, and a live MMR over the signup's", async () => {
+    const newcomer = await makeUser("Newcomer");
+    await prisma.inhouseQueueEntry.create({ data: { userId: newcomer.id, mmr: 2800 } });
+    expect(liveMmrView((await loadLiveMmrRow(newcomer.id))!)).toMatchObject({ mmr: 2800 });
+
+    const season = await makeSeason({ status: SEASON_STATUS.REGULAR_SEASON });
+    const climber = await makeUser("Climber");
+    const signup = await prisma.registration.create({
+      data: { seasonId: season.id, userId: climber.id, mmr: 3000 },
+    });
+    expect(liveMmrView((await loadLiveMmrRow(climber.id))!)).toMatchObject({ mmr: 3000 });
+    await prisma.user.update({ where: { id: climber.id }, data: { inhouseMmr: 3600 } });
+    expect(liveMmrView((await loadLiveMmrRow(climber.id))!)).toMatchObject({ mmr: 3600 });
+    expect((await prisma.registration.findUniqueOrThrow({ where: { id: signup.id } })).mmr).toBe(3000);
+    expect(await loadLiveMmrRow("nobody")).toBeNull();
   });
 });

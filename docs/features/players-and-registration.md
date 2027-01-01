@@ -142,10 +142,10 @@ Main files: `saveRegistration` (`src/app/actions/registration.ts`),
   adding only a "heads up"; a manual medal (`User.rankTierManual`) beats every
   automatic write. Inhouse `joinQueue` also trusts it as-is, up to the
   ceiling, and judges the medal on every join, a signup's included
-  (`inhouse.md`, "The MMR cap"). An admin's inhouse MMR beats it at the
+  (`inhouse.md`, "The MMR cap"). The live MMR beats it at the
   queue, and `/admin/inhouse` (Inhouse players) sets the same manual medal for anyone,
   a player with no signup or any player once the season is over, when
-  `setPlayerRank` refuses (`inhouse.md`, "An admin's inhouse MMR and
+  `setPlayerRank` refuses (`inhouse.md`, "The live MMR and
   medal").
 - **Never rewrite a typed number silently.** `/me` shows the medal window
   (`mmrLeadLine`), a danger line when the medal rules the player out, and a
@@ -269,7 +269,7 @@ an admin the way a medal over the line does (Tim, 2026-11-27). Rules in
   (`smurfRefusesInhouse`, `hasFinishedInhouse`), inside `inhouseJoinRefusal`
   after the medal and the number, so the 5v5 join, the 1v1 join
   (`duelMmrRefusal`) and `/inhouse`'s offer all read one rule. An admin's
-  inhouse MMR (`User.inhouseMmr`) passes it: that admin already chose their
+  live MMR (`User.inhouseMmr`) passes it: that admin already chose their
   number.
 - **The player asks on /me, admins answer in the same list.** /me's card
   reads "Smurf check" with what it found (`smurfCheckLine`) where the check
@@ -481,6 +481,24 @@ Grid, filter and URL rules: `pages-and-ui.md`.
 - **Load the rows through `loadProfileSeasonRows`**
   (`profile-season-history.ts`): the profile and its link picture both call
   it, so the Seasons card, the season card and the picture can't disagree.
+
+## A profile before the first game
+
+- **Someone who only signed in has links, a medal and pubs on
+  `/players/[id]` at once** (Tim, 2027-01-01): others in the inhouse queue
+  look a newcomer up before their first game. `UnjoinedProfile`
+  (`unjoined-profile.tsx`) shows Steam, Dotabuff and OpenDota, the medal, the
+  pub record with how old it is, the live MMR, the scouting report and the
+  hero pool. All of it is stored at their first sign-in
+  (`ensureRankTier`, `ensurePubStats`), so a view asks OpenDota nothing.
+- **It never reads as a season signup:** it says "Hasn't joined a season
+  yet", stays noindex and off `/players`, and its link preview stays plain
+  (`hasJoinedLeague`). Discord names never show on it.
+- **Private match data is said out loud there,** since the links show little;
+  unknown says nothing.
+- **A player with inhouses but no season keeps their pubs** (`profilePubs`'
+  `current`). Anyone who withdrew, was removed, or whose seasons are past
+  doesn't: nothing refreshes those.
 
 ## Player season card (`/players/[id]` header and link picture)
 

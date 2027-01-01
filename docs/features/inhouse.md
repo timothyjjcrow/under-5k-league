@@ -707,8 +707,8 @@ Every transition is a guarded claim; keep it that way (general rules:
   simultaneous joins all land. A repeat join keeps position and idle deadline.
   Outsiders may queue during a live lobby (for the next game). The tenth join
   tries formation at once.
-- **MMR trust chain:** an admin's inhouse MMR (`User.inhouseMmr`, used
-  as-is; see "An admin's inhouse MMR and medal" below) > latest
+- **MMR trust chain:** the live MMR an admin set (`User.inhouseMmr`, used
+  as-is; see "The live MMR and medal" below) > latest
   `Registration.mmr` (used as-is, so an admin override survives) > the typed
   value clamped to the medal > the last lobby snapshot (clamped), so a blank
   "Run it back" join keeps a known MMR. The first two are the fixed MMR
@@ -729,8 +729,8 @@ Every transition is a guarded claim; keep it that way (general rules:
   asks for on /me (Tim, 2026-11-21; `players-and-registration.md`, "Medal
   approvals"): neither the medal nor the number refuses an approved player
   (`inhouseJoinRefusal`'s `approved`), and the approved MMR is their fixed
-  number, under an admin's inhouse MMR and over a league signup's
-  (`inhouseFixedMmr`; the room says "set by an admin"). `joinQueue` re-reads
+  number, under the live MMR an admin set and over a league signup's
+  (`inhouseFixedMmr`; the room says "your live MMR"). `joinQueue` re-reads
   the approval inside its Serializable transaction, before any write, and
   refuses a join whose approval changed since its read. The medal refusal
   ends by pointing at the ask ("An admin can approve you: ask on My
@@ -739,7 +739,7 @@ Every transition is a guarded claim; keep it that way (general rules:
   nothing more. Last, the smurf check (`players-and-registration.md`, "Smurf
   check"): a player who has never finished an inhouse, 5v5 or 1v1, whose
   stored OpenDota snapshot it flags, is refused until an admin approves them
-  or sets their inhouse MMR (`inhouseJoinRefusal`'s `smurf`). A medal is
+  or sets their live MMR (`inhouseJoinRefusal`'s `smurf`). A medal is
   corrected through `setPlayerRank` (on a signup) or `/admin/inhouse` (Inhouse players)
   (anyone's, below). It is judged at the join only: a
   medal that changes while a player is queued or in a game removes nobody,
@@ -760,11 +760,11 @@ Every transition is a guarded claim; keep it that way (general rules:
   with no fixed MMR who is under the cap, and explains why a typed value
   outside the medal's window is clamped and that nothing over the cap joins
   (the window shown stops at it). A player with a fixed MMR gets no MMR input
-  at all, only "Joining at N MMR, from your league signup" (or "set by an
-  admin"), which is what explains that override (on a phone's filled queue
-  card it reads "N MMR" over "from your signup" or "set by an admin" beside
+  at all, only "Joining at N MMR, from your league signup" (or "your
+  live MMR"), which is what explains that override (on a phone's filled queue
+  card it reads "N MMR" over "from your signup" or "your live MMR" beside
   the positions, with "Joining at" kept for screen readers).
-- **An admin's inhouse MMR and medal (Tim, 2026-10-17): any player, signed
+- **The live MMR and medal (Tim, 2026-10-17): any player, signed
   up for the league or not,** on `/admin/inhouse` (Inhouse players), linked from the
   room's admin controls ("Admin: players' medal & MMR") and /admin's
   "Inhouse players". It lists the queue, the latest players and anyone else
@@ -772,11 +772,18 @@ Every transition is a guarded claim; keep it that way (general rules:
   Steam, OpenDota or Dotabuff link. `setInhouseRating` (`inhouse-admin.ts`)
   over `saveInhouseRating` (`src/lib/inhouse-rating-service.ts`); the form's
   rules and words are `src/lib/inhouse-rating.ts`.
+  - **It is called the live MMR, and the league's is the signup MMR (Tim,
+    2027-01-01).** A player who climbs mid-season gets a new live MMR and
+    keeps the signup MMR their league games, standin rule and budgets use.
+    It is the signup's number until an admin sets one; from then on neither
+    the signup nor a new season moves it. `/players/[id]` shows it beside
+    the links (`ProfileLiveMmr` over `liveMmrView`: the join's own order,
+    else the number they typed) with this same editor for admins.
   - **The MMR is for inhouse only and beats everything else there:** a
     league signup's and anything typed. It never touches a signup; blank
     clears it, and the join falls back to the chain. Over the cap is allowed
     on purpose (an admin marking a player too strong): the join refuses it
-    in the cap's words ("an admin set your inhouse MMR to 6,000").
+    in the cap's words ("your live MMR is set to 6,000").
   - **The medal is the site-wide one,** `rankTier` and `rankTierManual` as
     `setPlayerRank` writes them, so a manual medal shows on every page and
     outlives OpenDota refreshes. Going back to OpenDota fetches the medal
@@ -798,7 +805,7 @@ Every transition is a guarded claim; keep it that way (general rules:
     over it removes nobody, and its toast says to remove them from the room.
     A player approved over the medal limit is never over it: the page badges
     them "medal limit approved", shows the approved MMR ("approved over the
-    medal limit") when no inhouse MMR is set, and the toast drops the cap.
+    medal limit") when no live MMR is set, and the toast drops the cap.
     Tests: `test/integration/inhouse-rating.itest.ts`, `inhouse-rating.test.ts`,
     `e2e/admin-inhouse-rating.spec.ts`.
 - **Order by exact keys, never row order.** Queue reads and formation sort

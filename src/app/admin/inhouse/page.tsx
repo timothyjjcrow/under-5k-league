@@ -14,7 +14,7 @@ export const maxDuration = 60;
 
 /**
  * Inhouse: season-independent, like inhouse itself. The planned inhouse
- * night; every player's inhouse MMR and medal, signed up for the league or
+ * night; every player's live MMR and medal, signed up for the league or
  * not, and the inhouse bans (`?q=` searches them); and inhouse on Discord
  * (the channel, the ping role, the live queue board).
  */
