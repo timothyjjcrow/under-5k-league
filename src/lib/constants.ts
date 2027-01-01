@@ -123,6 +123,8 @@ export const DOTA_MATCH_KIND = {
 export const ROLE = {
   USER: "USER",
   ADMIN: "ADMIN",
+  /** Never stored in User.role: getSessionUser makes it from moderatorAt. */
+  MODERATOR: "MODERATOR",
 } as const;
 
 // League defaults (also stored per-Season so they can be overridden).

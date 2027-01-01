@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import { prisma } from "./prisma";
 import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "./constants";
 import { getSessionEpoch } from "./session-epoch";
-import { parseAdminSteamIds, resolveSessionRole } from "./users";
+import { canStaff, type StaffCapability } from "./staff-permissions";
+import { sessionRole } from "./users";
 import { expireHttpOnlyCookie } from "./cookie-policy";
 import {
   refreshSessionToken,
@@ -86,6 +87,7 @@ export const getSessionUser = cache(async function getSessionUser(): Promise<Ses
         name: true,
         avatar: true,
         role: true,
+        moderatorAt: true,
       },
     });
     if (!user) return null;
@@ -97,12 +99,9 @@ export const getSessionUser = cache(async function getSessionUser(): Promise<Ses
       // ADMIN_STEAM_IDS is an authorization policy, not merely a login-time
       // database synchronizer. Re-evaluate it for every authenticated render/
       // mutation so removing a compromised admin revokes an existing cookie.
-      role: resolveSessionRole({
-        steamId: user.steamId,
-        storedRole: user.role,
-        adminSteamIds: parseAdminSteamIds(process.env.ADMIN_STEAM_IDS),
-        production: process.env.NODE_ENV === "production",
-      }),
+      // A moderator's grant is on the same row, so removing it also takes
+      // effect on their next request.
+      role: sessionRole(user),
     };
   } catch {
     return null;
@@ -148,5 +147,12 @@ export async function requireUser(): Promise<SessionUser> {
 export async function requireAdmin(): Promise<SessionUser> {
   const user = await requireUser();
   if (user.role !== "ADMIN") throw new Error("FORBIDDEN");
+  return user;
+}
+
+/** An admin, or a moderator for one of the few things moderators do. */
+export async function requireStaff(capability: StaffCapability): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!canStaff(user.role, capability)) throw new Error("FORBIDDEN");
   return user;
 }

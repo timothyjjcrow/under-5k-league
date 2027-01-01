@@ -52,6 +52,8 @@ const NOT_SHOWN: Record<string, string> = {
     "changes only Team.groupKey for published fixtures, which the draft room does not display",
   "src/lib/side-game-claims.ts":
     "a lifecycle lock that writes a Draft row's status to itself (SQLite only); nothing the room shows moves",
+  "src/lib/roster-release.ts":
+    "releaseSeat runs inside its caller's transaction; both callers, releasePlayer and banLeaguePlayer, publish after the commit (pinned below)",
   "src/lib/season.ts":
     "reactivateSeason parks an archived season's draft; its only caller, reactivateSeasonAction, publishes",
 };
@@ -215,6 +217,8 @@ describe("rule P (draft): the action sites, in order", () => {
     ["src/lib/roll-call-service.ts", "answerRollCall", ["await write();", PUBLISH, "return {"]],
     ["src/lib/roll-call-service.ts", "takeBackRollCall", ["rollCallAnswer.deleteMany(", PUBLISH, "return {"]],
     ["src/app/actions/admin-roster.ts", "withdrawSignup", ["await prisma.$transaction(", PUBLISH, "refresh()"]],
+    ["src/app/actions/admin-roster.ts", "releasePlayer", ["releaseSeat(", PUBLISH, "refresh()"]],
+    ["src/lib/league-ban-service.ts", "banLeaguePlayer", ["prisma.$transaction(", "releaseSeat(", PUBLISH, "return { ok: true"]],
     ["src/app/actions/registration.ts", "saveRegistration", ["createdNew = await prisma.$transaction(", PUBLISH, "sendDiscordMessage("]],
     ["src/app/actions/registration.ts", "leaveLeague", ["await prisma.$transaction(", PUBLISH, "refresh()"]],
     ["src/lib/team-identity-service.ts", "saveTeamIdentity", ["const saved = await prisma.$transaction(", PUBLISH, "return saved;"]],

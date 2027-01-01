@@ -6,6 +6,7 @@
 // service writes the request; the admins hear about it from the bot, after
 // the commit and best-effort, and answer on /admin.
 
+import { ROLE } from "@/lib/constants";
 import { adminHref } from "@/lib/admin-tabs";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
@@ -19,8 +20,8 @@ import {
   medalApprovalRequestedDm,
 } from "@/lib/medal-approval";
 import {
-  adminDiscordIds,
   askMedalApproval,
+  staffDiscordContacts,
 } from "@/lib/medal-approval-service";
 import type { ActionResult } from "@/lib/action-result";
 
@@ -38,20 +39,24 @@ export async function askForMedalApproval(
   if (!asked.ok) return { error: asked.error };
   revalidatePath("/me");
   revalidatePath("/admin", "layout");
-  // Each admin who must answer, by DM, after the response: a slow or
+  revalidatePath("/mod", "layout");
+  // Each admin and moderator who can answer, by DM, after the response: a slow or
   // closed Discord never holds up the player's toast, and the request is on
   // /admin either way.
   await runAfterResponse(async () => {
-    const content = medalApprovalRequestedDm({
-      playerName: asked.playerName,
-      rankTier: asked.rankTier,
-      note: asked.note,
-      adminUrl: `${resolveSiteUrl()}${adminHref(MEDAL_APPROVALS_ANCHOR)}`,
-      reason: asked.reason,
-      signals: asked.signals,
-    });
-    for (const discordId of await adminDiscordIds()) {
-      await sendDirectMessage(discordId, content);
+    for (const { discordId, role } of await staffDiscordContacts()) {
+      const path = role === ROLE.ADMIN ? adminHref(MEDAL_APPROVALS_ANCHOR) : "/mod";
+      await sendDirectMessage(
+        discordId,
+        medalApprovalRequestedDm({
+          playerName: asked.playerName,
+          rankTier: asked.rankTier,
+          note: asked.note,
+          adminUrl: `${resolveSiteUrl()}${path}`,
+          reason: asked.reason,
+          signals: asked.signals,
+        }),
+      );
     }
   });
   return { message: MEDAL_APPROVAL_ASKED_MESSAGE };

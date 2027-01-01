@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { ROLE } from "@/lib/constants";
 import { adminHistoryWhere } from "@/lib/admin-history-filters";
 import { singleSearchParam } from "@/lib/search-params";
 
@@ -26,6 +27,7 @@ export const topics = [
     "saveCaptainRole", "saveStandinRole", "saveInhouseBanRole", "setInhousePingRole",
     "syncCaptainRoleNow", "syncStandinRoleNow", "discardWaitingDiscordPosts", "announceMatchNightPollResult",
   ] },
+  { id: "moderators", label: "By moderators", keys: [] },
 ];
 
 const fields = ["q", "topic", "season", "action", "actor", "from", "to", "before", "after"] as const;
@@ -77,7 +79,7 @@ export function activityWhere(
     const actions = { action: { in: topic.keys } };
     // Scheduling and clearing use the same key. Only the cancelled night
     // belongs in the recovery shortcut.
-    clauses.push(topic.id === "stops" ? { OR: [
+    clauses.push(topic.id === "moderators" ? { actorRole: ROLE.MODERATOR } : topic.id === "stops" ? { OR: [
       actions,
       { action: "setDraftNight", summary: { startsWith: "Cleared the scheduled draft night" } },
     ] } : actions);

@@ -6,11 +6,13 @@
 /**
  * Every page, with the name the admin reads. One entry per page.tsx, the
  * more exact path first where two could match; page-counts.test.ts compares
- * it with the folders. "/admin" covers every admin tab.
+ * it with the folders. "/admin" and "/mod" cover
+ * every tab under them.
  */
 export const COUNTED_PAGES: readonly (readonly [path: string, name: string])[] = [
   ["/", "Home"],
   ["/admin", "Admin"],
+  ["/mod", "Moderator"],
   ["/draft", "Draft"],
   ["/draft/practice", "Practice draft"],
   ["/fantasy", "Fantasy"],
@@ -69,7 +71,7 @@ const patterns = COUNTED_PAGES.map(([path]) => ({
 /** The page an address opens, or null for anything that isn't one. */
 export function countedPage(pathname: string): string | null {
   const parts = pathname.split("/").filter(Boolean);
-  if (parts[0] === "admin") return "/admin";
+  if (parts[0] === "admin" || parts[0] === "mod") return `/${parts[0]}`;
   return patterns.find((p) => p.parts.length === parts.length &&
     p.parts.every((part, i) => part.startsWith("[") || part === parts[i]))?.path ?? null;
 }

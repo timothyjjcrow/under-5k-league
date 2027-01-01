@@ -29,6 +29,8 @@ import {
 } from "@/lib/team-identity";
 import { logAdminAction } from "@/lib/admin-log";
 import { claimThrottle } from "@/lib/settings";
+import { canStaff } from "@/lib/staff-permissions";
+import { staffRefusal } from "@/lib/staff-scope";
 import { prisma } from "@/lib/prisma";
 import { sendDiscordMessage, teamIdentityChangedMessage } from "@/lib/discord";
 import type { ActionResult } from "@/lib/action-result";
@@ -146,7 +148,7 @@ export async function editTeamIdentity(
       action: "renameTeam",
       summary: teamIdentitySummary(saved),
       seasonId: saved.seasonId,
-      actor: { id: user.id, name: user.name },
+      actor: user,
     });
     posted = await announceIdentityChange(saved);
   }
@@ -181,10 +183,15 @@ export async function uploadTeamLogo(
   if (file.size > TEAM_LOGO_UPLOAD_MAX_BYTES) {
     return { error: TEAM_LOGO_TOO_BIG_ERROR };
   }
+  const teamId = str(formData, "teamId");
+  // A moderator edits any team but their own (staff-permissions.ts); their
+  // own they edit as its captain, like anyone else.
+  const isAdmin =
+    canStaff(user.role, "teams") && !(await staffRefusal(user, { teamIds: [teamId] }));
   try {
     const stored = await storeTeamLogo({
-      uploader: { userId: user.id, isAdmin: user.role === "ADMIN" },
-      teamId: str(formData, "teamId"),
+      uploader: { userId: user.id, isAdmin },
+      teamId,
       bytes: new Uint8Array(await file.arrayBuffer()),
     });
     return stored.ok ? { logoUrl: stored.logoUrl } : { error: stored.error };

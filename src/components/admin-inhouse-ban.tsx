@@ -10,6 +10,7 @@ import {
 } from "@/lib/inhouse-ban";
 import type { InhouseBanAdminRow } from "@/lib/inhouse-ban-service";
 import { formatLeagueMatchTime } from "@/lib/match-time";
+import { pageLimit, type StaffScope } from "@/lib/staff-permissions";
 import { ActionForm, SubmitButton } from "./action-form";
 import { LocalTime } from "./local-time";
 import { Avatar, Badge, Card, CardBody, CardHeader, PlayerLink } from "./ui";
@@ -136,11 +137,14 @@ export function AdminInhouseBansCard({
   rows,
   roleId,
   botConfigured,
+  scope,
 }: {
   rows: InhouseBanAdminRow[];
   roleId: string | null;
   /** A bot token and guild are set, so the role can work at all. */
   botConfigured: boolean;
+  /** A moderator's limits: the Discord role's id is an admin's to set. */
+  scope?: StaffScope;
 }) {
   const running = rows.filter((r) => r.active);
   const ended = rows.filter((r) => !r.active).slice(0, 10);
@@ -149,7 +153,7 @@ export function AdminInhouseBansCard({
       <CardHeader
         headingLevel={2}
         title="Inhouse bans"
-        subtitle="A banned player can't join the 5v5 or the 1v1 queue until the ban ends. /inhouse and the Discord queue board list every running ban with its reason. Ban a player from their row under Inhouse players."
+        subtitle="A banned player can't join the 5v5 or the 1v1 queue until the ban ends. /inhouse and the Discord queue board list every running ban with its reason. Ban a player from their row above."
       />
       <CardBody className="space-y-5">
         {running.length === 0 ? (
@@ -180,7 +184,7 @@ export function AdminInhouseBansCard({
                             ? "Discord role not given yet: the site keeps trying."
                             : "No linked Discord, so no role."}
                     </p>
-                    <ActionForm action={liftBanFromInhouse} hidden={{ banId: ban.id }}>
+                    {pageLimit(scope, { notSelfIds: [ban.userId] }) ? null : <ActionForm action={liftBanFromInhouse} hidden={{ banId: ban.id }}>
                       <SubmitButton
                         variant="secondary"
                         size="sm"
@@ -188,7 +192,7 @@ export function AdminInhouseBansCard({
                       >
                         Lift ban
                       </SubmitButton>
-                    </ActionForm>
+                    </ActionForm>}
                   </div>
                 </div>
               </li>
@@ -215,7 +219,7 @@ export function AdminInhouseBansCard({
           </details>
         ) : null}
 
-        <div className="space-y-2 border-t border-line pt-4">
+        {scope ? null : <div className="space-y-2 border-t border-line pt-4">
           <ActionForm action={saveInhouseBanRole} className="flex flex-wrap items-end gap-2">
             <label className="min-w-0 flex-1 basis-56 space-y-1 text-xs text-muted">
               <span>Discord ban role {roleId ? "" : "(optional)"}</span>
@@ -238,7 +242,7 @@ export function AdminInhouseBansCard({
               : "No ban role set, so bans leave Discord alone. Make an Inhouse Banned role in Discord that can't see or post in the inhouse channels, put the bot's role above it, and paste its id here."}
             {!botConfigured ? " The site has no Discord bot here, so the role can't be given." : ""}
           </p>
-        </div>
+        </div>}
       </CardBody>
     </Card>
   );

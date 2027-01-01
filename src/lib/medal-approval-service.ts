@@ -10,11 +10,12 @@ import { prisma } from "./prisma";
 import {
   APPROVAL_REASON,
   MEDAL_APPROVAL_STATUS,
-  ROLE,
   type ApprovalReason,
 } from "./constants";
 import { raceHook } from "./race-hook";
-import { parseAdminSteamIds } from "./users";
+import { canStaff } from "./staff-permissions";
+import { staffRefusal, staffUsersWhere } from "./staff-scope";
+import { sessionRole } from "./users";
 import {
   approvalAskPlan,
   approvalReason,
@@ -188,6 +189,7 @@ async function decisionSubject(approvalId: string) {
   return prisma.medalApproval.findUnique({
     where: { id: approvalId },
     select: {
+      userId: true,
       reason: true,
       user: { select: { name: true, discordId: true, rankTier: true } },
     },
@@ -204,7 +206,7 @@ export async function approveMedalRequest(
   admin: SessionUser,
   input: { approvalId: string; judgedStatus: string; mmr: number },
 ): Promise<MedalApprovalDecision> {
-  if (admin.role !== ROLE.ADMIN) return { ok: false, error: "Admins only" };
+  if (!canStaff(admin.role, "checks")) return { ok: false, error: "Not authorized" };
   const judgedStatus = judgedStatusOf(input.judgedStatus);
   if (
     !input.approvalId ||
@@ -215,6 +217,8 @@ export async function approveMedalRequest(
   }
   const subject = await decisionSubject(input.approvalId);
   if (!subject) return { ok: false, error: "That request no longer exists." };
+  const limit = await staffRefusal(admin, { userIds: [subject.userId] });
+  if (limit) return { ok: false, error: limit };
   // A smurf check's request whose medal has since gone over the line is
   // answered for the medal too (reasonOnApprove), so the approval lets in
   // the player the admin just approved.
@@ -245,10 +249,12 @@ export async function declineMedalRequest(
   admin: SessionUser,
   approvalId: string,
 ): Promise<MedalApprovalDecision> {
-  if (admin.role !== ROLE.ADMIN) return { ok: false, error: "Admins only" };
+  if (!canStaff(admin.role, "checks")) return { ok: false, error: "Not authorized" };
   if (!approvalId) return { ok: false, error: "Choose a request to decline." };
   const subject = await decisionSubject(approvalId);
   if (!subject) return { ok: false, error: "That request no longer exists." };
+  const limit = await staffRefusal(admin, { userIds: [subject.userId] });
+  if (limit) return { ok: false, error: limit };
   await raceHook("medalApproval.decline.beforeWrite");
   const claimed = await prisma.medalApproval.updateMany({
     where: { id: approvalId, status: MEDAL_APPROVAL_STATUS.PENDING },
@@ -282,13 +288,15 @@ export async function removeMedalApproval(
   admin: SessionUser,
   input: { approvalId: string; judgedStatus: string },
 ): Promise<MedalApprovalRemoval> {
-  if (admin.role !== ROLE.ADMIN) return { ok: false, error: "Admins only" };
+  if (!canStaff(admin.role, "checks")) return { ok: false, error: "Not authorized" };
   const judgedStatus = judgedStatusOf(input.judgedStatus);
   if (!input.approvalId || !judgedStatus) {
     return { ok: false, error: "Choose a request to remove." };
   }
   const subject = await decisionSubject(input.approvalId);
   if (!subject) return { ok: false, error: "That request no longer exists." };
+  const limit = await staffRefusal(admin, { userIds: [subject.userId] });
+  if (limit) return { ok: false, error: limit };
   await raceHook("medalApproval.remove.beforeWrite");
   const removed = await prisma.medalApproval.deleteMany({
     where: { id: input.approvalId, status: judgedStatus },
@@ -302,23 +310,21 @@ export async function removeMedalApproval(
 }
 
 /**
- * The Discord accounts of the league's admins, for the bot's direct message
- * when a player asks: the ADMIN_STEAM_IDS allowlist when it is set (the one
- * source of truth, resolveSessionRole), else, in local development only,
- * the stored role. Only linked accounts.
+ * The Discord accounts of everyone who may answer: the league's admins and
+ * its moderators (staffUsersWhere), for the bot's direct message when a
+ * player asks. Only linked accounts, each with the page they answer on.
  */
-export async function adminDiscordIds(): Promise<string[]> {
-  const steamIds = parseAdminSteamIds(process.env.ADMIN_STEAM_IDS);
-  if (steamIds.length === 0 && process.env.NODE_ENV === "production") return [];
-  const admins = await prisma.user.findMany({
-    where:
-      steamIds.length > 0
-        ? { steamId: { in: steamIds }, discordId: { not: null } }
-        : { role: ROLE.ADMIN, discordId: { not: null } },
+export async function staffDiscordContacts(): Promise<
+  { discordId: string; role: string }[]
+> {
+  const staff = await prisma.user.findMany({
+    where: { ...staffUsersWhere(), discordId: { not: null } },
     orderBy: { id: "asc" },
-    select: { discordId: true },
+    select: { discordId: true, steamId: true, role: true, moderatorAt: true },
   });
-  return admins.flatMap((a) => (a.discordId ? [a.discordId] : []));
+  return staff.flatMap((s) =>
+    s.discordId ? [{ discordId: s.discordId, role: sessionRole(s) }] : [],
+  );
 }
 
 /** One row of the admin's list: display fields only. */

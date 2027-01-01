@@ -4,7 +4,7 @@ import { requireAdmin } from "./auth";
 import { parseAdminSteamIds, resolveSessionRole } from "./users";
 
 type Tx = Prisma.TransactionClient;
-export type HistoryActor = { id: string; name: string };
+export type HistoryActor = { id: string; name: string; role?: string };
 type MemberFacts = Pick<TeamMember, "id" | "seasonId" | "teamId" | "userId" | "price" | "isCaptain" | "createdAt">;
 
 type Acquisition = {
@@ -75,7 +75,7 @@ export async function recordHistoryAction(
   summary: string, details: Record<string, unknown>,
 ) {
   await tx.adminAction.create({ data: {
-    actorId: actor.id, actorName: actor.name, seasonId, action,
+    actorId: actor.id, actorName: actor.name, actorRole: actor.role, seasonId, action,
     summary: summary.slice(0, 500), detailsJson: JSON.stringify({ version: 1, ...details }),
   } });
 }

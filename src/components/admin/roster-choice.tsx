@@ -56,10 +56,12 @@ type Candidate = { userId: string; user: { name: string }; mmr: number; linked: 
 type ShortTeam = { id: string; name: string; size: number; baseline?: FreeAgentBaseline };
 
 /** Sign one free agent: pick the team, see the rating rule, confirm. */
-export function SignCandidate({ player, teams, teamSize }: {
+export function SignCandidate({ player, teams, teamSize, overrideAllowed = true }: {
   player: Candidate;
   teams: ShortTeam[];
   teamSize: number;
+  /** False for a moderator: only an admin signs over the rule. */
+  overrideAllowed?: boolean;
 }) {
   const [teamId, setTeamId] = useState("");
   const [override, setOverride] = useState("");
@@ -93,12 +95,12 @@ export function SignCandidate({ player, teams, teamSize }: {
             <>
               <p className="text-accent">
                 {baseline
-                  ? freeAgentRuleRefusal({ playerName: player.user.name, freeAgentMmr: player.mmr, baseline })
+                  ? freeAgentRuleRefusal({ playerName: player.user.name, freeAgentMmr: player.mmr, baseline, adminOnly: !overrideAllowed })
                   : "No seat rating to compare. Check both MMRs before signing."}
-                {" "}The Discord announcement includes both ratings for an override.
+                {overrideAllowed ? " The Discord announcement includes both ratings for an override." : ""}
               </p>
               {/* Consent must never carry to a different person, team or rating. */}
-              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+              {overrideAllowed ? <label className="flex min-h-11 cursor-pointer items-center gap-2">
                 <input
                   checked={override === decision}
                   onChange={event => setOverride(event.target.checked ? decision : "")}
@@ -106,7 +108,7 @@ export function SignCandidate({ player, teams, teamSize }: {
                   className="size-4 accent-accent"
                 />
                 Sign over the 100-MMR rule
-              </label>
+              </label> : null}
             </>
           ) : baseline ? (
             <p className="text-success">

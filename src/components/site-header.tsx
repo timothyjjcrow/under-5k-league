@@ -617,6 +617,15 @@ export function SiteHeader({
                       >
                         Admin
                       </Link>
+                    ) : user.role === "MODERATOR" ? (
+                      <Link
+                        href="/mod"
+                        onClick={() => setAccountOpen(false)}
+                        aria-current={pathname?.startsWith("/mod") ? "page" : undefined}
+                        className="league-menu-item flex min-h-11 items-center rounded-lg px-3 text-sm text-accent hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+                      >
+                        Moderator
+                      </Link>
                     ) : null}
                     <form
                       action="/api/auth/logout"
@@ -670,7 +679,7 @@ export function SiteHeader({
             items, searchNav(navState), user?.id ?? null, join,
             {
               phase, streaming, activeTeam: rostered ? myTeamId : null,
-              admin: user?.role === "ADMIN", loginHref: pathname !== "/login" ? searchLogin : null,
+              admin: user?.role === "ADMIN", moderator: user?.role === "MODERATOR", loginHref: pathname !== "/login" ? searchLogin : null,
             },
           )}
           onDismiss={() => setSearchLogin(null)}

@@ -83,6 +83,7 @@ import {
 } from "@/lib/league-announcement-outbox";
 import { mentionsOf } from "@/lib/discord-mentions";
 import { logAdminAction } from "@/lib/admin-log";
+import { staffRefusal } from "@/lib/staff-scope";
 import { draftReminderKey, draftReminderPrefix } from "@/lib/settings";
 import {
   invalidatePendingAnnouncementMarkers,
@@ -103,6 +104,7 @@ import {
 } from "@/lib/prisma-errors";
 import {
   adminOrError,
+  staffOrError,
   ActiveSeasonChangedError,
   ResultsLandedError,
   DraftAlreadyStartedError,
@@ -534,12 +536,18 @@ export async function changeCaptain(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const actor = await adminOrError();
+  const actor = await staffOrError("teams");
   if ("error" in actor) return actor;
   const teamId = str(formData, "teamId");
   const newCaptainUserId = str(formData, "newCaptainUserId").trim();
   const expectedActiveSeasonId = str(formData, "expectedActiveSeasonId").trim();
   const expectedCaptainUserId = str(formData, "expectedCaptainUserId").trim();
+  const limit = await staffRefusal(actor, {
+    userIds: [expectedCaptainUserId],
+    notSelfIds: [newCaptainUserId],
+    teamIds: [teamId],
+  });
+  if (limit) return { error: limit };
   const season = await getActiveSeason();
   if (!season) return { error: "No active season" };
   if (!expectedActiveSeasonId || expectedActiveSeasonId !== season.id) {
@@ -825,7 +833,7 @@ export async function transferCaptaincy(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const actor = await adminOrError();
+  const actor = await staffOrError("teams");
   if ("error" in actor) return actor;
   const season = await getActiveSeason();
   if (!season) return { error: "No active season" };
@@ -834,6 +842,12 @@ export async function transferCaptaincy(
   const newCaptainUserId = str(formData, "newCaptainUserId");
   const expectedActiveSeasonId = str(formData, "expectedActiveSeasonId").trim();
   const expectedCaptainUserId = str(formData, "expectedCaptainUserId").trim();
+  const limit = await staffRefusal(actor, {
+    userIds: [expectedCaptainUserId],
+    notSelfIds: [newCaptainUserId],
+    teamIds: [teamId],
+  });
+  if (limit) return { error: limit };
   if (!expectedActiveSeasonId || expectedActiveSeasonId !== season.id) {
     return {
       error:

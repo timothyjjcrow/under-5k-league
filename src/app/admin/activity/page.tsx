@@ -43,7 +43,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
     problem ? [] : prisma.adminAction.findMany({
       where: activityWhere(filters, cursor),
       orderBy: [{ createdAt: direction }, { id: direction }],
-      select: { id: true, createdAt: true, seasonId: true, actorName: true, action: true, summary: true },
+      select: { id: true, createdAt: true, seasonId: true, actorName: true, actorRole: true, action: true, summary: true },
       take: PAGE_SIZE + 1,
     }),
     prisma.season.findMany({
@@ -77,7 +77,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
             {filters.topic ? <input type="hidden" name="topic" value={filters.topic} /> : null}
             <div className="flex gap-2">
               <input
-                type="search" name="q" aria-label="Search actions, summaries or admin names"
+                type="search" name="q" aria-label="Search actions, summaries or names"
                 placeholder="Team, player, admin or action" defaultValue={filters.q}
                 maxLength={100} className={cn(input, "flex-1")}
               />
@@ -169,7 +169,10 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <strong className="text-fg">{activityTitle(row.action)}</strong>
-                    <span className="text-muted">by {row.actorName}</span>
+                    <span className="text-muted">
+                      by {row.actorName}
+                      {row.actorRole === "MODERATOR" ? " (moderator)" : ""}
+                    </span>
                   </div>
                   <p className="leading-relaxed">{row.summary}</p>
                 </div>

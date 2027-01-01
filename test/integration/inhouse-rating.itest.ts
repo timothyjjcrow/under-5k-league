@@ -12,6 +12,8 @@ vi.mock("next/cache", () => ({
 }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
+  // Staff actions ask requireStaff; here it is the same mock as requireAdmin.
+  get requireStaff() { return this.requireAdmin; },
   requireAdmin: vi.fn(),
   // logAdminAction resolves its actor from the session.
   getSessionUser: vi.fn(async () => ({ id: "rating-admin", name: "Rating Admin" })),

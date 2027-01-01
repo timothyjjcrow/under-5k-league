@@ -7,6 +7,8 @@ import type { User } from "@prisma/client";
 import Link from "@/components/app-link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import { leagueBanRefusal } from "@/lib/league-ban";
+import { leagueBanFor } from "@/lib/league-ban-service";
 import { getActiveSeason } from "@/lib/season";
 import { prisma } from "@/lib/prisma";
 import {
@@ -368,6 +370,7 @@ export default async function MePage({
     ? draftSetupOpen(season.status, draft?.status)
     : false;
   const registrationRemoved = reg?.status === REGISTRATION_STATUS.REMOVED;
+  const leagueBan = await leagueBanFor(prisma, user.id, season?.id ?? null);
   const seasonRegistrationClosed = !!registrationSeasonClosedError(
     season?.status ?? "",
   );
@@ -578,7 +581,9 @@ export default async function MePage({
                   : `Signup · ${season.name}`
             }
             subtitle={
-              registrationRemoved
+              leagueBan
+                ? "You can't sign up while you're banned from the league."
+                : registrationRemoved
                 ? "An admin removed this signup. Only a league admin can reinstate it."
                 : seasonRegistrationClosed
                   ? isRegistered
@@ -595,7 +600,9 @@ export default async function MePage({
                       : "Player signups are closed, but you can still register as a standin."
             }
             action={
-              registrationRemoved ? (
+              leagueBan ? (
+                <Badge tone="danger">Banned</Badge>
+              ) : registrationRemoved ? (
                 <Badge tone="danger">Removed</Badge>
               ) : seasonRegistrationClosed && isRegistered ? (
                 <Badge>Closed</Badge>
@@ -609,7 +616,7 @@ export default async function MePage({
           <CardBody className="space-y-5">
             {/* Player signups are closed and they have no place this season:
                 what they are waiting for is the next one. */}
-            {!signupsOpen && !isRegistered && !isRostered && !registrationRemoved ? (
+            {!signupsOpen && !isRegistered && !isRostered && !registrationRemoved && !leagueBan ? (
               <SignupAlert userId={user.id} />
             ) : null}
             {season.draftAt && draftConfirmationOpen ? (
@@ -861,7 +868,20 @@ export default async function MePage({
               </div>
             ) : null}
 
-            {registrationRemoved ? (
+            {leagueBan ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm"
+              >
+                <p className="font-medium text-danger-soft [overflow-wrap:anywhere]">
+                  {leagueBanRefusal(leagueBan)}
+                </p>
+                <p className="mt-1 text-muted">
+                  Message a league admin or moderator in Discord if you think
+                  this is a mistake.
+                </p>
+              </div>
+            ) : registrationRemoved ? (
               <div
                 role="alert"
                 className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm"

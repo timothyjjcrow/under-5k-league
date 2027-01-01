@@ -1040,6 +1040,9 @@ enums, so every status column is a string whose allowed values live in
   permanent), who banned and lifted, and the site's record of the Discord
   role (`roleAddedAt`, `roleTriedAt`, `settledAt`). Rows are history; a new
   ban for a banned player lifts the old one ([inhouse](features/inhouse.md#bans)).
+- `LeagueBan` — a ban from the league: reason, `endsAt`, `seasonId` (set for a
+  this-season ban; neither set is permanent), who banned and lifted. Rows are
+  history ([players-and-registration](features/players-and-registration.md#league-bans)).
 - `MedalApproval` — one per player: a request to play over the medal line,
   or one the smurf check filed (`reason` MEDAL or SMURF, with its findings
   in `signals`), with status PENDING, APPROVED or DECLINED, the player's
@@ -1274,7 +1277,12 @@ accounts per week, as counts; `?season=` picks any season;
 The Inhouse tab's Inhouse players card sets any player's live MMR and
 medal, signed up for the league or not (`setInhouseRating` over
 `inhouse-rating-service.ts`; [inhouse](features/inhouse.md#queue)), and makes
-or lifts inhouse bans; `/admin/inhouse-players` forwards there.
+or lifts inhouse and league bans; `/admin/inhouse-players` forwards there.
+
+`/mod` is the moderators' own four pages (`src/lib/mod-tabs.ts`): To do, Teams &
+signups, Bans & live MMR and Log. They render the admin cards with a
+`StaffScope` that leaves out what a moderator can't do
+([admin-and-operations](features/admin-and-operations.md#moderators)).
 
 ## 9. External integrations
 

@@ -294,6 +294,32 @@ an admin the way a medal over the line does (Tim, 2026-11-27). Rules in
   seams `registration.saveRegistration.beforeWrite`,
   `medalApproval.ask.beforeWrite`, `inhouse.joinQueue.beforeWrite`).
 
+## League bans
+
+An admin or moderator bans a player from the league for this season, six months
+or permanently, with a reason the player reads (Tim, 2027-01-01). Rules and
+words: `src/lib/league-ban.ts`; writes and reads: `league-ban-service.ts`;
+actions: `banFromLeague` and `liftBanFromLeague` (`actions/league-bans.ts`).
+The form is in the player's row in Signups and in Inhouse players; the list is
+**League bans** on `/admin/people` and `/mod/players`.
+
+- **One Serializable transaction does all of it:** the ban, their seat
+  (`releaseSeat`, exactly what Release does), their unplayed standin bookings,
+  offers and requests, and their signup. The signup goes to WITHDRAWN, not
+  REMOVED, so they can sign up again themselves once the ban is over; one an
+  admin had already removed stays REMOVED.
+- **`saveRegistration` and `reinstateSignup` read the ban inside their own
+  Serializable transactions,** and the ban reads the signup, so the two can't
+  cross. Signing, standing in and captaining all need an active signup.
+- **It refuses** a captain (hand the team over first), a player in a running
+  auction, and a standin whose series has started.
+- **A season ban covers only its own season;** the other lengths cover every
+  one. A new ban replaces a running one. Lifting a ban gives no seat back.
+- **Discord hears nothing about the ban.** Only people who must act are told:
+  a captain losing a standin or a request, and a standin stood down.
+- **It doesn't touch inhouses.** The form can make an inhouse ban in the same
+  step ([inhouse](inhouse.md#bans)).
+
 ## Returning players
 
 - **Prefill from the newest earlier signup** under a "Welcome back" note, but

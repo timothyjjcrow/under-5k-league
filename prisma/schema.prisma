@@ -71,6 +71,10 @@ model User {
   // the player's league signups.
   inhouseMmr          Int?
   role                String    @default("USER") // USER | ADMIN
+  // When an admin made them a moderator (moderator-service.ts), null = not
+  // one. Apart from `role`, which every sign-in rewrites from
+  // ADMIN_STEAM_IDS. getSessionUser turns it into the MODERATOR role.
+  moderatorAt         DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -93,6 +97,7 @@ model User {
   inhouseLobbies         InhouseLobbyPlayer[]
   inhouseDuelQueue       InhouseDuelQueueEntry?
   inhouseBans            InhouseBan[]
+  leagueBans             LeagueBan[]
   medalApproval          MedalApproval?
   streamChannel          StreamChannel?
   casterStars            CasterStar[]
@@ -253,6 +258,7 @@ model Season {
   rosterTenures      RosterTenure[]
   draftRuns          DraftRun[]
   rollCallAnswers    RollCallAnswer[]
+  leagueBans         LeagueBan[]
 }
 
 // A player's "I'm in" on the season's roll call: they can play the match
@@ -935,6 +941,8 @@ model AdminAction {
   id        String   @id @default(cuid())
   actorId   String
   actorName String
+  /// ADMIN, MODERATOR or USER as they acted; null on rows from before 2027-01.
+  actorRole String?
   /// Stable machine key, e.g. "generateSchedule" — grep-able, never localised.
   action    String
   /// One human sentence, already including the counts that made it destructive.
@@ -1111,6 +1119,28 @@ model MedalApproval {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([status, requestedAt])
+}
+
+// A ban from the league (league-ban.ts): no signup, roster seat or standin
+// cover while it runs. `seasonId` set = that season only; else `endsAt`, and
+// with neither it is permanent.
+model LeagueBan {
+  id           String    @id @default(cuid())
+  userId       String
+  reason       String
+  createdAt    DateTime  @default(now())
+  endsAt       DateTime?
+  seasonId     String?
+  // Denormalised like InhouseBan: a Steam rename must not rewrite history.
+  bannedById   String
+  bannedByName String
+  liftedAt     DateTime?
+  liftedByName String?
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  season Season? @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+
+  @@index([userId, liftedAt])
 }
 
 model InhouseBan {

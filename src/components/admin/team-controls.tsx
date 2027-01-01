@@ -31,6 +31,7 @@ import {
   PlayerLink,
   TeamCrest,
 } from "@/components/ui";
+import { pageLimit, type StaffScope } from "@/lib/staff-permissions";
 import { AdminAnchor } from "@/components/admin/admin-section";
 import { selectCls } from "@/components/admin/admin-fields";
 import { RosterDecision } from "./roster-choice";
@@ -47,10 +48,14 @@ export function TeamControls({
   season,
   data,
   nowMs,
+  scope,
 }: {
   season: Season;
   data: AdminData;
   nowMs: number;
+  /** A moderator's limits. They edit teams and captains; creating, removing,
+   *  withdrawing and reinstating a team stay an admin's. */
+  scope?: StaffScope;
 }) {
   const setupOpen = draftSetupOpen(season.status, data.draft?.status);
   const transferOpen = captainTransferOpen(season.status, data.draft?.status);
@@ -61,7 +66,7 @@ export function TeamControls({
       : null);
   const captainUserIds = new Set(data.teams.map((t) => t.captainId));
   const nonCaptains = data.players.filter((p) => !captainUserIds.has(p.userId));
-  const captainChoices = nonCaptains.map(p => ({
+  const captainChoices = nonCaptains.filter(p => p.userId !== scope?.userId).map(p => ({
     value: p.userId,
     name: p.user.name,
     note: [
@@ -96,7 +101,10 @@ export function TeamControls({
           title="Teams"
           subtitle={
             setupOpen
-              ? "Choose captains in Signups. Budgets are estimates until the auction starts."
+              ? scope
+                ? "Names, logos and captains. An admin adds and removes teams."
+                : "Choose captains in Signups. Budgets are estimates until the auction starts."
+              : scope ? "Names, logos and captain hand-overs."
               : "Names and logos, captain hand-overs, and a team that quits the season."
           }
         />
@@ -207,7 +215,7 @@ export function TeamControls({
                             </Badge>
                           )}
                           {!t.captain.discordId && <Badge tone="accent">No Discord link</Badge>}
-                          {setupOpen ? (
+                          {setupOpen && !scope ? (
                             <ActionForm
                               action={removeCaptain}
                               hidden={{
@@ -283,7 +291,7 @@ export function TeamControls({
                           opened takes the full width under it: stacked, their
                           summaries took up to four lines a team. */}
                       <div className={cn("flex flex-wrap items-start gap-x-4 gap-y-1.5 empty:hidden [&>details]:mt-0 [&>details[open]]:basis-full", compact ? "has-[details[open]]:basis-full" : "mt-1.5")}>
-                      {season.status !== SEASON_STATUS.COMPLETE ? (
+                      {season.status !== SEASON_STATUS.COMPLETE && !pageLimit(scope, { teamIds: [t.id] }) ? (
                         <details className="mt-1.5">
                           <summary className="cursor-pointer text-xs text-muted hover:text-fg">
                             ✎ Edit team
@@ -306,7 +314,7 @@ export function TeamControls({
                           to another signup keeps the team row: name, logo and
                           draft-order slot. The outgoing captain goes back to the
                           pool. Nothing is deleted, so a plain confirm. */}
-                      {setupOpen && nonCaptains.length > 0 ? (
+                      {setupOpen && nonCaptains.length > 0 && !pageLimit(scope, { userIds: [t.captainId], teamIds: [t.id] }) ? (
                         <details className="mt-1.5">
                           <summary className="cursor-pointer text-xs text-muted hover:text-fg">
                             ⇄ Change captain
@@ -344,6 +352,7 @@ export function TeamControls({
                           since releasePlayer refuses captains. */}
                       {transferOpen &&
                       !setupOpen &&
+                      !pageLimit(scope, { userIds: [t.captainId], teamIds: [t.id] }) &&
                       t.members.some((m) => m.userId !== t.captainId) ? (
                         <details className="mt-1.5">
                           <summary className="cursor-pointer text-xs text-muted hover:text-fg">
@@ -386,7 +395,7 @@ export function TeamControls({
                       {t.withdrawn ? (
                         <div className="mt-1.5 flex basis-full flex-wrap items-center gap-2">
                           <Badge>withdrew</Badge>
-                          {teamWithdrawalLocked ? (
+                          {scope ? null : teamWithdrawalLocked ? (
                             <span className="text-xs text-muted">
                               Reinstatement locked: {teamWithdrawalLocked}
                             </span>
@@ -421,7 +430,7 @@ export function TeamControls({
                 uses the same idiom). Mid-season only — pre-season the tool is
                 removeCaptain, and a playoff slot needs an explicit per-match
                 ruling, which the action's errors say. */}
-            {!teamWithdrawalLocked && data.teams.some((t) => !t.withdrawn) ? (
+            {scope ? null : !teamWithdrawalLocked && data.teams.some((t) => !t.withdrawn) ? (
               <details className="mt-3 rounded-lg border border-line px-3 py-2">
                 <summary className="cursor-pointer text-xs text-muted hover:text-fg">
                   🏳️ A team has quit the season

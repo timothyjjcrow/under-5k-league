@@ -49,12 +49,13 @@ import {
   MATCH_PHASE,
   MATCH_STATUS,
   REGISTRATION_STATUS,
-  ROLE,
 } from "@/lib/constants";
 import { seriesOpponent } from "@/lib/profile-history";
 import { resolveChampionPresentation } from "@/lib/champion-presentation";
 import { playoffRunTile, teamPlayoffRun } from "@/lib/playoff-run";
 import { canViewLeagueContact } from "@/lib/visibility";
+import { canStaff } from "@/lib/staff-permissions";
+import { staffRefusal } from "@/lib/staff-scope";
 import { hasJoinedLeague } from "@/lib/profile-footprint";
 import { loadPlayerPreviewFacts } from "@/lib/link-preview-metadata";
 
@@ -104,8 +105,13 @@ export default async function PlayerProfilePage({
     loadLiveMmrRow(id),
   ]);
   const isSelf = viewer?.id === id;
+  // Admins, and moderators for anyone but themselves and other staff.
+  const canEditLive =
+    !!viewer &&
+    canStaff(viewer.role, "liveMmr") &&
+    (await staffRefusal(viewer, { userIds: [id] })) === null;
   const liveMmr = liveRow ? (
-    <ProfileLiveMmr row={liveRow} canEdit={viewer?.role === ROLE.ADMIN} />
+    <ProfileLiveMmr row={liveRow} canEdit={canEditLive} />
   ) : null;
   // Signing in once creates an account, and pick'em, fantasy and inhouse
   // boards link to it, the inhouse queue above all: the others in it look a

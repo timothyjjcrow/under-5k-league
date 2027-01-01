@@ -45,7 +45,8 @@ import {
 } from "@/lib/inhouse-ban-service";
 import { setSetting, SETTING_KEYS } from "@/lib/settings";
 import type { ActionResult } from "@/lib/action-result";
-import { adminOrError, refresh } from "./admin-shared";
+import { staffRefusal } from "@/lib/staff-scope";
+import { adminOrError, refresh, staffOrError } from "./admin-shared";
 
 export async function voidInhouseResult(
   _prev: ActionResult,
@@ -94,10 +95,12 @@ export async function setInhouseRating(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("liveMmr");
   if ("error" in admin) return admin;
   const parsed = parseInhouseRatingForm(formData);
   if (!parsed.ok) return { error: parsed.error };
+  const limit = await staffRefusal(admin, { userIds: [parsed.input.userId] });
+  if (limit) return { error: limit };
   const saved = await saveInhouseRating(parsed.input);
   if (!saved.ok) return { error: saved.error };
   // The medal shows on league pages too.
@@ -120,10 +123,12 @@ export async function banFromInhouse(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("bans");
   if ("error" in admin) return admin;
   const parsed = parseInhouseBanForm(formData);
   if (!parsed.ok) return { error: parsed.error };
+  const limit = await staffRefusal(admin, { userIds: [parsed.input.userId] });
+  if (limit) return { error: limit };
   const saved = await banInhousePlayer(admin, parsed.input);
   if (!saved.ok) return { error: saved.error };
   let role: InhouseBanRoleOutcome;
@@ -150,7 +155,7 @@ export async function liftBanFromInhouse(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("bans");
   if ("error" in admin) return admin;
   const lifted = await liftInhouseBan(admin, str(formData, "banId"));
   if (!lifted.ok) return { error: lifted.error };

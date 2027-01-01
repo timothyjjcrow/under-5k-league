@@ -8,7 +8,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { publishDraftRoomChange } from "@/lib/draft-room-version";
 import { raceHook } from "@/lib/race-hook";
-import { captureRosterTenure, closeRosterTenure } from "@/lib/roster-history";
+import { captureRosterTenure } from "@/lib/roster-history";
+import { releaseSeat, type ReleasedSeat } from "@/lib/roster-release";
 import { getActiveSeason } from "@/lib/season";
 import {
   approveStandinRequest,
@@ -38,6 +39,7 @@ import {
   SCRIM_STATUS,
   STANDIN_REQUEST_STATUS,
   HARD_MMR_CEILING,
+  ROLE,
 } from "@/lib/constants";
 import {
   isPlayoffPhase,
@@ -90,6 +92,10 @@ import {
   withdrawalForfeitScore,
   withdrawalKickedOffFixtures,
 } from "@/lib/team-withdrawal";
+import { leagueBanUntilText } from "@/lib/league-ban";
+import { leagueBanFor } from "@/lib/league-ban-service";
+import { staffRefusal } from "@/lib/staff-scope";
+import type { SessionUser } from "@/lib/auth";
 import { saveTeamIdentity } from "@/lib/team-identity-service";
 import { expectedTeamIdentity, teamIdentitySummary } from "@/lib/team-identity";
 import {
@@ -98,6 +104,7 @@ import {
 } from "@/lib/prisma-errors";
 import {
   adminOrError,
+  staffOrError,
   DraftAlreadyStartedError,
   CaptainStateChangedError,
   ResultWriteError,
@@ -105,7 +112,25 @@ import {
   refreshGames,
 } from "./admin-shared";
 
+/** A moderator answers no request in their own team's match, or for themselves. */
+async function standinRequestLimit(staff: SessionUser, requestId: string) {
+  if (staff.role === ROLE.ADMIN) return null;
+  const request = await prisma.standinRequest.findUnique({
+    where: { id: requestId },
+    select: {
+      standinUserId: true,
+      match: { select: { homeTeamId: true, awayTeamId: true } },
+    },
+  });
+  return staffRefusal(staff, {
+    notSelfIds: [request?.standinUserId],
+    teamIds: [request?.match.homeTeamId, request?.match.awayTeamId],
+    match: true,
+  });
+}
+
 class SignupChangedError extends Error {}
+class SignupBannedError extends Error {}
 
 class SignupReinstateLockedError extends Error {}
 
@@ -156,7 +181,7 @@ export async function renameTeam(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const actor = await adminOrError();
+  const actor = await staffOrError("teams");
   if ("error" in actor) return actor;
   const season = await getActiveSeason();
   if (!season) return { error: "No active season" };
@@ -167,6 +192,8 @@ export async function renameTeam(
         "The active season changed while this page was open — reload before editing a team.",
     };
   }
+  const limit = await staffRefusal(actor, { teamIds: [str(formData, "teamId")] });
+  if (limit) return { error: limit };
   const saved = await saveTeamIdentity({
     editor: { userId: actor.id, isAdmin: true },
     teamId: str(formData, "teamId"),
@@ -199,7 +226,7 @@ export async function withdrawSignup(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("signups");
   if ("error" in admin) return admin;
   const season = await getActiveSeason();
   if (!season) return { error: "No active season" };
@@ -215,6 +242,8 @@ export async function withdrawSignup(
     include: { user: true },
   });
   if (!reg || reg.seasonId !== season.id) return { error: "Unknown signup" };
+  const limit = await staffRefusal(admin, { userIds: [reg.userId] });
+  if (limit) return { error: limit };
 
   const [captainTeam, membership, pendingAssignments] = await Promise.all([
     prisma.team.findUnique({
@@ -418,7 +447,7 @@ export async function reinstateSignup(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("signups");
   if ("error" in admin) return admin;
   const season = await getActiveSeason();
   if (!season) return { error: "No active season" };
@@ -434,6 +463,8 @@ export async function reinstateSignup(
     include: { user: true },
   });
   if (!reg || reg.seasonId !== season.id) return { error: "Unknown signup" };
+  const limit = await staffRefusal(admin, { userIds: [reg.userId] });
+  if (limit) return { error: limit };
   if (reg.status === REGISTRATION_STATUS.ACTIVE) {
     return { error: `${reg.user.name} is already signed up` };
   }
@@ -441,7 +472,7 @@ export async function reinstateSignup(
   try {
     await prisma.$transaction(
       async (tx) => {
-        const [currentSeason, currentReg] = await Promise.all([
+        const [currentSeason, currentReg, ban] = await Promise.all([
           tx.season.findUnique({
             where: { id: season.id },
             select: { isActive: true, status: true },
@@ -450,7 +481,13 @@ export async function reinstateSignup(
             where: { id: reg.id },
             select: { seasonId: true, status: true, type: true },
           }),
+          leagueBanFor(tx, reg.userId, season.id),
         ]);
+        if (ban) {
+          throw new SignupBannedError(
+            `${reg.user.name} is banned from the league ${leagueBanUntilText(ban)}. Lift the ban first.`,
+          );
+        }
         if (!currentSeason?.isActive || !currentReg) {
           throw new SignupChangedError();
         }
@@ -493,6 +530,7 @@ export async function reinstateSignup(
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
   } catch (error) {
+    if (error instanceof SignupBannedError) return { error: error.message };
     if (error instanceof SignupReinstateLockedError) {
       return {
         error:
@@ -538,7 +576,7 @@ export async function setRegistrationMmr(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("signups");
   if ("error" in admin) return admin;
   const season = await getActiveSeason();
   if (!season) return { error: "No active season" };
@@ -552,6 +590,12 @@ export async function setRegistrationMmr(
     include: { user: true },
   });
   if (!reg || reg.seasonId !== season.id) return { error: "Unknown signup" };
+  const seat = await prisma.teamMember.findUnique({
+    where: { seasonId_userId: { seasonId: season.id, userId: reg.userId } },
+    select: { teamId: true },
+  });
+  const limit = await staffRefusal(admin, { userIds: [reg.userId], teamIds: [seat?.teamId] });
+  if (limit) return { error: limit };
   if (reg.status !== REGISTRATION_STATUS.ACTIVE) {
     return {
       error: "That signup is not active — reinstate it before editing MMR.",
@@ -644,7 +688,7 @@ export async function setPlayerRank(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("signups");
   if ("error" in admin) return admin;
   const integer = (key: string): number => {
     const raw = formData.get(key);
@@ -684,6 +728,12 @@ export async function setPlayerRank(
     include: { user: true },
   });
   if (!reg || reg.seasonId !== season.id) return { error: "Unknown signup" };
+  const seat = await prisma.teamMember.findUnique({
+    where: { seasonId_userId: { seasonId: season.id, userId: reg.userId } },
+    select: { teamId: true },
+  });
+  const limit = await staffRefusal(admin, { userIds: [reg.userId], teamIds: [seat?.teamId] });
+  if (limit) return { error: limit };
   if (reg.status !== REGISTRATION_STATUS.ACTIVE) {
     return { error: "That signup is not active — reinstate it before editing medal or MMR." };
   }
@@ -764,7 +814,7 @@ export async function signFreeAgent(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const actor = await adminOrError();
+  const actor = await staffOrError("rosters");
   if ("error" in actor) return actor;
   const season = await getActiveSeason();
   if (!season) return { error: "No active season" };
@@ -799,6 +849,8 @@ export async function signFreeAgent(
 
   const teamId = str(formData, "teamId");
   const userId = str(formData, "userId");
+  const limit = await staffRefusal(actor, { userIds: [userId], teamIds: [teamId] });
+  if (limit) return { error: limit };
 
   const [team, registration, existingSeat, members, pendingAssignments] =
     await Promise.all([
@@ -878,9 +930,12 @@ export async function signFreeAgent(
     ])
   )[team.id];
   const overRule = freeAgentOverRule(registration.mmr, baseline);
-  if (overRule && !bool(formData, FREE_AGENT_OVER_RULE_FIELD)) {
+  // Only an admin may sign over the rule; a moderator's tick counts for nothing.
+  const overRuleAllowed = actor.role === ROLE.ADMIN;
+  if (overRule && !(overRuleAllowed && bool(formData, FREE_AGENT_OVER_RULE_FIELD))) {
     return {
       error: freeAgentRuleRefusal({
+        adminOnly: !overRuleAllowed,
         playerName: registration.user.name,
         freeAgentMmr: registration.mmr,
         baseline,
@@ -1320,7 +1375,7 @@ export async function releasePlayer(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const actor = await adminOrError();
+  const actor = await staffOrError("rosters");
   if ("error" in actor) return actor;
   const season = await getActiveSeason();
   if (!season) return { error: "No active season" };
@@ -1353,6 +1408,8 @@ export async function releasePlayer(
     include: { user: true, team: true },
   });
   if (!member) return { error: "Unknown roster spot" };
+  const limit = await staffRefusal(actor, { userIds: [member.userId], teamIds: [member.teamId] });
+  if (limit) return { error: limit };
   if (member.isCaptain) {
     return { error: "Captains can't be released — the team is theirs" };
   }
@@ -1378,24 +1435,7 @@ export async function releasePlayer(
   // Captains' standin requests to cover the player (the MMR rule) close with
   // the seat: nobody can agree to cover a player who is gone, and the asking
   // captain is told to line up someone else.
-  let releaseResult: {
-    cancelled: number;
-    kept: number;
-    closedRequests: CancelledStandinRequest[];
-    standDowns: {
-      id: string;
-      standinUserId: string;
-      standin: { name: string; discordId: string | null };
-      match: {
-        games: { id: string }[];
-        week: number;
-        phase: string;
-        homeTeam: { name: string };
-        awayTeam: { name: string };
-      };
-    }[];
-    teamName: string;
-  };
+  let releaseResult: ReleasedSeat;
   try {
     releaseResult = await prisma.$transaction(
       async (tx) => {
@@ -1412,117 +1452,7 @@ export async function releasePlayer(
         ) {
           throw new Error("ROSTER_LIFECYCLE_CHANGED");
         }
-        // THE claim, and the FIRST write — a deleteMany re-asserting the row still
-        // exists, never a raw delete: two releases racing (second tab, second
-        // admin) made the loser die on an unhandled P2025 (the undoLastSale
-        // lesson), and a `return` here after later writes would COMMIT them, so
-        // the zero-count case THROWS and rolls the transaction back whole.
-        const gone = await tx.teamMember.deleteMany({
-          where: {
-            id: member.id,
-            seasonId: season.id,
-            isCaptain: false,
-            // Team.captainId is authoritative. A transfer that promoted this row
-            // after the page rendered must beat the stale Release instead of being
-            // left pointing at a roster seat this transaction deleted.
-            team: { captainId: { not: member.userId } },
-          },
-        });
-        if (gone.count === 0) {
-          const current = await tx.teamMember.findUnique({
-            where: { id: member.id },
-            select: { isCaptain: true, team: { select: { captainId: true } } },
-          });
-          if (current?.isCaptain || current?.team.captainId === member.userId) {
-            throw new Error("CAPTAINCY_CHANGED");
-          }
-          throw new Error("ALREADY_RELEASED");
-        }
-        await closeRosterTenure(tx, member, "RELEASE", actor.id);
-        // Only cover on a series that hasn't started. Once a game is imported the
-        // assignment is load-bearing for the REST of that series: gatherTeamAccounts
-        // re-reads StandinAssignment on every import, so deleting it mid-Bo3 drops
-        // the standin from the team's account set for games 2 and 3 — their lines get
-        // stored with a null teamId, and if the side falls under classifyGame's
-        // recognizable-account floor the later games stop importing altogether. This
-        // is exactly the deletion removeStandinGuarded refuses ("would strip them
-        // from the rest of the series"); do not let release do it by the back door.
-        const covering = await tx.standinAssignment.findMany({
-          where: {
-            replacingUserId: member.userId,
-            match: {
-              seasonId: season.id,
-              status: { not: MATCH_STATUS.COMPLETED },
-            },
-          },
-          // The standin + fixture fields are carried so the STAND-DOWN can be
-          // announced below. Being told to turn up for a game is the most
-          // action-demanding message this league sends, and release was the one
-          // path that cancelled such a booking in silence — the standin kept a
-          // live Discord instruction (with an @mention) for a match they had been
-          // removed from, and nothing ever corrected it. Both removeStandin and
-          // captainRemoveStandin have always sent this.
-          select: {
-            id: true,
-            standinUserId: true,
-            standin: { select: { name: true, discordId: true } },
-            match: {
-              select: {
-                games: { select: { id: true }, take: 1 },
-                week: true,
-                phase: true,
-                homeTeam: { select: { name: true } },
-                awayTeam: { select: { name: true } },
-              },
-            },
-          },
-        });
-        const removable = covering.filter((a) => a.match.games.length === 0);
-        let cancelled = 0;
-        if (removable.length) {
-          // The "no games imported yet" condition rides in the WHERE, not just in
-          // the JS filter above: on Postgres READ COMMITTED a series can acquire
-          // its first game between the findMany and this delete, and dropping
-          // cover mid-series is precisely what removeStandinGuarded refuses.
-          // The toast counts what the DELETE actually matched, so it can never
-          // claim a cancellation the predicate refused.
-          ({ count: cancelled } = await tx.standinAssignment.deleteMany({
-            where: {
-              id: { in: removable.map((s) => s.id) },
-              match: { games: { none: {} } },
-            },
-          }));
-        }
-        if (member.price > 0) {
-          await tx.team.update({
-            where: { id: member.teamId },
-            data: { budget: { increment: member.price } },
-          });
-        }
-        // A request is not cover, so a started series loses its request too:
-        // only a booking is load-bearing for the games left.
-        const closedRequests = await cancelPendingStandinRequests(
-          tx,
-          {
-            replacingUserId: member.userId,
-            match: {
-              seasonId: season.id,
-              status: { not: MATCH_STATUS.COMPLETED },
-            },
-          },
-          actor.id,
-        );
-        return {
-          // What the DELETE actually matched — never what the JS filter hoped.
-          cancelled,
-          kept: covering.length - cancelled,
-          closedRequests,
-          // Only announce if the DELETE really took them all; if the predicate
-          // refused some row we cannot tell which, and telling a standin to stand
-          // down from a game they are still booked for is worse than silence.
-          standDowns: cancelled === removable.length ? removable : [],
-          teamName: member.team.name,
-        };
+        return releaseSeat(tx, member, season.id, actor.id);
       },
       // SERIALIZABLE — release and assignStandinGuarded are a write-skew pair
       // (release reads the assignments and deletes the TeamMember; assign
@@ -2129,8 +2059,10 @@ export async function approveStandinRequestAsAdmin(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("standins");
   if ("error" in admin) return admin;
+  const limit = await standinRequestLimit(admin, str(formData, "requestId"));
+  if (limit) return { error: limit };
   const res = await approveStandinRequest({
     requestId: str(formData, "requestId"),
     actingCaptainId: null,
@@ -2157,8 +2089,10 @@ export async function declineStandinRequestAsAdmin(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("standins");
   if ("error" in admin) return admin;
+  const limit = await standinRequestLimit(admin, str(formData, "requestId"));
+  if (limit) return { error: limit };
   const res = await declineStandinRequest({
     requestId: str(formData, "requestId"),
     actingCaptainId: null,
@@ -2184,8 +2118,10 @@ export async function withdrawStandinRequestAsAdmin(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("standins");
   if ("error" in admin) return admin;
+  const limit = await standinRequestLimit(admin, str(formData, "requestId"));
+  if (limit) return { error: limit };
   const res = await cancelStandinRequest({
     requestId: str(formData, "requestId"),
     actingCaptainId: null,
@@ -2236,9 +2172,11 @@ export async function promoteStandinToPlayer(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("rosters");
   if ("error" in admin) return admin;
   const userId = str(formData, "userId");
+  const limit = await staffRefusal(admin, { userIds: [userId] });
+  if (limit) return { error: limit };
   // Deterministic SQLite seam: a rival can commit immediately before the
   // authoritative snapshot without trying to open a second writer while this
   // transaction is live (SQLite pins interactive transactions to one writer).

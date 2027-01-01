@@ -11,7 +11,8 @@
 // callback COMMITS.
 
 import { revalidatePath, updateTag } from "next/cache";
-import { requireAdmin, type SessionUser } from "@/lib/auth";
+import { requireAdmin, requireStaff, type SessionUser } from "@/lib/auth";
+import type { StaffCapability } from "@/lib/staff-permissions";
 import { AUTOMATION_GATE_TAG } from "@/lib/automation-gate-constants";
 import { refreshLeagueStatus } from "@/lib/league-status-service";
 import { refreshLeagueRoles } from "@/lib/discord-league-roles";
@@ -30,6 +31,22 @@ import { refreshLeagueRoles } from "@/lib/discord-league-roles";
 export async function adminOrError(): Promise<SessionUser | { error: string }> {
   try {
     return await requireAdmin();
+  } catch {
+    return { error: "Not authorized" };
+  }
+}
+
+/**
+ * adminOrError for the few actions moderators share (staff-permissions.ts).
+ * The action must then ask staffRefusal about the people and teams it is done
+ * to: the capability alone says nothing about those. admin-auth.itest.ts pins
+ * the exact list of actions that open this way.
+ */
+export async function staffOrError(
+  capability: StaffCapability,
+): Promise<SessionUser | { error: string }> {
+  try {
+    return await requireStaff(capability);
   } catch {
     return { error: "Not authorized" };
   }

@@ -849,11 +849,13 @@ Every transition is a guarded claim; keep it that way (general rules:
 
 ## Bans
 
-An admin bans a player from inhouse games for a length or for good, with a
+An admin or moderator bans a player from inhouse games for a length or for good, with a
 reason players see (Tim, 2026-11-02). Rules and words: `src/lib/inhouse-ban.ts`;
 writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
 `banFromInhouse`, `liftBanFromInhouse` and `saveInhouseBanRole` in
-`src/app/actions/inhouse-admin.ts`; page: `/admin/inhouse` (Inhouse players).
+`src/app/actions/inhouse-admin.ts`; pages: `/admin/inhouse`
+(Inhouse players) and `/mod/players`. A league ban is separate
+([players-and-registration](players-and-registration.md#league-bans)).
 
 - **A ban is an `InhouseBan` row:** reason, `endsAt` (null is permanent),
   who banned (denormalised, like `AdminAction`), `liftedAt` and who lifted.

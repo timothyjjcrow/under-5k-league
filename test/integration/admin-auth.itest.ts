@@ -34,6 +34,8 @@ import * as discord from "@/app/actions/admin-discord";
 import * as matchNightPoll from "@/app/actions/admin-match-night-poll";
 import * as inhouseNight from "@/app/actions/admin-inhouse-night";
 import * as medalApprovals from "@/app/actions/admin-medal-approvals";
+import * as moderators from "@/app/actions/admin-moderators";
+import * as leagueBans from "@/app/actions/league-bans";
 // Admin-only modules that predate the admin-*.ts split. They open with
 // `try { await requireAdmin() } catch { return { error: "Not authorized" } }`
 // rather than adminOrError, which is the same session check and the same
@@ -64,6 +66,8 @@ const MODULES = {
   "src/app/actions/admin-match-night-poll.ts": matchNightPoll,
   "src/app/actions/admin-inhouse-night.ts": inhouseNight,
   "src/app/actions/admin-medal-approvals.ts": medalApprovals,
+  "src/app/actions/admin-moderators.ts": moderators,
+  "src/app/actions/league-bans.ts": leagueBans,
   "src/app/actions/automation.ts": automation,
   "src/app/actions/game-participants.ts": gameParticipants,
   "src/app/actions/import-progress.ts": importProgress,
@@ -74,8 +78,9 @@ const MODULES = {
 } as const;
 
 /**
- * Every "use server" module that is admin-only: it names requireAdmin or
- * adminOrError (the only two ways an action refuses a non-admin wholesale), or
+ * Every "use server" module that is admin-only or staff-only: it names
+ * requireAdmin, adminOrError or their staff twins (the only ways an action
+ * refuses a non-admin wholesale), or
  * it is an admin-*.ts file. Mixed modules that let captains in and check
  * `role === "ADMIN"` inline for one branch (scrims, teams, standins,
  * reschedule) name neither and are not listed.
@@ -90,7 +95,7 @@ function adminServerModules(): string[] {
     .filter(
       ({ path, text }) =>
         /(^|\/)admin[^/]*\.ts$/.test(path) ||
-        /\b(?:requireAdmin|adminOrError)\s*\(/.test(stripLineComments(text)),
+        /\b(?:requireAdmin|adminOrError|requireStaff|staffOrError)\s*\(/.test(stripLineComments(text)),
     )
     .map(({ path }) => path)
     .sort();
@@ -131,6 +136,21 @@ const ADMIN_TS_EXPORTS = [
 ];
 
 const NOT_AUTHORIZED = { error: "Not authorized" };
+
+/**
+ * The actions a moderator may use (staff-permissions.ts), spelled out: an
+ * action opened to moderators by a slip of staffOrError fails here until
+ * someone adds it on purpose. Who each may be done to is moderators.itest.ts.
+ */
+const MODERATOR_ACTIONS = [
+  "approveMedalApproval", "approveStandinRequestAsAdmin", "banFromInhouse",
+  "banFromLeague", "changeCaptain", "declineMedalApproval",
+  "declineStandinRequestAsAdmin", "liftBanFromInhouse", "liftBanFromLeague",
+  "promoteStandinToPlayer", "reinstateSignup", "releasePlayer",
+  "removeMedalApprovalAction", "renameTeam", "setInhouseRating",
+  "setPlayerRank", "setRegistrationMmr", "signFreeAgent", "transferCaptaincy",
+  "withdrawSignup", "withdrawStandinRequestAsAdmin",
+];
 
 async function signInAs(role: "USER" | "ADMIN") {
   const user = await makeUser(role === "ADMIN" ? "League Admin" : "Player", role);
@@ -197,6 +217,25 @@ describe("every admin action refuses anyone who is not an admin", () => {
     }
     expect(await prisma.adminAction.count()).toBe(0);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("lets a moderator past the gate of their own few actions and no other", async () => {
+    const user = await signInAs("USER");
+    await prisma.user.update({ where: { id: user.id }, data: { moderatorAt: new Date() } });
+    const open: string[] = [];
+    for (const [name, action] of ACTIONS) {
+      const result = await action(null, new FormData());
+      if (result?.error !== NOT_AUTHORIZED.error) open.push(name);
+    }
+    expect(open.sort()).toEqual([...MODERATOR_ACTIONS].sort());
+    expect(await prisma.adminAction.count()).toBe(0);
+    expect(fetch).not.toHaveBeenCalled();
+    // Removing them takes effect on their very next call, same cookie.
+    await prisma.user.update({ where: { id: user.id }, data: { moderatorAt: null } });
+    for (const name of MODERATOR_ACTIONS) {
+      const action = ACTIONS.find(([n]) => n === name)![1];
+      expect(await action(null, new FormData()), name).toEqual(NOT_AUTHORIZED);
+    }
   });
 
   it("lets an admin past the same gate (so the refusals above are real)", async () => {

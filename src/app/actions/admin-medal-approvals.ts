@@ -26,7 +26,7 @@ import {
   removeMedalApproval,
 } from "@/lib/medal-approval-service";
 import type { ActionResult } from "@/lib/action-result";
-import { adminOrError, refresh } from "./admin-shared";
+import { staffOrError, refresh } from "./admin-shared";
 
 /** Tell the player the answer, after the response; nothing waits on it. */
 async function tellPlayer(
@@ -54,7 +54,7 @@ export async function approveMedalApproval(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("checks");
   if ("error" in admin) return admin;
   const parsed = parseApprovalMmr(str(formData, "mmr"));
   if (!parsed.ok) return { error: parsed.error };
@@ -85,7 +85,7 @@ export async function declineMedalApproval(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("checks");
   if ("error" in admin) return admin;
   const decided = await declineMedalRequest(admin, str(formData, "approvalId"));
   if (!decided.ok) return { error: decided.error };
@@ -109,7 +109,7 @@ export async function removeMedalApprovalAction(
   _prev: ActionResult,
   formData: FormData,
 ): Promise<ActionResult> {
-  const admin = await adminOrError();
+  const admin = await staffOrError("checks");
   if ("error" in admin) return admin;
   const removed = await removeMedalApproval(admin, {
     approvalId: str(formData, "approvalId"),

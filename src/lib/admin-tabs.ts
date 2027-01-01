@@ -48,7 +48,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
     label: "People",
     path: "/admin/people",
     subtitle:
-      "Teams and captains, roster moves, signups, Discord links, and medal-limit and smurf checks.",
+      "Teams and captains, roster moves, signups, Discord links, medal-limit and smurf checks, league bans and moderators.",
   },
   {
     id: "inhouse",
@@ -101,6 +101,8 @@ export const ADMIN_SECTION_TAB: Readonly<Record<string, AdminTabId>> = {
   // MEDAL_APPROVALS_ANCHOR (medal-approval.ts), spelled out so this file
   // stays free of the signup rules it imports; admin-tabs.test.ts pins it.
   "adm-medal-approvals": "people",
+  "adm-league-bans": "people",
+  "adm-moderators": "people",
   "adm-inhouse-night": "inhouse",
   "adm-inhouse-players": "inhouse",
   "adm-inhouse-discord": "inhouse",

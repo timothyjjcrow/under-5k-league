@@ -1415,6 +1415,7 @@ const STAND_DOWN_REASON = {
   ADMIN_CANCELLED: "an admin cancelled the booking",
   SEAT_FILLED: "the team signed a player for that seat",
   PLAYER_RELEASED: "the covered player was released",
+  STANDIN_BANNED: "they can't play in the league now, so the team needs another standin",
   TEAM_WITHDREW: "a team withdrew from the season",
   FORFEIT: "the match was ruled a forfeit",
   SCHEDULE_REGENERATED: "the schedule was redone",

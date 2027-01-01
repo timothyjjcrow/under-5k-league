@@ -234,7 +234,9 @@ describe("the pairing reads the reasons the roster moves write", () => {
     sourceFile("src/app/actions/admin-roster.ts").text,
   );
   it("releasePlayer closes the seat with the release reason", () => {
-    expect(roster).toContain(
+    // The release itself is shared with a league ban (roster-release.ts).
+    expect(roster).toContain("releaseSeat(tx, member");
+    expect(stripLineComments(sourceFile("src/lib/roster-release.ts").text)).toContain(
       `closeRosterTenure(tx, member, "${RELEASE_END_REASON}"`,
     );
   });

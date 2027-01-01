@@ -333,7 +333,7 @@ Details and reasons are in [pages-and-ui](docs/features/pages-and-ui.md).
 ### Personal data and times
 
 - **Show contact info only through `src/lib/visibility.ts`.** Discord handles
-  and the "no Discord" marker are for the subject, admins and active registrants
+  and the "no Discord" marker are for the subject, admins, moderators and active registrants
   (`canViewLeagueContact`, `canViewLeagueDirectoryContact`), never merely a
   signed-in viewer. A payload that blanks handles must also say whether the
   viewer may see them, or an absence leaks.
@@ -493,6 +493,9 @@ and `ops/selfhost/README.md`.
 
 ### Admin actions and data
 
+- **Open an action moderators may use with `staffOrError(capability)`, then ask
+  `staffRefusal`** who it is done to; everything else is admin-only
+  ([admin-and-operations](docs/features/admin-and-operations.md#moderators)).
 - **Open every admin action with `adminOrError()`:** `admin-auth.itest.ts`
   tests every export of each `"use server"` file calling it or `requireAdmin`.
   Never mark `admin-shared.ts` `"use server"`: every export becomes an endpoint.

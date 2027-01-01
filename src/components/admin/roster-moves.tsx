@@ -5,6 +5,7 @@ import {
   releasePlayer,
   promoteStandinToPlayer,
 } from "@/app/actions/admin-roster";
+import { pageLimit, type StaffScope } from "@/lib/staff-permissions";
 import { SignCandidate } from "./roster-choice";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, CardBody, CardHeader } from "@/components/ui";
@@ -46,9 +47,13 @@ type Reg = AdminData["players"][number];
 type Seat = { team: AdminData["teams"][number]; member: AdminData["teams"][number]["members"][number] };
 
 /** What one person can be moved to now: signed, promoted or released. */
-export function PersonMoves({ moves, reg, seat }: { moves: Moves; reg?: Reg; seat?: Seat }) {
-  const { visible, preStart, seats, teamSize } = moves;
+export function PersonMoves({ moves, reg, seat, scope }: {
+  moves: Moves; reg?: Reg; seat?: Seat; scope?: StaffScope;
+}) {
+  const { visible, preStart, teamSize } = moves;
   if (!visible) return null;
+  if (pageLimit(scope, { userIds: [seat?.member.userId ?? reg?.userId], teamIds: [seat?.team.id] })) return null;
+  const seats = moves.seats.filter((t) => !pageLimit(scope, { teamIds: [t.id] }));
   if (seat) {
     if (preStart || seat.member.isCaptain) return null;
     const { member, team } = seat;
@@ -93,6 +98,7 @@ export function PersonMoves({ moves, reg, seat }: { moves: Moves; reg?: Reg; sea
         player={{ userId: reg.userId, user: { name: reg.user.name }, mmr: reg.mmr, linked: !!reg.user.discordId }}
         teams={seats}
         teamSize={teamSize}
+        overrideAllowed={!scope}
       />
     </ActionForm>
   );
