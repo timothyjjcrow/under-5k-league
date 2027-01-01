@@ -1270,6 +1270,8 @@ stored) are in [results-and-opendota](results-and-opendota.md#live-scores).
   K/D/A in place of positions and medal, kills in place of the average MMR,
   Dota's clock in place of the time since Start. Never a second card: the
   stage keeps its height (`e2e-mid/zz-inhouse-live.spec.ts`).
+- **On another game's folded row the score replaces "is live · Play"**
+  (`insteadOf`): both don't fit a phone, and the cut fell on the score.
 - **Kills are Radiant first as the room seated them.** A hand-hosted game
   played on swapped sides keeps the room's labels until its result.
 - **It rides its own poll of `/api/live`, never the room state,** so a score
