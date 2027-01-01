@@ -37,13 +37,22 @@ export function liveGoldLine(game: LiveInhouseGame): string {
   return gold ? `${gold.home ? "Radiant" : "Dire"} ${gold.text}` : "About a minute behind the game";
 }
 
-/** " · 23:10 · 14–9 kills" after a one-line mention of the game. */
-export function LiveInhouseText({ id, playing = true }: { id: string; playing?: boolean }) {
+/**
+ * " · 23:10 · 14–9 kills" after a one-line mention of the game. With
+ * `insteadOf`, the score takes that text's place once there is one, on a row
+ * too short for both on a phone.
+ */
+export function LiveInhouseText({ id, playing = true, insteadOf }: {
+  id: string;
+  playing?: boolean;
+  insteadOf?: string;
+}) {
   const game = useLiveInhouse(id, playing);
-  if (!game) return null;
+  if (!game) return insteadOf ?? null;
   return (
     <span data-live-inhouse className="tabular-nums">
-      {` · ${liveClock(game)}`}
+      {insteadOf ? <span className="sr-only">{"is live, "}</span> : " · "}
+      {liveClock(game)}
       {game.drafting ? null : (
         <>
           <span className="sr-only">{`, Radiant ${game.kills[0]} kills, Dire ${game.kills[1]} kills`}</span>

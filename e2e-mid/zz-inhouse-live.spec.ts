@@ -80,12 +80,23 @@ test("an inhouse game and a 1v1 being played show their score in the rows they a
     await guest.route("**/api/live", (route) => route.fulfill({ json: live }));
     await guest.goto("/inhouse");
     const fold = guest.locator("details", { hasText: "Game in progress" }).first();
-    await expect(fold.locator("summary")).toContainText(/· 23:10.*· 31–9 kills/, { timeout: 30_000 });
+    await expect(fold.locator("summary")).toContainText(/23:10.*· 31–9 kills/, { timeout: 30_000 });
+    await expect(fold.locator("summary")).not.toContainText("Play");
+    // The longest score still shows whole on a small phone.
+    live.inhouse[lobbyId] = { ...live.inhouse[lobbyId]!, clock: 4325, kills: [61, 58] };
+    await again(guest);
+    for (const width of [390, 360]) {
+      await guest.setViewportSize({ width, height: 740 });
+      await expect(fold.locator("summary")).toContainText("61–58 kills");
+      const cut = await fold.locator("[data-live-inhouse]").first().evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth);
+      expect(cut, `score cut off at ${width}px`).toBeLessThanOrEqual(0);
+    }
+    await guest.setViewportSize({ width: 1280, height: 900 });
     await fold.locator("summary").click();
-    await expect(guest.getByRole("region", { name: "Dire roster" }).getByRole("img", { name: "9 kills", exact: true })).toBeVisible();
+    await expect(guest.getByRole("region", { name: "Dire roster" }).getByRole("img", { name: "58 kills", exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(guest, "a live inhouse game on desktop");
     await guest.goto("/");
-    await expect(guest.getByRole("link", { name: /inhouse is live.*23:10/i }).first()).toBeVisible();
+    await expect(guest.getByRole("link", { name: /inhouse is live.*72:05/i }).first()).toBeVisible();
     guestErrors();
 
     live = { games: {}, inhouse: {} };

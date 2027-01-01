@@ -1287,10 +1287,11 @@ export function InhouseRoom({
         name={label ?? (lobby ? inhouseGameLabel(l.slot) : "Live game")}
         code={inhouseLobbyCode(l.id)}
         text={
-          <>
-            {`is ${lobby ? "also " : ""}live · ${roomStageLabel(l.status)}`}
-            <LiveInhouseText id={l.id} playing={l.status === "IN_PROGRESS"} />
-          </>
+          <LiveInhouseText
+            id={l.id}
+            playing={l.status === "IN_PROGRESS"}
+            insteadOf={`is ${lobby ? "also " : ""}live · ${roomStageLabel(l.status)}`}
+          />
         }
         jumpGroup={label ?? (lobby ? inhouseGameLabel(l.slot) : undefined)}
         defaultOpen={!lobby && state.me.isAdmin}
