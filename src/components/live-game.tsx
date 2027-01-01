@@ -8,10 +8,12 @@ import {
   goldLeadText,
   LIVE_GAME_IDLE_MS,
   LIVE_GAME_REFRESH_MS,
+  NOTHING_LIVE,
   liveClock,
   liveGameWindow,
+  type LiveAnswer,
   type LiveGame,
-  type LiveGames,
+  type LiveInhouseGame,
   type LiveSide,
 } from "@/lib/live-game";
 import { cn } from "@/lib/utils";
@@ -21,15 +23,15 @@ const READ_TIMEOUT_MS = 12_000;
 const MISSES_SHOWN = 4;
 
 // One loop per page however many series it shows, and none once they unmount.
-let games: LiveGames | null = null;
+let answer: LiveAnswer | null = null;
 let misses = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let reading = false;
 const readers = new Set<() => void>();
 const windows = new Map<symbol, { opensAt: number; closesAt: number }>();
 
-function publish(next: LiveGames | null) {
-  games = next;
+function publish(next: LiveAnswer | null) {
+  answer = next;
   for (const notify of readers) notify();
 }
 
@@ -43,7 +45,7 @@ async function read() {
   if (reading || !windows.size) return;
   const now = Date.now();
   const spans = [...windows.values()].filter((span) => span.closesAt > now);
-  if (!spans.length) return publish({});
+  if (!spans.length) return publish(NOTHING_LIVE);
   const opensAt = Math.min(...spans.map((span) => span.opensAt));
   // setTimeout can't hold a month; a page open that long just looks again.
   if (opensAt > now) return schedule(Math.min(opensAt - now, 3_600_000));
@@ -52,26 +54,30 @@ async function read() {
   try {
     const res = await fetch("/api/live", { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!res.ok) throw new Error("unavailable");
-    const next = ((await res.json()) as { games: LiveGames }).games;
+    // A page can outlive a release: the server before this one sent no inhouse.
+    const next = (await res.json()) as Partial<LiveAnswer>;
     misses = 0;
-    publish(next);
+    publish({ games: next.games ?? {}, inhouse: next.inhouse ?? {} });
   } catch {
-    if (++misses >= MISSES_SHOWN) publish({});
+    if (++misses >= MISSES_SHOWN) publish(NOTHING_LIVE);
   } finally {
     reading = false;
   }
-  schedule(games && Object.keys(games).length ? LIVE_GAME_REFRESH_MS : LIVE_GAME_IDLE_MS);
+  const live = answer && Object.keys(answer.games).length + Object.keys(answer.inhouse).length > 0;
+  schedule(live ? LIVE_GAME_REFRESH_MS : LIVE_GAME_IDLE_MS);
 }
 
 function onVisible() {
   if (document.visibilityState === "visible") void read();
 }
 
-function useLiveGame(matchId: string, kickoffMs: number, initial: LiveGame | null): LiveGame | null {
+/** The last answer, kept fresh between these times; null before the first. */
+function useLiveAnswer(opensAt: number, closesAt: number): LiveAnswer | null {
   useEffect(() => {
-    const id = Symbol(matchId);
+    if (closesAt <= opensAt) return;
+    const id = Symbol();
     if (!windows.size) document.addEventListener("visibilitychange", onVisible);
-    windows.set(id, liveGameWindow(kickoffMs));
+    windows.set(id, { opensAt, closesAt });
     // Rows mount together: one read serves them all.
     schedule(0);
     return () => {
@@ -80,16 +86,27 @@ function useLiveGame(matchId: string, kickoffMs: number, initial: LiveGame | nul
       document.removeEventListener("visibilitychange", onVisible);
       if (timer) clearTimeout(timer);
       timer = null;
-      games = null;
+      answer = null;
       misses = 0;
     };
-  }, [matchId, kickoffMs]);
-  const now = useSyncExternalStore(
+  }, [opensAt, closesAt]);
+  return useSyncExternalStore(
     (notify) => { readers.add(notify); return () => { readers.delete(notify); }; },
-    () => games,
+    () => answer,
     () => null,
   );
-  return now ? now[matchId] ?? null : initial;
+}
+
+function useLiveGame(matchId: string, kickoffMs: number, initial: LiveGame | null): LiveGame | null {
+  const { opensAt, closesAt } = liveGameWindow(kickoffMs);
+  const now = useLiveAnswer(opensAt, closesAt);
+  return now ? now.games[matchId] ?? null : initial;
+}
+
+/** The live score of an inhouse game or 1v1 while it is being played. */
+export function useLiveInhouse(id: string, playing: boolean): LiveInhouseGame | null {
+  const now = useLiveAnswer(0, playing ? Infinity : 0);
+  return playing ? now?.inhouse[id] ?? null : null;
 }
 
 type LiveProps = {

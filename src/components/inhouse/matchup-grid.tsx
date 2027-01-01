@@ -9,7 +9,9 @@ import {
   type LobbySeatTone,
 } from "@/lib/dota-lobby";
 import { sideMeta, type RoomLobby } from "@/components/inhouse/shared";
+import { LiveHero, LiveKda } from "@/components/inhouse/live-score";
 import { TeamRoleNeeds } from "@/components/inhouse/team-role-needs";
+import type { LiveInhouseGame } from "@/lib/live-game";
 
 const SEAT_MARK: Record<
   LobbySeatTone,
@@ -37,11 +39,17 @@ export function MatchupGrid({
   viewerId = null,
   needs = true,
   seats = null,
+  live = null,
   voice,
 }: {
   lobby: RoomLobby;
   /** The bot's seat list for this game (DotaLobbyControls `onSeats`). */
   seats?: readonly DotaLobbyPlayerView[] | null;
+  /**
+   * The game's live score. Its heroes and K/D/A take the place of positions
+   * and medals, which are only for before the game, so no row grows.
+   */
+  live?: LiveInhouseGame | null;
   /** A side's voice channel, named in its header (players and admins). */
   voice?: (team: number) => string;
   /**
@@ -70,6 +78,7 @@ export function MatchupGrid({
           return seat && seat.seat === seat.side;
         }).length;
         const mine = myTeam === t.team;
+        const playing = live && !live.drafting ? live : null;
         return (
           <section
             key={t.team}
@@ -89,13 +98,23 @@ export function MatchupGrid({
                     <span className="sm:hidden">You</span>
                   </span>
                 ) : null}
-                <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted">
-                  {seatOf.size > 0
-                    ? `${seated}/${roster.length} in`
-                    : avgMmr > 0
-                      ? `avg ${avgMmr}`
-                      : null}
-                </span>
+                {playing ? (
+                  <span
+                    role="img"
+                    aria-label={`${playing.kills[t.isRadiant ? 0 : 1]} kills`}
+                    className="ml-auto shrink-0 font-display text-xl font-bold leading-5 tabular-nums"
+                  >
+                    {playing.kills[t.isRadiant ? 0 : 1]}
+                  </span>
+                ) : (
+                  <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted">
+                    {seatOf.size > 0
+                      ? `${seated}/${roster.length} in`
+                      : avgMmr > 0
+                        ? `avg ${avgMmr}`
+                        : null}
+                  </span>
+                )}
               </div>
               {voice ? (
                 <p className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-fg">
@@ -126,6 +145,7 @@ export function MatchupGrid({
                 const seat = seatOf.get(p.userId);
                 const row = seat ? lobbyPlayerRow(seat) : null;
                 const mark = row ? SEAT_MARK[row.tone] : null;
+                const line = playing?.players[p.userId];
                 return (
                   <li
                     key={p.userId}
@@ -144,6 +164,7 @@ export function MatchupGrid({
                         {mark.glyph}
                       </span>
                     ) : null}
+                    {line ? <LiveHero heroId={line.heroId} /> : null}
                     <Avatar name={p.name} src={p.avatar} size={24} className="max-lg:hidden" />
                     <span className="min-w-6 flex-1">
                       <span className="flex min-w-0 items-center gap-1 leading-4">
@@ -163,7 +184,7 @@ export function MatchupGrid({
                             </span>
                           ) : null}
                         </span>
-                        {i === 0 ? (
+                        {i === 0 && !line ? (
                           <Badge
                             tone={meta.badge}
                             className="shrink-0 px-1 py-0 text-[10px] leading-4"
@@ -171,13 +192,15 @@ export function MatchupGrid({
                             C
                           </Badge>
                         ) : null}
-                        <RoleBadges
-                          roles={p.roles}
-                          ranked={p.rolesRanked}
-                          labelled
-                          className="shrink-0 flex-nowrap gap-0.5"
-                          pillClassName="h-4 min-w-3.5 px-0.5 text-[10px]"
-                        />
+                        {line ? <LiveKda line={line} /> : (
+                          <RoleBadges
+                            roles={p.roles}
+                            ranked={p.rolesRanked}
+                            labelled
+                            className="shrink-0 flex-nowrap gap-0.5"
+                            pillClassName="h-4 min-w-3.5 px-0.5 text-[10px]"
+                          />
+                        )}
                       </span>
                       {row && mark ? (
                         <span
@@ -189,9 +212,11 @@ export function MatchupGrid({
                         </span>
                       ) : null}
                     </span>
-                    <span className="contents max-sm:hidden">
-                      <RankMedal rankTier={p.rankTier} size={18} />
-                    </span>
+                    {line ? null : (
+                      <span className="contents max-sm:hidden">
+                        <RankMedal rankTier={p.rankTier} size={18} />
+                      </span>
+                    )}
                   </li>
                 );
               })}

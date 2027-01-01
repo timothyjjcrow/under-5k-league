@@ -1,8 +1,9 @@
 import Link from "@/components/app-link";
 import { cache } from "react";
+import { LiveInhouseText } from "@/components/inhouse/live-score";
 import { LinkArrow } from "@/components/ui";
 import { loadCurrentInhouseNight } from "@/components/inhouse-night";
-import { INHOUSE, INHOUSE_ACTIVE_STATUSES } from "@/lib/constants";
+import { INHOUSE, INHOUSE_ACTIVE_STATUSES, INHOUSE_STATUS } from "@/lib/constants";
 import { queuePresentCutoff } from "@/lib/inhouse";
 import { inhouseNightPhase } from "@/lib/inhouse-night";
 import { prisma } from "@/lib/prisma";
@@ -21,14 +22,16 @@ import { prisma } from "@/lib/prisma";
  */
 export const loadInhouseQueueLine = cache(async () => {
   const nowMs = Date.now();
-  const [queued, liveGames, night] = await Promise.all([
+  const [queued, lobbies, night] = await Promise.all([
     // Same presence rule as /inhouse: only recently-seen players count.
     prisma.inhouseQueueEntry.count({
       where: { lastSeenAt: { gte: queuePresentCutoff(nowMs) } },
     }),
     // Up to INHOUSE.MAX_LIVE_GAMES games run at once.
-    prisma.inhouseLobby.count({
+    prisma.inhouseLobby.findMany({
       where: { status: { in: INHOUSE_ACTIVE_STATUSES } },
+      orderBy: { slot: "asc" },
+      select: { id: true, status: true },
     }),
     // The planned inhouse night (src/lib/inhouse-night.ts), until it's over.
     // Home's bar at the top carries it; here it only turns the call to
@@ -36,7 +39,8 @@ export const loadInhouseQueueLine = cache(async () => {
     loadCurrentInhouseNight(nowMs),
   ]);
   const nightOn = !!night && inhouseNightPhase(night, nowMs) === "on";
-  return { queued, liveGames, nightOn, night, nowMs };
+  const playing = lobbies.filter((l) => l.status === INHOUSE_STATUS.IN_PROGRESS).map((l) => l.id);
+  return { queued, liveGames: lobbies.length, playing, nightOn, night, nowMs };
 });
 
 export async function InhouseStrip({
@@ -44,18 +48,22 @@ export async function InhouseStrip({
 }: {
   variant?: "strip" | "tile";
 } = {}) {
-  const { queued, liveGames, nightOn } = await loadInhouseQueueLine();
+  const { queued, liveGames, playing, nightOn } = await loadInhouseQueueLine();
 
   const liveLobby = liveGames > 0;
   const live =
     liveGames > 1 ? `${liveGames} inhouse games are live` : "An inhouse is live";
-  const label = liveLobby
-    ? queued > 0
-      ? `${live} · ${queued} / ${INHOUSE.LOBBY_SIZE} queued next`
-      : `${live}. The next-game queue is open`
-    : queued > 0
-      ? `${queued} / ${INHOUSE.LOBBY_SIZE} queued for the next inhouse`
-      : "The inhouse queue is open";
+  const label = liveLobby ? (
+    <>
+      {live}
+      {playing.map((id) => <LiveInhouseText key={id} id={id} />)}
+      {queued > 0
+        ? ` · ${queued} / ${INHOUSE.LOBBY_SIZE} queued next`
+        : ". The next-game queue is open"}
+    </>
+  ) : queued > 0
+    ? `${queued} / ${INHOUSE.LOBBY_SIZE} queued for the next inhouse`
+    : "The inhouse queue is open";
   const cta = liveLobby
     ? "Watch or queue"
     : queued > 0 || nightOn

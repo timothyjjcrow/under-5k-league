@@ -78,7 +78,7 @@ export function MatchNightBoard({
   pick: (match: Match) => ReactNode;
   upsets: ReadonlyMap<string, SeriesUpset>;
 }) {
-  const playing = peekLiveGames(nowMs);
+  const playing = peekLiveGames(nowMs).games;
   const rows = orderBoard(
     matches.map((match): Row => {
       const live = streams.filter((s) => s.match.id === match.id);

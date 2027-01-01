@@ -1,8 +1,8 @@
 import { formatGameClock } from "./twitch-clip";
 
 // Live scores: what Valve's list of league games in progress says about our
-// own series. Pure: live-game-service.ts asks Valve and reads the fixtures,
-// live-game.tsx draws it.
+// own series, inhouse games and 1v1s. Pure: live-game-service.ts asks Valve
+// and reads who is playing, live-game.tsx draws it.
 
 /** How often the site asks Valve, and how often an open page asks the site. */
 export const LIVE_GAME_REFRESH_MS = 30_000;
@@ -51,6 +51,21 @@ export type LiveGame = {
 };
 export type LiveGames = Record<string, LiveGame>;
 
+/** An inhouse game or 1v1 in progress: the room has the names already. */
+export type LiveInhouseGame = {
+  clock: number;
+  drafting: boolean;
+  /** [Radiant, Dire], as the room seated them. */
+  kills: [number, number];
+  /** By user id. Someone the room didn't expect is left out. */
+  players: Record<string, { heroId: number; kills: number; deaths: number; assists: number }>;
+  /** Positive when Radiant led, at `clock` seconds. */
+  gold: LiveGame["gold"];
+};
+/** Everything one read answers with: series by match, inhouse by lobby or 1v1. */
+export type LiveAnswer = { games: LiveGames; inhouse: Record<string, LiveInhouseGame> };
+export const NOTHING_LIVE: LiveAnswer = { games: {}, inhouse: {} };
+
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -69,16 +84,20 @@ function side(value: unknown): ValveLiveGame["radiant"] {
   };
 }
 
-/** Our league's games in a GetLiveLeagueGames answer; null when it isn't one. */
-export function readLiveGames(body: unknown, leagueId: number): ValveLiveGame[] | null {
+/**
+ * The games on our tickets in a GetLiveLeagueGames answer, oldest first (a
+ * rematch outranks the game before it); null when it isn't an answer.
+ */
+export function readLiveGames(body: unknown, leagueIds: readonly number[]): ValveLiveGame[] | null {
   const result = record(record(body).result);
   // An empty night still answers with a list; anything else is a failed read.
   if (!Array.isArray(result.games)) return null;
-  return result.games.map(record).filter((game) => game.league_id === leagueId && count(game.match_id)).map((game) => {
+  return result.games.map(record).filter((game) => leagueIds.includes(count(game.league_id)) && count(game.match_id))
+    .sort((a, b) => count(a.match_id) - count(b.match_id)).map((game) => {
     const board = record(game.scoreboard);
     return {
       dotaMatchId: String(count(game.match_id)),
-      leagueId,
+      leagueId: count(game.league_id),
       clock: count(board.duration),
       seats: list(game.players).map(record)
         .filter((p) => count(p.account_id) && (p.team === 0 || p.team === 1))
@@ -109,9 +128,24 @@ export function homeIsRadiant(game: ValveLiveGame, fixture: LiveFixture): boolea
   return null;
 }
 
-/** Radiant's net worth lead, or null unless all ten are on the board. */
+/**
+ * The same for a 1v1: these two, one a side, and nobody else playing. Without
+ * the last part, the two meeting in a 5v5 would read as their 1v1.
+ */
+export function duelHomeIsRadiant(game: ValveLiveGame, fixture: LiveFixture): boolean | null {
+  const [radiant, ...moreRadiant] = game.seats.filter((seat) => seat.radiant);
+  const [dire, ...moreDire] = game.seats.filter((seat) => !seat.radiant);
+  if (!radiant || !dire || moreRadiant.length || moreDire.length) return null;
+  if (fixture.home.has(radiant.accountId) && fixture.away.has(dire.accountId)) return true;
+  if (fixture.away.has(radiant.accountId) && fixture.home.has(dire.accountId)) return false;
+  return null;
+}
+
+/** Radiant's net worth lead, or null unless everyone seated is on the board. */
 export function radiantLead(game: ValveLiveGame): number | null {
-  if (game.radiant.players.length !== 5 || game.dire.players.length !== 5) return null;
+  const all = (radiant: boolean, players: readonly LivePlayer[]) =>
+    players.length > 0 && players.length === game.seats.filter((seat) => seat.radiant === radiant).length;
+  if (!all(true, game.radiant.players) || !all(false, game.dire.players)) return null;
   const total = (players: readonly LivePlayer[]) => players.reduce((sum, p) => sum + p.netWorth, 0);
   return total(game.radiant.players) - total(game.dire.players);
 }
@@ -132,8 +166,9 @@ export function liveGameView(
   game: ValveLiveGame,
   fixture: LiveFixture,
   samples: readonly GoldSample[],
+  sides: typeof homeIsRadiant = homeIsRadiant,
 ): LiveGame | null {
-  const homeRadiant = homeIsRadiant(game, fixture);
+  const homeRadiant = sides(game, fixture);
   if (homeRadiant === null) return null;
   const view = (radiant: boolean): LiveSide => {
     const names = radiant === homeRadiant ? fixture.home : fixture.away;
@@ -152,6 +187,17 @@ export function liveGameView(
     home: view(homeRadiant),
     away: view(!homeRadiant),
     gold: old ? { clock: old.clock, homeLead: homeRadiant ? old.lead : -old.lead } : null,
+  };
+}
+
+/** An inhouse game's view: home is the side the room calls Radiant, and names are user ids. */
+export function liveInhouseView(view: LiveGame): LiveInhouseGame {
+  return {
+    clock: view.clock,
+    drafting: view.drafting,
+    kills: [view.home.kills, view.away.kills],
+    players: Object.fromEntries([...view.home.players, ...view.away.players].flatMap(({ name, ...line }) => (name ? [[name, line]] : []))),
+    gold: view.gold,
   };
 }
 

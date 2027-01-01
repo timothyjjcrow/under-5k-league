@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { DuelGameCard, DuelResultForm } from "@/components/inhouse/duel-game-card";
 import { useInhouseTabs } from "@/components/inhouse/inhouse-tabs";
+import { LiveDuelLine } from "@/components/inhouse/live-score";
 import { DuelAdminTools } from "@/components/inhouse/duel-admin-tools";
 
 const count = new Intl.NumberFormat("en-US");
@@ -269,6 +270,12 @@ export function DuelSection({
                     <span className="text-xs text-muted">vs</span>
                     <PlayerLink userId={g.dire.id} className="min-w-6 font-medium text-danger-soft [overflow-wrap:anywhere]">{g.dire.name}</PlayerLink>
                     <Badge className="ml-auto">{duelStageLabel(g.status)}</Badge>
+                    <LiveDuelLine
+                      id={g.id}
+                      playing={g.status === INHOUSE_DUEL_STATUS.PLAYING}
+                      players={[g.radiant, g.dire]}
+                      className="basis-full"
+                    />
                   </li>
                 ))}
               </ul>

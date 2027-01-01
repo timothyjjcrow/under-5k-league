@@ -479,12 +479,13 @@ Tested in `test/integration/player-data-refresh.itest.ts`.
 - **Valve's `GetLiveLeagueGames`, not OpenDota,** whose `/live` never lists
   our games. It lists any lobby on a league ticket, spectators or not, so a
   series needs the season's `dotaLeagueId`; a lobby hosted without the ticket
-  shows nothing. It also lists inhouse games and 1v1s (seen on 2026-12-31),
-  which no page shows yet.
+  shows nothing. Inhouse games and 1v1s come from the same answer, by the
+  inhouse ticket (`DOTA_INHOUSE_LEAGUE_ID`; [inhouse](inhouse.md#live-scores)).
 - **The one outside call a public read may start.** Every reader shares one
   answer kept on `globalThis` in the process (Rule P): Valve is asked at most
   once every `LIVE_GAME_REFRESH_MS`, only while a page asks, and only when a
-  series is inside its hours (`liveGameWindow`). Nothing is written, so it
+  series is inside its hours (`liveGameWindow`) or an inhouse game or 1v1 is
+  being played. Nothing is written, so it
   needs no worker step and no gate wake. Don't copy this for anything that
   changes league state or spends OpenDota's budget.
 - **It never decides a result.** Scores and series status still come only from

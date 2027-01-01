@@ -9,9 +9,12 @@ import {
 } from "@/lib/inhouse";
 import { gameOverComingText } from "@/lib/inhouse-room-view";
 import type { InhouseState } from "@/lib/inhouse-service";
+import { useLiveInhouse } from "@/components/live-game";
+import { liveClock } from "@/lib/live-game";
 import { ElapsedClock } from "@/components/inhouse/clocks";
 import { GameOverControl } from "@/components/inhouse/game-over-control";
 import { GameSetupCard } from "@/components/inhouse/game-setup-card";
+import { liveGoldLine } from "@/components/inhouse/live-score";
 import { MatchupGrid } from "@/components/inhouse/matchup-grid";
 import {
   ResultControls,
@@ -44,6 +47,7 @@ export function InProgressView({
   // The Dota match id, once the bot that launched the game reports one (the
   // setup card below keeps reading the bot while folded).
   const [matchId, setMatchId] = useState<string | null>(null);
+  const live = useLiveInhouse(lobby.id, true);
   // Until the button is there, say when it will be.
   const gameOverComing = gameOverComingText({
     canFinish: me.canFinish,
@@ -69,7 +73,13 @@ export function InProgressView({
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-info" />
               </span>
               Game in progress
-              {lobby.startedAt != null ? (
+              {/* Dota's own clock once it is known: time since Start counts the
+                  loading and the draft too. */}
+              {live ? (
+                <span data-live-inhouse className="font-mono text-base font-semibold tabular-nums text-info">
+                  {liveClock(live)}
+                </span>
+              ) : lobby.startedAt != null ? (
                 <ElapsedClock startedAtMs={lobby.startedAt} offsetMs={offset} />
               ) : null}
             </h2>
@@ -80,8 +90,14 @@ export function InProgressView({
                 Started by {lobby.startedByName}
               </p>
             ) : null}
+            {/* The live line takes the sentence's place, so the rosters
+                below stay where they were on a phone. */}
             <p className="mt-1 text-sm text-muted">
-              The result records automatically after the game.{" "}
+              {live && !live.drafting ? (
+                <span className="text-fg">{liveGoldLine(live)}.</span>
+              ) : (
+                "The result records automatically after the game."
+              )}{" "}
               <span className="text-xs">{scanStatusText(scan)}</span>
             </p>
             {gameOverComing ? (
@@ -119,6 +135,7 @@ export function InProgressView({
         myTeam={me.myTeam}
         viewerId={me.userId}
         needs={false}
+        live={live}
         voice={
           me.inLobby || me.isAdmin
             ? (team) => inhouseVoiceChannel(lobby.slot, team)

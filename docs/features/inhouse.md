@@ -1255,6 +1255,26 @@ writes and reads: `src/lib/inhouse-ban-service.ts`; actions:
   `radiantTeam`.** Colours follow the stored mapping (`sideMeta`).
   `inhouseLobbyCode` is only the "#1234" label.
 
+## Live scores
+
+`live-score.tsx` and `useLiveInhouse` (`live-game.tsx`) draw what
+`live-game-service.ts` finds; the shared rules (one read, old gold, nothing
+stored) are in [results-and-opendota](results-and-opendota.md#live-scores).
+
+- **Only a game being played has one:** an IN_PROGRESS lobby, a PLAYING 1v1.
+  Nothing here moves a stage or records a result; the bot and OpenDota do.
+- **The ticket is both leagues',** so a game is ours only by its players:
+  three known a side for a 5v5; for a 1v1 exactly its two, one a side, or the
+  two meeting in a 5v5 would read as their 1v1.
+- **The score goes into the rows the room has** (`MatchupGrid live`): hero and
+  K/D/A in place of positions and medal, kills in place of the average MMR,
+  Dota's clock in place of the time since Start. Never a second card: the
+  stage keeps its height (`e2e-mid/zz-inhouse-live.spec.ts`).
+- **Kills are Radiant first as the room seated them.** A hand-hosted game
+  played on swapped sides keeps the room's labels until its result.
+- **It rides its own poll of `/api/live`, never the room state,** so a score
+  can't bump the room version and wake every held request.
+
 ## Results
 
 - **OpenDota only, no manual winner.** `buildResult` validates a match with
