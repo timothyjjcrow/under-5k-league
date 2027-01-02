@@ -24,6 +24,9 @@ import { rankMedalTier } from "@/lib/rank";
 import { loadInhouseBanAdminRows } from "@/lib/inhouse-ban-service";
 import { getInhouseBanRoleId } from "@/lib/discord";
 import { getGuildConfig } from "@/lib/discord-roles";
+import { LeagueBanBadge, LeagueBanEditor } from "@/components/admin-league-ban";
+import type { LeagueBanRow } from "@/lib/league-ban-service";
+import { pageLimit, type StaffScope } from "@/lib/staff-permissions";
 import { AdminAnchor } from "@/components/admin/admin-section";
 import { adminHref } from "@/lib/admin-tabs";
 
@@ -34,7 +37,7 @@ type RowBan = { endsAt: Date | null; reason: string };
 const MMR_FORMAT = new Intl.NumberFormat("en-US");
 
 /**
- * An admin's inhouse MMR and medal for any player, signed up for the league
+ * An admin's live MMR and medal for any player, signed up for the league
  * or not (Tim, 2026-10-17), on the Inhouse tab. Every inhouse join uses the
  * MMR set here, over a league signup's and anything typed; the medal is the
  * site-wide one. Find a player by name, Steam ID or profile link, or pick
@@ -42,7 +45,20 @@ const MMR_FORMAT = new Intl.NumberFormat("en-US");
  * 2026-11-02): the bans card, and a ban form on every row. This was the
  * page /admin/inhouse-players until 2026-11-24, which now forwards here.
  */
-export async function InhousePlayersSection({ search }: { search: string | null }) {
+export async function InhousePlayersSection({
+  search,
+  leagueBans,
+  seasonOpen,
+  scope,
+}: {
+  search: string | null;
+  /** Every league ban (loadLeagueBanRows). */
+  leagueBans: LeagueBanRow[];
+  /** An unfinished season is running (LeagueBanEditor). */
+  seasonOpen: boolean;
+  /** A moderator's limits; their page searches from /mod/players. */
+  scope?: StaffScope;
+}) {
   const [page, banRows, banRoleId] = await Promise.all([
     loadInhouseRatingPage(search),
     loadInhouseBanAdminRows(),
@@ -55,7 +71,12 @@ export async function InhousePlayersSection({ search }: { search: string | null 
     }
   }
   const roleOn = banRoleId !== null && getGuildConfig() !== null;
-  const lists = { bans, roleOn };
+  const barred = new Map<string, LeagueBanRow>();
+  for (const ban of leagueBans) {
+    if (ban.active && !barred.has(ban.userId)) barred.set(ban.userId, ban);
+  }
+  const lists = { bans, roleOn, barred, seasonOpen, scope };
+  const home = scope ? "/mod/players" : adminHref("adm-inhouse-players");
   const input =
     "min-h-11 w-full rounded-lg border border-line bg-surface-2 px-3 text-sm";
 
@@ -65,9 +86,9 @@ export async function InhousePlayersSection({ search }: { search: string | null 
         <Card>
           <CardHeader
             headingLevel={2}
-            title="Inhouse players"
+            title={scope ? "Find a player" : "Inhouse players"}
             subtitleBelow
-            subtitle="Set anyone's inhouse MMR and medal, or ban them from inhouse games. The MMR set here is used over their signup's and anything they type."
+            subtitle="Set anyone's live MMR and medal, or ban them from inhouses or the league. The live MMR is used for inhouses only; the league keeps their signup MMR."
             action={
               <Link href="/inhouse" className={buttonClasses("secondary", "sm")}>
                 Inhouse room
@@ -79,7 +100,7 @@ export async function InhousePlayersSection({ search }: { search: string | null 
                 the anchor brings the admin back to this card. */}
             <form
               method="get"
-              action={adminHref("adm-inhouse-players")}
+              action={home}
               role="search"
               className="flex flex-wrap items-end gap-2"
             >
@@ -99,7 +120,7 @@ export async function InhousePlayersSection({ search }: { search: string | null 
               </button>
               {search ? (
                 <Link
-                  href={adminHref("adm-inhouse-players")}
+                  href={home}
                   className={buttonClasses("ghost", "md")}
                 >
                   Clear
@@ -147,27 +168,34 @@ export async function InhousePlayersSection({ search }: { search: string | null 
         rows={banRows}
         roleId={banRoleId}
         botConfigured={getGuildConfig() !== null}
+        scope={scope}
       />
     </>
   );
 }
+
+type RowLists = {
+  /** Running inhouse bans by player. */
+  bans: Map<string, RowBan>;
+  /** Running league bans by player. */
+  barred: Map<string, LeagueBanRow>;
+  roleOn: boolean;
+  seasonOpen: boolean;
+  scope?: StaffScope;
+};
 
 function PlayerList({
   title,
   subtitle,
   rows,
   empty,
-  bans,
-  roleOn,
+  ...lists
 }: {
   title: string;
   subtitle?: string;
   rows: InhouseRatingRow[];
   empty: string;
-  /** Running bans by player. */
-  bans: Map<string, RowBan>;
-  roleOn: boolean;
-}) {
+} & RowLists) {
   return (
     <section aria-label={title} className="space-y-2 border-t border-line pt-4">
       <div>
@@ -182,8 +210,7 @@ function PlayerList({
             <PlayerRow
               key={row.id}
               row={row}
-              ban={bans.get(row.id) ?? null}
-              roleOn={roleOn}
+              {...lists}
             />
           ))}
         </ul>
@@ -194,13 +221,15 @@ function PlayerList({
 
 function PlayerRow({
   row,
-  ban,
+  bans,
+  barred,
   roleOn,
-}: {
-  row: InhouseRatingRow;
-  ban: RowBan | null;
-  roleOn: boolean;
-}) {
+  seasonOpen,
+  scope,
+}: { row: InhouseRatingRow } & RowLists) {
+  const ban = bans.get(row.id) ?? null;
+  const leagueBan = barred.get(row.id) ?? null;
+  const limit = pageLimit(scope, { userIds: [row.id] });
   const standing = inhouseMmrStanding(row);
   return (
     <li className="min-w-0 py-3 first:pt-0 last:pb-0" data-inhouse-player={row.id}>
@@ -223,6 +252,7 @@ function PlayerRow({
               <Badge tone="danger">over the inhouse cap</Badge>
             ) : null}
             {ban ? <InhouseBanBadge endsAt={ban.endsAt} /> : null}
+            {leagueBan ? <LeagueBanBadge ban={leagueBan} /> : null}
           </div>
           <p className="mt-0.5 text-xs text-muted">
             {standing.mmr !== null ? (
@@ -241,7 +271,7 @@ function PlayerRow({
                 ? ` · queued at ${MMR_FORMAT.format(row.queuedMmr)}`
                 : " · queued with no MMR"}
           </p>
-          <AdminInhouseRatingEditor
+          {limit ? <p className="mt-1 text-xs text-muted">{limit}</p> : <><AdminInhouseRatingEditor
             key={`${row.id}:${row.adminMmr}:${row.rankTier}:${row.rankTierManual}`}
             userId={row.id}
             name={row.name}
@@ -256,6 +286,13 @@ function PlayerRow({
             banned={ban}
             roleOn={roleOn}
           />
+          <LeagueBanEditor
+            key={`league:${leagueBan?.id ?? ""}`}
+            userId={row.id}
+            name={row.name}
+            banned={leagueBan}
+            seasonOpen={seasonOpen}
+          /></>}
         </div>
       </div>
     </li>

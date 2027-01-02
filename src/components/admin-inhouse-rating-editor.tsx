@@ -8,7 +8,7 @@ import { ActionForm, SubmitButton } from "./action-form";
 import { RankMedal } from "./ui";
 
 /**
- * An admin's inhouse MMR and medal for one player, signed up for the league
+ * An admin's live MMR and medal for one player, signed up for the league
  * or not (/admin/inhouse-players, setInhouseRating). The hidden snapshot is
  * what the editor was drawn with, so a save over a newer change is refused.
  * Render it with a key of those values, so a save remounts it fresh.
@@ -48,11 +48,11 @@ export function AdminInhouseRatingEditor({
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="min-w-0 space-y-1 text-xs text-muted">
-            <span>Inhouse MMR</span>
+            <span>Live MMR</span>
             <input
               name="mmr" type="number" min={1} max={INHOUSE_ADMIN_MMR_MAX} step={1}
               inputMode="numeric" defaultValue={adminMmr ?? ""} placeholder="Not set"
-              aria-label={`Inhouse MMR for ${name}`} className={fieldClass}
+              aria-label={`Live MMR for ${name}`} className={fieldClass}
             />
           </label>
           <label className="min-w-0 space-y-1 text-xs text-muted">
@@ -74,9 +74,10 @@ export function AdminInhouseRatingEditor({
           </label>
         </div>
         <p className="text-xs text-muted">
-          Every inhouse join uses this MMR, over their league signup&apos;s and
-          anything they type; leave it blank to go back to those. Saving puts it
-          on their queue spot too. The medal appears across the site.
+          The live MMR is for inhouse games only: their signup MMR, which the
+          league uses, never changes here. Leave it blank to go back to the
+          signup&apos;s, or to what they type. Saving puts it on their queue
+          spot too. The medal appears across the site.
           {mode === "manual"
             ? " Manual medals stay in place when OpenDota refreshes."
             : rankTierManual

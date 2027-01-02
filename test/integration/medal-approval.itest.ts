@@ -14,6 +14,8 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
   requireUser: vi.fn(),
+  // Staff actions ask requireStaff; here it is the same mock as requireAdmin.
+  get requireStaff(): unknown { return (this as unknown as { requireAdmin: unknown }).requireAdmin; },
   requireAdmin: vi.fn(),
   // logAdminAction resolves its actor from the session.
   getSessionUser: vi.fn(async () => ({ id: "medal-admin", name: "Medal Admin" })),
@@ -479,7 +481,7 @@ describe("the inhouse queue", () => {
     ).toMatchObject({ mmr: 5420 });
   });
 
-  it("an admin's inhouse MMR beats the approval's at the queue", async () => {
+  it("an admin's live MMR beats the approval's at the queue", async () => {
     const player = await overTheLine();
     await approvedFor(player, 5420);
     await prisma.user.update({ where: { id: player.id }, data: { inhouseMmr: 4900 } });

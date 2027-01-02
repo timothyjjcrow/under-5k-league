@@ -1639,7 +1639,7 @@ by the grading job, so there is no button to check one.
   team with its tools.
 - **Inhouse holds everything inhouse:** the night, the Inhouse players card
   (search any player by name, Steam ID or link; the queue and recent
-  players; each row's inhouse MMR, medal and ban), the Inhouse bans card,
+  players; each row's live MMR, medal and ban), the Inhouse bans card,
   and Inhouse Discord. `/admin/inhouse-players`, its own page until
   2026-11-24, forwards there and keeps a search.
 - **A long list can be searched:** Signups' player list gets a name search

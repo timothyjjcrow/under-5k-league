@@ -32,6 +32,8 @@ import {
   RankMedal,
   textLink,
 } from "@/components/ui";
+import { pageLimit, type StaffScope } from "@/lib/staff-permissions";
+import { LeagueBanEditor } from "@/components/admin-league-ban";
 import { AdminAnchor } from "@/components/admin/admin-section";
 import { PersonMoves, rosterMoveOptions } from "@/components/admin/roster-moves";
 import type { AdminData, Season } from "@/components/admin/season-admin-data";
@@ -65,9 +67,12 @@ function RemovalBlockedNote({ blocker }: { blocker: SignupRemovalBlocker }) {
 export function SignupControls({
   season,
   data,
+  scope,
 }: {
   season: Season;
   data: AdminData;
+  /** A moderator's limits: what they can't do is left out, with the reason. */
+  scope?: StaffScope;
 }) {
   const setupOpen = draftSetupOpen(season.status, data.draft?.status);
   const seasonOver = season.status === SEASON_STATUS.COMPLETE;
@@ -118,6 +123,28 @@ export function SignupControls({
       : null;
 
   const moves = rosterMoveOptions(season, data);
+  /** The league ban form, or why it can't be used on them now. */
+  const banForm = (
+    user: { id: string; name: string },
+    opts: { captain: boolean; teamName?: string; inAuction?: boolean },
+  ) => {
+    if (pageLimit(scope, { userIds: [user.id] })) return null;
+    const wait = opts.captain
+      ? "To ban them from the league, hand the team to someone else first."
+      : opts.inAuction
+        ? "A league ban has to wait until the auction finishes."
+        : null;
+    return wait ? (
+      <p className="text-xs text-muted">{wait}</p>
+    ) : (
+      <LeagueBanEditor
+        userId={user.id}
+        name={user.name}
+        seasonOpen={!seasonOver}
+        teamName={opts.teamName}
+      />
+    );
+  };
   const row = (p: AdminData["players"][number]) => {
     const flags = regSignupFlags(p, season.maxMmr);
     const seat = seats.get(p.userId);
@@ -126,6 +153,8 @@ export function SignupControls({
     const freeAgent = auctionDone && !seat && !standin;
     const volunteered = setupOpen && !captainOf && !standin && p.wantsCaptain;
     const needsReview = signupNeedsReview(flags, !!p.user.discordId);
+    const limit = pageLimit(scope, { userIds: [p.userId] });
+    const mmrLimit = pageLimit(scope, { userIds: [p.userId], teamIds: [seat?.team.id] });
     return {
       key: p.id,
       name: p.user.name,
@@ -175,7 +204,7 @@ export function SignupControls({
                 Team tools ↑
               </a>
             ) : null}
-            {setupOpen && !captainOf && !standin ? (
+            {!scope && setupOpen && !captainOf && !standin ? (
               <ActionForm
                 action={addCaptain}
                 hidden={{
@@ -202,7 +231,7 @@ export function SignupControls({
                 player who ghosts mid-draft has to leave the pool. Rows it can
                 only refuse (removalBlockers) show why instead of a button
                 that can only error. */}
-            {seasonOver || captainOf ? null : removalBlockers.has(p.userId) ? (
+            {seasonOver || captainOf || limit ? null : removalBlockers.has(p.userId) ? (
               <RemovalBlockedNote blocker={removalBlockers.get(p.userId)!} />
             ) : (
               <ActionForm
@@ -226,8 +255,11 @@ export function SignupControls({
               </ActionForm>
             )}
           </div>
-          <PersonMoves moves={moves} reg={p} seat={seat} />
-          {seasonOver ? null : (
+          <PersonMoves moves={moves} reg={p} seat={seat} scope={scope} />
+          {limit || mmrLimit ? (
+            <p className="text-xs text-muted">{limit ?? mmrLimit}</p>
+          ) : null}
+          {seasonOver || mmrLimit ? null : (
             <AdminPlayerRankEditor
               key={`${p.id}:${p.mmr}:${p.user.rankTier}:${p.user.rankTierManual}`}
               registrationId={p.id}
@@ -238,6 +270,11 @@ export function SignupControls({
               mmrLocked={auctionLive && !standin}
             />
           )}
+          {banForm(p.user, {
+            captain: !!captainOf,
+            teamName: seat?.team.name,
+            inAuction: auctionLive && !standin,
+          })}
         </PersonFold>
       ),
     };
@@ -256,7 +293,12 @@ export function SignupControls({
         node: (
           <PersonFold user={m.user} mmr={null} status={m.userId === t.captainId ? `Captain of ${t.name}` : t.name}>
             <PlayerLink userId={m.userId} className="text-info">Open profile</PlayerLink>
-            <PersonMoves moves={moves} seat={{ member: m, team: t }} />
+            <PersonMoves moves={moves} seat={{ member: m, team: t }} scope={scope} />
+            {banForm(m.user, {
+              captain: m.userId === t.captainId,
+              teamName: t.name,
+              inAuction: auctionLive,
+            })}
           </PersonFold>
         ),
       }))),
@@ -269,7 +311,7 @@ export function SignupControls({
         <PersonFold user={r.user} mmr={r.mmr} status={r.type === REGISTRATION_TYPE.PLAYER ? "Removed player" : "Removed standin"}>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <PlayerLink userId={r.userId} className="text-info">Open profile</PlayerLink>
-            {seasonOver ? null : r.type === REGISTRATION_TYPE.PLAYER && auctionLive ? (
+            {seasonOver || pageLimit(scope, { userIds: [r.userId] }) ? null : r.type === REGISTRATION_TYPE.PLAYER && auctionLive ? (
               // reinstateSignup refuses a player signup while the auction runs
               // (they'd rejoin a pool mid-lot), so say when it opens instead
               // of offering a button that fails.
@@ -282,6 +324,7 @@ export function SignupControls({
               </ActionForm>
             )}
           </div>
+          {banForm(r.user, { captain: false })}
         </PersonFold>
       ),
     })),

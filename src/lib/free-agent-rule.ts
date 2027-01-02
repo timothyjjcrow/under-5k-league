@@ -150,6 +150,8 @@ export function freeAgentRuleRefusal(opts: {
   playerName: string;
   freeAgentMmr: number;
   baseline: FreeAgentBaseline;
+  /** A moderator is signing: only an admin may sign over the rule. */
+  adminOnly?: boolean;
 }): string {
   const { playerName, freeAgentMmr, baseline } = opts;
   const rule = `the ${STANDIN_MMR_ALLOWANCE}-MMR rule`;
@@ -172,6 +174,7 @@ export function freeAgentRuleRefusal(opts: {
       freeAgentMmr - baseline.mmr,
     )} above ${against}.`;
   }
+  if (opts.adminOnly) return `${why} Only an admin can sign them anyway.`;
   return `${why} Tick “${FREE_AGENT_OVER_RULE_LABEL}” to sign them anyway.`;
 }
 

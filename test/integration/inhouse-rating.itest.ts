@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// An admin's inhouse MMR and medal for any player, signed up for the league
+// An admin's live MMR and medal for any player, signed up for the league
 // or not (Tim, 2026-10-17): the action, the guarded save, and every queue
 // write that must carry the admin's number (a join, a join the save lands in
 // the middle of, the requeues).
@@ -12,6 +12,8 @@ vi.mock("next/cache", () => ({
 }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
+  // Staff actions ask requireStaff; here it is the same mock as requireAdmin.
+  get requireStaff(): unknown { return (this as unknown as { requireAdmin: unknown }).requireAdmin; },
   requireAdmin: vi.fn(),
   // logAdminAction resolves its actor from the session.
   getSessionUser: vi.fn(async () => ({ id: "rating-admin", name: "Rating Admin" })),
@@ -120,7 +122,7 @@ beforeEach(() => {
 
 afterEach(() => setRaceHook(null));
 
-describe("an admin's inhouse MMR and medal, signup or not", () => {
+describe("an admin's live MMR and medal, signup or not", () => {
   it("saves a never-signed-up player's MMR and medal, publishes the room and logs it", async () => {
     const user = await makeUser("Inhouse Only");
     const versionBefore = await roomVersion();
@@ -128,7 +130,7 @@ describe("an admin's inhouse MMR and medal, signup or not", () => {
     const result = await setInhouseRating({}, ratingForm(user.id));
 
     expect(result).toEqual({
-      message: "Inhouse Only: inhouse MMR 4,100 from their next join · Legend 4 medal (manual).",
+      message: "Inhouse Only: live MMR 4,100 from their next join · Legend 4 medal (manual).",
     });
     expect(await stored(user.id)).toEqual({
       inhouseMmr: 4100,
@@ -144,7 +146,7 @@ describe("an admin's inhouse MMR and medal, signup or not", () => {
     ).toMatchObject({
       actorName: "Rating Admin",
       summary:
-        "Set Inhouse Only's inhouse MMR none → 4,100; Unranked medal (from OpenDota) → Legend 4 medal (manual)",
+        "Set Inhouse Only's live MMR none → 4,100; Unranked medal (from OpenDota) → Legend 4 medal (manual)",
     });
   });
 
@@ -183,7 +185,7 @@ describe("an admin's inhouse MMR and medal, signup or not", () => {
       ratingForm(user.id, { ...MMR_ONLY, mmr: "", expectedMmr: "4100" }),
     );
     expect(cleared).toEqual({
-      message: "Cleared: inhouse MMR cleared from their next join · Unranked medal (from OpenDota).",
+      message: "Cleared: live MMR cleared from their next join · Unranked medal (from OpenDota).",
     });
     expect((await stored(user.id)).inhouseMmr).toBeNull();
     expect(await joinQueue(sessionFor(user), 2500)).toEqual({ ok: true });
@@ -197,7 +199,7 @@ describe("an admin's inhouse MMR and medal, signup or not", () => {
     expect(await joinQueue(sessionFor(user), 3000)).toEqual({
       ok: false,
       error:
-        "Inhouses are for players up to 5,000 MMR, the same as the league: an admin set your inhouse MMR to 6,000.",
+        "Inhouses are for players up to 5,000 MMR, the same as the league: your live MMR is set to 6,000.",
     });
     expect(await queuedMmr(user.id)).toBeNull();
   });
@@ -227,7 +229,7 @@ describe("an admin's inhouse MMR and medal, signup or not", () => {
 
     const set = await setInhouseRating({}, ratingForm(user.id, MMR_ONLY));
     expect(set?.message).toBe(
-      "Queued: inhouse MMR 4,100, their queue spot too · Unranked medal (from OpenDota).",
+      "Queued: live MMR 4,100, their queue spot too · Unranked medal (from OpenDota).",
     );
     expect(await queuedMmr(user.id)).toBe(4100);
 
@@ -383,7 +385,7 @@ describe("an admin's inhouse rating — the claim", () => {
 
 // The queue spot must carry the admin's number however the save and the
 // player's own join interleave: the join reads it inside its transaction.
-describe("an admin's inhouse MMR — the queue spot", () => {
+describe("an admin's live MMR — the queue spot", () => {
   it("seeds a join that the save lands in the middle of", async () => {
     const user = await makeUser("Mid Join");
     let fired = false;

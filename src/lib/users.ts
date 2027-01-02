@@ -73,6 +73,21 @@ export function resolveSessionRole(opts: {
   return opts.storedRole === ROLE.ADMIN ? ROLE.ADMIN : ROLE.USER;
 }
 
+/** The role a request acts with: an admin, else a moderator, else a player. */
+export function sessionRole(user: {
+  steamId: string;
+  role: string;
+  moderatorAt: Date | null;
+}): (typeof ROLE)[keyof typeof ROLE] {
+  const role = resolveSessionRole({
+    steamId: user.steamId,
+    storedRole: user.role,
+    adminSteamIds: parseAdminSteamIds(process.env.ADMIN_STEAM_IDS),
+    production: process.env.NODE_ENV === "production",
+  });
+  return role === ROLE.USER && user.moderatorAt ? ROLE.MODERATOR : role;
+}
+
 /**
  * Create or refresh a league user from a Steam identity. Admin is decided by
  * `resolveRole`. When ADMIN_STEAM_IDS is set the role is enforced on every login

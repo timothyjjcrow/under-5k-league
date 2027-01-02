@@ -546,7 +546,7 @@ async function failReadyCheck(
       where: { userId: p.userId },
       create: {
         userId: p.userId,
-        // An admin's inhouse MMR saved since the game formed beats the game's
+        // An admin's live MMR saved since the game formed beats the game's
         // snapshot, as it would at a join.
         mmr: adminInhouseMmr(p.user.inhouseMmr) ?? p.mmr,
         joinedAt,
@@ -1378,7 +1378,7 @@ export async function makePick(
 
 /**
  * What a queue join knows about a player's MMR before anything is typed: the
- * inhouse MMR an admin set (null = none), the newest league signup's MMR
+ * live MMR an admin set (null = none), the newest league signup's MMR
  * (0 = none) and the medal. joinQueue resolves its number from these, and
  * /inhouse reads the same three to decide whether to offer Join at all
  * (inhouseJoinRefusalBeforeTyping) and whether to ask for an MMR, so the page
@@ -1399,7 +1399,7 @@ export async function loadInhouseJoinFacts(userId: string): Promise<{
 }> {
   // MMR drives captain selection, auto-pick order, and the balance meter — so
   // prefer the trusted numbers over the free-typed client value: an admin's
-  // inhouse MMR for the player, then their registration (which admins see and
+  // live MMR for the player, then their registration (which admins see and
   // the season cap gates). The typed value only seeds players with neither; a
   // blank re-join ("Run it back") falls back to their last lobby's snapshot
   // instead of silently resetting them to unknown.
@@ -1572,7 +1572,7 @@ export async function joinQueue(
             refusedAtWrite = MEDAL_APPROVAL_CHANGED_JOIN;
             return false;
           }
-          // An admin's inhouse MMR as it stands now, so one saved since the
+          // An admin's live MMR as it stands now, so one saved since the
           // read above still lands (saveInhouseRating). That save also
           // rewrites a queued row's MMR, but finds no row for a first join
           // that is still on its way in. Both run Serializable and each
@@ -3321,7 +3321,7 @@ export async function cancelLobby(
         where: { userId: p.userId },
         create: {
           userId: p.userId,
-          // An admin's inhouse MMR saved since the game formed beats the
+          // An admin's live MMR saved since the game formed beats the
           // game's snapshot, as it would at a join.
           mmr: adminInhouseMmr(p.user.inhouseMmr) ?? p.mmr,
           // Stagger joins so queue order stays deterministic.

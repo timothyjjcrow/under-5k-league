@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   inhouseMmrStanding,
+  liveMmrView,
   inhouseRatingLogSummary,
   inhouseRatingSavedMessage,
   overInhouseCap,
@@ -170,7 +171,7 @@ describe("inhouseRatingSavedMessage", () => {
         after: { mmr: 4100, rankTier: 54, manual: true },
         queued: true,
       }),
-    ).toBe("Smurfy: inhouse MMR 4,100, their queue spot too · Legend 4 medal (manual).");
+    ).toBe("Smurfy: live MMR 4,100, their queue spot too · Legend 4 medal (manual).");
   });
 
   it("says when an MMR counts for a player who isn't queued", () => {
@@ -181,7 +182,7 @@ describe("inhouseRatingSavedMessage", () => {
         after: { mmr: 4100, rankTier: 31, manual: false },
         queued: false,
       }),
-    ).toBe("Smurfy: inhouse MMR 4,100 from their next join · Crusader 1 medal (from OpenDota).");
+    ).toBe("Smurfy: live MMR 4,100 from their next join · Crusader 1 medal (from OpenDota).");
   });
 
   it("names a clear, and a save that only touched the medal", () => {
@@ -192,7 +193,7 @@ describe("inhouseRatingSavedMessage", () => {
         after: { mmr: null, rankTier: 54, manual: true },
         queued: true,
       }),
-    ).toBe("Smurfy: inhouse MMR cleared from their next join · Legend 4 medal (manual).");
+    ).toBe("Smurfy: live MMR cleared from their next join · Legend 4 medal (manual).");
     expect(
       inhouseRatingSavedMessage({
         name: "Smurfy",
@@ -200,7 +201,7 @@ describe("inhouseRatingSavedMessage", () => {
         after: { mmr: null, rankTier: null, manual: true },
         queued: false,
       }),
-    ).toBe("Smurfy: no inhouse MMR set · Unranked medal (manual).");
+    ).toBe("Smurfy: no live MMR set · Unranked medal (manual).");
   });
 
   it("warns when the save puts them over the cap, and that a queued player stays", () => {
@@ -232,7 +233,7 @@ describe("inhouseRatingLogSummary", () => {
         after: { mmr: 4100, rankTier: 54, manual: true },
       }),
     ).toBe(
-      "Set Smurfy's inhouse MMR none → 4,100; Crusader 1 medal (from OpenDota) → Legend 4 medal (manual)",
+      "Set Smurfy's live MMR none → 4,100; Crusader 1 medal (from OpenDota) → Legend 4 medal (manual)",
     );
   });
 });
@@ -244,13 +245,13 @@ describe("inhouseMmrStanding", () => {
     ).toEqual({ mmr: 5020, source: "approved over the medal limit" });
     expect(
       inhouseMmrStanding({ adminMmr: 4100, approvedMmr: 5020, signupMmr: 2500, lastGameMmr: null }),
-    ).toEqual({ mmr: 4100, source: "set by an admin" });
+    ).toEqual({ mmr: 4100, source: "set as their live MMR" });
   });
 
   it("follows the join's own order: the admin's, the signup's, then typed", () => {
     expect(inhouseMmrStanding({ adminMmr: 4100, signupMmr: 2500, lastGameMmr: 3000 })).toEqual({
       mmr: 4100,
-      source: "set by an admin",
+      source: "set as their live MMR",
     });
     expect(inhouseMmrStanding({ adminMmr: null, signupMmr: 2500, lastGameMmr: 3000 })).toEqual({
       mmr: 2500,
@@ -278,4 +279,26 @@ describe("EDITABLE_RANK_TIERS", () => {
     expect([...EDITABLE_RANK_TIERS].sort((a, b) => a - b)).toEqual(EDITABLE_RANK_TIERS);
   });
 
+});
+
+describe("liveMmrView", () => {
+  const none = { adminMmr: null, approvedMmr: null, signupMmr: 0, queuedMmr: null, lastGameMmr: null };
+
+  it("shows the number the next inhouse uses, and never the signup's once staff set one", () => {
+    expect(liveMmrView({ ...none, adminMmr: 3600, signupMmr: 3000 })).toEqual({
+      mmr: 3600,
+      note: "for inhouses",
+    });
+    expect(liveMmrView({ ...none, signupMmr: 3000, queuedMmr: 2000 })).toEqual({
+      mmr: 3000,
+      note: "for inhouses, same as their signup",
+    });
+  });
+
+  it("says a typed number is theirs, the queue's before the last game's", () => {
+    const typed = { ...none, queuedMmr: 2800, lastGameMmr: 2500 };
+    expect(liveMmrView(typed)).toEqual({ mmr: 2800, note: "for inhouses, as they entered it" });
+    expect(liveMmrView({ ...typed, queuedMmr: 0 })?.mmr).toBe(2500);
+    expect(liveMmrView(none)).toBeNull();
+  });
 });

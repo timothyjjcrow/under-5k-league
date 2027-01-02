@@ -142,10 +142,10 @@ Main files: `saveRegistration` (`src/app/actions/registration.ts`),
   adding only a "heads up"; a manual medal (`User.rankTierManual`) beats every
   automatic write. Inhouse `joinQueue` also trusts it as-is, up to the
   ceiling, and judges the medal on every join, a signup's included
-  (`inhouse.md`, "The MMR cap"). An admin's inhouse MMR beats it at the
+  (`inhouse.md`, "The MMR cap"). The live MMR beats it at the
   queue, and `/admin/inhouse` (Inhouse players) sets the same manual medal for anyone,
   a player with no signup or any player once the season is over, when
-  `setPlayerRank` refuses (`inhouse.md`, "An admin's inhouse MMR and
+  `setPlayerRank` refuses (`inhouse.md`, "The live MMR and
   medal").
 - **Never rewrite a typed number silently.** `/me` shows the medal window
   (`mmrLeadLine`), a danger line when the medal rules the player out, and a
@@ -269,7 +269,7 @@ an admin the way a medal over the line does (Tim, 2026-11-27). Rules in
   (`smurfRefusesInhouse`, `hasFinishedInhouse`), inside `inhouseJoinRefusal`
   after the medal and the number, so the 5v5 join, the 1v1 join
   (`duelMmrRefusal`) and `/inhouse`'s offer all read one rule. An admin's
-  inhouse MMR (`User.inhouseMmr`) passes it: that admin already chose their
+  live MMR (`User.inhouseMmr`) passes it: that admin already chose their
   number.
 - **The player asks on /me, admins answer in the same list.** /me's card
   reads "Smurf check" with what it found (`smurfCheckLine`) where the check
@@ -293,6 +293,32 @@ an admin the way a medal over the line does (Tim, 2026-11-27). Rules in
   `inhouse-mmr-cap.test.ts`, `test/integration/smurf-check.itest.ts` (the
   seams `registration.saveRegistration.beforeWrite`,
   `medalApproval.ask.beforeWrite`, `inhouse.joinQueue.beforeWrite`).
+
+## League bans
+
+An admin or moderator bans a player from the league for this season, six months
+or permanently, with a reason the player reads (Tim, 2027-01-01). Rules and
+words: `src/lib/league-ban.ts`; writes and reads: `league-ban-service.ts`;
+actions: `banFromLeague` and `liftBanFromLeague` (`actions/league-bans.ts`).
+The form is in the player's row in Signups and in Inhouse players; the list is
+**League bans** on `/admin/people` and `/mod/players`.
+
+- **One Serializable transaction does all of it:** the ban, their seat
+  (`releaseSeat`, exactly what Release does), their unplayed standin bookings,
+  offers and requests, and their signup. The signup goes to WITHDRAWN, not
+  REMOVED, so they can sign up again themselves once the ban is over; one an
+  admin had already removed stays REMOVED.
+- **`saveRegistration` and `reinstateSignup` read the ban inside their own
+  Serializable transactions,** and the ban reads the signup, so the two can't
+  cross. Signing, standing in and captaining all need an active signup.
+- **It refuses** a captain (hand the team over first), a player in a running
+  auction, and a standin whose series has started.
+- **A season ban covers only its own season;** the other lengths cover every
+  one. A new ban replaces a running one. Lifting a ban gives no seat back.
+- **Discord hears nothing about the ban.** Only people who must act are told:
+  a captain losing a standin or a request, and a standin stood down.
+- **It doesn't touch inhouses.** The form can make an inhouse ban in the same
+  step ([inhouse](inhouse.md#bans)).
 
 ## Returning players
 
@@ -481,6 +507,24 @@ Grid, filter and URL rules: `pages-and-ui.md`.
 - **Load the rows through `loadProfileSeasonRows`**
   (`profile-season-history.ts`): the profile and its link picture both call
   it, so the Seasons card, the season card and the picture can't disagree.
+
+## A profile before the first game
+
+- **Someone who only signed in has links, a medal and pubs on
+  `/players/[id]` at once** (Tim, 2027-01-01): others in the inhouse queue
+  look a newcomer up before their first game. `UnjoinedProfile`
+  (`unjoined-profile.tsx`) shows Steam, Dotabuff and OpenDota, the medal, the
+  pub record with how old it is, the live MMR, the scouting report and the
+  hero pool. All of it is stored at their first sign-in
+  (`ensureRankTier`, `ensurePubStats`), so a view asks OpenDota nothing.
+- **It never reads as a season signup:** it says "Hasn't joined a season
+  yet", stays noindex and off `/players`, and its link preview stays plain
+  (`hasJoinedLeague`). Discord names never show on it.
+- **Private match data is said out loud there,** since the links show little;
+  unknown says nothing.
+- **A player with inhouses but no season keeps their pubs** (`profilePubs`'
+  `current`). Anyone who withdrew, was removed, or whose seasons are past
+  doesn't: nothing refreshes those.
 
 ## Player season card (`/players/[id]` header and link picture)
 

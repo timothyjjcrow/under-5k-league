@@ -865,83 +865,15 @@ export function StandinMatchBlock({
       ) : null}
       {requests.length > 0 ? (
         <ul className="space-y-1.5">
-          {requests.map((r) => {
-            const descId = `admin-standin-request-${r.id}`;
-            const otherTeamId =
-              r.teamId === m.homeTeamId ? m.awayTeamId : m.homeTeamId;
-            return (
-              <li
-                key={r.id}
-                className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs"
-              >
-                <span id={descId} className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
-                  ⏳ {r.standin.name} ({standinMmrLabel(r.standinMmr)}){" "}
-                  {r.replaced
-                    ? r.baselinePlayer
-                      ? `in for ${r.replaced.name}`
-                      : `in for ${r.replaced.name} (${standinMmrLabel(r.baselineMmr)})`
-                    : "for an open seat"}{" "}
-                  · {teamName.get(r.teamId)}: {r.requestedBy.name} asked, and the{" "}
-                  {teamName.get(otherTeamId)} captain hasn&apos;t answered (
-                  {standinApprovalReason({
-                    standinMmr: r.standinMmr,
-                    baselineMmr: r.baselineMmr,
-                    emptySeat: r.replacingUserId === null,
-                    lowerOutName: r.baselinePlayer?.name,
-                  })}
-                  ).
-                </span>
-                <span className="ml-auto flex min-w-0 flex-wrap gap-1">
-                  {mayAgree(r) ? (
-                    <ActionForm
-                      action={approveStandinRequestAsAdmin}
-                      hidden={{ requestId: r.id }}
-                    >
-                      <SubmitButton
-                        variant="ghost"
-                        size="sm"
-                        className="min-h-11 text-xs"
-                        aria-describedby={descId}
-                        confirm={`Agree to ${r.standin.name} in place of the ${teamName.get(otherTeamId) ?? "other team's"} captain? The standin is booked and told on Discord.`}
-                      >
-                        agree
-                      </SubmitButton>
-                    </ActionForm>
-                  ) : null}
-                  <ActionForm
-                    action={declineStandinRequestAsAdmin}
-                    hidden={{ requestId: r.id }}
-                  >
-                    <SubmitButton
-                      variant="ghost"
-                      size="sm"
-                      className="min-h-11 text-xs text-danger-soft"
-                      aria-describedby={descId}
-                      confirm={`Decline ${r.standin.name} in place of the ${teamName.get(otherTeamId) ?? "other team's"} captain? The ${teamName.get(r.teamId) ?? "asking"} captain is told on Discord to find someone else.`}
-                    >
-                      decline
-                    </SubmitButton>
-                  </ActionForm>
-                  {/* The asking captain's Withdraw, in their place: cleanup,
-                      so it shows in every phase, like decline. */}
-                  <ActionForm
-                    action={withdrawStandinRequestAsAdmin}
-                    hidden={{ requestId: r.id }}
-                  >
-                    <SubmitButton
-                      variant="ghost"
-                      size="sm"
-                      className="min-h-11 text-xs text-danger-soft"
-                      aria-describedby={descId}
-                      confirm={`Withdraw the ${teamName.get(r.teamId) ?? "asking team's"} request for ${r.standin.name}, in their captain's place? The seat is free to book someone else, and nothing is posted on Discord.`}
-                    >
-                      withdraw
-                    </SubmitButton>
-                  </ActionForm>
-                </span>
-              </li>
-            );
-          })}
+          {requests.map((r) => (
+            <StandinRequestRow
+              key={r.id}
+              request={r}
+              otherTeamId={r.teamId === m.homeTeamId ? m.awayTeamId : m.homeTeamId}
+              teamName={teamName}
+              mayAgree={mayAgree(r)}
+            />
+          ))}
         </ul>
       ) : null}
       {!assignOpen ? null : (
@@ -1241,5 +1173,97 @@ export async function AdminMatchTools({
         </div>
       </AutoOpenDetails>
     </Card>
+  );
+}
+
+/**
+ * A captain's standin request the other captain hasn't answered, with Agree,
+ * Decline and Withdraw in their place. `limit` is why a moderator can't
+ * answer this one (their own team plays), shown instead of the buttons.
+ */
+export function StandinRequestRow({
+  request: r,
+  otherTeamId,
+  teamName,
+  mayAgree,
+  limit = null,
+}: {
+  request: StandinRequestView;
+  otherTeamId: string | null;
+  teamName: Map<string, string>;
+  mayAgree: boolean;
+  limit?: string | null;
+}) {
+  const descId = `admin-standin-request-${r.id}`;
+  return (
+    <li
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs"
+    >
+      <span id={descId} className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
+        ⏳ {r.standin.name} ({standinMmrLabel(r.standinMmr)}){" "}
+        {r.replaced
+          ? r.baselinePlayer
+            ? `in for ${r.replaced.name}`
+            : `in for ${r.replaced.name} (${standinMmrLabel(r.baselineMmr)})`
+          : "for an open seat"}{" "}
+        · {teamName.get(r.teamId)}: {r.requestedBy.name} asked, and the{" "}
+        {teamName.get(otherTeamId ?? "")} captain hasn&apos;t answered (
+        {standinApprovalReason({
+          standinMmr: r.standinMmr,
+          baselineMmr: r.baselineMmr,
+          emptySeat: r.replacingUserId === null,
+          lowerOutName: r.baselinePlayer?.name,
+        })}
+        ).
+      </span>
+      {limit ? <span className="basis-full text-muted">{limit}</span> : <span className="ml-auto flex min-w-0 flex-wrap gap-1">
+        {mayAgree ? (
+          <ActionForm
+            action={approveStandinRequestAsAdmin}
+            hidden={{ requestId: r.id }}
+          >
+            <SubmitButton
+              variant="ghost"
+              size="sm"
+              className="min-h-11 text-xs"
+              aria-describedby={descId}
+              confirm={`Agree to ${r.standin.name} in place of the ${teamName.get(otherTeamId ?? "") ?? "other team's"} captain? The standin is booked and told on Discord.`}
+            >
+              agree
+            </SubmitButton>
+          </ActionForm>
+        ) : null}
+        <ActionForm
+          action={declineStandinRequestAsAdmin}
+          hidden={{ requestId: r.id }}
+        >
+          <SubmitButton
+            variant="ghost"
+            size="sm"
+            className="min-h-11 text-xs text-danger-soft"
+            aria-describedby={descId}
+            confirm={`Decline ${r.standin.name} in place of the ${teamName.get(otherTeamId ?? "") ?? "other team's"} captain? The ${teamName.get(r.teamId) ?? "asking"} captain is told on Discord to find someone else.`}
+          >
+            decline
+          </SubmitButton>
+        </ActionForm>
+        {/* The asking captain's Withdraw, in their place: cleanup,
+            so it shows in every phase, like decline. */}
+        <ActionForm
+          action={withdrawStandinRequestAsAdmin}
+          hidden={{ requestId: r.id }}
+        >
+          <SubmitButton
+            variant="ghost"
+            size="sm"
+            className="min-h-11 text-xs text-danger-soft"
+            aria-describedby={descId}
+            confirm={`Withdraw the ${teamName.get(r.teamId) ?? "asking team's"} request for ${r.standin.name}, in their captain's place? The seat is free to book someone else, and nothing is posted on Discord.`}
+          >
+            withdraw
+          </SubmitButton>
+        </ActionForm>
+      </span>}
+    </li>
   );
 }

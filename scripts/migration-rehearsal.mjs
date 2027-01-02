@@ -64,6 +64,7 @@ const PHONE_ALERTS_MIGRATION = "20261228120000_phone_alerts_page_counts";
 const GAME_STORY_MIGRATION = "20261231120000_game_story";
 const PHONE_ALERT_NEWS_MIGRATION = "20261231180000_phone_alert_news";
 const PLAYOFF_ENTRIES_MIGRATION = "20270101120000_playoff_entries";
+const MODERATORS_MIGRATION = "20270101180000_moderators_league_bans";
 const PLAYER_STREAMS_MIGRATION = "20261217120000_player_streams";
 const ROOT_PATH = fileURLToPath(ROOT);
 const SCHEMA_PATH = fileURLToPath(SCHEMA);
@@ -233,6 +234,7 @@ async function rehearseFreshDatabase(url) {
           GAME_STORY_MIGRATION,
           PHONE_ALERT_NEWS_MIGRATION,
           PLAYOFF_ENTRIES_MIGRATION,
+          MODERATORS_MIGRATION,
         ]),
       "fresh deploy must finish every reviewed migration in order",
     );
@@ -526,6 +528,7 @@ async function rehearseExistingLegacyDatabase(url) {
           GAME_STORY_MIGRATION,
           PHONE_ALERT_NEWS_MIGRATION,
           PLAYOFF_ENTRIES_MIGRATION,
+          MODERATORS_MIGRATION,
         ]),
       "legacy path must resolve baseline and finish every release migration",
     );

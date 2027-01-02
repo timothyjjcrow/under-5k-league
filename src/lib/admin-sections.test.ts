@@ -377,12 +377,17 @@ describe("adminMayAgreeToRequest", () => {
       /const mayAgree = \(r: StandinRequestView\) =>\s*adminMayAgreeToRequest\(\{\s*agreeOpen: assignOpen,\s*viewerId,\s*request: r,\s*askingCaptainId: teams\.find\(\(t\) => t\.id === r\.teamId\)\?\.captainId,\s*\}\);/,
     );
     expect(block).toContain("canAgree: mayAgree");
+    expect(block).toContain("mayAgree={mayAgree(r)}");
     // "agree" alone sits behind it; decline and withdraw follow its `: null`.
-    expect(block).toMatch(
-      /\{mayAgree\(r\) \? \(\s*<ActionForm\s+action=\{approveStandinRequestAsAdmin\}[\s\S]*?<\/ActionForm>\s*\) : null\}\s*<ActionForm\s+action=\{declineStandinRequestAsAdmin\}/,
+    const row = tools.slice(tools.indexOf("export function StandinRequestRow("));
+    expect(row).toMatch(
+      /\{mayAgree \? \(\s*<ActionForm\s+action=\{approveStandinRequestAsAdmin\}[\s\S]*?<\/ActionForm>\s*\) : null\}\s*<ActionForm\s+action=\{declineStandinRequestAsAdmin\}/,
     );
     expect(block.match(/mayAgree\(r\)/g)).toHaveLength(1);
-    expect(block).not.toMatch(/\{assignOpen \? \(\s*<ActionForm\s+action=\{approveStandinRequestAsAdmin\}/);
+    expect(block).not.toContain("action={approveStandinRequestAsAdmin}");
+    // The moderator's list asks the same predicate about the same row.
+    const modPage = readFileSync(path.join(REPO_ROOT, "src/app/mod/page.tsx"), "utf8");
+    expect(modPage).toMatch(/mayAgree=\{adminMayAgreeToRequest\(\{/);
     // The match page's Admin tools: the viewer through, captains loaded.
     const adminTools = tools.slice(
       tools.indexOf("export async function AdminMatchTools("),

@@ -15,6 +15,8 @@ vi.mock("next/cache", () => ({
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
   requireUser: vi.fn(),
+  // Staff actions ask requireStaff; here it is the same mock as requireAdmin.
+  get requireStaff(): unknown { return (this as unknown as { requireAdmin: unknown }).requireAdmin; },
   requireAdmin: vi.fn(),
   getSessionUser: vi.fn(async () => ({ id: "smurf-admin", name: "Smurf Admin" })),
 }));
@@ -437,7 +439,7 @@ describe("the inhouse queue", () => {
     expect(await duelMmrRefusal(duelist.id)).toBeNull();
   });
 
-  it("lets in an approved player at the approved number, and one an admin set an inhouse MMR for", async () => {
+  it("lets in an approved player at the approved number, and one an admin set a live MMR for", async () => {
     const approved = await flagged("Approved");
     const row = await askAsSmurf(approved);
     await approveAs(row.id, 4100);

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { CardSkeleton } from "@/components/ui";
+import { loadLeagueBanRows } from "@/lib/league-ban-service";
 import { singleSearchParam } from "@/lib/search-params";
 import { loadAdminContext } from "@/components/admin/admin-context";
 import { AdminFrame, AdminGateScreen } from "@/components/admin/admin-frame";
@@ -14,7 +15,7 @@ export const maxDuration = 60;
 
 /**
  * Inhouse: season-independent, like inhouse itself. The planned inhouse
- * night; every player's inhouse MMR and medal, signed up for the league or
+ * night; every player's live MMR and medal, signed up for the league or
  * not, and the inhouse bans (`?q=` searches them); and inhouse on Discord
  * (the channel, the ping role, the live queue board).
  */
@@ -35,7 +36,11 @@ export default async function AdminInhousePage({
         <AdminInhouseNight />
       </Suspense>
       <Suspense fallback={<CardSkeleton rows={4} />}>
-        <InhousePlayersSection search={search} />
+        <InhousePlayersSection
+          search={search}
+          leagueBans={await loadLeagueBanRows(ctx.nowMs)}
+          seasonOpen={!!ctx.season && ctx.season.status !== "COMPLETE"}
+        />
       </Suspense>
       {/* Streamed: the queue board's status reads Discord. */}
       <Suspense fallback={<CardSkeleton rows={2} />}>

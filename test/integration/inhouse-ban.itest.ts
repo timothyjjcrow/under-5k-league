@@ -214,7 +214,7 @@ describe("inhouse bans — the queues", () => {
         length: "1d",
         reason: "x",
       }),
-    ).toEqual({ ok: false, error: "Admins only" });
+    ).toEqual({ ok: false, error: "Not authorized" });
     expect(await prisma.inhouseBan.count()).toBe(0);
   });
 });

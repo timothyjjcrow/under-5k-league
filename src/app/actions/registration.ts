@@ -83,6 +83,8 @@ import {
   smurfSignupRefusal,
 } from "@/lib/smurf-check";
 import { loadMedalApproval } from "@/lib/medal-approval-service";
+import { leagueBanRefusal } from "@/lib/league-ban";
+import { leagueBanFor } from "@/lib/league-ban-service";
 import { clampHeroList } from "@/lib/heroes";
 import { serializeRoles } from "@/lib/roles";
 import { fetchSteamProfiles } from "@/lib/steam";
@@ -126,6 +128,8 @@ class RegistrationMmrChangedError extends Error {}
 class RegistrationStateChangedError extends Error {}
 class RegistrationApprovalChangedError extends Error {}
 class DotaAccountCollisionError extends Error {}
+/** Banned from the league (league-ban.ts); the message is for the player. */
+class RegistrationBannedError extends Error {}
 
 /**
  * A signed-up full player acknowledges the exact draft schedule rendered on
@@ -415,6 +419,13 @@ export async function saveRegistration(
   // spend the league's shared allowance a refusal at a time.
   const earlyGateError = registrationGate({ ...gateFacts, rankTier });
   if (earlyGateError) return { error: earlyGateError };
+  // A banned player is told so before any provider call too; the write's
+  // transaction reads the ban again and is what keeps them out.
+  const banned = await leagueBanFor(prisma, user.id, season.id);
+  if (banned) {
+    revalidatePath("/me");
+    return { error: leagueBanRefusal(banned) };
+  }
   // Discord before a new signup (signup-discord.ts): a linked account that is
   // in the league's server. Judged at admission only, before the OpenDota
   // fetch for the same reason as the early gate (a refused submit stores
@@ -682,6 +693,7 @@ export async function saveRegistration(
             currentUser,
             seat,
             currentApproval,
+            currentBan,
           ] = await Promise.all([
             tx.season.findUnique({
               where: { id: season.id },
@@ -722,7 +734,11 @@ export async function saveRegistration(
               where: { userId: user.id },
               select: { status: true, mmr: true, reason: true },
             }),
+            leagueBanFor(tx, user.id, season.id),
           ]);
+          // A ban reads this signup inside its own Serializable transaction,
+          // so the two can't both commit having missed each other.
+          if (currentBan) throw new RegistrationBannedError(leagueBanRefusal(currentBan));
 
           const draftPresenceChanged = !!currentDraft !== !!draftSnapshot;
           const draftVersionChanged =
@@ -819,6 +835,10 @@ export async function saveRegistration(
       );
       saved = true;
     } catch (error) {
+      if (error instanceof RegistrationBannedError) {
+        revalidatePath("/me");
+        return { error: error.message };
+      }
       if (error instanceof RegistrationLifecycleChangedError) {
         return {
           error:

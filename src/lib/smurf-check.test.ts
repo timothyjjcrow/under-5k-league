@@ -188,7 +188,7 @@ describe("where the check stops a player", () => {
     expect(smurfRefusesInhouse(base)).toBe(true);
     expect(smurfRefusesInhouse({ ...base, playedInhouse: true })).toBe(false);
     expect(smurfRefusesInhouse({ ...base, approved: true })).toBe(false);
-    // An admin who set their inhouse MMR has already chosen their number.
+    // An admin who set their live MMR has already chosen their number.
     expect(smurfRefusesInhouse({ ...base, adminMmr: 3800 })).toBe(false);
     expect(smurfRefusesInhouse({ ...base, signals: [] })).toBe(false);
   });

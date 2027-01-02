@@ -42,7 +42,7 @@ export function InhouseAdminTools({
         <p className="text-xs font-semibold uppercase tracking-wider text-muted">
           Admin
         </p>
-        {/* Any player's inhouse MMR and medal, queued or not and signed up
+        {/* Any player's live MMR and medal, queued or not and signed up
             for the league or not, are set on the admin Inhouse tab, and
             inhouse bans are made and lifted there. */}
         <Link href={adminHref("adm-inhouse-players")} className={textLink("text-xs")}>

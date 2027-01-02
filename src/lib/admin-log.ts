@@ -31,7 +31,7 @@ export async function logAdminAction(opts: {
   summary: string;
   seasonId?: string | null;
   /** Preserve the actor for break-glass actions that revoke their own cookie. */
-  actor?: { id: string; name: string };
+  actor?: { id: string; name: string; role?: string };
 }): Promise<void> {
   try {
     // Resolved here rather than threaded through every call site: each of these
@@ -45,6 +45,7 @@ export async function logAdminAction(opts: {
         // Denormalised: the Steam profile sync renames users, and a join would
         // rewrite history to match whatever they are called today.
         actorName: actor?.name || "(unknown)",
+        actorRole: actor?.role ?? null,
         action: opts.action,
         summary: opts.summary.slice(0, 500),
         seasonId: opts.seasonId ?? null,

@@ -539,7 +539,7 @@ and edits the game's Discord result post in place.
 The mode remains available through signup, draft, season play, playoffs,
 completion, and the real no-active-season offseason.
 
-1. **Queue** — `joinQueue` (MMR trust chain: an admin's inhouse MMR
+1. **Queue** — `joinQueue` (MMR trust chain: the live MMR an admin set
    (`User.inhouseMmr`, set on `/admin/inhouse` (Inhouse players)) > league registration >
    clamped typed value > last lobby snapshot; the MMR cap, `inhouse-mmr-cap.ts`,
    refuses a Divine 3+ medal or an MMR over `HARD_MMR_CEILING`) into the
@@ -1040,6 +1040,9 @@ enums, so every status column is a string whose allowed values live in
   permanent), who banned and lifted, and the site's record of the Discord
   role (`roleAddedAt`, `roleTriedAt`, `settledAt`). Rows are history; a new
   ban for a banned player lifts the old one ([inhouse](features/inhouse.md#bans)).
+- `LeagueBan` — a ban from the league: reason, `endsAt`, `seasonId` (set for a
+  this-season ban; neither set is permanent), who banned and lifted. Rows are
+  history ([players-and-registration](features/players-and-registration.md#league-bans)).
 - `MedalApproval` — one per player: a request to play over the medal line,
   or one the smurf check filed (`reason` MEDAL or SMURF, with its findings
   in `signals`), with status PENDING, APPROVED or DECLINED, the player's
@@ -1271,10 +1274,15 @@ box-score issues) and `/admin/health` (one season's signups and seats, check-in
 rate, standin bookings and their lead time, Discord links and posts, and new
 accounts per week, as counts; `?season=` picks any season;
 `league-health-service.ts` over the pure `league-health.ts`).
-The Inhouse tab's Inhouse players card sets any player's inhouse MMR and
+The Inhouse tab's Inhouse players card sets any player's live MMR and
 medal, signed up for the league or not (`setInhouseRating` over
 `inhouse-rating-service.ts`; [inhouse](features/inhouse.md#queue)), and makes
-or lifts inhouse bans; `/admin/inhouse-players` forwards there.
+or lifts inhouse and league bans; `/admin/inhouse-players` forwards there.
+
+`/mod` is the moderators' own four pages (`src/lib/mod-tabs.ts`): To do, Teams &
+signups, Bans & live MMR and Log. They render the admin cards with a
+`StaffScope` that leaves out what a moderator can't do
+([admin-and-operations](features/admin-and-operations.md#moderators)).
 
 ## 9. External integrations
 

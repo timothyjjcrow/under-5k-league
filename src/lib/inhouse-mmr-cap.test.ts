@@ -78,7 +78,7 @@ describe("inhouseJoinRefusal — the MMR", () => {
       /your last inhouse had you at 6,000 MMR\. Type your MMR to join\.$/,
     );
     expect(inhouseJoinRefusal({ mmr: 6000, source: "admin", rankTier: null })).toBe(
-      "Inhouses are for players up to 5,000 MMR, the same as the league: an admin set your inhouse MMR to 6,000.",
+      "Inhouses are for players up to 5,000 MMR, the same as the league: your live MMR is set to 6,000.",
     );
   });
 
@@ -138,7 +138,7 @@ describe("inhouseJoinRefusalBeforeTyping — what the room shows in place of Joi
   it("judges an admin's number, over the signup's, by the same line", () => {
     expect(
       inhouseJoinRefusalBeforeTyping({ adminMmr: 5600, signupMmr: 3000, rankTier: null }),
-    ).toMatch(/an admin set your inhouse MMR to 5,600\.$/);
+    ).toMatch(/your live MMR is set to 5,600\.$/);
     // Under the line, an admin's number lets in a signup over it.
     expect(
       inhouseJoinRefusalBeforeTyping({ adminMmr: 4800, signupMmr: 5400, rankTier: null }),
@@ -233,7 +233,7 @@ describe("an admin's approval over the medal limit", () => {
     }
   });
 
-  it("sets the join's MMR under an admin's inhouse MMR and over the signup's", () => {
+  it("sets the join's MMR under an admin's live MMR and over the signup's", () => {
     expect(
       inhouseFixedMmr({ adminMmr: null, approvedMmr: 5020, signupMmr: 4400 }),
     ).toEqual({ mmr: 5020, source: "admin" });

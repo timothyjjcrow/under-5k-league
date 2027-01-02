@@ -8,7 +8,7 @@ import {
 import { PrismaClient } from "@prisma/client";
 import path from "node:path";
 
-// An admin's inhouse MMR and medal for a player who never signed up for the
+// An admin's live MMR and medal for a player who never signed up for the
 // league (Tim, 2026-10-17), in a real browser: a stale Divine medal keeps
 // them out of the queue, an admin corrects both on /admin/inhouse-players,
 // and the player then joins at the admin's number, whatever they type. The
@@ -44,7 +44,7 @@ function trackPageErrors(page: Page): string[] {
   return errors;
 }
 
-test("an admin sets a never-signed-up player's medal and inhouse MMR, and the queue uses them", async ({
+test("an admin sets a never-signed-up player's medal and live MMR, and the queue uses them", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -71,12 +71,12 @@ test("an admin sets a never-signed-up player's medal and inhouse MMR, and the qu
     await expect(row.getByText("over the inhouse cap", { exact: true })).toBeVisible();
 
     await row.locator("[data-inhouse-rating-editor] summary").click();
-    await row.getByLabel(`Inhouse MMR for ${NAME}`, { exact: true }).fill("4200");
+    await row.getByLabel(`Live MMR for ${NAME}`, { exact: true }).fill("4200");
     await row.getByLabel(`Medal source for ${NAME}`, { exact: true }).selectOption("manual");
     await row.getByLabel(`Medal for ${NAME}`, { exact: true }).selectOption("62");
     await row.getByRole("button", { name: "Save medal & MMR", exact: true }).click();
     await expect(
-      page.getByText(`${NAME}: inhouse MMR 4,200 from their next join · Ancient 2 medal (manual).`),
+      page.getByText(`${NAME}: live MMR 4,200 from their next join · Ancient 2 medal (manual).`),
     ).toBeVisible();
     await expect
       .poll(async () =>
@@ -99,12 +99,12 @@ test("an admin sets a never-signed-up player's medal and inhouse MMR, and the qu
     // Each player is listed once: the queue comes first.
     const queuedRow = page.locator(`[data-inhouse-player="${user.id}"]`);
     await expect(queuedRow.getByText("4,200", { exact: true })).toBeVisible();
-    await expect(queuedRow).toContainText("MMR, set by an admin · queued at 4,200");
+    await expect(queuedRow).toContainText("MMR, set as their live MMR · queued at 4,200");
     // The row's own medal; the folded editor previews the same one.
     await expect(queuedRow.getByLabel("Ancient 2", { exact: true }).first()).toBeVisible();
     await expect(queuedRow.getByText("manual medal", { exact: true })).toBeVisible();
     await queuedRow.locator("[data-inhouse-rating-editor] summary").click();
-    await expect(queuedRow.getByLabel(`Inhouse MMR for ${NAME}`, { exact: true })).toHaveValue("4200");
+    await expect(queuedRow.getByLabel(`Live MMR for ${NAME}`, { exact: true })).toHaveValue("4200");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

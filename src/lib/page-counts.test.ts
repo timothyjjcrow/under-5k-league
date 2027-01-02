@@ -15,7 +15,7 @@ describe("countedPage", () => {
   it("lists every page there is, and none that's gone", () => {
     const pages = sourceFiles("src/app/**/page.tsx", 50).map((f) => f.path)
       .map((path) => path.replace(/^.*src\/app/, "").replace(/\/page\.tsx$/, "") || "/")
-      .filter((path) => !path.startsWith("/admin/"));
+      .filter((path) => !/^\/(?:admin|mod)\//.test(path));
     expect(COUNTED_PAGES.map(([path]) => path).sort()).toEqual(pages.sort());
   });
   it("puts every player, team and match under one page", () => {
@@ -23,6 +23,7 @@ describe("countedPage", () => {
     expect(countedPage("/players/compare")).toBe("/players/compare");
     expect(countedPage("/seasons/s2/weeks/6")).toBe("/seasons/[id]/weeks/[week]");
     expect(countedPage("/admin/people")).toBe("/admin");
+    expect(countedPage("/mod/people")).toBe("/mod");
     expect(countedPage("/")).toBe("/");
     for (const other of ["/api/sync", "/_next/static/x.js", "/overlay/abc", "/wp-login.php", "/players/a/b/c"])
       expect(countedPage(other), other).toBeNull();

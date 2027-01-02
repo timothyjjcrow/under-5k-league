@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), updateTag: vi.fn(), revalidateTag: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ requireAdmin: vi.fn(), getSessionUser: vi.fn(async () => null) }));
+vi.mock("@/lib/auth", () => ({ get requireStaff(): unknown { return (this as unknown as { requireAdmin: unknown }).requireAdmin; }, requireAdmin: vi.fn(), getSessionUser: vi.fn(async () => null) }));
 vi.mock("@/lib/discord", async (original) => ({
   ...await original<typeof import("@/lib/discord")>(), sendDiscordMessage: vi.fn(async () => true),
 }));

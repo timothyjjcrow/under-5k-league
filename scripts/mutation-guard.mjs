@@ -397,6 +397,8 @@ const FILES = [
   "src/lib/inhouse-rating-service.ts",
   "src/lib/inhouse-ban-service.ts",
   "src/lib/medal-approval-service.ts",
+  "src/lib/league-ban-service.ts",
+  "src/lib/moderator-service.ts",
   "src/lib/season-break-service.ts",
   "src/lib/inhouse-regrade-service.ts",
   "src/lib/live-stream-service.ts",

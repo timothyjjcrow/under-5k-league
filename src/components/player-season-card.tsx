@@ -115,7 +115,7 @@ export function PlayerSeasonCard({
               </CardStat>
             ) : null}
             {facts.mmr != null ? (
-              <CardStat label="MMR">
+              <CardStat label="Signup MMR">
                 <span className="font-display text-xl font-bold leading-none tabular-nums text-fg">
                   {facts.mmr}
                 </span>

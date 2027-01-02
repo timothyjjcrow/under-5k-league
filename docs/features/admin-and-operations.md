@@ -79,6 +79,35 @@ rules a code change must respect. Main files: the admin tabs (`src/app/admin/*/p
   "reinstate after the auction" while the auction is live or paused, since
   `reinstateSignup` refuses it then.
 
+## Moderators
+
+A moderator (Tim, 2027-01-01) runs day-to-day moderation from `/mod` and never
+sees `/admin`. Each league has its own. An admin adds and removes them in
+**Moderators** on `/admin/people`.
+
+- **The grant is `User.moderatorAt`, resolved on every request** by
+  `sessionRole` (`src/lib/users.ts`), like the admin list: a removal takes
+  effect on their next click. An admin is never also a moderator.
+- **Open a moderator's action with `staffOrError(capability)`, never with a
+  role check.** The capabilities are `STAFF_CAPABILITIES`
+  (`src/lib/staff-permissions.ts`); anything without one is admin-only through
+  `adminOrError`. `admin-auth.itest.ts` lists every action a moderator may
+  call, so opening one is a deliberate edit there.
+- **Then ask `staffRefusal` who it is done to** (`src/lib/staff-scope.ts` over
+  the pure `staffLimit`): not themselves, not their own team, not a standin
+  request in a match their team plays, not an admin or another moderator. An
+  admin has no such limits. `moderators.itest.ts` tries each one.
+- **Signing over the 100-MMR rule stays an admin's,** whatever the form says
+  (`freeAgentRuleRefusal`'s `adminOnly`).
+- **`/mod` reuses the admin cards with a `scope`** (`StaffScope`, built by
+  `loadModContext` in `src/components/mod-frame.tsx`): each card leaves out
+  what `pageLimit` refuses and says why. No scope is the admin page. A new
+  control on a shared card is admin-only until it asks `pageLimit`.
+- **The log records the role** (`AdminAction.actorRole`). `/mod/log` shows only
+  moderators' rows; `/admin/activity` has a **By moderators** filter.
+- **Moderators get the bot's approval DMs too** (`staffDiscordContacts`), with
+  a link to `/mod`, and see Discord names as admins do (`visibility.ts`).
+
 ## Destructive controls
 
 - **Put no-undo actions behind `<DangerSubmit>`, everything else behind

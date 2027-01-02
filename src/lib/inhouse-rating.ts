@@ -1,4 +1,4 @@
-// An admin's inhouse MMR and medal for any player, signed up for the league
+// An admin's live MMR and medal for any player, signed up for the league
 // or not (Tim, 2026-10-17). Pure: the form's rules and the words the admin
 // sees. The write is saveInhouseRating (inhouse-rating-service.ts), the page
 // /admin/inhouse-players, and the join that uses the MMR is joinQueue
@@ -26,7 +26,7 @@ export type InhouseRating = {
 /** One save from the editor. */
 export type InhouseRatingInput = {
   userId: string;
-  /** The admin's inhouse MMR; null clears it. */
+  /** The admin's live MMR; null clears it. */
   mmr: number | null;
   /** An admin's medal (null = Unranked), or back to OpenDota's. */
   medal: { manual: true; rankTier: number | null } | { manual: false };
@@ -127,7 +127,7 @@ export function sameInhouseRating(
 
 /** The refusal when the rating changed under an open editor. */
 export const INHOUSE_RATING_CHANGED =
-  "This player's medal or inhouse MMR just changed. Reload the page and try again.";
+  "This player's medal or live MMR just changed. Reload the page and try again.";
 
 /** Whether the inhouse cap turns this rating away at the queue. */
 export function overInhouseCap(rating: Pick<InhouseRating, "mmr" | "rankTier">): boolean {
@@ -164,10 +164,10 @@ export function inhouseRatingSavedMessage({
 }): string {
   const mmr =
     after.mmr !== null
-      ? `inhouse MMR ${MMR_FORMAT.format(after.mmr)}${queued ? ", their queue spot too" : " from their next join"}`
+      ? `live MMR ${MMR_FORMAT.format(after.mmr)}${queued ? ", their queue spot too" : " from their next join"}`
       : before.mmr !== null
-        ? "inhouse MMR cleared from their next join"
-        : "no inhouse MMR set";
+        ? "live MMR cleared from their next join"
+        : "no live MMR set";
   const cap =
     !approved && overInhouseCap(after)
     ? queued
@@ -189,7 +189,7 @@ export function inhouseRatingLogSummary({
 }): string {
   const mmr = (value: number | null) =>
     value === null ? "none" : MMR_FORMAT.format(value);
-  return `Set ${name}'s inhouse MMR ${mmr(before.mmr)} → ${mmr(after.mmr)}; ${medalText(before)} → ${medalText(after)}`;
+  return `Set ${name}'s live MMR ${mmr(before.mmr)} → ${mmr(after.mmr)}; ${medalText(before)} → ${medalText(after)}`;
 }
 
 /**
@@ -220,7 +220,7 @@ export function inhouseMmrStanding({
           ? "from their league signup"
           : adminInhouseMmr(adminMmr) === null
             ? "approved over the medal limit"
-            : "set by an admin",
+            : "set as their live MMR",
     };
   }
   return {
@@ -230,4 +230,28 @@ export function inhouseMmrStanding({
         ? `typed at each join (last game ${MMR_FORMAT.format(lastGameMmr)})`
         : "typed at each join",
   };
+}
+
+/**
+ * The live MMR a profile shows: the number the player's next inhouse uses,
+ * with where it comes from. An admin's, an approval's or the league signup's
+ * first (the join's own order); else the number they typed, in the queue now
+ * or at their last game. Null while there is none.
+ */
+export function liveMmrView(row: {
+  adminMmr: number | null;
+  approvedMmr: number | null;
+  signupMmr: number;
+  queuedMmr: number | null;
+  lastGameMmr: number | null;
+}): { mmr: number; note: string } | null {
+  const fixed = inhouseFixedMmr(row);
+  if (fixed) {
+    return {
+      mmr: fixed.mmr,
+      note: fixed.source === "signup" ? "for inhouses, same as their signup" : "for inhouses",
+    };
+  }
+  const typed = row.queuedMmr || row.lastGameMmr;
+  return typed ? { mmr: typed, note: "for inhouses, as they entered it" } : null;
 }

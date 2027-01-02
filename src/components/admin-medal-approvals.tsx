@@ -16,6 +16,7 @@ import { formatLeagueMatchTime } from "@/lib/match-time";
 import { MEDAL_APPROVAL_MMR_MAX } from "@/lib/medal-approval";
 import type { MedalApprovalAdminRow } from "@/lib/medal-approval-service";
 import { rankMedalName } from "@/lib/rank";
+import { pageLimit, type StaffScope } from "@/lib/staff-permissions";
 
 const MMR_FORMAT = new Intl.NumberFormat("en-US");
 
@@ -80,7 +81,11 @@ function RemoveForm({ row }: { row: MedalApprovalAdminRow }) {
  * still approvable. Approved: the number and who set it. Every row can be
  * removed.
  */
-export function AdminMedalApprovals({ rows }: { rows: MedalApprovalAdminRow[] }) {
+export function AdminMedalApprovals({ rows, scope }: {
+  rows: MedalApprovalAdminRow[];
+  /** A moderator's limits. */
+  scope?: StaffScope;
+}) {
   const pending = rows.filter(row => row.status === MEDAL_APPROVAL_STATUS.PENDING).length;
   const approved = rows.filter(row => row.status === MEDAL_APPROVAL_STATUS.APPROVED).length;
   return (
@@ -105,7 +110,7 @@ export function AdminMedalApprovals({ rows }: { rows: MedalApprovalAdminRow[] })
         <p>
           Divine 3 or higher, including Immortal, exceeds the league’s {MMR_FORMAT.format(HARD_MMR_CEILING)} MMR
           limit for signups and inhouses. Players can request a review from Settings.
-          The bot messages admins with linked Discord accounts.
+          The bot messages admins and moderators with linked Discord accounts.
         </p>
         <p>
           OpenDota can flag a new signup or first inhouse join for too few games for their medal,
@@ -114,8 +119,8 @@ export function AdminMedalApprovals({ rows }: { rows: MedalApprovalAdminRow[] })
         </p>
         <p>
           The suggested MMR starts at the medal floor or the player’s ranked lobby level.
-          Your number applies to new signups and inhouse joins unless an inhouse MMR takes priority.
-          Only admins can change it. A current signup keeps its MMR.
+          Your number applies to new signups and inhouse joins unless a live MMR takes priority.
+          Only admins and moderators can change it. A current signup keeps its MMR.
         </p>
       </details>
       {rows.length === 0 ? (
@@ -124,6 +129,7 @@ export function AdminMedalApprovals({ rows }: { rows: MedalApprovalAdminRow[] })
         <ul className="space-y-3">
           {rows.map((row) => {
             const medal = row.user.rankTier ?? row.askedRankTier;
+            const limit = pageLimit(scope, { userIds: [row.user.id] });
             return (
               <li
                 key={row.id}
@@ -185,7 +191,7 @@ export function AdminMedalApprovals({ rows }: { rows: MedalApprovalAdminRow[] })
                     &ldquo;{row.note}&rdquo;
                   </p>
                 ) : null}
-                <div className="flex flex-wrap items-end gap-3">
+                {limit ? <p className="text-xs text-muted">{limit}</p> : <div className="flex flex-wrap items-end gap-3">
                   {row.status !== MEDAL_APPROVAL_STATUS.APPROVED ? (
                     <ApproveForm row={row} />
                   ) : null}
@@ -203,7 +209,7 @@ export function AdminMedalApprovals({ rows }: { rows: MedalApprovalAdminRow[] })
                     </ActionForm>
                   ) : null}
                   <RemoveForm row={row} />
-                </div>
+                </div>}
               </li>
             );
           })}

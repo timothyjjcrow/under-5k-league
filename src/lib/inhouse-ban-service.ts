@@ -31,6 +31,8 @@ import { isSerializationConflict } from "./prisma-errors";
 import { raceHook } from "./race-hook";
 import { retrySerializable } from "./serializable-retry";
 import type { SessionUser } from "./auth";
+import { canStaff } from "./staff-permissions";
+import { staffRefusal } from "./staff-scope";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -148,7 +150,7 @@ export async function banInhousePlayer(
   admin: SessionUser,
   input: InhouseBanInput,
 ): Promise<InhouseBanSaveResult> {
-  if (admin.role !== "ADMIN") return { ok: false, error: "Admins only" };
+  if (!canStaff(admin.role, "bans")) return { ok: false, error: "Not authorized" };
   // Imported here: inhouse-service imports this file for the join's check.
   const { dropFromQueue } = await import("./inhouse-service");
   try {
@@ -315,13 +317,15 @@ export async function liftInhouseBan(
   admin: SessionUser,
   banId: string,
 ): Promise<InhouseBanLiftResult> {
-  if (admin.role !== "ADMIN") return { ok: false, error: "Admins only" };
+  if (!canStaff(admin.role, "bans")) return { ok: false, error: "Not authorized" };
   if (!banId) return { ok: false, error: "Choose a ban to lift." };
   const ban = await prisma.inhouseBan.findUnique({
     where: { id: banId },
-    select: { endsAt: true, user: { select: { name: true } } },
+    select: { userId: true, endsAt: true, user: { select: { name: true } } },
   });
   if (!ban) return { ok: false, error: "That ban no longer exists." };
+  const limit = await staffRefusal(admin, { notSelfIds: [ban.userId] });
+  if (limit) return { ok: false, error: limit };
   const now = new Date();
   if (ban.endsAt && ban.endsAt.getTime() <= now.getTime()) {
     return { ok: false, error: "That ban already ended." };

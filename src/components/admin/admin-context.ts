@@ -104,6 +104,8 @@ export const loadAdminContext = cache(async () => {
   sections.set("adm-new-season", season ? "Season handoff" : "Open a new season");
   sections.set("adm-poll", "Match night poll");
   sections.set("adm-medal-approvals", "Medal approvals");
+  sections.set("adm-league-bans", "League bans");
+  sections.set("adm-moderators", "Moderators");
   sections.set("adm-inhouse-night", "Inhouse night");
   sections.set("adm-inhouse-players", "Inhouse players");
   sections.set("adm-inhouse-discord", "Inhouse Discord");

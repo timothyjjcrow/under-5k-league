@@ -14,6 +14,7 @@
 
 import { LEAGUE_CONFIG } from "./league-config";
 import { ADMIN_TABS } from "./admin-tabs";
+import { MOD_TABS } from "./mod-tabs";
 import { MY_TEAM_HREF } from "./captains";
 import { DRAFT_STATUS, REGISTRATION_STATUS, SEASON_STATUS } from "./constants";
 import { draftPhasePresentation, seasonPhaseLabel } from "./season-copy";
@@ -502,8 +503,8 @@ export function searchPages(
   sections: NavSection[],
   userId: string | null,
   join: JoinCta | null,
-  { admin, loginHref, phase, streaming, activeTeam }: {
-    admin?: boolean; loginHref?: string | null; phase?: string | null;
+  { admin, moderator, loginHref, phase, streaming, activeTeam }: {
+    admin?: boolean; moderator?: boolean; loginHref?: string | null; phase?: string | null;
     streaming?: boolean; activeTeam?: string | null;
   } = {},
 ): NavLink[] {
@@ -577,6 +578,9 @@ export function searchPages(
   pages.push(...sections.flatMap((section) => section.links));
   if (!userId && loginHref && !pages.some((page) => page.href === loginHref)) {
     pages.push({ href: loginHref, label: "Sign in" });
+  }
+  if (userId && moderator) {
+    pages.push(...MOD_TABS.map((tab) => ({ href: tab.path, label: `Moderator · ${tab.label}` })));
   }
   if (userId && admin) {
     pages.push(

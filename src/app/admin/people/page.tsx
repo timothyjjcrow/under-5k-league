@@ -9,6 +9,10 @@ import { SignupControls } from "@/components/admin/signup-controls";
 import { DiscordReachCard } from "@/components/admin/discord-reach-card";
 import { MedalApprovalsSection } from "@/components/admin/medal-approvals-section";
 import { unlinkedRosterFor } from "@/components/admin/season-admin-rules";
+import { LeagueBansCard } from "@/components/admin-league-ban";
+import { ModeratorsSection } from "@/components/admin/moderators-section";
+import { loadLeagueBanRows } from "@/lib/league-ban-service";
+import { singleSearchParam } from "@/lib/search-params";
 import { PeopleFinder, PeopleTasks } from "./people-finder";
 import { regSignupFlags } from "@/components/admin/signup-row-meta";
 import { draftSetupOpen } from "@/lib/draft-setup";
@@ -23,13 +27,20 @@ export const maxDuration = 60;
 /**
  * People: the teams, short rosters, one list of everyone with what an admin
  * can do about each (make captain, sign, promote, release, remove, medal and
- * MMR, reinstate), chasing Discord links, and players over the medal limit asking to be let
- * in, which covers inhouses too and so shows with or without a season.
+ * MMR, reinstate, ban), chasing Discord links, players over the medal limit
+ * asking to be let in, the league bans and the moderators; those last three
+ * show with or without a season.
  */
-export default async function AdminPeoplePage() {
+export default async function AdminPeoplePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mod?: string | string[] }>;
+}) {
   const ctx = await loadAdminContext();
   if (ctx.gate !== "admin") return <AdminGateScreen gate={ctx.gate} path="/admin/people" />;
   const { season, data, nowMs } = ctx;
+  const modSearch = singleSearchParam((await searchParams).mod)?.slice(0, 100) ?? null;
+  const leagueBans = await loadLeagueBanRows(nowMs);
   const captains = new Set(data?.teams.map(t => t.captainId));
   const players = data?.players.filter(p => !captains.has(p.userId)) ?? [];
   const standinRegs = data?.standins.filter(s => s.type === REGISTRATION_TYPE.STANDIN) ?? [];
@@ -80,6 +91,17 @@ export default async function AdminPeoplePage() {
       <Suspense fallback={<CardSkeleton rows={2} />}>
         <MedalApprovalsSection />
       </Suspense>
+      <AdminAnchor id="adm-league-bans">
+        <LeagueBansCard
+          rows={leagueBans}
+          where={
+            season
+              ? "Ban someone from their row in Signups, or anyone else from Inhouse players."
+              : "Ban someone from their row in Inhouse players."
+          }
+        />
+      </AdminAnchor>
+      <ModeratorsSection search={modSearch} />
     </AdminFrame>
   );
 }

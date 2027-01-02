@@ -184,7 +184,7 @@ export function smurfRefusesSignup({
 /**
  * Whether the check keeps a player out of the inhouse queue: findings, on a
  * player who has never finished an inhouse, with no admin approval and no
- * inhouse MMR an admin set (that admin already chose their number). A
+ * live MMR an admin set (that admin already chose their number). A
  * player who has played is already in, and later findings never lock them
  * out.
  */
